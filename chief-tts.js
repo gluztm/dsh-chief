@@ -421,14 +421,14 @@ export function probeHostSpeechToText(runtime) {
   try {
     const speech = runtime && typeof runtime.get === 'function' ? runtime.get('speechToText') : null
     if (!speech || typeof speech.transcribe !== 'function' || typeof speech.resolve !== 'function') {
-      return { available: false, ready: false, phase: 'unavailable', providerId: '' }
+      return { available: false, ready: false, phase: 'unavailable', providerId: '', languages: [] }
     }
     const snap = typeof speech.snapshot === 'function' ? speech.snapshot() : null
     const snapProviders = Array.isArray(snap && snap.providers) ? snap.providers : []
     const listed = typeof speech.listProviders === 'function' ? (speech.listProviders() || []) : []
     const providers = snapProviders.length > 0 ? snapProviders : listed
     if (!Array.isArray(providers) || providers.length === 0) {
-      return { available: true, ready: true, phase: 'ready', providerId: 'dsh-local' }
+      return { available: true, ready: true, phase: 'ready', providerId: 'dsh-local', languages: [] }
     }
     const readyHit = providers.find(p => {
       const ph = String(p && p.preparation && p.preparation.phase || '').toLowerCase()
@@ -440,6 +440,7 @@ export function probeHostSpeechToText(runtime) {
         ready: true,
         phase: String(readyHit.preparation.phase || 'ready').toLowerCase(),
         providerId: String(readyHit.id || 'sensevoice'),
+        languages: Array.isArray(readyHit.languages) ? readyHit.languages.slice() : [],
       }
     }
     const first = providers[0]
@@ -448,9 +449,10 @@ export function probeHostSpeechToText(runtime) {
       ready: false,
       phase: String(first && first.preparation && first.preparation.phase || 'unprepared').toLowerCase(),
       providerId: String(first && first.id || 'sensevoice'),
+      languages: Array.isArray(first && first.languages) ? first.languages.slice() : [],
     }
   } catch {
-    return { available: false, ready: false, phase: 'unavailable', providerId: '' }
+    return { available: false, ready: false, phase: 'unavailable', providerId: '', languages: [] }
   }
 }
 
@@ -738,6 +740,7 @@ export async function transcribeChiefAudio(
     buffer = null,
     mimeType = 'audio/wav',
     prefer = 'auto',
+    language = '',
     fetchImpl = globalThis.fetch,
   } = {},
 ) {
@@ -763,6 +766,7 @@ export async function transcribeChiefAudio(
 
   const startedAt = Date.now()
   const cleanPrefer = prefer === 'local' || prefer === 'cloud' ? prefer : 'auto'
+  const cleanLang = typeof language === 'string' ? language.trim() : ''
   const localInfo = probeHostSpeechToText(runtime)
 
   if (cleanPrefer !== 'cloud' && localInfo.ready) {
@@ -774,7 +778,21 @@ export async function transcribeChiefAudio(
       }, 25000)
       if (timer && typeof timer.unref === 'function') timer.unref()
       try {
-        const spec = speech.resolve({ audio: new Uint8Array(audioBuf) })
+        const audioBytes = new Uint8Array(audioBuf)
+        const langSupported = Boolean(
+          cleanLang
+          && (!Array.isArray(localInfo.languages) || localInfo.languages.length === 0 || localInfo.languages.includes(cleanLang)),
+        )
+        let spec
+        if (langSupported) {
+          try {
+            spec = speech.resolve({ audio: audioBytes, language: cleanLang })
+          } catch {
+            spec = speech.resolve({ audio: audioBytes })
+          }
+        } else {
+          spec = speech.resolve({ audio: audioBytes })
+        }
         const res = await speech.transcribe(spec, ac.signal)
         const text = String((res && res.text) || '').trim()
         if (text) {

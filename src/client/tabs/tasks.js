@@ -15,8 +15,11 @@ import { Icon, AccCard } from '../components/common.js'
 import { buildTaskFlowModel, TaskBeamFlowView } from './tasks-flow.js'
 import { PlanTab } from './plan.js'
 import { TaskInspectorDrawer, explainTaskMeaning, AddTask } from './tasks-widgets.js'
+import { cuiThemeFromSkin } from '../v3/themes.js'
+import { CuiPageLeadBand } from '../v3/page-chrome.js'
 
-export function TasksTab({ board }) {
+export function TasksTab({ board, view = null, themeId = '' }) {
+  const resolvedTheme = themeId || cuiThemeFromSkin((view && view.uiSkin) || store.uiSkin || 'glass')
   const allTasks = (board && Array.isArray(board.tasks)) ? board.tasks.filter(Boolean) : []
   const filterAgent = store.filterAgent || ''
   const statusFilter = store.taskStatusFilter || 'all'
@@ -297,8 +300,24 @@ export function TasksTab({ board }) {
   }
 
   return h(
-    React.Fragment,
-    null,
+    'div',
+    {
+      className: 'cui-page-wrap',
+      'data-cui-page': 'tasks',
+      'data-cui-theme': resolvedTheme,
+    },
+    h(CuiPageLeadBand, {
+      themeId: resolvedTheme,
+      code: '02 FLOW',
+      titleZh: '目标推进与任务流',
+      titleEn: 'Goal & Task Flow',
+      subZh: runningAgentsCount > 0
+        ? `${runningAgentsCount} 个子代理在忙`
+        : (planSteps.length > 0 ? `共 ${planSteps.length} 个阶段步骤` : '把目标拆解成清晰流水线'),
+      subEn: runningAgentsCount > 0 ? `${runningAgentsCount} workers running` : 'Structured execution flow',
+      metaText: `${doneTotal}/${allTasks.length} ${bi('完成', 'done')}${blockedTotal > 0 ? ` · ${blockedTotal} !` : ''}`,
+      tone: blockedTotal > 0 ? 'warn' : (runningAgentsCount > 0 ? 'accent' : 'ok'),
+    }),
     h(PlanTab, {
       board,
       topSlot: null,

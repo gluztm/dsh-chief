@@ -52,6 +52,8 @@ import {
 } from '../tts.js'
 import { buildSessionReportMarkdown, downloadSessionReportMarkdown } from '../report.js'
 import { Icon, Switch, AccCard, renderStructuredText } from '../components/common.js'
+import { cuiThemeFromSkin } from '../v3/themes.js'
+import { CuiPageLeadBand, cuiSegClassForTheme } from '../v3/page-chrome.js'
 
 export function PlanTab({
   board,
@@ -1150,7 +1152,8 @@ export function PlanTab({
 
 /* -------------------------------------- Settings & Configuration Tab (设置页) */
 
-export function HandoffTab({ view }) {
+export function HandoffTab({ view, themeId = '' }) {
+  const resolvedTheme = themeId || cuiThemeFromSkin((view && view.uiSkin) || 'glass')
   const meta = view.chiefMeta || {}
   const ledger = (view.secView && view.secView.llmLedger) || meta.llmLedgerSummary || {}
   const byCat = ledger.byCategory || {}
@@ -1273,15 +1276,30 @@ export function HandoffTab({ view }) {
 
   return h(
     'div',
-    { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+    {
+      className: 'cui-page-wrap',
+      'data-cui-page': 'settings',
+      'data-cui-theme': resolvedTheme,
+      style: { display: 'flex', flexDirection: 'column', gap: 9 },
+    },
+    h(CuiPageLeadBand, {
+      themeId: resolvedTheme,
+      code: '05 PREFS',
+      titleZh: '偏好设置与账本',
+      titleEn: 'Preferences & Ledger',
+      subZh: `${chiefDisplayName(view)} · ${langSummary}`,
+      subEn: `${chiefDisplayName(view)} · ${langSummary}`,
+      metaText: `v${EXPECTED_BACKEND_BUILD}`,
+      tone: 'accent',
+    }),
     h(
       'div',
-      { className: 'dnb-seg', style: { padding: 2 } },
+      { className: `dnb-seg ${cuiSegClassForTheme(resolvedTheme)} cui-settings-seg`, style: { padding: 3 } },
       settingsTabs.map(t =>
         h('button', {
           key: t.key,
           type: 'button',
-          className: 'dnb-seg-btn',
+          className: 'dnb-seg-btn cui-seg-btn',
           style: { padding: '5px 8px', fontSize: 11.5 },
           'data-active': settingsTab === t.key ? '1' : '0',
           onClick: () => setSettingsTab(t.key),
@@ -1361,8 +1379,8 @@ export function HandoffTab({ view }) {
             : null,
         ),
         h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 4, lineHeight: 1.45 } },
-          bi('✨ 彩蛋：叫 Claude/小克(温润纸感)、GPT/小G(静谧森系)、Gemini/哈基米(星夜幻想)、DeepSeek/鲸鱼娘(原生简约) 会自动切换对应代表色；换模型也会自动随一个昵称。',
-            '✨ Easter egg: Naming Claude, GPT, Gemini, or DeepSeek (or nicknames) auto-switches to its signature color theme; switching models rolls a matching name.')),
+          bi('✨ 彩蛋：叫小鲸鱼（原生简约）、小克（温润纸感）、小G（晨雾琉璃）、哈基米（星夜幻想）会自动切换对应外观；换模型也会自动随一个昵称。',
+            '✨ Easter egg: Naming Whale (Classic), Claude/Clawd (Warm Paper), Codex/GPT (Frosted Mist), or Gemini/Hakimi (Starlight) auto-switches theme; switching models rolls a nickname.')),
       ),
       // Navigation Layout Style (Top Classic Tabs vs Left Minimalist Rail)
       h(

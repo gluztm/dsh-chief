@@ -795,7 +795,7 @@ export async function askOrCommandChief(deps, {
           '- 平时讨论或问进展时，直接用 `reply` 回答，不要无故打扰主对话。',
           '- **极其重要 — 下达推动/催办指令时必须真发 `relays`**：当用户明确让你推动、催办、告诉主对话继续或改任务（如“push 一下主对话 / 催他继续 / 告诉主对话去做… / 改任务状态”）时，**即使当前处于 L0/L1 权限，也必须在同一个合法 JSON 中真实填写 `"relays": [{"target":"lead","mode":"followup","subject":"用户语音催办","text":"给主对话的具体可执行指令"}]`（必要时可附 `"elevationRequest": {"targetMode":"strategist","reason":"向主对话递送推动/催办指令需要 L2 参谋权限"}`）**，系统会按 L0–L3 自动弹提权/确认窗并在批准后立即递送；**绝对禁止在没有触发真实 `relays` 的情况下嘴上在 `reply` 里声称“已经替你催了/已发出/让它接着做”！**',
           ...(permRank >= 1
-            ? ['- 若用户在聊天中透露了值得长期记住的个人偏好、回答习惯、技术决定或规矩，可在同一个 JSON 中附带可选 `"memoryChanges": [{"op":"add","category":"preference|discipline|architecture|progress|team","text":"一句完整记忆"}]`，系统会自动写入你的长期记忆本。']
+            ? ['- 若用户在聊天中透露了个人偏好、习惯节奏或轻量大概细节线索，可在同一个 JSON 中附带可选 `"memoryChanges": [{"op":"add","category":"preference|discipline|architecture|progress|team","text":"一句轻便记忆"}]`（注意：长篇可复现经验、排障步骤与避坑清单请入档案柜，勿堆进记忆）。']
             : []),
           '- 若用户明确要求“先整理成任务草稿给我看、确认后再发给主对话”，可在同一个 JSON 中附加可选 `"handoffDraft": "给主对话的简明执行指令"`（前端会弹出人工确认按钮后再发送）。',
         ]

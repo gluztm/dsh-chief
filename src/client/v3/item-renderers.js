@@ -1,0 +1,1012 @@
+/**
+ * src/client/v3/item-renderers.js — 4 套完全独立的记忆与资料条目 React 组件 (`CuiMemoryListRenderer` / `CuiDocsListRenderer`)
+ *
+ * 定位差异与视觉形态分离：
+ *   - **记忆 (`CuiMemoryListRenderer`)**：随身轻便签 / 脉络碎记（仅参谋私密，记大概细节与偏好）
+ *     左侧细脉络色条 + 紧凑轻盈行 + 右侧微缩活力条 + 展开带「⤒ 沉淀为档案」按钮。
+ *   - **资料 (`CuiDocsListRenderer`)**：工程经验卷宗 / 避坑手册（可递主对话复用）
+ *     明显双层结构：顶部卷宗眉条（Wiki/桌面/全局/本局徽标 + 标签 + 快捷「↗ 递主对话」）+ 加粗标题 + 2 行摘要 + 元数据行。
+ *
+ * 四套独立组件架构：
+ *   1. `slate`    (`原生简约`): 轻便签 vs 实感档案文件夹卡
+ *   2. `linen` (`温润纸感`): 零外框发丝碎记 vs 典籍书目双层清单
+ *   3. `glass`      (`晨雾琉璃`): 云母轻卡 + 终端舱 vs 双层文件舱
+ *   4. `prism`     (`星夜幻想`): 零缝脉冲行 vs 零缝光学档案矩阵
+ */
+
+import { React, h } from '../react-runtime.js'
+import { bi } from '../i18n.js'
+import { clampTitle, timeLabel } from '../utils.js'
+import { extMemCatMeta } from '../tabs/extmem-starfield.js'
+import { cuiSplitMemoryText, CUI_DEFAULT_THEME } from './themes.js'
+
+function cuiSafeCat(category) {
+  const valid = ['preference', 'rule', 'decision', 'lesson', 'bond']
+  return valid.includes(category) ? category : 'preference'
+}
+
+function cuiPrismCatCode(cat) {
+  if (cat === 'rule') return 'RULE'
+  if (cat === 'decision') return 'DEC'
+  if (cat === 'lesson') return 'CASE'
+  if (cat === 'bond') return 'BOND'
+  return 'PREF'
+}
+
+function cuiVitalityPct(it) {
+  const raw = Number(it && it.vitality)
+  if (!Number.isFinite(raw) || raw <= 0) return it && it.pinned ? 100 : 72
+  return Math.max(12, Math.min(100, Math.round(raw)))
+}
+
+function cuiDocKindLabel(it) {
+  if (it && it.dossierKind === 'wiki') return bi('📘 Wiki 手册', '📘 Wiki')
+  if (it && it.takenOut) return bi('📌 桌面在用', '📌 On Desk')
+  if (it && it._scope === 'global') return bi('🌐 全局经验', '🌐 Global')
+  return bi('🗂 本局档案', '🗂 Session')
+}
+
+function cuiDocKindTip(it) {
+  if (it && it.dossierKind === 'wiki') {
+    return {
+      title: bi('📘 Wiki 专题手册', '📘 Compiled Topic Wiki'),
+      meta: bi('专题合集', 'Synthesized'),
+      text: bi('由多份同类经验自动综合而成的全局手册，适合一次性看懂整体架构与规则全貌。', 'Synthesized from multiple dossiers into one cohesive topic handbook.'),
+    }
+  }
+  if (it && it.takenOut) {
+    return {
+      title: bi('📌 桌面在用资料', '📌 Pinned to Active Desk'),
+      meta: bi('主对话自动可读', 'In @lead Prompt'),
+      text: bi('当前已放到桌面热存，主对话每轮都能直接看见；任务完成后可撤回省出上下文空间。', 'Pinned on Desk so @lead sees it automatically every turn. Unpin when finished.'),
+    }
+  }
+  if (it && it._scope === 'global') {
+    return {
+      title: bi('🌐 全局工程经验', '🌐 Global Engineering Archive'),
+      meta: bi('跨项目通用', 'Cross-Repo'),
+      text: bi('跨所有项目长期复用的排障经验、环境事实与避坑清单；默认占 0 字节，按需放桌或递给主对话。', 'Reusable across all repos; 0-byte until pinned or relayed.'),
+    }
+  }
+  return {
+    title: bi('🗂 本局项目档案', '🗂 Session Project Archive'),
+    meta: bi('当前会话', 'This Chat'),
+    text: bi('仅跟随当前会话或仓库的坐标、断点与临时契约，不污染其他项目。', 'Scoped to this conversation/workspace only.'),
+  }
+}
+
+function cuiDocPrismCode(it) {
+  if (it && it.dossierKind === 'wiki') return 'WIKI'
+  if (it && it.takenOut) return 'DESK'
+  return it && it._scope === 'global' ? 'GLOB' : 'SESS'
+}
+
+function cuiDocTagsList(it) {
+  const arr = Array.isArray(it && it.tags) ? it.tags.filter(Boolean) : []
+  return arr.slice(0, 2)
+}
+
+function cuiExtractDocContent(it, detail) {
+  const preview = String(it.summary || it.hookCue || (Array.isArray(it.pointPreviews) && it.pointPreviews[0]) || '').replace(/\s+/g, ' ').trim()
+  const pts = Array.isArray(detail && detail.points) ? detail.points : []
+  const fullText = (detail && detail.body)
+    || (pts.length > 0 ? pts.map((p, idx) => `${idx + 1}. ${p.title || ''}${p.detail ? `\n   ${p.detail}` : (p.cue ? `\n   ${p.cue}` : '')}`).join('\n') : '')
+    || preview
+    || bi('暂无正文内容，点击下方编辑补全。', 'No body text yet.')
+  const ptsCount = pts.length || Number(it.pointCount || 0) || (Array.isArray(it.pointPreviews) ? it.pointPreviews.length : 0)
+  return { preview, fullText, ptsCount }
+}
+
+function cuiBuildMemoryMetaStamp(it) {
+  const datePart = it.date || it.lastActive || ''
+  const vitPart = it.vitality ? `${Math.round(it.vitality)}%` : ''
+  return [datePart, vitPart].filter(Boolean).join(' · ')
+}
+
+function cuiRenderVitalMeter(it, cat) {
+  const pct = cuiVitalityPct(it)
+  return h(
+    'span',
+    {
+      className: 'cui-mem-vital',
+      'data-cui-tip-title': bi(`艾宾浩斯活力度 ${pct}%`, `Ebbinghaus Vitality ${pct}%`),
+      'data-cui-tip-meta': it && it.pinned ? bi('已常驻锁定', 'Pinned 100%') : bi('随时间自然衰减', 'Natural Decay'),
+      'data-cui-tip': bi('越常提起或强化就越鲜活，久不提及会温和淡出；展开点「设为常驻」可永久锁定不遗忘。', 'Reinforces with reuse and gently fades over time; pin to keep at 100%.'),
+    },
+    h('span', {
+      className: 'cui-mem-vital-fill',
+      'data-cat': cat,
+      style: { width: `${pct}%` },
+    }),
+  )
+}
+
+function cuiRenderDocQuickRelay(it, onRelay, linkStyle = false) {
+  return h('button', {
+    type: 'button',
+    className: linkStyle ? 'cui-ed-link-btn cui-doc-relay-mini' : 'cui-doc-relay-mini',
+    'data-cui-tip-title': bi('立即递给主对话', 'Relay Playbook to @lead'),
+    'data-cui-tip-meta': bi('按需单次注入', 'On-Demand'),
+    'data-cui-tip': bi('把这份经验作为本轮背景精准递给主对话照着做，不长期占桌面预算。', 'Send this dossier to @lead for the current task without taking Desk quota.'),
+    onClick: e => {
+      e.stopPropagation()
+      onRelay(it)
+    },
+  }, bi('↗ 递主对话', '↗ Relay'))
+}
+
+/* ============================================================================
+ * MEMORY LIST RENDERERS (轻便签 / 脉络碎记 — 4 distinct React structures)
+ * ============================================================================ */
+
+function cuiRenderMemoryEditor({ editDraft, savingEdit, onChangeDraft, onCancelEdit, onSaveEdit, it, linkStyle = false }) {
+  return h(
+    React.Fragment,
+    null,
+    h('textarea', {
+      className: 'cui-well-textarea',
+      value: editDraft,
+      onChange: e => onChangeDraft(e.target.value),
+    }),
+    h(
+      'div',
+      { className: 'cui-btn-group', style: { justifyContent: 'flex-end' } },
+      h('button', {
+        type: 'button',
+        className: linkStyle ? 'cui-ed-link-btn' : 'cui-btn',
+        onClick: onCancelEdit,
+      }, bi('取消', 'Cancel')),
+      h('button', {
+        type: 'button',
+        className: 'cui-btn',
+        'data-tone': 'primary',
+        disabled: !editDraft.trim() || savingEdit,
+        onClick: () => void onSaveEdit(it),
+      }, savingEdit ? bi('保存中…', 'Saving…') : bi('保存', 'Save')),
+    ),
+  )
+}
+
+export function CuiMemoryListRenderer({
+  themeId = CUI_DEFAULT_THEME,
+  items = [],
+  expandedId = '',
+  editId = '',
+  editDraft = '',
+  savingEdit = false,
+  writable = true,
+  onToggleExpand,
+  onStartEdit,
+  onCancelEdit,
+  onChangeDraft,
+  onSaveEdit,
+  onTogglePin,
+  onPromoteToArchive,
+  onForget,
+}) {
+  if (themeId === 'linen') {
+    return h(
+      'div',
+      { className: 'cui-ed-stream cui-mem-stream' },
+      items.map((it, idx) => {
+        const cardId = it.id || `mem-${idx}`
+        const isExpanded = expandedId === cardId
+        const isEditing = editId === cardId
+        const cat = cuiSafeCat(it.category)
+        const cm = extMemCatMeta(cat)
+        const parsed = cuiSplitMemoryText(it.text || it.preview || '', it.title || '')
+        const stamp = cuiBuildMemoryMetaStamp(it)
+
+        return h(
+          'article',
+          { key: cardId, className: 'cui-ed-entry cui-mem-ed-note', 'data-expanded': isExpanded ? '1' : '0' },
+          h(
+            'div',
+            {
+              className: 'cui-ed-entry-head',
+              onClick: () => { if (!isEditing) onToggleExpand(cardId) },
+            },
+            h(
+              'div',
+              { className: 'cui-ed-entry-kicker', style: { justifyContent: 'space-between' } },
+              h(
+                'div',
+                { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+                h('span', { className: 'cui-ed-kicker-dot', 'data-cat': cat }),
+                h('span', { className: 'cui-ed-kicker-label' }, bi(cm.labelZh, cm.labelEn)),
+                it.pinned
+                  ? h('span', {
+                      className: 'cui-ed-pin-badge',
+                      'data-cui-tip-title': bi('常驻优先记忆', 'Pinned Memory'),
+                      'data-cui-tip': bi('已锁定活力度 100%，每次参谋交流都会优先带上它。', 'Locked at 100% vitality for Chief prompts.'),
+                    }, bi('常驻', 'Pinned'))
+                  : null,
+              ),
+              cuiRenderVitalMeter(it, cat),
+            ),
+            h('div', { className: 'cui-ed-entry-title cui-mem-note-title' }, parsed.title),
+            !isExpanded && parsed.preview
+              ? h('div', { className: 'cui-ed-entry-preview' }, parsed.preview)
+              : null,
+          ),
+          isExpanded
+            ? h(
+                'div',
+                { className: 'cui-ed-quote-drawer', onClick: e => e.stopPropagation() },
+                isEditing
+                  ? cuiRenderMemoryEditor({ editDraft, savingEdit, onChangeDraft, onCancelEdit, onSaveEdit, it, linkStyle: true })
+                  : h(
+                      React.Fragment,
+                      null,
+                      h('div', { className: 'cui-ed-quote-body' }, parsed.full),
+                      h(
+                        'div',
+                        { className: 'cui-ed-quote-foot' },
+                        h(
+                          'div',
+                          { className: 'cui-ed-link-group' },
+                          h('button', {
+                            type: 'button',
+                            className: 'cui-ed-link-btn',
+                            'data-active': it.pinned ? '1' : '0',
+                            disabled: !writable,
+                            'data-cui-tip-title': it.pinned ? bi('取消常驻锁定', 'Unpin Memory') : bi('设为常驻记忆', 'Pin Memory'),
+                            'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
+                            onClick: () => void onTogglePin(it),
+                          }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
+                          typeof onPromoteToArchive === 'function'
+                            ? h('button', {
+                                type: 'button',
+                                className: 'cui-ed-link-btn',
+                                'data-cui-tip-title': bi('升级为共享工程档案', 'Promote to Global Archive'),
+                                'data-cui-tip-meta': bi('打通记忆 → 资料', 'Memory → Docs'),
+                                'data-cui-tip': bi('如果这条已总结出可复现步骤或硬避坑点，点此一键复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this note to Global Archive so @lead can reuse it (keeps source memory).'),
+                                onClick: () => void onPromoteToArchive(it),
+                              }, bi('⤒ 沉淀为档案', '⤒ To Archive'))
+                            : null,
+                          writable
+                            ? h('button', {
+                                type: 'button',
+                                className: 'cui-ed-link-btn',
+                                onClick: () => onStartEdit(cardId, parsed.full),
+                              }, bi('编辑', 'Edit'))
+                            : null,
+                          writable
+                            ? h('button', {
+                                type: 'button',
+                                className: 'cui-ed-link-btn',
+                                'data-tone': 'danger',
+                                onClick: () => void onForget(it),
+                              }, bi('忘掉', 'Forget'))
+                            : null,
+                        ),
+                        stamp ? h('span', { className: 'cui-ed-stamp' }, stamp) : null,
+                      ),
+                    ),
+              )
+            : null,
+        )
+      }),
+    )
+  }
+
+  if (themeId === 'glass') {
+    return h(
+      'div',
+      { className: 'cui-cdx-list cui-mem-list' },
+      items.map((it, idx) => {
+        const cardId = it.id || `mem-${idx}`
+        const isExpanded = expandedId === cardId
+        const isEditing = editId === cardId
+        const cat = cuiSafeCat(it.category)
+        const cm = extMemCatMeta(cat)
+        const parsed = cuiSplitMemoryText(it.text || it.preview || '', it.title || '')
+        const stamp = cuiBuildMemoryMetaStamp(it)
+
+        return h(
+          'div',
+          { key: cardId, className: 'cui-cdx-card cui-mem-note', 'data-cat': cat, 'data-expanded': isExpanded ? '1' : '0' },
+          h(
+            'div',
+            { className: 'cui-cdx-card-head cui-mem-note-head', onClick: () => { if (!isEditing) onToggleExpand(cardId) } },
+            h('span', { className: 'cui-mem-stem', 'data-cat': cat, 'aria-hidden': 'true' }),
+            h(
+              'div',
+              { className: 'cui-mem-note-main' },
+              h(
+                'div',
+                { className: 'cui-cdx-card-top' },
+                h('div', { className: 'cui-cdx-card-title cui-mem-note-title' }, parsed.title),
+                h(
+                  'div',
+                  { className: 'cui-card-meta' },
+                  cuiRenderVitalMeter(it, cat),
+                  h('span', { className: 'cui-mem-cat-txt', 'data-cat': cat }, bi(cm.labelZh, cm.labelEn)),
+                  it.pinned
+                    ? h('span', {
+                        className: 'cui-pin-dot',
+                        'data-cui-tip-title': bi('常驻优先记忆', 'Pinned Memory'),
+                        'data-cui-tip': bi('已锁定活力度 100%，每次参谋交流都会优先带上它。', 'Locked at 100% vitality for Chief prompts.'),
+                      })
+                    : null,
+                ),
+              ),
+              !isExpanded && parsed.preview
+                ? h('div', { className: 'cui-cdx-card-preview' }, parsed.preview)
+                : null,
+            ),
+          ),
+          isExpanded
+            ? h(
+                'div',
+                { className: 'cui-cdx-pane', onClick: e => e.stopPropagation() },
+                h(
+                  'div',
+                  { className: 'cui-cdx-pane-head' },
+                  h('span', { className: 'cui-cdx-pane-label' }, it.pinned ? 'PINNED CLUE' : 'MEMORY CLUE'),
+                  h('span', { className: 'cui-cdx-pane-meta' }, stamp || bi(cm.labelZh, cm.labelEn)),
+                ),
+                h(
+                  'div',
+                  { className: 'cui-cdx-pane-body' },
+                  isEditing
+                    ? cuiRenderMemoryEditor({ editDraft, savingEdit, onChangeDraft, onCancelEdit, onSaveEdit, it })
+                    : h('div', { className: 'cui-well-body', style: { fontFamily: 'var(--cui-font-sans)' } }, parsed.full),
+                ),
+                !isEditing
+                  ? h(
+                      'div',
+                      { className: 'cui-cdx-pane-foot' },
+                      h('button', {
+                        type: 'button',
+                        className: 'cui-btn',
+                        'data-tone': it.pinned ? 'amber' : undefined,
+                        disabled: !writable,
+                        'data-cui-tip-title': it.pinned ? bi('取消常驻锁定', 'Unpin Memory') : bi('设为常驻记忆', 'Pin Memory'),
+                        'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
+                        onClick: () => void onTogglePin(it),
+                      }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
+                      typeof onPromoteToArchive === 'function'
+                        ? h('button', {
+                            type: 'button',
+                            className: 'cui-btn',
+                            'data-tone': 'cyan',
+                            'data-cui-tip-title': bi('升级为共享工程档案', 'Promote to Global Archive'),
+                            'data-cui-tip-meta': bi('打通记忆 → 资料', 'Memory → Docs'),
+                            'data-cui-tip': bi('如果这条已总结出可复现步骤或硬避坑点，点此一键复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this note to Global Archive so @lead can reuse it (keeps source memory).'),
+                            onClick: () => void onPromoteToArchive(it),
+                          }, bi('⤒ 沉淀为档案', '⤒ Archive'))
+                        : null,
+                      writable
+                        ? h('button', {
+                            type: 'button',
+                            className: 'cui-btn',
+                            onClick: () => onStartEdit(cardId, parsed.full),
+                          }, bi('编辑', 'Edit'))
+                        : null,
+                      writable
+                        ? h('button', {
+                            type: 'button',
+                            className: 'cui-btn',
+                            'data-tone': 'danger',
+                            onClick: () => void onForget(it),
+                          }, bi('忘掉', 'Forget'))
+                        : null,
+                    )
+                  : null,
+              )
+            : null,
+        )
+      }),
+    )
+  }
+
+  if (themeId === 'prism') {
+    return h(
+      'div',
+      { className: 'cui-prm-bento cui-mem-bento' },
+      items.map((it, idx) => {
+        const cardId = it.id || `mem-${idx}`
+        const isExpanded = expandedId === cardId
+        const isEditing = editId === cardId
+        const cat = cuiSafeCat(it.category)
+        const cm = extMemCatMeta(cat)
+        const parsed = cuiSplitMemoryText(it.text || it.preview || '', it.title || '')
+
+        return h(
+          'div',
+          { key: cardId, className: 'cui-prm-row', 'data-expanded': isExpanded ? '1' : '0' },
+          h(
+            'div',
+            { className: 'cui-prm-row-head', onClick: () => { if (!isEditing) onToggleExpand(cardId) } },
+            h('span', { className: 'cui-prm-micro-badge', 'data-cat': cat }, cuiPrismCatCode(cat)),
+            h(
+              'div',
+              { className: 'cui-prm-row-main' },
+              h('div', { className: 'cui-prm-row-title' }, parsed.title),
+              !isExpanded && parsed.preview
+                ? h('div', { className: 'cui-prm-row-preview' }, parsed.preview)
+                : null,
+            ),
+            h(
+              'div',
+              { className: 'cui-card-meta' },
+              cuiRenderVitalMeter(it, cat),
+              h('span', { style: { fontSize: 10, color: 'var(--cui-faint)' } }, bi(cm.labelZh, cm.labelEn)),
+              it.pinned ? h('span', { className: 'cui-pin-dot', title: bi('常驻优先注入', 'Pinned') }) : null,
+            ),
+          ),
+          isExpanded
+            ? h(
+                'div',
+                { className: 'cui-prm-drawer', onClick: e => e.stopPropagation() },
+                h('div', { className: 'cui-prm-spectrum-line', 'aria-hidden': 'true' }),
+                isEditing
+                  ? cuiRenderMemoryEditor({ editDraft, savingEdit, onChangeDraft, onCancelEdit, onSaveEdit, it })
+                  : h(
+                      React.Fragment,
+                      null,
+                      h('div', { className: 'cui-well-body' }, parsed.full),
+                      h(
+                        'div',
+                        { className: 'cui-prm-kv-row' },
+                        h('span', { className: 'cui-prm-kv' }, h('b', null, 'SCOPE'), 'CHIEF-PRIVATE'),
+                        h('span', { className: 'cui-prm-kv' }, h('b', null, 'MODE'), it.pinned ? 'PINNED' : 'CLUE'),
+                        h('span', { className: 'cui-prm-kv' }, h('b', null, 'VITAL'), `${cuiVitalityPct(it)}%`),
+                      ),
+                      h(
+                        'div',
+                        { className: 'cui-btn-group', style: { marginTop: 6 } },
+                        h('button', {
+                          type: 'button',
+                          className: 'cui-btn',
+                          'data-tone': it.pinned ? 'amber' : undefined,
+                          disabled: !writable,
+                          'data-cui-tip-title': it.pinned ? bi('取消常驻锁定', 'Unpin Memory') : bi('设为常驻记忆', 'Pin Memory'),
+                          'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
+                          onClick: () => void onTogglePin(it),
+                        }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
+                        typeof onPromoteToArchive === 'function'
+                          ? h('button', {
+                              type: 'button',
+                              className: 'cui-btn',
+                              'data-tone': 'cyan',
+                              'data-cui-tip-title': bi('升级为共享工程档案', 'Promote to Global Archive'),
+                              'data-cui-tip-meta': bi('打通记忆 → 资料', 'Memory → Docs'),
+                              'data-cui-tip': bi('如果这条已总结出可复现步骤或硬避坑点，点此一键复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this note to Global Archive so @lead can reuse it (keeps source memory).'),
+                              onClick: () => void onPromoteToArchive(it),
+                            }, bi('⤒ 沉淀为档案', '⤒ Archive'))
+                          : null,
+                        writable
+                          ? h('button', {
+                              type: 'button',
+                              className: 'cui-btn',
+                              onClick: () => onStartEdit(cardId, parsed.full),
+                            }, bi('编辑', 'Edit'))
+                          : null,
+                        writable
+                          ? h('button', {
+                              type: 'button',
+                              className: 'cui-btn',
+                              'data-tone': 'danger',
+                              onClick: () => void onForget(it),
+                            }, bi('忘掉', 'Forget'))
+                          : null,
+                      ),
+                    ),
+              )
+            : null,
+        )
+      }),
+    )
+  }
+
+  // Classic Clean (原生简约：轻便签脉络流)
+  return h(
+    'div',
+    { className: 'cui-list cui-mem-list' },
+    items.map((it, idx) => {
+      const cardId = it.id || `mem-${idx}`
+      const isExpanded = expandedId === cardId
+      const isEditing = editId === cardId
+      const cat = cuiSafeCat(it.category)
+      const cm = extMemCatMeta(cat)
+      const parsed = cuiSplitMemoryText(it.text || it.preview || '', it.title || '')
+
+      return h(
+        'div',
+        { key: cardId, className: 'cui-card cui-mem-note', 'data-cat': cat, 'data-expanded': isExpanded ? '1' : '0' },
+        h(
+          'div',
+          { className: 'cui-card-head cui-mem-note-head', onClick: () => { if (!isEditing) onToggleExpand(cardId) } },
+          h('span', { className: 'cui-mem-stem', 'data-cat': cat, 'aria-hidden': 'true' }),
+          h(
+            'div',
+            { className: 'cui-mem-note-main' },
+            h(
+              'div',
+              { className: 'cui-card-top' },
+              h('div', { className: 'cui-card-title cui-mem-note-title' }, parsed.title),
+              h(
+                'div',
+                { className: 'cui-card-meta' },
+                cuiRenderVitalMeter(it, cat),
+                h('span', { className: 'cui-mem-cat-txt', 'data-cat': cat }, bi(cm.labelZh, cm.labelEn)),
+                it.pinned
+                  ? h('span', {
+                      className: 'cui-pin-dot',
+                      'data-cui-tip-title': bi('常驻优先记忆', 'Pinned Memory'),
+                      'data-cui-tip': bi('已锁定活力度 100%，每次参谋交流都会优先带上它。', 'Locked at 100% vitality for Chief prompts.'),
+                    })
+                  : null,
+              ),
+            ),
+            !isExpanded && parsed.preview
+              ? h('div', { className: 'cui-card-preview' }, parsed.preview)
+              : null,
+          ),
+        ),
+        isExpanded
+          ? h(
+              'div',
+              { className: 'cui-well-box', onClick: e => e.stopPropagation() },
+              isEditing
+                ? cuiRenderMemoryEditor({ editDraft, savingEdit, onChangeDraft, onCancelEdit, onSaveEdit, it })
+                : h(
+                    React.Fragment,
+                    null,
+                    h('div', { className: 'cui-well-body' }, parsed.full),
+                    h(
+                      'div',
+                      { className: 'cui-well-actions' },
+                      h(
+                        'div',
+                        { className: 'cui-btn-group' },
+                        h('button', {
+                          type: 'button',
+                          className: 'cui-btn',
+                          'data-tone': it.pinned ? 'amber' : undefined,
+                          disabled: !writable,
+                          'data-cui-tip-title': it.pinned ? bi('取消常驻锁定', 'Unpin Memory') : bi('设为常驻记忆', 'Pin Memory'),
+                          'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
+                          onClick: () => void onTogglePin(it),
+                        }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
+                        typeof onPromoteToArchive === 'function'
+                          ? h('button', {
+                              type: 'button',
+                              className: 'cui-btn',
+                              'data-tone': 'cyan',
+                              'data-cui-tip-title': bi('升级为共享工程档案', 'Promote to Global Archive'),
+                              'data-cui-tip-meta': bi('打通记忆 → 资料', 'Memory → Docs'),
+                              'data-cui-tip': bi('如果这条已总结出可复现步骤或硬避坑点，点此一键复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this note to Global Archive so @lead can reuse it (keeps source memory).'),
+                              onClick: () => void onPromoteToArchive(it),
+                            }, bi('⤒ 沉淀为档案', '⤒ Archive'))
+                          : null,
+                        writable
+                          ? h('button', {
+                              type: 'button',
+                              className: 'cui-btn',
+                              onClick: () => onStartEdit(cardId, parsed.full),
+                            }, bi('编辑', 'Edit'))
+                          : null,
+                        writable
+                          ? h('button', {
+                              type: 'button',
+                              className: 'cui-btn',
+                              'data-tone': 'danger',
+                              onClick: () => void onForget(it),
+                            }, bi('忘掉', 'Forget'))
+                          : null,
+                      ),
+                      h('span', { style: { fontSize: 10.5, fontFamily: 'var(--cui-font-mono)', color: 'var(--cui-faint)' } }, cuiBuildMemoryMetaStamp(it)),
+                    ),
+                  ),
+            )
+          : null,
+      )
+    }),
+  )
+}
+
+/* ============================================================================
+ * DOCS LIST RENDERERS (工程经验卷宗 / 避坑手册 — 4 distinct React structures)
+ * ============================================================================ */
+
+export function CuiDocsListRenderer({
+  themeId = CUI_DEFAULT_THEME,
+  docs = [],
+  detailsMap = {},
+  expandedId = '',
+  isBoundSession = false,
+  onToggleExpand,
+  onRelay,
+  onToggleDesktop,
+  onEdit,
+  onArchive,
+}) {
+  if (themeId === 'linen') {
+    return h(
+      'div',
+      { className: 'cui-ed-stream cui-doc-ed-stream' },
+      docs.map(it => {
+        const key = `${it._scope}:${it.id}`
+        const isExpanded = expandedId === key
+        const detail = detailsMap && detailsMap[it.id]
+        const { preview, fullText, ptsCount } = cuiExtractDocContent(it, detail)
+        const cat = it.dossierKind === 'wiki' ? 'wiki' : (it.takenOut ? 'desktop' : it._scope)
+        const kindTip = cuiDocKindTip(it)
+        const tags = cuiDocTagsList(it)
+
+        return h(
+          'article',
+          { key, className: 'cui-ed-entry cui-doc-ed-entry', 'data-cat': cat, 'data-expanded': isExpanded ? '1' : '0' },
+          h(
+            'div',
+            { className: 'cui-ed-entry-head', onClick: () => onToggleExpand(it) },
+            h(
+              'div',
+              { className: 'cui-doc-ribbon', 'data-flat': '1' },
+              h(
+                'div',
+                { className: 'cui-doc-ribbon-left' },
+                h('span', {
+                  className: 'cui-doc-kind',
+                  'data-cat': cat,
+                  'data-cui-tip-title': kindTip.title,
+                  'data-cui-tip-meta': kindTip.meta,
+                  'data-cui-tip': kindTip.text,
+                }, cuiDocKindLabel(it)),
+                tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
+              ),
+              cuiRenderDocQuickRelay(it, onRelay, true),
+            ),
+            h('div', { className: 'cui-ed-entry-title cui-doc-title' }, it.title || bi('未命名经验档案', 'Untitled Playbook')),
+            !isExpanded && preview ? h('div', { className: 'cui-doc-summary' }, preview) : null,
+            (ptsCount > 0 || it.updatedAt)
+              ? h('div', { className: 'cui-doc-footmeta' },
+                  ptsCount > 0 ? h('span', null, bi(`${ptsCount} 条要点`, `${ptsCount} points`)) : null,
+                  it.updatedAt ? h('span', null, timeLabel(it.updatedAt)) : null)
+              : null,
+          ),
+          isExpanded
+            ? h(
+                'div',
+                { className: 'cui-ed-quote-drawer', onClick: e => e.stopPropagation() },
+                !detail && !preview
+                  ? h('div', { style: { fontSize: 11.5, color: 'var(--cui-faint)' } }, bi('正在读取完整经验卷宗…', 'Loading playbook…'))
+                  : h('div', { className: 'cui-ed-quote-body' }, fullText),
+                h(
+                  'div',
+                  { className: 'cui-ed-quote-foot' },
+                  h(
+                    'div',
+                    { className: 'cui-ed-link-group' },
+                    h('button', {
+                      type: 'button',
+                      className: 'cui-ed-link-btn',
+                      'data-active': '1',
+                      'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
+                      'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                      onClick: () => onRelay(it),
+                    }, bi('递给主对话', 'Relay')),
+                    h('button', {
+                      type: 'button',
+                      className: 'cui-ed-link-btn',
+                      disabled: !it.takenOut && !isBoundSession,
+                      'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
+                      'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                      onClick: () => onToggleDesktop(it),
+                    }, it.takenOut ? bi('撤出桌面', 'Unpin') : bi('放上桌面', 'Pin Desk')),
+                    h('button', {
+                      type: 'button',
+                      className: 'cui-ed-link-btn',
+                      'data-cui-tip': bi('修改标题、标签、重要度曲别针或正文要点。', 'Edit title, tags, paperclip & body.'),
+                      onClick: () => onEdit(it),
+                    }, bi('编辑', 'Edit')),
+                    h('button', {
+                      type: 'button',
+                      className: 'cui-ed-link-btn',
+                      'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
+                      'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                      onClick: () => onArchive(it),
+                    }, bi('冷藏', 'Vault')),
+                  ),
+                  it.updatedAt ? h('span', { className: 'cui-ed-stamp' }, timeLabel(it.updatedAt)) : null,
+                ),
+              )
+            : null,
+        )
+      }),
+    )
+  }
+
+  if (themeId === 'glass') {
+    return h(
+      'div',
+      { className: 'cui-cdx-list cui-doc-list' },
+      docs.map(it => {
+        const key = `${it._scope}:${it.id}`
+        const isExpanded = expandedId === key
+        const detail = detailsMap && detailsMap[it.id]
+        const { preview, fullText, ptsCount } = cuiExtractDocContent(it, detail)
+        const cat = it.dossierKind === 'wiki' ? 'wiki' : (it.takenOut ? 'desktop' : it._scope)
+        const kindTip = cuiDocKindTip(it)
+        const tags = cuiDocTagsList(it)
+
+        return h(
+          'div',
+          { key, className: 'cui-cdx-card cui-doc-dossier', 'data-cat': cat, 'data-expanded': isExpanded ? '1' : '0' },
+          h(
+            'div',
+            { className: 'cui-doc-ribbon', onClick: () => onToggleExpand(it) },
+            h(
+              'div',
+              { className: 'cui-doc-ribbon-left' },
+              h('span', { className: 'cui-doc-kind', 'data-cat': cat }, cuiDocKindLabel(it)),
+              tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
+            ),
+            cuiRenderDocQuickRelay(it, onRelay, false),
+          ),
+          h(
+            'div',
+            { className: 'cui-cdx-card-head', style: { paddingTop: 7 }, onClick: () => onToggleExpand(it) },
+            h('div', { className: 'cui-cdx-card-title cui-doc-title' }, it.title || bi('未命名经验档案', 'Untitled Playbook')),
+            !isExpanded && preview ? h('div', { className: 'cui-doc-summary' }, preview) : null,
+            (ptsCount > 0 || it.updatedAt)
+              ? h('div', { className: 'cui-doc-footmeta' },
+                  ptsCount > 0 ? h('span', null, bi(`${ptsCount} 条要点`, `${ptsCount} pts`)) : null,
+                  it.updatedAt ? h('span', null, timeLabel(it.updatedAt)) : null)
+              : null,
+          ),
+          isExpanded
+            ? h(
+                'div',
+                { className: 'cui-cdx-pane', onClick: e => e.stopPropagation() },
+                h(
+                  'div',
+                  { className: 'cui-cdx-pane-head' },
+                  h('span', { className: 'cui-cdx-pane-label' }, cuiDocPrismCode(it) + ' PLAYBOOK'),
+                  h('span', { className: 'cui-cdx-pane-meta' }, it.updatedAt ? timeLabel(it.updatedAt) : cuiDocKindLabel(it)),
+                ),
+                h(
+                  'div',
+                  { className: 'cui-cdx-pane-body' },
+                  !detail && !preview
+                    ? h('div', { style: { fontSize: 11.5, color: 'var(--cui-faint)' } }, bi('正在读取完整经验卷宗…', 'Loading playbook…'))
+                    : h('div', { className: 'cui-well-body', style: { fontFamily: 'var(--cui-font-sans)' } }, fullText),
+                ),
+                h(
+                  'div',
+                  { className: 'cui-cdx-pane-foot' },
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-tone': 'primary',
+                    'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
+                    'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                    onClick: () => onRelay(it),
+                  }, bi('递给主对话', 'Relay')),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-tone': it.takenOut ? 'success' : 'cyan',
+                    disabled: !it.takenOut && !isBoundSession,
+                    'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
+                    'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                    onClick: () => onToggleDesktop(it),
+                  }, it.takenOut ? bi('撤出桌面', 'Unpin Desk') : bi('放上桌面', 'Pin Desk')),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-cui-tip': bi('修改标题、标签、重要度曲别针或正文要点。', 'Edit title, tags, paperclip & body.'),
+                    onClick: () => onEdit(it),
+                  }, bi('编辑', 'Edit')),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
+                    'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                    onClick: () => onArchive(it),
+                  }, bi('冷藏', 'Vault')),
+                ),
+              )
+            : null,
+        )
+      }),
+    )
+  }
+
+  if (themeId === 'prism') {
+    return h(
+      'div',
+      { className: 'cui-prm-bento cui-doc-bento' },
+      docs.map(it => {
+        const key = `${it._scope}:${it.id}`
+        const isExpanded = expandedId === key
+        const detail = detailsMap && detailsMap[it.id]
+        const { preview, fullText, ptsCount } = cuiExtractDocContent(it, detail)
+        const cat = it.dossierKind === 'wiki' ? 'wiki' : (it.takenOut ? 'desktop' : it._scope)
+        const kindTip = cuiDocKindTip(it)
+        const tags = cuiDocTagsList(it)
+
+        return h(
+          'div',
+          { key, className: 'cui-prm-row cui-doc-prm-row', 'data-expanded': isExpanded ? '1' : '0' },
+          h(
+            'div',
+            { className: 'cui-doc-ribbon', 'data-flat': '1', onClick: () => onToggleExpand(it) },
+            h(
+              'div',
+              { className: 'cui-doc-ribbon-left' },
+              h('span', { className: 'cui-prm-micro-badge', 'data-cat': cat }, cuiDocPrismCode(it)),
+              h('span', {
+                className: 'cui-doc-kind-text',
+                'data-cui-tip-title': kindTip.title,
+                'data-cui-tip-meta': kindTip.meta,
+                'data-cui-tip': kindTip.text,
+              }, cuiDocKindLabel(it)),
+              tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
+            ),
+            cuiRenderDocQuickRelay(it, onRelay, false),
+          ),
+          h(
+            'div',
+            { className: 'cui-prm-row-head', style: { paddingTop: 5 }, onClick: () => onToggleExpand(it) },
+            h(
+              'div',
+              { className: 'cui-prm-row-main' },
+              h('div', { className: 'cui-prm-row-title cui-doc-title' }, it.title || bi('未命名经验档案', 'Untitled Playbook')),
+              !isExpanded && preview ? h('div', { className: 'cui-doc-summary' }, preview) : null,
+              (ptsCount > 0 || it.updatedAt)
+                ? h('div', { className: 'cui-doc-footmeta' },
+                    ptsCount > 0 ? h('span', null, bi(`${ptsCount} 条要点`, `${ptsCount} pts`)) : null,
+                    it.updatedAt ? h('span', null, timeLabel(it.updatedAt)) : null)
+                : null,
+            ),
+          ),
+          isExpanded
+            ? h(
+                'div',
+                { className: 'cui-prm-drawer', onClick: e => e.stopPropagation() },
+                h('div', { className: 'cui-prm-spectrum-line', 'aria-hidden': 'true' }),
+                !detail && !preview
+                  ? h('div', { style: { fontSize: 11.5, color: 'var(--cui-faint)' } }, bi('正在读取完整经验卷宗…', 'Loading playbook…'))
+                  : h('div', { className: 'cui-well-body' }, fullText),
+                h(
+                  'div',
+                  { className: 'cui-prm-kv-row' },
+                  h('span', { className: 'cui-prm-kv' }, h('b', null, 'SCOPE'), it._scope === 'global' ? 'GLOBAL · SHARED' : 'SESSION · SHARED'),
+                  it.updatedAt ? h('span', { className: 'cui-prm-kv' }, h('b', null, 'SYNC'), timeLabel(it.updatedAt)) : null,
+                ),
+                h(
+                  'div',
+                  { className: 'cui-btn-group', style: { marginTop: 6 } },
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-tone': 'primary',
+                    'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
+                    'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                    onClick: () => onRelay(it),
+                  }, bi('递给主对话', 'Relay')),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-tone': it.takenOut ? 'success' : 'cyan',
+                    disabled: !it.takenOut && !isBoundSession,
+                    'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
+                    'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                    onClick: () => onToggleDesktop(it),
+                  }, it.takenOut ? bi('撤出桌面', 'Unpin Desk') : bi('放上桌面', 'Pin Desk')),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-cui-tip': bi('修改标题、标签、重要度曲别针或正文要点。', 'Edit title, tags, paperclip & body.'),
+                    onClick: () => onEdit(it),
+                  }, bi('编辑', 'Edit')),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
+                    'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                    onClick: () => onArchive(it),
+                  }, bi('冷藏', 'Vault')),
+                ),
+              )
+            : null,
+        )
+      }),
+    )
+  }
+
+  // Classic Clean (原生简约：实感双层工程卷宗卡)
+  return h(
+    'div',
+    { className: 'cui-list cui-doc-list' },
+    docs.map(it => {
+      const key = `${it._scope}:${it.id}`
+      const isExpanded = expandedId === key
+      const detail = detailsMap && detailsMap[it.id]
+      const { preview, fullText, ptsCount } = cuiExtractDocContent(it, detail)
+      const cat = it.dossierKind === 'wiki' ? 'wiki' : (it.takenOut ? 'desktop' : it._scope)
+      const tags = cuiDocTagsList(it)
+
+      return h(
+        'div',
+        { key, className: 'cui-card cui-doc-dossier', 'data-cat': cat, 'data-expanded': isExpanded ? '1' : '0' },
+        h(
+          'div',
+          { className: 'cui-doc-ribbon', onClick: () => onToggleExpand(it) },
+          h(
+            'div',
+            { className: 'cui-doc-ribbon-left' },
+            h('span', { className: 'cui-doc-kind', 'data-cat': cat }, cuiDocKindLabel(it)),
+            tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
+          ),
+          cuiRenderDocQuickRelay(it, onRelay, false),
+        ),
+        h(
+          'div',
+          { className: 'cui-card-head', style: { paddingTop: 7 }, onClick: () => onToggleExpand(it) },
+          h('div', { className: 'cui-card-title cui-doc-title' }, it.title || bi('未命名经验档案', 'Untitled Playbook')),
+          !isExpanded && preview ? h('div', { className: 'cui-doc-summary' }, preview) : null,
+          (ptsCount > 0 || it.updatedAt)
+            ? h('div', { className: 'cui-doc-footmeta' },
+                ptsCount > 0 ? h('span', null, bi(`${ptsCount} 条可复现要点`, `${ptsCount} points`)) : null,
+                it.updatedAt ? h('span', null, timeLabel(it.updatedAt)) : null)
+            : null,
+        ),
+        isExpanded
+          ? h(
+              'div',
+              { className: 'cui-well-box', onClick: e => e.stopPropagation() },
+              !detail && !preview
+                ? h('div', { style: { fontSize: 11.5, color: 'var(--cui-faint)' } }, bi('正在读取完整经验卷宗…', 'Loading playbook…'))
+                : h('div', { className: 'cui-well-body' }, fullText),
+              h(
+                'div',
+                { className: 'cui-well-actions' },
+                h(
+                  'div',
+                  { className: 'cui-btn-group' },
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-tone': 'primary',
+                    'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
+                    'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                    onClick: () => onRelay(it),
+                  }, bi('递给主对话', 'Relay')),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-tone': it.takenOut ? 'success' : 'cyan',
+                    disabled: !it.takenOut && !isBoundSession,
+                    'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
+                    'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                    onClick: () => onToggleDesktop(it),
+                  }, it.takenOut ? bi('撤出桌面', 'Unpin Desk') : bi('放上桌面', 'Pin Desk')),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-cui-tip': bi('修改标题、标签、重要度曲别针或正文要点。', 'Edit title, tags, paperclip & body.'),
+                    onClick: () => onEdit(it),
+                  }, bi('编辑', 'Edit')),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
+                    'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                    onClick: () => onArchive(it),
+                  }, bi('冷藏', 'Vault')),
+                ),
+                it.updatedAt
+                  ? h('span', { style: { fontSize: 10.5, fontFamily: 'var(--cui-font-mono)', color: 'var(--cui-faint)' } }, timeLabel(it.updatedAt))
+                  : null,
+              ),
+            )
+          : null,
+      )
+    }),
+  )
+}

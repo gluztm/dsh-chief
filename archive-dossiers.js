@@ -12,6 +12,10 @@ import {
   DEFAULT_ARCHIVE_FOLDERS,
   DESKTOP_TOKEN_BUDGET,
   DESKTOP_MAX_ITEMS,
+  ACTIVE_DOSSIER_SOFT_LIMIT,
+  WIKI_PER_CABINET_CAP,
+  normalizeDossierKind,
+  normalizeCompiledFrom,
   normalizeDesktopCapacity,
   nextId,
   str,
@@ -214,11 +218,19 @@ export function getArchiveMeta(rootSessionId = '', targetOpt) {
   const takenOutCount = (sid && cabInfo.vaultScope !== 'global' && !cabInfo.unboundSession)
     ? store.items.filter(it => Array.isArray(it.takenOutSessions) && it.takenOutSessions.includes(sid)).length
     : 0
+  const wikiCount = store.items.filter(it => it.dossierKind === 'wiki' && !it.supersededBy).length
+  const supersededCount = store.items.filter(it => Boolean(it.supersededBy)).length
+  const activeNoteCount = store.items.filter(it => it.dossierKind !== 'wiki' && !it.supersededBy).length
   return {
     totalCount: store.items.length,
     folderCount: nonEmptyFolders.size || DEFAULT_ARCHIVE_FOLDERS.length,
     takenOutCount,
     unorganizedCount: store.items.filter(it => it.folder === 'inbox' || it.organizedBy === 'auto').length,
+    wikiCount,
+    supersededCount,
+    activeNoteCount,
+    activeSoftLimit: ACTIVE_DOSSIER_SOFT_LIMIT,
+    bloatWarning: activeNoteCount > ACTIVE_DOSSIER_SOFT_LIMIT,
     scope: cabInfo.vaultScope || cabInfo.scope || 'session',
     vaultScope: cabInfo.vaultScope || cabInfo.scope || 'session',
     isSystemGlobalVault: Boolean(cabInfo.isSystemGlobalVault),
@@ -485,6 +497,11 @@ export function listArchiveHeaders(rootSessionId = '', opts = {}, targetOpt) {
       matchedGlobalId: !isGlobalReq ? (diffEntry.matchedGlobalId || '') : '',
       matchedSessionItemId: isGlobalReq ? (diffEntry.matchedSessionItemId || '') : '',
       contentHash: it.contentHash || computeEntryContentHash(it),
+      dossierKind: it.dossierKind || 'note',
+      supersededBy: it.supersededBy || '',
+      supersededReason: it.supersededReason || '',
+      compiledFrom: Array.isArray(it.compiledFrom) ? it.compiledFrom : [],
+      lastAuditedAt: Number(it.lastAuditedAt) || 0,
       organizedBy: it.organizedBy,
       pointCount: Array.isArray(it.points) ? it.points.length : 0,
       pointPreviews: (Array.isArray(it.points) ? it.points : []).slice(0, 4).map(p => p.title),
@@ -505,6 +522,9 @@ export function listArchiveHeaders(rootSessionId = '', opts = {}, targetOpt) {
     : undefined
 
   const hookedCount = store.items.filter(it => it.hasHook).length
+  const wikiCount = store.items.filter(it => it.dossierKind === 'wiki' && !it.supersededBy).length
+  const supersededCount = store.items.filter(it => Boolean(it.supersededBy)).length
+  const activeNoteCount = store.items.filter(it => it.dossierKind !== 'wiki' && !it.supersededBy).length
   const viewerSummary = isGlobalReq
     ? {
         scope: 'global',
@@ -530,6 +550,11 @@ export function listArchiveHeaders(rootSessionId = '', opts = {}, targetOpt) {
     activeCabinetId: isGlobalReq ? '' : cabInfo.activeCabinetId,
     cabinets: isGlobalReq ? [] : cabInfo.cabinets,
     totalCount: store.items.length,
+    wikiCount,
+    supersededCount,
+    activeNoteCount,
+    activeSoftLimit: ACTIVE_DOSSIER_SOFT_LIMIT,
+    bloatWarning: activeNoteCount > ACTIVE_DOSSIER_SOFT_LIMIT,
     takenOutCount: desktop.pinnedDocuments.length,
     desktop,
     viewerSummary,
@@ -550,6 +575,9 @@ function pushArchiveHistorySnapshot(item, by = 'user') {
     paperclip: ['gold', 'silver', 'copper'].includes(item.paperclip) ? item.paperclip : 'silver',
     pointsCount: Array.isArray(item.points) ? item.points.length : 0,
     body: cleanMultiline(item.body || '', 8000),
+    dossierKind: item.dossierKind === 'wiki' ? 'wiki' : 'note',
+    supersededBy: str(item.supersededBy, '').trim().slice(0, 80),
+    supersededReason: clamp(item.supersededReason || '', 160),
     updatedAt: Number(item.updatedAt) || Date.now(),
     by: clamp(by || item.by || 'user', 40),
   }
@@ -655,6 +683,11 @@ export function getArchiveDetail(idOrTitle = '', rootSessionId = '', targetOpt) 
       points: hit.points,
       body: hit.body,
       contentHash: hit.contentHash || computeEntryContentHash(hit),
+      dossierKind: hit.dossierKind || 'note',
+      supersededBy: hit.supersededBy || '',
+      supersededReason: hit.supersededReason || '',
+      compiledFrom: Array.isArray(hit.compiledFrom) ? hit.compiledFrom : [],
+      lastAuditedAt: Number(hit.lastAuditedAt) || 0,
       by: hit.by,
       createdAt: hit.createdAt,
       updatedAt: hit.updatedAt,
@@ -700,11 +733,13 @@ function scoreAndRankArchiveItems(store, query = '', opts = {}) {
   const scored = []
   if (!rawQ) {
     for (const it of pool) {
-      const baseScore = it.paperclip === 'gold' ? 5 : it.paperclip === 'copper' ? 1 : 2
+      let baseScore = it.paperclip === 'gold' ? 5 : it.paperclip === 'copper' ? 1 : 2
+      if (it.supersededBy) baseScore *= 0.35
       scored.push({ score: baseScore, it })
     }
   } else {
     const qTokens = [...new Set(tokenizeArchiveBilingual(rawQ))]
+    const isMultiTermSynthesis = qTokens.length >= 3
     const qLower = rawQ.toLowerCase()
     const rawTerms = qLower
       .replace(/[？?！!。，,、：:“”"'()（）[\]【】]/g, ' ')
@@ -774,6 +809,8 @@ function scoreAndRankArchiveItems(store, query = '', opts = {}) {
       if (score > 0) {
         if (d.it.paperclip === 'gold') score *= 1.12
         else if (d.it.paperclip === 'copper') score *= 0.65
+        if (d.it.supersededBy) score *= 0.35
+        else if (isMultiTermSynthesis && d.it.dossierKind === 'wiki') score *= 1.18
         scored.push({ score, it: d.it })
       }
     }
@@ -791,6 +828,10 @@ function scoreAndRankArchiveItems(store, query = '', opts = {}) {
       folder: it.folder,
       folderLabel: folderLabelMap.get(it.folder) || it.folder,
       paperclip: it.paperclip,
+      dossierKind: it.dossierKind || 'note',
+      supersededBy: it.supersededBy || '',
+      supersededReason: it.supersededReason || '',
+      compiledFrom: Array.isArray(it.compiledFrom) ? it.compiledFrom : [],
       summary: it.summary,
       tags: it.tags,
       links: Array.isArray(it.links) ? it.links : [],
@@ -1077,6 +1118,14 @@ export function mutateArchive(payload = {}, targetOpt) {
       }
 
       if (existing) {
+        const nextKind = payload.dossierKind !== undefined ? normalizeDossierKind(payload.dossierKind) : (existing.dossierKind || 'note')
+        const nextSup = payload.supersededBy !== undefined ? str(payload.supersededBy, '').trim().slice(0, 80) : (existing.supersededBy || '')
+        if (nextKind === 'wiki' && existing.dossierKind !== 'wiki' && !nextSup) {
+          const activeWikis = store.items.filter(it => it.id !== existing.id && it.dossierKind === 'wiki' && !it.supersededBy).length
+          if (activeWikis >= WIKI_PER_CABINET_CAP) {
+            return { ok: false, error: `当前档案柜专题 Wiki 已达上限（${WIKI_PER_CABINET_CAP} 份），请优先刷新已有专题页` }
+          }
+        }
         const titleChanged = typeof payload.title === 'string' && payload.title.trim() && clamp(payload.title, 180) !== existing.title
         const bodyChanged = typeof payload.body === 'string' && payload.body.trim() !== existing.body.trim()
         const summaryChanged = typeof payload.summary === 'string' && payload.summary.trim() && clamp(payload.summary, 140) !== existing.summary
@@ -1096,6 +1145,11 @@ export function mutateArchive(payload = {}, targetOpt) {
         if (['gold', 'silver', 'copper'].includes(payload.paperclip)) {
           existing.paperclip = payload.paperclip
         }
+        if (payload.dossierKind !== undefined) existing.dossierKind = nextKind
+        if (payload.supersededBy !== undefined) existing.supersededBy = nextSup
+        if (payload.supersededReason !== undefined) existing.supersededReason = clamp(payload.supersededReason || '', 160)
+        if (Array.isArray(payload.compiledFrom)) existing.compiledFrom = normalizeCompiledFrom(payload.compiledFrom)
+        if (payload.lastAuditedAt !== undefined) existing.lastAuditedAt = Number(payload.lastAuditedAt) || 0
         if (Array.isArray(payload.tags)) {
           existing.tags = normalizeTags(payload.tags)
         } else if (typeof payload.tags === 'string') {
@@ -1157,10 +1211,23 @@ export function mutateArchive(payload = {}, targetOpt) {
         ? store.items.find(it => normalizeArchiveTitleKey(it.title) === titleKey)
         : null
       if (sameTitle && payload.upsertByTitle !== false) {
+        const nextKind = payload.dossierKind !== undefined ? normalizeDossierKind(payload.dossierKind) : (sameTitle.dossierKind || 'note')
+        const nextSup = payload.supersededBy !== undefined ? str(payload.supersededBy, '').trim().slice(0, 80) : (sameTitle.supersededBy || '')
+        if (nextKind === 'wiki' && sameTitle.dossierKind !== 'wiki' && !nextSup) {
+          const activeWikis = store.items.filter(it => it.id !== sameTitle.id && it.dossierKind === 'wiki' && !it.supersededBy).length
+          if (activeWikis >= WIKI_PER_CABINET_CAP) {
+            return { ok: false, error: `当前档案柜专题 Wiki 已达上限（${WIKI_PER_CABINET_CAP} 份），请优先刷新已有专题页` }
+          }
+        }
         pushArchiveHistorySnapshot(sameTitle, payload.by || 'user')
         sameTitle.body = nextBody || sameTitle.body
         if (payload.folder) sameTitle.folder = str(payload.folder, sameTitle.folder).trim()
         if (['gold', 'silver', 'copper'].includes(payload.paperclip)) sameTitle.paperclip = payload.paperclip
+        if (payload.dossierKind !== undefined) sameTitle.dossierKind = nextKind
+        if (payload.supersededBy !== undefined) sameTitle.supersededBy = nextSup
+        if (payload.supersededReason !== undefined) sameTitle.supersededReason = clamp(payload.supersededReason || '', 160)
+        if (Array.isArray(payload.compiledFrom)) sameTitle.compiledFrom = normalizeCompiledFrom(payload.compiledFrom)
+        if (payload.lastAuditedAt !== undefined) sameTitle.lastAuditedAt = Number(payload.lastAuditedAt) || 0
         if (payload.tags) {
           sameTitle.tags = normalizeTags(Array.isArray(payload.tags) ? payload.tags : String(payload.tags).split(/[,，]/))
         }
@@ -1188,6 +1255,15 @@ export function mutateArchive(payload = {}, targetOpt) {
           },
           updatedExisting: true,
           meta: getArchiveMeta(rootSessionId, lockTarget),
+        }
+      }
+
+      const nextKind = normalizeDossierKind(payload.dossierKind)
+      const nextSup = str(payload.supersededBy, '').trim().slice(0, 80)
+      if (nextKind === 'wiki' && !nextSup) {
+        const activeWikis = store.items.filter(it => it.dossierKind === 'wiki' && !it.supersededBy).length
+        if (activeWikis >= WIKI_PER_CABINET_CAP) {
+          return { ok: false, error: `当前档案柜专题 Wiki 已达上限（${WIKI_PER_CABINET_CAP} 份），请优先刷新已有专题页` }
         }
       }
 
@@ -1219,6 +1295,11 @@ export function mutateArchive(payload = {}, targetOpt) {
           : (Array.isArray(payload.points) && payload.points.length ? 'user' : 'auto'),
         points: Array.isArray(payload.points) && payload.points.length ? payload.points : parsed.points,
         body: nextBody,
+        dossierKind: nextKind,
+        supersededBy: nextSup,
+        supersededReason: clamp(payload.supersededReason || '', 160),
+        compiledFrom: normalizeCompiledFrom(payload.compiledFrom),
+        lastAuditedAt: Number(payload.lastAuditedAt) || 0,
         by: payload.by || 'user',
         sourceSession: rootSessionId,
         createdAt: Date.now(),
@@ -1416,6 +1497,8 @@ export function mutateArchive(payload = {}, targetOpt) {
       item.title = snap.title || item.title
       item.body = snap.body
       item.paperclip = ['gold', 'silver', 'copper'].includes(snap.paperclip) ? snap.paperclip : item.paperclip
+      item.supersededBy = str(snap.supersededBy, '').trim().slice(0, 80)
+      item.supersededReason = item.supersededBy ? clamp(snap.supersededReason || '', 160) : ''
       item.points = extractStructuredPoints(item.title, item.body)
       item.summary = clamp(snap.summary || (item.points[0] && item.points[0].cue) || firstMeaningfulSentence(item.body) || item.title, 140)
       item.links = collectArchiveLinksForItem([], item.body, item.points)
@@ -1590,6 +1673,78 @@ export function mutateArchive(payload = {}, targetOpt) {
       return copyRes
     }
 
+    if (op === 'supersede') {
+      const id = str(payload.archiveId || payload.id, '').trim()
+      const target = store.items.find(it => it.id === id)
+      if (!target) return { ok: false, error: '未找到该工程档案：' + id }
+      pushArchiveHistorySnapshot(target, payload.by || 'chief')
+      const nextSup = str(payload.supersededBy, '').trim().slice(0, 80)
+      target.supersededBy = nextSup
+      target.supersededReason = nextSup ? clamp(payload.supersededReason || '', 160) : ''
+      target.lastAuditedAt = Number(payload.lastAuditedAt) || Date.now()
+      target.updatedAt = Date.now()
+      saveArchiveStore(store, lockTarget)
+      return {
+        ok: true,
+        id: target.id,
+        item: {
+          ...target,
+          relations: computeArchiveRelations(store.items, target),
+        },
+        meta: getArchiveMeta(rootSessionId, lockTarget),
+      }
+    }
+
+    if (op === 'mergeDossiers') {
+      const keepId = str(payload.keepId, '').trim()
+      const mergeId = str(payload.mergeId, '').trim()
+      if (!keepId || !mergeId || keepId === mergeId) {
+        return { ok: false, error: '合并卷宗参数无效（keepId 与 mergeId 不可相同）' }
+      }
+      const keep = store.items.find(it => it.id === keepId)
+      const mergeIdx = store.items.findIndex(it => it.id === mergeId)
+      if (!keep || mergeIdx < 0) {
+        return { ok: false, error: '未找到待合并的源卷宗或目标卷宗' }
+      }
+      const merged = store.items[mergeIdx]
+      pushArchiveHistorySnapshot(keep, payload.by || 'chief')
+      pushArchiveHistorySnapshot(merged, payload.by || 'chief')
+
+      keep.tags = normalizeTags([...(keep.tags || []), ...(merged.tags || [])])
+      const existingPtTitles = new Set((keep.points || []).map(p => normalizeArchiveTitleKey(p.title)))
+      const extraPoints = (merged.points || []).filter(p => p && !existingPtTitles.has(normalizeArchiveTitleKey(p.title)))
+      keep.points = [...(keep.points || []), ...extraPoints].slice(0, POINTS_CAP)
+      if (merged.body && !keep.body.includes(merged.body.slice(0, 80))) {
+        keep.body = cleanMultiline(`${keep.body || ''}\n\n---\n[梦境合并自：${merged.title}]\n${cleanMultiline(merged.body, 3000)}`, 30000)
+      }
+      keep.links = collectArchiveLinksForItem([...(keep.links || []), merged.title], keep.body, keep.points)
+      keep.contentHash = computeEntryContentHash(keep)
+      keep.lastAuditedAt = Date.now()
+      keep.updatedAt = Date.now()
+
+      const removeMerged = payload.removeMerged === true
+      if (removeMerged) {
+        store.items.splice(mergeIdx, 1)
+      } else {
+        merged.supersededBy = keep.id
+        merged.supersededReason = clamp(payload.reason || `梦境漫游合并至：${keep.title}`, 160)
+        merged.paperclip = 'copper'
+        merged.lastAuditedAt = Date.now()
+        merged.updatedAt = Date.now()
+      }
+      saveArchiveStore(store, lockTarget)
+      return {
+        ok: true,
+        keepItem: {
+          ...keep,
+          relations: computeArchiveRelations(store.items, keep),
+        },
+        mergedItem: removeMerged ? null : merged,
+        removed: removeMerged,
+        meta: getArchiveMeta(rootSessionId, lockTarget),
+      }
+    }
+
       return { ok: false, error: '未知的档案操作：' + op }
     }
     const opRes = runOp()
@@ -1654,6 +1809,21 @@ export function applyChiefArchiveCurations(curations = [], newFolders = [], targ
       }
       if (['gold', 'silver', 'copper'].includes(c.paperclip)) {
         target.paperclip = c.paperclip
+      }
+      if (c.dossierKind !== undefined) {
+        target.dossierKind = normalizeDossierKind(c.dossierKind)
+      }
+      if (c.supersededBy !== undefined) {
+        target.supersededBy = str(c.supersededBy, '').trim().slice(0, 80)
+      }
+      if (c.supersededReason !== undefined) {
+        target.supersededReason = clamp(c.supersededReason || '', 160)
+      }
+      if (Array.isArray(c.compiledFrom)) {
+        target.compiledFrom = normalizeCompiledFrom(c.compiledFrom)
+      }
+      if (c.lastAuditedAt !== undefined) {
+        target.lastAuditedAt = Number(c.lastAuditedAt) || 0
       }
       if (typeof c.summary === 'string' && c.summary.trim()) {
         target.summary = clamp(c.summary, 140)

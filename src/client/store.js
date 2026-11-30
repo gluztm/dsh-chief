@@ -290,6 +290,9 @@ export const store = {
   voiceHandsFree: false,
   voiceWakeEnabled: false,
   voiceWakeListening: false,
+  voiceWakeLastHeard: '',
+  voiceWakeLastHeardAt: 0,
+  voiceWakeError: '',
   voiceVadHeardSpeech: false,
   voiceRecState: 'idle',
   voiceRecPurpose: '',
@@ -389,8 +392,8 @@ export const store = {
   deployDrawer: '',
   planResetPrompt: null,
   secModelsCatalog: null,
-  // Engineering Memory Filing Cabinet (桌面独立 + 三层档案柜 · Desktop / Session / System Global Cold / Precipitated Cold)
-  archiveTabScope: 'desktop',
+  // Engineering Memory Filing Cabinet (统一资料流 + 桌面/分范围筛选)
+  archiveTabScope: 'all',
   archiveSearchOpen: false,
   archiveMoreMenuOpen: false,
   archiveShowEmptyDrawers: false,

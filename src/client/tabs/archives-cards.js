@@ -418,12 +418,17 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
       'data-expanded': isOpen ? '1' : '0',
       'data-out': (item.takenOut || (isGlobalScope && item.chiefMounted)) ? '1' : '0',
       'data-viewer': viewerMeta.dataViewer,
-      style: { animationDelay: Math.min(idx * 20, 120) + 'ms' },
+      style: {
+        animationDelay: Math.min(idx * 20, 120) + 'ms',
+        ...(item.supersededBy ? { opacity: 0.72 } : {}),
+      },
     },
-    h(PaperclipPin, {
-      paperclip: item.paperclip,
-      onClick: () => void mutateArchiveApi({ op: 'cycleClip', archiveId: item.id, vaultScope: activeScope }, '已切换重要程度'),
-    }),
+    isOpen
+      ? h(PaperclipPin, {
+          paperclip: item.paperclip,
+          onClick: () => void mutateArchiveApi({ op: 'cycleClip', archiveId: item.id, vaultScope: activeScope }, '已切换重要程度'),
+        })
+      : null,
 
     // Top-Down Paper Header + Hover Peek Drawer
     h(
@@ -449,6 +454,36 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
               })
             : null,
           h('div', { className: 'dnb-paper-title' }, item.title || '未命名档案'),
+          item.dossierKind === 'wiki'
+            ? h('span', {
+                title: bi('由多份零散资料自动整理的专题汇总，方便快速翻阅', 'Topic summary auto-compiled from multiple docs for quick reading'),
+                style: {
+                  fontSize: 11,
+                  padding: '1px 6px',
+                  borderRadius: 4,
+                  background: 'var(--dnb-accent-soft)',
+                  border: 'none',
+                  color: 'var(--dnb-accent)',
+                  fontWeight: 500,
+                  flexShrink: 0,
+                },
+              }, 'Wiki')
+            : null,
+          item.supersededBy
+            ? h('span', {
+                title: item.supersededReason || `已被替代：${item.supersededBy}`,
+                style: {
+                  fontSize: 10,
+                  padding: '1px 6px',
+                  borderRadius: 99,
+                  background: 'rgba(245, 158, 11, 0.14)',
+                  border: '1px solid rgba(245, 158, 11, 0.38)',
+                  color: '#f59e0b',
+                  fontWeight: 600,
+                  flexShrink: 0,
+                },
+              }, '⚠️ 已替代')
+            : null,
         ),
         h(
           'div',
@@ -508,6 +543,25 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
           ),
           item.summary
             ? h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-2)', lineHeight: 1.48 } }, item.summary)
+            : null,
+          item.supersededBy
+            ? h(
+                'div',
+                {
+                  style: {
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '5px 9px',
+                    borderRadius: 8,
+                    background: 'rgba(245, 158, 11, 0.1)',
+                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                    fontSize: 11,
+                    color: '#fbbf24',
+                  },
+                },
+                h('span', null, `⚠️ 已被替代（${item.supersededReason || item.supersededBy}）· 可点下方「🕒 历史」无损回滚`),
+              )
             : null,
           staleDeps.length > 0
             ? h(

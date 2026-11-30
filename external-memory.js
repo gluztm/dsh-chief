@@ -79,6 +79,7 @@ export const EXTERNAL_MEMORY_STATIC_RULE = [
   '',
   '🧠 【参谋专属外部记忆与心境使用纪律（对主对话 @lead 0 字节隔离）】：',
   '- 下文若出现「参谋专属外部记忆召回」，每条均带有 `[实证]` / `[记录]` / `[推断]` 证据等级标注，仅作参谋长跨会话衔接参考。',
+  '- 记忆与档案分工铁律：「参谋记忆」只记大概细节、个人偏好、沟通节奏与轻量线索；凡是有价值的可复现经验、排障步骤、工程契约与避免踩坑的硬清单，必须沉淀入「档案柜（资料）」供主对话复现，勿把长篇工程手册堆进记忆。',
   '- 严禁顺口圆谎：若外部记忆与当前上下文未查到某件事的明确记录，必须如实说明“未查到相关记录”，绝对禁止脑补细节强行衔接；若与当前最新工作区代码或实时快照冲突，以当前现场实证为准。',
   '- 若下文出现「参谋当前内心心境参考」，仅用来自然微调你对用户的沟通温度与分寸，严禁提及任何系统插件或复读内部提示。',
 ].join('\n')
@@ -255,8 +256,9 @@ function formatBoundedSlotLines(slotName, result, charBudget) {
     if (used >= charBudget) break
     const tag = evidenceBadgeText(item.evidence)
     const src = item.source ? ` (${item.source})` : ''
+    const supPrefix = item.supersededBy && !String(item.preview || '').startsWith('[已过时') ? '[已过时] ' : ''
     const title = item.title ? `《${clamp(item.title, 44)}》` : ''
-    const line = `- ${tag}${src} ${title}${title ? '：' : ''}${clamp(item.preview, 220)}`
+    const line = `- ${tag}${src} ${supPrefix}${title}${title ? '：' : ''}${clamp(item.preview, 220)}`
     if (used + line.length + 1 > charBudget && lines.length > 0) break
     lines.push(line.slice(0, Math.max(40, charBudget - used)))
     used += line.length + 1
@@ -402,6 +404,7 @@ export async function prefetchForChief(rawCfg, {
               title: clamp(it.title || '', 56),
               preview: clamp(it.preview || '', 180),
               evidence: it.evidence || 'recorded',
+              supersededBy: it.supersededBy || '',
               source: clamp(it.source || '', 48),
             })),
           }

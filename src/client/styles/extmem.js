@@ -138,9 +138,10 @@ export const CSS_EXTMEM = `
   .dnb-extmem-rail-foot {
     display: none;
   }
-  @container (max-width: 450px) {
-    .dnb-extmem-rail-count { display: none; }
-    .dnb-extmem-rail-btn { padding: 6px 3px; font-size: 10.5px; gap: 3px; }
+  @container (max-width: 639px) {
+    .dnb-extmem-rail {
+      display: none;
+    }
   }
   @container (min-width: 640px) {
     .dnb-extmem-rail {
@@ -246,32 +247,30 @@ export const CSS_EXTMEM = `
     flex-wrap: wrap;
   }
   .dnb-extmem-tool-btn {
-    height: 26px;
-    padding: 0 9px;
-    border-radius: 8px;
-    border: 1px solid var(--dnb-border);
-    background: var(--dnb-card);
-    color: var(--dnb-text-2);
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--dnb-text-3);
     font: inherit;
-    font-size: 11px;
-    font-weight: 500;
+    font-size: 12px;
+    font-weight: 400;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 4px;
     white-space: nowrap;
-    transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+    transition: background 0.14s ease, color 0.14s ease;
   }
   .dnb-extmem-tool-btn:hover {
-    border-color: var(--dnb-border-strong);
-    background: var(--dnb-card-hover);
+    background: var(--dnb-fill);
     color: var(--dnb-text);
   }
   .dnb-extmem-tool-btn[data-active="1"] {
-    border-color: var(--dnb-accent);
     background: var(--dnb-accent-soft);
     color: var(--dnb-accent);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   /* 4-Card Minimal Accent-Stripe KPI Row */
@@ -517,7 +516,7 @@ export const CSS_EXTMEM = `
     left: 12px;
     bottom: 12px;
     z-index: 8;
-    max-width: calc(100% - 140px);
+    max-width: calc(100% - 210px);
     display: flex;
     align-items: center;
     gap: 3px;
@@ -527,6 +526,12 @@ export const CSS_EXTMEM = `
     background: rgba(15, 21, 34, 0.76);
     border: 1px solid rgba(148, 163, 184, 0.20);
     backdrop-filter: blur(10px);
+  }
+  @container (max-width: 480px) {
+    .dnb-extmem-float-legend {
+      max-width: calc(100% - 24px);
+      bottom: 52px;
+    }
   }
   .dnb-extmem-legend-chip {
     appearance: none;
@@ -682,23 +687,34 @@ export const CSS_EXTMEM = `
     transition: width 0.25s ease;
   }
 
-  /* === Clean Notebook Cards === */
+  /* === Clean Notebook Cards (Things 3 / Flexoki Borderless Hover Rows) === */
   .dnb-extmem-card {
-    border-radius: calc(var(--dnb-radius-card, 13px) - 2px);
-    border: 1px solid var(--dnb-border);
-    background: var(--dnb-card);
-    padding: 10px 12px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    padding: 9px 8px;
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    gap: 4px;
+    box-shadow: none;
+    transition: background 0.13s ease;
   }
   .dnb-extmem-card:hover {
-    border-color: var(--dnb-border-strong);
     background: var(--dnb-card-hover);
   }
   .dnb-extmem-card[data-pinned="1"] {
-    border-color: color-mix(in srgb, var(--dnb-amber, #f3be6d) 44%, var(--dnb-border));
+    background: var(--dnb-card);
+  }
+  .dnb-extmem-card-actions,
+  .dnb-hover-reveal-action {
+    opacity: 0;
+    transition: opacity 0.14s ease;
+  }
+  .dnb-extmem-card:hover .dnb-extmem-card-actions,
+  .dnb-extmem-card:focus-within .dnb-extmem-card-actions,
+  .dnb-hover-reveal-parent:hover .dnb-hover-reveal-action,
+  .dnb-hover-reveal-parent:focus-within .dnb-hover-reveal-action {
+    opacity: 1;
   }
 
   /* === Curve & X-Ray Containers === */
@@ -887,5 +903,59 @@ export const CSS_EXTMEM = `
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 10px;
     color: var(--dnb-accent);
+  }
+  .dnb-extmem-profile-mini {
+    border-radius: 8px;
+    border: none;
+    background: var(--dnb-card);
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .dnb-extmem-profile-mini-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .dnb-extmem-profile-mini-list {
+    margin: 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--dnb-text-2);
+  }
+  .dnb-extmem-old-toggle {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--dnb-text-3);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    padding: 3px 8px;
+  }
+  .dnb-extmem-old-toggle:hover {
+    color: var(--dnb-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .dnb-extmem-old-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--dnb-border);
+    background: var(--dnb-surface-sub);
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--dnb-text-3);
   }
 `

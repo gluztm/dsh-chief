@@ -41,7 +41,7 @@ function applyDomSkinAttr(skinKey) {
   } catch {}
 }
 
-function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequestClose, onCommitted }) {
+export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequestClose, onCommitted }) {
   const [mode, setMode] = React.useState('image')
   const [draft, setDraft] = React.useState(() => normalizeCustomSkinConfig(view && view.customSkin))
   const [activeSlot, setActiveSlot] = React.useState('accentHex')
@@ -221,7 +221,7 @@ function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequestClos
     saveUiSkin(opt.key)
     applyDomSkinAttr(opt.key)
     snapshotRef.current = { prevSkin: opt.key, prevCustom: normalizeCustomSkinConfig(view && view.customSkin) }
-    patch({ notice: bi('已切换主题：', 'Theme set to: ') + bi(opt.zh, opt.en) })
+    patch({ notice: bi('已切换色调：', 'Palette applied: ') + bi(opt.zh, opt.en) + bi('（保留当前主题架构）', ' (current layout kept)') })
   }
 
   const applyExtractedWallpaper = res => {
@@ -395,7 +395,7 @@ function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequestClos
             h('span', { style: { fontSize: 11.5, fontWeight: 600, color: 'var(--dnb-text-2)' } },
               bi('🌊 社区配色', '🌊 Community Themes')),
             h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } },
-              bi('直接启用深浅双模主题，或拿来微调', 'Apply directly or remix below')),
+              bi('仅替换色调，保留当前 4 套主题布局架构', 'Recolors palette while keeping active layout architecture')),
           ),
           communityOptions.map(opt => {
             const isCur = curActiveSkin === opt.key && !previewingCustomRef.current

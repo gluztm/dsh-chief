@@ -8,13 +8,13 @@ If you check `dsh-chief`'s CSS classes, almost all of them start with `dnb-`. On
 
 `dnb` stands for **DSH Notebook**.
 
-What now runs as **53 backend modules (9 in `pkg/safety/`) + 48 frontend modules**—handling speaker-out Voice Chief alerts & wake commands, a 6-channel mobile pager, multi-origin theme syncing, bilingual BM25 / WikiLink / rollback archives, pre-execute checks, and multi-agent coordination—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
+What now runs as **53 backend modules (9 in `pkg/safety/`) + 57 frontend modules**—handling speaker-out Voice Chief alerts & denoised wake commands, a 6-channel mobile pager, four-architecture V3 themes with multi-origin syncing, Dream Roam 2.0 Topic Wikis with BM25 / WikiLinks / rollback, pre-execute checks, and multi-agent coordination—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
 
-From `v1.0.0` on November 14, 2026 through `v2.0.0` on November 27, 2026 (14 days of iteration), `CHANGELOG.md` tracks changes commit by commit. This page steps back to explain what broke at each stage and why the code looks the way it does today.
+From `v1.0.0` on November 14, 2026 through `v2.1.0` on November 30, 2026 (17 days of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
 
 ---
 
-## Architecture Evolution (`v1.0` → `v2.0`)
+## Architecture Evolution (`v1.0` → `v2.1`)
 
 <div align="center">
   <img src="assets/evolution-roadmap-en.gif?v=2.0.1" alt="dsh-chief architecture evolution animation" width="900" />
@@ -32,8 +32,9 @@ flowchart TD
   S7["Stage 7 · v1.8.0\nBuilt-in 5-Skin Themes + Bento Beam Flow + Collab 2.0 (Gemini CLI)\nGlobal Chief Naming · Live GitHub Star Sync"]
   S8["Stage 8 · v1.9.0\nChief-Only Memory Studio (2D/3D Starfield + External Bridge) + DIY Themes\nDefault Left Rail · Guard Wall Presets v2 · 21 Live-QA Fixes"]
   S9["Stage 9 · v2.0.0\nVoice Chief Alerts & Wake + 6-Channel Mobile Pager + Multi-Origin Theme Sync\nBilingual BM25 / Rollback / WikiLinks · 3-Protocol Embedding · 53 + 48 modules"]
+  S10["Stage 10 · v2.1.0\nV3 Four Distinct Layouts + Non-White Light + Tide/DIY Palette Decoupling\nDream Roam 2.0 Topic Wikis · Memory Precipitation · Denoised Pre-Roll Wake · 53 + 57"]
 
-  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9
+  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10
 ```
 
 ### Size and Focus by Stage
@@ -48,7 +49,8 @@ flowchart TD
 | Stage 6 | `v1.7.0` – `v1.7.1`<br>Nov 22 – 23 | 44 backend (9 safety) + 39 frontend | Opt-in multi-agent hub | Narrow sidebar cramped team graphs; local `Codex` / `Claude Code` worked in silos; plain chats hit global hooks |
 | Stage 7 | `v1.8.0`<br>Nov 24 – 25 | 45 backend (9 safety) + 39 frontend | Collab 2.0 & Theme System | View clutter around Org Tree; external CLIs lacked live streams & chaining; UI needed adaptive skins |
 | Stage 8 | `v1.9.0`<br>Nov 26 | 50 backend (9 safety) + 45 frontend | Chief Memory Studio & DIY | Chief lacked persistent isolated memory/profile; external memory connectors needed one clean bridge |
-| Stage 9 | `v2.0.0`<br>Nov 27 | **53 backend (9 safety) + 48 frontend** | **Voice Alerts & Remote Pager Hub** | Unattended failures went unnoticed away from screen; plain archives lacked BM25/links/rollback; skins needed server sync |
+| Stage 9 | `v2.0.0` – `v2.0.1`<br>Nov 27 – 28 | 53 backend (9 safety) + 48 frontend | Voice Pager & Anti-Spin Hotfix | Unattended blocks went unseen; archives lacked BM25/links/rollback; strong-intervention blocker halts hardened |
+| Stage 10 | `v2.1.0`<br>Nov 30 | **53 backend (9 safety) + 57 frontend** | **V3 Four-Layout UI & Dream Wiki 2.0** | Themes only swapped colors, Tide Blue reset layouts, white light glared, Memory vs Archives blurred, and STT needed noise gating |
 
 ---
 
@@ -186,6 +188,16 @@ With squad orchestration stable, `v1.9.0` added long-term memory and visual cust
 
 ---
 
+## 10. V3 Four-Architecture Themes, Tide/DIY Palette Decoupling, Dream Wiki 2.0 & Denoised Wake (`v2.1.0`)
+
+Following the `v2.0.1` anti-spin stability fix, `v2.1.0` upgrades visual hierarchy, knowledge curation, and audio wake reliability:
+
+- **Four Distinct V3 Layouts & Palette Decoupling (`src/client/v3/*.js`)**: Replaces color-only skins with four genuine layout architectures (`Classic Clean`, `Warm Paper` top-bookmark serif editorial flow, `Frosted Mist` floating mica islands, and `Starlight` 52px prism rail + bottom statusbar), removes pure white light backgrounds, decouples **Tide Blue** and DIY skins into palette-only overlays, restores `nickname → v2.1.0 → icon-only Star` up front, and adds global non-clipping hover tooltips.
+- **Memory-vs-Archive Split & Dream Roam 2.0 Topic Wikis (`archive-*.js` / `chief-archives.js` / `external-memory-*.js` · `T1–T7`)**: Separates daily preference notes (`⤒ Precipitate to Archives`) from verified engineering lessons with near-to-far ordering; adds `dossierKind/supersededBy/compiledFrom` (`0.35×` superseded demotion, Wiki boost, lossless rollback), transcript auditing, `5`-Wiki cabinet cap, bloat pruning, and `MEMORY.md` `sup=<id>` / 200-line ceiling.
+- **3-Tier Wake Matching & Denoised Pre-Roll Recording (`voice-recorder.js` / `api-routes.js` · `T8–T10`)**: Combines DC removal, gain normalization, and 600ms pre-roll segmentation with HTTP `200` empty-transcript handling and `zh` local STT language hints.
+
+---
+
 ## Before vs. After
 
 ```mermaid
@@ -198,22 +210,22 @@ flowchart TB
     E1 --> E2 --> E3 --> E4
   end
 
-  subgraph Current["Current Hub (v2.0)"]
-    C1["Interaction: Main tab + Sidebar + Speaker Voice Alerts + 6-Channel Pager"]
+  subgraph Current["Current Hub (v2.1.0)"]
+    C1["Interaction: 4 V3 Layout Themes · Nickname+Star · Denoised Voice Wake · 6-Channel Pager"]
     C2["Coordination: Main chat + Subagents + Peer windows + Codex / Claude / Gemini CLI"]
-    C3["Memory: 2,400T Desktop + BM25/Links/Rollback + 0-Byte Starfield & Voice Notes"]
+    C3["Memory: 2,400T Desktop + Dream Wiki 2.0/Rollback + 1-Click Precipitate & 0B Starfield"]
     C4["Safety: Isolated 9-module tools/pre-execute kernel + Guard Walls + Budget cap"]
     C1 --> C2 --> C3 --> C4
   end
 
-  Early -.->|"14 days · continuous evolution to v2.0.0"| Current
+  Early -.->|"17 days · continuous evolution to v2.1.0"| Current
 ```
 
 ---
 
 ## Four Lessons From These Releases
 
-Looking back across the evolution from `v1.0` to `v2.0`, four engineering principles still hold everything together:
+Looking back across the evolution from `v1.0` to `v2.1`, four engineering principles still hold everything together:
 
 1. **Memory is there to save prompt tokens, not stuff every turn.**  
    Whether via the `2,400`-token Cognitive Desktop + BM25/`[[WikiLink]]` on-demand pulls or the 0-byte `@lead` isolation of Memory Studio and Voice Notes, keep main chat context clean.

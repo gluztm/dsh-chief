@@ -32,6 +32,21 @@ export const DESKTOP_MIN_TOKEN_BUDGET = 1200
 
 export const DESKTOP_MAX_TOKEN_BUDGET = 12000
 
+export const ACTIVE_DOSSIER_SOFT_LIMIT = 28
+
+export const WIKI_PER_CABINET_CAP = 5
+
+export const DOSSIER_KINDS = ['note', 'wiki']
+
+export function normalizeDossierKind(raw) {
+  return String(raw || '').trim().toLowerCase() === 'wiki' ? 'wiki' : 'note'
+}
+
+export function normalizeCompiledFrom(raw, cap = 32) {
+  if (!Array.isArray(raw)) return []
+  return [...new Set(raw.map(s => String(s || '').trim()).filter(Boolean))].slice(0, cap)
+}
+
 export function normalizeDesktopCapacity(raw = {}, fallback = {}) {
   const src = raw && typeof raw === 'object' ? raw : {}
   const fb = fallback && typeof fallback === 'object' ? fallback : {}
@@ -702,6 +717,9 @@ export function normalizeArchiveHistory(raw) {
       paperclip: ['gold', 'silver', 'copper'].includes(snap.paperclip) ? snap.paperclip : 'silver',
       pointsCount: Math.max(0, Math.round(Number(snap.pointsCount) || 0)),
       body,
+      ...(snap.dossierKind ? { dossierKind: normalizeDossierKind(snap.dossierKind) } : {}),
+      ...(snap.supersededBy ? { supersededBy: str(snap.supersededBy, '').trim().slice(0, 80) } : {}),
+      ...(snap.supersededReason ? { supersededReason: clamp(snap.supersededReason || '', 160) } : {}),
       updatedAt: Number(snap.updatedAt) || Date.now(),
       by: clamp(snap.by || 'user', 40),
     })
@@ -867,6 +885,11 @@ export function normalizeArchiveItem(raw) {
     points,
     body,
     contentHash,
+    dossierKind: normalizeDossierKind(raw.dossierKind),
+    supersededBy: str(raw.supersededBy, '').trim().slice(0, 80),
+    supersededReason: clamp(raw.supersededReason || '', 160),
+    compiledFrom: normalizeCompiledFrom(raw.compiledFrom),
+    lastAuditedAt: Number(raw.lastAuditedAt) || 0,
     by: clamp(raw.by || 'agent', 40),
     sourceSession: str(raw.sourceSession || raw.session, '').trim(),
     createdAt: Number(raw.createdAt) || Date.now(),

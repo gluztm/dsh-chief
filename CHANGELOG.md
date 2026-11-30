@@ -5,6 +5,49 @@ All notable changes to **`dsh-chief`** (**DSH 参谋长**) will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-11-30
+
+> 大版本升级：V3 四套**真正差异化布局架构**（「原生简约 / 温润纸感 / 晨雾琉璃 / 星夜幻想」+ 全面去纯白刺眼底色的四套护眼浅色体系）、**「潮汐蓝 / DIY」色调与主题布局彻底解耦**（叠加换色不切回原生架构）、**顶栏参谋昵称 + `v2.1.0` + 极简星星重构**、**「参谋记忆」与「工程档案」清晰边界分流与全局悬停提示**，以及后端**四层档案演进 /「梦境漫游 2.0」主题 Wiki 综合引擎（`T1–T7`）**和**语音唤醒三层容错与音频降噪预录增强（`T8–T10`）**。
+
+### Added & Redesigned（V3 四套独立视觉架构、护眼浅色体系与色调解耦）
+- **四套独立布局架构与全页面精装修（`src/client/v3/{themes,shell,styles,pages-styles,theme-pickers,page-chrome}.js`）**：
+  - 彻底告别过去仅换色不换骨的方案，沉淀出四套真正拥有独立骨架与字体气质的 V3 架构：**`原生简约`（`slate`）**、**`温润纸感`（`linen`，顶部书签页签导航 + Claude 衬线编辑流 + 陶土暖灰抽屉）**、**`晨雾琉璃`（`glass`，悬浮云母岛 + 高反差纯色动作）**、**`星夜幻想`（`prism`，左侧 52px 禅意晶石轨 + 底部状态条 + 四色微光）**；
+  - 放大顶部页签字号并对齐 Claude 衬线/无衬线排印，移除外观卡片底部多余的昵称剧透小字，让界面更耐看、不拥挤。
+- **全面去纯白刺眼底色的浅色模式 & 「潮汐蓝 / DIY」跨架构色调解耦（`themes.js` / `theme-pickers.js` / `styles.js` / `custom-theme.js` / `theme-diy.js`）**：
+  - 浅色模式全站严格避开纯 `#FFFFFF` 白底，四套主题分别采用低眩光**淡蓝 / 暖陶土 / 淡绿 / 温润浅紫**纸感底色；
+  - **「潮汐蓝 (`tide`)」与 DIY 配色/壁纸 (`custom`) 彻底解耦为色调叠加层**：在任意四套布局下启用潮汐蓝或 DIY 壁纸，仅替换深海蓝 / 浅冰蓝（`#E1EEFB` / `#ECF4FD`）或自定义色彩体系，**不再重置当前布局架构**，并在工坊卡片提供一键 **「还原主题原色」**；
+  - 修复 DIY 背景壁纸层级叠放与衍生面板底色变量 `--cui-custom-panel-bg` 透出问题，保持 `M14` `#rrggbb` 色彩导出契约兼容。
+- **顶栏第一时间呈现参谋昵称、版本号与极简星星（`Panel.js` / `shell.js` / `pages-styles.js`）**：
+  - 全四套顶栏统一按 `状态点 → 参谋当前昵称（.cui-chief-name）→ 版本号（v2.1.0）→ 极简星星图标（.dnb-star-btn.cui-star-icon-btn）` 排布；
+  - 去掉多余的 `Star` / `Starred` 文字与星标数徽章，保留完整 GitHub CLI / 网页点星联动（未点为空心描边、点亮为金色实心星），并清理 `...` 菜单里的重复 Star 入口。
+- **不裁切全局悬停提示层 & 主题化范围下拉框（`shell.js` / `pages-styles.js`）**：
+  - 新增独立浮层 `CuiTooltipLayer`（通过 `data-cui-tip*` 驱动），解决窄边栏和卡片容器内的提示气泡被 `overflow: hidden` 裁切的问题；
+  - 用主题化 7 项自定义下拉菜单（`.cui-scope-menu`）替换原生 `<select>`，深浅四套主题下视觉一致。
+
+### Improved（参谋记忆与工程档案清晰分工 · 排序与低门槛提示）
+- **明确「参谋记忆」与「工程档案」职责分流（`src/client/v3/{docs-view,memory-view}.js` / `src/client/tabs/{archives,extmem}.js`）**：
+  - **参谋记忆**：记录日常对话习惯、偏好细节与碎片线索，新增一键 **「⤒ 沉淀为档案」** 升格入口；
+  - **工程档案**：专注沉淀经过验证的可复现工程经验、接口契约、项目规范与避坑定论（尤其明确全局档案定位）。
+- **由小及大、由近及远排序**：重排资料范围选项与记忆分类顺序，配合全局悬停说明显著降低首次使用的认知负担。
+
+### Added（四层档案演进与「梦境漫游 2.0」Wiki 综合引擎 · `T1–T7`）
+- **档案演进元数据、降权替代与无损回滚（`archive-core.js` / `archive-dossiers.js` / `chief-archives.js`）**：
+  - 卷宗新增 `dossierKind`（`note | wiki`）、`supersededBy`、`compiledFrom`、`lastAuditedAt` 字段并完全兼容历史旧档；
+  - BM25 检索引擎支持对已被新结论替代的旧档自动温和降权（`0.35×`）并对多词主题 Wiki 适度加权；`supersede` 与 `mergeDossiers` 均自动保存 `history[]` 快照以支持无损回滚；
+  - 新增单柜 Wiki 上限守卫（`WIKI_PER_CABINET_CAP = 5`，允许刷新已有 Wiki、阻止无序膨胀）、对照近期会话原文自动审计过期档案（`auditDossiersAgainstTranscript`）、主题 Wiki 自动综合与幂等保护，以及离线启发式臃肿档案软合并（`pruneBloatedCabinetPass`）。
+- **外置 `MEMORY.md` 演进约束与目标导向提示词（`external-memory-connectors.js` / `external-memory-studio.js`）**：
+  - `MEMORY.md` 新增 `sup=<id>` 替代标记解析与序列化，召回与计数自动剔除已作废条目，强制执行 `MAX_MEMORY_INDEX_LINES = 200` 索引行数封顶；
+  - `DEFAULT_MEMORY_PROMPTS` 升级为更聚焦「事实 / 偏好 / 踩坑」的精炼提示词模板，同时严格保护用户已手工修改过的 `PROMPTS.json` 不被覆盖。
+
+### Improved & Fixed（语音唤醒三层容错与音频采集降噪 · `T8–T10`）
+- **三层语音唤醒匹配 & 音频采集降噪预录分段（`src/client/voice-recorder.js` / `chief-tts.js` / `api-routes.js`）**：
+  - `voice-recorder.js` 升级语音叫名唤醒的三层中英同音容错、直达指令解析与防误触发守卫；
+  - 前端采集链路加入**去直流偏置（DC removal）**、**音量增益归一化**与带 `600ms` 前置预录（pre-roll）的自适应分段器（过滤单帧瞬态杂音尖峰与漫长静音）；
+  - `/api/dsh-chief/chief/fact` 在 `tts.transcribe` `mode="wake"` 遇到静音空转写（`EMPTY_TRANSCRIPT`）时平滑返回 `HTTP 200`（`ok: true, empty: true`）而非报错 `502`，并为中文参谋昵称默认向本地 STT 传递 `language: 'zh'` 提示（遇到不支持语言自动回退）。
+
+### Verified
+- 新增端到端回归门禁 [`tests/verify-v210-dream-wiki-gate.mjs`](tests/verify-v210-dream-wiki-gate.mjs)（`T1–T10`）并接入 `npm run test:ci` 与 `npm test`；修复 [`tools/verify-v121-permissions-and-ui.mjs`](../tools/verify-v121-permissions-and-ui.mjs) `makeIntervAgent` 多轮权限测试以适配 `v2.0.1` 结构化进展防死循环检测；前端精整至 57 个零外依模块，10 个 MD5 锁定安全内核文件保持零改动。
+
 ## [2.0.1] - 2026-11-28
 
 > 稳定性热修版本：彻底根治**「强介入模式下遇外部硬阻塞时无限催促主对话交卷」**的鬼打墙死循环（`session.v4.jsonl` 现场复盘 5 处叠加根因），并在真实沙盒 `DSH 0.2.2-rc.5` 结合真实大模型完成全链路对抗实测。

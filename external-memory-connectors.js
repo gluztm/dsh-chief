@@ -19,7 +19,8 @@ import { clamp, scrubExternalMemoryText } from './state-schema.js'
 
 const MCP_PROTOCOL_VERSION = '2024-11-05'
 const MCP_CACHE_TTL_MS = 60_000
-const MCP_CLIENT_INFO = { name: 'dsh-chief', version: '2.0.0' }
+const MCP_CLIENT_INFO = { name: 'dsh-chief', version: '2.1.0' }
+export const MAX_MEMORY_INDEX_LINES = 200
 const mcpSessionCache = new Map()
 let rpcSeq = 1
 
@@ -823,6 +824,7 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
     let pinned = false
     let hits = 0
     let lastActive = ''
+    let supersededBy = ''
     for (const part of parts) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(part)) {
         if (!date) date = part
@@ -839,6 +841,8 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
       } else if (part.startsWith('last=')) {
         const l = part.slice(5).trim()
         if (/^\d{4}-\d{2}-\d{2}$/.test(l)) lastActive = l
+      } else if (part.startsWith('sup=') || part.startsWith('superseded=')) {
+        supersededBy = part.slice(part.indexOf('=') + 1).trim().slice(0, 80)
       }
     }
     if (!id) id = `line-${lineIndex}`
@@ -855,6 +859,7 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
       category: resolvedCat,
       pinned,
       hits,
+      supersededBy,
       vitality: vit.vitality,
       daysSince: vit.daysSince,
       stage: vit.stage,
@@ -879,6 +884,7 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
       category: resolvedCat,
       pinned: false,
       hits: 0,
+      supersededBy: '',
       vitality: vit.vitality,
       daysSince: vit.daysSince,
       stage: vit.stage,
@@ -902,7 +908,8 @@ function formatBuiltinLine(item) {
   const pin = item.pinned ? 1 : 0
   const hits = Math.max(0, Math.round(Number(item.hits) || 0))
   const last = item.lastActive && /^\d{4}-\d{2}-\d{2}$/.test(item.lastActive) ? item.lastActive : dateStr
-  return `- [${dateStr} | id=${id} | cat=${cat} | pin=${pin} | hits=${hits} | last=${last}] ${item.text}`
+  const sup = item.supersededBy ? ` | sup=${String(item.supersededBy).replace(/[\]|\r\n]/g, '').trim().slice(0, 80)}` : ''
+  return `- [${dateStr} | id=${id} | cat=${cat} | pin=${pin} | hits=${hits} | last=${last}${sup}] ${item.text}`
 }
 
 function writeBuiltinLinesAtomic(file, lines) {
@@ -1008,6 +1015,9 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
       ? patchFields.category
       : parsed.category
     const nextPin = typeof patchFields.pinned === 'boolean' ? patchFields.pinned : parsed.pinned
+    const nextSup = patchFields.supersededBy !== undefined
+      ? String(patchFields.supersededBy || '').trim().slice(0, 80)
+      : (parsed.supersededBy || '')
     const reinforce = Boolean(patchFields.reinforce)
     const nextHits = reinforce ? (parsed.hits + 1) : parsed.hits
     const todayStr = new Date().toISOString().slice(0, 10)
@@ -1023,6 +1033,7 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
       category: nextCat,
       pinned: nextPin,
       hits: nextHits,
+      supersededBy: nextSup,
       text: cleanText,
     })
   })
@@ -1090,13 +1101,21 @@ function touchBuiltinMemoryHits(ids = [], customDir = '') {
   } catch {}
 }
 
-export function builtinMarkdownPrefetch(slotCfg, { query, topK = 5, recordHit = false, includeAllOnMiss = false } = {}) {
+export function builtinMarkdownPrefetch(slotCfg, { query, topK = 5, recordHit = false, includeAllOnMiss = false, includeSuperseded = false } = {}) {
   const dir = (slotCfg && slotCfg.vaultPath && slotCfg.vaultPath.trim()) || defaultChiefMemoryDir()
   const halfLifeDays = (slotCfg && slotCfg.decayHalfLifeDays) || 21
-  const all = listBuiltinMemoryItems(dir, { halfLifeDays })
-  if (!all.length) {
+  const rawAll = listBuiltinMemoryItems(dir, { halfLifeDays })
+  if (!rawAll.length) {
     return { items: [], promptText: '', providerLabel: '参谋自带记事本' }
   }
+  const pool = includeSuperseded ? rawAll : rawAll.filter(it => !it.supersededBy)
+  if (!pool.length) {
+    return { items: [], promptText: '', providerLabel: '参谋自带记事本' }
+  }
+  // Enforce Index-first 200-line ceiling: prioritize pinned + highest vitality items when MEMORY.md grows large
+  const all = pool.length > MAX_MEMORY_INDEX_LINES
+    ? pool.slice().sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.vitality || 0) - (a.vitality || 0)).slice(0, MAX_MEMORY_INDEX_LINES)
+    : pool
   const tokens = tokenizeBilingualQuery(query)
   const scored = all.map((it, idx) => {
     const hay = it.text.toLowerCase()
@@ -1107,8 +1126,13 @@ export function builtinMarkdownPrefetch(slotCfg, { query, topK = 5, recordHit = 
     const pinBonus = it.pinned ? 1.1 : 0
     const vitBonus = ((it.vitality || 50) / 100) * 0.6
     const recencyBonus = Math.max(0, 0.45 - idx * 0.02)
-    const total = lexScore + pinBonus + vitBonus + recencyBonus
-    return { ...it, lexScore, score: Number(total.toFixed(2)) }
+    let total = lexScore + pinBonus + vitBonus + recencyBonus
+    let preview = it.preview
+    if (it.supersededBy) {
+      total *= 0.3
+      preview = `[已过时 -> 见 ${it.supersededBy}] ${it.preview}`
+    }
+    return { ...it, preview, lexScore, score: Number(total.toFixed(2)) }
   })
   const hits = scored.filter(x => x.lexScore >= 1.2 || (x.pinned && x.lexScore > 0))
   let picked = hits.sort((a, b) => b.score - a.score).slice(0, topK)

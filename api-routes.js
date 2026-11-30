@@ -1623,20 +1623,44 @@ export function createApiRoutes(deps) {
                 return
               }
               if (rawOp === 'tts.transcribe') {
+                const sttMode = body.mode === 'wake' ? 'wake' : (body.mode === 'voice_chat' ? 'voice_chat' : 'dictation')
+                const explicitLang = typeof body.language === 'string' ? body.language.trim() : ''
+                const chiefNameNow = typeof effCfgNow?.chiefName === 'string' ? effCfgNow.chiefName.trim() : ''
+                const effectiveLang = explicitLang || ((sttMode === 'wake' && (!chiefNameNow || /[\u4e00-\u9fff]/.test(chiefNameNow))) ? 'zh' : '')
                 const sttOut = await transcribeChiefAudio(runtime, effCfgNow.tts, {
                   audioBase64: typeof body.audioBase64 === 'string' ? body.audioBase64 : '',
                   mimeType: typeof body.mimeType === 'string' ? body.mimeType : 'audio/wav',
                   prefer: typeof body.prefer === 'string' ? body.prefer : 'auto',
+                  language: effectiveLang,
                 })
                 if (!sttOut || !sttOut.ok) {
+                  if (sttOut && sttOut.code === 'EMPTY_TRANSCRIPT') {
+                    if (sttMode === 'wake') {
+                      sendJson(res, 200, {
+                        ok: true,
+                        empty: true,
+                        text: '',
+                        code: 'EMPTY_TRANSCRIPT',
+                        provider: sttOut.provider || '',
+                      })
+                      return
+                    }
+                    sendJson(res, 200, {
+                      ok: false,
+                      code: 'EMPTY_TRANSCRIPT',
+                      error: sttOut.error || '未识别到有效语音内容',
+                      provider: sttOut.provider || '',
+                    })
+                    return
+                  }
                   sendJson(res, sttOut && sttOut.code === 'EMPTY_AUDIO' ? 400 : 502, sttOut || { ok: false, error: '语音转写失败' })
                   return
                 }
                 let savedInbox = null
-                if (body.saveToInbox !== false) {
+                if (body.saveToInbox !== false && sttMode !== 'wake') {
                   savedInbox = appendVoiceTranscript({
                     text: sttOut.text,
-                    mode: body.mode === 'voice_chat' ? 'voice_chat' : 'dictation',
+                    mode: sttMode,
                     provider: sttOut.provider || 'dsh-local',
                     sessionId: rootSid,
                     durationMs: Number(body.durationMs) || 0,

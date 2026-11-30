@@ -45,6 +45,7 @@ import {
   voiceRecCanRecord,
   voiceRecHasBrowserStt,
   startChiefVoiceRecording,
+  startContinuousWakeMonitor,
   startBrowserSpeechDictation,
   transcribeRecordedWaveApi,
   matchChiefWakeCall,
@@ -64,6 +65,8 @@ import {
   orderChatHistoryNewestFirst,
   groupChatHistoryTurnsNewestFirst,
 } from '../components/common.js'
+import { cuiThemeFromSkin } from '../v3/themes.js'
+import { CuiPageLeadBand } from '../v3/page-chrome.js'
 
 export function isReceiptChatItem(item) {
   if (!item || typeof item !== 'object') return false
@@ -75,7 +78,8 @@ export function isReceiptChatItem(item) {
   return /^\s*-?\s*【(?:✅|⛔|⚠️|🛡️|🔐|📋|⚡|已允许|已拒绝|已批准|已执行|统一执行)/.test(String(item.text || ''))
 }
 
-export function ChiefTab({ board, view }) {
+export function ChiefTab({ board, view, themeId = '' }) {
+  const resolvedTheme = themeId || cuiThemeFromSkin((view && view.uiSkin) || 'glass')
   const [showHistory, setShowHistory] = React.useState(true)
   const [chatFilter, setChatFilter] = React.useState('all')
   const [emptyStatusExpanded, setEmptyStatusExpanded] = React.useState(false)
@@ -212,7 +216,23 @@ export function ChiefTab({ board, view }) {
 
   return h(
     'div',
-    { className: 'dnb-view' },
+    {
+      className: 'dnb-view cui-page-wrap',
+      'data-cui-page': 'chief',
+      'data-cui-theme': resolvedTheme,
+    },
+    h(CuiPageLeadBand, {
+      themeId: resolvedTheme,
+      code: '01 BRIEF',
+      titleZh: '参谋汇报与建议',
+      titleEn: 'Chief Brief & Q&A',
+      subZh: modelLabel ? `当前模型 · ${modelLabel}` : '随时问进度与查卡点',
+      subEn: modelLabel || 'Live briefing & Q&A',
+      metaText: ledgerTotalCalls > 0
+        ? ledgerChipLabel
+        : (chat.length > 0 ? bi(`${chat.length} 条对话`, `${chat.length} msgs`) : digestStatusText),
+      tone: alertRows.length > 0 ? 'warn' : 'accent',
+    }),
     // Editorial Goal Brief or Standard Structured Digest
     h('div', { 'data-dnb-section': 'chief-digest' },
       h(
@@ -881,6 +901,8 @@ export function ChiefComposerBar({ view, barRef }) {
   const wakeLoopActiveRef = React.useRef(false)
   const wakeFailCountRef = React.useRef(0)
   const wakeCooldownRef = React.useRef(0)
+  const wakeBusyRef = React.useRef(false)
+  const wakeHeardTimerRef = React.useRef(null)
   const voiceLevelTickRef = React.useRef(0)
   const [voiceElapsedMs, setVoiceElapsedMs] = React.useState(0)
   const [voiceInterim, setVoiceInterim] = React.useState('')
@@ -890,6 +912,11 @@ export function ChiefComposerBar({ view, barRef }) {
 
   React.useEffect(() => () => {
     wakeLoopActiveRef.current = false
+    wakeBusyRef.current = false
+    if (wakeHeardTimerRef.current) {
+      clearTimeout(wakeHeardTimerRef.current)
+      wakeHeardTimerRef.current = null
+    }
     try { if (voiceRecCtrlRef.current) voiceRecCtrlRef.current.cancel() } catch {}
     try { if (browserRecCtrlRef.current) browserRecCtrlRef.current.abort() } catch {}
     try {
@@ -1348,10 +1375,11 @@ export function ChiefComposerBar({ view, barRef }) {
   }
 
   const getWakeNames = () => {
-    const custom = String((store.chiefMeta && store.chiefMeta.chiefName) || '').trim()
-    const shortN = chiefShortName(store)
-    const dispN = chiefDisplayName(store)
-    return [custom, shortN, dispN, '参谋长', '小参谋'].filter(Boolean)
+    const customView = String((view && view.chiefMeta && view.chiefMeta.chiefName) || '').trim()
+    const customStore = String((store.chiefMeta && store.chiefMeta.chiefName) || '').trim()
+    const shortN = chiefShortName(view || store)
+    const dispN = chiefDisplayName(view || store)
+    return Array.from(new Set([customView, customStore, shortN, dispN, '参谋长', '小参谋'].filter(Boolean)))
   }
 
   const checkMicUnavailable = async () => {
@@ -1372,6 +1400,11 @@ export function ChiefComposerBar({ view, barRef }) {
 
   const stopWakeWordListener = (disableSetting = false) => {
     wakeLoopActiveRef.current = false
+    wakeBusyRef.current = false
+    if (wakeHeardTimerRef.current) {
+      clearTimeout(wakeHeardTimerRef.current)
+      wakeHeardTimerRef.current = null
+    }
     try {
       if (wakeRecCtrlRef.current) {
         if (typeof wakeRecCtrlRef.current.cancel === 'function') wakeRecCtrlRef.current.cancel()
@@ -1381,6 +1414,8 @@ export function ChiefComposerBar({ view, barRef }) {
     wakeRecCtrlRef.current = null
     patch({
       voiceWakeListening: false,
+      voiceWakeLastHeard: '',
+      voiceWakeError: '',
       ...(disableSetting ? { voiceWakeEnabled: false } : {}),
     })
   }
@@ -1442,11 +1477,13 @@ export function ChiefComposerBar({ view, barRef }) {
       const clean = String(txt || '').trim()
       if (!clean || !store.voiceWakeEnabled || store.voiceModeActive) return
       const now = Date.now()
-      if (now - wakeCooldownRef.current < 3000) return
+      if (now - wakeCooldownRef.current < 2400) return
       const hit = matchChiefWakeCall(clean, getWakeNames(), { allowAnywhere: true })
       if (hit.matched) {
         wakeCooldownRef.current = now
         void activateVoiceByWakeCall(hit, clean, true)
+      } else {
+        patch({ voiceWakeLastHeard: clean.slice(0, 18), voiceWakeLastHeardAt: now })
       }
     }
     wakeRecCtrlRef.current = startBrowserSpeechDictation({
@@ -1474,90 +1511,91 @@ export function ChiefComposerBar({ view, barRef }) {
     return Boolean(wakeRecCtrlRef.current)
   }
 
-  const runLocalWakeCycle = async () => {
-    if (!wakeLoopActiveRef.current || !store.voiceWakeEnabled || store.voiceModeActive) return
-    if (store.secBusy || store.voiceRecState !== 'idle') {
-      setTimeout(() => { void runLocalWakeCycle() }, 800)
-      return
-    }
-    let settled = false
-    const finishSegment = async (reason) => {
-      if (settled) return
-      settled = true
-      const ctrl = wakeRecCtrlRef.current
-      wakeRecCtrlRef.current = null
-      if (!ctrl) return
-      if (reason === 'idle-timeout') {
-        try { ctrl.cancel() } catch {}
-        if (wakeLoopActiveRef.current && store.voiceWakeEnabled && !store.voiceModeActive) {
-          setTimeout(() => { void runLocalWakeCycle() }, 120)
-        }
-        return
-      }
-      let cap = null
-      try { cap = ctrl.stop() } catch {}
-      if (cap && cap.audioBase64 && cap.durationMs >= 200 && cap.peak >= 0.004) {
-        try {
-          const res = await transcribeRecordedWaveApi({
-            audioBase64: cap.audioBase64,
-            mimeType: cap.mimeType || 'audio/wav',
-            mode: 'dictation',
-            durationMs: cap.durationMs || 0,
-            prefer: 'auto',
-            saveToInbox: false,
-          })
-          if (res && res.ok) {
-            wakeFailCountRef.current = 0
-            const heardText = String(res.text || '').trim()
-            if (heardText) {
-              const hit = matchChiefWakeCall(heardText, getWakeNames(), { allowAnywhere: true })
-              if (hit.matched) {
-                wakeCooldownRef.current = Date.now()
-                await activateVoiceByWakeCall(hit, heardText, true)
-                return
-              }
-            }
-          } else {
-            wakeFailCountRef.current += 1
-          }
-        } catch {
-          wakeFailCountRef.current += 1
-        }
-        if (wakeFailCountRef.current >= 3) {
-          if (startBrowserWakeFallback()) return
-          stopWakeWordListener(false)
-          patch({
-            notice: bi(
-              `本地语音转写暂不可用；直接在输入框喊「${chiefShortName(store)}」也能唤醒语音模式`,
-              `Local speech recognition unavailable; typing "${chiefShortName(store)}" also wakes Voice Mode`,
-            ),
-          })
-          return
-        }
-      }
-      if (wakeLoopActiveRef.current && store.voiceWakeEnabled && !store.voiceModeActive) {
-        setTimeout(() => { void runLocalWakeCycle() }, 120)
-      }
-    }
-
+  const startLocalContinuousWake = async () => {
+    if (!wakeLoopActiveRef.current || !store.voiceWakeEnabled || store.voiceModeActive || wakeRecCtrlRef.current) return
     try {
-      wakeRecCtrlRef.current = await startChiefVoiceRecording({
-        maxDurationMs: 6500,
-        onMaxDuration: () => { void finishSegment('max-duration') },
-        vad: {
-          enabled: true,
-          speechThreshold: 0.015,
-          silenceMs: 750,
-          minSpeechMs: 200,
-          maxIdleMs: 18000,
-          onAutoStop: reason => { void finishSegment(reason) },
+      wakeRecCtrlRef.current = await startContinuousWakeMonitor({
+        preRollMs: 600,
+        silenceMs: 550,
+        minSpeechMs: 180,
+        maxSpeechMs: 6500,
+        minRmsThreshold: 0.008,
+        onSegment: async (cap) => {
+          if (!wakeLoopActiveRef.current || !store.voiceWakeEnabled || store.voiceModeActive) return
+          if (
+            wakeBusyRef.current
+            || store.secBusy
+            || store.voiceRecState !== 'idle'
+            || (store.ttsPlayer && store.ttsPlayer.status === 'speaking')
+          ) {
+            return
+          }
+          if (!cap || !cap.audioBase64 || cap.durationMs < 180 || cap.peak < 0.004) return
+          wakeBusyRef.current = true
+          try {
+            const res = await transcribeRecordedWaveApi({
+              audioBase64: cap.audioBase64,
+              mimeType: cap.mimeType || 'audio/wav',
+              mode: 'wake',
+              durationMs: cap.durationMs || 0,
+              prefer: 'auto',
+              saveToInbox: false,
+            })
+            const isEmptyCode = res && (res.code === 'EMPTY_TRANSCRIPT' || res.code === 'EMPTY_AUDIO' || res.empty)
+            if (res && (res.ok || isEmptyCode)) {
+              wakeFailCountRef.current = 0
+              const heardText = String(res.text || '').trim()
+              if (heardText) {
+                const now = Date.now()
+                if (now - wakeCooldownRef.current < 2400) return
+                const hit = matchChiefWakeCall(heardText, getWakeNames(), { allowAnywhere: true })
+                if (hit.matched) {
+                  wakeCooldownRef.current = now
+                  await activateVoiceByWakeCall(hit, heardText, true)
+                  return
+                }
+                patch({ voiceWakeLastHeard: heardText.slice(0, 18), voiceWakeLastHeardAt: now, voiceWakeError: '' })
+                if (wakeHeardTimerRef.current) clearTimeout(wakeHeardTimerRef.current)
+                wakeHeardTimerRef.current = setTimeout(() => {
+                  if (store.voiceWakeLastHeard) patch({ voiceWakeLastHeard: '' })
+                }, 4000)
+              }
+            } else {
+              wakeFailCountRef.current += 1
+            }
+          } catch {
+            wakeFailCountRef.current += 1
+          } finally {
+            wakeBusyRef.current = false
+          }
+          if (wakeFailCountRef.current >= 5) {
+            stopWakeWordListener(false)
+            if (startBrowserWakeFallback()) {
+              wakeLoopActiveRef.current = true
+              patch({ voiceWakeEnabled: true, voiceWakeListening: true })
+              return
+            }
+            patch({
+              voiceWakeError: bi('本地语音转写暂不可用', 'Local speech recognition unavailable'),
+              notice: bi(
+                `本地语音转写连续异常；直接在输入框喊「${chiefShortName(store)}」也能唤醒语音模式`,
+                `Local speech recognition unavailable; typing "${chiefShortName(store)}" also wakes Voice Mode`,
+              ),
+            })
+          }
         },
       })
     } catch {
       wakeRecCtrlRef.current = null
-      if (startBrowserWakeFallback()) return
+      wakeLoopActiveRef.current = false
+      if (startBrowserWakeFallback()) {
+        wakeLoopActiveRef.current = true
+        patch({ voiceWakeEnabled: true, voiceWakeListening: true })
+        return
+      }
       stopWakeWordListener(false)
       patch({
+        voiceWakeError: bi('无法打开麦克风', 'Cannot open microphone'),
         notice: bi(
           `无法打开麦克风；直接在输入框喊「${chiefShortName(store)}」也能自动进入语音模式`,
           `Cannot open mic; typing "${chiefShortName(store)}" also enters Voice Mode`,
@@ -1567,15 +1605,29 @@ export function ChiefComposerBar({ view, barRef }) {
   }
 
   const startWakeWordListener = async () => {
+    if (store.voiceModeActive) {
+      const wakeShort = chiefShortName(view || store)
+      patch({
+        voiceWakeEnabled: true,
+        voiceWakeListening: false,
+        voiceWakeError: '',
+        notice: bi(
+          `🎙️ 已预约开启叫名唤醒：退出语音模式后自动待命，喊「${wakeShort}」即可唤醒`,
+          `🎙️ Wake Call armed: will listen for "${wakeShort}" once Voice Mode exits`,
+        ),
+      })
+      return
+    }
     if (wakeLoopActiveRef.current || wakeRecCtrlRef.current) return
     const micUnavailable = await checkMicUnavailable()
     if (micUnavailable) {
       patch({
         voiceWakeEnabled: false,
         voiceWakeListening: false,
+        voiceWakeError: bi('未检测到可用麦克风权限', 'No mic permission'),
         notice: bi(
-          `未检测到可用麦克风权限；直接在输入框喊「${chiefShortName(store)}」同样可自动唤醒语音模式`,
-          `No mic permission detected; typing "${chiefShortName(store)}" also wakes Voice Mode`,
+          `未检测到可用麦克风权限；直接在输入框喊「${chiefShortName(view || store)}」同样可自动唤醒语音模式`,
+          `No mic permission detected; typing "${chiefShortName(view || store)}" also wakes Voice Mode`,
         ),
       })
       return
@@ -1583,32 +1635,48 @@ export function ChiefComposerBar({ view, barRef }) {
     if (voiceRecCanRecord()) {
       wakeLoopActiveRef.current = true
       wakeFailCountRef.current = 0
-      const wakeShort = chiefShortName(store)
+      const wakeShort = chiefShortName(view || store)
       patch({
         voiceWakeEnabled: true,
         voiceWakeListening: true,
+        voiceWakeError: '',
         notice: bi(
           `🎙️ 叫名唤醒已开启：随时喊「${wakeShort && wakeShort !== '参谋长' ? `${wakeShort} / 参谋长` : '参谋长'}」自动进入语音模式`,
           `🎙️ Wake Call ON: say "${wakeShort || 'Chief'}" anytime to enter Voice Mode`,
         ),
       })
-      void runLocalWakeCycle()
+      void startLocalContinuousWake()
       return
     }
     if (voiceRecHasBrowserStt()) {
       wakeLoopActiveRef.current = true
-      patch({ voiceWakeEnabled: true, voiceWakeListening: true })
+      patch({ voiceWakeEnabled: true, voiceWakeListening: true, voiceWakeError: '' })
       if (startBrowserWakeFallback()) return
     }
     patch({
       voiceWakeEnabled: false,
       voiceWakeListening: false,
       notice: bi(
-        `当前环境不支持麦克风识别；直接在输入框喊「${chiefShortName(store)}」也能唤醒语音模式`,
-        `Mic recognition unavailable; typing "${chiefShortName(store)}" also wakes Voice Mode`,
+        `当前环境不支持麦克风识别；直接在输入框喊「${chiefShortName(view || store)}」也能唤醒语音模式`,
+        `Mic recognition unavailable; typing "${chiefShortName(view || store)}" also wakes Voice Mode`,
       ),
     })
   }
+
+  React.useEffect(() => {
+    if (view.voiceWakeEnabled && !view.voiceModeActive && !wakeLoopActiveRef.current && !wakeRecCtrlRef.current) {
+      const t = setTimeout(() => {
+        if (store.voiceWakeEnabled && !store.voiceModeActive && !wakeLoopActiveRef.current && !wakeRecCtrlRef.current) {
+          void startWakeWordListener()
+        }
+      }, 300)
+      return () => clearTimeout(t)
+    }
+    if (view.voiceModeActive && (wakeLoopActiveRef.current || wakeRecCtrlRef.current)) {
+      stopWakeWordListener(false)
+    }
+    return undefined
+  }, [view.voiceWakeEnabled, view.voiceModeActive])
 
   const toggleWakeWord = async () => {
     if (store.voiceWakeEnabled || store.voiceWakeListening) {
@@ -2643,6 +2711,32 @@ export function ChiefComposerBar({ view, barRef }) {
               ),
             )
           : null),
+
+    (!view.voiceModeActive && view.voiceWakeEnabled && view.voiceWakeLastHeard)
+      ? h(
+          'div',
+          {
+            style: {
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+              padding: '4px 10px',
+              marginBottom: 4,
+              borderRadius: 99,
+              fontSize: 10.5,
+              background: 'rgba(56, 189, 248, 0.08)',
+              border: '1px solid rgba(56, 189, 248, 0.24)',
+              color: 'var(--dnb-text-2)',
+            },
+          },
+          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+            bi(
+              `🎙️ 待命中（喊「${chiefShortName(view)}」/「参谋长」唤醒）· 刚听到「${view.voiceWakeLastHeard}」`,
+              `🎙️ Wake listening ("${chiefShortName(view)}") · Heard "${view.voiceWakeLastHeard}"`,
+            )),
+        )
+      : null,
 
     // DS-Bot Style Rounded Pill Input + Centered `+` Tactical Button + Attach Image + Voice Input + Voice Mode + Up-Arrow Send Button
     h(

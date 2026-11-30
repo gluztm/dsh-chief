@@ -107,7 +107,7 @@ export function tabLabel(key) {
     case 'chief': return bi('参谋', 'Chief')
     case 'tasks': return bi('任务', 'Tasks')
     case 'peers': return bi('协同', 'Peers')
-    case 'archive': return bi('档案', 'Archives')
+    case 'archive': return bi('资料', 'Docs')
     case 'extmem': return bi('记忆', 'Memory')
     case 'boundaries': return bi('边界', 'Guards')
     default: return String(key || '')

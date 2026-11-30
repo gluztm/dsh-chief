@@ -36,6 +36,7 @@ import {
   toggleChief,
   reserveCornerSpace,
   saveNavLayout,
+  saveUiSkin,
   scrollWorkspaceSection,
   openThemeStudio,
   runtimeRefs,
@@ -61,6 +62,9 @@ import {
   submitChiefBar,
 } from '../api.js'
 import { Style } from '../styles.js'
+import { CuiStyle } from '../v3/styles.js'
+import { cuiThemeFromSkin, cuiSkinFromTheme, cuiSaveTheme, CUI_THEMES } from '../v3/themes.js'
+import { CuiWorkbench } from '../v3/shell.js'
 import { speakChiefText, stopChiefSpeech } from '../tts.js'
 import { Icon, ChiefErrorBoundary, SearchDrawer } from './common.js'
 import {
@@ -121,7 +125,6 @@ function GithubStarButton({ ghState }) {
 
   const ghSynced = gs.syncedVia === 'gh' && typeof gs.starred === 'boolean'
   const starred = ghSynced ? Boolean(gs.starred) : localStarred
-  const starCountText = typeof gs.starCount === 'number' ? formatGithubStarCount(gs.starCount) : ''
 
   React.useEffect(() => {
     const t = setTimeout(() => {
@@ -242,18 +245,22 @@ function GithubStarButton({ ghState }) {
       href: GITHUB_REPO_STAR_URL,
       target: '_blank',
       rel: 'noopener noreferrer',
-      className: 'dnb-star-btn',
+      className: 'dnb-star-btn cui-star-icon-btn',
       'data-starred': starred ? '1' : '0',
       'data-burst': bursting ? '1' : '0',
       'data-synced': ghSynced ? 'gh' : 'web',
       'aria-label': bi('前往 GitHub 点赞 Star', 'Star on GitHub'),
-      title: ghSynced
+      'data-cui-tip-title': starred
+        ? bi('⭐ 已为 dsh-chief 点亮 Star', '⭐ Starred dsh-chief')
+        : bi('☆ 点亮 GitHub Star', '☆ Star dsh-chief on GitHub'),
+      'data-cui-tip-meta': ghSynced ? 'gh CLI' : 'GitHub',
+      'data-cui-tip': ghSynced
         ? (starred
-            ? bi('已通过本机 GitHub CLI 同步点亮（点击查看仓库 / Shift+点击可取消）', 'Starred & synced via gh CLI (click to open repo / Shift+click to unstar)')
-            : bi('检测到本机已登录 gh CLI：点击直接为 gluztm/dsh-chief 点亮真实 Star！', 'gh CLI detected: click to star gluztm/dsh-chief directly!'))
+            ? bi('已通过本机 GitHub CLI 同步点亮（点击打开仓库 / Shift+点击可取消）', 'Starred via local gh CLI (click to open repo / Shift+click to unstar).')
+            : bi('检测到本机已登录 gh CLI：点一下直接为 gluztm/dsh-chief 点亮真实 Star！', 'Local gh CLI ready: click to star gluztm/dsh-chief directly!'))
         : (starred
-            ? bi('已点亮 ✨ 感谢你的 Star（点击前往 GitHub 仓库）', 'Starred ✨ Click to open GitHub repo')
-            : bi('点亮这颗星 ⭐ 直达 GitHub 给个 Star 支持一下', 'Click to light up & Star gluztm/dsh-chief on GitHub')),
+            ? bi('感谢你的支持！（点击前往 GitHub 仓库）', 'Thanks for the Star! Click to visit GitHub repo.')
+            : bi('觉得顺手的话点一下去 GitHub 亮颗星支持一下～', 'Click to light up this star and support gluztm/dsh-chief on GitHub.')),
       onClick: handleStarClick,
     },
     bursting && burstKey > 0
@@ -273,12 +280,8 @@ function GithubStarButton({ ghState }) {
     h(
       'span',
       { className: 'dnb-star-svg', key: 'icon-' + burstKey },
-      h(Icon, { name: 'star', size: 12.5, filled: starred }),
+      h(Icon, { name: 'star', size: 13, filled: starred }),
     ),
-    h('span', { className: 'dnb-star-label' }, starred ? 'Starred' : 'Star'),
-    starCountText
-      ? h('span', { className: 'dnb-star-count' }, starCountText)
-      : null,
   )
 }
 
@@ -549,8 +552,7 @@ function ChiefVoiceModeStage({ view }) {
 
 function PanelInner(props) {
   const view = useStore()
-  const [gearDeg, setGearDeg] = React.useState(0)
-  const [expandedRailTabs, setExpandedRailTabs] = React.useState(() => ({ [(view && view.tab === 'plan' ? 'tasks' : (view && view.tab)) || 'chief']: true }))
+  const [composerExpanded, setComposerExpanded] = React.useState(false)
   const isPage = !!(props && props.variant === 'main')
   const isDock = !!(props && props.variant === 'dock')
   const inConvView = !!(props && props.inConversationView)
@@ -558,11 +560,25 @@ function PanelInner(props) {
 
   const secBarRef = React.useRef(null)
   const activeSkin = (view && view.uiSkin) || DEFAULT_UI_SKIN
+  const v3Theme = cuiThemeFromSkin(activeSkin)
 
   React.useEffect(() => {
-    const tKey = (view && view.tab === 'plan') ? 'tasks' : ((view && view.tab) || 'chief')
-    setExpandedRailTabs({ [tKey]: true })
-  }, [view && view.tab])
+    if (['classic', 'glass', 'editorial', 'botanical', 'starlight'].includes(activeSkin)) {
+      cuiSaveTheme(cuiThemeFromSkin(activeSkin))
+    }
+  }, [activeSkin])
+
+  const selectV3Theme = nextId => {
+    cuiSaveTheme(nextId)
+    const skinKey = cuiSkinFromTheme(nextId)
+    saveUiSkin(skinKey)
+    const spec = CUI_THEMES[nextId]
+    if (spec) patch({ notice: bi(`已切换：${spec.nameZh}`, `Theme: ${spec.nameEn}`) })
+  }
+
+  React.useEffect(() => {
+    setComposerExpanded(false)
+  }, [view && view.tab, view && view.settingsOpen, view && view.themeOpen])
 
   React.useEffect(() => {
     try {
@@ -653,69 +669,17 @@ function PanelInner(props) {
 
   const chiefTitleLabel = chiefDisplayName(view)
 
-  const body = view.settingsOpen
-    ? h(
-        'div',
-        { className: 'dnb-view' },
-        h(
-          'div',
-          { className: 'dnb-settings-bar' },
-          h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: 'var(--dnb-text)' } },
-            h(Icon, { name: 'settings', size: 13.5, style: { color: 'var(--dnb-accent)' } }),
-            bi('设置', 'Settings'),
-          ),
-          h('button', {
-            type: 'button',
-            className: 'dnb-pill',
-            style: { height: 22, padding: '0 8px', fontSize: 11 },
-            onClick: () => {
-              setGearDeg(d => d + 180)
-              patch({ settingsOpen: false })
-            },
-          }, bi('← 返回', '← Back')),
-        ),
-        h(HandoffTab, { view }),
-      )
-    : view.themeOpen
-      ? h(ThemeStudioView, { view })
-      : view.tab === 'chief'
-        ? h(ChiefTab, { board, view })
-        : view.tab === 'peers'
-          ? h(PeersTab, { view })
-          : view.tab === 'archive'
-            ? h(ArchiveTab, { board, view })
-            : view.tab === 'extmem'
-              ? h(ExternalMemoryTab, { view })
-              : view.tab === 'boundaries'
-                ? h(BoundariesTab, { store: view })
-                : h(TasksTab, { board, view })
-
-  const cursorBlocked = normalizeCursorBlocked(board && board.cursor && board.cursor.blocked)
-  const cursorText = board && board.cursor && (board.cursor.next || board.cursor.step || cursorBlocked)
-    ? (cursorBlocked ? '卡住了：' + cursorBlocked : (board.cursor.next || board.cursor.step))
-    : ''
-
-  const activeRailSub = (() => {
-    if (view.settingsOpen || view.themeOpen) return ''
-    const curTab = view.tab === 'plan' ? 'tasks' : (view.tab || 'chief')
-    if (curTab === 'chief') return `chief:${view.chiefSubTab || 'all'}`
-    if (curTab === 'tasks') return `tasks:${view.tasksSubTab || 'plan'}`
-    if (curTab === 'peers') return `peers:${view.peersSubTab || 'all'}`
-    if (curTab === 'boundaries') return `boundaries:${view.boundSubTab || 'walls'}`
-    return ''
-  })()
-
   return h(
     React.Fragment,
     null,
     h(Style, null),
+    h(CuiStyle, null),
     h(
       'div',
       {
-        className: isDock ? 'dnb-panel dnb-main dnb-dock' : isPage ? 'dnb-panel dnb-main' : 'dnb-panel',
+        className: isDock ? 'dnb-panel dnb-main dnb-dock cui-v3-host' : isPage ? 'dnb-panel dnb-main cui-v3-host' : 'dnb-panel cui-v3-host',
         'data-dnb-skin': activeSkin,
+        'data-cui-theme': v3Theme,
         'data-dnb-nav-layout': view.navLayout || 'sidebar',
         role: isPage || isDock ? 'region' : 'dialog',
         'aria-label': BRAND_NAME,
@@ -724,734 +688,21 @@ function PanelInner(props) {
           selfRef.current = node
         },
       },
-      // Clean iOS Header with Chief Model Picker & Auto-Pilot Switch
-      h(
-        'div',
-        { className: 'dnb-head', style: { position: 'relative' } },
-        h('span', {
-          className: 'dnb-title',
-          style: { display: 'inline-flex', alignItems: 'center', gap: 5 },
-          title: `${chiefTitleLabel} v${EXPECTED_BACKEND_BUILD}${meta.backendBuild ? (view.staleBackendDetected ? bi(`（后台还是旧版 v${meta.backendBuild}，重启 DSH 后生效）`, ` (background is still v${meta.backendBuild}; restart DSH to update)`) : bi('（版本已同步）', ' (synced)')) : ''}${view.sessionId ? ` · ${bi('对话', 'Chat')} ${shortSession(view.sessionId)}` : ''}`,
-        },
-          h('span', { className: 'dnb-brand-status-icon', 'data-working': panelWorking ? '1' : '0' },
-            h(Icon, { name: 'sparkles', size: 14, style: { color: 'currentColor' } }),
-          ),
-          chiefTitleLabel,
-        ),
-        h(GithubStarButton, { ghState: view.githubStarState }),
-        h(
-          'div',
-          { className: 'dnb-head-rail-moved' },
-          h('button', {
-            type: 'button',
-            className: 'dnb-gear-btn dnb-skin-head-btn',
-            'data-active': view.themeOpen ? '1' : '0',
-            'aria-label': bi('外观与主题工坊', 'Appearance & Theme Studio'),
-            'aria-pressed': view.themeOpen ? 'true' : 'false',
-            title: bi('打开外观主题与 DIY 工坊页（6 套精选预设 + 自定义工坊）', 'Open Appearance & DIY Theme Studio page'),
-            onClick: e => {
-              e.stopPropagation()
-              if (view.themeOpen) patch({ themeOpen: false })
-              else openThemeStudio()
-            },
-          }, h(Icon, { name: 'palette', size: 13.5 })),
-          h('button', {
-            type: 'button',
-            className: 'dnb-gear-btn dnb-layout-toggle-btn',
-            'aria-label': bi('切换导航排列样式', 'Toggle Navigation Layout'),
-            title: (view.navLayout || 'sidebar') === 'sidebar'
-              ? bi('当前：左侧极简工作台（宽屏生效）· 点一下切回顶部标签', 'Current: Left Rail Studio · Click to switch to Top Tabs')
-              : bi('当前：顶部经典标签 · 点一下切换左侧极简工作台（宽屏生效）', 'Current: Top Tabs · Click to switch to Left Rail Studio'),
-            onClick: e => {
-              e.stopPropagation()
-              if (e.currentTarget && typeof e.currentTarget.blur === 'function') e.currentTarget.blur()
-              const next = (view.navLayout || 'sidebar') === 'sidebar' ? 'top' : 'sidebar'
-              saveNavLayout(next)
-              patch({
-                notice: next === 'sidebar'
-                  ? bi('已切换为左侧极简工作台（宽屏生效）', 'Switched to Left Rail Studio (wide view)')
-                  : bi('已切回顶部经典标签排列', 'Switched to Top Classic Tabs'),
-              })
-            },
-          }, h(
-            'svg',
-            { width: 13.5, height: 13.5, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.85, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-            h('rect', { x: 3, y: 4, width: 18, height: 16, rx: 2.5 }),
-            h('path', { d: (view.navLayout || 'sidebar') === 'sidebar' ? 'M9 4v16' : 'M3 9h18' }),
-          )),
-          (() => {
-            const ttsPlayer = view.ttsPlayer || {}
-            const isTtsActive = ttsPlayer.status === 'playing' || ttsPlayer.status === 'loading'
-            return isTtsActive
-              ? h('button', {
-                  type: 'button',
-                  className: 'dnb-gear-btn dnb-tts-head-btn',
-                  'aria-label': bi('停止语音播报', 'Stop speech playback'),
-                  title: bi('正在语音播报，点击立即静音停止', 'Speaking now — click to stop'),
-                  onClick: e => {
-                    e.stopPropagation()
-                    stopChiefSpeech()
-                  },
-                }, h(Icon, { name: 'waves', size: 13.5 }))
-              : null
-          })(),
-          h('button', {
-            type: 'button',
-            className: 'dnb-gear-btn',
-            'data-active': view.settingsOpen ? '1' : '0',
-            'aria-label': bi('设置', 'Settings'),
-            'aria-pressed': view.settingsOpen ? 'true' : 'false',
-            title: bi('设置：给参谋长取名、模式预设、桌面通知和用量上限', 'Settings: Chief name, presets, alerts, and caps'),
-            onClick: () => {
-              setGearDeg(d => d + 180)
-              patch({
-                settingsOpen: !view.settingsOpen,
-                themeOpen: false,
-                secModelMenuOpen: false,
-                secPaceMenuOpen: false,
-                secPermMenuOpen: false,
-              })
-            },
-          }, h(Icon, { name: 'settings', size: 13.5, style: { transform: `rotate(${gearDeg}deg)` } })),
-        ),
-        view.staleBackendDetected
-          ? h('span', {
-              className: 'dnb-ver-chip',
-              'data-stale': '1',
-              title: bi(`面板已更新到 v${EXPECTED_BACKEND_BUILD}，后台还是 v${meta.backendBuild || '旧版'}，重启 DSH 后即可同步`, `UI is v${EXPECTED_BACKEND_BUILD}, background is still v${meta.backendBuild || 'older'}. Restart DSH to sync.`),
-            }, `${bi('待重启', 'Restart')} · v${EXPECTED_BACKEND_BUILD}`)
-          : null,
-        meta.linkedPeersCount > 0
-          ? h('button', {
-              className: 'dnb-head-pill',
-              style: { height: 21, padding: '0 6px', fontSize: 10.5, color: 'var(--dnb-accent)' },
-              title: bi('已连上其他对话窗口，点击查看', 'Linked to other chat windows. Click to view.'),
-              onClick: () => patch({ tab: 'peers', settingsOpen: false }),
-            }, h(Icon, { name: 'link', size: 10.5 }), String(meta.linkedPeersCount))
-          : null,
-        h(
-          'div',
-          { className: 'dnb-head-actions' },
-          h('button', {
-            type: 'button',
-            className: 'dnb-head-pill dnb-model-pill',
-            title: (() => {
-              const cat = view.secModelsCatalog || (view.secView && view.secView.models) || null
-              const eff = meta.modelRef || meta.resolvedModelRef || meta.followModelRef || ''
-              const label = fullModelWithChannel(eff, cat)
-              if (!meta.modelRef) {
-                return bi('正在跟着主对话用同一个模型', 'Using the main chat model') + (label ? ': ' + label + ' [' + eff + ']' : '') + bi('（点这里可单独指定模型）', ' (click to pick a separate model)')
-              }
-              return bi('参谋长单独使用的模型：', 'Chief model: ') + (label || eff) + ' [' + eff + ']' + bi('（点这里切回跟着主对话）', ' (click to follow main chat)')
-            })(),
-            onClick: () => {
-              const nextOpen = !view.secModelMenuOpen
-              patch({ secModelMenuOpen: nextOpen, secPaceMenuOpen: false, secPermMenuOpen: false })
-              if (nextOpen) void loadChiefModels(true)
-            },
-          }, (() => {
-            const cat = view.secModelsCatalog || (view.secView && view.secView.models) || null
-            const eff = meta.modelRef || meta.resolvedModelRef || meta.followModelRef || ''
-            const effortKey = meta.thinkingEffort || 'auto'
-            const effortOpt = effortMeta(effortKey) || THINKING_EFFORT_OPTIONS.find(x => x.key === effortKey)
-            const effBadge = effortOpt ? effortOpt.shortLabel : bi('自动', 'Auto')
-            const rawShort = eff ? shortModelName(eff, cat, false).replace(/^deepseek[\s\-_]*/i, '').trim() : ''
-            const tag = rawShort ? clampTitle(rawShort, 16) : (eff ? clampTitle(shortModelName(eff, cat, false), 16) : bi('自动', 'Auto'))
-            return `${tag} · ${effBadge}`
-          })()),
-          (() => {
-            const curRunMode = meta.stopped
-              ? 'off'
-              : (meta.runMode && ['off', 'patrol', 'managed'].includes(meta.runMode)
-                  ? meta.runMode
-                  : (meta.paceMode === 'auto' ? 'managed' : (meta.paceMode === 'smart' ? 'patrol' : 'off')))
-            return h(
-              'div',
-              { className: 'dnb-run-mode-pill', role: 'group', 'aria-label': bi('后台运行模式', 'Background run mode') },
-              RUN_MODE_OPTIONS.map(opt => {
-                const rm = runModeMeta(opt.key)
-                return h('button', {
-                  key: opt.key,
-                  type: 'button',
-                  className: 'dnb-run-mode-btn',
-                  'data-active': curRunMode === opt.key ? '1' : '0',
-                  'data-rm': opt.key,
-                  title: rm.hint || opt.hint,
-                  onClick: () => {
-                    if (opt.key === 'managed' && curRunMode !== 'managed') {
-                      patch({ autoPilotConfirmOpen: true, secPaceMenuOpen: false })
-                      return
-                    }
-                    patch({ secPaceMenuOpen: false })
-                    void updateSecConfig({
-                      runMode: opt.key,
-                      ...(opt.key === 'off' ? { paceMode: 'manual', autoPilot: false } : {}),
-                    })
-                  },
-                }, rm.shortLabel || opt.shortLabel)
-              }),
-            )
-          })(),
-          h('button', {
-            type: 'button',
-            className: 'dnb-icon-btn',
-            'data-active': (view.voiceModeActive && !view.voiceStageMinimized) ? '1' : '0',
-            style: view.voiceModeActive ? { color: 'var(--dnb-accent)' } : undefined,
-            title: view.voiceModeActive
-              ? bi('正在语音面聊（点击退出，快捷键 Alt+V）', 'Voice Chat Active (Alt+V to exit)')
-              : bi(`一键唤起语音面聊（快捷键 Alt+V，或叫「${chiefShortName(view)}」）`, `Quick Voice Chat (Alt+V, or call "${chiefShortName(view)}")`),
-            onClick: () => {
-              if (typeof runtimeRefs.toggleVoiceMode === 'function') {
-                void runtimeRefs.toggleVoiceMode()
-              } else {
-                patch({ voiceModeActive: !view.voiceModeActive, voiceStageMinimized: false })
-              }
-            },
-          }, h(Icon, { name: 'voiceSpark', size: 15 })),
-          h('button', {
-            className: 'dnb-icon-btn',
-            'data-active': view.searchOpen ? '1' : '0',
-            title: bi('搜索或问参谋长', 'Search or ask Chief'),
-            onClick: () => patch({ searchOpen: !view.searchOpen, askHits: null }),
-          }, h(Icon, { name: 'search', size: 15 })),
-          h('button', {
-            className: 'dnb-icon-btn',
-            title: bi('刷新状态', 'Refresh'),
-            onClick: () => {
-              void refresh()
-              if (view.tab === 'archive') void loadArchives(true)
-              else void loadChiefView(false)
-            },
-          }, h(Icon, { name: 'refresh', size: 15, style: view.busy ? { animation: 'dnb-spin 0.9s linear infinite' } : undefined })),
-          h('button', {
-            className: 'dnb-icon-btn',
-            title: isPage ? bi('切回右侧栏', 'Switch to Right Sidebar') : bi('在主页面全屏打开', 'Open in Main Page'),
-            onClick: () => {
-              if (isPage) openChiefInRightbar()
-              else openChiefInMainPage()
-            },
-          }, h(Icon, { name: isPage ? 'sidebarRight' : 'maximize', size: 14.5 })),
-          h('button', {
-            className: 'dnb-icon-btn',
-            title: isPage ? bi('回到对话', 'Back to Chat') : bi('收起', 'Collapse'),
-            onClick: () => {
-              if (inConvView) {
-                if (props && typeof props.openView === 'function') {
-                  try {
-                    props.openView('chat', '')
-                    return
-                  } catch {}
-                }
-                if (switchConversationView('chat')) return
-              }
-              if (closeChief()) return
-              if (isPage) {
-                selectPanel(null)
-                return
-              }
-              patch({ open: false })
-            },
-          }, h(Icon, { name: 'x', size: 15 })),
-        ),
-        h(ModelPickerPopover, { view }),
-      ),
-
-      // Live Cursor Pill (only when active; clickable to spotlight advancing/blocked subagents)
-      cursorText
-        ? h(
-            'div',
-            { className: 'dnb-live-cursor-wrap', style: { padding: '0 12px 8px', flexShrink: 0 } },
-            h(
-              'div',
-              {
-                className: 'dnb-live-cursor-bar',
-                'data-blocked': cursorBlocked ? '1' : '0',
-                title: bi('点这里查看正在跑或卡住的子代理', 'Click to view active or blocked subagents'),
-                onClick: () => {
-                  const targetTask = (board.cursor.expectedTaskId && tasks.find(t => t && t.id === board.cursor.expectedTaskId))
-                    || tasks.find(t => t && (cursorBlocked ? t.status === 'blocked' : t.status === 'doing'))
-                  if (targetTask) focusObjectiveInPyramid(targetTask.id)
-                  else patch({ tab: 'tasks', taskBoardMode: 'beam', settingsOpen: false })
-                },
-              },
-              cursorBlocked
-                ? h(Icon, { name: 'alert', size: 12.5, style: { flexShrink: 0 } })
-                : h('span', { className: 'dnb-spin-ring', style: { '--dnb-spin-size': '10px', color: 'currentColor' } }),
-              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } }, cursorText),
-            ),
-          )
-        : null,
-
-      // Proactive Suggestion Capsule Banner
-      h(SuggestionBanner, { view }),
-
-      h(SearchDrawer, { view }),
-
-      // Opt-in Banner when Chief has not been activated for this session yet
-      view.sessionId && meta.sessionEnabled === false
-        ? h(
-            'div',
-            { className: 'dnb-session-optin-wrap' },
-            h(
-              'div',
-              { className: 'dnb-session-optin-banner', role: 'status' },
-              h(
-                'div',
-                { className: 'dnb-session-optin-text' },
-                h('span', { className: 'dnb-session-optin-dot', 'aria-hidden': 'true' }),
-                h('span', null, bi(
-                  '本会话未启用参谋长（普通模式：不提示，也不触发安全拦截）',
-                  'Chief is off in this chat (no prompts or Safety Block checks)',
-                )),
-              ),
-              h('button', {
-                type: 'button',
-                className: 'dnb-primary-btn dnb-session-optin-btn',
-                onClick: () => void updateSecConfig({ sessionEnabled: true }),
-              }, bi('在本会话启用', 'Enable for This Session')),
-            ),
-          )
-        : null,
-
-      // Responsive Workspace Host (Top Classic Tabs vs Left Minimalist Rail Studio)
-      h(
-        'div',
-        {
-          className: 'dnb-workspace-host',
-          'data-layout': view.navLayout || 'sidebar',
-          ...(activeRailSub ? { 'data-rail-sub': activeRailSub } : {}),
-        },
-
-        // Top Segmented Tab Strip (Always visible in 'top' layout or narrow screens)
-        h(
-          'div',
-          { className: 'dnb-seg-wrap' },
-          h(
-            'div',
-            { className: 'dnb-seg' },
-            TABS.map(tab => {
-              const count = tab.key === 'tasks'
-                ? openCount
-                : tab.key === 'peers'
-                  ? peersBadge
-                  : tab.key === 'chief'
-                    ? secBadge
-                    : tab.key === 'archive'
-                      ? archiveBadge
-                      : 0
-              const isSegActive = !view.settingsOpen && !view.themeOpen && (view.tab === tab.key || (tab.key === 'tasks' && view.tab === 'plan'))
-              return h(
-                'button',
-                {
-                  key: tab.key,
-                  type: 'button',
-                  className: 'dnb-seg-btn',
-                  'data-tab': tab.key,
-                  'data-active': isSegActive ? '1' : '0',
-                  'aria-pressed': isSegActive ? 'true' : 'false',
-                  onClick: () => patch({
-                    tab: tab.key,
-                    settingsOpen: false,
-                    themeOpen: false,
-                    secModelMenuOpen: false,
-                    secPaceMenuOpen: false,
-                    secPermMenuOpen: false,
-                    tacticalMenuOpen: false,
-                    boundMoreMenuOpen: false,
-                  }),
-                },
-                tabLabel(tab.key) || tab.label,
-                tab.key === 'extmem' && extMemBadge
-                  ? h('span', {
-                      className: 'dnb-seg-dot',
-                      style: {
-                        color: extMemDegraded ? 'var(--dnb-coral, #ff453a)' : 'var(--dnb-sage, #30d158)',
-                        opacity: 1,
-                        fontWeight: 700,
-                      },
-                    }, extMemDegraded ? '!' : '•')
-                  : (count
-                      ? h('span', {
-                          className: 'dnb-seg-dot',
-                          style: tab.key === 'chief'
-                            ? { color: 'var(--dnb-accent)', opacity: 1, fontWeight: 600 }
-                            : tab.key === 'archive'
-                              ? { color: 'var(--dnb-amber, #f3be6d)', opacity: 1, fontWeight: 600 }
-                              : undefined,
-                        }, String(count))
-                      : null),
-              )
-            }),
-          ),
-        ),
-
-        // Notice & Error Banners (shared above workspace shell)
-        view.staleBackendDetected && !view.staleBackendDismissed
-          ? h(
-              'div',
-              {
-                style: {
-                  margin: '0 12px 8px',
-                  padding: '6px 10px',
-                  borderRadius: 10,
-                  border: '1px solid rgba(245, 158, 11, 0.42)',
-                  background: 'rgba(245, 158, 11, 0.12)',
-                  color: '#f59e0b',
-                  fontSize: 11.5,
-                  lineHeight: 1.45,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 8,
-                },
-              },
-              h('span', null, '⚠ 后台还在跑旧版本（面板 v' + EXPECTED_BACKEND_BUILD + (meta.backendBuild ? '，后台 v' + meta.backendBuild : '') + '），请重启 DeepSeek Harness 或重新加载插件后生效。'),
-              h('span', { style: { cursor: 'pointer', paddingLeft: 6, flexShrink: 0 }, onClick: () => patch({ staleBackendDismissed: true }) }, '×'),
-            )
-          : null,
-
-        view.hostCompat && view.hostCompat.present && view.hostCompat.namedSubagentsSupported === false && !view.hostCompatDismissed
-          ? h(
-              'div',
-              {
-                style: {
-                  margin: '0 12px 8px',
-                  padding: '6px 10px',
-                  borderRadius: 10,
-                  border: '1px solid rgba(245, 158, 11, 0.42)',
-                  background: 'rgba(245, 158, 11, 0.12)',
-                  color: '#f59e0b',
-                  fontSize: 11.5,
-                  lineHeight: 1.45,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 8,
-                },
-              },
-              h('span', null, '⚠ ' + (view.hostCompat.warning || '当前 DSH 版本太旧，不支持子代理协作功能，请升级到 0.2.2-rc.2 或以上。')),
-              h('span', { style: { cursor: 'pointer', paddingLeft: 6, flexShrink: 0 }, onClick: () => patch({ hostCompatDismissed: true }) }, '×'),
-            )
-          : null,
-
-        view.error
-          ? h(
-              'div',
-              {
-                style: {
-                  margin: '0 12px 8px',
-                  padding: '6px 10px',
-                  borderRadius: 10,
-                  background: STATUS_BG.blocked,
-                  color: '#ff453a',
-                  fontSize: 11.5,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                },
-              },
-              h('span', null, /^failed to fetch$/i.test(String(view.error).trim())
-                ? bi('与本地服务暂时断开连接，正在自动重连…', 'Temporarily disconnected from local service, reconnecting…')
-                : view.error),
-              h('span', { style: { cursor: 'pointer', paddingLeft: 8 }, onClick: () => patch({ error: '' }) }, '×'),
-            )
-          : null,
-
-        // Two-Column Workspace Shell when 'sidebar' layout on Wide Views
-        h(
-          'div',
-          {
-            className: 'dnb-workspace-shell',
-            'data-voice-stage': (view.voiceModeActive && !view.voiceStageMinimized) ? '1' : '0',
-          },
-          (view.navLayout || 'sidebar') === 'sidebar'
-            ? h(
-                'aside',
-                { className: 'dnb-workspace-rail', 'aria-label': bi('主导航', 'Main Navigation') },
-                h(
-                  'div',
-                  { className: 'dnb-workspace-rail-head' },
-                  h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 650, color: 'var(--dnb-text)' } },
-                    h(Icon, { name: 'sparkles', size: 13, style: { color: 'var(--dnb-accent)' } }),
-                    bi('参谋工作台', 'Workspace')),
-                ),
-                h(
-                  'div',
-                  { className: 'dnb-workspace-rail-list' },
-                  TABS.map(tab => {
-                    const isTabCur = !view.settingsOpen && !view.themeOpen && (view.tab === tab.key || (tab.key === 'tasks' && view.tab === 'plan'))
-                    const isExpanded = Boolean(expandedRailTabs[tab.key])
-                    const tabIcon = tab.key === 'chief'
-                      ? 'sparkles'
-                      : tab.key === 'tasks'
-                        ? 'list'
-                        : tab.key === 'peers'
-                          ? 'network'
-                          : tab.key === 'archive'
-                            ? 'archive'
-                            : tab.key === 'extmem'
-                              ? 'brain'
-                              : 'sliders'
-                    const count = tab.key === 'tasks'
-                      ? openCount
-                      : tab.key === 'peers'
-                        ? peersBadge
-                        : tab.key === 'chief'
-                          ? secBadge
-                          : tab.key === 'archive'
-                            ? archiveBadge
-                            : 0
-                    const railSubsMap = {
-                      chief: [
-                        { k: 'all', zh: '全部总览', en: 'Overview' },
-                        { k: 'digest', zh: '局势简报', en: 'Digest' },
-                        { k: 'chat', zh: '参谋对话', en: 'Chief Q&A' },
-                      ],
-                      tasks: [
-                        { k: 'plan', zh: '主线计划', en: 'Main Plan' },
-                        { k: 'board', zh: '任务看板', en: 'Work Map' },
-                        { k: 'handoff', zh: '交接流转', en: 'Handoff' },
-                      ],
-                      peers: [
-                        { k: 'all', zh: '全部协同', en: 'All Squad' },
-                        { k: 'net', zh: '协同编队', en: 'Collab Canvas' },
-                        { k: 'mail', zh: '消息记录', en: 'Team Messages' },
-                      ],
-                      archive: [
-                        { k: 'desktop', zh: '认知桌面', en: 'Desktop' },
-                        { k: 'session', zh: '本局档案', en: 'Session' },
-                        { k: 'global', zh: '全局档案', en: 'Global' },
-                        { k: 'notes', zh: '语音手记', en: 'Voice Notes' },
-                        { k: 'precipitated', zh: '冷藏档案', en: 'Cold Vault' },
-                      ],
-                      extmem: [
-                        { k: 'book', zh: '记忆清单', en: 'Memories' },
-                        ...((meta.externalMemory?.moodSlot?.enabled && meta.externalMemory?.moodSlot?.emotionSplitView)
-                          ? [{ k: 'emotion', zh: '情感记忆', en: 'Emotion' }]
-                          : []),
-                        { k: 'profile', zh: '用户画像', en: 'Profile' },
-                        { k: 'bridge', zh: '接入与设置', en: 'Setup' },
-                      ],
-                      boundaries: [
-                        { k: 'walls', zh: '拦截墙', en: 'Block Rules' },
-                        { k: 'rules', zh: '行为规矩', en: 'AI Rules' },
-                        { k: 'env', zh: '运行环境', en: 'Runtime' },
-                      ],
-                    }
-                    const subList = isExpanded ? (railSubsMap[tab.key] || []) : []
-                    const isSubActive = (subKey) => {
-                      if (!isTabCur) return false
-                      if (tab.key === 'chief') return (view.chiefSubTab || 'all') === subKey
-                      if (tab.key === 'tasks') return (view.tasksSubTab || 'plan') === subKey
-                      if (tab.key === 'peers') return (view.peersSubTab || 'all') === subKey
-                      if (tab.key === 'archive') return (view.archiveTabScope || 'desktop') === subKey
-                      if (tab.key === 'extmem') {
-                        const rawSub = view.extMemSubTab || 'book'
-                        const splitOn = Boolean(meta.externalMemory?.moodSlot?.enabled && meta.externalMemory?.moodSlot?.emotionSplitView)
-                        let effSub = rawSub
-                        if (rawSub === 'sky' || rawSub === 'diary' || (rawSub === 'emotion' && !splitOn)) effSub = 'book'
-                        else if (rawSub === 'prompts' || rawSub === 'probe' || rawSub === 'curve') effSub = 'bridge'
-                        return effSub === subKey
-                      }
-                      if (tab.key === 'boundaries') return (view.boundSubTab || 'walls') === subKey
-                      return false
-                    }
-                    const handleSubClick = (subKey) => {
-                      if (tab.key === 'chief') {
-                        const patchObj = { tab: 'chief', settingsOpen: false, themeOpen: false, chiefSubTab: subKey }
-                        if (subKey === 'all') {
-                          patchObj.chiefDigestCollapsed = false
-                        } else if (subKey === 'digest') {
-                          patchObj.chiefDigestCollapsed = false
-                        }
-                        patch(patchObj)
-                        scrollWorkspaceSection(subKey === 'chat' ? 'chief-chat' : 'chief-digest')
-                        return
-                      }
-                      if (tab.key === 'tasks') {
-                        const patchObj = { tab: 'tasks', settingsOpen: false, themeOpen: false, tasksSubTab: subKey }
-                        if (subKey === 'plan') patchObj.planObjCollapsed = false
-                        if (subKey === 'board') patchObj.boardSectionCollapsed = false
-                        if (subKey === 'handoff') patchObj.handoffSectionCollapsed = false
-                        patch(patchObj)
-                        scrollWorkspaceSection(`tasks-${subKey}`)
-                        return
-                      }
-                      if (tab.key === 'peers') {
-                        const patchObj = { tab: 'peers', settingsOpen: false, themeOpen: false, peersSubTab: subKey }
-                        if (subKey === 'all') {
-                          patchObj.peersNetCollapsed = false
-                          patchObj.peersMailCollapsed = false
-                        } else if (subKey === 'net') {
-                          patchObj.peersNetCollapsed = false
-                        } else if (subKey === 'mail') {
-                          patchObj.peersMailCollapsed = false
-                        }
-                        patch(patchObj)
-                        scrollWorkspaceSection(subKey === 'mail' ? 'peers-mail' : 'peers-net')
-                        return
-                      }
-                      if (tab.key === 'archive') {
-                        patch({ tab: 'archive', settingsOpen: false, themeOpen: false, archiveTabScope: subKey })
-                        if (subKey === 'notes') {
-                          void loadArchives(false, '', 'global')
-                          if (view.sessionId) void loadArchives(false, '', 'session')
-                        } else {
-                          void loadArchives(false)
-                        }
-                        return
-                      }
-                      if (tab.key === 'extmem') {
-                        patch({ tab: 'extmem', settingsOpen: false, themeOpen: false, extMemSubTab: subKey })
-                        return
-                      }
-                      if (tab.key === 'boundaries') {
-                        const patchObj = { tab: 'boundaries', settingsOpen: false, themeOpen: false, boundSubTab: subKey }
-                        if (subKey === 'walls') patchObj.wallCollapsed = false
-                        if (subKey === 'rules') patchObj.boundCollapsedCols = {}
-                        patch(patchObj)
-                        scrollWorkspaceSection(`bound-${subKey}`)
-                      }
-                    }
-                    return h(
-                      React.Fragment,
-                      { key: tab.key },
-                      h(
-                        'button',
-                        {
-                          type: 'button',
-                          className: 'dnb-workspace-nav-btn',
-                          'data-active': isTabCur ? '1' : '0',
-                          onClick: () => {
-                            if (isTabCur) {
-                              setExpandedRailTabs(prev => ({ [tab.key]: !prev[tab.key] }))
-                              return
-                            }
-                            patch({
-                              tab: tab.key,
-                              settingsOpen: false,
-                              themeOpen: false,
-                              secModelMenuOpen: false,
-                              secPaceMenuOpen: false,
-                              secPermMenuOpen: false,
-                              tacticalMenuOpen: false,
-                              boundMoreMenuOpen: false,
-                            })
-                            setExpandedRailTabs({ [tab.key]: true })
-                          },
-                        },
-                        h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 } },
-                          h(Icon, { name: tabIcon, size: 13.5 }),
-                          h('span', null, tabLabel(tab.key) || tab.label)),
-                        h(
-                          'span',
-                          { style: { display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 } },
-                          tab.key === 'extmem' && extMemBadge
-                            ? h('span', {
-                                style: {
-                                  width: 6.5,
-                                  height: 6.5,
-                                  borderRadius: '50%',
-                                  background: extMemDegraded ? 'var(--dnb-coral, #ff453a)' : 'var(--dnb-sage, #30d158)',
-                                },
-                              })
-                            : (count ? h('span', { className: 'dnb-workspace-rail-badge' }, String(count)) : null),
-                          h('span', { className: 'dnb-workspace-chevron', 'data-open': isExpanded ? '1' : '0' },
-                            h(Icon, { name: 'chevron', size: 10.5 })),
-                        ),
-                      ),
-                      subList.length > 0
-                        ? h(
-                            'div',
-                            { className: 'dnb-workspace-subnav' },
-                            subList.map(sub =>
-                              h('button', {
-                                key: sub.k,
-                                type: 'button',
-                                className: 'dnb-workspace-sub-btn',
-                                'data-active': isSubActive(sub.k) ? '1' : '0',
-                                onClick: () => handleSubClick(sub.k),
-                              }, bi(sub.zh, sub.en))),
-                          )
-                        : null,
-                    )
-                  }),
-                ),
-                h(
-                  'div',
-                  { className: 'dnb-workspace-rail-foot' },
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'dnb-workspace-nav-btn',
-                      'data-active': view.themeOpen ? '1' : '0',
-                      onClick: e => {
-                        e.stopPropagation()
-                        if (view.themeOpen) patch({ themeOpen: false })
-                        else openThemeStudio()
-                      },
-                    },
-                    h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7 } },
-                      h(Icon, { name: 'palette', size: 13 }),
-                      bi('外观主题', 'Appearance')),
-                  ),
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'dnb-workspace-nav-btn',
-                      'data-active': view.settingsOpen ? '1' : '0',
-                      onClick: () => {
-                        patch({ settingsOpen: !view.settingsOpen, themeOpen: false })
-                      },
-                    },
-                    h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7 } },
-                      h(Icon, { name: 'settings', size: 13 }),
-                      bi('偏好设置', 'Settings')),
-                  ),
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'dnb-workspace-nav-btn',
-                      onClick: () => {
-                        saveNavLayout('top')
-                        patch({ notice: bi('已切回顶部经典标签排列', 'Switched to Top Classic Tabs') })
-                      },
-                    },
-                    h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7, color: 'var(--dnb-text-3)' } },
-                      h(Icon, { name: 'sliders', size: 12.5 }),
-                      bi('切回顶部栏', 'Use Top Tabs')),
-                  ),
-                ),
-              )
-            : null,
-
-          // Tab Body Protected by Error Boundary + Inline Screen Voice Stage (no global blur overlay)
-          (() => {
-            const showVoiceStage = Boolean(view.voiceModeActive && !view.voiceStageMinimized)
-            return h(
-              'div',
-              {
-                className: 'dnb-body',
-                style: showVoiceStage
-                  ? { display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden' }
-                  : undefined,
-              },
-              showVoiceStage ? h(ChiefVoiceModeStage, { view }) : null,
-              h(
-                'div',
-                { style: showVoiceStage ? { display: 'none' } : undefined },
-                h(ChiefErrorBoundary, { key: view.tab + ':' + (view.sessionId || 'none') }, body),
-              ),
-            )
-          })(),
-        ),
-      ),
-
-      // Persistent Bottom Chief Input & Relay Bar
-      h(ChiefComposerBar, { view, barRef: secBarRef }),
+      h(CuiWorkbench, {
+        view,
+        board,
+        isPage,
+        isDock,
+        inConversationView: inConvView,
+        openView: props && props.openView,
+        secBarRef,
+        composerExpanded,
+        setComposerExpanded,
+        v3Theme,
+        onSelectV3Theme: selectV3Theme,
+        githubStarNode: h(GithubStarButton, { ghState: view.githubStarState }),
+        voiceStageNode: h(ChiefVoiceModeStage, { view }),
+      }),
 
       // Chief System Active Working Stage FX Overlay (suppressed while inline Voice Stage is open)
       h(ChiefWorkStageOverlay, {

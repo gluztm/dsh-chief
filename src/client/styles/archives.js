@@ -515,71 +515,45 @@ export const CSS_ARCHIVES = `
   .dnb-paper-stack {
     display: flex;
     flex-direction: column;
-    padding: 6px 2px 6px;
+    gap: 2px;
+    padding: 2px 0 6px;
     position: relative;
   }
   .dnb-paper-dossier {
     position: relative;
     margin: 0;
-    border-radius: 6px 12px 7px 7px;
-    background: linear-gradient(180deg, rgba(46, 50, 62, 0.96) 0%, rgba(36, 40, 50, 0.98) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-top-color: rgba(255, 255, 255, 0.16);
-    box-shadow:
-      0 -1px 4px rgba(0, 0, 0, 0.22),
-      0 3px 8px rgba(0, 0, 0, 0.26);
-    transition:
-      transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-      margin 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 0.22s ease,
-      border-color 0.2s ease,
-      background 0.2s ease;
+    padding: 9px 8px;
+    border-radius: 7px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    transition: background 0.13s ease;
     cursor: pointer;
     overflow: visible;
   }
   .dnb-paper-stack > .dnb-paper-dossier[data-expanded="0"] + .dnb-paper-dossier[data-expanded="0"] {
-    margin-top: -8px;
+    margin-top: 0;
   }
-  .dnb-paper-dossier::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 7px;
-    bottom: 7px;
-    width: 3px;
-    border-radius: 0 99px 99px 0;
-    background: var(--dnb-paper-rail, #38bdf8);
-    opacity: 0.85;
-  }
+  .dnb-paper-dossier::before,
   .dnb-paper-dossier::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 11px;
-    height: 11px;
-    background: linear-gradient(225deg, rgba(15, 23, 42, 0.42) 48%, rgba(255, 255, 255, 0.14) 50%, transparent 100%);
-    border-bottom-left-radius: 4px;
-    pointer-events: none;
+    display: none;
   }
   .dnb-paper-dossier[data-expanded="0"]:hover,
   .dnb-paper-dossier[data-expanded="0"]:focus-within {
-    transform: translateY(-6px) translateX(3px) rotate(-0.22deg);
-    margin-top: 4px !important;
-    margin-bottom: 12px;
-    z-index: 9;
-    border-color: rgba(148, 163, 184, 0.34);
-    box-shadow:
-      0 12px 24px rgba(0, 0, 0, 0.38),
-      2px 4px 0 -1px rgba(255, 255, 255, 0.06);
+    transform: none;
+    margin: 0;
+    z-index: 2;
+    background: var(--dnb-card-hover);
+    box-shadow: none;
   }
   .dnb-paper-dossier[data-expanded="1"] {
     transform: none;
-    margin: 10px 0 !important;
-    z-index: 10;
+    margin: 6px 0 !important;
+    padding: 11px 12px;
+    z-index: 4;
     cursor: default;
-    border-color: rgba(56, 189, 248, 0.38);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+    background: var(--dnb-card);
+    box-shadow: none;
   }
   .dnb-paper-dossier[data-viewer="desktop"] { --dnb-paper-rail: #f59e0b; }
   .dnb-paper-dossier[data-viewer="lead"] { --dnb-paper-rail: #10b981; }
@@ -591,17 +565,15 @@ export const CSS_ARCHIVES = `
   html[data-ds-theme-source="light"] .dnb-paper-dossier,
   html[data-ds-theme="light"] .dnb-paper-dossier,
   [data-ds-theme-source="light"] .dnb-paper-dossier {
-    background: linear-gradient(180deg, #fffefb 0%, #f8f5ec 100%);
-    border-color: rgba(180, 165, 130, 0.28);
-    border-top-color: #ffffff;
-    box-shadow:
-      0 -1px 3px rgba(60, 45, 15, 0.06),
-      0 3px 8px rgba(60, 45, 15, 0.08);
+    background: transparent;
+    border: none;
+    box-shadow: none;
   }
-  html[data-ds-theme-source="light"] .dnb-paper-dossier::after,
-  html[data-ds-theme="light"] .dnb-paper-dossier::after,
-  [data-ds-theme-source="light"] .dnb-paper-dossier::after {
-    background: linear-gradient(225deg, rgba(226, 232, 240, 0.85) 48%, rgba(180, 165, 130, 0.24) 50%, transparent 100%);
+  html[data-ds-theme-source="light"] .dnb-paper-dossier[data-expanded="1"],
+  html[data-ds-theme="light"] .dnb-paper-dossier[data-expanded="1"],
+  [data-ds-theme-source="light"] .dnb-paper-dossier[data-expanded="1"] {
+    background: var(--dnb-card);
+    box-shadow: none;
   }
   html[data-ds-theme-source="light"] .dnb-paper-dossier[data-expanded="0"]:hover,
   html[data-ds-theme="light"] .dnb-paper-dossier[data-expanded="0"]:hover,
@@ -609,23 +581,23 @@ export const CSS_ARCHIVES = `
   html[data-ds-theme-source="light"] .dnb-paper-dossier[data-expanded="0"]:focus-within,
   html[data-ds-theme="light"] .dnb-paper-dossier[data-expanded="0"]:focus-within,
   [data-ds-theme-source="light"] .dnb-paper-dossier[data-expanded="0"]:focus-within {
-    box-shadow: 0 10px 22px rgba(60, 45, 15, 0.14);
+    background: var(--dnb-card-hover);
+    box-shadow: none;
   }
   @media (prefers-color-scheme: light) {
     html:not([data-ds-theme-source="dark"]):not([data-ds-theme="dark"]) .dnb-paper-dossier {
-      background: linear-gradient(180deg, #fffefb 0%, #f8f5ec 100%);
-      border-color: rgba(180, 165, 130, 0.28);
-      border-top-color: #ffffff;
-      box-shadow:
-        0 -1px 3px rgba(60, 45, 15, 0.06),
-        0 3px 8px rgba(60, 45, 15, 0.08);
+      background: transparent;
+      border: none;
+      box-shadow: none;
     }
-    html:not([data-ds-theme-source="dark"]):not([data-ds-theme="dark"]) .dnb-paper-dossier::after {
-      background: linear-gradient(225deg, rgba(226, 232, 240, 0.85) 48%, rgba(180, 165, 130, 0.24) 50%, transparent 100%);
+    html:not([data-ds-theme-source="dark"]):not([data-ds-theme="dark"]) .dnb-paper-dossier[data-expanded="1"] {
+      background: var(--dnb-card);
+      box-shadow: none;
     }
     html:not([data-ds-theme-source="dark"]):not([data-ds-theme="dark"]) .dnb-paper-dossier[data-expanded="0"]:hover,
     html:not([data-ds-theme-source="dark"]):not([data-ds-theme="dark"]) .dnb-paper-dossier[data-expanded="0"]:focus-within {
-      box-shadow: 0 10px 22px rgba(60, 45, 15, 0.14);
+      background: var(--dnb-card-hover);
+      box-shadow: none;
     }
   }
   .dnb-paper-head {
@@ -769,4 +741,191 @@ export const CSS_ARCHIVES = `
     animation: dnb-obj-flash-red 0.72s ease-in-out 2;
   }
 
+  /* === v2.1.0 Clean Scope Hint, Topic Wiki Shelf & Kind Filter Bar (Archives Only) === */
+  .dnb-scope-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 2px 8px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--dnb-border);
+    background: var(--dnb-surface-sub);
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--dnb-text-3);
+  }
+  .dnb-scope-hint[data-private="1"] {
+    border-color: color-mix(in srgb, #94a3b8 34%, var(--dnb-border));
+  }
+  .dnb-wiki-shelf {
+    margin-top: 8px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, #38bdf8 34%, var(--dnb-border));
+    background: color-mix(in srgb, #38bdf8 7%, var(--dnb-card));
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .dnb-wiki-shelf-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .dnb-wiki-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 7px;
+  }
+  .dnb-wiki-tile {
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, #38bdf8 28%, var(--dnb-border));
+    background: var(--dnb-surface);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color 0.16s ease, transform 0.14s ease, background 0.16s ease;
+  }
+  .dnb-wiki-tile:hover {
+    border-color: #38bdf8;
+    background: var(--dnb-card-hover);
+    transform: translateY(-1px);
+  }
+  .dnb-wiki-tile-title {
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--dnb-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dnb-wiki-tile-sum {
+    font-size: 11px;
+    color: var(--dnb-text-3);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .dnb-kind-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 2px 0 6px;
+  }
+  .dnb-kind-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .dnb-kind-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    border: 1px solid var(--dnb-border);
+    background: transparent;
+    color: var(--dnb-text-3);
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .dnb-kind-pill[data-active="1"] {
+    border-color: rgba(56, 189, 248, 0.55);
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--dnb-text);
+    font-weight: 600;
+  }
+
+  /* === v2.2.0 Minimal Docs Flat Header & Old-Records Link === */
+  .dnb-docs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 2px 10px;
+    margin-bottom: 4px;
+    border-bottom: none;
+  }
+  .dnb-docs-head-left {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+  .dnb-docs-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--dnb-text);
+    white-space: nowrap;
+  }
+  .dnb-docs-scope-tag {
+    font-size: 12px;
+    color: var(--dnb-text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dnb-docs-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .dnb-docs-filter-btn {
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--dnb-text-2);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 400;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+  .dnb-docs-filter-btn:hover {
+    background: var(--dnb-fill);
+    color: var(--dnb-text);
+  }
+  .dnb-paper-title {
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--dnb-text);
+  }
+  .dnb-viewer-badge::before {
+    display: none;
+  }
+  .dnb-viewer-badge {
+    font-size: 11.5px;
+    color: var(--dnb-text-3) !important;
+  }
+  .dnb-docs-old-link {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--dnb-text-3);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+  .dnb-docs-old-link:hover {
+    color: var(--dnb-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 `

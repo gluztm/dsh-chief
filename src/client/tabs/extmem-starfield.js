@@ -140,7 +140,9 @@ export function extMemBuildConstellation(items = [], searchQuery = '', timelineR
       const z3 = c3z + localR3 * Math.cos(phi3) * Math.sin(goldenAngle)
 
       const vitality = Number.isFinite(Number(it.vitality)) ? Number(it.vitality) : 85
-      const baseR = it.pinned ? 5.6 : (3.1 + (vitality / 100) * 2.2)
+      const isSuperseded = Boolean(it.supersededBy)
+      const baseR = isSuperseded ? 2.8 : (it.pinned ? 5.6 : (3.1 + (vitality / 100) * 2.2))
+      const nodeColor = isSuperseded ? '#64748b' : meta.color
       const textLower = String(it.text || it.preview || '').toLowerCase()
       const matchesSearch = !q || textLower.includes(q) || meta.labelZh.includes(q) || meta.labelEn.toLowerCase().includes(q)
       const matchesCat = activeCategoryFilter === 'all' || cat === activeCategoryFilter
@@ -150,7 +152,7 @@ export function extMemBuildConstellation(items = [], searchQuery = '', timelineR
         id,
         item: it,
         cat,
-        color: meta.color,
+        color: nodeColor,
         glyph: meta.glyph,
         x,
         y,
@@ -160,6 +162,8 @@ export function extMemBuildConstellation(items = [], searchQuery = '', timelineR
         r: baseR,
         vitality,
         pinned: Boolean(it.pinned),
+        isSuperseded,
+        supersededBy: it.supersededBy ? String(it.supersededBy) : '',
         visible,
         dimmed: !matchesSearch || !matchesCat,
         keywords: Array.isArray(it.keywords) ? it.keywords : [],
@@ -475,7 +479,7 @@ export function ExtMemStarCanvas({
             const isSel = n.id === selectedId
             const isHov = n.id === hoverId
             const isFocus = !focusId || focusNeighbors.has(n.id)
-            const alpha = (n.dimmed || !isFocus) ? 0.16 : (0.48 + (n.vitality / 100) * 0.52)
+            const alpha = (n.dimmed || !isFocus) ? 0.16 : (n.isSuperseded ? 0.38 : (0.48 + (n.vitality / 100) * 0.52))
 
             ctx.save()
             ctx.globalAlpha = alpha * (isSel || isHov ? 0.34 : 0.18)
@@ -490,7 +494,7 @@ export function ExtMemStarCanvas({
             ctx.arc(sx, sy, isSel || isHov ? sr + 1.5 : sr, 0, Math.PI * 2)
             ctx.fill()
 
-            if (n.pinned) {
+            if (n.pinned && !n.isSuperseded) {
               ctx.strokeStyle = '#e6b865'
               ctx.lineWidth = 1.2
               ctx.beginPath()
@@ -745,7 +749,7 @@ export function ExtMemStarCanvas({
               const isSelected = n.id === selectedId
               const isHovered = n.id === hoverId
               const isFocused = !focusId || focusNeighbors.has(n.id)
-              const vitOp = 0.42 + (n.vitality / 100) * 0.58
+              const vitOp = n.isSuperseded ? 0.38 : (0.42 + (n.vitality / 100) * 0.58)
               const nodeOp = (n.dimmed || !isFocused) ? 0.15 : vitOp
               const showLabel = isSelected || isHovered || (!n.dimmed && isFocused && graph.nodes.length <= 16)
 
@@ -754,6 +758,7 @@ export function ExtMemStarCanvas({
                 {
                   key: n.id,
                   'data-star-node': '1',
+                  'data-superseded-star': n.isSuperseded ? '1' : undefined,
                   style: { cursor: 'pointer', transition: 'opacity 0.16s ease' },
                   opacity: nodeOp,
                   onMouseEnter: () => setHoverId(n.id),
@@ -770,7 +775,7 @@ export function ExtMemStarCanvas({
                   fill: n.color,
                   opacity: isSelected || isHovered ? 0.34 : 0.16,
                 }),
-                n.pinned
+                n.pinned && !n.isSuperseded
                   ? h('circle', {
                       cx: n.x,
                       cy: n.y,
@@ -778,6 +783,17 @@ export function ExtMemStarCanvas({
                       fill: 'none',
                       stroke: '#e6b865',
                       strokeWidth: 1.15,
+                    })
+                  : null,
+                n.isSuperseded
+                  ? h('circle', {
+                      cx: n.x,
+                      cy: n.y,
+                      r: n.r + 2.4,
+                      fill: 'none',
+                      stroke: '#94a3b8',
+                      strokeDasharray: '2 2',
+                      strokeWidth: 0.9,
                     })
                   : null,
                 h('circle', {
@@ -970,7 +986,9 @@ export function ExtMemStarCanvas({
                 h('span', { className: 'dnb-extmem-cat-dot' }),
                 bi(extMemCatMeta(selectedNode.cat).labelZh, extMemCatMeta(selectedNode.cat).labelEn)),
                 h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', fontVariantNumeric: 'tabular-nums' } },
-                  selectedNode.pinned ? bi('常驻', 'Pinned') : `${selectedNode.vitality}%`),
+                  selectedNode.isSuperseded
+                    ? bi('⚠️ 已替代', '⚠️ Superseded')
+                    : (selectedNode.pinned ? bi('常驻', 'Pinned') : `${selectedNode.vitality}%`)),
               ),
               h('button', {
                 type: 'button',
@@ -1076,6 +1094,19 @@ export function ExtMemStarCanvas({
                     }, nb.shortLabel)
                   }),
                 )
+              : null,
+
+            selectedNode.isSuperseded && selectedNode.supersededBy
+              ? h('div', {
+                  style: {
+                    fontSize: 11,
+                    color: '#f59e0b',
+                    background: 'rgba(245, 158, 11, 0.1)',
+                    border: '1px solid rgba(245, 158, 11, 0.28)',
+                    borderRadius: 7,
+                    padding: '4px 8px',
+                  },
+                }, bi(`⚠️ 已被替代 → ${selectedNode.supersededBy}`, `⚠️ Superseded by → ${selectedNode.supersededBy}`))
               : null,
 
             writable && selectedNode.id

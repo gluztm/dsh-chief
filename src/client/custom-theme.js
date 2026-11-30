@@ -396,6 +396,7 @@ export function deriveCustomSkinTokens(rawConfig) {
 
   const dark = {
     '--dnb-skin-bg': diyHslToHex(bgHue, darkSat, 9),
+    '--cui-custom-panel-bg': hasWallpaper ? 'transparent' : diyHslToHex(bgHue, darkSat, 9),
     '--dnb-skin-ambient': darkAmbient,
     '--dnb-card': hasWallpaper ? diyHslToRgba(bgHue, darkSat, 13, 0.72) : diyHslToHex(bgHue, darkSat, 14),
     '--dnb-card-hover': hasWallpaper ? diyHslToRgba(bgHue, darkSat, 17, 0.80) : diyHslToHex(bgHue, darkSat, 18),
@@ -431,6 +432,7 @@ export function deriveCustomSkinTokens(rawConfig) {
 
   const light = {
     '--dnb-skin-bg': diyHslToHex(bgHue, lightSat, 88),
+    '--cui-custom-panel-bg': hasWallpaper ? 'transparent' : diyHslToHex(bgHue, lightSat, 88),
     '--dnb-skin-ambient': lightAmbient,
     '--dnb-card': hasWallpaper ? diyHslToRgba(bgHue, lightSat, 95, 0.84) : diyHslToHex(bgHue, lightSat, 95),
     '--dnb-card-hover': hasWallpaper ? diyHslToRgba(bgHue, lightSat, 92, 0.90) : diyHslToHex(bgHue, lightSat, 92),

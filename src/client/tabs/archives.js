@@ -64,11 +64,14 @@ export function ArchiveTab({ board, view }) {
   const [openMenuKey, setOpenMenuKey] = React.useState('')
   const [notesInboxBusy, setNotesInboxBusy] = React.useState(false)
   const [showVoiceInboxPath, setShowVoiceInboxPath] = React.useState(false)
+  const [kindFilter, setKindFilter] = React.useState('all')
   const [remoteSearch, setRemoteSearch] = React.useState({ scope: '', query: '', ids: null, order: null })
-  const activeScope = ['desktop', 'session', 'global', 'notes', 'precipitated'].includes(view.archiveTabScope)
+  const activeScope = ['all', 'desktop', 'session', 'global', 'notes', 'precipitated', 'archived'].includes(view.archiveTabScope)
     ? view.archiveTabScope
-    : 'desktop'
-  const fetchScope = activeScope === 'desktop' ? 'session' : (activeScope === 'notes' ? 'global' : activeScope)
+    : 'all'
+  const fetchScope = (activeScope === 'all' || activeScope === 'desktop')
+    ? 'session'
+    : (activeScope === 'notes' ? 'global' : (activeScope === 'archived' ? 'precipitated' : activeScope))
   const counts = view.archiveCounts || {}
   const isBoundSession = Boolean(view.sessionId && !view.archiveUnboundSession)
 
@@ -83,7 +86,7 @@ export function ArchiveTab({ board, view }) {
       if (fetchScope !== 'global' && !view.globalVaultLoaded) {
         await loadArchives(false, '', 'global')
       }
-      if (!cancelled && activeScope === 'notes' && isBoundSession) {
+      if (!cancelled && (activeScope === 'notes' || activeScope === 'archived') && isBoundSession) {
         await loadArchives(false, '', 'session')
       }
     })()
@@ -183,9 +186,11 @@ export function ArchiveTab({ board, view }) {
     ? desktopData.pinnedDocuments
     : deskList
 
-  const switchScope = nextScope => {
-    if (!nextScope || nextScope === activeScope) return
+  const switchScope = (nextScope, nextKind = 'all') => {
+    if (!nextScope) return
     setOpenMenuKey('')
+    setKindFilter(nextKind)
+    if (nextScope === activeScope) return
     patch({
       archiveTabScope: nextScope,
       archiveDetails: {},
@@ -205,6 +210,14 @@ export function ArchiveTab({ board, view }) {
       })()
       return
     }
+    if (nextScope === 'all' || nextScope === 'archived') {
+      void (async () => {
+        await loadArchives(true, '', 'global')
+        if (isBoundSession) await loadArchives(true, '', 'session')
+        if (nextScope === 'archived') await loadArchives(true, '', 'precipitated')
+      })()
+      return
+    }
     void loadArchives(true, '', nextScope === 'desktop' ? 'session' : nextScope)
   }
 
@@ -218,6 +231,9 @@ export function ArchiveTab({ board, view }) {
   const matchesArchiveFilter = it => {
     if (!it) return false
     if (clipFilter !== 'all' && it.paperclip !== clipFilter) return false
+    if (kindFilter === 'wiki' && (it.dossierKind !== 'wiki' || it.supersededBy)) return false
+    if (kindFilter === 'note' && (it.dossierKind === 'wiki' || it.supersededBy)) return false
+    if (kindFilter === 'superseded' && !it.supersededBy) return false
     if (!query) return true
     if (activeRemoteSearch) return activeRemoteSearch.ids.has(it.id)
     const hay = [
@@ -371,6 +387,166 @@ export function ArchiveTab({ board, view }) {
           onClick: () => void requestOrganizeArchives({ vaultScope: targetScope }),
         }, view.archiveOrganizing ? '整理中…' : '开始'),
       ),
+    )
+  }
+
+  const allActiveWikis = (() => {
+    const seen = new Set()
+    const out = []
+    for (const src of [
+      ...globalRegularItems.map(it => ({ ...it, vaultScope: 'global' })),
+      ...sessionRegularItems.map(it => ({ ...it, vaultScope: 'session' })),
+    ]) {
+      if (!src || !src.id || seen.has(src.id)) continue
+      if (src.dossierKind === 'wiki' && !src.supersededBy) {
+        seen.add(src.id)
+        out.push(src)
+      }
+    }
+    return out.sort((a, b) => Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0))
+  })()
+
+  const findWikiReadyFolders = (list) => {
+    const byF = new Map()
+    for (const it of list) {
+      if (!it || it.supersededBy) continue
+      const f = it.folder || 'inbox'
+      if (!byF.has(f)) byF.set(f, { notes: [], wikis: [] })
+      const bucket = byF.get(f)
+      if (it.dossierKind === 'wiki') bucket.wikis.push(it)
+      else bucket.notes.push(it)
+    }
+    const ready = []
+    for (const [f, b] of byF.entries()) {
+      if (b.notes.length >= 4 && b.wikis.length === 0) ready.push(f)
+    }
+    return ready
+  }
+
+  const renderWikiShelf = (scopeMode) => {
+    const scopedList = scopeMode === 'desktop'
+      ? allActiveWikis
+      : allActiveWikis.filter(w => w.vaultScope === scopeMode)
+    const readyGlobal = findWikiReadyFolders(globalRegularItems)
+    const readySession = findWikiReadyFolders(sessionRegularItems)
+    const readyCount = scopeMode === 'desktop'
+      ? (readyGlobal.length + readySession.length)
+      : (scopeMode === 'global' ? readyGlobal.length : readySession.length)
+    const compileScope = scopeMode === 'global'
+      ? 'global'
+      : (scopeMode === 'session' ? 'session' : (readySession.length > 0 ? 'session' : 'global'))
+
+    if (scopedList.length === 0 && readyCount === 0 && scopeMode !== 'desktop') return null
+    if (scopedList.length === 0 && readyCount === 0) {
+      return h(
+        'div',
+        { className: 'dnb-wiki-shelf', style: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px' } },
+        h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } },
+          bi('📘 专题 Wiki · 同抽屉攒够 4 份活跃卷宗可自动综合', '📘 Topic Wiki · Auto-compiles at 4+ dossiers')),
+      )
+    }
+    if (scopedList.length === 0 && scopeMode !== 'desktop') {
+      return h(
+        'div',
+        { className: 'dnb-strip-bar', style: { '--dnb-strip-color': '#38bdf8', marginBottom: 6 } },
+        h('span', { style: { fontSize: 11, color: 'var(--dnb-text-2)' } },
+          bi(`📘 有 ${readyCount} 个抽屉可综合为专题 Wiki`, `📘 ${readyCount} drawer(s) ready to compile`)),
+        h('button', {
+          type: 'button',
+          className: 'dnb-mini-btn',
+          'data-tone': 'accent',
+          disabled: view.archiveOrganizing,
+          onClick: () => void requestOrganizeArchives({
+            vaultScope: compileScope,
+            dream: true,
+            instruction: '核验过时卷宗并将满足条件的抽屉综合为专题总览 Wiki',
+          }),
+        }, view.archiveOrganizing ? bi('编译中…', 'Compiling…') : bi('🌙 编译 Wiki', '🌙 Compile Wiki')),
+      )
+    }
+
+    return h(
+      'div',
+      { className: 'dnb-wiki-shelf' },
+      h(
+        'div',
+        { className: 'dnb-wiki-shelf-head' },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+          h('span', { style: { fontSize: 12, fontWeight: 650, color: 'var(--dnb-text)' } },
+            bi(`📘 专题 Wiki 书架 (${scopedList.length})`, `📘 Topic Wikis (${scopedList.length})`)),
+          readyCount > 0
+            ? h('span', { style: { fontSize: 10.5, color: '#38bdf8' } },
+                bi(`· 有 ${readyCount} 个专题可综合`, `· ${readyCount} topic(s) ready`))
+            : null,
+        ),
+        readyCount > 0
+          ? h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              'data-tone': 'accent',
+              disabled: view.archiveOrganizing,
+              onClick: () => void requestOrganizeArchives({
+                vaultScope: compileScope,
+                dream: true,
+                instruction: '核验过时卷宗并将满足条件的抽屉综合为专题总览 Wiki',
+              }),
+            }, view.archiveOrganizing ? bi('编译中…', 'Compiling…') : bi('🌙 编译 Wiki', '🌙 Compile Wiki'))
+          : null,
+      ),
+      scopedList.length > 0
+        ? h(
+            'div',
+            { className: 'dnb-wiki-grid' },
+            scopedList.slice(0, 6).map(w =>
+              h(
+                'button',
+                {
+                  key: `wshelf-${w.vaultScope}-${w.id}`,
+                  type: 'button',
+                  className: 'dnb-wiki-tile',
+                  onClick: () => jumpToLinkedArchive(w.id, w.folder, w.vaultScope),
+                },
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
+                  h('span', {
+                    className: 'dnb-tag',
+                    style: { fontSize: 9.5, background: 'rgba(56, 189, 248, 0.16)', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.36)' },
+                  }, '📘 Wiki'),
+                  h('span', { style: { fontSize: 10, color: 'var(--dnb-text-3)' } },
+                    `${w.vaultScope === 'global' ? bi('全局', 'Global') : bi('本局', 'Session')} · ${Array.isArray(w.compiledFrom) ? w.compiledFrom.length : 0} 源`),
+                ),
+                h('div', { className: 'dnb-wiki-tile-title' }, w.title || w.id),
+                w.summary ? h('div', { className: 'dnb-wiki-tile-sum' }, w.summary) : null,
+              )),
+          )
+        : null,
+    )
+  }
+
+  const renderKindFilterBar = (scopeItems) => {
+    const wCnt = scopeItems.filter(it => it && it.dossierKind === 'wiki' && !it.supersededBy).length
+    const sCnt = scopeItems.filter(it => it && it.supersededBy).length
+    const nCnt = scopeItems.filter(it => it && it.dossierKind !== 'wiki' && !it.supersededBy).length
+    const pills = [
+      { key: 'all', label: bi('全部', 'All') },
+      { key: 'wiki', label: `📘 Wiki${wCnt ? ` ${wCnt}` : ''}` },
+      { key: 'note', label: bi(`卷宗${nCnt ? ` ${nCnt}` : ''}`, `Notes${nCnt ? ` ${nCnt}` : ''}`) },
+      ...(sCnt > 0 ? [{ key: 'superseded', label: bi(`已替代 ${sCnt}`, `Old ${sCnt}`) }] : []),
+    ]
+    return h(
+      'div',
+      { className: 'dnb-kind-bar' },
+      pills.map(p =>
+        h('button', {
+          key: p.key,
+          type: 'button',
+          className: 'dnb-kind-pill',
+          'data-active': kindFilter === p.key ? '1' : '0',
+          onClick: () => setKindFilter(p.key),
+        }, p.label)),
     )
   }
 
@@ -547,14 +723,16 @@ export function ArchiveTab({ board, view }) {
       deskPinned.length === 0
         ? h(
             'div',
-            { style: { padding: '22px 10px 16px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' } },
-            h('div', { style: { fontSize: 12, color: 'var(--dnb-text-2)' } }, bi(`认知桌面是空的：这里放的资料每轮都会发给主对话（最多 ${maxItems} 份 / ${tokenBudget.toLocaleString()} Tokens）`, `Desktop is empty. Pinned items are sent each turn (up to ${maxItems} / ${tokenBudget.toLocaleString()} tokens).`)),
-            h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } }, bi('想让主对话一直记住的资料，可以从本局档案放过来。', 'Pin key notes from Session Vault so the main chat keeps seeing them.')),
+            {
+              style: { padding: '12px 10px 8px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 7, alignItems: 'center' },
+              title: bi(`上限 ${maxItems} 份 / ${tokenBudget.toLocaleString()}t，每轮常驻发给主对话`, `Cap ${maxItems} / ${tokenBudget.toLocaleString()}t sent each turn`),
+            },
+            h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)' } }, bi('认知桌面暂无置顶资料', 'No pinned desktop items')),
             h('button', {
               type: 'button',
               className: 'dnb-pill',
-              onClick: () => switchScope('session'),
-            }, bi('去本局档案选资料 →', 'Pick from Session Vault →')),
+              onClick: () => switchScope(isBoundSession ? 'session' : 'global'),
+            }, bi('去卷宗选资料 →', 'Pick Dossiers →')),
           )
         : h(
             'div',
@@ -664,6 +842,7 @@ export function ArchiveTab({ board, view }) {
             }, bi('🌙 梦境漫游归位', '🌙 Dream Organize')),
           )
         : null,
+      renderWikiShelf('desktop'),
     )
   }
 
@@ -692,6 +871,16 @@ export function ArchiveTab({ board, view }) {
             hint: bi('仅限当前对话的工程资料。打标签后主对话可按需查看。', 'For this chat only. Main chat can pull tagged notes on demand.'),
           }
 
+    const scopeItems = activeScope === 'global' ? globalRegularItems : (activeScope === 'session' ? sessionRegularItems : [])
+    const wikiCount = scopeItems.filter(it => it && it.dossierKind === 'wiki' && !it.supersededBy).length
+    const activeNoteCount = scopeItems.filter(it => it && it.dossierKind !== 'wiki' && !it.supersededBy).length
+    const softLimit = Number(meta.activeSoftLimit) || 28
+    const healthBits = []
+    if (wikiCount > 0) healthBits.push(`📘 Wiki ${wikiCount}`)
+    if (activeScope !== 'precipitated' && activeNoteCount > softLimit) {
+      healthBits.push(bi(`⚠️ 活卷宗 ${activeNoteCount}/${softLimit}`, `⚠️ Active ${activeNoteCount}/${softLimit}`))
+    }
+
     const topMenuOpen = openMenuKey === 'vault-top'
 
     return h(
@@ -702,10 +891,23 @@ export function ArchiveTab({ board, view }) {
       },
       h(
         'div',
-        { style: { display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }, title: stripMeta.hint },
+        { style: { display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, flexWrap: 'wrap' }, title: stripMeta.hint },
         h('span', { style: { fontSize: 12.5, fontWeight: 600, color: 'var(--dnb-text)', whiteSpace: 'nowrap' } }, stripMeta.title),
+        h('span', {
+          className: 'dnb-tag',
+          style: { fontSize: 9.5, padding: '0 6px' },
+        }, activeScope === 'precipitated' ? bi('🔒 私密', '🔒 Private') : bi('作战共享', 'Shared')),
         stripMeta.sub
-          ? h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', whiteSpace: 'nowrap' } }, '· ' + stripMeta.sub)
+          ? h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', whiteSpace: 'nowrap' } }, stripMeta.sub)
+          : null,
+        healthBits.length > 0
+          ? h('span', {
+              style: {
+                fontSize: 10.5,
+                color: activeNoteCount > softLimit ? '#f59e0b' : '#38bdf8',
+                whiteSpace: 'nowrap',
+              },
+            }, healthBits.join(' · '))
           : null,
       ),
       h(
@@ -1025,7 +1227,6 @@ export function ArchiveTab({ board, view }) {
     return h(
       React.Fragment,
       null,
-      renderVaultStripBar(),
       renderSearchAndFilterStrip(),
       renderOrganizeDeck('session'),
       view.archiveEditor ? h(ArchiveEditorCard, { folders: drawerList, editor: view.archiveEditor, defaultScope: 'session' }) : null,
@@ -1140,7 +1341,6 @@ export function ArchiveTab({ board, view }) {
     return h(
       React.Fragment,
       null,
-      renderVaultStripBar(),
       renderSearchAndFilterStrip(),
       renderOrganizeDeck('global'),
       view.archiveEditor ? h(ArchiveEditorCard, { folders: globalFolders, editor: view.archiveEditor, defaultScope: 'global' }) : null,
@@ -1244,7 +1444,6 @@ export function ArchiveTab({ board, view }) {
     return h(
       React.Fragment,
       null,
-      renderVaultStripBar(),
       renderSearchAndFilterStrip(),
       filteredPrecip.length === 0
         ? h('div', { className: 'dnb-empty' }, precipList.length === 0 ? bi('冷藏库还是空的。可以把全局档案里长期不改的经验转到这里。', 'Cold vault is empty. Move long-term notes here from Global Vault.') : bi('没有找到匹配的冷藏档案', 'No matching cold notes'))
@@ -1462,45 +1661,433 @@ export function ArchiveTab({ board, view }) {
           ),
   )
 
+  // ── Unified Minimal Docs Header & Flat Stream (`all` / `archived`) ──
+  const combinedRegularDocs = (() => {
+    const out = []
+    const seen = new Set()
+    for (const it of sessionRegularItems) {
+      if (!it || !it.id) continue
+      const k = 'session:' + it.id
+      if (seen.has(k)) continue
+      seen.add(k)
+      out.push({ ...it, vaultScope: 'session' })
+    }
+    for (const it of globalRegularItems) {
+      if (!it || !it.id) continue
+      const k = 'global:' + it.id
+      if (seen.has(k)) continue
+      seen.add(k)
+      out.push({ ...it, vaultScope: 'global' })
+    }
+    return out
+  })()
+
+  const activeUnifiedPool = combinedRegularDocs.filter(it => !it.supersededBy)
+  const supersededUnifiedPool = combinedRegularDocs.filter(it => Boolean(it.supersededBy))
+
+  const filterBadgeLabel = activeScope === 'session'
+    ? bi('本局 ▾', 'Session ▾')
+    : activeScope === 'global'
+      ? bi('全局 ▾', 'Global ▾')
+      : activeScope === 'desktop'
+        ? bi('桌面 ▾', 'Desk ▾')
+        : activeScope === 'notes'
+          ? bi('手记 ▾', 'Notes ▾')
+          : (activeScope === 'archived' || activeScope === 'precipitated')
+            ? bi('旧版 ▾', 'Old ▾')
+            : kindFilter === 'wiki'
+              ? bi('Wiki ▾', 'Wiki ▾')
+              : bi('全部 ▾', 'All ▾')
+
+  const isPrivateDocsScope = activeScope === 'notes' || activeScope === 'precipitated' || activeScope === 'archived'
+
+  const renderDocsHeaderBar = () => {
+    const filterMenuOpen = openMenuKey === 'docs-filter'
+    const moreMenuOpen = openMenuKey === 'docs-more'
+    const totalActiveCount = activeUnifiedPool.length
+    const totalArchivedCount = supersededUnifiedPool.length + precipBadgeCount
+    const readyGlobal = findWikiReadyFolders(globalRegularItems)
+    const readySession = findWikiReadyFolders(sessionRegularItems)
+    const readyCount = readyGlobal.length + readySession.length
+    const compileScope = readySession.length > 0 ? 'session' : 'global'
+    const editorScope = activeScope === 'global' || activeScope === 'notes' || !isBoundSession ? 'global' : 'session'
+
+    return h(
+      'div',
+      { className: 'dnb-docs-head' },
+      h(
+        'div',
+        { className: 'dnb-docs-head-left' },
+        h(
+          'span',
+          {
+            className: 'dnb-docs-scope-tag',
+            title: isPrivateDocsScope
+              ? bi('私密整理内容，不自动注入主对话', 'Private notes; not injected into main chat')
+              : bi('主对话干活时也会查阅的项目资料与总结', 'Project docs and summaries shared with the main chat'),
+          },
+          isPrivateDocsScope ? bi('仅自己可见', 'Private') : bi('主对话共享', 'Shared with main chat'),
+        ),
+      ),
+      h(
+        'div',
+        { className: 'dnb-docs-head-actions' },
+        h(
+          'div',
+          { className: 'dnb-more-wrap', onClick: e => e.stopPropagation() },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dnb-docs-filter-btn',
+              title: bi('平时只看有效资料；本局、全局、手记与旧版归档都在这里切换', 'Default shows active docs; switch Session, Global, Notes, or Archived here'),
+              onClick: () => setOpenMenuKey(filterMenuOpen ? '' : 'docs-filter'),
+            },
+            filterBadgeLabel,
+          ),
+          filterMenuOpen
+            ? h(
+                'div',
+                { className: 'dnb-more-menu', style: { minWidth: 162 } },
+                [
+                  { key: 'all', kind: 'all', label: bi('全部有效', 'All Active'), count: totalActiveCount },
+                  { key: 'session', kind: 'all', label: bi('仅本局', 'Session Only'), count: sessionBadgeCount },
+                  { key: 'global', kind: 'all', label: bi('仅全局', 'Global Only'), count: globalBadgeCount },
+                  { key: 'all', kind: 'wiki', label: bi('仅 Wiki', 'Wiki Only'), count: allActiveWikis.length },
+                ].map((opt, idx) =>
+                  h(
+                    'button',
+                    {
+                      key: opt.key + '-' + opt.kind + '-' + idx,
+                      type: 'button',
+                      className: 'dnb-more-item',
+                      'data-active': (activeScope === opt.key && kindFilter === opt.kind) ? '1' : '0',
+                      style: { justifyContent: 'space-between' },
+                      onClick: () => switchScope(opt.key, opt.kind),
+                    },
+                    h('span', null, opt.label),
+                    opt.count > 0 ? h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, String(opt.count)) : null,
+                  )),
+                h('div', { className: 'dnb-more-sep' }),
+                [
+                  { key: 'desktop', kind: 'all', label: bi('置顶桌面', 'Pinned Desk'), count: deskPinned.length },
+                  { key: 'notes', kind: 'all', label: bi('手记', 'Notes'), count: notesBadgeCount },
+                  { key: 'archived', kind: 'all', label: bi('冷藏与旧版', 'Cold & Old'), count: totalArchivedCount },
+                ].map(opt =>
+                  h(
+                    'button',
+                    {
+                      key: opt.key,
+                      type: 'button',
+                      className: 'dnb-more-item',
+                      'data-active': (activeScope === opt.key || (opt.key === 'archived' && activeScope === 'precipitated')) ? '1' : '0',
+                      style: { justifyContent: 'space-between' },
+                      onClick: () => switchScope(opt.key, opt.kind),
+                    },
+                    h('span', null, opt.label),
+                    opt.count > 0 ? h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, String(opt.count)) : null,
+                  )),
+              )
+            : null,
+        ),
+        h('button', {
+          type: 'button',
+          className: 'dnb-icon-btn',
+          'data-active': view.archiveSearchOpen ? '1' : '0',
+          style: { width: 24, height: 24 },
+          title: bi('搜索或筛选资料', 'Search or filter docs'),
+          onClick: () => patch({ archiveSearchOpen: !view.archiveSearchOpen }),
+        }, h(Icon, { name: 'search', size: 12.5 })),
+        h('button', {
+          type: 'button',
+          className: 'dnb-icon-btn',
+          style: { width: 24, height: 24 },
+          title: bi('新建资料', 'New doc'),
+          onClick: () => patch({
+            archiveEditor: {
+              id: '',
+              vaultScope: editorScope,
+              title: '',
+              summary: '',
+              folder: activeScope === 'notes' ? 'inbox' : 'coords',
+              paperclip: 'silver',
+              tags: activeScope === 'notes' ? '语音手记' : '',
+              body: '',
+            },
+          }),
+        }, h(Icon, { name: 'plus', size: 12.5 })),
+        h(
+          'div',
+          { className: 'dnb-more-wrap', onClick: e => e.stopPropagation() },
+          h('button', {
+            type: 'button',
+            className: 'dnb-icon-btn',
+            style: { width: 24, height: 24 },
+            title: bi('更多操作', 'More actions'),
+            onClick: () => setOpenMenuKey(moreMenuOpen ? '' : 'docs-more'),
+          }, '⋯'),
+          moreMenuOpen
+            ? h(
+                'div',
+                { className: 'dnb-more-menu', style: { minWidth: 168 } },
+                h('button', {
+                  type: 'button',
+                  className: 'dnb-more-item',
+                  disabled: Boolean(view.archiveOrganizing || (!sessionRegularItems.length && !globalRegularItems.length)),
+                  onClick: () => {
+                    setOpenMenuKey('')
+                    patch({ archiveOrganizeOpen: !view.archiveOrganizeOpen })
+                  },
+                }, view.archiveOrganizing ? bi('整理中…', 'Organizing…') : bi('✦ 智能整理资料', '✦ Organize Docs')),
+                readyCount > 0
+                  ? h('button', {
+                      type: 'button',
+                      className: 'dnb-more-item',
+                      disabled: Boolean(view.archiveOrganizing),
+                      onClick: () => {
+                        setOpenMenuKey('')
+                        void requestOrganizeArchives({
+                          vaultScope: compileScope,
+                          dream: true,
+                          instruction: '核验过时卷宗并将满足条件的抽屉综合为专题总览 Wiki',
+                        })
+                      },
+                    }, bi(`🌙 综合生成 Wiki (${readyCount})`, `🌙 Compile Wiki (${readyCount})`))
+                  : null,
+                isBoundSession
+                  ? h('button', {
+                      type: 'button',
+                      className: 'dnb-more-item',
+                      disabled: Boolean(view.archiveHarvesting),
+                      onClick: () => { setOpenMenuKey(''); void harvestArchivesApi('', { vaultScope: 'session' }) },
+                    }, view.archiveHarvesting ? bi('提取中…', 'Extracting…') : bi('📥 从对话提取资料', '📥 Extract from Chat'))
+                  : null,
+                isBoundSession && sessionItems.length > 0
+                  ? h('button', {
+                      type: 'button',
+                      className: 'dnb-more-item',
+                      disabled: Boolean(view.distillBusy),
+                      onClick: () => {
+                        setOpenMenuKey('')
+                        const selSessionIds = selectedArchivesList.filter(s => s && s.vaultScope === 'session').map(s => s.id)
+                        patch({ distillGlobalModal: { ids: selSessionIds.length > 0 ? selSessionIds : null, instruction: '', clearSource: false } })
+                      },
+                    }, bi('✦ 整理进全局资料', '✦ Save to Global'))
+                  : null,
+                isBoundSession && activeScope === 'session'
+                  ? h(
+                      React.Fragment,
+                      null,
+                      h('button', {
+                        type: 'button',
+                        className: 'dnb-more-item',
+                        onClick: () => { setOpenMenuKey(''); patch({ archiveSearchOpen: true, archiveNewCabinetOpen: true }) },
+                      }, bi('🗂️ 切换 / 新建分柜', '🗂️ Switch / New Cabinet')),
+                      h('button', {
+                        type: 'button',
+                        className: 'dnb-more-item',
+                        onClick: () => { setOpenMenuKey(''); patch({ archiveSearchOpen: true, archiveNewFolderOpen: true }) },
+                      }, bi('+ 新建抽屉', '+ New Drawer')),
+                    )
+                  : null,
+                globalItems.length > 0
+                  ? h('button', {
+                      type: 'button',
+                      className: 'dnb-more-item',
+                      disabled: Boolean(view.archivePrecipitating),
+                      onClick: () => {
+                        setOpenMenuKey('')
+                        patch({
+                          precipitateModal: { op: 'cabinet', vaultScope: 'global', cabinetId: '', label: bi('全局资料', 'Global Docs'), clearSource: false },
+                        })
+                      },
+                    }, bi('🧊 转入冷藏旧版', '🧊 Move to Cold Vault'))
+                  : null,
+                h('div', { className: 'dnb-more-sep' }),
+                h('button', {
+                  type: 'button',
+                  className: 'dnb-more-item',
+                  'data-active': view.archiveSelectMode ? '1' : '0',
+                  onClick: () => {
+                    setOpenMenuKey('')
+                    patch({ archiveSelectMode: !view.archiveSelectMode })
+                  },
+                }, view.archiveSelectMode ? bi('✓ 退出多选', '✓ Exit Select') : bi('☑️ 批量选中递话', '☑️ Multi-Select')),
+              )
+            : null,
+        ),
+      ),
+    )
+  }
+
+  const renderUnifiedDocsPage = () => {
+    const organizeTarget = (isBoundSession && sessionRegularItems.length > 0) ? 'session' : 'global'
+    const visibleDocs = activeUnifiedPool
+      .filter(matchesArchiveFilter)
+      .slice()
+      .sort((a, b) => {
+        const pinScore = (b.takenOut ? 2 : 0) - (a.takenOut ? 2 : 0)
+        if (pinScore !== 0) return pinScore
+        const wikiScore = (b.dossierKind === 'wiki' ? 1 : 0) - (a.dossierKind === 'wiki' ? 1 : 0)
+        if (wikiScore !== 0) return wikiScore
+        return Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0)
+      })
+    const isInitialLoading = view.archiveLoading && !view.globalVaultLoaded && !view.archiveSessionLoaded
+
+    return h(
+      React.Fragment,
+      null,
+      renderSearchAndFilterStrip(),
+      renderOrganizeDeck(organizeTarget),
+      view.archiveEditor
+        ? h(ArchiveEditorCard, {
+            folders: view.archiveEditor.vaultScope === 'global' ? globalFolders : drawerList,
+            editor: view.archiveEditor,
+            defaultScope: isBoundSession ? 'session' : 'global',
+          })
+        : null,
+      tempNotes.length > 0
+        ? h(
+            'div',
+            { className: 'dnb-strip-bar', style: { '--dnb-strip-color': '#10b981', marginBottom: 8 } },
+            h('span', { style: { fontSize: 11.5, color: 'var(--dnb-text-2)' } }, bi(`有 ${tempNotes.length} 条临时便签可存入资料`, `${tempNotes.length} temp notes ready`)),
+            h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              disabled: Boolean(view.archiveSweeping),
+              onClick: async () => {
+                patch({ archiveSweeping: true })
+                try {
+                  const noteIds = tempNotes.map(n => n && n.id).filter(Boolean)
+                  await mutateArchiveApi({ op: 'precipitateNotes', vaultScope: 'session', noteIds }, bi('已存进项目资料', 'Saved to Docs'))
+                } finally {
+                  patch({ archiveSweeping: false })
+                }
+              },
+            }, view.archiveSweeping ? bi('收纳中…', 'Saving…') : bi('一键收纳', 'Save All')),
+          )
+        : null,
+      isInitialLoading && visibleDocs.length === 0
+        ? h('div', { className: 'dnb-empty' }, bi('正在加载项目资料…', 'Loading project docs…'))
+        : visibleDocs.length === 0
+          ? h(
+              'div',
+              { className: 'dnb-empty', style: { display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' } },
+              h('div', null,
+                (query || clipFilter !== 'all' || kindFilter !== 'all')
+                  ? bi('没有找到匹配的资料', 'No matching docs')
+                  : bi('暂无项目资料，记在这里的资料会按需共享给主对话', 'No docs yet. Notes saved here are shared with the main chat.')),
+              !(query || clipFilter !== 'all' || kindFilter !== 'all')
+                ? h('button', {
+                    type: 'button',
+                    className: 'dnb-pill',
+                    onClick: () => patch({
+                      archiveEditor: {
+                        id: '',
+                        vaultScope: isBoundSession ? 'session' : 'global',
+                        title: '',
+                        summary: '',
+                        folder: 'coords',
+                        paperclip: 'silver',
+                        tags: '',
+                        body: '',
+                      },
+                    }),
+                  }, bi('+ 记一份资料', '+ Add Doc'))
+                : null,
+            )
+          : h(
+              'div',
+              { className: 'dnb-paper-stack' },
+              visibleDocs.map((it, idx) =>
+                h(ArchiveDossierCard, {
+                  key: (it.vaultScope || 'session') + '-' + it.id,
+                  item: it,
+                  idx,
+                  folders: it.vaultScope === 'global' ? globalFolders : drawerList,
+                  view,
+                  scopeOverride: it.vaultScope || 'session',
+                  openMenuKey,
+                  setOpenMenuKey,
+                  onJumpToArchive: (id, fId) => jumpToLinkedArchive(id, fId, it.vaultScope || 'session'),
+                })),
+            ),
+      supersededUnifiedPool.length > 0 && kindFilter !== 'wiki'
+        ? h(
+            'div',
+            { style: { display: 'flex', justifyContent: 'center', paddingTop: 6 } },
+            h('button', {
+              type: 'button',
+              className: 'dnb-docs-old-link',
+              onClick: () => switchScope('archived', 'all'),
+            }, bi(`查看 ${supersededUnifiedPool.length} 条旧版资料`, `View ${supersededUnifiedPool.length} old doc(s)`)),
+          )
+        : null,
+    )
+  }
+
+  const renderArchivedPage = () => {
+    const oldList = supersededUnifiedPool.filter(matchesArchiveFilter)
+    return h(
+      React.Fragment,
+      null,
+      renderSearchAndFilterStrip(),
+      oldList.length === 0 && filteredPrecip.length === 0
+        ? h('div', { className: 'dnb-empty' }, bi('暂无冷藏或已替代的旧版资料', 'No cold or superseded docs'))
+        : h(
+            'div',
+            { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+            oldList.length > 0
+              ? h(
+                  'div',
+                  { className: 'dnb-paper-stack' },
+                  oldList.map((it, idx) =>
+                    h(ArchiveDossierCard, {
+                      key: 'old-' + (it.vaultScope || 'session') + '-' + it.id,
+                      item: it,
+                      idx,
+                      folders: it.vaultScope === 'global' ? globalFolders : drawerList,
+                      view,
+                      scopeOverride: it.vaultScope || 'session',
+                      openMenuKey,
+                      setOpenMenuKey,
+                      onJumpToArchive: (id, fId) => jumpToLinkedArchive(id, fId, it.vaultScope || 'session'),
+                    })),
+                )
+              : null,
+            filteredPrecip.length > 0
+              ? h(
+                  'div',
+                  { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+                  filteredPrecip.map((p, pIdx) =>
+                    h(ArchiveColdCard, {
+                      key: 'cold-' + p.id,
+                      p,
+                      idx: pIdx,
+                      view,
+                      flippedSet,
+                      isBoundSession,
+                      openMenuKey,
+                      setOpenMenuKey,
+                    })),
+                )
+              : null,
+          ),
+    )
+  }
+
   return h(
     'div',
     { className: 'dnb-view' },
 
-    // Clean 5-Tab Vault Segmented Bar (`📌 桌面 | 🗂️ 本局 | 🌐 全局 | 🎙️ 手记 | 🧊 冷藏`)
-    h(
-      'div',
-      { className: 'dnb-vault-seg', role: 'tablist', 'aria-label': bi('桌面和档案手记', 'Desktop, Vaults and Notes') },
-      [
-        { key: 'desktop', label: bi('📌 桌面', '📌 Desk'), count: deskPinned.length },
-        { key: 'session', label: bi('🗂️ 本局', '🗂️ Session'), count: sessionBadgeCount },
-        { key: 'global', label: bi('🌐 全局', '🌐 Global'), count: globalBadgeCount },
-        { key: 'notes', label: bi('🎙️ 手记', '🎙️ Notes'), count: notesBadgeCount },
-        { key: 'precipitated', label: bi('🧊 冷藏', '🧊 Cold'), count: precipBadgeCount },
-      ].map(seg =>
-        h(
-          'button',
-          {
-            key: seg.key,
-            type: 'button',
-            role: 'tab',
-            'aria-selected': activeScope === seg.key ? 'true' : 'false',
-            className: 'dnb-vault-seg-btn',
-            'data-scope': seg.key,
-            'data-active': activeScope === seg.key ? '1' : '0',
-            onClick: () => switchScope(seg.key),
-          },
-          h('span', { style: { whiteSpace: 'nowrap' } }, seg.label),
-          seg.count > 0 ? h('span', { className: 'dnb-vault-seg-badge' }, String(seg.count)) : null,
-        ),
-      ),
-    ),
+    renderDocsHeaderBar(),
 
     // Multi-Select Floating Bar (visible ONLY when user ticks checkboxes)
     selectedArchivesList.length > 0
       ? h(
           'div',
           { className: 'dnb-batch-bar' },
-          h('span', { style: { fontSize: 11.5, fontWeight: 600, color: 'var(--dnb-accent)' } }, bi(`已选 ${selectedArchivesList.length} 卷`, `${selectedArchivesList.length} selected`)),
+          h('span', { style: { fontSize: 11.5, fontWeight: 600, color: 'var(--dnb-accent)' } }, bi(`已选 ${selectedArchivesList.length} 份`, `${selectedArchivesList.length} selected`)),
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', gap: 5, marginLeft: 'auto' } },
@@ -1522,14 +2109,18 @@ export function ArchiveTab({ board, view }) {
         )
       : null,
 
-    activeScope === 'desktop'
-      ? renderDesktopPage()
-      : activeScope === 'global'
-        ? renderGlobalPage()
-        : activeScope === 'notes'
-          ? renderNotesPage()
-          : activeScope === 'precipitated'
-            ? renderColdPage()
-            : renderSessionPage(),
+    activeScope === 'all'
+      ? renderUnifiedDocsPage()
+      : activeScope === 'desktop'
+        ? renderDesktopPage()
+        : activeScope === 'global'
+          ? renderGlobalPage()
+          : activeScope === 'notes'
+            ? renderNotesPage()
+            : activeScope === 'archived'
+              ? renderArchivedPage()
+              : activeScope === 'precipitated'
+                ? renderColdPage()
+                : renderSessionPage(),
   )
 }

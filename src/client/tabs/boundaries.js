@@ -27,6 +27,8 @@ import {
   updateSecConfig,
 } from '../api.js'
 import { Icon, AccCard, Switch } from '../components/common.js'
+import { cuiThemeFromSkin } from '../v3/themes.js'
+import { CuiPageLeadBand } from '../v3/page-chrome.js'
 
 const WALL_TYPE_META = {
   forbid_cmd: { label: '禁跑命令', placeholder: '输入禁跑的命令关键词（如 npm publish、git push --force）…' },
@@ -908,7 +910,8 @@ function BoundCard({ field, label, dot, items, pinnedItems, pausedItems, pausedP
   )
 }
 
-export function BoundariesTab({ store: view }) {
+export function BoundariesTab({ store: view, themeId = '' }) {
+  const resolvedTheme = themeId || cuiThemeFromSkin((view && view.uiSkin) || 'glass')
   const [showEnv, setShowEnv] = React.useState(() => (view && view.boundSubTab) === 'env')
   const [quickField, setQuickField] = React.useState('forbidden')
   const [quickText, setQuickText] = React.useState('')
@@ -970,7 +973,21 @@ export function BoundariesTab({ store: view }) {
 
   return h(
     'div',
-    { className: 'dnb-view' },
+    {
+      className: 'dnb-view cui-page-wrap',
+      'data-cui-page': 'boundaries',
+      'data-cui-theme': resolvedTheme,
+    },
+    h(CuiPageLeadBand, {
+      themeId: resolvedTheme,
+      code: '04 GUARD',
+      titleZh: '安全红线与边界',
+      titleEn: 'Safety & Boundaries',
+      subZh: safetyDisabled ? '自动防误操作已临时放行' : '工具执行前强制校验 + 对话规矩',
+      subEn: safetyDisabled ? 'Built-in guardrails paused' : 'Pre-tool blocks & AI guidelines',
+      metaText: `${activeWallCount} ${bi('硬墙', 'walls')} · ${totalPinnedCount} ${bi('全局', 'pinned')}`,
+      tone: safetyDisabled ? 'warn' : 'ok',
+    }),
     // Section 1: Safety Block (hard pre-tool blocking)
     h(
       'div',

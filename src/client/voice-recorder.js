@@ -46,6 +46,53 @@ export function voiceRecPeakOf(floatSamples) {
   return peak
 }
 
+export function voiceRecRmsOf(floatSamples) {
+  const len = floatSamples && floatSamples.length ? floatSamples.length : 0
+  if (!len) return 0
+  let sum = 0
+  for (let i = 0; i < len; i += 1) sum += floatSamples[i]
+  const mean = sum / len
+  let sq = 0
+  for (let i = 0; i < len; i += 1) {
+    const d = floatSamples[i] - mean
+    sq += d * d
+  }
+  return Math.sqrt(sq / len)
+}
+
+export function voiceRecRemoveDcAndNormalize(
+  floatSamples,
+  { targetPeak = 0.72, maxGain = 6.0, minRmsForBoost = 0.004 } = {},
+) {
+  const src = floatSamples instanceof Float32Array ? floatSamples : new Float32Array(floatSamples || 0)
+  const len = src.length
+  if (!len) return new Float32Array(0)
+  let sum = 0
+  for (let i = 0; i < len; i += 1) sum += src[i]
+  const mean = sum / len
+  const out = new Float32Array(len)
+  let peak = 0
+  let sq = 0
+  for (let i = 0; i < len; i += 1) {
+    const v = src[i] - mean
+    out[i] = v
+    const av = Math.abs(v)
+    if (av > peak) peak = av
+    sq += v * v
+  }
+  const rms = Math.sqrt(sq / len)
+  if (rms >= minRmsForBoost && peak > 0.008 && peak < 0.55) {
+    const gain = Math.min(Math.max(1, Number(maxGain) || 6.0), (Number(targetPeak) || 0.72) / peak)
+    if (gain > 1.05) {
+      for (let i = 0; i < len; i += 1) {
+        const s = out[i] * gain
+        out[i] = s > 1 ? 1 : (s < -1 ? -1 : s)
+      }
+    }
+  }
+  return out
+}
+
 export function downsampleFloat32(samples, inRate, outRate = TARGET_SAMPLE_RATE) {
   const src = samples instanceof Float32Array ? samples : new Float32Array(samples || 0)
   const srIn = Number(inRate) || outRate
@@ -178,6 +225,135 @@ export function createVoiceVadTracker({
   }
 }
 
+export function createAdaptiveWakeSegmenter({
+  sampleRate = TARGET_SAMPLE_RATE,
+  preRollMs = 600,
+  minRmsThreshold = 0.008,
+  noiseMultiplier = 2.6,
+  confirmFrames = 2,
+  silenceMs = 550,
+  minSpeechMs = 180,
+  maxSpeechMs = 6500,
+} = {}) {
+  const sr = Math.max(8000, Number(sampleRate) || TARGET_SAMPLE_RATE)
+  const preMaxSamples = Math.max(1, Math.round((sr * Math.max(120, Number(preRollMs) || 600)) / 1000))
+  const tailMaxSamples = Math.max(1, Math.round((sr * 200) / 1000))
+  const minRms = Math.max(0.002, Number(minRmsThreshold) || 0.008)
+  const mult = Math.max(1.4, Number(noiseMultiplier) || 2.6)
+  const reqConfirm = Math.max(1, Math.round(Number(confirmFrames) || 2))
+  const silWait = Math.max(250, Number(silenceMs) || 550)
+  const minSpeak = Math.max(100, Number(minSpeechMs) || 180)
+  const maxSpeak = Math.max(1500, Number(maxSpeechMs) || 6500)
+
+  let noiseFloor = 0.003
+  let preRollFrames = []
+  let preRollSamples = 0
+  let speechFrames = []
+  let speechSamples = 0
+  let speaking = false
+  let consecAbove = 0
+  let firstAboveAt = 0
+  let speechStartedAt = 0
+  let lastVoiceAt = 0
+
+  const pushPreRoll = (frame, maxSamp) => {
+    preRollFrames.push(frame)
+    preRollSamples += frame.length
+    while (preRollFrames.length > 1 && preRollSamples - preRollFrames[0].length >= maxSamp) {
+      const dropped = preRollFrames.shift()
+      preRollSamples -= dropped.length
+    }
+  }
+
+  return {
+    get speaking() {
+      return speaking
+    },
+    get noiseFloor() {
+      return noiseFloor
+    },
+    reset() {
+      preRollFrames = []
+      preRollSamples = 0
+      speechFrames = []
+      speechSamples = 0
+      speaking = false
+      consecAbove = 0
+      firstAboveAt = 0
+      speechStartedAt = 0
+      lastVoiceAt = 0
+    },
+    feed(floatFrame, nowMs = Date.now()) {
+      const frame = floatFrame instanceof Float32Array ? floatFrame : new Float32Array(floatFrame || 0)
+      if (!frame.length) return { event: 'none', rms: 0, noiseFloor }
+      const now = Number(nowMs) || Date.now()
+      const rms = voiceRecRmsOf(frame)
+      const enterTh = Math.max(minRms, noiseFloor * mult + 0.0025)
+      const exitTh = Math.max(minRms * 0.62, noiseFloor * 1.65 + 0.0015)
+
+      if (!speaking) {
+        pushPreRoll(frame, preMaxSamples)
+        if (rms >= enterTh) {
+          if (consecAbove === 0) firstAboveAt = now
+          consecAbove += 1
+          if (consecAbove >= reqConfirm) {
+            speaking = true
+            speechFrames = preRollFrames.slice()
+            speechSamples = preRollSamples
+            preRollFrames = []
+            preRollSamples = 0
+            speechStartedAt = firstAboveAt || now
+            lastVoiceAt = now
+            consecAbove = 0
+            firstAboveAt = 0
+            return { event: 'speech_start', rms, noiseFloor, threshold: enterTh }
+          }
+          return { event: 'none', rms, noiseFloor, threshold: enterTh }
+        }
+        consecAbove = 0
+        firstAboveAt = 0
+        noiseFloor = Math.max(0.001, Math.min(0.03, noiseFloor * 0.94 + rms * 0.06))
+        return { event: 'none', rms, noiseFloor, threshold: enterTh }
+      }
+
+      speechFrames.push(frame)
+      speechSamples += frame.length
+      if (rms >= exitTh) {
+        lastVoiceAt = now
+      }
+      const elapsedSpeak = Math.max(0, now - speechStartedAt)
+      const quietTime = Math.max(0, now - lastVoiceAt)
+      if ((quietTime >= silWait && elapsedSpeak >= minSpeak) || elapsedSpeak >= maxSpeak) {
+        const merged = new Float32Array(speechSamples)
+        let off = 0
+        for (const f of speechFrames) {
+          merged.set(f, off)
+          off += f.length
+        }
+        const tailSource = speechFrames.slice(-4)
+        preRollFrames = []
+        preRollSamples = 0
+        for (const tf of tailSource) pushPreRoll(tf, tailMaxSamples)
+        speechFrames = []
+        speechSamples = 0
+        speaking = false
+        consecAbove = 0
+        firstAboveAt = 0
+        speechStartedAt = 0
+        lastVoiceAt = 0
+        return {
+          event: 'segment',
+          samples: merged,
+          durationMs: elapsedSpeak,
+          rms,
+          noiseFloor,
+        }
+      }
+      return { event: 'none', rms, noiseFloor, threshold: exitTh }
+    },
+  }
+}
+
 export async function startChiefVoiceRecording({
   onLevel = null,
   onMaxDuration = null,
@@ -291,8 +467,9 @@ export async function startChiefVoiceRecording({
         offset += c.length
       }
       const resampled = downsampleFloat32(merged, inRate, TARGET_SAMPLE_RATE)
-      const peak = voiceRecPeakOf(resampled)
-      const pcm16 = voiceRecFloatToPcm16(resampled)
+      const normalized = voiceRecRemoveDcAndNormalize(resampled, { targetPeak: 0.72, maxGain: 4.0, minRmsForBoost: 0.004 })
+      const peak = voiceRecPeakOf(normalized)
+      const pcm16 = voiceRecFloatToPcm16(normalized)
       const wavBytes = voiceRecEncodeWave(pcm16, TARGET_SAMPLE_RATE)
       return {
         wavBytes,
@@ -308,6 +485,119 @@ export async function startChiefVoiceRecording({
       stopped = true
       cleanup()
     },
+  }
+}
+
+export async function startContinuousWakeMonitor({
+  onSegment = null,
+  onSpeechStart = null,
+  onLevel = null,
+  preRollMs = 600,
+  silenceMs = 550,
+  minSpeechMs = 180,
+  maxSpeechMs = 6500,
+  minRmsThreshold = 0.008,
+} = {}) {
+  if (!voiceRecCanRecord()) {
+    throw new Error('当前环境不支持麦克风录音权限（未检测到 MediaDevices / AudioContext）')
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  })
+  const AudioCtx = window.AudioContext || window.webkitAudioContext
+  let audioCtx
+  try {
+    audioCtx = new AudioCtx({ sampleRate: TARGET_SAMPLE_RATE })
+  } catch {
+    audioCtx = new AudioCtx()
+  }
+  const source = audioCtx.createMediaStreamSource(stream)
+  const processor = audioCtx.createScriptProcessor(2048, 1, 1)
+  const silentGain = audioCtx.createGain()
+  silentGain.gain.value = 0
+
+  const segmenter = createAdaptiveWakeSegmenter({
+    sampleRate: TARGET_SAMPLE_RATE,
+    preRollMs,
+    minRmsThreshold,
+    silenceMs,
+    minSpeechMs,
+    maxSpeechMs,
+  })
+  let stopped = false
+  let paused = false
+
+  const cleanup = () => {
+    try { processor.onaudioprocess = null } catch {}
+    try { processor.disconnect() } catch {}
+    try { source.disconnect() } catch {}
+    try { silentGain.disconnect() } catch {}
+    try {
+      for (const tr of stream.getTracks()) tr.stop()
+    } catch {}
+    try {
+      if (audioCtx && audioCtx.state !== 'closed') void audioCtx.close()
+    } catch {}
+    segmenter.reset()
+  }
+
+  processor.onaudioprocess = (ev) => {
+    if (stopped || paused) return
+    const input = ev && ev.inputBuffer ? ev.inputBuffer.getChannelData(0) : null
+    if (!input || !input.length) return
+    const inRate = Number(audioCtx && audioCtx.sampleRate) || TARGET_SAMPLE_RATE
+    const copy = new Float32Array(input.length)
+    copy.set(input)
+    const frame16k = inRate === TARGET_SAMPLE_RATE ? copy : downsampleFloat32(copy, inRate, TARGET_SAMPLE_RATE)
+    const res = segmenter.feed(frame16k, Date.now())
+    if (typeof onLevel === 'function') {
+      onLevel(res.rms || 0, res.noiseFloor || 0)
+    }
+    if (res.event === 'speech_start' && typeof onSpeechStart === 'function') {
+      onSpeechStart(res)
+    } else if (res.event === 'segment' && typeof onSegment === 'function') {
+      const normalized = voiceRecRemoveDcAndNormalize(res.samples, { targetPeak: 0.72, maxGain: 6.0, minRmsForBoost: 0.004 })
+      const peak = voiceRecPeakOf(normalized)
+      const rms = voiceRecRmsOf(normalized)
+      const pcm16 = voiceRecFloatToPcm16(normalized)
+      const wavBytes = voiceRecEncodeWave(pcm16, TARGET_SAMPLE_RATE)
+      onSegment({
+        wavBytes,
+        audioBase64: voiceRecUint8ToBase64(wavBytes),
+        mimeType: 'audio/wav',
+        sampleRate: TARGET_SAMPLE_RATE,
+        durationMs: res.durationMs,
+        peak,
+        rms,
+      })
+    }
+  }
+
+  source.connect(processor)
+  processor.connect(silentGain)
+  silentGain.connect(audioCtx.destination)
+
+  const stopAll = () => {
+    if (stopped) return
+    stopped = true
+    cleanup()
+  }
+
+  return {
+    pause() {
+      paused = true
+      segmenter.reset()
+    },
+    resume() {
+      paused = false
+    },
+    stop: stopAll,
+    cancel: stopAll,
   }
 }
 
@@ -381,15 +671,90 @@ export async function transcribeRecordedWaveApi({
   })
 }
 
-const WAKE_PREFIX_RE = /^(?:(?:嗨|嘿|喂|哎|你好|您好|哈喽|早安|晚安|麻烦|请|叫一下|喊一下|hey|hi|hello)[\s,，!！、]*)+/i
-const WAKE_GREETING_ONLY_RE = /^(?:在吗|在不在|你在吗|你好|您好|哈喽|醒醒|出来|听得到吗|听得见吗|能听到吗|帮我个忙|聊聊|聊聊天|hello|hi|hey|there)?[\s,，。!！?？~～]*$/i
+const WAKE_PREFIX_RE = /^(?:(?:嗨|嘿|喂|喂喂|哎|哎呀|诶|欸|那个|嗯|额|呃|你好|您好|哈喽|早安|晚安|麻烦|请问|请|叫一下|喊一下|叫|喊|hey|hi|hello)[\s,，。!！、~～]*)+/i
+const WAKE_GREETING_ONLY_RE = /^(?:在吗|在不在|在不在啊|在吗啊|你在吗|你好|您好|你好呀|哈喽|醒醒|出来|听得到吗|听得见吗|听见了吗|能听到吗|帮我个忙|聊聊|聊聊天|啊|呀|呐|呢|吧|哈|欸|诶|哦|喔|hello|hi|hey|there)?[\s,，。!！?？~～]*$/i
+const WAKE_PARTICLE_TAIL = '(?:[啊呀呐呢吧哈哦喔欸诶]+)?'
 const WAKE_HOMOPHONE_GROUPS = [
-  ['杰米尼', '结米尼', '节米尼', '接米尼', '杰迷尼', '洁米尼', 'gemini'],
-  ['哈基米', '哈吉米', '哈机米', '哈鸡米', '哈积米'],
-  ['参谋长', '餐谋长', '参谋掌', '参谋涨', '小参谋'],
+  ['鲸宝', '金宝', '京宝', '晶宝', '精宝', '经宝', '静宝', '景宝', '惊宝', '竞宝', '劲宝', '进宝', '惊爆', '紧抱', '金包', '鲸豹', '鲸鱼宝', '京报', '精报', '金报'],
+  ['杰米尼', '结米尼', '节米尼', '接米尼', '杰迷尼', '洁米尼', '杰米妮', '吉米尼', 'gemini'],
+  ['哈基米', '哈吉米', '哈机米', '哈鸡米', '哈积米', '哈吉咪', '哈基咪', '阿基米', '哈极米', '哈奇米'],
+  ['参谋长', '参谋', '餐谋长', '餐谋', '三谋长', '参谋掌', '参谋涨', '参谋张', '参谋章', '小参谋'],
   ['小克', '小可', '晓克', 'claude', '克劳德'],
-  ['鲸鱼娘', '小鲸鱼', '经语娘', 'deepseek'],
+  ['鲸鱼娘', '小鲸鱼', '经语娘', '金鱼娘', '京语娘', '金语娘', 'deepseek'],
 ]
+
+const WAKE_HOMOPHONE_CLUSTERS = [
+  '鲸金京晶精经静景惊竞劲进紧',
+  '宝保抱包报爆豹饱',
+  '哈阿啊',
+  '基吉机鸡积极奇季',
+  '米咪迷密秘',
+  '参餐三山',
+  '谋某毛',
+  '长张章掌涨',
+  '小晓肖笑',
+  '克可科客',
+  '鱼语雨羽玉',
+  '娘凉良',
+  '星兴新心欣',
+  '猫毛帽',
+  '橘桔菊局',
+  '团圆',
+  '白百柏',
+  '糖唐堂',
+  '豆斗逗',
+]
+
+const WAKE_CHAR_TO_CLUSTER = new Map()
+WAKE_HOMOPHONE_CLUSTERS.forEach((grp, idx) => {
+  for (const ch of grp) WAKE_CHAR_TO_CLUSTER.set(ch, idx)
+})
+
+const WAKE_LEAD_CHAR_PINYIN = new Map([
+  ...['鲸', '金', '京', '晶', '精', '经', '静', '景', '惊'].map(c => [c, ['jing', 'jin', 'j']]),
+  ...['参', '餐', '三'].map(c => [c, ['can', 'chan', 'san', 'c']]),
+  ['哈', ['ha', 'h']],
+  ...['小', '晓'].map(c => [c, ['xiao', 'x']]),
+  ...['星', '新', '心'].map(c => [c, ['xing', 'xin', 'x']]),
+  ['杰', ['jie', 'j']],
+])
+
+function voiceRecCharsMatchAcoustic(a, b) {
+  if (a === b) return true
+  const ca = WAKE_CHAR_TO_CLUSTER.get(a)
+  const cb = WAKE_CHAR_TO_CLUSTER.get(b)
+  return ca !== undefined && ca === cb
+}
+
+function voiceRecNormalizeCjkPunct(text) {
+  return String(text || '')
+    .replace(/([\u4e00-\u9fff])[\s,，、·.]+(?=[\u4e00-\u9fff])/g, '$1')
+    .trim()
+}
+
+function voiceRecStripBpePinyinNoise(text) {
+  return voiceRecNormalizeCjkPunct(text)
+    .replace(
+      /(?<=[\u4e00-\u9fff])(?:iang|iong|uang|ing|ang|eng|ong|ian|uan|iao|uai|ai|ei|ao|ou|an|en|in|un|er|ng)(?=[\u4e00-\u9fff]|[\s,，。!！?？:：~～、]|$)/gi,
+      '',
+    )
+    .trim()
+}
+
+function voiceRecIsUnsafeBefore(prefixText) {
+  return /(?:[的了着过在是从把被对给]|改一下|修改|关于|查看)\s*$/.test(prefixText || '')
+}
+
+function voiceRecExtractWakeTail(tailRaw) {
+  let rem = String(tailRaw || '').trim()
+  rem = rem.replace(/^[啊呀呐呢吧哈哦喔欸诶]+(?=[\s,，。!！?？:：~～、]|$)/, '').trim()
+  rem = rem.replace(/^[\s,，。!！?？:：~～、]+/, '').trim()
+  if (/^[啊呀呐呢吧哈哦喔欸诶]+[\s,，。!！?？:：~～、]+/.test(rem)) {
+    rem = rem.replace(/^[啊呀呐呢吧哈哦喔欸诶]+[\s,，。!！?？:：~～、]+/, '').trim()
+  }
+  const isGreetingOnly = !rem || WAKE_GREETING_ONLY_RE.test(rem)
+  return { remainder: rem, isGreetingOnly }
+}
 
 export function matchChiefWakeCall(rawText, chiefNames = [], opts = {}) {
   const raw = String(rawText || '').trim()
@@ -408,29 +773,148 @@ export function matchChiefWakeCall(rawText, chiefNames = [], opts = {}) {
   }
   const candidates = Array.from(expanded).sort((a, b) => b.length - a.length)
 
-  const strippedPrefix = raw.replace(WAKE_PREFIX_RE, '').trim()
-  for (const candidate of candidates) {
-    const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const re = new RegExp(`^${escaped}(?:$|[\\s,，。!！?？:：~～、]+([\\s\\S]*))$`, 'i')
-    const m = strippedPrefix.match(re)
-    if (m) {
-      const remainder = String(m[1] || '').trim()
-      const isGreetingOnly = !remainder || WAKE_GREETING_ONLY_RE.test(remainder)
-      return { matched: true, matchedName: candidate, remainder, isGreetingOnly }
-    }
-  }
-  if (opts && opts.allowAnywhere) {
+  const variants = [raw.replace(WAKE_PREFIX_RE, '').trim()]
+  const dePunctRaw = voiceRecNormalizeCjkPunct(raw)
+  const dePunctStripped = dePunctRaw.replace(WAKE_PREFIX_RE, '').trim()
+  if (dePunctStripped && !variants.includes(dePunctStripped)) variants.push(dePunctStripped)
+  const deBpeRaw = voiceRecStripBpePinyinNoise(raw)
+  const deBpeStripped = deBpeRaw.replace(WAKE_PREFIX_RE, '').trim()
+  if (deBpeStripped && !variants.includes(deBpeStripped)) variants.push(deBpeStripped)
+
+  // Tier 1: Start-of-utterance match (exact + explicit homophone groups, allows particles & direct commands)
+  for (const textVar of variants) {
     for (const candidate of candidates) {
       const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const prefixGuard = /^[a-z0-9]/i.test(candidate) ? '(?<![a-z0-9])' : '(?<![的了着过在是从把被对给])'
-      const reAny = new RegExp(`${prefixGuard}${escaped}(?:$|[\\s,，。!！?？:：~～、]+([\\s\\S]*))$`, 'i')
-      const m = raw.match(reAny)
+      const isAscii = /[a-z0-9]$/i.test(candidate)
+      const re = isAscii
+        ? new RegExp(`^${escaped}(?:$|[\\s,，。!！?？:：~～、\\u4e00-\\u9fff]([\\s\\S]*))$`, 'i')
+        : new RegExp(`^${escaped}(?!的)(?:$|${WAKE_PARTICLE_TAIL}[\\s,，。!！?？:：~～、]*([\\s\\S]*))$`, 'i')
+      const m = textVar.match(re)
       if (m) {
-        const remainder = String(m[1] || '').trim()
-        const isGreetingOnly = !remainder || WAKE_GREETING_ONLY_RE.test(remainder)
-        return { matched: true, matchedName: candidate, remainder, isGreetingOnly }
+        const tail = voiceRecExtractWakeTail(m[1] || '')
+        return { matched: true, matchedName: candidate, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
       }
     }
   }
+
+  // Tier 2: Anywhere-in-utterance match with strict possessive/verb-object guards
+  if (opts && opts.allowAnywhere) {
+    const rawVariants = [raw]
+    if (dePunctRaw && !rawVariants.includes(dePunctRaw)) rawVariants.push(dePunctRaw)
+    if (deBpeRaw && !rawVariants.includes(deBpeRaw)) rawVariants.push(deBpeRaw)
+    for (const textVar of rawVariants) {
+      for (const candidate of candidates) {
+        const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const isAscii = /^[a-z0-9]/i.test(candidate)
+        const reAny = isAscii
+          ? new RegExp(`(?<![a-z0-9])${escaped}(?:$|[\\s,，。!！?？:：~～、\\u4e00-\\u9fff]([\\s\\S]*))`, 'i')
+          : new RegExp(`${escaped}(?!的)(?:$|${WAKE_PARTICLE_TAIL}[\\s,，。!！?？:：~～、]*([\\s\\S]*))`, 'i')
+        const m = textVar.match(reAny)
+        if (m) {
+          const before = textVar.slice(0, m.index || 0)
+          if (!isAscii && voiceRecIsUnsafeBefore(before)) continue
+          const tail = voiceRecExtractWakeTail(m[1] || '')
+          return { matched: true, matchedName: candidate, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
+        }
+      }
+    }
+  }
+
+  // Tier 3: Generic CJK homophone cluster fallback for custom 2-4 char names (e.g. 星宝 -> 新保)
+  const cjkSeeds = candidates.filter(c => /^[\u4e00-\u9fff]{2,4}$/.test(c))
+  for (const cand of cjkSeeds) {
+    const len = cand.length
+    for (const textVar of variants) {
+      if (textVar.length < len) continue
+      const slice = textVar.slice(0, len)
+      if (!/^[\u4e00-\u9fff]+$/.test(slice)) continue
+      if (textVar[len] === '的') continue
+      let ok = true
+      for (let i = 0; i < len; i += 1) {
+        if (!voiceRecCharsMatchAcoustic(cand[i], slice[i])) {
+          ok = false
+          break
+        }
+      }
+      if (ok) {
+        const tail = voiceRecExtractWakeTail(textVar.slice(len))
+        return { matched: true, matchedName: cand, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
+      }
+    }
+    if (opts && opts.allowAnywhere) {
+      const textVar = deBpeRaw || dePunctRaw || raw
+      for (let pos = 0; pos <= textVar.length - len; pos += 1) {
+        if (pos > 0 && /[\u4e00-\u9fff]/.test(textVar[pos - 1]) && voiceRecIsUnsafeBefore(textVar.slice(0, pos))) {
+          continue
+        }
+        const slice = textVar.slice(pos, pos + len)
+        if (!/^[\u4e00-\u9fff]+$/.test(slice)) continue
+        if (textVar[pos + len] === '的') continue
+        let ok = true
+        for (let i = 0; i < len; i += 1) {
+          if (!voiceRecCharsMatchAcoustic(cand[i], slice[i])) {
+            ok = false
+            break
+          }
+        }
+        if (ok) {
+          const tail = voiceRecExtractWakeTail(textVar.slice(pos + len))
+          return { matched: true, matchedName: cand, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
+        }
+      }
+    }
+  }
+
+  // Tier 4: SenseVoice short-audio BPE pinyin-initial/syllable lead + acoustic CJK tail (e.g. "j宝。" / "jing宝..." -> "鲸宝")
+  for (const cand of cjkSeeds) {
+    const prefixes = WAKE_LEAD_CHAR_PINYIN.get(cand[0])
+    if (!prefixes || !prefixes.length) continue
+    const alt = prefixes.join('|')
+    const tailLen = cand.length - 1
+    const reStartPy = new RegExp(
+      `^(?:${alt})[\\s,，、·.]*([\\u4e00-\\u9fff]{${tailLen}})(?!的)(?:$|${WAKE_PARTICLE_TAIL}[\\s,，。!！?？:：~～、]*([\\s\\S]*))$`,
+      'i',
+    )
+    for (const textVar of variants) {
+      const m = textVar.match(reStartPy)
+      if (!m) continue
+      const cjkTail = m[1]
+      let ok = true
+      for (let i = 0; i < tailLen; i += 1) {
+        if (!voiceRecCharsMatchAcoustic(cand[i + 1], cjkTail[i])) {
+          ok = false
+          break
+        }
+      }
+      if (ok) {
+        const tail = voiceRecExtractWakeTail(m[2] || '')
+        return { matched: true, matchedName: cand, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
+      }
+    }
+    if (opts && opts.allowAnywhere) {
+      const textVar = deBpeRaw || dePunctRaw || raw
+      const reAnyPy = new RegExp(
+        `(?<![a-z0-9])(?:${alt})[\\s,，、·.]*([\\u4e00-\\u9fff]{${tailLen}})(?!的)(?:$|${WAKE_PARTICLE_TAIL}[\\s,，。!！?？:：~～、]*([\\s\\S]*))`,
+        'ig',
+      )
+      for (const m of textVar.matchAll(reAnyPy)) {
+        const before = textVar.slice(0, m.index || 0)
+        if (voiceRecIsUnsafeBefore(before)) continue
+        const cjkTail = m[1]
+        let ok = true
+        for (let i = 0; i < tailLen; i += 1) {
+          if (!voiceRecCharsMatchAcoustic(cand[i + 1], cjkTail[i])) {
+            ok = false
+            break
+          }
+        }
+        if (ok) {
+          const tail = voiceRecExtractWakeTail(m[2] || '')
+          return { matched: true, matchedName: cand, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
+        }
+      }
+    }
+  }
+
   return { matched: false, matchedName: '', remainder: '', isGreetingOnly: false }
 }
