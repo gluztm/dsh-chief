@@ -58,7 +58,7 @@ flowchart LR
 - **Keep prompt tokens low**: Only items pinned to the Cognitive Desktop (up to `2,400 tokens / 6 items`) go into each turn; everything else stays on disk until pulled.
 - **Main tab + right sidebar + Collaboration 2.0**: Switch to the top `Chief` tab (hiding the duplicate host input bar); the top-left identity row immediately shows `status dot → Chief nickname → v2.1.0 → icon-only GitHub Star` (one-click starring via local `gh` CLI or browser fallback without cluttering the header); dispatch local `Codex` / `Claude Code` / `Gemini CLI` with live output streams, 2-hop handoff chaining, and verified subagent/peer routing guards.
 - **Chief-Only Memory Studio, Bilingual BM25 & Clear Memory-vs-Archive Split (`v2.0.0` – `v2.1.0`)**: Name your Chief in Settings with an out-of-the-box `MEMORY.md` (`sup=<id>` evolution + 200-line cap), 2D/3D Starfield, and locked 5-section `USER_PROFILE.md`; **Chief Memory** handles daily habits and quick fragments (with 1-click `⤒ Precipitate to Archives`), while **Project Archives** store reproducible lessons and pitfalls with near-to-far scope sorting, non-clipping tooltips, CJK+Latin BM25 search, 5-version `history[]` rollback, and `[[WikiLinks]]` (0-byte `@lead` isolated).
-- **V3 Four-Architecture Themes, Tide/DIY Palette Decoupling, Dream Roam 2.0 & Denoised Voice Wake (`v2.1.0` New)**: Ships 4 distinct theme layouts (**Classic Clean / Warm Paper / Frosted Mist / Starlight**) with non-white low-glare light surfaces, keeps active layout intact when applying **Tide Blue** or DIY palettes/wallpapers, adds **Dream Roam 2.0** transcript auditing & topic Wiki compilation (5-per-cabinet cap, lossless rollback), and enhances voice wake matching with DC removal, gain normalization, and 600ms pre-roll segmentation alongside the 6-channel Mobile Pager and `~/.dsh/chief/` theme sync.
+- **V3 Four-Architecture Themes, Community Palettes/DIY Decoupling, Dream Roam 2.0 & Denoised Voice Wake (`v2.1.0` New)**: Ships 4 distinct theme layouts (**Classic Clean / Warm Paper / Frosted Mist / Starlight**) with non-white low-glare light surfaces, keeps active layout intact when applying **Community Palettes / DIY** overlays or wallpapers, adds **Dream Roam 2.0** transcript auditing & topic Wiki compilation (5-per-cabinet cap, lossless rollback), and enhances voice wake matching with DC removal, gain normalization, and 600ms pre-roll segmentation alongside the 6-channel Mobile Pager and `~/.dsh/chief/` theme sync.
 
 ---
 
@@ -101,7 +101,7 @@ Ships 4 distinct layout architectures (**Classic Clean / Warm Paper / Frosted Mi
 | `Docs / Archives` tab | Store reproducible lessons and pitfalls: near-to-far scope menu over `📌 Cognitive Desktop`, Session/Global/Wiki/Cold drawers, BM25 search, 5-version rollback, `[[WikiLinks]]`, and `🎙️ Notes`. |
 | `Memory` tab | Capture daily preferences and details (1-click `⤒ Precipitate to Archives`), `MEMORY.md` (`sup=` markers), 2D/3D Starfield, 5-section Profile, and external bridges (0-byte `@lead` isolated). |
 | `Guards` tab | Top: **🛡️ Safety Block** (3 out-of-the-box Preset Packs v2 + `🚧 Custom Block Rules` with 1-click `⏸` pause). Bottom: **📝 Rules for AI** (`✅ Must Do` / `🚫 Don't Do` / `💡 Notes`). |
-| `🎨 Appearance` & `⚙️ Settings` | 4 distinct layout themes with palette-only **Tide Blue / DIY** overlays, non-white light palettes, Voice TTS/ASR, 6-channel Mobile Pager, and budget cap controls. |
+| `🎨 Appearance` & `⚙️ Settings` | 4 distinct layout themes with palette-only **Community Palettes / DIY** overlays, non-white light palettes, Voice TTS/ASR, 6-channel Mobile Pager, and budget cap controls. |
 
 ### 01 · Chief Cockpit & Inline Voice Stage (`Chief` Tab)
 **In one sentence:** Keep `@lead` untouched on the left while Chief shows its custom nickname, `v2.1.0`, and minimal Star icon up front—handling speaker alerts, denoised voice dispatch, and session reports on the right.
@@ -172,14 +172,14 @@ Ships 4 distinct layout architectures (**Classic Clean / Warm Paper / Frosted Mi
   <img src="assets/screenshots/07-session-handoff-and-guard.png?v=2.0.0" alt="07 - Settings, Voice Chief TTS and 6-Channel Mobile Pager" width="92%" />
 </div>
 
-### 08 · V3 Four-Architecture Themes, Tide Blue / DIY Palette Overlays & Non-White Light Mode (`🎨 Appearance` · `v2.1.0`)
-**In one sentence:** Four truly distinct layout architectures with non-white low-glare light surfaces; picking Tide Blue or DIY palettes/wallpapers swaps only colors while preserving your active layout.
+### 08 · V3 Four-Architecture Themes, Community Palettes / DIY Overlays & Non-White Light Mode (`🎨 Appearance` · `v2.1.0`)
+**In one sentence:** Four truly distinct layout architectures with non-white low-glare light surfaces; picking Community Palettes or DIY palettes/wallpapers swaps only colors while preserving your active layout.
 
 - **Four Layout Architectures**: Choose **Classic Clean**, **Warm Paper** (top bookmark navigation + serif editorial stream), **Frosted Mist** (floating mica islands + high-contrast actions), or **Starlight** (left 52px prism rail + bottom status bar)—with soft tinted blue, warm terracotta, sage green, and lavender light palettes instead of harsh pure `#FFFFFF`.
-- **Decoupled Palette Overlays & Multi-Origin Sync**: Applies **Tide Blue (`tide`)** (including ice-blue light `#E1EEFB` / `#ECF4FD`) or custom 4-swatch / `<canvas>` / 25MB `IndexedDB` wallpaper / AI DIY skins cleanly on top of any of the 4 layouts, complete with one-click **Restore Base** and `~/.dsh/chief/` server persistence + **JSON import/export**.
+- **Decoupled Palette Overlays & Multi-Origin Sync**: Applies adaptive Community Palettes or custom 4-swatch / `<canvas>` / 25MB `IndexedDB` wallpaper / AI DIY skins cleanly on top of any of the 4 layouts, complete with one-click **Restore Base** and `~/.dsh/chief/` server persistence + **JSON import/export**.
 
 <div align="center">
-  <img src="assets/screenshots/08-theme-studio-and-voice.png?v=2.1.0" alt="08 - V3 Four Layout Architectures, Tide Blue Overlay and Non-White Light Mode" width="92%" />
+  <img src="assets/screenshots/08-theme-studio-and-voice.png?v=2.1.0" alt="08 - V3 Four Layout Architectures, Community Palette Overlay and Non-White Light Mode" width="92%" />
 </div>
 
 ---
@@ -260,7 +260,7 @@ flowchart LR
   E --> F["v1.7\nMain Tab + Opt-In\nMain view · Local CLIs · Safety toggles"]
   F --> G["v1.8–v1.9\nThemes + Collab 2.0 + Memory\nDIY Studio · Starfield · External Bridge"]
   G --> H["v2.0\nVoice Chief + Mobile Pager\nSpeaker Alerts · 6-Channel Pager · 3-Protocol Vector"]
-  H --> I["v2.1\nV3 Four Layouts + Dream Wiki 2.0\nTide/DIY Overlay · Denoised Wake · Precipitation"]
+  H --> I["v2.1\nV3 Four Layouts + Dream Wiki 2.0\nCommunity/DIY Overlay · Wake · Precipitate"]
 ```
 
 Read the full story and tradeoffs in **[Architecture Evolution (`EVOLUTION.en.md`)](EVOLUTION.en.md)**.
@@ -270,7 +270,7 @@ Read the full story and tradeoffs in **[Architecture Evolution (`EVOLUTION.en.md
 <details>
 <summary>What Changed in v2.1.0</summary>
 
-- **🎨 V3 Four-Architecture Visuals, Non-White Light Mode & Tide/DIY Decoupling (`src/client/v3/*.js` / `Panel.js` / `custom-theme.js` / `theme-diy.js`)**: Delivers 4 structurally distinct shells (`Classic Clean`, `Warm Paper` top bookmark editorial flow, `Frosted Mist` floating mica islands, and `Starlight` 52px prism rail + bottom status bar) with tinted non-white light palettes; decouples **Tide Blue (`tide`)** and DIY skins (`custom`) into cross-layout color overlays (with one-click **Restore Base**).
+- **🎨 V3 Four-Architecture Visuals, Non-White Light Mode & Community/DIY Decoupling (`src/client/v3/*.js` / `Panel.js` / `custom-theme.js` / `theme-diy.js`)**: Delivers 4 structurally distinct shells (`Classic Clean`, `Warm Paper` top bookmark editorial flow, `Frosted Mist` floating mica islands, and `Starlight` 52px prism rail + bottom status bar) with tinted non-white light palettes; decouples **Community Palettes** and **DIY skins** into cross-layout color overlays (with one-click **Restore Base**).
 - **✨ Top-Bar Identity, Icon-Only Star & Non-Clipping Tooltips (`Panel.js` / `shell.js` / `pages-styles.js`)**: Aligns the top-left header as `status dot → Chief nickname → v2.1.0 → icon-only GitHub Star` (removing text/count clutter and duplicate `...` popover entry); adds `CuiTooltipLayer` global hover tooltips and a themed 7-item `.cui-scope-menu`.
 - **🧠 Memory-vs-Archive Split, Near-to-Far Ordering & Dream Roam 2.0 Wiki (`archive-*.js` / `chief-archives.js` / `external-memory-*.js` · `T1–T7`)**: Clarifies daily Memory vs verified Archives with `⤒ Precipitate to Archives`, near-to-far ordering, `dossierKind/supersededBy/compiledFrom` metadata (`0.35×` superseded demotion, Wiki boost, lossless rollback), per-cabinet `5`-Wiki cap & transcript auditing, soft bloat pruning, `MEMORY.md` `sup=<id>` markers, and 200-line cap.
 - **🎙️ 3-Tier Wake Matching & Denoised Pre-Roll Recording (`voice-recorder.js` / `chief-tts.js` / `api-routes.js` · `T8–T10`)**: Adds DC removal, gain normalization, and 600ms adaptive pre-roll segmentation; handles wake-mode `EMPTY_TRANSCRIPT` smoothly via HTTP `200`; defaults local STT hint to `zh` for CJK Chief names.
@@ -283,7 +283,7 @@ Read the full story and tradeoffs in **[Architecture Evolution (`EVOLUTION.en.md
 - **🎙️ Dual-Mode Voice Chief, Inline Stage & Real Relay Execution (`chief-tts.js` / `src/client/tts.js` / `voice-recorder.js`)**: Adds DeepSeek native `/v1/tools/tts`, OpenAI-compatible `/v1/audio/speech`, and offline browser speech with secret/path/code scrubbing plus SenseVoice + DeepSeek `/v1/tools/asr` STT; replaces the full-screen blur overlay with an inline Voice Stage (`Alt+V` hotkey, hands-free VAD, name-call wake word with homophone & typed wake tolerance) and enforces real L0–L3 relay/elevation execution on push commands instead of empty verbal promises.
 - **📲 Mobile Remote Pager (`remote-pager.js`)**: Dispatches milestone & approval alerts across **Feishu / DingTalk / WeCom / Telegram / Discord / Webhook** with payload redaction, HMAC signing, and cooldown deduplication.
 - **🎙️ Voice Inbox & Dedicated `Archives → Voice Notes` Subtab (`voice-inbox.js` / `src/client/tabs/archives.js`)**: Queues dictation and Voice Mode transcripts into `~/.dsh/chief/voice-inbox/` with 0-byte `@lead` isolation, digests them via Dream Roam into Memory/Profile/Diary/Manuscripts, and moves voice manuscripts into their own dedicated 5th Archives subtab (`🎙️ Notes`).
-- **🎨 Dedicated Theme Studio Page & Multi-Origin Server Sync (thanks to `@iridiumgit` · [Issue #7](https://github.com/gluztm/dsh-chief/issues/7))**: Keeps 5 curated presets up front and embeds the full DIY Workshop (including the new `Community` card featuring `@iridiumgit`'s adaptive **Tide Blue (`tide`)** theme, canvas image palette extraction, Chief AI DIY, and JSON import/export) alongside server-side persistence in `~/.dsh/chief/` for consistent skins across localhost, LAN, Tailnet, and browsers.
+- **🎨 Dedicated Theme Studio Page & Multi-Origin Server Sync ([Issue #7](https://github.com/gluztm/dsh-chief/issues/7))**: Pairs curated presets with the full DIY Workshop (adaptive Community Palettes, canvas image palette extraction, Chief AI DIY, and JSON import/export) alongside server-side persistence in `~/.dsh/chief/` for consistent skins across localhost, LAN, Tailnet, and browsers.
 - **📚 Bilingual BM25 Dossier Search, Version Rollback, `[[WikiLinks]]` & 3-Protocol Embedding (`archive-core.js` / `archive-dossiers.js` / `external-memory-studio.js` · `X1–X4`)**: Adds CJK+Latin BM25 full-body search with gold-clip priority, automatic 5-version `history[]` snapshots with 1-click UI rollback, clickable `[[Target]]` cross-links with copper deprecation warnings (zero ghost links), and native `OpenAI / Local Ollama / Google Gemini` protocol support in Memory Studio.
 - **⏸ Pause Rules, Default Memory Writing & End-to-End UX Streamlining**: Adds a 1-click pause checkbox on individual boundary rules, enables `builtin-md` Chief memory writing out of the box, and streamlines high-frequency controls across the `+` popover, Tasks handoff bar, empty Memory tab, Guards bar, and narrow-sidebar Settings layout.
 
@@ -432,7 +432,7 @@ flowchart TB
     T5["Docs/Archives (Cognitive Desktop · Near-to-Far Scope · Topic Wiki · Voice Notes · 0B Cold)"]
     T6["Memory Tab (MEMORY.md sup= · 2D/3D Starfield · 1-Click Precipitate · External Bridge)"]
     T7["Guards Tab (Guard Walls · 1-Click Pause Rules · 3 Preset Packs v2)"]
-    T8["Header & Appearance (Nickname+v2.1.0+Star · Tide/DIY Overlay · Voice TTS · Mobile Pager)"]
+    T8["Header & Appearance (Nickname+v2.1.0+Star · Community/DIY Overlay · TTS · Pager)"]
   end
 
   subgraph Core["Local Backend & Safety Kernel (Zero External Deps · 53 modules)"]

@@ -82,5 +82,5 @@
 - **基础与语音引擎**：`react-runtime.js`、`constants.js`、`i18n.js`（`zh/en` 切换）、`store.js`（唯一客户端可变状态）、`utils.js`、`notify.js`、`report.js`、`custom-theme.js`（WCAG 双模派生 + 社区配色 + JSON 导入导出 + 服务端同步）、`tts.js`（TTS/ASR 播报与语音舞台驱动）与 `voice-recorder.js`（去直流/增益归一化、600ms 自适应预录 VAD 与三层唤醒匹配）。
 - **通信与样式**：`api.js` + `api/{archives,board,chief,transport}.js`；`styles.js` + `styles/{archives,base,bubble,chief,extmem,modals,skins,tasks-flow,theme,tts,v180}.js`。
 - **组件与弹窗**：`components/{common,modals,Panel}.js` + `components/modals/{intervention,pickers,safety,theme-diy,workflow}.js`（含独立「外观与主题工坊」页面、极简 `+` 控制面板与顶栏昵称/版本号/极简星星）。
-- **V3 四套视觉架构层（`v3/` 9 模块）**：`v3/{themes,shell,styles,pages-styles,theme-pickers,page-chrome,docs-view,memory-view,item-renderers}.js` — 承接「原生简约 / 温润纸感 / 晨雾琉璃 / 星夜幻想」4 套差异化壳层架构、去纯白护眼浅色体系、「潮汐蓝 / DIY」跨架构色调叠加、全局不裁切 `CuiTooltipLayer` 悬停提示层、由近及远范围菜单与记忆一键沉淀工作台。
+- **V3 四套视觉架构层（`v3/` 9 模块）**：`v3/{themes,shell,styles,pages-styles,theme-pickers,page-chrome,docs-view,memory-view,item-renderers}.js` — 承接「原生简约 / 温润纸感 / 晨雾琉璃 / 星夜幻想」4 套差异化壳层架构、去纯白护眼浅色体系、「社区调色 / DIY」跨架构色调叠加、全局不裁切 `CuiTooltipLayer` 悬停提示层、由近及远范围菜单与记忆一键沉淀工作台。
 - **页签视图**：`tabs/{chief,tasks,tasks-flow,tasks-widgets,peers,archives,archives-cards,extmem,extmem-starfield,extmem-studio,boundaries,plan}.js`（`参谋 / 任务 / 协同 / 档案 / 记忆 / 边界` + `⚙️` 设置、语音舞台、2D/3D 记忆星图、档案 `🎙️ 手记` 子页签与边界单条暂挂）。

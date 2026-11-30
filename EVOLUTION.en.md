@@ -32,7 +32,7 @@ flowchart TD
   S7["Stage 7 · v1.8.0\nBuilt-in 5-Skin Themes + Bento Beam Flow + Collab 2.0 (Gemini CLI)\nGlobal Chief Naming · Live GitHub Star Sync"]
   S8["Stage 8 · v1.9.0\nChief-Only Memory Studio (2D/3D Starfield + External Bridge) + DIY Themes\nDefault Left Rail · Guard Wall Presets v2 · 21 Live-QA Fixes"]
   S9["Stage 9 · v2.0.0\nVoice Chief Alerts & Wake + 6-Channel Mobile Pager + Multi-Origin Theme Sync\nBilingual BM25 / Rollback / WikiLinks · 3-Protocol Embedding · 53 + 48 modules"]
-  S10["Stage 10 · v2.1.0\nV3 Four Distinct Layouts + Non-White Light + Tide/DIY Palette Decoupling\nDream Roam 2.0 Topic Wikis · Memory Precipitation · Denoised Pre-Roll Wake · 53 + 57"]
+  S10["Stage 10 · v2.1.0\nV3 Four Distinct Layouts + Non-White Light + Community/DIY Palette Decoupling\nDream Roam 2.0 Topic Wikis · Memory Precipitation · Denoised Pre-Roll Wake · 53 + 57"]
 
   S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10
 ```
@@ -50,7 +50,7 @@ flowchart TD
 | Stage 7 | `v1.8.0`<br>Nov 24 – 25 | 45 backend (9 safety) + 39 frontend | Collab 2.0 & Theme System | View clutter around Org Tree; external CLIs lacked live streams & chaining; UI needed adaptive skins |
 | Stage 8 | `v1.9.0`<br>Nov 26 | 50 backend (9 safety) + 45 frontend | Chief Memory Studio & DIY | Chief lacked persistent isolated memory/profile; external memory connectors needed one clean bridge |
 | Stage 9 | `v2.0.0` – `v2.0.1`<br>Nov 27 – 28 | 53 backend (9 safety) + 48 frontend | Voice Pager & Anti-Spin Hotfix | Unattended blocks went unseen; archives lacked BM25/links/rollback; strong-intervention blocker halts hardened |
-| Stage 10 | `v2.1.0`<br>Nov 30 | **53 backend (9 safety) + 57 frontend** | **V3 Four-Layout UI & Dream Wiki 2.0** | Themes only swapped colors, Tide Blue reset layouts, white light glared, Memory vs Archives blurred, and STT needed noise gating |
+| Stage 10 | `v2.1.0`<br>Nov 30 | **53 backend (9 safety) + 57 frontend** | **V3 Four-Layout UI & Dream Wiki 2.0** | Themes only swapped colors, Community Palettes/DIY reset layouts, white light glared, Memory vs Archives blurred, and STT needed noise gating |
 
 ---
 
@@ -184,15 +184,15 @@ With squad orchestration stable, `v1.9.0` added long-term memory and visual cust
 - **Voice Chief & Inline Voice Stage (`chief-tts.js` / `src/client/tts.js` / `voice-recorder.js`)**: Combines DeepSeek `/v1/tools/tts`, OpenAI `/v1/audio/speech`, and offline speech (scrubbing secrets and code paths) with SenseVoice + DeepSeek ASR recognition. Replaces full-screen blur with an inline Voice Stage (`Alt+V`, hands-free VAD, name-call wake) where push commands still strictly traverse L0–L3 permission approvals before touching `@lead`.
 - **6-Channel Mobile Pager (`remote-pager.js`)**: Dispatches scrubbed milestone alerts to **Feishu, DingTalk, WeCom, Telegram, Discord, and HMAC-signed Webhooks** with cooldown deduplication.
 - **Voice Inbox & `Archives → 🎙️ Notes` (`voice-inbox.js`)**: Queues voice notes under `~/.dsh/chief/voice-inbox/` for Dream Roam digestion into memory, profile, diary, and voice manuscripts.
-- **Bilingual BM25 + Rollback + `[[WikiLinks]]` + 3-Protocol Embedding**: Upgrades Project Archives with CJK+Latin BM25 full-body ranking, 5-version `history[]` one-click rollback, bidirectional `[[Target]]` links with copper deprecation warnings, and `OpenAI / Ollama / Gemini` embedding support—plus `@iridiumgit`'s community **Tide Blue** theme, JSON palette export/import, and server-side multi-origin sync across `~/.dsh/chief/` (Issue `#7`).
+- **Bilingual BM25 + Rollback + `[[WikiLinks]]` + 3-Protocol Embedding**: Upgrades Project Archives with CJK+Latin BM25 full-body ranking, 5-version `history[]` one-click rollback, bidirectional `[[Target]]` links with copper deprecation warnings, and `OpenAI / Ollama / Gemini` embedding support—plus adaptive **Community Palettes**, JSON palette export/import, and server-side multi-origin sync across `~/.dsh/chief/` (Issue `#7`).
 
 ---
 
-## 10. V3 Four-Architecture Themes, Tide/DIY Palette Decoupling, Dream Wiki 2.0 & Denoised Wake (`v2.1.0`)
+## 10. V3 Four-Architecture Themes, Community/DIY Palette Decoupling, Dream Wiki 2.0 & Denoised Wake (`v2.1.0`)
 
 Following the `v2.0.1` anti-spin stability fix, `v2.1.0` upgrades visual hierarchy, knowledge curation, and audio wake reliability:
 
-- **Four Distinct V3 Layouts & Palette Decoupling (`src/client/v3/*.js`)**: Replaces color-only skins with four genuine layout architectures (`Classic Clean`, `Warm Paper` top-bookmark serif editorial flow, `Frosted Mist` floating mica islands, and `Starlight` 52px prism rail + bottom statusbar), removes pure white light backgrounds, decouples **Tide Blue** and DIY skins into palette-only overlays, restores `nickname → v2.1.0 → icon-only Star` up front, and adds global non-clipping hover tooltips.
+- **Four Distinct V3 Layouts & Palette Decoupling (`src/client/v3/*.js`)**: Replaces color-only skins with four genuine layout architectures (`Classic Clean`, `Warm Paper` top-bookmark serif editorial flow, `Frosted Mist` floating mica islands, and `Starlight` 52px prism rail + bottom statusbar), removes pure white light backgrounds, decouples **Community Palettes** and DIY skins into palette-only overlays, restores `nickname → v2.1.0 → icon-only Star` up front, and adds global non-clipping hover tooltips.
 - **Memory-vs-Archive Split & Dream Roam 2.0 Topic Wikis (`archive-*.js` / `chief-archives.js` / `external-memory-*.js` · `T1–T7`)**: Separates daily preference notes (`⤒ Precipitate to Archives`) from verified engineering lessons with near-to-far ordering; adds `dossierKind/supersededBy/compiledFrom` (`0.35×` superseded demotion, Wiki boost, lossless rollback), transcript auditing, `5`-Wiki cabinet cap, bloat pruning, and `MEMORY.md` `sup=<id>` / 200-line ceiling.
 - **3-Tier Wake Matching & Denoised Pre-Roll Recording (`voice-recorder.js` / `api-routes.js` · `T8–T10`)**: Combines DC removal, gain normalization, and 600ms pre-roll segmentation with HTTP `200` empty-transcript handling and `zh` local STT language hints.
 
