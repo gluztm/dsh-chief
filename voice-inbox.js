@@ -306,12 +306,20 @@ export function attachVoiceTranscriptReply(id, chiefReply, { customDir = '', ses
   return { ok: true, id: cleanId, entry }
 }
 
-export function listVoiceTranscripts({ customDir = '', limit = 40 } = {}) {
+function matchesVoiceInboxSession(entry, sessionId = '') {
+  const cleanSid = String(sessionId || '').trim()
+  if (!cleanSid || cleanSid === 'global') return true
+  const entrySid = String((entry && entry.sessionId) || '').trim()
+  return !entrySid || entrySid === 'global' || entrySid === cleanSid
+}
+
+export function listVoiceTranscripts({ customDir = '', limit = 40, sessionId = '' } = {}) {
   const layout = ensureInboxLayout(voiceInboxDir(customDir))
   const idx = syncIndexWithDisk(layout)
   writeJsonAtomic(layout.indexPath, idx)
-  const pending = idx.entries.filter(e => e.status === 'pending')
-  const processed = idx.entries.filter(e => e.status === 'processed')
+  const scopedEntries = idx.entries.filter(e => matchesVoiceInboxSession(e, sessionId))
+  const pending = scopedEntries.filter(e => e.status === 'pending')
+  const processed = scopedEntries.filter(e => e.status === 'processed')
   const cap = Math.max(5, Math.min(80, Number(limit) || 40))
   return {
     ok: true,
@@ -357,7 +365,7 @@ export async function digestVoiceInboxForDreamRoam({
   const layout = ensureInboxLayout(voiceInboxDir(customDir))
   const idx = syncIndexWithDisk(layout)
   const pendingEntries = idx.entries
-    .filter(e => e && e.status === 'pending')
+    .filter(e => e && e.status === 'pending' && matchesVoiceInboxSession(e, sessionId))
     .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0))
     .slice(0, Math.max(1, Math.min(24, Number(maxItems) || 10)))
 

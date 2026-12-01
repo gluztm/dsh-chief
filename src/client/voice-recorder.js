@@ -371,17 +371,39 @@ export async function startChiefVoiceRecording({
       autoGainControl: true,
     },
   })
+  const stopStreamTracks = () => {
+    try {
+      for (const tr of stream.getTracks()) tr.stop()
+    } catch {}
+  }
   const AudioCtx = window.AudioContext || window.webkitAudioContext
   let audioCtx
+  let source = null
+  let processor = null
+  let silentGain = null
   try {
-    audioCtx = new AudioCtx({ sampleRate: TARGET_SAMPLE_RATE })
-  } catch {
-    audioCtx = new AudioCtx()
+    try {
+      audioCtx = new AudioCtx({ sampleRate: TARGET_SAMPLE_RATE })
+    } catch {
+      audioCtx = new AudioCtx()
+    }
+    if (audioCtx && audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+      try { await audioCtx.resume() } catch {}
+    }
+    source = audioCtx.createMediaStreamSource(stream)
+    processor = audioCtx.createScriptProcessor(4096, 1, 1)
+    silentGain = audioCtx.createGain()
+    silentGain.gain.value = 0
+  } catch (initErr) {
+    try { if (processor) processor.disconnect() } catch {}
+    try { if (source) source.disconnect() } catch {}
+    try { if (silentGain) silentGain.disconnect() } catch {}
+    stopStreamTracks()
+    try {
+      if (audioCtx && audioCtx.state !== 'closed') void audioCtx.close()
+    } catch {}
+    throw initErr
   }
-  const source = audioCtx.createMediaStreamSource(stream)
-  const processor = audioCtx.createScriptProcessor(4096, 1, 1)
-  const silentGain = audioCtx.createGain()
-  silentGain.gain.value = 0
 
   const chunks = []
   let totalSamples = 0
@@ -509,17 +531,39 @@ export async function startContinuousWakeMonitor({
       autoGainControl: true,
     },
   })
+  const stopWakeTracks = () => {
+    try {
+      for (const tr of stream.getTracks()) tr.stop()
+    } catch {}
+  }
   const AudioCtx = window.AudioContext || window.webkitAudioContext
   let audioCtx
+  let source = null
+  let processor = null
+  let silentGain = null
   try {
-    audioCtx = new AudioCtx({ sampleRate: TARGET_SAMPLE_RATE })
-  } catch {
-    audioCtx = new AudioCtx()
+    try {
+      audioCtx = new AudioCtx({ sampleRate: TARGET_SAMPLE_RATE })
+    } catch {
+      audioCtx = new AudioCtx()
+    }
+    if (audioCtx && audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+      try { await audioCtx.resume() } catch {}
+    }
+    source = audioCtx.createMediaStreamSource(stream)
+    processor = audioCtx.createScriptProcessor(2048, 1, 1)
+    silentGain = audioCtx.createGain()
+    silentGain.gain.value = 0
+  } catch (initErr) {
+    try { if (processor) processor.disconnect() } catch {}
+    try { if (source) source.disconnect() } catch {}
+    try { if (silentGain) silentGain.disconnect() } catch {}
+    stopWakeTracks()
+    try {
+      if (audioCtx && audioCtx.state !== 'closed') void audioCtx.close()
+    } catch {}
+    throw initErr
   }
-  const source = audioCtx.createMediaStreamSource(stream)
-  const processor = audioCtx.createScriptProcessor(2048, 1, 1)
-  const silentGain = audioCtx.createGain()
-  silentGain.gain.value = 0
 
   const segmenter = createAdaptiveWakeSegmenter({
     sampleRate: TARGET_SAMPLE_RATE,
@@ -917,4 +961,22 @@ export function matchChiefWakeCall(rawText, chiefNames = [], opts = {}) {
   }
 
   return { matched: false, matchedName: '', remainder: '', isGreetingOnly: false }
+}
+
+/**
+ * Pure wake-standby state gate: determines whether the background wake-word
+ * listener should actively listen based on current store state.
+ */
+export function shouldRunWakeStandby(state) {
+  if (!state || typeof state !== 'object') return false
+  if (state.secBusy) return false
+  if (state.voiceRecState && state.voiceRecState !== 'idle') return false
+  const ttsStatus = state.ttsPlayer && state.ttsPlayer.status
+  if (ttsStatus === 'playing' || ttsStatus === 'loading') return false
+  if (state.voiceModeActive) {
+    if (state.voiceHandsFreeStandby) return true
+    if (state.voiceHandsFree) return false // Active hands-free loop resumes capture after TTS without racing
+    return Boolean(state.voiceWakeEnabled)
+  }
+  return Boolean(state.voiceWakeEnabled)
 }

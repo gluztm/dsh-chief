@@ -7,7 +7,7 @@
 
 import path from 'node:path'
 import { analyzeCommand } from './command-analyzer.js'
-import { safeRealpath } from './path-guard.js'
+import { resolveDeepestExistingPath, safeRealpath } from './path-guard.js'
 
 const ROLE_ORDER = {
   advisor: 0,
@@ -248,12 +248,18 @@ export function validatePolicyPluginList(list) {
   return { ok: true, plugins: out }
 }
 
-function normalizeRelPrefix(cwd, targetPath) {
-  if (!targetPath) return ''
+function normalizeRelPrefixes(cwd, targetPath) {
+  if (!targetPath) return []
   const rootAbs = cwd ? safeRealpath(cwd) : ''
   const abs = rootAbs ? path.resolve(rootAbs, String(targetPath)) : path.resolve(String(targetPath))
-  const rel = rootAbs ? path.relative(rootAbs, abs) : abs
-  return rel.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
+  const realAbs = resolveDeepestExistingPath(abs)
+  const out = []
+  for (const cand of [abs, realAbs]) {
+    const rel = rootAbs ? path.relative(rootAbs, cand) : cand
+    const norm = rel.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
+    if (norm && !out.includes(norm)) out.push(norm)
+  }
+  return out
 }
 
 function intersectPrefixes(existing, incoming) {
@@ -287,7 +293,7 @@ export function evaluatePolicyPlugins(plugins = [], {
   let forceApprovalReason = ''
 
   const toolName = String(tool || '').trim()
-  const relTarget = normalizeRelPrefix(cwd, targetPath)
+  const relTargets = normalizeRelPrefixes(cwd, targetPath)
   const cmdProbes = command
     ? (() => {
         const a = analyzeCommand(command)
@@ -330,10 +336,10 @@ export function evaluatePolicyPlugins(plugins = [], {
       }
     }
 
-    if (relTarget && rules.forbidPathPrefixes.length > 0) {
+    if (relTargets.length > 0 && rules.forbidPathPrefixes.length > 0) {
       for (const rawPref of rules.forbidPathPrefixes) {
         const pref = rawPref.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '').toLowerCase()
-        if (pref && (relTarget === pref || relTarget.startsWith(pref + '/') || relTarget.includes('/' + pref + '/'))) {
+        if (pref && relTargets.some(rt => rt === pref || rt.startsWith(pref + '/') || rt.includes('/' + pref + '/'))) {
           return {
             decision: 'block',
             stage: 'policy_plugin',

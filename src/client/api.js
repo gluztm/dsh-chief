@@ -303,6 +303,13 @@ function clearBoundSessionToBlank() {
     wallMergeError: '',
     chiefWorkFx: null,
     seenBackendWorkIds: {},
+    secModelsCatalog: null,
+    chiefMeta: {
+      ...(store.chiefMeta || {}),
+      modelRef: '',
+      followModelRef: '',
+      resolvedModelRef: '',
+    },
     archiveUnboundSession: true,
   })
   void refresh()
@@ -419,6 +426,13 @@ export function adoptSession(source, sessionId, inputActions) {
           wallMergeError: '',
           chiefWorkFx: null,
           seenBackendWorkIds: {},
+          secModelsCatalog: null,
+          chiefMeta: {
+            ...(store.chiefMeta || {}),
+            modelRef: '',
+            followModelRef: '',
+            resolvedModelRef: '',
+          },
           archiveUnboundSession: !next,
         }
       : {}),

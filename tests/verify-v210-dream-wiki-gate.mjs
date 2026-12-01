@@ -50,8 +50,10 @@ try {
   const schemaMod = await import(modUrl('board-schema.js'))
   const constMod = await import(modUrl('src/client/constants.js'))
 
-  assert.equal(schemaMod.BACKEND_BUILD, '2.1.0', 'Version triad: BACKEND_BUILD must be 2.1.0')
-  assert.equal(constMod.EXPECTED_BACKEND_BUILD, '2.1.0', 'Version triad: EXPECTED_BACKEND_BUILD must be 2.1.0')
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
+  assert.match(String(pkgJson.version || ''), /^(?:2\.(?:[1-9]|[1-9]\d)|[3-9]\.\d+)\.\d+/, 'Version triad: package.json version must be >= 2.1.0')
+  assert.equal(schemaMod.BACKEND_BUILD, pkgJson.version, `Version triad: BACKEND_BUILD must match package.json (${pkgJson.version})`)
+  assert.equal(constMod.EXPECTED_BACKEND_BUILD, pkgJson.version, `Version triad: EXPECTED_BACKEND_BUILD must match package.json (${pkgJson.version})`)
 
   const sid1 = 'sess-v210-t1'
   const opt1 = { customSharedBoardFile: sharedBoardFile, cwd: workDir, rootSessionId: sid1, vaultScope: 'session' }

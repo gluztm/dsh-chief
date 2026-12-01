@@ -32,6 +32,7 @@ import {
   ConversationChiefView,
   SidebarChiefTab,
 } from './components/Panel.js'
+import { ChiefSettingsSection } from './v3/settings-section.js'
 
 /* ---------------------------------------------------------- Plugin Init */
 
@@ -211,6 +212,22 @@ export function createClientPlugin() {
             ),
           ),
         'dsh-chief: session probe',
+      )
+
+      ctx.effect(
+        () =>
+          ctx.slots.inject('settings.section', () =>
+            ctx.slots.register(
+              {
+                name: 'settings.section',
+                id: 'dsh-chief-settings',
+                order: 85,
+                label: bi('参谋长', 'Chief'),
+              },
+              ChiefSettingsSection,
+            ),
+          ),
+        'dsh-chief: native settings section',
       )
     },
   }

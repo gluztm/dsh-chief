@@ -177,8 +177,8 @@ try {
   }
 
   const safetyMd5Expected = {
-    'chief-executor.js': '7bd1f9ef79af867fdb461f605f3e5cdc',
-    'safety/policy-engine.js': 'b02bf22da6dbf2a3a4f2f2548c1b27fb',
+    'chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+    'safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
   }
   for (const [rel, expected] of Object.entries(safetyMd5Expected)) {
     const actual = crypto.createHash('md5').update(fs.readFileSync(path.join(PKG, rel))).digest('hex')
@@ -994,7 +994,66 @@ try {
   assert.equal(w5.isGreetingOnly, true)
   console.log('[T13 PASS] Frontend voice-recorder.js Node ESM import, resampling, 16kHz WAV header & wake-call matcher verified')
 
-  console.log('\nALL V1.9.0 VOICE CHIEF TTS + VOICE MODE GATES PASSED (T1–T13)')
+  // =========================================================================
+  // T14: Stale openai-compat baseUrl cleared on DeepSeek switch + ECONNREFUSED/ECONNRESET diagnostics & retry
+  // =========================================================================
+  const switchedCfg = stateMod.normalizeTtsConfig(
+    { provider: 'deepseek', baseUrl: 'http://127.0.0.1:8880/v1' },
+    { provider: 'openai-compat', baseUrl: 'http://127.0.0.1:8880/v1' },
+  )
+  assert.equal(switchedCfg.provider, 'deepseek')
+  assert.equal(switchedCfg.baseUrl, '', 'T14 switching openai-compat -> deepseek must clear stale baseUrl')
+
+  const implicitSwitchCfg = stateMod.normalizeTtsConfig(
+    { provider: 'deepseek' },
+    { provider: 'openai-compat', baseUrl: 'http://127.0.0.1:8880/v1' },
+  )
+  assert.equal(implicitSwitchCfg.baseUrl, '', 'T14 implicit provider switch must clear stale baseUrl')
+
+  const connRefusedErr = Object.assign(new TypeError('fetch failed'), {
+    cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:8880'), { code: 'ECONNREFUSED' }),
+  })
+  const refusedOut = await ttsMod.synthesizeChiefSpeech(
+    null,
+    { provider: 'deepseek', baseUrl: 'http://127.0.0.1:8880/v1', apiKey: 'sk-refused-secret-7788' },
+    {
+      text: '测试连接拒绝错误诊断',
+      fetchImpl: async () => { throw connRefusedErr },
+    },
+  )
+  assert.equal(refusedOut.ok, false)
+  assert.equal(refusedOut.code, 'NETWORK_ERROR')
+  assert.ok(refusedOut.error.includes('http://127.0.0.1:8880/v1/tools/tts'), 'T14 error must identify failing endpoint')
+  assert.ok(refusedOut.error.includes('ECONNREFUSED'), 'T14 error must expose root network cause code')
+  assert.equal(refusedOut.error.includes('sk-refused-secret-7788'), false, 'T14 error must never expose apiKey')
+
+  let resetAttempt = 0
+  const resetRetryOut = await ttsMod.synthesizeChiefSpeech(
+    accountRuntime,
+    { provider: 'deepseek' },
+    {
+      text: '测试瞬时连接重置自动重试',
+      fetchImpl: async () => {
+        resetAttempt += 1
+        if (resetAttempt === 1) {
+          throw Object.assign(new TypeError('fetch failed'), {
+            cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }),
+          })
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'audio/wav' },
+          async arrayBuffer() { return fakeWav },
+        }
+      },
+    },
+  )
+  assert.equal(resetAttempt, 2, 'T14 transient ECONNRESET must retry once automatically')
+  assert.equal(resetRetryOut.ok, true, 'T14 retry after ECONNRESET must succeed cleanly')
+  console.log('[T14 PASS] Stale compat baseUrl cleanup, network cause diagnostics & ECONNRESET auto-retry verified')
+
+  console.log('\nALL V1.9.0 VOICE CHIEF TTS + VOICE MODE GATES PASSED (T1–T14)')
 } finally {
   if (prevDsKey === undefined) delete process.env.DEEPSEEK_API_KEY
   else process.env.DEEPSEEK_API_KEY = prevDsKey

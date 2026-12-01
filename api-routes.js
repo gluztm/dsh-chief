@@ -31,13 +31,14 @@ import {
   distillMemoryBatch,
   isSystemMaintenanceNoise,
 } from './external-memory.js'
-import { callChiefLlm } from './chief-models.js'
+import { callChiefLlm, extractAgentModelRef } from './chief-models.js'
 import {
   redactExternalMemoryConfigForUi,
   normalizeExternalMemoryConfig,
   normalizeTtsConfig,
   redactTtsConfigForUi,
   normalizePagerConfig,
+  normalizeHttpEndpointUrl,
 } from './state-schema.js'
 import { getChiefTtsStatus, synthesizeChiefSpeech, probeChiefTts, transcribeChiefAudio } from './chief-tts.js'
 import { getRemotePagerStatus, sendRemotePagerMessage, testRemotePager } from './remote-pager.js'
@@ -243,20 +244,54 @@ export function createApiRoutes(deps) {
   function routeTable(runtime) {
     const guard = (req, res) => {
       const connection = runtime.get('connection')
-      if (connection && typeof connection.requestRejection === 'function') {
-        try {
-          const rejection = connection.requestRejection({ headers: req.headers })
-          if (rejection) {
-            sendJson(res, rejection, { ok: false, error: rejection === 401 ? 'unauthorized' : 'forbidden' })
-            return false
-          }
-        } catch (err) {
-          console.warn('[dsh-chief] request guard check failed; failing closed:', err && err.message ? err.message : err)
-          sendJson(res, 403, { ok: false, error: 'forbidden (guard check failed)' })
+      if (!connection || typeof connection.requestRejection !== 'function') {
+        console.warn('[dsh-chief] request guard unavailable; failing closed')
+        sendJson(res, 403, { ok: false, error: 'forbidden (guard unavailable)' })
+        return false
+      }
+      try {
+        const rejection = connection.requestRejection({ headers: req.headers })
+        if (rejection) {
+          sendJson(res, rejection, { ok: false, error: rejection === 401 ? 'unauthorized' : 'forbidden' })
           return false
         }
+      } catch (err) {
+        console.warn('[dsh-chief] request guard check failed; failing closed:', err && err.message ? err.message : err)
+        sendJson(res, 403, { ok: false, error: 'forbidden (guard check failed)' })
+        return false
       }
       return true
+    }
+
+    const requirePost = (req, res) => {
+      if (req && req.method !== undefined && String(req.method).toUpperCase() !== 'POST') {
+        sendJson(res, 405, { ok: false, error: 'method not allowed (POST required)' })
+        return false
+      }
+      return true
+    }
+
+    const sameNormalizedUrl = (a, b) => {
+      const na = normalizeHttpEndpointUrl(a)
+      const nb = normalizeHttpEndpointUrl(b)
+      return !na || !nb || na === nb
+    }
+
+    const sanitizeExtMemProbeBase = (savedExt, rawCfg) => {
+      const base = savedExt || {}
+      const rawMem = rawCfg && rawCfg.memorySlot && typeof rawCfg.memorySlot === 'object' ? rawCfg.memorySlot : {}
+      const rawMood = rawCfg && rawCfg.moodSlot && typeof rawCfg.moodSlot === 'object' ? rawCfg.moodSlot : {}
+      const memChanged = Boolean(rawMem.endpoint && !sameNormalizedUrl(rawMem.endpoint, base.memorySlot && base.memorySlot.endpoint))
+      const moodChanged = Boolean(rawMood.endpoint && !sameNormalizedUrl(rawMood.endpoint, base.moodSlot && base.moodSlot.endpoint))
+      return {
+        ...base,
+        memorySlot: memChanged
+          ? { ...(base.memorySlot || {}), authToken: '', authEnvVar: '' }
+          : base.memorySlot,
+        moodSlot: moodChanged
+          ? { ...(base.moodSlot || {}), authToken: '', authEnvVar: '' }
+          : base.moodSlot,
+      }
     }
 
     return [
@@ -288,14 +323,10 @@ export function createApiRoutes(deps) {
             let followModelRef = ''
             try {
               const agentsSvc = runtime && runtime.get('agents')
-              const ag = agentsSvc && typeof agentsSvc.get === 'function' ? (agentsSvc.get(sessionId) || agentsSvc.get(rootSid)) : null
-              const hdr = ag && ag.session && typeof ag.session.requestHeader === 'function'
-                ? ag.session.requestHeader()
-                : (ag && ag.session && ag.session.header ? ag.session.header : null)
-              const hcfg = hdr && hdr.config ? hdr.config : hdr
-              if (hcfg && hcfg.provider && hcfg.model && !String(hcfg.provider).startsWith('local-agent')) {
-                followModelRef = `${hcfg.provider}/${hcfg.model}`
-              } else {
+              const agDirect = agentsSvc && typeof agentsSvc.get === 'function' ? agentsSvc.get(sessionId) : null
+              const agRoot = agentsSvc && typeof agentsSvc.get === 'function' && rootSid && rootSid !== sessionId ? agentsSvc.get(rootSid) : null
+              followModelRef = extractAgentModelRef(agDirect) || extractAgentModelRef(agRoot) || ''
+              if (!followModelRef) {
                 const defSel = runtime && runtime.get('agentDefaultModel')?.currentSelection?.()
                 if (defSel && defSel.provider && defSel.model && !String(defSel.provider).startsWith('local-agent')) {
                   followModelRef = `${defSel.provider}/${defSel.model}`
@@ -550,6 +581,7 @@ export function createApiRoutes(deps) {
         path: API + '/action',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = body && typeof body.session === 'string' ? body.session : ''
@@ -637,6 +669,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/ask',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -662,6 +695,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/relay-archives',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body?.session === 'string' ? body.session : ''
@@ -685,6 +719,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/relay',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -724,6 +759,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/config',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body?.session === 'string' ? body.session : ''
@@ -941,6 +977,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/approval',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body?.session === 'string' ? body.session : ''
@@ -962,6 +999,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/elevation',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body?.session === 'string' ? body.session : ''
@@ -984,6 +1022,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/suggest-objective',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req).catch(() => ({}))
             const sessionId = typeof body?.session === 'string' ? body.session : ''
@@ -1004,6 +1043,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/recommend-compact',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req).catch(() => ({}))
             const sessionId = typeof body?.session === 'string' ? body.session : ''
@@ -1019,6 +1059,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/link',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -1081,10 +1122,11 @@ export function createApiRoutes(deps) {
                 deps.hostState.activeAutoContinue?.cancelSession?.(rootA, 'bubble emergency stop')
               } catch {}
               try {
-                updateChiefConfig(chiefDeps, {
-                  session: rootA,
+                updateChiefConfig({
+                  sessionId: rootA,
                   tacticalModes: { intervention: false },
                   byUser: true,
+                  _fromUiPanel: true,
                 })
               } catch {}
               setBubbleManualLock(rootA, { locked: false, reason: 'emergency_stop' })
@@ -1206,6 +1248,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/suggestion',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -1239,6 +1282,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/consolidate-bounds',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -1260,6 +1304,7 @@ export function createApiRoutes(deps) {
         path: API + '/chief/fact',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -1302,7 +1347,7 @@ export function createApiRoutes(deps) {
               }
               if (rawOp === 'ext_mem.probe') {
                 const probeCfg = body.config && typeof body.config === 'object'
-                  ? normalizeExternalMemoryConfig(body.config, effCfgNow.externalMemory)
+                  ? normalizeExternalMemoryConfig(body.config, sanitizeExtMemProbeBase(effCfgNow.externalMemory, body.config))
                   : effCfgNow.externalMemory
                 const out = await probeExternalMemory(probeCfg, {
                   slot: body.slot === 'mood' ? 'mood' : 'memory',
@@ -1366,7 +1411,7 @@ export function createApiRoutes(deps) {
               }
               if (rawOp === 'ext_mem.list') {
                 const listCfg = body.config && typeof body.config === 'object'
-                  ? normalizeExternalMemoryConfig(body.config, effCfgNow.externalMemory)
+                  ? normalizeExternalMemoryConfig(body.config, sanitizeExtMemProbeBase(effCfgNow.externalMemory, body.config))
                   : effCfgNow.externalMemory
                 const out = await listExternalMemoryItems(listCfg, {
                   limit: Number(body.limit) || 60,
@@ -1414,7 +1459,9 @@ export function createApiRoutes(deps) {
               if (rawOp === 'ext_mem.embedding_probe') {
                 const savedEmb = (effCfgNow.externalMemory && effCfgNow.externalMemory.embedding) || {}
                 const rawEmb = body.embedding && typeof body.embedding === 'object' ? body.embedding : {}
-                const mergedEmb = normalizeExternalMemoryConfig({ embedding: { ...rawEmb, enabled: true } }, { embedding: savedEmb }).embedding
+                const embBaseChanged = Boolean(rawEmb.baseUrl && !sameNormalizedUrl(rawEmb.baseUrl, savedEmb.baseUrl))
+                const embPrev = embBaseChanged ? { ...savedEmb, apiKey: '', apiKeyEnv: '' } : savedEmb
+                const mergedEmb = normalizeExternalMemoryConfig({ embedding: { ...rawEmb, enabled: true } }, { embedding: embPrev }).embedding
                 const out = await probeEmbeddingApi(mergedEmb)
                 sendJson(res, out && out.ok ? 200 : 400, out)
                 return
@@ -1558,8 +1605,12 @@ export function createApiRoutes(deps) {
                 return
               }
               if (rawOp === 'tts.probe') {
-                const probeCfg = body.config && typeof body.config === 'object'
-                  ? normalizeTtsConfig(body.config, effCfgNow.tts)
+                const rawTts = body.config && typeof body.config === 'object' ? body.config : null
+                const ttsBase = rawTts && rawTts.baseUrl && !sameNormalizedUrl(rawTts.baseUrl, effCfgNow.tts && effCfgNow.tts.baseUrl)
+                  ? { ...(effCfgNow.tts || {}), apiKey: '', apiKeyEnv: '' }
+                  : effCfgNow.tts
+                const probeCfg = rawTts
+                  ? normalizeTtsConfig(rawTts, ttsBase)
                   : effCfgNow.tts
                 const out = await probeChiefTts(runtime, probeCfg, {
                   sampleText: typeof body.text === 'string' ? body.text : '',
@@ -1569,8 +1620,12 @@ export function createApiRoutes(deps) {
                 return
               }
               if (rawOp === 'tts.synthesize') {
-                const draftCfg = body.config && typeof body.config === 'object'
-                  ? normalizeTtsConfig(body.config, effCfgNow.tts)
+                const rawTts = body.config && typeof body.config === 'object' ? body.config : null
+                const ttsBase = rawTts && rawTts.baseUrl && !sameNormalizedUrl(rawTts.baseUrl, effCfgNow.tts && effCfgNow.tts.baseUrl)
+                  ? { ...(effCfgNow.tts || {}), apiKey: '', apiKeyEnv: '' }
+                  : effCfgNow.tts
+                const draftCfg = rawTts
+                  ? normalizeTtsConfig(rawTts, ttsBase)
                   : effCfgNow.tts
                 const mergedCfg = normalizeTtsConfig({
                   ...(typeof body.provider === 'string' ? { provider: body.provider } : {}),
@@ -1688,6 +1743,7 @@ export function createApiRoutes(deps) {
               if (rawOp === 'tts.voice_inbox_list') {
                 const listOut = listVoiceTranscripts({
                   limit: Number(body.limit) || 40,
+                  sessionId: rootSid,
                 })
                 sendJson(res, 200, listOut)
                 return
@@ -1717,8 +1773,12 @@ export function createApiRoutes(deps) {
                 return
               }
               if (rawOp === 'pager.test') {
-                const mergedCfg = body.config && typeof body.config === 'object'
-                  ? normalizePagerConfig(body.config, effCfgNow.remotePager)
+                const rawPager = body.config && typeof body.config === 'object' ? body.config : null
+                const pagerBase = rawPager && rawPager.webhookUrl && !sameNormalizedUrl(rawPager.webhookUrl, effCfgNow.remotePager && effCfgNow.remotePager.webhookUrl)
+                  ? { ...(effCfgNow.remotePager || {}), secret: '', telegramBotToken: '' }
+                  : effCfgNow.remotePager
+                const mergedCfg = rawPager
+                  ? normalizePagerConfig(rawPager, pagerBase)
                   : effCfgNow.remotePager
                 const out = await testRemotePager(mergedCfg, {
                   text: typeof body.text === 'string' ? body.text : '',
@@ -1728,8 +1788,12 @@ export function createApiRoutes(deps) {
                 return
               }
               if (rawOp === 'pager.send') {
-                const mergedCfg = body.config && typeof body.config === 'object'
-                  ? normalizePagerConfig(body.config, effCfgNow.remotePager)
+                const rawPager = body.config && typeof body.config === 'object' ? body.config : null
+                const pagerBase = rawPager && rawPager.webhookUrl && !sameNormalizedUrl(rawPager.webhookUrl, effCfgNow.remotePager && effCfgNow.remotePager.webhookUrl)
+                  ? { ...(effCfgNow.remotePager || {}), secret: '', telegramBotToken: '' }
+                  : effCfgNow.remotePager
+                const mergedCfg = rawPager
+                  ? normalizePagerConfig(rawPager, pagerBase)
                   : effCfgNow.remotePager
                 const out = await sendRemotePagerMessage(
                   mergedCfg,
@@ -2089,6 +2153,7 @@ export function createApiRoutes(deps) {
         path: API + '/archives/organize',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -2097,13 +2162,17 @@ export function createApiRoutes(deps) {
             const vaultScope = resolveArchiveHttpScope(body.vaultScope || body.scope) === 'global' ? 'global' : 'session'
             const cabinetId = vaultScope === 'global' ? '' : (typeof body.cabinetId === 'string' ? body.cabinetId : '')
             const targetOpt = archiveTarget(runtime, rootSid, { cabinetId, vaultScope })
+            const filterScope = typeof body.filterScope === 'string' && body.filterScope
+              ? body.filterScope
+              : (body.scope === 'all' || body.scope === 'unorganized' ? body.scope : 'unorganized')
             const out = await organizeArchivesWithChief(makeChiefDeps(runtime), {
               sessionId: rootSid || 'global',
               vaultScope,
               cabinetId,
               ids: Array.isArray(body.ids) ? body.ids : [],
               folder: typeof body.folder === 'string' ? body.folder : '',
-              scope: typeof body.scope === 'string' ? body.scope : 'unorganized',
+              scope: filterScope,
+              filterScope,
               instruction: typeof body.instruction === 'string' ? body.instruction : '',
               ...(typeof body.reasonKind === 'string' && body.reasonKind ? { reasonKind: body.reasonKind } : {}),
             })
@@ -2124,6 +2193,7 @@ export function createApiRoutes(deps) {
         path: API + '/archives/distill-to-global',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -2161,6 +2231,7 @@ export function createApiRoutes(deps) {
         path: API + '/archives/harvest',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body.session === 'string' ? body.session : ''
@@ -2193,6 +2264,7 @@ export function createApiRoutes(deps) {
         path: API + '/archives/precipitate',
         handler: async (req, res) => {
           if (!guard(req, res)) return
+          if (!requirePost(req, res)) return
           try {
             const body = await readBody(req)
             const sessionId = typeof body.session === 'string' ? body.session : ''

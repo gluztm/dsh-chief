@@ -61,6 +61,7 @@ import {
 import { callChiefLlm } from './chief-models.js'
 import { listPeerDirectory, deliverCrossMessage } from './chief-network.js'
 import { getChiefView } from './chief-view.js'
+import { parsePlanStepInput } from './board-schema.js'
 import { organizeArchivesWithChief, distillSessionArchivesToGlobal } from './chief-archives.js'
 import { CONSOLIDATE_BOUNDS_SYSTEM, collectLiveConversationsDigest, deterministicConsolidateClauses, OBJECTIVE_SUGGEST_SYSTEM } from './command-helpers.js'
 
@@ -204,7 +205,9 @@ export function applyBoardOps(deps, rootId, boardOps, opts = {}) {
       const res = deps.runAction({ action: 'plan.resetForGoal', session: rootId, by: 'chief' })
       if (res && res.ok) executed.push('清空陈旧计划以便按新目标重编')
     } else if (op === 'plan.set' && Array.isArray(opItem.steps)) {
-      const steps = opItem.steps.map(s => (typeof s === 'string' ? { text: s, done: false } : s)).filter(Boolean)
+      const steps = opItem.steps
+        .map(s => (s ? parsePlanStepInput(s, { generateId: false }) : null))
+        .filter(s => s && s.text)
       if (steps.length > 0) {
         const res = deps.runAction({ action: 'plan.set', steps, session: rootId, by: 'chief' })
         if (res && res.ok) executed.push(`更新计划共 ${steps.length} 步`)
@@ -1158,6 +1161,7 @@ export async function handleLeadDirectRequestToChief(deps, {
         targetLabel: '主对话 (@lead)',
         mode: 'steer',
         draftText: replyDraft,
+        ...(apr && apr.id ? { linkedApprovalId: apr.id } : {}),
       })
       if (sug) {
         ws.suggestions.push(sug)

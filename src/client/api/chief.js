@@ -342,14 +342,14 @@ export async function updateSecConfig(nextCfg) {
       if (autoRolledName && modelEgg) {
         patch({
           notice: nextCfg.modelRef
-            ? `✨ 已切到 ${modelLabel} · 随机化身「${autoRolledName}」并切到 ${modelEgg.label} 代表色（${modelEgg.skinLabelZh}，随时可改名）`
-            : `✨ 已切回跟随主对话（${modelLabel || '主模型'}）· 化身「${autoRolledName}」并切到 ${modelEgg.label} 代表色`,
+            ? `彩蛋触发！已切到 ${modelLabel} · 化身「${autoRolledName}」，主题已切至「${modelEgg.skinLabelZh}」`
+            : `彩蛋触发！已切回跟随主对话（${modelLabel || '主模型'}）· 化身「${autoRolledName}」，主题已切至「${modelEgg.skinLabelZh}」`,
         })
       } else if (modelEgg) {
         patch({
           notice: nextCfg.modelRef
-            ? `🎨 已切到 ${modelLabel}（自动同步 ${modelEgg.label} 代表色 · ${modelEgg.skinLabelZh}）`
-            : `🎨 已切回跟随主对话模型${followHint ? '（' + followHint + '）' : ''}（${modelEgg.label} 代表色）`,
+            ? `彩蛋触发！已切到 ${modelLabel}，主题已切至「${modelEgg.skinLabelZh}」`
+            : `彩蛋触发！已切回跟随主对话模型${followHint ? '（' + followHint + '）' : ''}，主题已切至「${modelEgg.skinLabelZh}」`,
         })
       } else {
         patch({
@@ -363,7 +363,7 @@ export async function updateSecConfig(nextCfg) {
       if (nameEgg) saveUiSkin(nameEgg.skin)
       patch({
         notice: nameEgg
-          ? `✨ 彩蛋触发！「${resolvedChiefName}」已自动切到 ${nameEgg.label} 代表色 · ${nameEgg.skinLabelZh}`
+          ? `彩蛋触发！「${resolvedChiefName}」已自动切换主题至「${nameEgg.skinLabelZh}」`
           : resolvedChiefName
             ? `🏷️ 参谋长专属名字已设为「${resolvedChiefName}」`
             : '🏷️ 已恢复参谋长默认名称',
@@ -940,10 +940,15 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
   const mode = store.secMode || 'steer'
   const fxSpec = classifyChiefWorkFx(text, quickTag)
   const runSubmit = async () => {
+    let deferredVoiceSpeak = false
+    if (voiceChat) {
+      runtimeRefs.ttsSuppressAutoSpeakUntil = Date.now() + 30000
+    }
     patch({
       secBusy: true,
       chiefQuickAction: quickTag || '',
       ...(overrideText ? {} : { secInput: '', secImages: [] }),
+      ...(voiceChat ? { voiceHandsFreeStandby: false } : {}),
       error: '',
     })
     try {
@@ -1037,20 +1042,26 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
           patch({ voiceHandoffDraft: String(value.voiceHandoffDraft) })
         }
         if (voiceChat && value.reply) {
+          deferredVoiceSpeak = true
+          runtimeRefs.ttsSuppressAutoSpeakUntil = Date.now() + 5000
           void (async () => {
             const speakRes = await speakChiefText(value.reply, {
               itemId: `voice-chat:${Date.now()}`,
               label: bi('语音唠嗑', 'Voice Chat'),
               style: 'full',
             })
-            if (
+            const canResumeHandsFree = Boolean(
               store.voiceModeActive
               && store.voiceHandsFree
               && !store.secBusy
-              && store.voiceRecState === 'idle'
+              && store.voiceRecState === 'idle',
+            )
+            if (
+              canResumeHandsFree
               && !(speakRes && speakRes.cancelled)
               && typeof runtimeRefs.triggerVoiceAction === 'function'
             ) {
+              patch({ voiceHandsFreeStandby: false })
               setTimeout(() => {
                 if (
                   store.voiceModeActive
@@ -1059,9 +1070,12 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
                   && store.voiceRecState === 'idle'
                   && typeof runtimeRefs.triggerVoiceAction === 'function'
                 ) {
+                  patch({ voiceHandsFreeStandby: false })
                   void runtimeRefs.triggerVoiceAction('voice_chat')
                 }
               }, 380)
+            } else if (canResumeHandsFree) {
+              patch({ voiceHandsFreeStandby: true })
             }
           })()
         }
@@ -1072,7 +1086,21 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
         error: String((error && error.message) || error),
       })
     } finally {
-      patch({ secBusy: false, chiefQuickAction: '' })
+      if (voiceChat && !deferredVoiceSpeak) {
+        runtimeRefs.ttsSuppressAutoSpeakUntil = 0
+      }
+      const enterStandbyNow = Boolean(
+        voiceChat
+        && !deferredVoiceSpeak
+        && store.voiceModeActive
+        && store.voiceHandsFree
+        && store.voiceRecState === 'idle',
+      )
+      patch({
+        secBusy: false,
+        chiefQuickAction: '',
+        ...(enterStandbyNow ? { voiceHandsFreeStandby: true } : {}),
+      })
     }
   }
   if (voiceChat) {

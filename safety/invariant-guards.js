@@ -34,7 +34,7 @@ const DESTRUCTIVE_COMMAND_PATTERNS = [
   /\bdrop\s+(?:database|schema)\b/i,
 ]
 
-const CREDENTIAL_TOUCH_RE = /(?:^|[\s"'=/\\:;>|&(\[,])(?:\.+\\*env(?:\.[a-z0-9_-]+)?|\.+\\*credentials(?:\.[a-z0-9_-]+)?|\.\\*(?:git-credentials|npmrc|pypirc|netrc)|id_rsa|id_ed25519|id_ecdsa|id_dsa|[a-z0-9_.-]+\.(?:pem|p12|pfx))(?:$|[\s"';&|><)\],\r\n])/i
+const CREDENTIAL_TOUCH_RE = /(?:^|[\s"'=/\\:;>|&(\[,])(?:\.+\\*env(?:\.[a-z0-9_-]+)?|\.+\\*credentials(?:\.[a-z0-9_-]+)?|\.\\*(?:git-credentials|npmrc|pypirc|netrc)|\.aws[/\\]credentials|id_rsa|id_ed25519|id_ecdsa|id_dsa|credentials\.json|secrets?\.(?:json|ya?ml)|[a-z0-9_.-]+\.(?:pem|key|p12|pfx))(?:$|[\s"';&|><)\],\r\n])/i
 
 function stripQuotedBackslashSplits(text) {
   return String(text || '')
@@ -73,9 +73,10 @@ function stripNonExecHeredocBodies(command) {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]
     out.push(line)
-    const hdMatch = line.match(/<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_-]*)\1/)
-    if (!hdMatch || !hdMatch[2]) continue
-    const delim = hdMatch[2]
+    const hdMatch = line.match(/<<-?\s*(?:(['"])([A-Za-z_][A-Za-z0-9_-]*)\1|\\([A-Za-z_][A-Za-z0-9_-]*)|([A-Za-z_][A-Za-z0-9_-]*))/)
+    const delim = hdMatch ? (hdMatch[2] || hdMatch[3] || hdMatch[4] || '') : ''
+    if (!delim) continue
+    const isQuotedDelim = Boolean(hdMatch && (hdMatch[1] || hdMatch[3]))
     let endIdx = -1
     for (let j = i + 1; j < lines.length; j += 1) {
       if (lines[j].trim() === delim) {
@@ -104,7 +105,14 @@ function stripNonExecHeredocBodies(command) {
       && !EXEC_SCRIPT_EXT_RE.test(targetFile.trim())
 
     if (isCatOrTee && safeTarget && !hasDangerPipe) {
-      for (let k = i + 1; k < endIdx; k += 1) out.push('')
+      for (let k = i + 1; k < endIdx; k += 1) {
+        // Unquoted heredoc expands $(...) and backticks in sh/bash; never strip lines carrying expansions.
+        if (!isQuotedDelim && /(?:\$\(|`)/.test(lines[k])) {
+          out.push(lines[k])
+        } else {
+          out.push('')
+        }
+      }
       out.push(lines[endIdx])
       i = endIdx
     }
@@ -138,7 +146,7 @@ function isBenignGitReadOrCommit(cmdText) {
 function isBenignTextOnlySegment(seg, hasDangerousConsumer) {
   const s = String(seg || '').trim()
   if (!s) return false
-  if (/\$\(|`|>\s*\/dev\/|>>?\s*["']?[^\s"']+\.(?:sh|bash|zsh|ps1|bat|cmd)(?:["'\s]|$)/i.test(s)) {
+  if (/\$\(|`|<\(|>\(|>\s*\/dev\/|>>?\s*["']?[^\s"']+\.(?:sh|bash|zsh|ps1|bat|cmd)(?:["'\s]|$)/i.test(s)) {
     return false
   }
   const cleaned = stripLeadingEnvAssignments(s)
@@ -155,6 +163,86 @@ function isBenignTextOnlySegment(seg, hasDangerousConsumer) {
   return false
 }
 
+function tokenizeCommandSegment(seg) {
+  const s = String(seg || '').trim()
+  if (!s) return []
+  const tokens = []
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g
+  let m
+  while ((m = re.exec(s)) !== null) {
+    tokens.push(m[1] ?? m[2] ?? m[3] ?? '')
+  }
+  return tokens
+}
+
+function hasDestructiveDeleteTokensForSegment(seg) {
+  const tokens = tokenizeCommandSegment(seg)
+  if (tokens.length < 2) return false
+  const cmdBase = path.basename(tokens[0]).toLowerCase()
+  const rest = tokens.slice(1)
+
+  if (cmdBase === 'rm' || cmdBase === 'rm.exe') {
+    let hasRec = false
+    let hasForce = false
+    const targets = []
+    for (const tok of rest) {
+      if (tok === '--') continue
+      if (tok === '--recursive') { hasRec = true; continue }
+      if (tok === '--force') { hasForce = true; continue }
+      if (/^-[a-zA-Z]+$/.test(tok)) {
+        if (/[rR]/.test(tok)) hasRec = true
+        if (/f/.test(tok)) hasForce = true
+        continue
+      }
+      if (!tok.startsWith('-')) targets.push(tok)
+    }
+    if (hasRec && hasForce && targets.some(t => /^(?:\/(?:etc|usr|bin|sbin|var|lib|boot|dev|proc|sys|root|home|\*)?\/?|~|\*|\.\.(?:\/.*)?)$/i.test(t))) {
+      return true
+    }
+  }
+
+  if (cmdBase === 'rd' || cmdBase === 'rmdir' || cmdBase === 'rd.exe' || cmdBase === 'rmdir.exe') {
+    let hasSubtree = false
+    const targets = []
+    for (const tok of rest) {
+      if (/^\/s$/i.test(tok)) { hasSubtree = true; continue }
+      if (/^\/q$/i.test(tok)) continue
+      if (!tok.startsWith('/')) targets.push(tok)
+    }
+    if (hasSubtree && targets.some(t => /^(?:[a-z]:\\?(?:windows|users|program files|\*)?|\*|\.\.)$/i.test(t))) {
+      return true
+    }
+  }
+
+  if (cmdBase === 'remove-item' || cmdBase === 'ri' || cmdBase === 'rm') {
+    let hasRec = false
+    let hasForce = false
+    const targets = []
+    for (const tok of rest) {
+      if (/^-(?:rec|recurse)$/i.test(tok)) { hasRec = true; continue }
+      if (/^-(?:fo|force)$/i.test(tok)) { hasForce = true; continue }
+      if (!tok.startsWith('-')) targets.push(tok)
+    }
+    if (hasRec && hasForce && targets.some(t => /^(?:[a-z]:\\|\*)/i.test(t) || t.includes('*'))) {
+      return true
+    }
+  }
+
+  return false
+}
+
+function extractInlineSubstitutions(text) {
+  const out = []
+  const s = String(text || '')
+  const subRe = /\$\(([^)\n]+)\)|`([^`\n]+)`|<\(([^)\n]+)\)|>\(([^)\n]+)\)/g
+  let m
+  while ((m = subRe.exec(s)) !== null) {
+    const inner = (m[1] || m[2] || m[3] || m[4] || '').trim()
+    if (inner) out.push(inner)
+  }
+  return out
+}
+
 export function isDestructiveShellCommand(command) {
   const raw = String(command || '').trim()
   if (!raw) return false
@@ -164,15 +252,21 @@ export function isDestructiveShellCommand(command) {
   for (const seg of analysis.segments) {
     if (!seg) continue
     if (isBenignTextOnlySegment(seg, hasDangerousConsumer)) continue
-    if (DESTRUCTIVE_COMMAND_PATTERNS.some(re => re.test(seg))) return true
-    const normSeg = normalizeCommandForSecurity(seg)
-    if (normSeg && DESTRUCTIVE_COMMAND_PATTERNS.some(re => re.test(normSeg))) return true
+    const candidates = [seg, ...extractInlineSubstitutions(seg)]
+    for (const cand of candidates) {
+      if (DESTRUCTIVE_COMMAND_PATTERNS.some(re => re.test(cand)) || hasDestructiveDeleteTokensForSegment(cand)) return true
+      const normSeg = normalizeCommandForSecurity(cand)
+      if (normSeg && (DESTRUCTIVE_COMMAND_PATTERNS.some(re => re.test(normSeg)) || hasDestructiveDeleteTokensForSegment(normSeg))) return true
+    }
   }
   for (const payload of analysis.inlinePayloads) {
     if (!payload) continue
-    if (DESTRUCTIVE_COMMAND_PATTERNS.some(re => re.test(payload))) return true
-    const normPayload = normalizeCommandForSecurity(payload)
-    if (normPayload && DESTRUCTIVE_COMMAND_PATTERNS.some(re => re.test(normPayload))) return true
+    const candidates = [payload, ...extractInlineSubstitutions(payload)]
+    for (const cand of candidates) {
+      if (DESTRUCTIVE_COMMAND_PATTERNS.some(re => re.test(cand)) || hasDestructiveDeleteTokensForSegment(cand)) return true
+      const normPayload = normalizeCommandForSecurity(cand)
+      if (normPayload && (DESTRUCTIVE_COMMAND_PATTERNS.some(re => re.test(normPayload)) || hasDestructiveDeleteTokensForSegment(normPayload))) return true
+    }
   }
   return false
 }

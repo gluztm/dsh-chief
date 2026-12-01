@@ -1038,6 +1038,19 @@ function mutateDesktopPinState(op, payload, effectiveTarget, baseOpts) {
 
 /* ------------------------------------------- Cabinet & Archive Mutations */
 
+function synthesizeBodyFromStructured(summary, normPoints = []) {
+  const parts = []
+  const sum = cleanMultiline(summary || '', 2000)
+  if (sum) parts.push(sum)
+  for (const pt of normPoints) {
+    if (!pt) continue
+    const h = pt.title ? `### ${pt.title}` : ''
+    const lines = [h, pt.cue || '', pt.detail || ''].filter(Boolean)
+    if (lines.length) parts.push(lines.join('\n'))
+  }
+  return cleanMultiline(parts.join('\n\n'), 30000)
+}
+
 export function mutateArchive(payload = {}, targetOpt) {
   const op = str(payload.op, 'save').trim()
   const baseOpts = resolveTargetOpts(targetOpt)
@@ -1110,9 +1123,18 @@ export function mutateArchive(payload = {}, targetOpt) {
       const id = str(payload.archiveId || payload.id, '').trim()
       const existing = id ? store.items.find(it => it.id === id) : null
 
-      const nextBody = typeof payload.body === 'string'
+      const normPoints = Array.isArray(payload.points) && payload.points.length
+        ? payload.points.map((p, i) => normalizePoint(p, i)).filter(Boolean).slice(0, POINTS_CAP)
+        : []
+      const rawExplicitBody = typeof payload.body === 'string'
         ? cleanMultiline(payload.body, 30000)
-        : (existing ? existing.body : '')
+        : ''
+      const synthesizedBody = (!rawExplicitBody && ((typeof payload.summary === 'string' && payload.summary.trim()) || normPoints.length > 0))
+        ? synthesizeBodyFromStructured(payload.summary, normPoints)
+        : ''
+      const nextBody = rawExplicitBody
+        || synthesizedBody
+        || (existing ? existing.body : '')
       if (SECRET_PATTERN.test(nextBody)) {
         return { ok: false, error: '档案内容疑似包含密钥或私密凭据，已拒绝入库' }
       }
@@ -1136,7 +1158,7 @@ export function mutateArchive(payload = {}, targetOpt) {
         if (typeof payload.title === 'string' && payload.title.trim()) {
           existing.title = clamp(payload.title, 180)
         }
-        if (typeof payload.body === 'string') {
+        if (typeof payload.body === 'string' || (synthesizedBody && normPoints.length > 0 && !existing.body)) {
           existing.body = nextBody
         }
         if (typeof payload.folder === 'string' && payload.folder.trim()) {
@@ -1202,7 +1224,13 @@ export function mutateArchive(payload = {}, targetOpt) {
         }
       }
 
-      const rawTitle = clamp(payload.title || '', 180)
+      const rawTitle = clamp(
+        payload.title
+          || payload.summary
+          || (normPoints[0] && (normPoints[0].title || normPoints[0].cue))
+          || '',
+        180,
+      )
       if (!rawTitle && !nextBody) {
         return { ok: false, error: '新建工程档案需要填写标题或正文内容' }
       }
@@ -1220,7 +1248,7 @@ export function mutateArchive(payload = {}, targetOpt) {
           }
         }
         pushArchiveHistorySnapshot(sameTitle, payload.by || 'user')
-        sameTitle.body = nextBody || sameTitle.body
+        sameTitle.body = rawExplicitBody || synthesizedBody || sameTitle.body
         if (payload.folder) sameTitle.folder = str(payload.folder, sameTitle.folder).trim()
         if (['gold', 'silver', 'copper'].includes(payload.paperclip)) sameTitle.paperclip = payload.paperclip
         if (payload.dossierKind !== undefined) sameTitle.dossierKind = nextKind

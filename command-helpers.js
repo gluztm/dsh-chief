@@ -66,9 +66,12 @@ export const ASK_CHIEF_SYSTEM = [
   '    }',
   '  ],',
   '  "memoryChanges": [',
-  '    { "op": "add", "category": "discipline|architecture|progress|preference|team", "text": "一句独立完整的持久事实或规矩（同步写入长期记忆本，不超过200字，绝不存密钥密码）" },',
+  '    { "op": "add", "category": "preference|discipline|team", "text": "仅存跨会话通用个人偏好、沟通习惯或简短协作红线（不超过100字；排障根因/文件路径/命令复盘请改放 sessionArchives）" },',
   '    { "op": "edit", "index": 2, "text": "替换第2条的新内容" },',
   '    { "op": "remove", "index": 3 }',
+  '  ],',
+  '  "sessionArchives": [',
+  '    { "title": "本局工程发现/排障根因标题", "folder": "incidents|coords|contracts|ops|plans", "summary": "一句话结论", "tags": ["..."], "paperclip": "gold|silver|copper", "points": [{ "title": "要点", "cue": "速览", "detail": "无损保留路径/命令/根因" }], "body": "可选正文" }',
   '  ],',
   '  "boundProposals": [',
   '    {',
@@ -113,7 +116,7 @@ export const ASK_CHIEF_SYSTEM = [
   '- 【懒介入与主会话优先铁律（严禁抢活越俎代庖）】：即使你已拥有高权限，也必须遏制亲自写代码或跑项目命令的冲动！凡是修改项目源码、跑构建测试、长程勘探排障，只要主对话在线可用且用户没有明确指定“参谋长你亲自来做/别找主对话”，一律优先放在 `"relays"` 中以正式执行请求形式交由 `@lead` 动手执行！只有用户点名直办、纯参谋内务（看板/档案/记忆/边界/拦截规则草案）或主对话失联卡死时才亲自调工具。',
   '- 【协同水泡与外部工具（Claude Code / Codex）差遣】：当用户要求调用外部工具（如让 Claude Code 审查、让 Codex 实现/重构）或水泡内已编入外部工具时，直接在 `"relays"` 中填写 `target="claude-code"` 或 `target="codex"` 与清晰可执行任务（系统将按当前 L0–L3 权限门禁审批/执行、自动附带禁止红线与自定义拦截规则并锁死水泡防误拆，完工后自动把回执写回信箱与对话）。',
   '- 【优先问询渠道（缺信息就问主对话，严禁瞎猜）】：无论是在自主调配还是回答用户问题时，只要缺乏代码细节或实时状态确认，请输出 `"inquiries"` 向 `@lead` 发出优先问询，主对话会在不打断手头动作的情况下原路快答。',
-  '- 【生成自定义拦截规则与极低概率请示关闭】：\n  1) 当用户让你“筑一堵物理墙/加条拦截规则/锁死某个目录/禁跑某个高危命令”时，直接将大白话诉求编译成 `"wallProposals"`（跨会话常驻设 `"scope": "global"`），呈交用户一键确认落锁；\n  2) **关闭规则红线（极低触发）**：任何权限下（哪怕是 L3 最高权限）你都绝无权私改或绕过自定义拦截规则！仅当主代理或子代理真实撞墙并确认无法绕过、向你上报阻断情况，且你独立复核确认确因该条规则导致任务彻底无法推进、无合法替代路径时，才允许填入 `"wallRemovalProposals"` 向人类提交暂停/删除审批申请（内置安全防护硬规则永远不可申请拆除）；平时一切情形严禁主动填 `"wallRemovalProposals"`。',
+  '- 【生成自定义拦截规则与极低概率请示关闭】：\n  1) 当用户让你“筑一堵物理墙/加条拦截规则/锁死某个目录/禁跑某个高危命令”时，直接将大白话诉求编译成 `"wallProposals"`（跨会话常驻设 `"scope": "global"`），呈交用户一键确认落锁。**选型铁律**：保护/锁死/禁止修改某目录（黑名单）必须用 `"forbid_path"`；`"restrict_write"` 表示「全盘只允许写入所列目录、其余目录全部禁止」，仅在用户明确说“只允许改 X 目录、其他目录全禁”时才用，绝不能把保护某个目录误写成 `"restrict_write"`！\n  2) **关闭规则红线（极低触发）**：任何权限下（哪怕是 L3 最高权限）你都绝无权私改或绕过自定义拦截规则！仅当主代理或子代理真实撞墙并确认无法绕过、向你上报阻断情况，且你独立复核确认确因该条规则导致任务彻底无法推进、无合法替代路径时，才允许填入 `"wallRemovalProposals"` 向人类提交暂停/删除审批申请（内置安全防护硬规则永远不可申请拆除）；平时一切情形严禁主动填 `"wallRemovalProposals"`。',
   '- 【许愿框全权自治与三层档案隔离】：无论整理/分类/织钩/提炼档案入全局、`pin_to_desktop` 摆上认知桌面（2400 Tokens / 6 份上限）、`deliver_to_lead` 一次性向主对话递送关键档案、还是设定边界/重编任务、`effortOps` 调配主对话/子代理思考深度，只要符合当前权限，直接输出对应 JSON ops 执行到位。严禁触碰或读取冷藏档案柜（`precipitated` 100% 人类专属）；严禁越级让本局档案直接跳级沉淀，必须遵循 `本局 -> 全局 -> 冷藏` 梯度。',
   '- 【严守当前权限与禁止红线】：绝不越过当前权限等级上限，也绝不执行触发 `禁止红线 (forbidden)` 的写操作或高危命令。',
   '- 【问进展 / 问步骤 / 问卡点 / 求建议】：当用户询问“现在在做什么 / 处于什么步骤 / 目前进度如何 / 卡在哪里”等态势问题时，你面前的上下文已经完整包含「实时对话流快照」+「小任务板 (Plan)」+「任务图」+「断点游标」！直接用简明人话分点作答并放进 JSON 的 `reply` 字段，**严禁退化成纯工具 XML/DSML 标签或 `<|open|>tools<|sep|>` / `<|open|>call` 等原生模型控制协议标签输出，更严禁盲目运行 `run_command` / `list_dir` 扫盘**！只有用户明确要求去核查具体源码文件/跑命令实测时，才在 JSON `toolCalls` 里调工具。',
@@ -147,6 +150,29 @@ export const CONSULT_CHIEF_EXTRA = [
   '- 若当前推进顺利确实暂无建议，或用户关心的事项属于人类拍板/外部事务/非参谋与代理会话能管得了的范畴：**直接如实告诉用户就行！严禁为了凑动作而硬编 `"relays"`、`"boardOps"`、`"archiveOps"`、`"boundProposals"` 或执行建议，上述动作数组务必全部留空 `[]`**！',
   '- 仅当确实存在可落地的具体动作建议时，才填入对应 JSON 字段，并严格遵守当前四级权限（L0 仅文本分析与必要提权申请，L1–L3 按对应权限审批/执行机制运行）。',
 ].join('\n')
+
+const WALL_FORBID_SEMANTIC_RE = /(?:锁死|禁止(?:修改|改动|写入|删除|触碰|动)|禁改|禁写|禁删|只读|保护|防误删|防误改|不得(?:修改|改动|删除|写入))/
+const WALL_ALLOWLIST_SEMANTIC_RE = /(?:仅限|只允许|仅允许|白名单|只能写|仅可写|限制在.{0,24}内写)/
+
+/**
+ * Guard against Chief LLM confusing `forbid_path` (deny-list protecting specific paths)
+ * with `restrict_write` (strict workspace-wide allowlist that blocks every other path).
+ */
+export function sanitizeWallProposalSemantics(rawWp) {
+  if (!rawWp || typeof rawWp !== 'object') return rawWp
+  const ruleType = String(rawWp.ruleType || '').trim()
+  if (ruleType !== 'restrict_write') return rawWp
+  const semanticHint = `${rawWp.title || ''} ${rawWp.reason || ''}`.trim()
+  if (WALL_FORBID_SEMANTIC_RE.test(semanticHint) && !WALL_ALLOWLIST_SEMANTIC_RE.test(semanticHint)) {
+    return {
+      ...rawWp,
+      ruleType: 'forbid_path',
+      writeOnly: rawWp.writeOnly !== false,
+      semanticCorrectedFrom: 'restrict_write',
+    }
+  }
+  return rawWp
+}
 
 export function extractFallbackBoundProposalsFromText(rawText = '', userInput = '') {
   const txt = String(rawText || '')
@@ -616,4 +642,65 @@ export function buildRecentChiefChatWindow(chatEntries, {
     usedChars += line.length + 1
   }
   return picked.reverse()
+}
+
+const FORENSIC_OR_ARCHIVE_RE = /(?:[a-zA-Z]:\\|\/(?:src|pkg|app|Users|Agents WorkSpace)\b|app\.asar|HKCU|HKLM|0x[0-9a-f]+|\.(?:js|mjs|ts|tsx|json|exe|ps1|py|md)\b|追凶|根因|真凶|排查|取证|复盘|环境变量|进程树|风控事件|实测验证|端口|回归测试|验证门禁)/i
+
+function inferArchiveFolderFromText(text = '', category = '') {
+  const t = String(text || '')
+  if (/追凶|根因|真凶|排查|取证|风控|报错|故障|bug|incident|error/i.test(t)) return 'incidents'
+  if (/路径|端口|coords|anchor|地址|脚本|部署/i.test(t)) return 'coords'
+  if (/契约|规范|架构|contract|schema|设计/i.test(t) || category === 'architecture') return 'contracts'
+  if (/运维|环境|HKCU|HKLM|进程|clash|代理|重启|ops/i.test(t)) return 'ops'
+  return 'incidents'
+}
+
+/**
+ * Enforce 3-axis orthogonality: keep concise durable habits/preferences in `memoryChanges`,
+ * while automatically routing heavy engineering/forensic dossiers into `sessionArchives`.
+ */
+export function splitMemoryAndArchiveChanges(memoryChanges = [], sessionArchives = []) {
+  const keptMemory = []
+  const routedArchives = Array.isArray(sessionArchives)
+    ? sessionArchives.filter(it => it && typeof it === 'object').slice(0, 3)
+    : []
+  const existingKeys = new Set(
+    routedArchives.map(it => String(it.title || it.summary || '').trim().toLowerCase()).filter(Boolean),
+  )
+
+  for (const ch of (Array.isArray(memoryChanges) ? memoryChanges : [])) {
+    if (!ch || typeof ch !== 'object') continue
+    const op = String(ch.op || 'add').trim()
+    const category = String(ch.category || '').trim()
+    const text = String(ch.text || '').trim()
+    const looksHeavyArchive = op === 'add'
+      && text
+      && (
+        text.length > 110
+        || (category !== 'preference' && FORENSIC_OR_ARCHIVE_RE.test(text))
+      )
+    if (looksHeavyArchive) {
+      const firstClause = (text.split(/[：:\n。；;]/)[0] || '').trim() || text
+      const title = clamp(firstClause.replace(/^(?:本轮|本次|关于|结论)[：:\s]*/, ''), 48) || clamp(text, 48)
+      const key = title.toLowerCase()
+      if (!existingKeys.has(key)) {
+        existingKeys.add(key)
+        routedArchives.push({
+          title,
+          folder: inferArchiveFolderFromText(text, category),
+          summary: clamp(text, 140),
+          tags: category ? [category, 'auto-routed'] : ['auto-routed'],
+          paperclip: 'silver',
+          body: text,
+        })
+      }
+      continue
+    }
+    keptMemory.push(ch)
+  }
+
+  return {
+    memoryChanges: keptMemory,
+    sessionArchives: routedArchives.slice(0, 3),
+  }
 }

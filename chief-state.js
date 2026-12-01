@@ -715,6 +715,27 @@ function acquireStateLock(file = stateFilePath()) {
         try {
           fs.unlinkSync(lock)
         } catch {}
+        for (let retry = 0; retry < 2; retry += 1) {
+          try {
+            const fd = fs.openSync(lock, 'wx')
+            try {
+              fs.writeSync(fd, `${process.pid}:${threadId}`)
+            } catch {}
+            fs.closeSync(fd)
+            heldStateLocks.add(file)
+            return () => {
+              heldStateLocks.delete(file)
+              try {
+                fs.unlinkSync(lock)
+              } catch {}
+            }
+          } catch {
+            sleepStateLockSync(2)
+          }
+        }
+        try {
+          console.warn('[dsh-chief] acquireStateLock timed out after break-and-retry, falling back:', lock)
+        } catch {}
         heldStateLocks.add(file)
         return () => heldStateLocks.delete(file)
       }
@@ -776,7 +797,16 @@ export function loadChiefState({ forceDisk = false } = {}) {
     cachedState = nextState
     cachedMtime = stat.mtimeMs
     return cachedState
-  } catch {
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') {
+      try {
+        if (fs.existsSync(file)) {
+          const bak = `${file}.corrupt.${Date.now()}.bak`
+          fs.copyFileSync(file, bak)
+          console.warn('[dsh-chief] chief state file corrupted, backed up before reset:', bak, err && err.message ? err.message : err)
+        }
+      } catch {}
+    }
     if (forceDisk) {
       cachedState = normalizeState({})
       cachedMtime = -1
@@ -820,9 +850,14 @@ export function saveChiefState(state) {
     } catch {
       cachedMtime = -1
     }
-  } catch {}
-  cachedState = normalized
-  return normalized
+    cachedState = normalized
+    return normalized
+  } catch (err) {
+    try {
+      console.error('[dsh-chief] saveChiefState failed:', err && err.message ? err.message : err)
+    } catch {}
+    throw err
+  }
 }
 
 export function mutateChiefState(mutator) {
@@ -1350,10 +1385,12 @@ export function updateChiefConfig(patch) {
         ws.runtimeGuard.circuitReason = ''
         ws.runtimeGuard.hazardAlert = null
       }
-      state.config.tacticalModes = { ...normalizeTacticalModes(state.config.tacticalModes), intervention: false }
-      state.config.runMode = 'off'
-      state.config.autoPilot = false
-      state.config.paceMode = 'manual'
+      if (sid === 'global' && state.config) {
+        state.config.tacticalModes = { ...normalizeTacticalModes(state.config.tacticalModes), intervention: false }
+        state.config.runMode = 'off'
+        state.config.autoPilot = false
+        state.config.paceMode = 'manual'
+      }
       const stoppedCfg = resolveWorkspaceConfig(state, sid)
       return {
         ok: true,
@@ -1452,7 +1489,7 @@ export function updateChiefConfig(patch) {
           reason: '未阅读并勾选确认高权限风险告知（confirmedChiefRisk: true）',
           outcome: 'denied',
           by: 'operator',
-        })
+        }, sid)
         return {
           ok: false,
           requireChiefRiskConfirm: true,
@@ -1556,8 +1593,8 @@ export function updateChiefConfig(patch) {
       }
     }
 
-    const applyPatchTo = (targetCfg, allowIntervention, allowAutoPilot = allowIntervention, allowPermSync = false, allowLocks = false, allowSafetyGuardToggle = false) => {
-      if (typeof safePatch.modelRef === 'string') targetCfg.modelRef = safePatch.modelRef.trim()
+    const applyPatchTo = (targetCfg, allowIntervention, allowAutoPilot = allowIntervention, allowPermSync = false, allowLocks = false, allowSafetyGuardToggle = false, allowModelRef = true) => {
+      if (allowModelRef && typeof safePatch.modelRef === 'string') targetCfg.modelRef = safePatch.modelRef.trim()
       if (typeof safePatch.thinkingEffort === 'string') {
         targetCfg.thinkingEffort = normalizeThinkingEffort(safePatch.thinkingEffort)
       }
@@ -1670,7 +1707,6 @@ export function updateChiefConfig(patch) {
 
     if (!ws.config || typeof ws.config !== 'object') {
       ws.config = {
-        modelRef: effBefore.modelRef || '',
         paceMode: effBefore.paceMode || 'manual',
         runMode: effBefore.runMode || 'off',
         thinkingEffort: effBefore.thinkingEffort || 'auto',
@@ -1771,9 +1807,14 @@ export function updateChiefConfig(patch) {
         by: clamp(safePatch.by || 'operator', 40),
       }, sid)
     }
-    // Session permissionMode, intervention, lockedModelEfforts, and autoPilot NEVER leak globally across new sessions!
+    // Session permissionMode, intervention, lockedModelEfforts, autoPilot, and explicit modelRef pins NEVER leak globally across new sessions!
     state.config.permissionMode = DEFAULT_CHIEF_PERMISSION_MODE
-    applyPatchTo(state.config, false, false, false, false)
+    const allowGlobalModelRef = Boolean(
+      sid === 'global'
+      || safePatch.modelScope === 'global'
+      || (typeof safePatch.modelRef === 'string' && safePatch.modelRef.trim() === ''),
+    )
+    applyPatchTo(state.config, false, false, false, false, false, allowGlobalModelRef)
 
     if (normalizedReqPerm) {
       if (normalizedReqPerm === 'chief' && safePatch.confirmedChiefRisk === true) {
@@ -1787,6 +1828,12 @@ export function updateChiefConfig(patch) {
         ws.chiefRiskAck = null
       }
       if (normalizedReqPerm !== effBefore.permissionMode) {
+        if (permissionRank(normalizedReqPerm) < 2 && permissionRank(effBefore.permissionMode) >= 2) {
+          ws.runtimeGuard = {
+            ...(ws.runtimeGuard && typeof ws.runtimeGuard === 'object' ? ws.runtimeGuard : {}),
+            lastDowngradedAt: Date.now(),
+          }
+        }
         if (ws.pendingElevation && permissionRank(normalizedReqPerm) >= permissionRank(ws.pendingElevation.targetMode)) {
           ws.pendingElevation = null
         }
@@ -1799,7 +1846,7 @@ export function updateChiefConfig(patch) {
           reason: normalizedReqPerm === 'chief' ? '用户勾选风险声明并确认启用 L3 参谋长模式' : `用户主动切换至 ${CHIEF_PERMISSION_META[normalizedReqPerm].title}`,
           outcome: 'ok',
           by: clamp(safePatch.by || 'operator', 40),
-        })
+        }, sid)
       }
     }
 
@@ -1889,7 +1936,7 @@ function tripManagedBudgetCircuit(state, ws, rootId, reason) {
   ws.config.autoPilot = false
   ws.config.autoReview = false
   ws.config.tacticalModes = { ...normalizeTacticalModes(ws.config.tacticalModes), intervention: false }
-  if (state.config && (state.config.runMode === 'managed' || state.config.paceMode === 'auto')) {
+  if (rootId === 'global' && state.config && (state.config.runMode === 'managed' || state.config.paceMode === 'auto')) {
     state.config.runMode = 'off'
     state.config.paceMode = 'manual'
     state.config.autoPilot = false

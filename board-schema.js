@@ -8,7 +8,7 @@ import { normalizeMemory } from './memory.js'
 
 export const API = '/api/dsh-chief'
 
-export const BACKEND_BUILD = '2.1.0'
+export const BACKEND_BUILD = '2.2.0'
 
 export const BOARD_VERSION = 1
 
@@ -122,6 +122,69 @@ export function str(value, fallback) {
   return typeof value === 'string' ? value : fallback
 }
 
+const PLAN_STEP_DONE_STATUSES = new Set(['done', 'completed', 'checked', 'finished', '已完成'])
+const PLAN_STEP_LEADING_MARK_RE = /^((?:\d+[.)、]\s*|[①-⑳]\s*|[-*•]\s*)?)(?:\[\s*([✓✔√xX☑✅✗✘❌\s　])\s*\]|([✅☑✓✔❌⛔☐]))\s*/u
+const PLAN_STEP_TRAILING_DONE_RE = /\s*(?:\(\s*(?:done|completed|已完成|✓|✔|✅)\s*\)|（\s*(?:已完成|✓|✔|✅)\s*）|\[\s*(?:done|completed|已完成|✓|✔|x|X)\s*\]|\s+[✅☑✓✔])\s*$/iu
+
+/**
+ * Parse a plan step input (string or object) into `{ id, text, done, summary? }`.
+ * Recognizes explicit `done`/`completed`/`checked`/`status` flags as well as inline
+ * checkboxes/checkmarks such as `1.[✓] ...`, `[x] ...`, `✅ ...`, and strips done/blank
+ * box clutter so UI check-toggles stay reversible. Keeps failure markers (`[✗]`, `❌`) undone.
+ */
+export function parsePlanStepInput(raw, { generateId = true } = {}) {
+  const isObj = raw && typeof raw === 'object'
+  const rawText = typeof raw === 'string'
+    ? raw
+    : str(isObj ? (raw.text ?? raw.title ?? raw.content) : '', '')
+  let text = String(rawText || '').trim()
+  const rawStatus = isObj ? str(raw.status, '').trim().toLowerCase() : ''
+  const explicitDone = Boolean(isObj && (
+    raw.done === true
+    || raw.completed === true
+    || raw.checked === true
+    || PLAN_STEP_DONE_STATUSES.has(rawStatus)
+  ))
+
+  let markerDone = false
+  let safetyGuard = 0
+  while (text && safetyGuard < 3) {
+    safetyGuard += 1
+    const leadMatch = text.match(PLAN_STEP_LEADING_MARK_RE)
+    if (!leadMatch) break
+    const prefix = leadMatch[1] || ''
+    const mark = leadMatch[2] || leadMatch[3] || ''
+    const rest = text.slice(leadMatch[0].length).trim()
+    if (!mark) break
+    if ('✗✘❌⛔'.includes(mark)) {
+      break
+    }
+    if ('✓✔√xX☑✅'.includes(mark)) {
+      markerDone = true
+    }
+    if (prefix) {
+      const sep = /[\s、]$/.test(prefix) ? '' : ' '
+      text = `${prefix}${sep}${rest}`.trim()
+    } else {
+      text = rest
+    }
+  }
+
+  if (text && PLAN_STEP_TRAILING_DONE_RE.test(text)) {
+    markerDone = true
+    text = text.replace(PLAN_STEP_TRAILING_DONE_RE, '').trim()
+  }
+
+  const rawSummary = isObj ? str(raw.summary, '').trim().slice(0, 240) : ''
+  const rawId = isObj ? str(raw.id, '').trim() : ''
+  return {
+    id: rawId || (generateId ? newId('s') : ''),
+    text: text.slice(0, 400),
+    done: explicitDone || markerDone,
+    ...(rawSummary ? { summary: rawSummary } : {}),
+  }
+}
+
 // Caps the action layer applies BEFORE storing text. They mirror the clamps in
 // normalizeTask / normalizeNote / normalizeBoard / memory.js, and they exist as
 // a second copy on purpose: the normalize pass cannot report anything (it holds
@@ -210,12 +273,21 @@ export function asList(value) {
       if (Array.isArray(parsed)) return parsed
     } catch {}
   }
-  // A flattened list is still a list: split on the separators a caller would
-  // have used rather than storing the whole line as one item.
-  return text
-    .split(/[,，\n]/u)
-    .map(part => part.trim())
-    .filter(part => part !== '')
+  // Preserve multi-line lists strictly by newline; only split single-line strings
+  // on commas when they look like compact tag/item lists rather than prose.
+  if (text.includes('\n')) {
+    return text
+      .split(/\r?\n/u)
+      .map(part => part.trim())
+      .filter(part => part !== '')
+  }
+  if (text.length <= 64 && !/[。；;！？!?.：:]/u.test(text)) {
+    const commaParts = text.split(/[,，]/u).map(part => part.trim()).filter(part => part !== '')
+    if (commaParts.length > 1 && commaParts.every(part => part.length <= 18)) {
+      return commaParts
+    }
+  }
+  return [text]
 }
 
 export function normalizeTags(list) {
@@ -494,15 +566,7 @@ export function normalizeBoard(raw) {
       session: str(board.cursor && board.cursor.session, ''),
     },
     plan: plan
-      .map(step => {
-        const cleanSummary = str(step && step.summary, '').trim().slice(0, 240)
-        return {
-          id: str(step && step.id, newId('s')),
-          text: str(step && step.text, '').slice(0, 400),
-          done: step && step.done === true,
-          ...(cleanSummary ? { summary: cleanSummary } : {}),
-        }
-      })
+      .map(step => parsePlanStepInput(step))
       .filter(step => step.text !== ''),
     tasks: tasks.map(normalizeTask).filter(task => task.title !== ''),
     notes: dedupeNotes(notes.map(normalizeNote).filter(note => note.title !== '' || note.body !== '')),

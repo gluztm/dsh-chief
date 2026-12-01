@@ -332,9 +332,34 @@ export function acquireFileLock(file) {
         sleepSync(2)
         continue
       }
-      if (!err || !CONTENDED_ARCHIVE_LOCK_CODES.has(code) || Date.now() >= deadline) {
+      if (!err || !CONTENDED_ARCHIVE_LOCK_CODES.has(code)) {
+        heldArchiveLocks.add(file)
+        return () => heldArchiveLocks.delete(file)
+      }
+      if (Date.now() >= deadline) {
         try {
-          if (Date.now() >= deadline) fs.unlinkSync(lock)
+          fs.unlinkSync(lock)
+        } catch {}
+        for (let retry = 0; retry < 2; retry += 1) {
+          try {
+            const fd = fs.openSync(lock, 'wx')
+            try {
+              fs.writeSync(fd, `${process.pid}:${threadId}`)
+            } catch {}
+            fs.closeSync(fd)
+            heldArchiveLocks.add(file)
+            return () => {
+              heldArchiveLocks.delete(file)
+              try {
+                fs.unlinkSync(lock)
+              } catch {}
+            }
+          } catch {
+            sleepSync(2)
+          }
+        }
+        try {
+          console.warn('[dsh-chief] acquireFileLock timed out after break-and-retry, falling back:', lock)
         } catch {}
         heldArchiveLocks.add(file)
         return () => heldArchiveLocks.delete(file)
@@ -383,7 +408,16 @@ export function readJsonSafe(file, fallback = null) {
   try {
     if (!fs.existsSync(file)) return fallback
     return JSON.parse(fs.readFileSync(file, 'utf8'))
-  } catch {
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') {
+      try {
+        if (fs.existsSync(file)) {
+          const bak = `${file}.corrupt.${Date.now()}.bak`
+          fs.copyFileSync(file, bak)
+          console.warn('[dsh-chief] archive json corrupted, backed up:', bak, err && err.message ? err.message : err)
+        }
+      } catch {}
+    }
     return fallback
   }
 }

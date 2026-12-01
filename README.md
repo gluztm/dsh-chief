@@ -56,7 +56,7 @@ flowchart LR
 - **普通对话只用两套概念**：**`🛡️ 安全拦截`**（程序硬拦截，AI 绕不过）和 **`📝 给 AI 的规矩`**（每轮提醒 AI 照着做：必须做 / 不要做 / 注意），再也不用分清好几种重复开关。
 - **默认只读**：哪怕启用了参谋，新对话也只看不改，权限需要你自己手动调高（`L0`–`L3`）。
 - **记忆少占上下文**：只有放上「认知桌面」的资料（最多 `2,400 Tokens / 6 份`）每轮发给模型，其余平时放抽屉里按需翻出来。
-- **主页面 + 右侧栏双布局 + 协同系统 2.0**：对话顶部一键切进大屏 `参谋长` 页面（自动藏起下方重复主框）；顶栏左上角统一展示`参谋昵称 → v2.1.0 → 极简 GitHub Star 图标`（已装 `gh` CLI 时点一下面板内直连点星，未装时一键跳转仓库）；协同页直连本机 `Codex` / `Claude Code` / `Gemini CLI`，带实时输出流、完工自动接力，以及严格的子代理/跨窗防自回旋投递校验。
+- **主页面 + 右侧栏双布局 + 协同系统 2.0**：对话顶部一键切进大屏 `参谋长` 页面（自动藏起下方重复主框）；顶栏左上角统一展示`参谋昵称 → v2.2.0 → 极简 GitHub Star 图标`（已装 `gh` CLI 时点一下面板内直连点星，未装时一键跳转仓库）；协同页直连本机 `Codex` / `Claude Code` / `Gemini CLI`，带实时输出流、完工自动接力，以及严格的子代理/跨窗防自回旋投递校验。
 - **参谋专属记忆工作台、双语 BM25 与三协议向量（`v2.0.0` – `v2.1.0`）**：支持全局自定义参谋长昵称，内置零配置 `MEMORY.md`（支持 `sup=<id>` 替代标记与 200 行索引上限）+ 2D/3D 星图 + 艾宾浩斯遗忘曲线 + 5 维可锁定用户画像；工程档案新增 CJK+Latin BM25 搜正文、`history[]` 5 版快照一键回滚与 `[[双链]]` 双向跳转/作废预警；**参谋记忆（随手细节，一键 `⤒ 沉淀为档案`）与工程档案（可复现经验与避坑定论）职责清晰分流**，资料与记忆分类按「由小及大、由近及远」排序并配全局不裁切悬停提示。
 - **V3 四套独立视觉架构、「社区调色 / DIY」色调解耦、梦境漫游 2.0 与语音降噪（`v2.1.0` 新增）**：推出 **原生简约 / 温润纸感 / 晨雾琉璃 / 星夜幻想** 4 套真正差异化布局架构与全面去纯白刺眼底色的护眼浅色体系；**「社区调色 / DIY」配色与壁纸仅叠换色调、绝不重置主题架构**；后端新增**梦境漫游 2.0**（对照原文审计旧档、每柜上限 5 份的主题 Wiki 自动综合与软合并）以及**语音唤醒三层同音容错 + 去直流/增益归一化 + 600ms 预录降噪分段**；同时内置 6 通道手机传呼与主题服务端 `~/.dsh/chief/` 多端同步。
 
@@ -91,7 +91,7 @@ flowchart LR
 
 <img src="assets/hero-banner.png?v=2.1.0" alt="dsh-chief v2.1.0 四套独立视觉架构主视图" width="100%" />
 
-提供 4 套独立布局视觉架构（**原生简约 / 温润纸感 / 晨雾琉璃 / 星夜幻想**），均配备顶部参谋昵称 + `v2.1.0` + 极简星标、全站不裁切悬停提示与护眼非纯白浅色模式：
+提供 4 套独立布局视觉架构（**原生简约 / 温润纸感 / 晨雾琉璃 / 星夜幻想**），均配备顶部参谋昵称 + `v2.2.0` + 极简星标、全站不裁切悬停提示与护眼非纯白浅色模式：
 
 | 位置 | 在这里做什么 |
 | :--- | :--- |
@@ -268,6 +268,16 @@ flowchart LR
 </details>
 
 <details>
+<summary>v2.2.0 改了什么</summary>
+
+- **🧠 记忆与工程档案彻底分家**：参谋记忆收敛为「偏好 / 默契 / 线索」三大分类且仅对主对话 0 字节隔离，仅在「线索」保留「⤒ 沉淀为档案」升格入口；后台复盘自动把个人习惯与工程排查结论分别写入参谋记忆与本局档案柜，本局 / 全局 / 专题 Wiki / 认知桌面 / 语音手记 / 冷藏筛选互不混杂。
+- **🛡️ 全插件安全审计 30 项加固（Gemini 主审修复，Claude 副审计）**：拦截相对路径与符号链接指向 `.env` 及私钥的读取，收紧本地接口权限与内网/元数据防探测、跨源密钥隔离、审批防重放/防篡改/提权额度控制，并锁定安全内核与会话隔离配置。
+- **🎙️ 四套主题 V3 语音舞台、蛇形任务流与宿主原生集成**：上线适配全部四套主题的语音舞台与语音手记抽屉，接入 DSH 原生设置页与宿主毛玻璃透明质感；升级宽屏工作台与横向蛇形任务流画布，精简底部输入栏并清理卡片噪点。
+- **🔄 主模型实时跟随与长任务稳定性**：跟随模式实时追踪当前会话所选模型且互不串台；完整保留计划步骤中的中文逗号并准确识别完成标记；支持轻量「摘要 + 要点」归档，减少建议/审批重复弹窗与限流冷却期空转重试。
+
+</details>
+
+<details>
 <summary>v2.1.0 改了什么</summary>
 
 - **🎨 V3 四套独立视觉架构、护眼浅色体系与「社区调色 / DIY」色调解耦（`src/client/v3/*.js` / `Panel.js` / `custom-theme.js` / `theme-diy.js`）**：推出 `原生简约`、`温润纸感`（顶部书签导航 + 衬线编辑流）、`晨雾琉璃`（悬浮云母岛）与 `星夜幻想`（52px 晶石轨 + 底栏）4 套差异化架构；全站浅色避开纯白底改用淡蓝 / 陶土 / 淡绿 / 温润紫低眩光纸底；「社区调色 / DIY」配色与壁纸改为跨架构色调叠加层，切换配色不再切回原生布局并支持一键「还原主题原色」。
@@ -398,14 +408,14 @@ flowchart LR
 在已装好 [dshmarket](https://github.com/dsh-market/dsh-market) 的 DSH 里直接搜 **`dsh-chief`** 或 **`DSH 参谋长`** 就能点安装，也可以用命令行（网页版把 `desktop` 换成 `web`）：
 
 ```bash
-# 方式 1：通过 npm 安装最新版（v2.1.0）
+# 方式 1：通过 npm 安装最新版（v2.2.0）
 dsh plugin --profile desktop add dsh-chief
 
 # 方式 2：从 GitHub 仓库直接安装（与 main 最新代码同步）
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 方式 3：安装 GitHub Release 预构建包（v2.1.0）
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.1.0/dsh-chief-2.1.0.tgz
+# 方式 3：安装 GitHub Release 预构建包（v2.2.0）
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.2.0/dsh-chief-2.2.0.tgz
 ```
 
 装好后重启或刷新 DSH 客户端，点工作区右上角 **✦ `DSH 参谋长`** 图标打开面板。
@@ -419,22 +429,22 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>模块结构与数据流 (v2.1.0)</summary>
+<summary>模块结构与数据流 (v2.2.0)</summary>
 
-**一句话**：`53` 个后端模块加 `57` 个前端模块，本地数据全部留在 `~/.dsh/chief/`，未启用的普通会话零介入，已启用会话只有「认知桌面」会每轮注入主对话；参谋长自定义名称、记忆工作台、语音手记、主题配置与 GitHub Star 状态严格对 `@lead` 主对话 0 字节隔离。
+**一句话**：`53` 个后端模块加 `59` 个前端模块，本地数据全部留在 `~/.dsh/chief/`，未启用的普通会话零介入，已启用会话只有「认知桌面」会每轮注入主对话；参谋长自定义名称、记忆工作台、语音手记、主题配置与 GitHub Star 状态严格对 `@lead` 主对话 0 字节隔离。
 
-`v2.1.0` 包含 **53 个后端模块（含 `pkg/safety/` 下 9 个独立安全内核模块、`chief-tts.js`、`voice-inbox.js`、`remote-pager.js`、`external-memory*.js`、`guard-wall-presets.js`、`chief-theme-diy.js` 与 `github-star.js`）+ 57 个前端模块**（含 `src/client/v3/` 9 个独立架构视图模块，无环依赖、无 `export let` 可变导出），方便审查与长期维护。详情见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+`v2.2.0` 包含 **53 个后端模块（含 `pkg/safety/` 下 9 个独立安全内核模块、`chief-tts.js`、`voice-inbox.js`、`remote-pager.js`、`external-memory*.js`、`guard-wall-presets.js`、`chief-theme-diy.js` 与 `github-star.js`）+ 59 个前端模块**（含 `src/client/v3/` 11 个独立架构视图模块，新增 `settings-section.js` 与 `voice-stage.js`，无环依赖、无 `export let` 可变导出），方便审查与长期维护。详情见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ```mermaid
 flowchart TB
-  subgraph UI["DSH 右侧栏 & 主页面 Tab (client.js <- 57 个前端模块 · 4 套 V3 视觉架构)"]
-    T1["参谋页 (行内语音舞台 · 降噪叫名唤醒 · 极简控制面板 · 战报导出)"]
+  subgraph UI["DSH 右侧栏 & 主页面 Tab (client.js <- 59 个前端模块 · 4 套 V3 视觉架构)"]
+    T1["参谋页 (V3 语音舞台 · 降噪叫名唤醒 · 极简控制面板 · 战报导出)"]
     T2["任务页 (目标圆环 · 流光流程画布 · 子代理发出/回归 · 收折交接单)"]
     T3["协同页 (协同系统 2.0 · Codex/Claude/Gemini CLI · 实时输出流 · 防自回旋路由)"]
     T5["资料/档案页 (认知桌面 · 由近及远范围 · 主题 Wiki · 语音手记 · 0 字节冷藏)"]
     T6["记忆页 (MEMORY.md sup= 演进 · 2D/3D 星图 · 一键沉淀档案 · 外部桥接)"]
     T7["边界页 (自定义拦截规则 · 一键暂挂 · 3 套开箱预设包 v2)"]
-    T8["顶栏 & 外观 (昵称+v2.1.0+极简星星 · 社区调色/DIY叠加 · TTS · 手机传呼)"]
+    T8["顶栏 & 外观 (昵称+v2.2.0+极简星星 · 原生 settings.section · 宿主毛玻璃 · 手机传呼)"]
   end
 
   subgraph Core["本地后端存储与安全内核 (零外部依赖 · 53 个后端模块)"]
@@ -494,8 +504,8 @@ flowchart TB
 | 贡献者 | 主要工作 |
 | --- | --- |
 | [gluztm](https://github.com/gluztm) | 项目发起、产品设计与长期维护 |
-| [Claude](https://github.com/claude) | 文档与界面大白话文风重构、前端交互与提示文案整改、V3「温润纸感 (`linen`)」编辑流美术风格参考 |
-| [Gemini](https://github.com/gemini-code-assist) | 功能研发、`pkg/safety/` 安全内核、认知桌面、表盘、测试门禁、V3 前端精修与「星夜幻想 (`prism`)」美术风格 |
+| [Claude](https://github.com/claude) | `v2.2.0` 副审计、文档与界面大白话文风重构、前端交互与提示文案整改、V3「温润纸感 (`linen`)」编辑流美术风格参考 |
+| [Gemini](https://github.com/gemini-code-assist) | 全量安全审计主审与加固修复、功能研发、`pkg/safety/` 安全内核、认知桌面、表盘、测试门禁、V3 前端精修与「星夜幻想 (`prism`)」美术风格 |
 | [Codex](https://github.com/codex) | 模块化拆分、并发压测、红队测试、边界审查与 V3「晨雾琉璃 (`glass`)」云母岛美术风格参考 |
 | [deepseek-ai](https://github.com/deepseek-ai) | DeepSeek Harness 宿主运行时、SuperAgent 机制支持与「原生简约 (`slate`)」风格基调 |
 

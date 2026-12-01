@@ -265,14 +265,25 @@ function ttsSpeakWithBrowser(cleanText, { itemId = '', label = '', cfg = {}, tok
     } catch {}
 
     let settled = false
+    let safetyTimer = null
     const finish = (res) => {
       if (settled) return
       settled = true
+      if (safetyTimer) {
+        clearTimeout(safetyTimer)
+        safetyTimer = null
+      }
       if (token === ttsPlaybackSeq) {
         ttsSetPlayerState({ status: 'idle', itemId: '', label: '', provider: '', error: '' })
       }
       resolve(res)
     }
+
+    const maxDurationMs = Math.max(15000, Math.min(90000, cleanText.length * 450))
+    safetyTimer = setTimeout(() => {
+      try { window.speechSynthesis.cancel() } catch {}
+      finish({ ok: false, timeout: true, error: '系统语音播报超时，已自动恢复' })
+    }, maxDurationMs)
 
     utter.onstart = () => {
       if (token !== ttsPlaybackSeq) return
@@ -462,6 +473,9 @@ export function maybeAutoSpeakIncomingChat(chatList, sessionId = '') {
   }
 
   if (!freshChiefReplies.length) return { initialized: false, spoken: false }
+  if (runtimeRefs.ttsSuppressAutoSpeakUntil && Date.now() < runtimeRefs.ttsSuppressAutoSpeakUntil) {
+    return { initialized: false, spoken: false, suppressed: true }
+  }
 
   const ttsCfg = store.chiefMeta && store.chiefMeta.tts
   if (!ttsCfg || !ttsCfg.enabled || !ttsCfg.autoSpeakReplies) {

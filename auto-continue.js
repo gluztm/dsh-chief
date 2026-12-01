@@ -69,6 +69,34 @@ function clampText(text, maxLen = 240) {
 }
 
 /**
+ * Only skip replay/replacement surface operations (e.g. `{ op: 'replace' }`);
+ * live DSH v4 stream events carry `surfaceOp: 'append'` and must be processed.
+ */
+export function isNonAppendSurfaceOp(surfaceOp) {
+  if (!surfaceOp) return false
+  if (typeof surfaceOp === 'string') return surfaceOp.trim().toLowerCase() !== 'append'
+  if (typeof surfaceOp === 'object') {
+    const op = String(surfaceOp.op || surfaceOp.kind || surfaceOp.type || '').trim().toLowerCase()
+    return op !== 'append'
+  }
+  return true
+}
+
+function hasVisibleAssistantContent(msg) {
+  if (!msg || typeof msg !== 'object') return false
+  if (typeof msg.text === 'string' && msg.text.trim() !== '') return true
+  const content = msg.message && Array.isArray(msg.message.content)
+    ? msg.message.content
+    : (Array.isArray(msg.content) ? msg.content : null)
+  return Array.isArray(content) && content.some(c => {
+    if (!c || typeof c !== 'object') return false
+    if (c.type === 'reasoning' || c.type === 'thinking') return false
+    if (c.type === 'text') return String(c.text || '').trim() !== ''
+    return true
+  })
+}
+
+/**
  * 跟踪单回合内工具调用生命周期，用于区分「已无任何活动空转」与「执行中/已完成部分工具后的意外中断」，
  * 并在续跑提示词中注入幂等检查提醒，防止重复产生副作用。
  */
@@ -165,22 +193,33 @@ export function isTransientFailure(failure) {
   const status = failure.status
   const combined = `${failure.code || ''} ${failure.message || ''}`.trim()
 
+  for (const re of PERMANENT_ERROR_PATTERNS) {
+    if (re.test(combined)) return false
+  }
   if (typeof status === 'number') {
     if (TRANSIENT_STATUS_CODES.has(status)) return true
     if (PERMANENT_STATUS_CODES.has(status)) {
-      // 某些网关在 400/422 下仍可能包装 MALFORMED_RESPONSE 等瞬态格式异常
       if (/malformed_response|empty response/i.test(combined)) return true
       return false
     }
-  }
-
-  for (const re of PERMANENT_ERROR_PATTERNS) {
-    if (re.test(combined)) return false
   }
   for (const re of TRANSIENT_ERROR_PATTERNS) {
     if (re.test(combined)) return true
   }
   return false
+}
+
+/** Parse explicit provider rate-limit reset/retry cooldown duration in ms (0 if absent). */
+export function parseRateLimitCooldownMs(failure) {
+  if (!failure || typeof failure !== 'object') return 0
+  const msg = `${failure.code || ''} ${failure.message || ''}`.trim()
+  const isRateLimit = failure.status === 429 || /rate.?limit|too many requests|\b429\b/i.test(msg)
+  if (!isRateLimit || !msg) return 0
+  const mMin = msg.match(/(?:reset|try again|retry(?:\s+after)?|wait)\s*(?:in|:)?\s*(\d+(?:\.\d+)?)\s*(?:minutes?|mins?|m\b|分钟)/i)
+  if (mMin) return Math.round(Number(mMin[1]) * 60_000)
+  const mSec = msg.match(/(?:reset|try again|retry(?:\s+after)?|wait)\s*(?:in|:)?\s*(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s\b|秒)/i)
+  if (mSec) return Math.round(Number(mSec[1]) * 1_000)
+  return 0
 }
 
 /** 解析 DSH turn/end 事件的原因分类。 */
@@ -295,6 +334,7 @@ export function createAutoContinueEngine(options = {}) {
       st = {
         sessionId: sid,
         consecutive: 0,
+        inFlight: false,
         lastAttemptAt: 0,
         lastIncomingWorkAt: 0,
         pendingIncomingRelay: false,
@@ -308,6 +348,14 @@ export function createAutoContinueEngine(options = {}) {
         stats: { scheduled: 0, sent: 0, skippedPermanent: 0, skippedStopped: 0, skippedAborted: 0 },
       }
       sessions.set(sid, st)
+      if (sessions.size > 128) {
+        for (const [oldId, oldSt] of sessions.entries()) {
+          if (oldId !== sid && oldSt && !oldSt.timer && !oldSt.inFlight) {
+            sessions.delete(oldId)
+            break
+          }
+        }
+      }
     }
     return st
   }
@@ -362,7 +410,10 @@ export function createAutoContinueEngine(options = {}) {
   async function fire(sessionId, trigger, { detail = '', bypassGate = false } = {}) {
     const st = getSessionState(sessionId)
     if (!st) return { ok: false, skipped: 'invalid-session' }
+    if (st.inFlight) return { ok: false, skipped: 'in-flight' }
+    st.inFlight = true
     st.timer = null
+    try {
 
     const rootId = resolveRootSessionId(sessionId) || sessionId
     if (isChiefStopped(rootId, sessionId)) {
@@ -460,6 +511,9 @@ export function createAutoContinueEngine(options = {}) {
       notifyBlocked(sessionId, rootId, trigger, 'delivery-error', msg)
       return { ok: false, error: msg }
     }
+    } finally {
+      st.inFlight = false
+    }
   }
 
   function schedule(sessionId, trigger, opts = {}) {
@@ -511,15 +565,15 @@ export function createAutoContinueEngine(options = {}) {
         return null
 
       case 'assistant/chunk': {
-        if (event.surfaceOp) return null
+        if (isNonAppendSurfaceOp(event.surfaceOp)) return null
         st.sawModelActivity = true
         const chunk = data.chunk && typeof data.chunk === 'object' ? data.chunk : null
         let visible = false
         if (chunk) {
           visible = (chunk.type === 'text-delta' && typeof chunk.text === 'string' && chunk.text.trim() !== '')
             || chunk.type === 'tool-call-delta'
-            || (chunk.type === 'block-start' && chunk.blockType !== 'reasoning' && chunk.blockType !== 'text')
-            || (chunk.type === 'block-end' && chunk.block && chunk.block.type !== 'reasoning' && (chunk.block.type !== 'text' || String(chunk.block.text || '').trim() !== ''))
+            || (chunk.type === 'block-start' && chunk.blockType !== 'reasoning' && chunk.blockType !== 'thinking' && chunk.blockType !== 'text')
+            || (chunk.type === 'block-end' && chunk.block && chunk.block.type !== 'reasoning' && chunk.block.type !== 'thinking' && (chunk.block.type !== 'text' || String(chunk.block.text || '').trim() !== ''))
         } else if (typeof data.text === 'string' && data.text.trim() !== '') {
           visible = true
         }
@@ -532,18 +586,9 @@ export function createAutoContinueEngine(options = {}) {
       }
 
       case 'assistant/message': {
-        if (event.surfaceOp) return null
+        if (isNonAppendSurfaceOp(event.surfaceOp)) return null
         st.sawModelActivity = true
-        const content = data.message && Array.isArray(data.message.content)
-          ? data.message.content
-          : (Array.isArray(data.content) ? data.content : null)
-        const hasVisibleBlocks = Array.isArray(content) && content.some(c => {
-          if (!c || typeof c !== 'object') return false
-          if (c.type === 'reasoning') return false
-          if (c.type === 'text') return String(c.text || '').trim() !== ''
-          return true
-        })
-        if ((typeof data.text === 'string' && data.text.trim() !== '') || hasVisibleBlocks) {
+        if (hasVisibleAssistantContent(data)) {
           st.turnOutput = 'visible'
         } else if (st.turnOutput === 'none') {
           st.turnOutput = 'silent'
@@ -562,7 +607,7 @@ export function createAutoContinueEngine(options = {}) {
         return null
 
       case 'user/message':
-        if (event.surfaceOp) return null
+        if (isNonAppendSurfaceOp(event.surfaceOp)) return null
         if (isOurMessage(st, event)) return { action: 'ignored-echo' }
         {
           const msg = data.message && typeof data.message === 'object' ? data.message : data
@@ -571,7 +616,7 @@ export function createAutoContinueEngine(options = {}) {
           if (srcKind === 'dsh-chief-update' || srcKind === 'dsh-chief-inquiry' || srcKind === 'dsh-chief') {
             return { action: 'ignored-echo' }
           }
-          if (srcKind === 'dsh-chief-relay' || srcKind === 'dsh-chief-exec-req') {
+          if (srcKind === 'dsh-chief-relay' || srcKind === 'dsh-chief-exec-req' || srcKind === 'dsh-chief-execution-request') {
             st.turnOutput = 'none'
             st.pendingIncomingRelay = true
             st.tools.reset()
@@ -617,6 +662,28 @@ export function createAutoContinueEngine(options = {}) {
         if (parsed.kind === 'blocked' || parsed.nestedKind === 'blocked') {
           cancelPending(sessionId, '策略拦截')
           return { action: 'blocked', scheduled: false }
+        }
+
+        if (parsed.kind === 'completed' && st.turnOutput !== 'visible' && session && typeof session.snapshotEvents === 'function') {
+          try {
+            const snap = session.snapshotEvents()
+            if (Array.isArray(snap) && snap.length > 0) {
+              const targetTurn = data.turn
+              const from = Math.max(0, snap.length - 30)
+              for (let idx = snap.length - 1; idx >= from; idx -= 1) {
+                const ev = snap[idx]
+                if (!ev) continue
+                if (ev.type === 'turn/start') break
+                if (isNonAppendSurfaceOp(ev.surfaceOp)) continue
+                const evTurn = ev.data && ev.data.turn
+                if (targetTurn !== undefined && evTurn !== undefined && evTurn !== targetTurn) continue
+                if (ev.type === 'assistant/message' && hasVisibleAssistantContent(ev.data)) {
+                  st.turnOutput = 'visible'
+                  break
+                }
+              }
+            }
+          } catch {}
         }
 
         const isNoVisibleOutput = parsed.kind === 'no-visible-output'
@@ -684,6 +751,16 @@ export function createAutoContinueEngine(options = {}) {
             notifyBlocked(sessionId, rootId, 'turn/end:interrupted', 'permanent-error', errHint)
             return { action: 'permanent-error-skipped', failure: parsed.failure, scheduled: false }
           }
+          const cooldownMs = parseRateLimitCooldownMs(parsed.failure)
+          if (cooldownMs >= 30_000) {
+            st.lastFailure = parsed.failure
+            cancelPending(sessionId, '模型限流冷却')
+            const waitLabel = cooldownMs >= 60_000 ? `约 ${Math.ceil(cooldownMs / 60_000)} 分钟` : `${Math.round(cooldownMs / 1000)} 秒`
+            const hint = `检测到模型限流冷却（${waitLabel}后重置），跳过立即自动续跑`
+            onLog(sessionId, hint)
+            notifyBlocked(sessionId, rootId, 'turn/end:interrupted', 'rate-limit-cooldown', hint)
+            return { action: 'rate-limit-cooldown-skipped', failure: parsed.failure, cooldownMs, scheduled: false }
+          }
           st.lastFailure = parsed.failure || null
           const res = schedule(sessionId, 'turn/end:interrupted')
           if (res && res.scheduled === false && res.reason === 'max-consecutive') {
@@ -703,6 +780,15 @@ export function createAutoContinueEngine(options = {}) {
             onLog(sessionId, `${errHint}，跳过自动续跑`)
             notifyBlocked(sessionId, rootId, 'turn/end:error', 'permanent-error', errHint)
             return { action: 'permanent-error-skipped', failure, scheduled: false }
+          }
+          const cooldownMs = parseRateLimitCooldownMs(failure)
+          if (cooldownMs >= 30_000) {
+            cancelPending(sessionId, '模型限流冷却')
+            const waitLabel = cooldownMs >= 60_000 ? `约 ${Math.ceil(cooldownMs / 60_000)} 分钟` : `${Math.round(cooldownMs / 1000)} 秒`
+            const hint = `检测到模型限流冷却（${waitLabel}后重置），跳过立即自动续跑`
+            onLog(sessionId, hint)
+            notifyBlocked(sessionId, rootId, 'turn/end:error', 'rate-limit-cooldown', hint)
+            return { action: 'rate-limit-cooldown-skipped', failure, cooldownMs, scheduled: false }
           }
           const res = schedule(sessionId, 'turn/end:error')
           if (res && res.scheduled === false && res.reason === 'max-consecutive') {

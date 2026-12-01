@@ -267,6 +267,14 @@ export function buildCapabilityScope({ kind = 'tool', tool = '', args = {}, cwd 
     }
   }
 
+  if (safeTool === 'write_file') {
+    scope.contentSha256 = crypto.createHash('sha256').update(String(argObj.content ?? '')).digest('hex')
+  } else if (safeTool === 'edit_file') {
+    const targetTxt = String(argObj.target ?? argObj.oldText ?? '')
+    const replTxt = String(argObj.replacement ?? argObj.newText ?? '')
+    scope.editSha256 = crypto.createHash('sha256').update(`${targetTxt}\u0000${replTxt}`).digest('hex')
+  }
+
   if (safeTool === 'run_command') {
     const cmdText = String(argObj.command || argObj.cmd || '').trim()
     if (cmdText) {
@@ -334,6 +342,30 @@ export function verifyCapabilityScope(scope, { kind = 'tool', tool = '', args = 
         ok: false,
         rule: 'capability_scope_mismatch',
         error: `单次授权作用域拒绝越权路径访问：未批准写入 ${rawPath}`,
+      }
+    }
+  }
+
+  if (scope.contentSha256) {
+    const actualContentHash = crypto.createHash('sha256').update(String(argObj.content ?? '')).digest('hex')
+    if (actualContentHash !== scope.contentSha256) {
+      return {
+        ok: false,
+        rule: 'capability_scope_mismatch',
+        error: '单次授权作用域校验失败：写入文件内容与已批准内容不一致',
+      }
+    }
+  }
+
+  if (scope.editSha256) {
+    const targetTxt = String(argObj.target ?? argObj.oldText ?? '')
+    const replTxt = String(argObj.replacement ?? argObj.newText ?? '')
+    const actualEditHash = crypto.createHash('sha256').update(`${targetTxt}\u0000${replTxt}`).digest('hex')
+    if (actualEditHash !== scope.editSha256) {
+      return {
+        ok: false,
+        rule: 'capability_scope_mismatch',
+        error: '单次授权作用域校验失败：局部编辑内容与已批准改动不一致',
       }
     }
   }

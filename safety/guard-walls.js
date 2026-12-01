@@ -637,11 +637,39 @@ function extractCmdFromArgs(args = {}, toolLower = '') {
   return typeof raw === 'string' ? raw.trim() : ''
 }
 
+function compileGlobPatternRe(normPat, { charClass = '[^/]', mode = 'segment' } = {}) {
+  const escaped = String(normPat || '')
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, `${charClass}*`)
+    .replace(/\?/g, charClass)
+  if (!escaped) return null
+  try {
+    if (mode === 'path') return new RegExp(`(?:^|/)${escaped}(?:$|/)`, 'i')
+    if (mode === 'cmd') return new RegExp(`(?:^|[\\s"'=/\\\\:;>|&(\\[,])${escaped}(?:$|[\\s"';&|><)\\],\\r\\n])`, 'i')
+    return new RegExp(`^${escaped}$`, 'i')
+  } catch {
+    return null
+  }
+}
+
 function matchPathAgainstPattern(resolvedAbsPath, cwd, pattern) {
   const patRaw = String(pattern || '').trim()
   if (!patRaw || !resolvedAbsPath) return false
   const cmpTarget = normalizeCmpPath(resolvedAbsPath)
   if (!cmpTarget) return false
+
+  // Glob wildcard matching (`*.key`, `*.pem`, `.env.*`, `secrets.*`, `config/*.json`)
+  const normPatToken = patRaw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase()
+  if (!normPatToken) return false
+  if (normPatToken.includes('*') || normPatToken.includes('?')) {
+    if (normPatToken.includes('/')) {
+      const re = compileGlobPatternRe(normPatToken, { charClass: '[^/]', mode: 'path' })
+      if (re && re.test(cmpTarget)) return true
+    } else {
+      const re = compileGlobPatternRe(normPatToken, { charClass: '[^/]', mode: 'segment' })
+      if (re && cmpTarget.split('/').filter(Boolean).some(seg => re.test(seg))) return true
+    }
+  }
 
   // Direct absolute path or workspace-relative path match
   const baseForRel = cwd || process.cwd()
@@ -650,8 +678,6 @@ function matchPathAgainstPattern(resolvedAbsPath, cwd, pattern) {
   if (cmpPat && isSubOrEqualPath(cmpPat, cmpTarget)) return true
 
   // Segment / relative path token match (for cross-project guards such as `DSHGuard` or `.github/workflows`)
-  const normPatToken = patRaw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase()
-  if (!normPatToken) return false
   if (normPatToken.includes('/')) {
     return cmpTarget === normPatToken || cmpTarget.endsWith('/' + normPatToken) || cmpTarget.includes('/' + normPatToken + '/')
   }
@@ -674,6 +700,14 @@ function matchCommandAgainstPathPattern(command, pattern) {
   ]
     .filter(Boolean)
     .map(p => p.replace(/\\/g, '/').toLowerCase())
+
+  if (normPat.includes('*') || normPat.includes('?')) {
+    const cmdGlobRe = compileGlobPatternRe(normPat, {
+      charClass: '[^\\s"\'/\\\\:;&|><)\\],]',
+      mode: 'cmd',
+    })
+    if (cmdGlobRe && probes.some(probe => cmdGlobRe.test(probe))) return true
+  }
 
   for (const probe of probes) {
     if (probe.includes(normPat)) return true
@@ -706,7 +740,10 @@ export function evaluateGuardWalls({
 
   if (!activeWalls.length) return { decision: 'allow' }
 
-  const absTargetPaths = allRawPaths.map(p => path.resolve(cwd || process.cwd(), p))
+  const absTargetPaths = [...new Set(allRawPaths.flatMap(p => {
+    const abs = path.resolve(cwd || process.cwd(), p)
+    return [abs, safeRealpath(abs)]
+  }))]
   const absExecCwd = rawExecCwd ? path.resolve(cwd || process.cwd(), rawExecCwd) : ''
 
   for (const w of activeWalls) {
@@ -957,7 +994,7 @@ export function evaluatePreExecuteDefense({
         badge: '🛡️ 事前拦 ADS',
       }
     }
-    if (isSensitiveCredentialPath(pathItem)) {
+    if (isSensitiveCredentialPath(pathItem, cwd)) {
       return {
         decision: 'deny',
         stage: 'safety_guard',

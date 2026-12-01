@@ -108,7 +108,10 @@ export function TasksTab({ board, view = null, themeId = '' }) {
     setTimeout(() => {
       const root = boardSectionRef.current
       if (!root || typeof root.querySelector !== 'function') return
-      const el = root.querySelector(`[data-flow-stage-id="${stageId}"]`)
+      const escapedId = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+        ? CSS.escape(String(stageId))
+        : String(stageId).replace(/["\\]/g, '\\$&')
+      const el = root.querySelector(`[data-flow-stage-id="${escapedId}"]`)
       if (el && typeof el.scrollIntoView === 'function') {
         try {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' })

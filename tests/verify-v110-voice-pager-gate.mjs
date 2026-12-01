@@ -81,7 +81,10 @@ try {
   const clientBundle = fs.readFileSync(path.join(PKG, 'client.js'), 'utf8')
   for (const marker of [
     'createVoiceVadTracker',
+    'shouldRunWakeStandby',
     'voiceHandsFree',
+    'voiceHandsFreeStandby',
+    'ChiefVoiceController',
     'voiceHandoffDraft',
     'fetchRemotePagerStatusApi',
     'testRemotePagerApi',
@@ -93,8 +96,8 @@ try {
   }
 
   const safetyMd5Expected = {
-    'chief-executor.js': '7bd1f9ef79af867fdb461f605f3e5cdc',
-    'safety/policy-engine.js': 'b02bf22da6dbf2a3a4f2f2548c1b27fb',
+    'chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+    'safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
   }
   for (const [rel, expected] of Object.entries(safetyMd5Expected)) {
     const actual = crypto.createHash('md5').update(fs.readFileSync(path.join(PKG, rel))).digest('hex')
@@ -396,6 +399,93 @@ try {
   })
   assert.equal(vadIdle.feed(0.005, 5100).vadEvent, 'idle_timeout')
   console.log('[P7 PASS] Frontend createVoiceVadTracker state machine (speech_start / silence_end / idle_timeout) verified')
+
+  // =========================================================================
+  // P7b: Hands-free silence standby wake state machine & source invariants
+  // =========================================================================
+  assert.equal(typeof vrMod.shouldRunWakeStandby, 'function', 'P7b shouldRunWakeStandby must be exported')
+  assert.equal(vrMod.shouldRunWakeStandby(null), false)
+  assert.equal(vrMod.shouldRunWakeStandby({
+    voiceWakeEnabled: false,
+    voiceModeActive: false,
+    voiceRecState: 'idle',
+  }), false, 'P7b background idle without wake enabled -> false')
+  assert.equal(vrMod.shouldRunWakeStandby({
+    voiceWakeEnabled: true,
+    voiceModeActive: false,
+    voiceRecState: 'idle',
+    secBusy: false,
+    ttsPlayer: { status: 'idle' },
+  }), true, 'P7b background idle with wake enabled -> true')
+  assert.equal(vrMod.shouldRunWakeStandby({
+    voiceWakeEnabled: true,
+    voiceModeActive: false,
+    voiceRecState: 'idle',
+    secBusy: true,
+  }), false, 'P7b background secBusy -> false')
+  assert.equal(vrMod.shouldRunWakeStandby({
+    voiceWakeEnabled: true,
+    voiceModeActive: false,
+    voiceRecState: 'idle',
+    ttsPlayer: { status: 'playing' },
+  }), false, 'P7b background TTS playing -> false')
+  assert.equal(vrMod.shouldRunWakeStandby({
+    voiceWakeEnabled: true,
+    voiceModeActive: false,
+    voiceRecState: 'idle',
+    ttsPlayer: { status: 'loading' },
+  }), false, 'P7b background TTS loading -> false')
+  assert.equal(vrMod.shouldRunWakeStandby({
+    voiceWakeEnabled: true,
+    voiceModeActive: true,
+    voiceHandsFree: true,
+    voiceHandsFreeStandby: false,
+    voiceRecState: 'idle',
+  }), false, 'P7b active hands-free loop between turns must not race wake listener')
+  assert.equal(vrMod.shouldRunWakeStandby({
+    voiceWakeEnabled: false,
+    voiceModeActive: true,
+    voiceHandsFree: true,
+    voiceHandsFreeStandby: true,
+    voiceRecState: 'idle',
+    secBusy: false,
+    ttsPlayer: { status: 'idle' },
+  }), true, 'P7b hands-free silence standby MUST enable wake standby even when global voiceWakeEnabled is false')
+  for (const busyOverlay of [
+    { voiceRecState: 'recording' },
+    { voiceRecState: 'transcribing' },
+    { secBusy: true },
+    { ttsPlayer: { status: 'playing' } },
+    { ttsPlayer: { status: 'loading' } },
+  ]) {
+    assert.equal(vrMod.shouldRunWakeStandby({
+      voiceWakeEnabled: true,
+      voiceModeActive: true,
+      voiceHandsFree: true,
+      voiceHandsFreeStandby: true,
+      voiceRecState: 'idle',
+      secBusy: false,
+      ttsPlayer: { status: 'idle' },
+      ...busyOverlay,
+    }), false, `P7b standby suppressed when ${JSON.stringify(busyOverlay)}`)
+  }
+  assert.equal(vrMod.shouldRunWakeStandby({
+    voiceWakeEnabled: true,
+    voiceModeActive: true,
+    voiceHandsFree: false,
+    voiceHandsFreeStandby: false,
+    voiceRecState: 'idle',
+    secBusy: false,
+  }), true, 'P7b voiceModeActive manual tap + wake enabled -> true')
+
+  const chiefTabSrc = fs.readFileSync(path.join(PKG, 'src/client/tabs/chief.js'), 'utf8')
+  assert.equal(chiefTabSrc.includes("ttsPlayer.status === 'speaking'"), false, 'P7b stale speaking status echo guard removed')
+  assert.ok(chiefTabSrc.includes('shouldRunWakeStandby'), 'P7b tabs/chief.js uses shouldRunWakeStandby')
+  assert.ok(chiefTabSrc.includes('voiceHandsFreeStandby: true'), 'P7b tabs/chief.js sets voiceHandsFreeStandby on silence timeout')
+  assert.ok(chiefTabSrc.includes('export function ChiefVoiceController'), 'P7b tabs/chief.js exports persistent ChiefVoiceController')
+  const panelSrc = fs.readFileSync(path.join(PKG, 'src/client/components/Panel.js'), 'utf8')
+  assert.ok(panelSrc.includes('ChiefVoiceController'), 'P7b Panel.js mounts persistent ChiefVoiceController')
+  console.log('[P7b PASS] Hands-free silence standby wake state machine & persistent controller invariants verified')
 
   // =========================================================================
   // P8: Voice Mode handoffDraft output without touching @lead

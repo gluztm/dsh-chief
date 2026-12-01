@@ -129,20 +129,52 @@ async function detectMissingProviderKeysAsync(runtime, llm, providerIds) {
   return missing
 }
 
-function extractAgentModelRef(agent) {
+export function extractAgentModelRef(agent) {
   if (!agent) return ''
   try {
     const sess = agent.session
+    let latestEventModel = null
+    let latestEventHeader = null
+    if (sess && typeof sess.snapshotEvents === 'function') {
+      const snap = sess.snapshotEvents()
+      if (Array.isArray(snap) && snap.length > 0) {
+        for (let i = snap.length - 1; i >= 0; i -= 1) {
+          const ev = snap[i]
+          if (!ev || typeof ev !== 'object') continue
+          const d = ev.data && typeof ev.data === 'object' ? ev.data : null
+          if (!latestEventModel && ev.type === 'model/selection' && d && typeof d.provider === 'string' && d.provider && typeof d.model === 'string' && d.model) {
+            if (!d.provider.startsWith('local-agent')) {
+              latestEventModel = { ref: `${d.provider}/${d.model}`, idx: i }
+            }
+          } else if (!latestEventHeader && ev.type === 'request/header' && d) {
+            const hc = (d.header && d.header.config) || d.config || d.header
+            if (hc && typeof hc.provider === 'string' && hc.provider && typeof hc.model === 'string' && hc.model && !hc.provider.startsWith('local-agent')) {
+              latestEventHeader = { ref: `${hc.provider}/${hc.model}`, idx: i }
+            }
+          }
+          if (latestEventModel && latestEventHeader) break
+        }
+      }
+    }
+    if (latestEventModel && (!latestEventHeader || latestEventModel.idx >= latestEventHeader.idx)) {
+      return latestEventModel.ref
+    }
     const header = sess && typeof sess.requestHeader === 'function'
       ? sess.requestHeader()
       : (sess && sess.header ? sess.header : null)
     const candidates = [
+      agent.modelSelection,
+      sess && sess.modelSelection,
+      sess && sess.config,
+      agent.config,
+      latestEventHeader
+        ? {
+            provider: latestEventHeader.ref.split('/')[0],
+            model: latestEventHeader.ref.slice(latestEventHeader.ref.indexOf('/') + 1),
+          }
+        : null,
       header && header.config,
       header,
-      sess && sess.config,
-      sess && sess.modelSelection,
-      agent.modelSelection,
-      agent.config,
     ]
     for (const cfg of candidates) {
       if (cfg && typeof cfg.provider === 'string' && cfg.provider && typeof cfg.model === 'string' && cfg.model) {
@@ -286,9 +318,17 @@ export async function listChiefModels(deps, fresh = false, sessionId = '') {
   if (selectedRef) {
     const parsedSel = splitModelRef(selectedRef)
     if (!parsedSel || (registeredProviderIds.size > 0 && !registeredProviderIds.has(parsedSel.provider))) {
+      const badRef = selectedRef
       selectedRef = ''
       mutateChiefState((s) => {
-        s.config.modelRef = ''
+        if (rootSid && rootSid !== 'global' && s.workspaces && s.workspaces[rootSid] && s.workspaces[rootSid].config) {
+          if (s.workspaces[rootSid].config.modelRef === badRef) {
+            s.workspaces[rootSid].config.modelRef = ''
+          }
+        }
+        if (s.config && (!rootSid || rootSid === 'global' || s.config.modelRef === badRef)) {
+          s.config.modelRef = ''
+        }
       })
     }
   }

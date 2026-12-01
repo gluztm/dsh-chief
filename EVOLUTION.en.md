@@ -8,13 +8,13 @@ If you check `dsh-chief`'s CSS classes, almost all of them start with `dnb-`. On
 
 `dnb` stands for **DSH Notebook**.
 
-What now runs as **53 backend modules (9 in `pkg/safety/`) + 57 frontend modules**—handling speaker-out Voice Chief alerts & denoised wake commands, a 6-channel mobile pager, four-architecture V3 themes with multi-origin syncing, Dream Roam 2.0 Topic Wikis with BM25 / WikiLinks / rollback, pre-execute checks, and multi-agent coordination—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
+What now runs as **53 backend modules (9 in `pkg/safety/`) + 59 frontend modules**—handling speaker-out Voice Chief alerts & denoised wake commands, a 6-channel mobile pager, four-architecture V3 themes with multi-origin syncing, Dream Roam 2.0 Topic Wikis with BM25 / WikiLinks / rollback, pre-execute checks, and multi-agent coordination—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
 
-From `v1.0.0` on November 14, 2026 through `v2.1.0` on November 30, 2026 (17 days of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
+From `v1.0.0` on November 14, 2026 through `v2.2.0` on December 1, 2026 (18 days of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
 
 ---
 
-## Architecture Evolution (`v1.0` → `v2.1`)
+## Architecture Evolution (`v1.0` → `v2.2`)
 
 <div align="center">
   <img src="assets/evolution-roadmap-en.gif?v=2.0.1" alt="dsh-chief architecture evolution animation" width="900" />
@@ -33,8 +33,9 @@ flowchart TD
   S8["Stage 8 · v1.9.0\nChief-Only Memory Studio (2D/3D Starfield + External Bridge) + DIY Themes\nDefault Left Rail · Guard Wall Presets v2 · 21 Live-QA Fixes"]
   S9["Stage 9 · v2.0.0\nVoice Chief Alerts & Wake + 6-Channel Mobile Pager + Multi-Origin Theme Sync\nBilingual BM25 / Rollback / WikiLinks · 3-Protocol Embedding · 53 + 48 modules"]
   S10["Stage 10 · v2.1.0\nV3 Four Distinct Layouts + Non-White Light + Community/DIY Palette Decoupling\nDream Roam 2.0 Topic Wikis · Memory Precipitation · Denoised Pre-Roll Wake · 53 + 57"]
+  S11["Stage 11 · v2.2.0\n30-Item Audit Hardening · Live Model Follow · Orthogonal V3 Voice Stage\nHost Frosted Glass · Native settings.section · Widescreen Workbench · 53 + 59"]
 
-  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10
+  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11
 ```
 
 ### Size and Focus by Stage
@@ -50,7 +51,8 @@ flowchart TD
 | Stage 7 | `v1.8.0`<br>Nov 24 – 25 | 45 backend (9 safety) + 39 frontend | Collab 2.0 & Theme System | View clutter around Org Tree; external CLIs lacked live streams & chaining; UI needed adaptive skins |
 | Stage 8 | `v1.9.0`<br>Nov 26 | 50 backend (9 safety) + 45 frontend | Chief Memory Studio & DIY | Chief lacked persistent isolated memory/profile; external memory connectors needed one clean bridge |
 | Stage 9 | `v2.0.0` – `v2.0.1`<br>Nov 27 – 28 | 53 backend (9 safety) + 48 frontend | Voice Pager & Anti-Spin Hotfix | Unattended blocks went unseen; archives lacked BM25/links/rollback; strong-intervention blocker halts hardened |
-| Stage 10 | `v2.1.0`<br>Nov 30 | **53 backend (9 safety) + 57 frontend** | **V3 Four-Layout UI & Dream Wiki 2.0** | Themes only swapped colors, Community Palettes/DIY reset layouts, white light glared, Memory vs Archives blurred, and STT needed noise gating |
+| Stage 10 | `v2.1.0`<br>Nov 30 | 53 backend (9 safety) + 57 frontend | V3 Four-Layout UI & Dream Wiki 2.0 | Themes only swapped colors, Community Palettes/DIY reset layouts, white light glared, Memory vs Archives blurred, and STT needed noise gating |
+| Stage 11 | `v2.2.0`<br>Dec 1 | **53 backend (9 safety) + 59 frontend** | **Audit Hardening, Live Follow & Native UI** | Hardened 30 audit findings (symlink/relative `.env`, SSRF, replay/tamper/session-isolation, live model follow, Chinese-comma steps, `summary+points` archive); added V3 Voice Stage, frosted glass, and `settings.section` |
 
 ---
 
@@ -198,6 +200,16 @@ Following the `v2.0.1` anti-spin stability fix, `v2.1.0` upgrades visual hierarc
 
 ---
 
+## 11. 30-Item Security Hardening, Live Model Follow, V3 Voice Stage & Native Settings (`v2.2.0`)
+
+After building the V3 theme architectures and Dream Wiki 2.0 in `v2.1.0`, a full-plugin security audit (led & fixed by Gemini, co-audited by Claude) and live DSH Desktop testing drove `v2.2.0` across security, model synchronization, and native UI polish:
+
+- **30-Item External Audit Hardening (`verify-v214` / Locked 10-File Safety Kernel)**: Hardens `tools/pre-execute` against relative/symlink `.env` and private-key reads (with fail-closed catches and session-scoped `chief-audit.jsonl`), enforces fail-closed HTTP `guard()` `403`/`405`, blocks SSRF metadata/private IPs and cross-origin key leakage, protects suggestions/approvals/elevations against replay, expiry, hash drift, or downgrades, and isolates session config mutations from global state.
+- **Live Model Auto-Follow & Plan/Archive Contract Fixes (`verify-v213`)**: Follow-mode prioritizes live `model/selection` per session (verified live on DSH Desktop switching `DeepSeek-V4.1-Flash` → `Hy3`); `archive.save` accepts minimal `summary + points`; `parsePlanStepInput` preserves Chinese full-width commas and `[✓]`/`[x]`/`✅` status parsing; L2 suggestions and approvals deduplicate via `linkedApprovalId`; explicit >=30s rate-limit cooldowns skip 1.5s retry loops.
+- **Orthogonal 3-Bucket Memory, V3 Voice Stage & Native Settings (`src/client/v3/{voice-stage,settings-section}.js` · `verify-v211`–`verify-v212`)**: Converges memory into 3 buckets (`clue`-only Promote to Docs), ships a 4-theme V3 Voice Stage with an embedded Voice Inbox drawer, and integrates persisted host frosted-glass variables, native DSH `settings.section`, and a `1120px` widescreen KPI workbench.
+
+---
+
 ## Before vs. After
 
 ```mermaid
@@ -210,22 +222,22 @@ flowchart TB
     E1 --> E2 --> E3 --> E4
   end
 
-  subgraph Current["Current Hub (v2.1.0)"]
-    C1["Interaction: 4 V3 Layout Themes · Nickname+Star · Denoised Voice Wake · 6-Channel Pager"]
-    C2["Coordination: Main chat + Subagents + Peer windows + Codex / Claude / Gemini CLI"]
-    C3["Memory: 2,400T Desktop + Dream Wiki 2.0/Rollback + 1-Click Precipitate & 0B Starfield"]
-    C4["Safety: Isolated 9-module tools/pre-execute kernel + Guard Walls + Budget cap"]
+  subgraph Current["Current Hub (v2.2.0)"]
+    C1["Interaction: 4 V3 Layout Themes · V3 Voice Stage · Host Glass & Native Settings · 6-Ch Pager"]
+    C2["Coordination: Main chat + Subagents + Peers + Codex / Claude / Gemini CLI + Live Model Follow"]
+    C3["Memory: 2,400T Desktop + Dream Wiki 2.0/Rollback + Orthogonal 3-Bucket & 0B Starfield"]
+    C4["Safety: 30-Item Audit Hardened · 10-File MD5 Kernel · Guard Walls · Tamper-Proof Approvals"]
     C1 --> C2 --> C3 --> C4
   end
 
-  Early -.->|"17 days · continuous evolution to v2.1.0"| Current
+  Early -.->|"18 days · continuous evolution to v2.2.0"| Current
 ```
 
 ---
 
 ## Four Lessons From These Releases
 
-Looking back across the evolution from `v1.0` to `v2.1`, four engineering principles still hold everything together:
+Looking back across the evolution from `v1.0` to `v2.2`, four engineering principles still hold everything together:
 
 1. **Memory is there to save prompt tokens, not stuff every turn.**  
    Whether via the `2,400`-token Cognitive Desktop + BM25/`[[WikiLink]]` on-demand pulls or the 0-byte `@lead` isolation of Memory Studio and Voice Notes, keep main chat context clean.

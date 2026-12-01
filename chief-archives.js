@@ -105,10 +105,12 @@ export async function organizeArchivesWithChief(deps, {
   ids = [],
   folder = '',
   scope = 'unorganized',
+  filterScope = '',
   instruction = '',
   reasonKind = 'archive_organize',
   quiet = false,
 } = {}) {
+  const effectiveFilterScope = filterScope || ((scope === 'all' || scope === 'unorganized') ? scope : 'unorganized')
   const rootId = (deps.resolveRootSessionId && deps.resolveRootSessionId(sessionId)) || String(sessionId || 'global')
   let effScope = vaultScope === 'global' ? 'global' : 'session'
   if (effScope === 'session' && (!rootId || rootId === 'global')) {
@@ -185,7 +187,7 @@ export async function organizeArchivesWithChief(deps, {
     }
     if (folder) {
       candidates = store.items.filter(it => it.folder === folder)
-    } else if (scope === 'all') {
+    } else if (effectiveFilterScope === 'all') {
       candidates = store.items.slice()
     } else {
       // Prefer unhooked / unorganized / inbox / single-point items first; if all were already organized, take newest batch
@@ -1465,7 +1467,7 @@ export async function runManagedDreamRoam(
 
   let pendingVoiceCount = 0
   try {
-    const vList = listVoiceTranscripts({ customDir: voiceInboxCustomDir, limit: 20 })
+    const vList = listVoiceTranscripts({ customDir: voiceInboxCustomDir, limit: 20, sessionId: rootId })
     pendingVoiceCount = Number(vList && vList.pendingCount) || 0
   } catch {}
 

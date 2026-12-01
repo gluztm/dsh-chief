@@ -15,11 +15,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { clamp, scrubExternalMemoryText } from './state-schema.js'
+import { clamp, scrubExternalMemoryText, isAllowedCredentialEnvName, isUnsafeLocalVaultPath } from './state-schema.js'
 
 const MCP_PROTOCOL_VERSION = '2024-11-05'
 const MCP_CACHE_TTL_MS = 60_000
-const MCP_CLIENT_INFO = { name: 'dsh-chief', version: '2.1.0' }
+const MCP_CLIENT_INFO = { name: 'dsh-chief', version: '2.2.0' }
 export const MAX_MEMORY_INDEX_LINES = 200
 const mcpSessionCache = new Map()
 let rpcSeq = 1
@@ -28,7 +28,7 @@ export function buildAuthHeaders(slotCfg = {}) {
   const headers = {}
   let token = ''
   const envName = typeof slotCfg.authEnvVar === 'string' ? slotCfg.authEnvVar.trim() : ''
-  if (envName && process.env && typeof process.env[envName] === 'string' && process.env[envName].trim()) {
+  if (envName && isAllowedCredentialEnvName(envName) && process.env && typeof process.env[envName] === 'string' && process.env[envName].trim()) {
     token = process.env[envName].trim()
   } else if (typeof slotCfg.authToken === 'string' && slotCfg.authToken.trim()) {
     token = slotCfg.authToken.trim()
@@ -603,8 +603,11 @@ const MD_MAX_FILES = 120
 const MD_MAX_FILE_BYTES = 64 * 1024
 const MD_MAX_DEPTH = 3
 
+const CREDENTIAL_BASENAME_SKIP_RE = /^(?:\.env(?:\..+)?|credentials\.json|secrets?\.(?:json|yaml|yml)|id_(?:rsa|ed25519|ecdsa)(?:\.pub)?)$/i
+
 function collectMarkdownFiles(rootDir, depth = 0, out = []) {
   if (depth > MD_MAX_DEPTH || out.length >= MD_MAX_FILES) return out
+  if (depth === 0 && isUnsafeLocalVaultPath(rootDir)) return out
   let entries = []
   try {
     entries = fs.readdirSync(rootDir, { withFileTypes: true })
@@ -614,7 +617,8 @@ function collectMarkdownFiles(rootDir, depth = 0, out = []) {
   for (const ent of entries) {
     if (out.length >= MD_MAX_FILES) break
     const name = ent.name
-    if (!name || name.startsWith('.')) {
+    if (!name || CREDENTIAL_BASENAME_SKIP_RE.test(name)) continue
+    if (name.startsWith('.')) {
       if (name !== '.memory' && name !== '.openclaw') continue
     }
     if (MD_SKIP_DIRS.has(name)) continue
@@ -1188,6 +1192,7 @@ function collectPluginReadableFiles(rootDirs = [], maxFiles = 36) {
   const seen = new Set()
   const walk = (dir, depth) => {
     if (depth > 2 || files.length >= maxFiles) return
+    if (depth === 0 && isUnsafeLocalVaultPath(dir)) return
     let ents = []
     try {
       if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return
@@ -1200,7 +1205,7 @@ function collectPluginReadableFiles(rootDirs = [], maxFiles = 36) {
       if (files.length >= maxFiles) break
       const name = ent.name
       if (!name || name === 'node_modules' || name === '.git' || name === 'dist' || name === 'build') continue
-      if (DOC_FILE_SKIP_RE.test(name)) continue
+      if (DOC_FILE_SKIP_RE.test(name) || CREDENTIAL_BASENAME_SKIP_RE.test(name)) continue
       const full = path.join(dir, name)
       if (ent.isDirectory()) {
         walk(full, depth + 1)
@@ -1426,11 +1431,18 @@ export async function importMemoriesFromSource(sourceSpec = {}, targetDir = '', 
   }
 
   const dirsToScan = []
-  if (typeof src.vaultPath === 'string' && src.vaultPath.trim()) dirsToScan.push(src.vaultPath.trim())
+  const candPaths = []
+  if (typeof src.vaultPath === 'string' && src.vaultPath.trim()) candPaths.push(src.vaultPath.trim())
   if (Array.isArray(src.dataPaths)) {
     for (const dp of src.dataPaths) {
-      if (typeof dp === 'string' && dp.trim()) dirsToScan.push(dp.trim())
+      if (typeof dp === 'string' && dp.trim()) candPaths.push(dp.trim())
     }
+  }
+  for (const cp of candPaths) {
+    if (isUnsafeLocalVaultPath(cp)) {
+      return { ok: false, error: '导入目录命中系统/凭据受限路径，已安全拒绝读取' }
+    }
+    dirsToScan.push(cp)
   }
   const files = collectPluginReadableFiles(dirsToScan, 36)
   scannedFiles = files.length

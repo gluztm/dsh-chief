@@ -8,7 +8,7 @@
 export function decodeEncodedPowerShell(command) {
   const decodedParts = []
   const raw = String(command || '')
-  const re = /(?:^|\s)-(?:e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+([A-Za-z0-9+/=]{8,})/gi
+  const re = /(?:^|\s)[-/](?:e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+([A-Za-z0-9+/=]{8,})/gi
   let m
   while ((m = re.exec(raw)) !== null) {
     try {
@@ -196,7 +196,7 @@ export function splitCompoundCommand(command, maxDepth = 4) {
       if (cmdMatch && cmdMatch[1]) {
         walk(unwrapOuterQuotes(cmdMatch[1]), depth + 1)
       }
-      const psMatch = seg.match(/^(?:powershell|pwsh)(?:\.exe)?\b(?:\s+-[a-zA-Z0-9_-]+(?:\s+(?!-)[a-zA-Z0-9_.-]+)?)*?\s+-(?:c|command)\s+([\s\S]+)$/i)
+      const psMatch = seg.match(/^(?:(?:"[^"]*"|'[^']*'|[^\s]*[\\/])?(?:powershell|pwsh)(?:\.exe)?)\b(?:\s+[-/][a-zA-Z0-9_-]+(?:\s+(?![-/])[a-zA-Z0-9_.-]+)?)*?\s+[-/](?:c|co|com|comm|comma|comman|command)\s+([\s\S]+)$/i)
       if (psMatch && psMatch[1]) {
         walk(unwrapOuterQuotes(psMatch[1]), depth + 1)
       }
@@ -293,7 +293,7 @@ export function extractInlineScriptPayloads(command) {
     const inlineMatchers = [
       /\bnode(?:\.exe)?\b[^\n]*?\s(?:--eval|--print|-e|-p)\s+/gi,
       /\b(?:python3?|py)(?:\.exe)?\b[^\n]*?\s-c\s+/gi,
-      /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*?\s-(?:c|command)\s+/gi,
+      /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*?\s[-/](?:c|co|com|comm|comma|comman|command)\s+/gi,
       /\b(?:deno\s+eval|bun\s+-e|ruby\s+-e|perl\s+-e|php\s+-r)\s+/gi,
     ]
     for (const re of inlineMatchers) {

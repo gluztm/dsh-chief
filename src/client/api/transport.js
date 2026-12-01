@@ -379,8 +379,8 @@ export async function withChiefWorkFx(fxSpec = {}, fn) {
       label: spec.label || '参谋长正在处理…',
     },
   })
-  if (targetTab === 'archive' && !store.archiveLoaded) {
-    void loadArchives(false)
+  if (targetTab === 'archive' && !store.archiveLoaded && apiBridge.loadArchives) {
+    void apiBridge.loadArchives(false)
   }
   let hadError = false
   try {

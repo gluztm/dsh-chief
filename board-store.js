@@ -114,7 +114,16 @@ export function createBoardStore(deps) {
       const board = normalizeBoard(JSON.parse(fs.readFileSync(file, 'utf8')))
       caches.set(file, { mtime: stat.mtimeMs, board })
       return board
-    } catch {
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') {
+        try {
+          if (fs.existsSync(file)) {
+            const bak = `${file}.corrupt.${Date.now()}.bak`
+            fs.copyFileSync(file, bak)
+            console.warn('[dsh-chief] board file corrupted, backed up before reset:', bak, err && err.message ? err.message : err)
+          }
+        } catch {}
+      }
       return entry.board && entry.mtime === -1 ? entry.board : emptyBoard()
     }
   }
@@ -231,9 +240,30 @@ export function createBoardStore(deps) {
         }
         if (Date.now() >= deadline) {
           // A wedged holder must not freeze the board for the rest of the
-          // session: break it once and continue.
+          // session: break it and re-acquire exclusively before entering.
           try {
             fs.unlinkSync(lock)
+          } catch {}
+          for (let retry = 0; retry < 2; retry += 1) {
+            try {
+              const fd = fs.openSync(lock, 'wx')
+              try {
+                fs.writeSync(fd, `${process.pid}:${threadId}`)
+              } catch {}
+              fs.closeSync(fd)
+              heldLocks.add(file)
+              return () => {
+                heldLocks.delete(file)
+                try {
+                  fs.unlinkSync(lock)
+                } catch {}
+              }
+            } catch {
+              sleepSync(2)
+            }
+          }
+          try {
+            console.warn('[dsh-chief] acquireBoardLock timed out after break-and-retry, falling back:', lock)
           } catch {}
           heldLocks.add(file)
           return () => heldLocks.delete(file)

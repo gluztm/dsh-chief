@@ -72,6 +72,16 @@ function countOr(value, fallback, min, max) {
  */
 const PLAN_WRITE_ACTION = /"action"\s*:\s*"(?:plan\.set|graph\.plan|task\.add|task\.batch|task\.update|task\.claim|task\.release|task\.dispatch|task\.verify|team\.steer|team\.interrupt|cursor\.set)"/
 
+function stringifyArgs(argumentsValue) {
+  if (typeof argumentsValue === 'string') return argumentsValue
+  if (argumentsValue !== undefined && argumentsValue !== null && typeof argumentsValue === 'object') {
+    try {
+      return JSON.stringify(argumentsValue)
+    } catch {}
+  }
+  return String(argumentsValue === undefined || argumentsValue === null ? '' : argumentsValue)
+}
+
 /**
  * Whether one tool call moved the board. `todo_write` and subagent delegations
  * always count (the host mirrors them into the plan/task graph); `chief_board`
@@ -81,7 +91,7 @@ export function isPlanWrite(name, argumentsValue) {
   const tool = String(name || '')
   if (tool === 'todo_write' || tool === 'subagent' || tool === 'subagent_fork' || tool === 'send_message') return true
   if (tool !== 'chief_board') return false
-  return PLAN_WRITE_ACTION.test(String(argumentsValue === undefined || argumentsValue === null ? '' : argumentsValue))
+  return PLAN_WRITE_ACTION.test(stringifyArgs(argumentsValue))
 }
 
 /** Per-Session id → Set of turns that wrote the plan. */
@@ -112,16 +122,6 @@ export function notePlanWrite(sessionId, turn) {
 
 const EXTERNAL_WAIT_TOOL_NAMES = new Set(['wait_agent', 'wait_subagent', 'agent_wait'])
 const EXTERNAL_WAIT_BOARD_ACTION = /"action"\s*:\s*"(?:mail\.send|chief\.request|permission\.request|bounds\.propose|inquiry\.reply)"/
-
-function stringifyArgs(argumentsValue) {
-  if (typeof argumentsValue === 'string') return argumentsValue
-  if (argumentsValue !== undefined && argumentsValue !== null && typeof argumentsValue === 'object') {
-    try {
-      return JSON.stringify(argumentsValue)
-    } catch {}
-  }
-  return String(argumentsValue === undefined || argumentsValue === null ? '' : argumentsValue)
-}
 
 /** Whether one tool call initiated external communication or legitimately entered an external wait. */
 export function isExternalWaitTool(name, argumentsValue) {
@@ -209,8 +209,7 @@ function isReadOnlyCall(name, argumentsValue) {
 }
 
 function hashCall(name, argumentsValue) {
-  const text = String(name || '') + '\u0000'
-    + String(argumentsValue === undefined || argumentsValue === null ? '' : argumentsValue)
+  const text = String(name || '') + '\u0000' + stringifyArgs(argumentsValue)
   let hash = 5381
   for (let index = 0; index < text.length; index += 1) {
     hash = ((hash << 5) + hash + text.charCodeAt(index)) | 0
@@ -219,7 +218,7 @@ function hashCall(name, argumentsValue) {
 }
 
 function fuzzyNormalizeArgs(argumentsValue) {
-  let text = String(argumentsValue === undefined || argumentsValue === null ? '' : argumentsValue)
+  let text = stringifyArgs(argumentsValue)
   text = text.replace(/(?:^|\s)(?:\/\/|#)[^\n\r]*/g, '')
   text = text.replace(/\b[0-9a-fA-F]{6,}(?:-[0-9a-fA-F]{4,}){0,4}\b/g, '#HEX#')
   text = text.replace(/\d+(?:\.\d+)?/g, '#')
@@ -277,7 +276,7 @@ export function noteCallTrail(sessionId, name, argumentsValue) {
     readOnly: isReadOnlyCall(name, argumentsValue),
     waitPoll: isWaitPollCall(name, argumentsValue),
     planWrite: isPlanWrite(name, argumentsValue),
-    preview: String(argumentsValue === undefined || argumentsValue === null ? '' : argumentsValue).slice(0, 120),
+    preview: stringifyArgs(argumentsValue).slice(0, 120),
   })
   if (trail.length > 16) trail.splice(0, trail.length - 16)
   const st = getSpinEntry(id, true)
@@ -486,7 +485,7 @@ export function turnWroteGoal(sessionId, turn, session) {
       if (!event || !event.data || event.data.turn !== value) continue
       if (event.type !== 'tool/call') continue
       if (String(event.data.name || '') !== 'chief_board') continue
-      const text = String(event.data.arguments === undefined || event.data.arguments === null ? '' : event.data.arguments)
+      const text = stringifyArgs(event.data.arguments)
       if (!GOAL_WRITE_ACTION.test(text)) continue
       if (GOAL_ARGUMENT.test(text)) return true
     }
@@ -495,11 +494,29 @@ export function turnWroteGoal(sessionId, turn, session) {
 }
 
 /**
- * The last turn this Session was already nudged in. Steering re-opens the same
- * turn, so without this record a model that answers twice would be nudged twice
- * inside one turn — one nudge per turn is the useful shape.
+ * Tracks per-Session nudges for the current turn: `{ turn, count, lastKind }`.
+ * Standard nudges stay capped at 1 per turn; `premature-promise` (trailing-colon
+ * mid-sentence drop without a tool call) allows up to 2 gentle follow-ups.
  */
 const nudgedTurn = new Map()
+
+const LOG_WRITE_ACTION = /"action"\s*:\s*"log\.add"/
+function turnWroteLog(sessionId, turn, session) {
+  if (!session || typeof session.snapshotEvents !== 'function') return false
+  const value = Number(turn)
+  try {
+    const events = session.snapshotEvents()
+    const from = Math.max(0, events.length - 400)
+    for (let index = events.length - 1; index >= from; index -= 1) {
+      const event = events[index]
+      if (!event || !event.data || event.data.turn !== value) continue
+      if (event.type !== 'tool/call') continue
+      if (String(event.data.name || '') !== 'chief_board') continue
+      if (LOG_WRITE_ACTION.test(stringifyArgs(event.data.arguments))) return true
+    }
+  } catch {}
+  return false
+}
 
 /** Incremental `tool/call` bookkeeping, keyed by Session id → Set of turns. */
 const toolCallTurns = new Map()
@@ -577,7 +594,11 @@ export function readAnswer(session, turn) {
           if (block.type === 'text') {
             result.chars += block.text.length
             const trimmed = block.text.trim()
-            if (trimmed) result.lastText = trimmed.slice(0, 400)
+            if (trimmed) {
+              result.lastText = trimmed.length > 400
+                ? `${trimmed.slice(0, 220)}\n…\n${trimmed.slice(-175)}`
+                : trimmed
+            }
           } else if (block.type === 'reasoning') {
             result.thoughtChars += block.text.length
           }
@@ -592,22 +613,44 @@ const PREMATURE_ASK_OR_STOP_RE = /(?:请确认|请选择|是否继续|需要您|
 const COMPLETED_ACTION_PHRASE_RE = /(?:(?:已|已经|刚|刚刚|刚才)?(?:重启|拉起|补跑|续跑|写入?|跑|执行|验证|核验|确认|测试|排查|检查)(?:完成|完毕|好了?|了|成功|通过)|(?:重启|补跑|拉起)前|已(?:重启|拉起|补跑|续跑|写完|完成|执行|验证|核验|确认|通过)|无需(?:重启|补跑|继续|验证)|[，,]?\s*已(?:通过|完成|落盘|跑完|核验))/g
 const PREMATURE_PROMISE_CUE_RE = /(?:重启(?!命令|脚本|方式|指令|参数|路径|策略|文档|说明|指南)|拉起|补跑|续跑|继续跑|继续执行|开始跑|开始写|开始验证|开始排查|补充验证|补充测试|补充核验|确认[^\n。]{0,24}一致性|写[^\n。]{0,20}驱动|接下来(?:我|先|去|开始|将|执行|验证)|下面(?:我|先|开始|执行|验证|确认)|下一步(?:我|先|将|执行|验证|核验|确认)|马上(?:去|执行|重启|补跑|修复|验证)|这就去|现在(?:去|开始|重启|补跑|执行|验证|核验))/
 
+const NON_STALL_COLON_INTRO_RE = /(?:请(?:您|老板|用户|确认|指示|拍板|选择|提供|回复|查看|审阅)|需要您|您看|以下(?:内容|事项|清单|选项|问题)?[：:]\s*$|(?:结果|结论|详情|清单|证据|状态|汇总|对比|报错|如下|示例如下|明细|说明|总结|报告)[：:]\s*$)/
+const TRAILING_COLON_ACTION_RE = /(?:改|查|核验|验证|检查|清理|执行|跑|修|写|标|测试|确认|看|读|删|测|补|重|调|更新|运行|排查|继续|立即|马上|开始|先|再|用|切|换|done|monkeypatch|Remove-Item|PowerShell|bash|edit|grep|ssh|scp)/i
+
 /**
  * Detect short wrap-up answers that merely promise the next concrete action
- * (e.g. "重启 ComfyUI 补跑。" / "写 round-5 驱动。" / "补充验证：确认一致性。") while stopping the turn.
+ * (e.g. "重启 ComfyUI 补跑。" / "写 round-5 驱动。") or end mid-thought with a
+ * trailing colon ("改脚本路径：" / "全部收口，标 done：") without calling any tool.
  */
 export function detectPrematurePromiseText(text) {
-  const clean = String(text || '').replace(/\s+/g, ' ').trim()
-  if (!clean || clean.length > 380) return ''
-  if (/[?？]\s*$/.test(clean) || PREMATURE_ASK_OR_STOP_RE.test(clean)) return ''
-  const segs = clean.split(/[。！？\n]+/).map(s => s.trim()).filter(Boolean)
-  const tailSegs = segs.slice(-4)
-  for (let idx = tailSegs.length - 1; idx >= 0; idx -= 1) {
-    const seg = tailSegs[idx]
-    if (PREMATURE_ASK_OR_STOP_RE.test(seg)) continue
-    const pendingPart = seg.replace(COMPLETED_ACTION_PHRASE_RE, ' ').trim()
-    if (PREMATURE_PROMISE_CUE_RE.test(pendingPart)) {
-      return seg.slice(0, 120)
+  const raw = String(text || '').trim()
+  const clean = raw.replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  if (clean.length <= 380 && !/[?？]\s*$/.test(clean) && !PREMATURE_ASK_OR_STOP_RE.test(clean)) {
+    const segs = clean.split(/[。！？\n]+/).map(s => s.trim()).filter(Boolean)
+    const tailSegs = segs.slice(-4)
+    for (let idx = tailSegs.length - 1; idx >= 0; idx -= 1) {
+      const seg = tailSegs[idx]
+      if (PREMATURE_ASK_OR_STOP_RE.test(seg)) continue
+      const pendingPart = seg.replace(COMPLETED_ACTION_PHRASE_RE, ' ').trim()
+      if (PREMATURE_PROMISE_CUE_RE.test(pendingPart)) {
+        return seg.slice(0, 120)
+      }
+    }
+  }
+  if (clean.length <= 900) {
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+    const lastLine = lines[lines.length - 1] || ''
+    if (/[：:]\s*$/.test(lastLine) && !/^(?:```|#{1,6}\s|[-*]\s+\*\*[^*]+\*\*\s*[：:]\s*$)/.test(lastLine)) {
+      const clauses = lastLine.split(/[。！？]+/).map(s => s.trim()).filter(Boolean)
+      const tailClause = clauses[clauses.length - 1] || lastLine
+      if (
+        tailClause.length <= 90
+        && !PREMATURE_ASK_OR_STOP_RE.test(tailClause)
+        && !NON_STALL_COLON_INTRO_RE.test(tailClause)
+        && TRAILING_COLON_ACTION_RE.test(tailClause)
+      ) {
+        return tailClause.slice(0, 120)
+      }
     }
   }
   return ''
@@ -644,9 +687,11 @@ export function openWork(board) {
 export function shouldGuard({ board, session, sessionId, turn, settings, strongIntervention = false, maxInterventionTurns = 0, hasRunningSubagent = false, hasLinkedPeers = false }) {
   const flags = settings || {}
   if (flags.guardIdle === false) return null
-  // One nudge per turn: steering re-opens the same turn, so a second close in
-  // that turn must not steer again or the model could be nudged forever.
-  if (nudgedTurn.get(String(sessionId || '')) === Number(turn)) return null
+  const turnNum = Number(turn)
+  const nudgeRec = nudgedTurn.get(String(sessionId || ''))
+  const turnNudgeCount = (nudgeRec && typeof nudgeRec === 'object' && nudgeRec.turn === turnNum)
+    ? Number(nudgeRec.count || 0)
+    : (nudgeRec === turnNum ? 1 : 0)
 
   const used = interventions.get(String(sessionId)) || 0
   const limits = guardLimits(flags)
@@ -654,24 +699,22 @@ export function shouldGuard({ board, session, sessionId, turn, settings, strongI
   if (used >= effectiveMax) return null
 
   const answer = readAnswer(session, turn)
-  // No committed answer means the turn produced nothing for the reader yet;
-  // it may still be mid-flight or aborted, and neither is the guard's business.
   if (!answer.hasMessage) return null
 
   const work = openWork(board)
   const wrote = turnWrotePlan(sessionId, turn, session)
+  const wroteLog = turnWroteLog(sessionId, turn, session)
   const called = turnHadToolCall(sessionId, turn, session)
 
-  // Shape 4, loop: the same call repeated without changing anything. Checked
-  // before the plan shapes because a stuck turn satisfies every plan condition
-  // — it is calling tools, and a rewrite of the plan would only hide the stall.
-  if (called) {
+  // Check premature-promise up to 2 nudges per turn when the model drops mid-action (e.g. trailing colon)
+  const canNudgeStandard = turnNudgeCount < 1
+  const canNudgePremature = turnNudgeCount < 2
+
+  if (called && canNudgeStandard) {
     const loop = turnLooping(sessionId)
     if (loop) return { kind: 'loop', work, answer, loop }
   }
 
-  // Legitimate wait for external input: must be grounded by an external wait/comms tool call,
-  // an active running child subagent, linked cross-session peers, or an explicit blocked marker.
   const calledExternalWait = turnCalledExternalWait(sessionId, turn, session)
   const cursorBlocked = Boolean(board && board.cursor && String(board.cursor.blocked || '').trim())
   const allOpenTasksBlocked = work.tasks.length > 0 && work.tasks.every(t => t.status === 'blocked')
@@ -685,41 +728,31 @@ export function shouldGuard({ board, session, sessionId, turn, settings, strongI
     return null
   }
 
-  // Shape 5, no-goal: a board run in goal mode with no objective has nothing to
-  // steer toward, so every step list written on it is decoration. A turn that
-  // set the objective is done with this question, whatever else it did.
   const objective = String((board && board.objective) || '').trim()
   if ((board && board.mode) === 'goal' && !objective) {
+    if (!canNudgeStandard) return null
     if (!called || turnWroteGoal(sessionId, turn, session)) return null
     return { kind: 'no-goal', work, answer }
   }
 
-  // Shape 6, premature-promise: closed turn right after verbally promising the
-  // next concrete execution action ("重启 XX 补跑 / 写驱动"), even if it updated the board.
   if (work.total > 0 || Boolean(objective)) {
     const promiseCue = detectPrematurePromiseText(answer.lastText)
-    if (promiseCue) return { kind: 'premature-promise', work, answer, promiseCue }
+    if (promiseCue && canNudgePremature) return { kind: 'premature-promise', work, answer, promiseCue }
   }
 
-  // Shape 3, no-plan: the board never held a plan or task graph, so nothing can
-  // be "open". A turn that actually did work leaves the reader with no record
-  // of what it was doing or what comes next.
+  if (!canNudgeStandard) return null
+
   const hasPlan = Array.isArray(board && board.plan) && board.plan.length > 0
   const hasTaskGraph = Array.isArray(board && board.tasks) && board.tasks.length > 0
-  const recordedOrHandedOff = wrote || calledExternalWait
+  const recordedOrHandedOff = wrote || wroteLog || calledExternalWait
   if (!hasPlan && !hasTaskGraph) {
     if (!called || recordedOrHandedOff) return null
     return { kind: 'no-plan', work, answer }
   }
 
-  // A board whose steps are all done and whose tasks are all closed is a clean
-  // board: there is no next step to demand, so the plan question is moot.
   if (work.total === 0) return null
   if (recordedOrHandedOff) return null
 
-  // Shape 1, idle-close: no tool call at all and a short answer. Shape 2,
-  // stale-plan: real work was done, the plan was left where it was. A long
-  // answer without a tool call stays alone — that is prose, not progress.
   if (!called) {
     if (answer.chars > limits.shortAnswer) return null
     return { kind: 'idle-close', work, answer }
@@ -759,7 +792,7 @@ export function buildNotice({ kind, work, answer, loop, promiseCue, board }) {
     )
   } else if (kind === 'premature-promise') {
     lines.push(
-      '你刚才只用文字预告了下一步动作（『' + String(promiseCue || '').slice(0, 80) + '』），却直接结束回合而未调用工具执行，请立刻调用工具落实并验证。',
+      '你刚才只用文字预告了下一步动作（「' + String(promiseCue || '').slice(0, 80) + '」），却漏发了工具调用就直接结束了回合。无需重复改看板，请立刻补发对应工具调用。',
     )
   } else if (kind === 'no-plan') {
     lines.push(
@@ -800,9 +833,9 @@ export function buildNotice({ kind, work, answer, loop, promiseCue, board }) {
     )
   } else if (kind === 'premature-promise') {
     lines.push(
-      '禁止只做口头预告就停手交卷。现在立刻落实：',
-      '1) 立即调用对应工具执行你刚才提到的操作（重启服务 / 补跑脚本 / 写入文件 / 验证结果），',
-      '2) 执行完毕后更新 chief_board 状态并汇报可核验证据；若确实遇外部阻塞必须由人类处理，请明确写「卡住了，因为 …」并标记 cursor.set(blocked)。',
+      '请直接补发刚才那一步的工具调用，不要停留在冒号或口头预告：',
+      '1) 立即调用对应工具落实你刚才提到的操作（写/改文件、跑命令、或若是最后收口则调 `chief_board` 标 done），',
+      '2) 若确实遇到需用户拍板或外部缺失条件才能继续，请明确写「卡住了，因为 …」并标记 `cursor.set(blocked)`。',
     )
   } else if (kind === 'no-plan') {
     lines.push(
@@ -846,12 +879,26 @@ function buildMessage(text) {
 }
 
 /** Count one intervention so the per-Session cap is enforced. */
-export function noteIntervention(sessionId, turn) {
+export function noteIntervention(sessionId, turn, kind = '') {
   const id = String(sessionId || '')
   if (!id) return
   interventions.set(id, (interventions.get(id) || 0) + 1)
+  if (interventions.size > 64) {
+    const oldest = interventions.keys().next().value
+    if (oldest !== undefined && oldest !== id) interventions.delete(oldest)
+  }
   const value = Number(turn)
-  if (Number.isFinite(value)) nudgedTurn.set(id, value)
+  if (Number.isFinite(value)) {
+    const prev = nudgedTurn.get(id)
+    const prevCount = (prev && typeof prev === 'object' && prev.turn === value)
+      ? Number(prev.count || 0)
+      : (prev === value ? 1 : 0)
+    nudgedTurn.set(id, { turn: value, count: prevCount + 1, lastKind: String(kind || '') })
+    if (nudgedTurn.size > 64) {
+      const oldest = nudgedTurn.keys().next().value
+      if (oldest !== undefined && oldest !== id) nudgedTurn.delete(oldest)
+    }
+  }
 }
 
 /** Reset the guard's per-Session bookkeeping (used by tests and by settings resets). */

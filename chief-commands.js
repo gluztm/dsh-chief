@@ -18,6 +18,7 @@ import {
   listArchiveHeaders,
   getArchiveDetail,
   searchArchives,
+  mutateArchive,
   searchGlobalVaultForChief,
   getFlippedOutPrecipitatedForSession,
 } from './archives.js'
@@ -93,6 +94,8 @@ import {
   isPureStatusInquiry,
   isExplicitCompactCommand,
   buildSmartFallbackReply,
+  splitMemoryAndArchiveChanges,
+  sanitizeWallProposalSemantics,
   describeThreePartyBoundariesForPrompt,
   buildRecentChiefChatWindow,
   shouldInspectRelayAsCommand,
@@ -853,6 +856,7 @@ export async function askOrCommandChief(deps, {
     disableTools: Boolean(statusOnlyInquiry || isVoiceChat || (_wallBlockerEscalation && permRank < 3)),
     lazyDeferWorkspaceWritesToLead,
     callLlmFn: (callOpts) => callChiefLlm(deps, {
+      sessionId: rootId,
       reasonKind: askReasonKind,
       ...(isVoiceChat ? { effortOverride: 'off' } : {}),
       ...callOpts,
@@ -1958,8 +1962,9 @@ export async function askOrCommandChief(deps, {
     }
 
     if (systemGate.decision === 'allow' || systemGate.decision === 'allow_approved') {
+      const askOrthogonalSplit = splitMemoryAndArchiveChanges(parsed.memoryChanges, parsed.sessionArchives)
       const activeCluster = getLinkedCluster(s, rootId)
-      appliedFacts = applyFactChanges(ws, numberedFacts, parsed.memoryChanges, 'user', {
+      appliedFacts = applyFactChanges(ws, numberedFacts, askOrthogonalSplit.memoryChanges, 'user', {
         originRootId: rootId,
         peerRootIds: activeCluster.filter(id => id !== rootId),
       })
@@ -1969,14 +1974,14 @@ export async function askOrCommandChief(deps, {
 
       for (const rawWp of rawWallProposals) {
         if (!rawWp || typeof rawWp !== 'object') continue
-        const mappedRuleType = rawWp.ruleType || rawWp.type
+        const rawMappedType = rawWp.ruleType || rawWp.type
           || (rawWp.field === 'path' ? 'forbid_path' : (rawWp.field === 'command' ? 'forbid_cmd' : undefined))
-        const wp = {
+        const wp = sanitizeWallProposalSemantics({
           ...rawWp,
           title: rawWp.title || rawWp.name || '',
-          ...(mappedRuleType ? { ruleType: mappedRuleType } : {}),
+          ...(rawMappedType ? { ruleType: rawMappedType } : {}),
           patterns: rawWp.patterns || rawWp.pattern || rawWp.rules,
-        }
+        })
         const val = validateGuardWallInput(wp, { cwd: cwdForWall })
         if (!val || !val.ok || !val.wall) continue
         if (secretLike(val.wall.title) || val.wall.patterns.some(p => secretLike(p))) continue
@@ -2100,6 +2105,36 @@ export async function askOrCommandChief(deps, {
       projectKey: extProjectKey,
       workspaceCwd: cwdForPromptWalls,
     }).catch(() => null)
+  }
+  if ((systemGate.decision === 'allow' || systemGate.decision === 'allow_approved') && rootId && rootId !== 'global') {
+    const askArchSplit = splitMemoryAndArchiveChanges(parsed.memoryChanges, parsed.sessionArchives)
+    if (askArchSplit.sessionArchives.length > 0) {
+      try {
+        const sessArchTarget = archiveTargetForRoot(deps, rootId, { vaultScope: 'session' })
+        for (const archSpec of askArchSplit.sessionArchives.slice(0, 2)) {
+          if (!archSpec || typeof archSpec !== 'object') continue
+          const archRes = mutateArchive({
+            op: 'save',
+            vaultScope: 'session',
+            upsertByTitle: true,
+            title: clamp(archSpec.title || archSpec.summary || '', 180),
+            body: typeof archSpec.body === 'string' ? archSpec.body : undefined,
+            summary: clamp(archSpec.summary || '', 140),
+            folder: archSpec.folder || 'incidents',
+            paperclip: archSpec.paperclip || 'silver',
+            tags: Array.isArray(archSpec.tags) ? archSpec.tags : ['chief-chat'],
+            points: Array.isArray(archSpec.points) ? archSpec.points : undefined,
+            hasHook: true,
+            organizedBy: 'chief',
+            by: 'chief',
+            rootSessionId: rootId,
+          }, sessArchTarget)
+          if (archRes && archRes.ok && typeof deps.appendBoardLog === 'function') {
+            deps.appendBoardLog(rootId, `🗄️ 归档对话发现：《${clamp((archRes.item && archRes.item.title) || archSpec.title, 40)}》`, 'chief')
+          }
+        }
+      } catch {}
+    }
   }
   if (!isResumeTurn && !_fromLeadRequest && replyText && !relayResults.length) {
     void syncChiefTurnAsync(effCfg.externalMemory, {

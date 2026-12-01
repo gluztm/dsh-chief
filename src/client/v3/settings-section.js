@@ -1,0 +1,754 @@
+/**
+ * src/client/v3/settings-section.js — DSH 原生「设置 -> 参谋长」分页 (`ChiefSettingsSection`)
+ *
+ * 对齐 agent-crop 原生设置页设计：
+ *   - 760px 居中单栏、12px 通透分区卡片、单选按钮卡、简洁阈值输入框与右下角浮动状态胶囊；
+ *   - 复用 DSH `--dsw-alias-*` 与 `--dsh-skin-bubble-*` 变量，明暗主题与壁纸完全自适应；
+ *   - 仅使用 React.useState / useEffect / useRef / useMemo，确保 Node 冒烟渲染兼容。
+ */
+
+import { React, h } from '../react-runtime.js'
+import { EXPECTED_BACKEND_BUILD } from '../constants.js'
+import { bi, getUiLangPref, presetList, chiefDisplayName } from '../i18n.js'
+import {
+  useStore,
+  patch,
+  saveUiSkin,
+  saveHostGlass,
+  savePlacementPref,
+  openChiefInMainPage,
+} from '../store.js'
+import { detectChiefBrandFromModelRef, rollChiefBrandNickname } from '../utils.js'
+import {
+  act,
+  updateSecConfig,
+  applyScenarioPreset,
+  fetchChiefTtsStatusApi,
+  probeChiefTtsApi,
+  fetchRemotePagerStatusApi,
+} from '../api.js'
+import {
+  isTabTitleBadgeEnabled,
+  setTabTitleBadgeEnabled,
+  getNotificationPermissionState,
+  requestNotificationPermission,
+} from '../notify.js'
+import { listBrowserSpeechVoices, playChiefAudioBase64, speakChiefText, stopChiefSpeech } from '../tts.js'
+import { Style } from '../styles.js'
+import { Switch } from '../components/common.js'
+import { CuiStyle } from './styles.js'
+import { CUI_THEMES, CUI_THEME_ORDER, cuiThemeFromSkin, cuiSkinFromTheme, cuiSaveTheme } from './themes.js'
+
+function cuiNsFmtTok(n) {
+  const val = Math.max(0, Math.round(Number(n) || 0))
+  if (val >= 1_000_000) return (val / 1_000_000).toFixed(2).replace(/\.00$/, '') + 'M'
+  if (val >= 1_000) return (val / 1_000).toFixed(1).replace(/\.0$/, '') + 'K'
+  return String(val)
+}
+
+function cuiNsSection(key, title, hint, children) {
+  return h(
+    'section',
+    { key, className: 'cui-ns-section' },
+    h(
+      'div',
+      { className: 'cui-ns-sec-head' },
+      h('h3', null, title),
+      hint ? h('p', null, hint) : null,
+    ),
+    h('div', { className: 'cui-ns-body' }, children),
+  )
+}
+
+export function ChiefSettingsSection() {
+  const view = useStore()
+  const meta = view.chiefMeta || {}
+  const ledger = (view.secView && view.secView.llmLedger) || meta.llmLedgerSummary || {}
+  const mr = ledger.managedRun || {}
+  const activeSkin = (view && view.uiSkin) || 'glass'
+  const v3Theme = cuiThemeFromSkin(activeSkin)
+
+  const savedName = String(meta.chiefName || '').trim()
+  const [nameDraft, setNameDraft] = React.useState(savedName)
+  const [callsDraft, setCallsDraft] = React.useState(null)
+  const [noteMsg, setNoteMsg] = React.useState('')
+  const [ttsBusy, setTtsBusy] = React.useState(false)
+  const [ttsProbeMsg, setTtsProbeMsg] = React.useState('')
+  const [browserVoices, setBrowserVoices] = React.useState(() => listBrowserSpeechVoices())
+  const [tabBadgeOn, setTabBadgeOn] = React.useState(() => isTabTitleBadgeEnabled())
+  const [notifPerm, setNotifPerm] = React.useState(() => getNotificationPermissionState())
+  const noteTimerRef = React.useRef(null)
+
+  const flashNote = text => {
+    setNoteMsg(text)
+    if (noteTimerRef.current) clearTimeout(noteTimerRef.current)
+    noteTimerRef.current = setTimeout(() => setNoteMsg(''), 2600)
+  }
+
+  React.useEffect(() => {
+    setNameDraft(savedName)
+  }, [savedName])
+
+  React.useEffect(() => {
+    void fetchChiefTtsStatusApi()
+    void fetchRemotePagerStatusApi()
+    setBrowserVoices(listBrowserSpeechVoices())
+    return () => {
+      if (noteTimerRef.current) clearTimeout(noteTimerRef.current)
+    }
+  }, [])
+
+  const uiLangVal = view.uiLangPref || meta.uiLang || getUiLangPref()
+  const placementPref = (view && view.placementPref) || {
+    placement: 'both',
+    showComposerEntry: true,
+    showCornerTrigger: true,
+    hideInSubagent: true,
+    subagentOpenMode: 'tab',
+  }
+  const placementMode = placementPref.placement || 'both'
+  const hostGlassOn = Boolean(view.hostGlass)
+
+  const perm = meta.permissionMode || 'advisor'
+  const rm = meta.runMode || 'off'
+  const activePreset = (perm === 'advisor' && rm === 'off')
+    ? 'observer'
+    : ((perm === 'strategist' && rm === 'patrol')
+        ? 'collab'
+        : ((perm === 'chief' && rm === 'managed') ? 'away' : ''))
+  const presets = presetList()
+
+  const savedTts = (meta.tts && typeof meta.tts === 'object') ? meta.tts : {}
+  const ttsProv = savedTts.provider || 'deepseek'
+  const ttsVoice = savedTts.voiceId || (ttsProv === 'deepseek' ? 'stella' : 'alloy')
+  const ttsPlayer = view.ttsPlayer || {}
+
+  const maxCalls = Number(meta.managedBudgetMaxCalls ?? (ledger.budget && ledger.budget.maxCalls) ?? 30)
+  const maxTokens = Number(meta.managedBudgetMaxTokens ?? (ledger.budget && ledger.budget.maxTokens) ?? 300000)
+
+  const globalSafetyOn = meta.globalSafetyGuardEnabled !== false
+  const sessionSafetyOn = meta.sessionSafetyGuardEnabled !== false
+  const effectiveSafetyOn = Boolean(globalSafetyOn && sessionSafetyOn && (!meta.tacticalModes || meta.tacticalModes.safetyGuardEnabled !== false))
+
+  const saveSec = async (body, msgZh, msgEn) => {
+    const res = await updateSecConfig(body)
+    if (res && res.ok !== false) flashNote(bi(msgZh, msgEn))
+  }
+
+  const selectTheme = nextId => {
+    cuiSaveTheme(nextId)
+    saveUiSkin(cuiSkinFromTheme(nextId))
+    const spec = CUI_THEMES[nextId]
+    flashNote(bi(`已切换主题：${spec ? spec.nameZh : nextId}`, `Theme: ${spec ? spec.nameEn : nextId}`))
+  }
+
+  const commitCalls = () => {
+    if (callsDraft === null) return
+    const raw = Math.max(0, Math.round(Number(callsDraft) || 0))
+    const val = raw === 0 ? 0 : Math.min(500, Math.max(3, raw))
+    setCallsDraft(null)
+    void saveSec({ managedBudgetMaxCalls: val }, '调用上限已保存', 'Call cap saved')
+  }
+
+  const runVoiceProbe = async () => {
+    setTtsBusy(true)
+    setTtsProbeMsg('')
+    const sample = bi('你好，我是你的参谋长。语音与手记系统已就绪。', 'Hello from Chief. Voice playback is ready.')
+    try {
+      if (ttsProv === 'browser') {
+        const res = await speakChiefText(sample, {
+          itemId: 'probe:host-settings',
+          label: bi('语音试听', 'Voice Test'),
+          style: 'full',
+          overrideConfig: savedTts,
+        })
+        setTtsProbeMsg(res && res.ok ? bi('正在使用本机系统语音试听…', 'Speaking via system voice…') : String((res && res.error) || 'Failed'))
+        return
+      }
+      const res = await probeChiefTtsApi({ config: savedTts, text: sample })
+      if (res && res.ok && res.audioBase64) {
+        setTtsProbeMsg(`${bi('试听成功', 'Ready')} · ${res.latencyMs || 0}ms`)
+        await playChiefAudioBase64(res.audioBase64, res.mimeType || 'audio/wav', {
+          itemId: 'probe:host-settings',
+          label: bi('语音试听', 'Voice Test'),
+          provider: res.provider || ttsProv,
+          speed: savedTts.speed || 1.0,
+          volume: savedTts.volume ?? 0.9,
+        })
+      } else {
+        setTtsProbeMsg(String((res && res.error) || bi('试听失败', 'Probe failed')))
+      }
+    } finally {
+      void fetchChiefTtsStatusApi()
+      setTtsBusy(false)
+    }
+  }
+
+  return h(
+    React.Fragment,
+    null,
+    h(Style, null),
+    h(CuiStyle, null),
+    h(
+      'div',
+      { className: 'cui-host-settings', 'data-cui-host-settings': '1' },
+      h(
+        'div',
+        { className: 'cui-ns-head' },
+        h('h2', null, `${chiefDisplayName(view)} · v${EXPECTED_BACKEND_BUILD}`),
+        h('p', null, bi('常用全局偏好直接收敛在 DSH 原生设置里；修改立即生效，不影响当前对话排版。', 'Global Chief preferences integrated directly into DSH Settings. Changes take effect immediately.')),
+      ),
+
+      // 1. Identity, Theme & Host Transparency
+      cuiNsSection(
+        'appearance',
+        bi('身份与视觉质感', 'Identity & Visual Style'),
+        bi('设置参谋长称呼、界面建筑风格，以及是否让全部主题跟随宿主壁纸做毛玻璃透底。', 'Configure Chief name, UI architecture, and optional host wallpaper frosted glass.'),
+        [
+          h(
+            'div',
+            { key: 'name', className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
+            h('div', { className: 'cui-ns-row-text' },
+              h('span', { className: 'cui-ns-label' }, bi('参谋长称呼', 'Chief Nickname')),
+              h('span', { className: 'cui-ns-hint' }, bi('全局生效且仅自己可见；特定昵称会自动匹配对应色系。', 'Private across chats; brand nicknames auto-pair matching themes.'))),
+            h(
+              'div',
+              { className: 'cui-ns-input-row' },
+              h('input', {
+                className: 'cui-ns-input',
+                maxLength: 24,
+                placeholder: bi('如：哈基米、小鲸鱼…', 'e.g. Chief, Hakimi…'),
+                value: nameDraft,
+                onChange: e => setNameDraft(e.target.value),
+                onKeyDown: e => {
+                  if (e.key === 'Enter') void saveSec({ chiefName: nameDraft.trim() }, '称呼已保存', 'Nickname saved')
+                },
+              }),
+              h('button', {
+                type: 'button',
+                className: 'cui-ns-chip',
+                onClick: () => {
+                  const catNow = view.secModelsCatalog || (view.secView && view.secView.models) || null
+                  const curRef = meta.modelRef || meta.resolvedModelRef || meta.followModelRef || ''
+                  const curBrand = detectChiefBrandFromModelRef(curRef, catNow)
+                  const rolled = rollChiefBrandNickname(curBrand ? curBrand.key : '', nameDraft)
+                  setNameDraft(rolled)
+                  void saveSec({ chiefName: rolled }, `已切换称呼：${rolled}`, `Name: ${rolled}`)
+                },
+              }, bi('随一个', 'Roll')),
+              h('button', {
+                type: 'button',
+                className: 'cui-ns-chip',
+                'data-active': '1',
+                onClick: () => void saveSec({ chiefName: nameDraft.trim() }, '称呼已保存', 'Nickname saved'),
+              }, bi('保存', 'Save')),
+              savedName
+                ? h('button', {
+                    type: 'button',
+                    className: 'cui-ns-chip',
+                    onClick: () => {
+                      setNameDraft('')
+                      void saveSec({ chiefName: '' }, '已恢复默认称呼', 'Reset nickname')
+                    },
+                  }, bi('重置', 'Reset'))
+                : null,
+            ),
+          ),
+
+          h(
+            'div',
+            { key: 'theme-grid', style: { display: 'grid', gap: 6 } },
+            h('span', { className: 'cui-ns-label' }, bi('界面架构风格', 'Theme Architecture')),
+            h(
+              'div',
+              { className: 'cui-ns-grid-2' },
+              CUI_THEME_ORDER.map(tid => {
+                const spec = CUI_THEMES[tid]
+                if (!spec) return null
+                const isSel = v3Theme === tid
+                return h(
+                  'button',
+                  {
+                    key: tid,
+                    type: 'button',
+                    className: 'cui-ns-option',
+                    'data-active': isSel ? '1' : '0',
+                    'data-ns-theme': tid,
+                    onClick: () => selectTheme(tid),
+                  },
+                  h('span', { className: 'cui-ns-radio', 'aria-hidden': 'true' }),
+                  h(
+                    'span',
+                    { className: 'cui-ns-opt-body' },
+                    h('b', null, bi(spec.nameZh, spec.nameEn)),
+                    h('span', null, bi(spec.taglineZh, spec.taglineEn)),
+                  ),
+                )
+              }),
+            ),
+          ),
+
+          h(
+            'div',
+            { key: 'host-glass', className: 'cui-ns-row' },
+            h('div', { className: 'cui-ns-row-text' },
+              h('span', { className: 'cui-ns-label' }, bi('跟随宿主壁纸通透（毛玻璃融合）', 'Match DSH Wallpaper Frosted Glass')),
+              h('span', { className: 'cui-ns-hint' }, bi('默认「晨雾琉璃」已同步皮肤中心透明与模糊参数；打开此项可让其余 3 套主题也透出当前壁纸。', 'Frosted Mist syncs with DSH bubble alpha/blur by default; enable to apply subtle frosted transparency to all themes.'))),
+            h(Switch, {
+              checked: v3Theme === 'glass' || hostGlassOn,
+              disabled: v3Theme === 'glass',
+              onChange: on => {
+                saveHostGlass(on)
+                flashNote(on ? bi('已开启全局宿主通透模式', 'Host frosted glass enabled') : bi('已切回纯色底板', 'Solid surface restored'))
+              },
+            }),
+          ),
+
+          h(
+            'div',
+            { key: 'lang', className: 'cui-ns-row' },
+            h('span', { className: 'cui-ns-label' }, bi('界面语言', 'Interface Language')),
+            h(
+              'div',
+              { className: 'cui-ns-chips' },
+              [
+                { key: 'auto', label: bi('自动', 'Auto') },
+                { key: 'zh', label: '简体中文' },
+                { key: 'en', label: 'English' },
+              ].map(opt =>
+                h('button', {
+                  key: opt.key,
+                  type: 'button',
+                  className: 'cui-ns-chip',
+                  'data-active': uiLangVal === opt.key ? '1' : '0',
+                  onClick: () => void saveSec({ uiLang: opt.key }, '语言偏好已更新', 'Language updated'),
+                }, opt.label),
+              ),
+            ),
+          ),
+        ],
+      ),
+
+      // 2. Placement & Entry Surfaces
+      cuiNsSection(
+        'placement',
+        bi('工作区席位与入口', 'Workspace Placement & Entry'),
+        bi('控制参谋长出现在右侧栏还是对话顶栏全屏视图，以及新会话是否静默待命。', 'Choose whether Chief lives in the right sidebar, top conversation tab, or both.'),
+        [
+          h(
+            'div',
+            { key: 'place', className: 'cui-ns-grid-3' },
+            [
+              { key: 'both', title: bi('右侧栏 + 主页面', 'Sidebar + Main'), hint: bi('默认。边聊边看或大屏整理随时切', 'Best of both worlds') },
+              { key: 'topTab', title: bi('仅主页面（不占侧栏）', 'Main Tab Only'), hint: bi('对话顶栏「参谋长」标签页进入', 'Keeps sidebars clean') },
+              { key: 'sidebar', title: bi('仅右侧栏', 'Sidebar Only'), hint: bi('始终作为右侧伴随边栏存在', 'Compact sidekick dock') },
+            ].map(opt =>
+              h(
+                'button',
+                {
+                  key: opt.key,
+                  type: 'button',
+                  className: 'cui-ns-option',
+                  'data-active': placementMode === opt.key ? '1' : '0',
+                  onClick: () => {
+                    savePlacementPref({ placement: opt.key })
+                    flashNote(bi('席位布局已更新', 'Placement saved'))
+                  },
+                },
+                h('span', { className: 'cui-ns-radio', 'aria-hidden': 'true' }),
+                h('span', { className: 'cui-ns-opt-body' },
+                  h('b', null, opt.title),
+                  h('span', null, opt.hint)),
+              ),
+            ),
+          ),
+
+          h(
+            'div',
+            { key: 'composer-btn', className: 'cui-ns-row' },
+            h('span', { className: 'cui-ns-label' }, bi('输入框旁保留快捷按钮', 'Show button next to chat composer')),
+            h(Switch, {
+              checked: placementPref.showComposerEntry !== false,
+              onChange: on => {
+                savePlacementPref({ showComposerEntry: on })
+                flashNote(bi('入口设置已更新', 'Entry updated'))
+              },
+            }),
+          ),
+
+          h(
+            'div',
+            { key: 'corner-btn', className: 'cui-ns-row' },
+            h('span', { className: 'cui-ns-label' }, bi('右下角保留浮动快捷钮', 'Show floating corner button')),
+            h(Switch, {
+              checked: placementPref.showCornerTrigger !== false,
+              onChange: on => {
+                savePlacementPref({ showCornerTrigger: on })
+                flashNote(bi('入口设置已更新', 'Entry updated'))
+              },
+            }),
+          ),
+
+          h(
+            'div',
+            { key: 'auto-enable', className: 'cui-ns-row' },
+            h('div', { className: 'cui-ns-row-text' },
+              h('span', { className: 'cui-ns-label' }, bi('新会话默认自动启用参谋长', 'Auto-enable Chief in new sessions')),
+              h('span', { className: 'cui-ns-hint' }, bi('推荐关闭：普通聊天保持零打扰，按需手动开启。', 'Recommended off: plain chats stay undisturbed.'))),
+            h(Switch, {
+              checked: Boolean(meta.defaultAutoEnableSessions),
+              onChange: on => void saveSec({ defaultAutoEnableSessions: on }, '默认会话开关已更新', 'Default opt-in updated'),
+            }),
+          ),
+        ],
+      ),
+
+      // 3. Scenario Presets
+      cuiNsSection(
+        'presets',
+        bi('场景运行节奏', 'Collaboration Presets'),
+        bi('一键调整当前参谋长的话语权重与后台守护强度（随时可在工作台顶栏切换）。', 'Quickly switch permission & background patrol presets.'),
+        [
+          h(
+            'div',
+            { key: 'preset-grid', className: 'cui-ns-grid-3' },
+            presets.map(p =>
+              h(
+                'button',
+                {
+                  key: p.id,
+                  type: 'button',
+                  className: 'cui-ns-option',
+                  'data-active': activePreset === p.id ? '1' : '0',
+                  onClick: () => {
+                    void applyScenarioPreset(p.id)
+                    flashNote(bi(`已应用预设：${p.title}`, `Preset: ${p.title}`))
+                  },
+                },
+                h('span', { className: 'cui-ns-radio', 'aria-hidden': 'true' }),
+                h('span', { className: 'cui-ns-opt-body' },
+                  h('b', null, p.title),
+                  h('span', null, `${p.tag} · ${p.desc}`)),
+              ),
+            ),
+          ),
+        ],
+      ),
+
+      // 4. Voice & Hands-Free
+      cuiNsSection(
+        'voice',
+        bi('语音面聊与播报', 'Voice Stage & TTS'),
+        bi('口述手记自动存入独立手记箱，与「资料」页签分离；支持免提 VAD 自动收发。', 'Spoken notes queue in Voice Inbox; supports hands-free auto-VAD.'),
+        [
+          h(
+            'div',
+            { key: 'tts-engine', className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
+            h('span', { className: 'cui-ns-label' }, bi('发音引擎', 'Speech Engine')),
+            h(
+              'div',
+              { className: 'cui-ns-chips' },
+              [
+                { key: 'deepseek', label: bi('DeepSeek 官方', 'DeepSeek API') },
+                { key: 'openai-compat', label: bi('OpenAI 兼容', 'OpenAI Compat') },
+                { key: 'browser', label: bi('本机系统语音', 'System Voice') },
+              ].map(opt =>
+                h('button', {
+                  key: opt.key,
+                  type: 'button',
+                  className: 'cui-ns-chip',
+                  'data-active': ttsProv === opt.key ? '1' : '0',
+                  onClick: () => void saveSec({
+                    tts: {
+                      ...savedTts,
+                      provider: opt.key,
+                      voiceId: opt.key === 'deepseek' ? 'stella' : (opt.key === 'openai-compat' ? 'alloy' : savedTts.voiceId),
+                      format: opt.key === 'deepseek' ? 'wav' : (opt.key === 'openai-compat' ? 'mp3' : savedTts.format),
+                      ...(opt.key === 'deepseek' && ttsProv !== 'deepseek' ? { baseUrl: '' } : {}),
+                      ...(opt.key === 'openai-compat' && ttsProv !== 'openai-compat' && savedTts.provider === 'openai-compat' && savedTts.baseUrl
+                        ? { baseUrl: savedTts.baseUrl }
+                        : {}),
+                    },
+                  }, '发音引擎已保存', 'Speech engine saved'),
+                }, opt.label),
+              ),
+            ),
+          ),
+
+          ttsProv === 'deepseek'
+            ? h(
+                'div',
+                { key: 'ds-voice', className: 'cui-ns-row' },
+                h('span', { className: 'cui-ns-label' }, bi('声线选择', 'Voice')),
+                h(
+                  'div',
+                  { className: 'cui-ns-chips' },
+                  [
+                    { id: 'stella', label: bi('Stella · 女声', 'Stella · Female') },
+                    { id: 'tide', label: bi('Tide · 男声', 'Tide · Male') },
+                  ].map(v =>
+                    h('button', {
+                      key: v.id,
+                      type: 'button',
+                      className: 'cui-ns-chip',
+                      'data-active': ttsVoice === v.id ? '1' : '0',
+                      onClick: () => void saveSec({ tts: { ...savedTts, voiceId: v.id } }, '声线已切换', 'Voice updated'),
+                    }, v.label),
+                  ),
+                ),
+              )
+            : (ttsProv === 'browser'
+                ? h(
+                    'div',
+                    { key: 'sys-voice', className: 'cui-ns-row' },
+                    h('span', { className: 'cui-ns-label' }, bi('系统声线', 'System Voice')),
+                    h(
+                      'select',
+                      {
+                        className: 'cui-ns-input',
+                        style: { maxWidth: 260 },
+                        value: savedTts.browserVoice || '',
+                        onChange: e => void saveSec({ tts: { ...savedTts, browserVoice: e.target.value } }, '系统声线已保存', 'System voice saved'),
+                      },
+                      h('option', { value: '' }, bi('自动匹配中/英文', 'Auto-match language')),
+                      browserVoices.map(v => h('option', { key: v.name, value: v.name }, v.name)),
+                    ),
+                  )
+                : null),
+
+          h(
+            'div',
+            { key: 'speed', className: 'cui-ns-row' },
+            h('span', { className: 'cui-ns-label' }, bi('朗读语速', 'Playback Speed')),
+            h(
+              'div',
+              { className: 'cui-ns-chips' },
+              [0.85, 1.0, 1.15, 1.3].map(sp =>
+                h('button', {
+                  key: sp,
+                  type: 'button',
+                  className: 'cui-ns-chip',
+                  'data-active': Math.abs((Number(savedTts.speed) || 1.0) - sp) < 0.03 ? '1' : '0',
+                  onClick: () => void saveSec({ tts: { ...savedTts, speed: sp } }, `语速 ${sp}x 已保存`, `Speed ${sp}x saved`),
+                }, `${sp}x`),
+              ),
+            ),
+          ),
+
+          h(
+            'div',
+            { key: 'tts-auto', className: 'cui-ns-row' },
+            h('div', { className: 'cui-ns-row-text' },
+              h('span', { className: 'cui-ns-label' }, bi('自动语音播报', 'Automatic Announcements')),
+              h('span', { className: 'cui-ns-hint' }, bi('关键审批、拦截或语音模式回复后自动发声。', 'Speak automatically on key alerts or voice replies.'))),
+            h(Switch, {
+              checked: Boolean(savedTts.enabled),
+              onChange: on => void saveSec({ tts: { ...savedTts, enabled: on } }, '自动播报设置已保存', 'Auto-speak saved'),
+            }),
+          ),
+
+          h(
+            'div',
+            { key: 'vad', className: 'cui-ns-row' },
+            h('div', { className: 'cui-ns-row-text' },
+              h('span', { className: 'cui-ns-label' }, bi('语音模式免提连续聊 (VAD)', 'Hands-free Auto-VAD')),
+              h('span', { className: 'cui-ns-hint' }, bi('说完停顿后自动发送，播完回答自动继续聆听。', 'Auto-sends on pause and resumes listening after reply.'))),
+            h(Switch, {
+              checked: Boolean(savedTts.handsFreeVad),
+              onChange: on => void saveSec({ tts: { ...savedTts, handsFreeVad: on } }, 'VAD 设置已保存', 'VAD setting saved'),
+            }),
+          ),
+
+          savedTts.handsFreeVad
+            ? h(
+                'div',
+                { key: 'vad-ms', className: 'cui-ns-row' },
+                h('span', { className: 'cui-ns-label' }, bi('停顿判定时长', 'Silence Threshold')),
+                h(
+                  'div',
+                  { className: 'cui-ns-chips' },
+                  [{ ms: 900, label: '0.9s' }, { ms: 1300, label: '1.3s' }, { ms: 2000, label: '2.0s' }].map(opt =>
+                    h('button', {
+                      key: opt.ms,
+                      type: 'button',
+                      className: 'cui-ns-chip',
+                      'data-active': (Number(savedTts.vadSilenceMs) || 1300) === opt.ms ? '1' : '0',
+                      onClick: () => void saveSec({ tts: { ...savedTts, vadSilenceMs: opt.ms } }, '停顿阈值已保存', 'Threshold saved'),
+                    }, opt.label),
+                  ),
+                ),
+              )
+            : null,
+
+          h(
+            'div',
+            { key: 'tts-probe', className: 'cui-ns-input-row' },
+            h('button', {
+              type: 'button',
+              className: 'cui-ns-chip',
+              disabled: ttsBusy,
+              onClick: () => void runVoiceProbe(),
+            }, ttsBusy ? bi('合成中…', 'Testing…') : bi('试听语音链路', 'Test Voice')),
+            (ttsPlayer.status === 'playing' || ttsPlayer.status === 'loading')
+              ? h('button', {
+                  type: 'button',
+                  className: 'cui-ns-chip',
+                  onClick: () => stopChiefSpeech(),
+                }, bi('停止试听', 'Stop'))
+              : null,
+            ttsProbeMsg ? h('span', { className: 'cui-ns-hint' }, ttsProbeMsg) : null,
+          ),
+        ],
+      ),
+
+      // 5. Alerts, Budget & Guards
+      cuiNsSection(
+        'alerts-safety',
+        bi('提醒、用量上限与安全护栏', 'Alerts, Budget & Safety'),
+        bi('保持静默保护与可控预算；详细审计日志与远程传呼 Webhook 配置可在参谋长工作台查看。', 'Desktop alerts, managed budget circuit breakers & safety summary.'),
+        [
+          h(
+            'div',
+            { key: 'stat-strip', className: 'cui-ns-stat-strip' },
+            h('div', { className: 'cui-ns-stat-cell' },
+              h('span', { className: 'cui-ns-hint' }, bi('安全拦截总态', 'Safety Guard')),
+              h('b', null, effectiveSafetyOn ? bi('保护开启', 'Active') : bi('已关闭', 'Off'))),
+            h('div', { className: 'cui-ns-stat-cell' },
+              h('span', { className: 'cui-ns-hint' }, bi('累计参谋调用', 'Total Calls')),
+              h('b', null, `${ledger.totalCalls || 0} / ${cuiNsFmtTok(ledger.totalTokens || 0)}`)),
+            h('div', { className: 'cui-ns-stat-cell' },
+              h('span', { className: 'cui-ns-hint' }, bi('本轮托管计数', 'Managed Run')),
+              h('b', null, `${mr.calls || 0} / ${maxCalls > 0 ? maxCalls : '∞'}`)),
+          ),
+
+          h(
+            'div',
+            { key: 'desktop-notify', className: 'cui-ns-row' },
+            h('span', { className: 'cui-ns-label' }, bi('关键节点桌面通知', 'Desktop alerts on approvals & blocks')),
+            h(Switch, {
+              checked: meta.notifyEnabled !== false,
+              onChange: async on => {
+                if (on && notifPerm === 'default') setNotifPerm(await requestNotificationPermission())
+                void saveSec({ notifyEnabled: on }, '桌面通知设置已更新', 'Alerts updated')
+              },
+            }),
+          ),
+
+          h(
+            'div',
+            { key: 'tab-badge', className: 'cui-ns-row' },
+            h('span', { className: 'cui-ns-label' }, bi('后台等待时闪烁标题角标', 'Flash tab badge when waiting')),
+            h(Switch, {
+              checked: tabBadgeOn,
+              onChange: on => {
+                setTabBadgeOn(setTabTitleBadgeEnabled(on))
+                flashNote(bi('标题角标已更新', 'Tab badge updated'))
+              },
+            }),
+          ),
+
+          h(
+            'div',
+            { key: 'auto-summary', className: 'cui-ns-row' },
+            h('span', { className: 'cui-ns-label' }, bi('每轮对话自动附上进度摘要', 'Attach progress summary every turn')),
+            h(Switch, {
+              checked: Boolean(view.autoInject),
+              onChange: on => {
+                patch({ autoInject: on })
+                void act({ action: 'settings.set', autoInject: on })
+                flashNote(bi('摘要附带设置已保存', 'Auto-summary saved'))
+              },
+            }),
+          ),
+
+          h(
+            'div',
+            { key: 'idle-guard', className: 'cui-ns-row' },
+            h('span', { className: 'cui-ns-label' }, bi('AI 卡住或过短回复时自动提醒', 'Remind AI when stuck or brief')),
+            h(Switch, {
+              checked: Boolean(view.guardIdle),
+              onChange: on => {
+                patch({ guardIdle: on })
+                void act({ action: 'settings.set', guardIdle: on })
+                flashNote(bi('防卡住提醒已保存', 'Idle guard saved'))
+              },
+            }),
+          ),
+
+          h(
+            'div',
+            { key: 'budget-calls', className: 'cui-ns-row' },
+            h('span', { className: 'cui-ns-label' }, bi('单轮托管调用上限 (0=不限)', 'Max managed calls per run (0=∞)')),
+            h(
+              'div',
+              { className: 'cui-ns-input-row' },
+              h('input', {
+                type: 'number',
+                className: 'cui-ns-input cui-ns-num',
+                min: 0,
+                max: 500,
+                value: callsDraft !== null ? callsDraft : String(maxCalls),
+                onChange: e => setCallsDraft(e.target.value),
+                onBlur: commitCalls,
+                onKeyDown: e => { if (e.key === 'Enter') commitCalls() },
+              }),
+              h('button', {
+                type: 'button',
+                className: 'cui-ns-chip',
+                onClick: () => void saveSec({ resetManagedBudget: true }, '本轮托管计数已清零', 'Budget reset'),
+              }, bi('清零计数', 'Reset')),
+            ),
+          ),
+
+          h(
+            'div',
+            { key: 'budget-tokens', className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
+            h('span', { className: 'cui-ns-label' }, bi('Token 上限档位', 'Max Tokens Cap')),
+            h(
+              'div',
+              { className: 'cui-ns-chips' },
+              [
+                { val: 100_000, label: '100K' },
+                { val: 300_000, label: '300K' },
+                { val: 500_000, label: '500K' },
+                { val: 1_000_000, label: '1M' },
+                { val: 0, label: bi('不限', '∞') },
+              ].map(opt =>
+                h('button', {
+                  key: opt.label,
+                  type: 'button',
+                  className: 'cui-ns-chip',
+                  'data-active': maxTokens === opt.val ? '1' : '0',
+                  onClick: () => void saveSec({ managedBudgetMaxTokens: opt.val }, `Token 上限：${opt.label}`, `Max tokens: ${opt.label}`),
+                }, opt.label),
+              ),
+            ),
+          ),
+
+          h(
+            'div',
+            { key: 'open-adv', className: 'cui-ns-input-row', style: { paddingTop: 4 } },
+            h('button', {
+              type: 'button',
+              className: 'cui-ns-chip',
+              onClick: () => {
+                patch({ tab: 'boundaries', settingsOpen: false, themeOpen: false })
+                openChiefInMainPage()
+              },
+            }, bi('前往参谋安全边界 →', 'Open Safety Guards →')),
+            h('button', {
+              type: 'button',
+              className: 'cui-ns-chip',
+              onClick: () => {
+                patch({ settingsOpen: true, settingsSubTab: 'notify', themeOpen: false })
+                openChiefInMainPage()
+              },
+            }, bi('配置手机远程传呼 →', 'Open Remote Pager →')),
+          ),
+        ],
+      ),
+
+      noteMsg ? h('div', { className: 'cui-ns-note' }, noteMsg) : null,
+    ),
+  )
+}

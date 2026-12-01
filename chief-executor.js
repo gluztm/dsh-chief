@@ -298,13 +298,22 @@ function runSubprocess(command, cwd, timeoutMs = 20_000) {
   })
 }
 
-function searchFilesFallbackNode(rootDir, pattern, maxHits = 30) {
+function isSafeSearchRegexPattern(pattern) {
+  const s = String(pattern || '')
+  if (!s || s.length > 120) return false
+  if (/(?:[+*?]|\{\d+,?\d*\})\s*\)?\s*(?:[+*?]|\{\d+,?\d*\})/.test(s)) return false
+  return true
+}
+
+function searchFilesFallbackNode(rootDir, pattern, maxHits = 30, { isAllowedFile = null } = {}) {
   const hits = []
   let re = null
-  try {
-    re = new RegExp(pattern, 'i')
-  } catch {
-    re = null
+  if (isSafeSearchRegexPattern(pattern)) {
+    try {
+      re = new RegExp(pattern, 'i')
+    } catch {
+      re = null
+    }
   }
   const needle = String(pattern || '').toLowerCase()
   const skipDirs = new Set(['node_modules', '.git', '.next', 'dist', 'build', '.dsh', '.cache'])
@@ -320,9 +329,23 @@ function searchFilesFallbackNode(rootDir, pattern, maxHits = 30) {
     for (const ent of entries) {
       if (hits.length >= maxHits) break
       const full = path.join(dir, ent.name)
-      if (ent.isDirectory()) {
-        if (!skipDirs.has(ent.name)) walk(full, depth + 1)
-      } else if (ent.isFile()) {
+      let isDir = ent.isDirectory()
+      let isFile = ent.isFile()
+      if (ent.isSymbolicLink()) {
+        try {
+          const st = fs.statSync(full)
+          isDir = st.isDirectory()
+          isFile = st.isFile()
+        } catch {
+          continue
+        }
+      }
+      if (isDir) {
+        if (skipDirs.has(ent.name)) continue
+        if (isAllowedFile && !isAllowedFile(full, true)) continue
+        walk(full, depth + 1)
+      } else if (isFile) {
+        if (isAllowedFile && !isAllowedFile(full, false)) continue
         try {
           const st = fs.statSync(full)
           if (st.size > 512 * 1024) continue
@@ -333,7 +356,7 @@ function searchFilesFallbackNode(rootDir, pattern, maxHits = 30) {
             const line = lines[i]
             const matched = re ? re.test(line) : line.toLowerCase().includes(needle)
             if (matched) {
-              hits.push(`${path.relative(rootDir, full) || ent.name}:${i + 1}: ${clamp(line, 180)}`)
+              hits.push(`${path.relative(rootDir, full) || ent.name}:${i + 1}: ${redactAuditText(line, 180)}`)
               if (hits.length >= maxHits) break
             }
           }
@@ -345,9 +368,43 @@ function searchFilesFallbackNode(rootDir, pattern, maxHits = 30) {
   return hits
 }
 
-function runRgSearch(rootDir, pattern, maxHits = 30) {
+function runRgSearch(rootDir, pattern, maxHits = 30, { isAllowedFile = null } = {}) {
   return new Promise((resolve) => {
-    const child = spawn('rg', ['-n', '--no-heading', '-S', '--max-count', '6', '-g', '!node_modules/**', '-g', '!.git/**', pattern, '.'], {
+    const rgArgs = [
+      '-n',
+      '--no-heading',
+      '-S',
+      '--max-count',
+      '6',
+      '-g',
+      '!node_modules/**',
+      '-g',
+      '!.git/**',
+      '-g',
+      '!.env',
+      '-g',
+      '!.env.*',
+      '-g',
+      '!*.pem',
+      '-g',
+      '!*.key',
+      '-g',
+      '!*.p12',
+      '-g',
+      '!*.pfx',
+      '-g',
+      '!credentials.json',
+      '-g',
+      '!secrets.*',
+      '-g',
+      '!id_rsa*',
+      '-g',
+      '!id_ed25519*',
+      '--',
+      pattern,
+      '.',
+    ]
+    const child = spawn('rg', rgArgs, {
       cwd: rootDir,
       windowsHide: true,
     })
@@ -361,7 +418,7 @@ function runRgSearch(rootDir, pattern, maxHits = 30) {
     }, 5_000)
 
     child.stdout?.on('data', d => {
-      if (out.length < 24_000) out += String(d)
+      if (out.length < 32_000) out += String(d)
     })
     child.on('error', () => {
       if (settled) return
@@ -374,8 +431,21 @@ function runRgSearch(rootDir, pattern, maxHits = 30) {
       settled = true
       clearTimeout(timer)
       if (code === 0 || code === 1) {
-        const lines = out.split(/\r?\n/).filter(Boolean).slice(0, maxHits)
-        resolve(lines)
+        const rawLines = out.split(/\r?\n/).filter(Boolean)
+        const safeLines = []
+        for (const line of rawLines) {
+          const m = line.match(/^([^:]+):(\d+):(.*)$/)
+          if (m) {
+            const relFile = m[1]
+            const absHit = path.resolve(rootDir, relFile)
+            if (isAllowedFile && !isAllowedFile(absHit, false)) continue
+            safeLines.push(`${relFile}:${m[2]}:${redactAuditText(m[3], 180)}`)
+          } else {
+            safeLines.push(redactAuditText(line, 200))
+          }
+          if (safeLines.length >= maxHits) break
+        }
+        resolve(safeLines)
       } else {
         resolve(null)
       }
@@ -838,8 +908,26 @@ export async function executeChiefToolCall(deps, call, execCtx = {}) {
       const searchRoot = path.resolve(cwd, String(args.path || '.').trim() || '.')
       if (!fs.existsSync(searchRoot)) return finish({ tool, ok: false, error: `搜索目录不存在：${searchRoot}`, badge: '⚠️ 搜索目录不存在' }, '搜索代码', displayRelTarget(cwd, searchRoot))
       const maxHits = Math.min(50, Math.max(1, Math.round(Number(args.maxHits) || 30)))
-      let hits = await runRgSearch(searchRoot, pattern, maxHits)
-      if (hits === null) hits = searchFilesFallbackNode(searchRoot, pattern, maxHits)
+      const isAllowedFile = (absPath, isDir = false) => {
+        if (!isPathInsideWorkspace(cwd, absPath)) return false
+        if (!isDir && isSensitiveCredentialPath(absPath, cwd)) return false
+        const targetTool = isDir ? 'list_dir' : 'read_file'
+        if (safetyGuardEnabled !== false) {
+          const wCheck = evaluateGuardWalls({ tool: targetTool, opClass: 'read', targetPath: absPath, cwd })
+          if (wCheck && wCheck.decision === 'block') return false
+        }
+        const pCheck = evaluatePolicyPlugins(policyPlugins, {
+          tool: targetTool,
+          opClass: 'read',
+          targetPath: absPath,
+          cwd,
+          role: permissionMode,
+        })
+        if (pCheck && pCheck.decision === 'block') return false
+        return true
+      }
+      let hits = await runRgSearch(searchRoot, pattern, maxHits, { isAllowedFile })
+      if (hits === null) hits = searchFilesFallbackNode(searchRoot, pattern, maxHits, { isAllowedFile })
       return finish({ tool, ok: true, path: searchRoot, pattern, hits, count: hits.length, badge: `🔎 搜索 "${clamp(pattern, 18)}"` }, '搜索代码', clamp(pattern, 40))
     }
 

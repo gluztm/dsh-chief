@@ -13,7 +13,7 @@
  *    (`todo_write`, `create_goal`, `update_goal`) into the board.
  */
 
-import { normalizeCursorBlocked } from './board-schema.js'
+import { normalizeCursorBlocked, parsePlanStepInput } from './board-schema.js'
 
 const DIGEST_BUDGET = 2500
 
@@ -533,6 +533,10 @@ export function renderDigest(board, extras) {
     if (!body.length && !board.objective) {
       head.push('板子尚空：启动多步工作前必须先调 chief_board({ action: "graph.plan", objective, tasks }) 建立分层任务图（写明 parentId、blockedBy 与负责 subagent）。')
     }
+    const hostPlatform = extras && extras.platform ? String(extras.platform) : process.platform
+    const winPsTip = hostPlatform === 'win32'
+      ? '\n  · Windows PowerShell 速查：多条命令用 `;` 勿用 `&&`，删文件用 `Remove-Item -Force` 勿用 `rm -f`，无 `head`，避开 Store `python` stub。'
+      : ''
     head.push(
       '【强制执行铁律 · 严禁只说不调工具】\n'
       + '  1. 逢变必记：定目标、拆任务、切换推进(doing)/受阻(blocked)/完成(done)、产出结论或断点时，必须当轮调用 chief_board（graph.plan / task.update / cursor.set / note.write）或 chief_memory 落盘，纯文字口头宣告无效。\n'
@@ -540,7 +544,8 @@ export function renderDigest(board, extras) {
       + '  3. 撞墙必奏（宰相边界机制）：执行中若撞墙（权限被拒、沙箱受限、目录禁改、路线死胡同）或用户要求总结工作边界（禁止红线/必做事项/注意事项），必须调用 chief_board({ action: "bounds.propose", field: "forbidden"|"allowed"|"notes", item: "简明边界条文", reason: "撞墙原因" }) 呈交 DSH 参谋长（注：allowed 列即「必做事项」，notes 列即「注意事项」），由参谋长请示用户批准后注入全局边界。'
       + (extras && extras.smartCompactActive
         ? '\n  4. 智选压缩协同：当前已启用「✦ 智选」无阈值共管（硬阈值不触发）；当完成一个阶段子步、排查收口、或上下文占用接近 35%+ 时，主动调用 chief_board({ action: "context.compact", text: "本阶段关键事实与断点摘要" })，由参谋长自动抢救归档入本会话档案柜并轻装压缩。'
-        : ''),
+        : '')
+      + winPsTip,
     )
     if (dropped.length) {
       head.push('预算不够，这些段没进：' + dropped.join('、') + '。需要就用 chief_board snapshot 取全量。')
@@ -559,11 +564,20 @@ export function planFromTodos(argumentsValue) {
     const args = argumentsValue && typeof argumentsValue === 'object' ? argumentsValue : {}
     const todos = Array.isArray(args.todos) ? args.todos : []
     const steps = todos
-      .map((todo, index) => ({
-        id: 'todo-' + index,
-        text: clamp(todo && todo.content !== undefined ? todo.content : todo, 200),
-        done: !!(todo && todo.status === 'completed'),
-      }))
+      .map((todo, index) => {
+        const rawText = clamp(todo && todo.content !== undefined ? todo.content : todo, 200)
+        const parsed = parsePlanStepInput({
+          id: 'todo-' + index,
+          text: rawText,
+          status: todo && todo.status,
+          done: Boolean(todo && todo.status === 'completed'),
+        })
+        return {
+          id: parsed.id || ('todo-' + index),
+          text: parsed.text,
+          done: parsed.done,
+        }
+      })
       .filter(step => step.text !== '')
     return steps.length ? steps : null
   } catch {

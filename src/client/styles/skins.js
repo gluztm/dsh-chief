@@ -1340,6 +1340,7 @@ export const CSS_SKINS = `
     stroke: var(--dnb-border-strong);
     stroke-width: 1.65;
     stroke-linecap: round;
+    stroke-linejoin: round;
     stroke-dasharray: 5 4;
     opacity: 0.78;
   }
@@ -1368,6 +1369,7 @@ export const CSS_SKINS = `
     stroke: var(--dnb-accent);
     stroke-width: 2.3;
     stroke-linecap: round;
+    stroke-linejoin: round;
     stroke-dasharray: 6 18;
     animation: dnb-beam-flow 1.6s linear infinite;
     opacity: 0.92;

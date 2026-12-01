@@ -1,12 +1,9 @@
 /**
- * Conversation memory for dsh-chief.
+ * 会话过程轨迹缓存（Session Transcript Digest）— 仅供内部看板摘要与长程交接垫底使用。
  *
- * The board already holds hand-written notes; this file is the other half:
- * a rolling memory of what this conversation actually did, one entry per turn,
- * written from the Session event log the moment a turn stops. Two consumers
- * read it — the `记忆` tab in the panel and the digest the agent gets back —
- * so the extraction, the classification and the local question answering all
- * live here instead of being duplicated in index.js and client.js.
+ * 注意：面向用户的「参谋记忆（0 字节隔离）」位于 `external-memory.js`，
+ * 面向主对话的「工程档案（资料）」位于 `archives.js`；本模块仅作底层会话事件索引，
+ * 不与上述两者混用。
  *
  * Everything in this module is pure: it takes a board (or a Session) and returns
  * plain values, so the host half and the self-test can both drive it without a

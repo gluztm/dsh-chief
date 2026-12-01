@@ -157,21 +157,56 @@ const EXT_MEM_KINDS = ['none', 'builtin-md', 'mcp-http', 'chief-http', 'markdown
 const EXT_MOOD_KINDS = ['none', 'chief-http', 'cordis']
 const EXT_WS_POLICIES = ['read-write', 'read-only', 'disabled']
 
-function normalizeHttpEndpointUrl(raw) {
+export function isCloudMetadataHost(hostname = '') {
+  const h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '')
+  if (!h) return false
+  return h === '169.254.169.254'
+    || h === '169.254.170.2'
+    || h === '100.100.100.200'
+    || h === 'metadata.google.internal'
+    || h === 'metadata.goog'
+    || h === 'fd00:ec2::254'
+    || h === '0.0.0.0'
+}
+
+export function normalizeHttpEndpointUrl(raw) {
   const s = String(raw == null ? '' : raw).trim().slice(0, 320)
   if (!s) return ''
   try {
     const u = new URL(s)
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return ''
+    if (isCloudMetadataHost(u.hostname)) return ''
     return u.toString().replace(/\/+$/, '')
   } catch {
     return ''
   }
 }
 
-function normalizeEnvVarName(raw) {
+export function isAllowedCredentialEnvName(raw) {
   const s = String(raw == null ? '' : raw).trim().slice(0, 80)
-  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : ''
+  if (!s) return false
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(s)) return false
+  return s === 'DEEPSEEK_API_KEY' || /(?:_KEY|_TOKEN|_SECRET|_AUTH|_APIKEY|_CREDENTIAL)$/i.test(s)
+}
+
+export function normalizeEnvVarName(raw) {
+  const s = String(raw == null ? '' : raw).trim().slice(0, 80)
+  return isAllowedCredentialEnvName(s) ? s : ''
+}
+
+export function isUnsafeLocalVaultPath(rawDir) {
+  const s = String(rawDir == null ? '' : rawDir).trim()
+  if (!s) return false
+  try {
+    const resolved = path.resolve(s).replace(/\\/g, '/').toLowerCase()
+    if (!resolved || resolved === '/' || /^[a-z]:\/?$/.test(resolved)) return true
+    if (/^(?:[a-z]:)?\/(?:windows|program files(?: \(x86\))?|programdata)(?:\/|$)/i.test(resolved)) return true
+    if (/^\/(?:etc|proc|sys|dev|boot|bin|sbin|usr|lib|var\/run)(?:\/|$)/i.test(resolved)) return true
+    if (/\/(?:\.ssh|\.aws|\.gnupg|\.kube|credential[s]?|AppData\/Local\/Google\/Chrome\/User Data|AppData\/Roaming\/Microsoft\/Credentials)(?:\/|$)/i.test(resolved)) return true
+  } catch {
+    return true
+  }
+  return false
 }
 
 function normalizeBoundedInt(raw, defVal, minVal, maxVal) {
@@ -240,7 +275,10 @@ export function normalizeExternalMemoryConfig(raw, prevConfig = null) {
       endpoint: 'endpoint' in rawMem
         ? normalizeHttpEndpointUrl(rawMem.endpoint)
         : normalizeHttpEndpointUrl(prevMem.endpoint),
-      vaultPath: pickStr(rawMem, prevMem, 'vaultPath', 360),
+      vaultPath: (() => {
+        const vp = pickStr(rawMem, prevMem, 'vaultPath', 360)
+        return isUnsafeLocalVaultPath(vp) ? '' : vp
+      })(),
       cordisProviderId: pickStr(rawMem, prevMem, 'cordisProviderId', 80),
       authEnvVar: 'authEnvVar' in rawMem
         ? normalizeEnvVarName(rawMem.authEnvVar)
@@ -478,15 +516,25 @@ export function normalizeTtsConfig(raw, prevConfig = null) {
     return typeof prev.apiKey === 'string' ? prev.apiKey.trim().slice(0, 512) : ''
   })()
 
+  const prevBase = normalizeHttpEndpointUrl(prev.baseUrl)
+  const switchedFromCompatToDeepSeek = prevProvider === 'openai-compat' && provider === 'deepseek'
+  const switchedProvider = Boolean(prevProvider && rawProvider && prevProvider !== rawProvider)
+  const resolvedBaseUrl = 'baseUrl' in src
+    ? (() => {
+        const incomingBase = normalizeHttpEndpointUrl(src.baseUrl)
+        return (switchedFromCompatToDeepSeek && incomingBase && incomingBase === prevBase)
+          ? ''
+          : incomingBase
+      })()
+    : (switchedProvider ? '' : prevBase)
+
   return {
     enabled: pickBool('enabled', DEFAULT_TTS_CONFIG.enabled),
     provider,
     voiceId: pickStr('voiceId', DEFAULT_TTS_CONFIG.voiceId, 120) || DEFAULT_TTS_CONFIG.voiceId,
     format,
     filterMarkdown: pickBool('filterMarkdown', DEFAULT_TTS_CONFIG.filterMarkdown),
-    baseUrl: 'baseUrl' in src
-      ? normalizeHttpEndpointUrl(src.baseUrl)
-      : normalizeHttpEndpointUrl(prev.baseUrl),
+    baseUrl: resolvedBaseUrl,
     model: pickStr('model', DEFAULT_TTS_CONFIG.model, 120) || DEFAULT_TTS_CONFIG.model,
     apiKeyEnv: 'apiKeyEnv' in src
       ? normalizeEnvVarName(src.apiKeyEnv)
@@ -1438,6 +1486,7 @@ export function normalizeSuggestion(raw) {
     popup: Boolean(raw.popup || kind === 'advice' || kind === 'wall_removal'),
     urgency: ['normal', 'high'].includes(raw.urgency) ? raw.urgency : (kind === 'wall_removal' ? 'high' : 'normal'),
     status: ['pending', 'applied', 'dismissed'].includes(raw.status) ? raw.status : 'pending',
+    ...(typeof raw.linkedApprovalId === 'string' && raw.linkedApprovalId.trim() ? { linkedApprovalId: raw.linkedApprovalId.trim().slice(0, 64) } : {}),
     createdAt: Number(raw.createdAt) || Date.now(),
   }
 }
@@ -1559,6 +1608,8 @@ export function normalizeWorkspace(raw) {
   base.runtimeGuard = {
     lastCompactedSeq: Math.max(0, Math.round(Number(rg.lastCompactedSeq) || 0)),
     lastCompactedAt: Math.max(0, Number(rg.lastCompactedAt) || 0),
+    compactRejectedAt: Math.max(0, Number(rg.compactRejectedAt) || 0),
+    lastDowngradedAt: Math.max(0, Number(rg.lastDowngradedAt) || 0),
     autoCompactCount: Math.max(0, Math.round(Number(rg.autoCompactCount) || 0)),
     pendingSmartCompact: rg.pendingSmartCompact && typeof rg.pendingSmartCompact === 'object'
       ? {

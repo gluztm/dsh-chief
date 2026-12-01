@@ -7,7 +7,7 @@
 import { React, h } from '../react-runtime.js'
 import { EXPECTED_BACKEND_BUILD } from '../constants.js'
 import { bi, getUiLangPref, presetList, chiefDisplayName } from '../i18n.js'
-import { patch, savePlacementPref, saveNavLayout, openThemeStudio } from '../store.js'
+import { patch, savePlacementPref, openThemeStudio } from '../store.js'
 import {
   clampTitle,
   shortSession,
@@ -1287,8 +1287,8 @@ export function HandoffTab({ view, themeId = '' }) {
       code: '05 PREFS',
       titleZh: '偏好设置与账本',
       titleEn: 'Preferences & Ledger',
-      subZh: `${chiefDisplayName(view)} · ${langSummary}`,
-      subEn: `${chiefDisplayName(view)} · ${langSummary}`,
+      subZh: `${chiefDisplayName(view)} · ${langSummary} · 已同步接入 DSH 设置页`,
+      subEn: `${chiefDisplayName(view)} · ${langSummary} · Synced with DSH Settings`,
       metaText: `v${EXPECTED_BACKEND_BUILD}`,
       tone: 'accent',
     }),
@@ -1350,7 +1350,7 @@ export function HandoffTab({ view, themeId = '' }) {
             type: 'button',
             className: 'dnb-pill',
             style: { height: 28, padding: '0 9px', fontSize: 11 },
-            title: bi('按当前模型随机抽一个昵称并切对应代表色', 'Roll a nickname matching current model & theme color'),
+            title: bi('随机抽一个昵称并同步对应主题', 'Roll a nickname & matching theme'),
             onClick: () => {
               const catNow = view.secModelsCatalog || (view.secView && view.secView.models) || null
               const curRef = meta.modelRef || meta.resolvedModelRef || meta.followModelRef || ''
@@ -1359,7 +1359,7 @@ export function HandoffTab({ view, themeId = '' }) {
               setChiefNameDraft(rolled)
               void updateSecConfig({ chiefName: rolled })
             },
-          }, bi('🎲 随一个', '🎲 Roll')),
+          }, bi('随一个', 'Roll')),
           h('button', {
             type: 'button',
             className: 'dnb-primary-btn',
@@ -1378,62 +1378,6 @@ export function HandoffTab({ view, themeId = '' }) {
               }, bi('恢复默认', 'Reset'))
             : null,
         ),
-        h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 4, lineHeight: 1.45 } },
-          bi('✨ 彩蛋：叫小鲸鱼（原生简约）、小克（温润纸感）、小G（晨雾琉璃）、哈基米（星夜幻想）会自动切换对应外观；换模型也会自动随一个昵称。',
-            '✨ Easter egg: Naming Whale (Classic), Claude/Clawd (Warm Paper), Codex/GPT (Frosted Mist), or Gemini/Hakimi (Starlight) auto-switches theme; switching models rolls a nickname.')),
-      ),
-      // Navigation Layout Style (Top Classic Tabs vs Left Minimalist Rail)
-      h(
-        'div',
-        { style: { paddingTop: 8, borderTop: '1px solid var(--dnb-border)' } },
-        h('div', { style: { fontSize: 11.5, fontWeight: 500, color: 'var(--dnb-text-2)', marginBottom: 6 } },
-          bi('导航排列样式（宽屏即时生效，窄侧栏自动回退顶部）', 'Navigation Layout (Wide View Toggle)')),
-        h(
-          'div',
-          { className: 'dnb-skin-grid' },
-          [
-            {
-              key: 'top',
-              zh: '顶部标签（经典）',
-              en: 'Top Tabs (Classic)',
-              tagZh: '紧凑横向',
-              tagEn: 'Compact Horizontal',
-              descZh: '所有页签居中平铺在顶栏下方，适合所有窗口宽度',
-              descEn: 'Clean horizontal segmented strip under the header',
-            },
-            {
-              key: 'sidebar',
-              zh: '左侧工作台（极简）',
-              en: 'Left Rail (Studio)',
-              tagZh: '左栏右画布',
-              tagEn: 'Rail + Wide Stage',
-              descZh: '左侧极简竖排导航轨 + 右侧沉浸大画布（所有页签统一生效）',
-              descEn: 'Minimalist left navigation rail with full-width stage for all tabs',
-            },
-          ].map(item => {
-            const active = (view.navLayout || 'sidebar') === item.key
-            return h(
-              'button',
-              {
-                key: item.key,
-                type: 'button',
-                className: 'dnb-skin-card',
-                'data-active': active ? '1' : '0',
-                onClick: () => {
-                  saveNavLayout(item.key)
-                  patch({ notice: bi('已切换导航排列：', 'Navigation layout: ') + bi(item.zh, item.en) })
-                },
-              },
-              h(
-                'div',
-                { className: 'dnb-skin-card-head' },
-                h('span', { className: 'dnb-skin-card-name' }, bi(item.zh, item.en)),
-                h('span', { className: 'dnb-acc-badge', 'data-tone': active ? 'accent' : undefined, style: { fontSize: 10 } }, bi(item.tagZh, item.tagEn)),
-              ),
-              h('div', { className: 'dnb-skin-card-desc' }, bi(item.descZh, item.descEn)),
-            )
-          }),
-        ),
       ),
       // Dedicated Theme Studio entry
       h(
@@ -1450,14 +1394,14 @@ export function HandoffTab({ view, themeId = '' }) {
           },
         },
         h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', lineHeight: 1.45 } },
-          bi('🎨 切换预设主题或进入 DIY 工坊（主题多端同步）。',
-            '🎨 Switch theme presets or open the DIY Workshop (synced across devices).')),
+          bi('切换预设主题或进入 DIY 工坊（主题多端同步）。',
+            'Switch theme presets or open the DIY Workshop (synced across devices).')),
         h('button', {
           type: 'button',
           className: 'dnb-pill',
           style: { height: 26, padding: '0 10px', fontSize: 11 },
           onClick: () => openThemeStudio(),
-        }, bi('🎨 打开外观与 DIY 工坊 →', '🎨 Open Theme Studio →')),
+        }, bi('打开外观与 DIY 工坊 →', 'Open Theme Studio →')),
       ),
       // Interface Language
       h(
@@ -1654,6 +1598,10 @@ export function HandoffTab({ view, themeId = '' }) {
           const effTts = ttsDraft ? { ...savedTts, ...ttsDraft } : savedTts
           const ttsProv = effTts.provider || 'deepseek'
           const ttsVoice = effTts.voiceId || (ttsProv === 'deepseek' ? 'stella' : 'alloy')
+          const customDsBase = String(effTts.baseUrl || '').trim()
+          const customDsNonOfficial = Boolean(
+            customDsBase && !/^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(customDsBase),
+          )
           const ttsStatusInfo = view.ttsStatusInfo || null
           const hostDs = (ttsStatusInfo && ttsStatusInfo.hostDeepSeek) || null
           const ttsRt = (ttsStatusInfo && ttsStatusInfo.runtime) || {}
@@ -1759,6 +1707,10 @@ export function HandoffTab({ view, themeId = '' }) {
                       provider: opt.key,
                       voiceId: opt.key === 'deepseek' ? 'stella' : (opt.key === 'openai-compat' ? 'alloy' : effTts.voiceId),
                       format: opt.key === 'deepseek' ? 'wav' : (opt.key === 'openai-compat' ? 'mp3' : effTts.format),
+                      ...(opt.key === 'deepseek' && ttsProv !== 'deepseek' ? { baseUrl: '' } : {}),
+                      ...(opt.key === 'openai-compat' && ttsProv !== 'openai-compat' && savedTts.provider === 'openai-compat' && savedTts.baseUrl
+                        ? { baseUrl: savedTts.baseUrl }
+                        : {}),
                     }),
                   }, opt.label),
                 ),
@@ -1780,6 +1732,12 @@ export function HandoffTab({ view, themeId = '' }) {
                           dsText = lastDsErr
                             ? bi(`⚠️ 自定义密钥上次试听异常：${lastDsErr}`, `⚠️ Custom key probe failed: ${lastDsErr}`)
                             : bi('✅ 已就绪：使用自定义密钥', '✅ Ready: Custom key saved')
+                        } else if (customDsNonOfficial) {
+                          dsTone = 'amber'
+                          dsText = bi(
+                            `⚠️ 当前设置了自定义代理地址（${customDsBase}），将跳过 DSH 官方登录态直连；若需使用官方免密播报请清空下方自定义地址。${lastDsErr ? ` 上次试听异常：${lastDsErr}` : ''}`,
+                            `⚠️ Custom Base URL (${customDsBase}) bypasses DSH official account auth; clear it below for direct official TTS.${lastDsErr ? ` Last probe: ${lastDsErr}` : ''}`,
+                          )
                         } else if (hostDs.authMode === 'dsh-account') {
                           dsTone = lastDsErr ? 'amber' : 'green'
                           dsText = lastDsErr
@@ -1858,18 +1816,31 @@ export function HandoffTab({ view, themeId = '' }) {
                 className: 'dnb-mini-btn',
                 style: { alignSelf: 'flex-start' },
                 onClick: () => setTtsAdvOpen(v => !v),
-              }, ttsAdvOpen ? bi('▾ 收起自定义密钥 / 代理地址', '▾ Hide custom key & base URL') : bi('▸ 自定义密钥或代理地址（可选）', '▸ Custom API Key / Base URL (optional)')),
+              }, ttsAdvOpen
+                ? bi('▾ 收起自定义密钥 / 代理地址', '▾ Hide custom key & base URL')
+                : (customDsBase
+                    ? bi(`▸ 自定义密钥或代理地址（已填：${customDsBase}）`, `▸ Custom API Key / Base URL (set: ${customDsBase})`)
+                    : bi('▸ 自定义密钥或代理地址（可选）', '▸ Custom API Key / Base URL (optional)'))),
               ttsAdvOpen
                 ? h(
                     'div',
                     { className: 'dnb-tts-field-grid' },
-                    h('input', {
-                      className: 'dnb-input',
-                      style: { height: 27, fontSize: 11.5 },
-                      placeholder: bi('Base URL（默认 api.deepseek.com）', 'Base URL (default api.deepseek.com)'),
-                      value: effTts.baseUrl || '',
-                      onChange: e => setTtsField({ baseUrl: e.target.value }),
-                    }),
+                    h('div', { style: { display: 'flex', gap: 4 } },
+                      h('input', {
+                        className: 'dnb-input',
+                        style: { height: 27, fontSize: 11.5, flex: 1 },
+                        placeholder: bi('Base URL（默认 api.deepseek.com）', 'Base URL (default api.deepseek.com)'),
+                        value: effTts.baseUrl || '',
+                        onChange: e => setTtsField({ baseUrl: e.target.value }),
+                      }),
+                      customDsBase
+                        ? h('button', {
+                            type: 'button',
+                            className: 'dnb-mini-btn',
+                            onClick: () => setTtsField({ baseUrl: '' }),
+                          }, bi('恢复官方默认', 'Reset default'))
+                        : null,
+                    ),
                     h('div', { style: { display: 'flex', gap: 4 } },
                       h('input', {
                         type: 'password',
@@ -2148,7 +2119,7 @@ export function HandoffTab({ view, themeId = '' }) {
             style: { height: 27, padding: '0 10px', fontSize: 11.5 },
             disabled: ttsProbeBusy,
             onClick: () => void runTtsProbe(),
-          }, ttsProbeBusy ? bi('合成中…', 'Testing…') : bi('🔊 试听测试', '🔊 Test Voice')),
+          }, ttsProbeBusy ? bi('合成中…', 'Testing…') : bi('试听测试', 'Test Voice')),
           (ttsPlayer.status === 'playing' || ttsPlayer.status === 'loading')
             ? h('button', {
                 type: 'button',
@@ -2258,7 +2229,7 @@ export function HandoffTab({ view, themeId = '' }) {
                   )
                   patch({ notice: res.toast })
                 },
-              }, bi('🔔 测试桌面提醒与标题角标', '🔔 Test Alert & Tab Badge')),
+              }, bi('测试桌面提醒与标题角标', 'Test Alert & Tab Badge')),
             ),
           ),
 
@@ -2486,11 +2457,11 @@ export function HandoffTab({ view, themeId = '' }) {
                   'div',
                   { style: { display: 'flex', gap: 5, flexWrap: 'wrap' } },
                   [
-                    { key: 'approvalRequired', label: bi('🔐 需要你审批/提权', 'Approvals') },
-                    { key: 'wallBlocked', label: bi('🧱 安全墙拦停', 'Guard Wall') },
-                    { key: 'hazardHalt', label: bi('🚨 高危急停', 'Hazard Halt') },
-                    { key: 'taskDone', label: bi('🌙 托管休眠/完成', 'Task Done') },
-                    { key: 'budgetBreak', label: bi('🛑 预算熔断', 'Budget Cap') },
+                    { key: 'approvalRequired', label: bi('需要你审批/提权', 'Approvals') },
+                    { key: 'wallBlocked', label: bi('安全墙拦停', 'Guard Wall') },
+                    { key: 'hazardHalt', label: bi('高危急停', 'Hazard Halt') },
+                    { key: 'taskDone', label: bi('托管休眠/完成', 'Task Done') },
+                    { key: 'budgetBreak', label: bi('预算熔断', 'Budget Cap') },
                   ].map(ev =>
                     h('button', {
                       key: ev.key,
@@ -2517,14 +2488,14 @@ export function HandoffTab({ view, themeId = '' }) {
                   style: { height: 27, padding: '0 10px', fontSize: 11.5 },
                   disabled: pagerBusy,
                   onClick: () => void runPagerTest(),
-                }, pagerBusy ? bi('发送中…', 'Testing…') : bi('📱 发测试消息到手机', '📱 Send Test')),
+                }, pagerBusy ? bi('发送中…', 'Testing…') : bi('发测试消息到手机', 'Send Test')),
                 h('button', {
                   type: 'button',
                   className: 'dnb-pill',
                   style: { height: 27, padding: '0 10px', fontSize: 11.5 },
                   disabled: pagerBusy,
                   onClick: () => void pushDigestNow(),
-                }, bi('📤 推当前进展', '📤 Push Digest')),
+                }, bi('推当前进展', 'Push Digest')),
                 pagerMsg
                   ? h('span', {
                       style: {

@@ -340,6 +340,10 @@ export async function maybeRunPreCompaction(deps, {
     const seq = Math.max(0, Math.round(Number(usage && usage.seq) || 0))
     const ratioPct = totalTokens > 0 ? (totalTokens / contextWindow) * 100 : 0
     if (permMode === 'strategist') {
+      const rejAt = Number(wsSnapshot.runtimeGuard && wsSnapshot.runtimeGuard.compactRejectedAt) || 0
+      if (rejAt > 0 && (Date.now() - rejAt) < 5 * 60_000) {
+        return { ok: false, skipped: 'compact-rejected-cooldown' }
+      }
       const dedupeKey = `auto_compact:smart:${sid}:${pendingSmart.at || seq}`
       const apr = queueChiefApproval(rootId, {
         category: 'main_workflow',
@@ -422,6 +426,10 @@ export async function maybeRunPreCompaction(deps, {
   }
 
   if (permMode === 'strategist') {
+    const rejAt = Number(wsSnapshot.runtimeGuard && wsSnapshot.runtimeGuard.compactRejectedAt) || 0
+    if (rejAt > 0 && (Date.now() - rejAt) < 5 * 60_000) {
+      return { ok: false, skipped: 'compact-rejected-cooldown' }
+    }
     const dedupeKey = `auto_compact:thresh:${sid}:${seq || Math.round(ratioPct)}`
     const apr = queueChiefApproval(rootId, {
       category: 'main_workflow',

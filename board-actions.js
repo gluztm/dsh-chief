@@ -69,6 +69,7 @@ import {
   safe,
   summary,
   normalizeCursorBlocked,
+  parsePlanStepInput,
 } from './board-schema.js'
 
 import { createBoardHandoffHelpers } from './board-handoff.js'
@@ -264,6 +265,8 @@ export function createBoardActions(deps) {
         paperclip: str(args.paperclip, ''),
         tags: asList(args.tags),
         points: Array.isArray(args.points) ? args.points : undefined,
+        hasHook: true,
+        organizedBy: by === 'chief' ? 'chief' : (Array.isArray(args.points) && args.points.length ? 'user' : 'auto'),
         by,
         rootSessionId: rootSid,
       }, archiveTarget(deps.hostState.activeRuntime, rootSid, { cabinetId: str(args.cabinetId, ''), vaultScope: 'session' }))
@@ -559,6 +562,33 @@ export function createBoardActions(deps) {
     if (action === 'task.update' || action === 'task.claim' || action === 'task.release' || action === 'task.remove') {
       const id = str(args.taskId !== undefined ? args.taskId : args.id, '')
       const index = board.tasks.findIndex(task => task.id === id)
+      if (index < 0 && action === 'task.update' && id) {
+        const planIdx = Array.isArray(board.plan) ? board.plan.findIndex(step => step && step.id === id) : -1
+        if (planIdx >= 0) {
+          const step = board.plan[planIdx]
+          const clips = []
+          const statusVal = str(args.status, '').trim().toLowerCase()
+          if (args.done !== undefined) {
+            step.done = asBool(args.done) === true
+          } else if (['done', 'completed', 'checked', 'finished', '已完成'].includes(statusVal)) {
+            step.done = true
+          } else if (['todo', 'doing', 'pending', 'blocked', 'open'].includes(statusVal)) {
+            step.done = false
+          }
+          const summarySrc = typeof args.summary === 'string'
+            ? args.summary
+            : (typeof args.evidence === 'string' ? args.evidence : (typeof args.note === 'string' ? args.note : undefined))
+          if (typeof summarySrc === 'string') {
+            step.summary = summarySrc.trim().slice(0, 240)
+          }
+          if (typeof args.title === 'string' && args.title.trim()) {
+            const parsedStep = parsePlanStepInput({ ...step, text: args.title.trim(), done: step.done })
+            step.text = clipInto(clips, 'plan.step', parsedStep.text, CAP_PLAN_STEP)
+          }
+          pushLog(board, `${step.done ? '✅ 完成' : '🔄 更新'}计划步骤：${step.text}`, by, session)
+          return clipped({ ok: true, step, mappedFromPlanStep: true, board: saveBoard(board, file) }, clips)
+        }
+      }
       if (index < 0) return { ok: false, error: 'no such task: ' + id }
       const task = board.tasks[index]
       const clips = []
@@ -631,7 +661,11 @@ export function createBoardActions(deps) {
       if (prevStatus !== task.status) {
         pushLog(board, '任务状态更新：#' + task.id + ' ' + task.title.slice(0, 40) + ' → ' + task.status + (task.evidence && task.status === 'done' ? '（验证：' + task.evidence.slice(0, 50) + '）' : ''), by, session)
         // Sync corresponding plan step if present
-        const step = (board.plan || []).find(s => s.id === 's-' + task.id || s.text.startsWith(task.title))
+        const plan = board.plan || []
+        const step = (task.targetPlanStepId ? plan.find(s => s.id === task.targetPlanStepId) : null)
+          || (task.planStepId ? plan.find(s => s.id === task.planStepId) : null)
+          || plan.find(s => s.id === 's-' + task.id)
+          || (task.title && task.title.length >= 6 ? plan.find(s => s.text.startsWith(task.title)) : null)
         if (step) step.done = task.status === 'done'
       }
       return clipped({ ok: true, task, unlocked, board: saveBoard(board, file) }, clips)
@@ -674,17 +708,30 @@ export function createBoardActions(deps) {
       }
       const steps = asList(args.steps)
       if (steps) {
+        const prevPlan = Array.isArray(board.plan) ? board.plan : []
+        const normStepText = (t) => String(t || '')
+          .replace(/^(?:\d+\s*[.、)\]]\s*)+/, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase()
+        const usedPrevIds = new Set()
         board.plan = steps
           .map(raw => {
-            // A bare string in a flattened list is one step, not a step with no
-            // text: the old shape filtered it out and wiped the plan.
-            const step = typeof raw === 'string' ? { text: raw } : (raw && typeof raw === 'object' ? raw : {})
-            const cleanSummary = typeof step.summary === 'string' ? step.summary.trim().slice(0, 240) : ''
+            const parsed = parsePlanStepInput(raw, { generateId: false })
+            let stepId = parsed.id
+            if (!stepId && parsed.text) {
+              const targetNorm = normStepText(parsed.text)
+              const matched = prevPlan.find(p => p && p.id && !usedPrevIds.has(p.id) && (p.text === parsed.text || (targetNorm && normStepText(p.text) === targetNorm)))
+              if (matched) {
+                stepId = matched.id
+                usedPrevIds.add(matched.id)
+              }
+            }
+            if (!stepId) stepId = newId('s')
             return {
-              id: str(step.id, newId('s')),
-              text: clipInto(clips, 'plan.step', str(step.text, ''), CAP_PLAN_STEP),
-              done: asBool(step.done) === true,
-              ...(cleanSummary ? { summary: cleanSummary } : {}),
+              ...parsed,
+              id: stepId,
+              text: clipInto(clips, 'plan.step', parsed.text, CAP_PLAN_STEP),
             }
           })
           .filter(step => step.text !== '')

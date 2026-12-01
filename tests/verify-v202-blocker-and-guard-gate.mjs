@@ -422,6 +422,155 @@ try {
     assert.equal(wsB5.runtimeGuard.interventionTurns, 0, `B5(${mode}): skipped stale intervention must roll back interventionTurns`)
   }
   console.log('[B5 PASS] Stale or mid-turn running interventions are cleanly discarded before delivery')
+
+  // =========================================================================
+  // B6: Session v4 Postmortem Regressions (Auto-Continue, Idle-Guard, Wall Semantics, Win32 Tip, Dedupe)
+  // =========================================================================
+  const acMod = await import(modUrl('auto-continue.js'))
+  const cmdHelpMod = await import(modUrl('command-helpers.js'))
+  const digestMod = await import(modUrl('digest.js'))
+
+  // B6.1: auto-continue accepts DSH v4 `surfaceOp: "append"` & `dsh-chief-execution-request`
+  assert.equal(acMod.isNonAppendSurfaceOp(null), false)
+  assert.equal(acMod.isNonAppendSurfaceOp('append'), false)
+  assert.equal(acMod.isNonAppendSurfaceOp({ op: 'append' }), false)
+  assert.equal(acMod.isNonAppendSurfaceOp({ op: 'replace' }), true)
+  const sidB6 = 'sess-b6-ac-surfaceop'
+  let b6Followups = 0
+  const acB6 = acMod.createAutoContinueEngine({
+    getAgent: () => ({ id: sidB6, status: 'idle', followup: () => { b6Followups += 1 } }),
+    resolveRootSessionId: sid => sid,
+    isChiefStopped: () => false,
+    baseDelayMs: 1000,
+  })
+  acB6.onSessionEvent({ id: sidB6 }, { type: 'turn/start', data: { turn: 1 } })
+  const reqRes = acB6.onSessionEvent({ id: sidB6 }, {
+    type: 'user/message',
+    surfaceOp: 'append',
+    data: { id: 'm1', source: { kind: 'dsh-chief-execution-request' }, content: [{ type: 'text', text: '汇报收口' }] },
+  })
+  assert.equal(reqRes?.action, 'incoming-relay-tracked', 'B6.1: surfaceOp=append + dsh-chief-execution-request must be tracked')
+  acB6.onSessionEvent({ id: sidB6 }, {
+    type: 'assistant/message',
+    surfaceOp: 'append',
+    data: { turn: 1, message: { role: 'assistant', content: [{ type: 'text', text: '收口完毕，这是完整报告。' }] } },
+  })
+  const b6End = acB6.onSessionEvent({ id: sidB6 }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  assert.equal(b6End?.action, 'completed', 'B6.1: visible text with surfaceOp=append MUST NOT trigger false silent auto-continue')
+  assert.equal(b6End?.scheduled, false)
+
+  // Real zero-visible-output (only thinking + replace op skipped) MUST still schedule
+  acB6.onSessionEvent({ id: sidB6 }, { type: 'turn/start', data: { turn: 2 } })
+  acB6.onSessionEvent({ id: sidB6 }, {
+    type: 'assistant/message',
+    surfaceOp: { op: 'replace', startSeq: 1, endSeq: 1 },
+    data: { turn: 2, message: { role: 'assistant', content: [{ type: 'text', text: 'replaced replay should be ignored' }] } },
+  })
+  acB6.onSessionEvent({ id: sidB6 }, {
+    type: 'assistant/message',
+    surfaceOp: 'append',
+    data: { turn: 2, message: { role: 'assistant', content: [{ type: 'thinking', text: 'only thinking' }] } },
+  })
+  const b6Silent = acB6.onSessionEvent({ id: sidB6 }, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+  assert.equal(b6Silent?.action, 'silent-scheduled', 'B6.1: thinking-only turn must still schedule auto-continue')
+  acB6.dispose()
+
+  // B6.2: idle-guard trailing-colon detection & 2x premature nudge limit
+  for (const colonDrop of [
+    '容器内路径前缀不对。改脚本路径：',
+    '还有残留，继续清：',
+    '云机彻底干净。本机清理：',
+    'TEST4 段落已正确并入报告。全部收口，标 done：',
+    '快速修一下脚本（一次性，不再反复试探）：',
+    '立即继续：',
+  ]) {
+    assert.ok(guardMod.detectPrematurePromiseText(colonDrop), `B6.2: trailing colon drop must trigger: ${colonDrop}`)
+  }
+  for (const safeColon of [
+    '缺少云机 config 路径与重启命令，已上报用户。',
+    '请用户确认以下两项：',
+    '验收结论如下：',
+    '收口完毕。',
+  ]) {
+    assert.equal(guardMod.detectPrematurePromiseText(safeColon), '', `B6.2: non-stall text must NOT trigger: ${safeColon}`)
+  }
+
+  const sidB6Guard = 'sess-b6-colon-guard'
+  guardMod.clearInterventions(sidB6Guard)
+  const b6Events = [
+    { type: 'tool/call', data: { turn: 1, name: 'bash', arguments: '{"command":"ls"}' } },
+    { type: 'assistant/message', data: { turn: 1, message: { role: 'assistant', content: [{ type: 'text', text: '改脚本路径：' }] } } },
+  ]
+  const b6Session = { snapshotEvents: () => b6Events }
+  const b6Board = { objective: '完成验证', plan: [{ id: 's1', text: '收口清理', done: false }], tasks: [] }
+  const v1 = guardMod.shouldGuard({ board: b6Board, session: b6Session, sessionId: sidB6Guard, turn: 1, settings: { guardIdle: true } })
+  assert.equal(v1?.kind, 'premature-promise', 'B6.2: 1st colon drop triggers premature-promise')
+  guardMod.noteIntervention(sidB6Guard, 1, v1.kind)
+  const v2 = guardMod.shouldGuard({ board: b6Board, session: b6Session, sessionId: sidB6Guard, turn: 1, settings: { guardIdle: true } })
+  assert.equal(v2?.kind, 'premature-promise', 'B6.2: 2nd colon drop in same turn still triggers premature-promise')
+  guardMod.noteIntervention(sidB6Guard, 1, v2.kind)
+  const v3 = guardMod.shouldGuard({ board: b6Board, session: b6Session, sessionId: sidB6Guard, turn: 1, settings: { guardIdle: true } })
+  assert.equal(v3, null, 'B6.2: capped cleanly at 2 premature-promise nudges per turn')
+  guardMod.clearInterventions(sidB6Guard)
+
+  // Calling log.add counts as recording progress against stale-plan
+  const sidB6Log = 'sess-b6-log-exempt'
+  guardMod.clearInterventions(sidB6Log)
+  const vLog = guardMod.shouldGuard({
+    board: b6Board,
+    session: {
+      snapshotEvents: () => [
+        { type: 'tool/call', data: { turn: 1, name: 'chief_board', arguments: '{"action":"log.add","text":"在途：跑 test4 中"}' } },
+        { type: 'assistant/message', data: { turn: 1, message: { role: 'assistant', content: [{ type: 'text', text: '已记录在途状态并继续观察后台日志输出。' }] } } },
+      ],
+    },
+    sessionId: sidB6Log,
+    turn: 1,
+    settings: { guardIdle: true },
+  })
+  assert.equal(vLog, null, 'B6.2: chief_board(log.add) avoids false stale-plan interruption')
+  guardMod.clearInterventions(sidB6Log)
+
+  // B6.3: wall proposal semantic sanitizer prevents forbid_path -> restrict_write misconfiguration
+  const fixedWall = cmdHelpMod.sanitizeWallProposalSemantics({
+    title: '锁死本机 ComfyUI 模型与工作流目录',
+    ruleType: 'restrict_write',
+    patterns: ['D:/Applications/ComfyUI/models'],
+    reason: '禁止任何代理误删误改本地模型',
+  })
+  assert.equal(fixedWall.ruleType, 'forbid_path', 'B6.3: protective lock-down must auto-correct restrict_write -> forbid_path')
+  const validAllowlist = cmdHelpMod.sanitizeWallProposalSemantics({
+    title: '白名单收窄：仅限 src 目录可写',
+    ruleType: 'restrict_write',
+    patterns: ['src/'],
+    reason: '仅允许在 src 目录内写代码',
+  })
+  assert.equal(validAllowlist.ruleType, 'restrict_write', 'B6.3: explicit allowlist preserves restrict_write')
+
+  // B6.4: Windows PowerShell 1-line tip in renderDigest
+  const winDig = digestMod.renderDigest({ objective: '测试', plan: [{ id: 'p1', text: 'step1', done: false }], tasks: [] }, { platform: 'win32' })
+  const linDig = digestMod.renderDigest({ objective: '测试', plan: [{ id: 'p1', text: 'step1', done: false }], tasks: [] }, { platform: 'linux' })
+  assert.ok(winDig.includes('Remove-Item -Force'), 'B6.4: win32 digest includes PowerShell Remove-Item -Force hint')
+  assert.equal(linDig.includes('Remove-Item -Force'), false, 'B6.4: non-win32 digest omits PowerShell hint')
+
+  // B6.5: Auto-intervention duplicate suppression
+  assert.equal(
+    reviewMod.isDuplicateAutoIntervention(
+      '当前尚有 TEST4 反向回退实测未完成，请立刻执行脚本收集 ClientConnectorError 证据并更新报告。',
+      '当前尚有 TEST4 反向回退实测未完成，请立刻执行脚本收集 ClientConnectorError 证据并更新验收报告。',
+    ),
+    true,
+    'B6.5: near-identical intervention must be flagged as duplicate',
+  )
+  assert.equal(
+    reviewMod.isDuplicateAutoIntervention(
+      '请先修正 before_dispatch 协程定义后重跑测试。',
+      '验收已闭环，请清理 /tmp 临时脚本并汇报 ls 结果。',
+    ),
+    false,
+    'B6.5: distinct next-stage intervention must not be suppressed',
+  )
+  console.log('[B6 PASS] Session v4 postmortem regressions (auto-continue, colon guard, wall sanitizer, win32 tip, review dedupe) verified')
 } finally {
   fs.rmSync(tmpRoot, { recursive: true, force: true })
 }

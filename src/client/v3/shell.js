@@ -40,6 +40,7 @@ import {
   updateSecConfig,
   loadArchives,
   refresh,
+  fetchVoiceInboxApi,
 } from '../api.js'
 import { stopChiefSpeech } from '../tts.js'
 import { Icon, ChiefErrorBoundary, SearchDrawer } from '../components/common.js'
@@ -152,6 +153,10 @@ export function CuiWorkbench({
   }, [view.tab, view.settingsOpen, view.themeOpen])
 
   React.useEffect(() => {
+    if (!view.voiceInboxData) void fetchVoiceInboxApi()
+  }, [])
+
+  React.useEffect(() => {
     if (!moreOpen || typeof document === 'undefined') return undefined
     const close = () => setMoreOpen(false)
     document.addEventListener('click', close)
@@ -175,6 +180,7 @@ export function CuiWorkbench({
   const secBadge = meta.pendingSuggestions || 0
   const archMeta = view.archiveMeta || {}
   const archiveBadge = archMeta.takenOutCount || 0
+  const voicePendingCount = Number((view.voiceInboxData && view.voiceInboxData.pendingCount) || 0)
 
   const extMemBadge = Boolean(
     meta.externalMemory
@@ -329,7 +335,7 @@ export function CuiWorkbench({
                 className: 'cui-seg-btn',
                 'data-active': studioTab === 'diy' ? '1' : '0',
                 onClick: () => patch({ themeStudioTab: 'diy' }),
-              }, bi('✨ DIY 工坊', '✨ DIY Workshop')),
+              }, bi('DIY 工坊', 'DIY Workshop')),
             ),
             studioTab === 'presets'
               ? h(CuiThemePickerGallery, { v3Theme, view, onSelectV3Theme })
@@ -418,14 +424,16 @@ export function CuiWorkbench({
         }, h(Icon, { name: 'waves', size: 13 }))
       : h('button', {
           type: 'button',
-          className: btnClass,
+          className: `${btnClass} cui-voice-head-btn`,
           'data-active': view.voiceModeActive ? '1' : '0',
           'aria-label': bi(`语音面聊 (Alt+V · ${chiefShortName(view)})`, 'Voice Chat (Alt+V)'),
-          'data-cui-tip-title': bi(`语音面聊 · ${chiefShortName(view)}`, 'Voice Chat Stage'),
-          'data-cui-tip-meta': 'Alt+V',
-          'data-cui-tip': bi('打开语音对话舞台，免提聊天或口述记事（手记会自动暂存「资料 → 语音手记」）。', 'Open hands-free voice chat; spoken notes go to Voice Notes draft inbox.'),
+          'data-cui-tip-title': bi(`语音面聊与手记箱 · ${chiefShortName(view)}`, 'Voice Stage & Inbox'),
+          'data-cui-tip-meta': voicePendingCount > 0 ? `${voicePendingCount} ${bi('条待分拣', 'pending')} · Alt+V` : 'Alt+V',
+          'data-cui-tip': bi('打开语音对话舞台；口述手记自动暂存「手记箱」，经梦境整理分拣入记忆或资料。', 'Open Voice Stage; spoken notes queue in Voice Inbox until sorted into Memory or Docs.'),
           onClick: toggleVoiceAction,
-        }, h(Icon, { name: 'voiceSpark', size: 13 })),
+        },
+        h(Icon, { name: 'voiceSpark', size: 13 }),
+        voicePendingCount > 0 ? h('span', { className: 'cui-voice-inbox-dot', 'aria-hidden': 'true' }, voicePendingCount > 9 ? '9+' : String(voicePendingCount)) : null),
     h('button', {
       type: 'button',
       className: `${btnClass} dnb-head-rail-moved`,
@@ -616,11 +624,63 @@ export function CuiWorkbench({
       : null,
   )
 
+  const ledger = (view.secView && view.secView.llmLedger) || meta.llmLedgerSummary || {}
+  const kpiCardsNode = isPage && !isDock && !showVoiceStage && !view.settingsOpen && !view.themeOpen
+    ? h(
+        'div',
+        { className: 'cui-kpi-grid', role: 'region', 'aria-label': bi('工作台概览', 'Workbench Overview') },
+        [
+          {
+            key: 'tasks',
+            label: bi('待办任务', 'Open Tasks'),
+            val: `${openCount}`,
+            sub: tasks.length > 0 ? bi(`已完成 ${doneCount}/${tasks.length}`, `${doneCount}/${tasks.length} done`) : bi('暂无任务', 'No tasks'),
+          },
+          {
+            key: 'archive',
+            label: bi('桌面在用', 'Active Desk'),
+            val: `${archiveBadge}/6`,
+            sub: bi('主对话自动可读上限', 'Shared hot slots'),
+          },
+          {
+            key: 'extmem',
+            label: bi('参谋记忆', 'Private Memory'),
+            val: viewTelemetry.extmem || (extMemBadge ? bi('已就绪', 'Ready') : bi('待机', 'Idle')),
+            sub: bi('对主对话 0 字节隔离', '0-byte isolated'),
+          },
+          {
+            key: 'settings',
+            label: bi('本轮参谋用量', 'Chief Usage'),
+            val: `${ledger.totalCalls || 0}`,
+            sub: bi(`累计 ${Math.round((Number(ledger.totalTokens) || 0) / 1000)}K tokens`, `${Math.round((Number(ledger.totalTokens) || 0) / 1000)}K tokens`),
+          },
+        ].map(k =>
+          h(
+            'button',
+            {
+              key: k.key,
+              type: 'button',
+              className: 'cui-kpi-card',
+              'data-active': k.key !== 'settings' && curTabKey === k.key ? '1' : '0',
+              onClick: () => {
+                if (k.key === 'settings') patch({ settingsOpen: true, themeOpen: false })
+                else navigateTab(k.key)
+              },
+            },
+            h('span', { className: 'cui-kpi-label' }, k.label),
+            h('span', { className: 'cui-kpi-val' }, k.val),
+            h('span', { className: 'cui-kpi-sub' }, k.sub),
+          ),
+        ),
+      )
+    : null
+
   const stageNode = showVoiceStage
     ? h('div', { className: 'cui-stage', style: { padding: 0, display: 'flex', flexDirection: 'column' } }, voiceStageNode)
     : h(
         'div',
         { className: 'cui-stage' },
+        kpiCardsNode,
         h(ChiefErrorBoundary, { key: (view.tab || 'chief') + ':' + (view.sessionId || 'none') }, bodyNode),
       )
 

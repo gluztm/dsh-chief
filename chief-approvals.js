@@ -48,14 +48,52 @@ import { shouldInspectRelayAsCommand } from './command-helpers.js'
 export async function handleSuggestionDecision(deps, { sessionId, suggestionId, decision, editedText, boundField, pinGlobal, _suppressChatReceipt = false, _byUserClick = true }) {
   const rootId = deps.resolveRootSessionId(sessionId) || String(sessionId || 'global')
   let found = null
+  let alreadyProcessedStatus = ''
+  let alreadyResolvedByLinkedApproval = false
   mutateChiefState((state) => {
     const ws = ensureWorkspace(state, rootId)
     const item = ws.suggestions.find(s => s.id === suggestionId)
     if (!item) return
+    if (item.status !== 'pending') {
+      alreadyProcessedStatus = String(item.status || 'processed')
+      pushAuditToWs(ws, {
+        mode: resolveWorkspaceConfig(state, rootId).permissionMode,
+        stage: 'permission_gate',
+        rule: 'replayed_suggestion',
+        decision: 'replayed_suggestion',
+        operation: '重复提交建议拦截',
+        target: clamp(item.title || suggestionId, 80),
+        reason: `该建议已处于 ${alreadyProcessedStatus} 状态，禁止重复重放`,
+        outcome: 'rejected',
+        by: 'operator',
+      }, rootId)
+      return
+    }
     item.status = decision === 'approve' ? 'applied' : 'dismissed'
     found = { ...item }
+    if (item.linkedApprovalId && Array.isArray(ws.pendingApprovals)) {
+      const linkedApr = ws.pendingApprovals.find(a => a && a.id === item.linkedApprovalId)
+      if (linkedApr) {
+        if (linkedApr.status === 'pending') {
+          linkedApr.status = decision === 'approve' ? 'executed' : 'rejected'
+          linkedApr.resolvedAt = Date.now()
+          linkedApr.resolvedBy = 'suggestion_sync'
+          linkedApr.resultMessage = decision === 'approve' ? '已在建议卡中一键采纳投递，避免重复派发' : '已在建议卡中忽略'
+        } else {
+          alreadyResolvedByLinkedApproval = true
+        }
+      }
+    }
   })
+  if (alreadyProcessedStatus) return { ok: false, replayed: true, error: '该建议已处理完毕，禁止重复执行' }
   if (!found) return { ok: false, error: '未找到该请示或建议卡片' }
+  if (alreadyResolvedByLinkedApproval) {
+    return {
+      ok: true,
+      dedupedFromLinkedApproval: true,
+      view: _suppressChatReceipt ? null : await getChiefView(deps, rootId, { autoSummarize: false }),
+    }
+  }
 
   if (decision === 'approve' && found.kind === 'bound') {
     const rawBf = String(boundField || '').trim().toLowerCase()
@@ -538,6 +576,8 @@ export async function handleApprovalDecision(deps, {
   let effSafetyGuardEnabled = true
   let existingNonPending = false
   let hashMismatch = false
+  let expiredApproval = false
+  let downgradedBlocked = false
 
   mutateChiefState((state) => {
     const ws = ensureWorkspace(state, rootId)
@@ -565,7 +605,7 @@ export async function handleApprovalDecision(deps, {
 
     const linkedTaskId = item.taskId || item.resumeTaskId || ''
     const expectedHash = computeApprovalPayloadHash(item.kind, item.payload || {})
-    if (decision === 'approve' && item.payloadHash && item.payloadHash !== expectedHash) {
+    if (decision === 'approve' && (!item.payloadHash || item.payloadHash !== expectedHash)) {
       hashMismatch = true
       found = { ...item, payload: item.payload ? { ...item.payload } : {} }
       item.status = 'failed'
@@ -605,12 +645,73 @@ export async function handleApprovalDecision(deps, {
       return
     }
 
+    if (item.expiresAt && Date.now() > Number(item.expiresAt)) {
+      expiredApproval = true
+      found = { ...item }
+      item.status = 'expired'
+      item.resolvedAt = Date.now()
+      item.resolvedBy = 'safety_guard'
+      item.resultMessage = '审批单已超过有效期'
+      pushAuditToWs(ws, {
+        mode: currentMode,
+        stage: 'permission_gate',
+        rule: 'approval_expired',
+        decision: 'approval_expired',
+        operation: item.operationLabel,
+        target: item.targetLabel,
+        reason: '审批单超过有效期，拒绝放行',
+        outcome: 'rejected',
+        by: 'safety_guard',
+      }, rootId)
+      return
+    }
+
+    const lastDowngradedAt = Number(ws.runtimeGuard && ws.runtimeGuard.lastDowngradedAt) || 0
+    if (
+      decision === 'approve'
+      && ['tool', 'compact', 'relay', 'archive_op'].includes(item.kind)
+      && permissionRank(currentMode) < 2
+      && lastDowngradedAt > 0
+      && Number(item.createdAt || 0) <= lastDowngradedAt
+    ) {
+      downgradedBlocked = true
+      found = { ...item }
+      item.status = 'rejected'
+      item.resolvedAt = Date.now()
+      item.resolvedBy = 'safety_guard'
+      item.resultMessage = '当前会话已降级至 L0/L1，禁止执行历史 L2+ 实权审批'
+      pushAuditToWs(ws, {
+        mode: currentMode,
+        stage: 'permission_gate',
+        rule: 'downgraded_mode_blocked',
+        decision: 'downgraded_mode_blocked',
+        operation: item.operationLabel,
+        target: item.targetLabel,
+        reason: `当前权限等级 ${currentMode} 低于 L2，拒绝执行降级前挂起的历史实权审批`,
+        outcome: 'rejected',
+        by: 'safety_guard',
+      }, rootId)
+      return
+    }
+
     found = { ...item, payload: item.payload ? { ...item.payload } : {} }
+    if (Array.isArray(ws.suggestions)) {
+      for (const s of ws.suggestions) {
+        if (s && s.status === 'pending' && s.linkedApprovalId === approvalId) {
+          s.status = decision === 'approve' ? 'applied' : 'dismissed'
+        }
+      }
+    }
     if (decision !== 'approve') {
       item.status = 'rejected'
       item.resolvedAt = Date.now()
       item.resolvedBy = 'operator'
       item.resultMessage = '用户拒绝执行本次操作'
+      if (item.kind === 'compact') {
+        if (!ws.runtimeGuard || typeof ws.runtimeGuard !== 'object') ws.runtimeGuard = {}
+        ws.runtimeGuard.pendingSmartCompact = null
+        ws.runtimeGuard.compactRejectedAt = Date.now()
+      }
       const ledgerList = Array.isArray(ws.taskLedger) ? ws.taskLedger : (Array.isArray(ws.resumeTasks) ? ws.resumeTasks : [])
       if (linkedTaskId) {
         const linkedTask = ledgerList.find(t => t && (t.taskId === linkedTaskId || t.id === linkedTaskId))
@@ -660,6 +761,8 @@ export async function handleApprovalDecision(deps, {
   })
 
   if (!found) return { ok: false, error: existingNonPending ? '该操作授权已处理完毕，禁止重复放行' : '未找到该待确认操作或已处理完毕' }
+  if (expiredApproval) return { ok: false, expired: true, error: '该操作授权已过期，拒绝执行，请重新发起确认' }
+  if (downgradedBlocked) return { ok: false, downgraded: true, error: '当前会话已降级至只读/助手档（L0/L1），拒绝执行历史 L2+ 实权审批' }
   if (hashMismatch) return { ok: false, tampered: true, error: '审批载荷哈希校验失败，已拒绝执行并写入安全审计' }
   if (decision !== 'approve') {
     return {
@@ -819,7 +922,7 @@ export async function handleApprovalDecision(deps, {
           target: effTarget,
           reasoningEffort: payload.reasoningEffort || payload.effort || 'medium',
           reason: payload.reason || found.reason || '',
-          byUser: false,
+          byUser: true,
         })
         execOk = Boolean(execRes && execRes.ok)
         resultMsg = execOk
@@ -988,26 +1091,44 @@ export async function handleElevationDecision(deps, {
   confirmedChiefRisk = false,
 } = {}) {
   const rootId = (deps && typeof deps.resolveRootSessionId === 'function' ? deps.resolveRootSessionId(sessionId) : '') || String(sessionId || 'global')
-  const stateBefore = loadChiefState()
-  const wsBefore = ensureWorkspace(stateBefore, rootId)
-  const elev = wsBefore.pendingElevation
-  if (!elev || (elevationId && elev.id !== elevationId)) {
-    appendChiefAuditLog(rootId, {
-      mode: resolveWorkspaceConfig(stateBefore, rootId).permissionMode,
-      stage: 'permission_gate',
-      decision: 'invalid_elevation_id',
-      operation: '无效提权请求拦截',
-      target: clamp(elevationId || '(none)', 80),
-      reason: '当前没有匹配的可处理提权申请',
-      outcome: 'rejected',
-      by: 'operator',
-    })
-    return { ok: false, error: '当前没有待处理的提权申请' }
-  }
+  let preCheckErr = null
+  let consumedElev = null
+  let chosenMode = ''
 
-  if (decision !== 'approve') {
-    mutateChiefState((s) => {
-      const ws = ensureWorkspace(s, rootId)
+  mutateChiefState((s) => {
+    const ws = ensureWorkspace(s, rootId)
+    const elev = ws.pendingElevation
+    if (!elev || (elevationId && elev.id !== elevationId)) {
+      pushAuditToWs(ws, {
+        mode: resolveWorkspaceConfig(s, rootId).permissionMode,
+        stage: 'permission_gate',
+        decision: 'invalid_elevation_id',
+        operation: '无效提权请求拦截',
+        target: clamp(elevationId || '(none)', 80),
+        reason: '当前没有匹配的可处理提权申请',
+        outcome: 'rejected',
+        by: 'operator',
+      }, rootId)
+      preCheckErr = { ok: false, error: '当前没有待处理的提权申请' }
+      return
+    }
+    if (elev.expiresAt && Date.now() > Number(elev.expiresAt)) {
+      ws.pendingElevation = null
+      pushAuditToWs(ws, {
+        mode: resolveWorkspaceConfig(s, rootId).permissionMode,
+        stage: 'permission_gate',
+        decision: 'elevation_expired',
+        operation: '过期提权请求拦截',
+        target: elev.id || '(none)',
+        reason: '提权请求已过期，已自动清理',
+        outcome: 'rejected',
+        by: 'safety_guard',
+      }, rootId)
+      preCheckErr = { ok: false, expired: true, error: '该提权申请已过期，请重新发起申请' }
+      return
+    }
+    if (decision !== 'approve') {
+      consumedElev = { ...elev }
       ws.pendingElevation = null
       const elevTaskId = elev.taskId || elev.resumeTaskId || ''
       const ledgerList = Array.isArray(ws.taskLedger) ? ws.taskLedger : (ws.resumeTasks || [])
@@ -1040,32 +1161,45 @@ export async function handleElevationDecision(deps, {
         at: Date.now(),
       })
       if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
-    })
+      return
+    }
+    const requestedMode = normalizePermissionMode(targetMode || elev.targetMode)
+    const maxAllowedMode = (confirmedChiefRisk === true && requestedMode === 'chief')
+      ? 'chief'
+      : (permissionRank(requestedMode) <= permissionRank(elev.targetMode) ? requestedMode : elev.targetMode)
+    chosenMode = normalizePermissionMode(maxAllowedMode)
+    if (permissionRank(chosenMode) <= 0) {
+      preCheckErr = { ok: false, error: '无效的提权目标档位' }
+      return
+    }
+    if (chosenMode === 'chief' && confirmedChiefRisk !== true) {
+      pushAuditToWs(ws, {
+        mode: resolveWorkspaceConfig(s, rootId).permissionMode,
+        stage: 'permission_gate',
+        decision: 'deny_unacknowledged_l3',
+        operation: 'L3 提权风险校验',
+        target: 'chief',
+        reason: '批准提权至最高档 L3 前必须勾选风险知悉确认',
+        outcome: 'denied',
+        by: 'operator',
+      }, rootId)
+      preCheckErr = {
+        ok: false,
+        requireChiefRiskConfirm: true,
+        error: '提权至最高档「L3 · 参谋长模式」必须先阅读风险告知并勾选确认（confirmedChiefRisk: true）！',
+      }
+      return
+    }
+    consumedElev = { ...elev }
+    ws.pendingElevation = null
+  })
+
+  if (preCheckErr) return preCheckErr
+  if (decision !== 'approve') {
     return { ok: true, rejected: true, view: await getChiefView(deps, rootId, { autoSummarize: false }) }
   }
 
-  const chosenMode = normalizePermissionMode(targetMode || elev.targetMode)
-  if (permissionRank(chosenMode) <= 0) {
-    return { ok: false, error: '无效的提权目标档位' }
-  }
-  if (chosenMode === 'chief' && confirmedChiefRisk !== true) {
-    appendChiefAuditLog(rootId, {
-      mode: resolveWorkspaceConfig(loadChiefState(), rootId).permissionMode,
-      stage: 'permission_gate',
-      decision: 'deny_unacknowledged_l3',
-      operation: 'L3 提权风险校验',
-      target: 'chief',
-      reason: '批准提权至最高档 L3 前必须勾选风险知悉确认',
-      outcome: 'denied',
-      by: 'operator',
-    })
-    return {
-      ok: false,
-      requireChiefRiskConfirm: true,
-      error: '提权至最高档「L3 · 参谋长模式」必须先阅读风险告知并勾选确认（confirmedChiefRisk: true）！',
-    }
-  }
-
+  const elev = consumedElev
   const cfgRes = updateChiefConfig({
     sessionId: rootId,
     permissionMode: chosenMode,
@@ -1080,7 +1214,6 @@ export async function handleElevationDecision(deps, {
   const elevTaskId = elev.taskId || elev.resumeTaskId || ''
   mutateChiefState((s) => {
     const ws = ensureWorkspace(s, rootId)
-    ws.pendingElevation = null
     pushAuditToWs(ws, {
       mode: chosenMode,
       stage: 'permission_gate',

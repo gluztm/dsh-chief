@@ -599,7 +599,12 @@ export function buildTaskFlowModel(board, allTasksRaw, filteredTasksRaw, hier, o
   for (const [agentName, aTasks] of tasksByAgent.entries()) {
     if (visitedAgents.has(agentName) || !aTasks.length) continue
     if (opts.filterAgent && agentName !== opts.filterAgent) continue
-    const syntheticAgent = { name: agentName, id: '', status: aTasks.some(t => t.status === 'doing') ? 'running' : 'done' }
+    const syntheticStatus = aTasks.some(t => t.status === 'doing')
+      ? 'running'
+      : (aTasks.some(t => t.status === 'blocked')
+          ? 'blocked'
+          : (aTasks.every(t => t.status === 'done') ? 'done' : 'idle'))
+    const syntheticAgent = { name: agentName, id: '', status: syntheticStatus }
     const branch = buildBranchNode(syntheticAgent, activeStageId)
     if (!branch) continue
     if (opts.statusFilter && opts.statusFilter !== 'all' && !branch.tasks.length && branch.status !== opts.statusFilter) continue
@@ -628,14 +633,16 @@ export function buildTaskFlowModel(board, allTasksRaw, filteredTasksRaw, hier, o
   let doingStages = 0
   let blockedStages = 0
   for (const st of stages) {
+    const hasBlockedMember = st.allTasks.some(t => t.status === 'blocked')
+      || st.agentBranches.some(b => b.status === 'blocked')
     if (st.done) {
       st.status = 'done'
+      st.hasBlockedConflict = hasBlockedMember
       doneStages += 1
-    } else if (
-      st.allTasks.some(t => t.status === 'blocked')
-      || st.agentBranches.some(b => b.status === 'blocked')
-    ) {
+      if (hasBlockedMember) blockedStages += 1
+    } else if (hasBlockedMember) {
       st.status = 'blocked'
+      st.hasBlockedConflict = false
       blockedStages += 1
     } else if (
       st.allTasks.some(t => t.status === 'doing')
@@ -643,9 +650,11 @@ export function buildTaskFlowModel(board, allTasksRaw, filteredTasksRaw, hier, o
       || (firstOpen && firstOpen.id === st.id && hasAnyActivity)
     ) {
       st.status = 'doing'
+      st.hasBlockedConflict = false
       doingStages += 1
     } else {
       st.status = 'todo'
+      st.hasBlockedConflict = false
     }
   }
 
@@ -967,9 +976,11 @@ function splitSvgLines(text, maxChars = 15.5, maxLines = 2) {
 
 /**
  * Deterministic SVG dot-matrix workflow layout (`isLR=false`: vertical spine left
- * with sprouted subagents right; `isLR=true`: horizontal spine top with subagents below).
+ * Unified Workflow SVG Layout Calculator (`isLR=false`: vertical spine left
+ * with sprouted subagents right; `isLR=true`: responsive serpentine horizontal
+ * spine with subagents neatly nested below each step and outer-corridor U-turns).
  */
-export function computeFlowCanvasLayout(flowModel, isLR = false) {
+export function computeFlowCanvasLayout(flowModel, isLR = false, options = {}) {
   const stages = (flowModel && Array.isArray(flowModel.stages)) ? flowModel.stages : []
   const STAGE_W = 246
   const STAGE_H = 74
@@ -987,12 +998,17 @@ export function computeFlowCanvasLayout(flowModel, isLR = false) {
   const spineEdges = []
   const dispatchEdges = []
   const returnEdges = []
+  let maxTurnX = 0
+  let cols = stages.length
+  let totalRows = stages.length ? 1 : 0
 
   if (!stages.length) {
-    return { stages, stageBoxes, agentBoxes, spineEdges, dispatchEdges, returnEdges, svgW: 320, svgH: 150 }
+    return { stages, stageBoxes, agentBoxes, spineEdges, dispatchEdges, returnEdges, svgW: 320, svgH: 150, cols: 0, rows: 0 }
   }
 
   if (!isLR) {
+    cols = 1
+    totalRows = stages.length
     // Top-Down Backbone: clean vertical stages left + subagent lanes right
     let curY = PAD
     for (const stage of stages) {
@@ -1054,32 +1070,123 @@ export function computeFlowCanvasLayout(flowModel, isLR = false) {
         })
       }
     }
+
+    for (let i = 0; i < stageBoxes.length - 1; i += 1) {
+      const sb = stageBoxes[i]
+      const nxt = stageBoxes[i + 1]
+      const st1 = sb.stage.status
+      const st2 = nxt.stage.status
+      const edgeStatus = (st1 === 'blocked' || st2 === 'blocked')
+        ? 'blocked'
+        : (st1 === 'done' ? 'done' : ((st1 === 'doing' || st2 === 'doing') ? 'doing' : 'todo'))
+      spineEdges.push({
+        key: `spine-${sb.stage.id}->${nxt.stage.id}`,
+        edgeStatus,
+        active: st1 === 'doing' || st2 === 'doing',
+        d: `M ${sb.x + sb.w / 2} ${sb.y + sb.h} L ${nxt.x + nxt.w / 2} ${nxt.y - 4}`,
+      })
+    }
   } else {
-    // Left-Right Backbone: horizontal stages along top + subagent lanes below
-    let curX = PAD
-    for (const stage of stages) {
+    // Left-Right Serpentine Backbone: responsive multi-row snake with outer U-turns
+    const LR_PAD = 18
+    const H_GAP = 38
+    const AGENT_TOP_GAP = 52
+    const TURN_LANE = 26
+    const ROW_GAP_PLAIN = 34
+    const ROW_GAP_AGENTS = 44
+    const CORNER_R = 12
+
+    const stageMeta = stages.map(stage => {
       const flat = beamFlattenBranches(stage.agentBranches)
       const maxDepth = flat.reduce((m, e) => Math.max(m, e.depth), 0)
       const bandW = Math.max(STAGE_W, AGENT_W + maxDepth * NEST_OFFSET_X)
-      const sx = curX + Math.round((bandW - STAGE_W) / 2)
-      const sb = { stage, x: sx, y: PAD, w: STAGE_W, h: STAGE_H }
-      stageBoxes.push(sb)
-      stageBoxById.set(stage.id, sb)
+      return { stage, flat, bandW }
+    })
 
-      flat.forEach((entry, bIdx) => {
-        const ax = curX + entry.depth * NEST_OFFSET_X
-        const ay = PAD + STAGE_H + 52 + bIdx * (AGENT_H + AGENT_GAP)
-        agentBoxes.push({
-          ...entry.branch,
-          depth: entry.depth,
-          stageId: stage.id,
-          x: ax,
-          y: ay,
-          w: AGENT_W,
-          h: AGENT_H,
+    const maxRowWidth = Number(options && options.maxRowWidth) || 0
+    if (maxRowWidth <= 0 || stages.length <= 1) {
+      cols = Math.max(1, stages.length)
+    } else {
+      let pickedCols = 1
+      for (let c = stages.length; c >= 2; c -= 1) {
+        const estRows = Math.ceil(stages.length / c)
+        const needW = LR_PAD * 2
+          + c * STAGE_W
+          + (c - 1) * H_GAP
+          + (estRows > 1 ? TURN_LANE : 0)
+          + (estRows > 2 ? TURN_LANE : 0)
+        if (needW <= maxRowWidth) {
+          pickedCols = c
+          break
+        }
+      }
+      if (pickedCols === 1 && maxRowWidth >= 520 && stages.length >= 2) {
+        pickedCols = 2
+      }
+      cols = pickedCols
+    }
+
+    totalRows = Math.ceil(stages.length / cols)
+    const leftTurnLane = totalRows > 2 ? TURN_LANE : 0
+    const colWidths = Array.from({ length: cols }, () => STAGE_W)
+
+    stageMeta.forEach((meta, idx) => {
+      const row = Math.floor(idx / cols)
+      const posInRow = idx % cols
+      const col = (row % 2 === 0) ? posInRow : (cols - 1 - posInRow)
+      meta.row = row
+      meta.col = col
+      meta.dir = row % 2 === 0 ? 1 : -1
+      colWidths[col] = Math.max(colWidths[col], meta.bandW)
+    })
+
+    const colX = []
+    let cx = LR_PAD + leftTurnLane
+    for (let c = 0; c < cols; c += 1) {
+      colX.push(cx)
+      cx += colWidths[c] + H_GAP
+    }
+
+    let curY = LR_PAD
+    for (let r = 0; r < totalRows; r += 1) {
+      const rowMetas = stageMeta.filter(m => m.row === r)
+      const maxBranches = rowMetas.reduce((m, item) => Math.max(m, item.flat.length), 0)
+      const rowStageH = maxBranches > 0
+        ? STAGE_H + AGENT_TOP_GAP + maxBranches * AGENT_H + (maxBranches - 1) * AGENT_GAP
+        : STAGE_H
+
+      for (const meta of rowMetas) {
+        const sx = colX[meta.col] + Math.round((colWidths[meta.col] - STAGE_W) / 2)
+        const sb = {
+          stage: meta.stage,
+          x: sx,
+          y: curY,
+          w: STAGE_W,
+          h: STAGE_H,
+          row: meta.row,
+          col: meta.col,
+          dir: meta.dir,
+        }
+        stageBoxes.push(sb)
+        stageBoxById.set(meta.stage.id, sb)
+
+        meta.flat.forEach((entry, bIdx) => {
+          const ax = colX[meta.col] + entry.depth * NEST_OFFSET_X
+          const ay = curY + STAGE_H + AGENT_TOP_GAP + bIdx * (AGENT_H + AGENT_GAP)
+          agentBoxes.push({
+            ...entry.branch,
+            depth: entry.depth,
+            stageId: meta.stage.id,
+            row: meta.row,
+            x: ax,
+            y: ay,
+            w: AGENT_W,
+            h: AGENT_H,
+          })
         })
-      })
-      curX += bandW + 42
+      }
+
+      curY += rowStageH + (maxBranches > 0 ? ROW_GAP_AGENTS : ROW_GAP_PLAIN)
     }
 
     for (const ab of agentBoxes) {
@@ -1101,47 +1208,86 @@ export function computeFlowCanvasLayout(flowModel, isLR = false) {
         })
       }
       if (dstStage) {
-        const ax = ab.x + Math.round(ab.w * 0.78)
-        const ay = ab.y
-        const tx = dstStage.x + Math.round(dstStage.w * 0.72)
-        const ty = dstStage.y + dstStage.h + 3
-        const my = Math.round((ay + ty) / 2)
         const isCross = Boolean(ab.isCrossStep && dstStage.stage.id !== ab.stageId)
+        let dPath = ''
+        if (srcStage && dstStage.row > srcStage.row) {
+          const ax = ab.x + Math.round(ab.w * 0.5)
+          const ay = ab.y + ab.h
+          const tx = dstStage.x + Math.round(dstStage.w * 0.5)
+          const ty = dstStage.y - 4
+          const my = Math.round((ay + ty) / 2)
+          dPath = `M ${ax} ${ay} C ${ax} ${my}, ${tx} ${my}, ${tx} ${ty}`
+        } else {
+          const ax = ab.x + Math.round(ab.w * 0.78)
+          const ay = ab.y
+          const tx = dstStage.x + Math.round(dstStage.w * 0.72)
+          const ty = dstStage.y + dstStage.h + 3
+          const my = Math.round((ay + ty) / 2)
+          const offsetX = (!srcStage || dstStage.row !== srcStage.row || dstStage.stage.id === srcStage.stage.id || tx >= ax) ? 14 : 0
+          dPath = `M ${ax} ${ay} C ${ax + offsetX} ${my}, ${tx + offsetX} ${my}, ${tx} ${ty}`
+        }
         returnEdges.push({
           key: `ret-${ab.stageId}-${ab.name}`,
           status: stKey,
           active,
           crossStep: isCross,
-          d: `M ${ax} ${ay} C ${ax + 14} ${my}, ${tx + 14} ${my}, ${tx} ${ty}`,
+          d: dPath,
         })
       }
     }
+
+    for (let i = 0; i < stageBoxes.length - 1; i += 1) {
+      const sb = stageBoxes[i]
+      const nxt = stageBoxes[i + 1]
+      const st1 = sb.stage.status
+      const st2 = nxt.stage.status
+      const edgeStatus = (st1 === 'blocked' || st2 === 'blocked')
+        ? 'blocked'
+        : (st1 === 'done' ? 'done' : ((st1 === 'doing' || st2 === 'doing') ? 'doing' : 'todo'))
+      let d = ''
+      if (sb.row === nxt.row) {
+        d = sb.dir === 1
+          ? `M ${sb.x + sb.w} ${sb.y + Math.round(sb.h / 2)} L ${nxt.x - 4} ${nxt.y + Math.round(nxt.h / 2)}`
+          : `M ${sb.x} ${sb.y + Math.round(sb.h / 2)} L ${nxt.x + nxt.w + 4} ${nxt.y + Math.round(nxt.h / 2)}`
+      } else if (sb.dir === 1) {
+        const edgeAgentsRight = agentBoxes
+          .filter(a => a.stageId === sb.stage.id || a.stageId === nxt.stage.id)
+          .map(a => a.x + a.w)
+        const rowColMaxRight = Math.max(sb.x + sb.w, nxt.x + nxt.w, ...edgeAgentsRight)
+        const turnX = rowColMaxRight + 22
+        maxTurnX = Math.max(maxTurnX, turnX + 6)
+        const x1 = sb.x + sb.w
+        const y1 = sb.y + Math.round(sb.h / 2)
+        const x2 = nxt.x + nxt.w + 4
+        const y2 = nxt.y + Math.round(nxt.h / 2)
+        d = `M ${x1} ${y1} L ${turnX - CORNER_R} ${y1} Q ${turnX} ${y1}, ${turnX} ${y1 + CORNER_R} L ${turnX} ${y2 - CORNER_R} Q ${turnX} ${y2}, ${turnX - CORNER_R} ${y2} L ${x2} ${y2}`
+      } else {
+        const edgeAgentsLeft = agentBoxes
+          .filter(a => a.stageId === sb.stage.id || a.stageId === nxt.stage.id)
+          .map(a => a.x)
+        const minLeft = Math.min(sb.x, nxt.x, ...edgeAgentsLeft)
+        const turnX = Math.max(8, minLeft - 22)
+        const x1 = sb.x
+        const y1 = sb.y + Math.round(sb.h / 2)
+        const x2 = nxt.x - 4
+        const y2 = nxt.y + Math.round(nxt.h / 2)
+        d = `M ${x1} ${y1} L ${turnX + CORNER_R} ${y1} Q ${turnX} ${y1}, ${turnX} ${y1 + CORNER_R} L ${turnX} ${y2 - CORNER_R} Q ${turnX} ${y2}, ${turnX + CORNER_R} ${y2} L ${x2} ${y2}`
+      }
+      spineEdges.push({
+        key: `spine-${sb.stage.id}->${nxt.stage.id}`,
+        edgeStatus,
+        active: st1 === 'doing' || st2 === 'doing',
+        d,
+      })
+    }
   }
 
-  for (let i = 0; i < stageBoxes.length - 1; i += 1) {
-    const sb = stageBoxes[i]
-    const nxt = stageBoxes[i + 1]
-    const st1 = sb.stage.status
-    const st2 = nxt.stage.status
-    const edgeStatus = (st1 === 'blocked' || st2 === 'blocked')
-      ? 'blocked'
-      : (st1 === 'done' ? 'done' : ((st1 === 'doing' || st2 === 'doing') ? 'doing' : 'todo'))
-    const d = !isLR
-      ? `M ${sb.x + sb.w / 2} ${sb.y + sb.h} L ${nxt.x + nxt.w / 2} ${nxt.y - 4}`
-      : `M ${sb.x + sb.w} ${sb.y + sb.h / 2} L ${nxt.x - 4} ${nxt.y + nxt.h / 2}`
-    spineEdges.push({
-      key: `spine-${sb.stage.id}->${nxt.stage.id}`,
-      edgeStatus,
-      active: st1 === 'doing' || st2 === 'doing',
-      d,
-    })
-  }
-
-  const maxX = Math.max(...stageBoxes.map(b => b.x + b.w), ...agentBoxes.map(b => b.x + b.w), 260)
+  const finalPad = isLR ? 18 : PAD
+  const maxX = Math.max(...stageBoxes.map(b => b.x + b.w), ...agentBoxes.map(b => b.x + b.w), maxTurnX, 260)
   const maxY = Math.max(...stageBoxes.map(b => b.y + b.h), ...agentBoxes.map(b => b.y + b.h), 120)
-  const svgW = maxX + PAD
-  const svgH = maxY + PAD
-  return { stages, stageBoxes, agentBoxes, spineEdges, dispatchEdges, returnEdges, svgW, svgH }
+  const svgW = maxX + finalPad
+  const svgH = maxY + finalPad
+  return { stages, stageBoxes, agentBoxes, spineEdges, dispatchEdges, returnEdges, svgW, svgH, cols, rows: totalRows }
 }
 
 /**
@@ -1168,6 +1314,7 @@ export function TaskBeamFlowView({
   const canvasRef = React.useRef(null)
   const panRef = React.useRef(null)
   const [isLR, setIsLR] = React.useState(false)
+  const [canvasWidth, setCanvasWidth] = React.useState(0)
   const [zoom, setZoom] = React.useState(1)
   const [hoveredKey, setHoveredKey] = React.useState('')
   const [selectedStageId, setSelectedStageId] = React.useState('')
@@ -1184,6 +1331,26 @@ export function TaskBeamFlowView({
     const agSig = flat.map(e => `${e.branch.name}:${e.branch.status}:${e.branch.returnTargetId || ''}`).join(',')
     return `${s.id}:${s.status}:${s.title.length}:${agSig}`
   }).join('|')
+
+  React.useEffect(() => {
+    const el = canvasRef.current
+    if (!el || typeof window === 'undefined') return undefined
+    const measure = () => {
+      const w = el.clientWidth || 0
+      if (w > 0) setCanvasWidth(prev => (Math.abs(prev - w) >= 4 ? w : prev))
+    }
+    measure()
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(measure)
+      ro.observe(el)
+      return () => ro.disconnect()
+    }
+    if (typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    return undefined
+  }, [isLR, stages.length])
 
   React.useEffect(() => {
     if (externalSelectStage && externalSelectStage.id && stages.some(s => s.id === externalSelectStage.id)) {
@@ -1251,7 +1418,10 @@ export function TaskBeamFlowView({
     )
   }
 
-  const layout = computeFlowCanvasLayout(flowModel, isLR)
+  const availRowW = isLR
+    ? (canvasWidth > 0 ? Math.max(320, Math.floor((canvasWidth - 22) / zoom)) : 620)
+    : 0
+  const layout = computeFlowCanvasLayout(flowModel, isLR, { maxRowWidth: availRowW })
   const { stageBoxes, agentBoxes, spineEdges, dispatchEdges, returnEdges, svgW, svgH } = layout
   const zoomPct = Math.round(zoom * 100)
 
@@ -1280,7 +1450,7 @@ export function TaskBeamFlowView({
     ),
   )
 
-  const canvasMinH = Math.min(430, Math.max(210, Math.round(svgH * zoom) + 18))
+  const canvasMinH = Math.min(480, Math.max(210, Math.round(svgH * zoom) + 20))
 
   return h(
     'div',
@@ -1335,7 +1505,13 @@ export function TaskBeamFlowView({
         {
           ref: canvasRef,
           className: 'dnb-canvas',
-          style: { minHeight: canvasMinH, maxHeight: 500, padding: 10, textAlign: isLR ? 'left' : 'center', cursor: 'grab' },
+          style: {
+            minHeight: canvasMinH,
+            maxHeight: 500,
+            padding: 10,
+            textAlign: (!isLR || (svgW * zoom <= Math.max(canvasWidth - 20, 620))) ? 'center' : 'left',
+            cursor: 'grab',
+          },
           onWheel: e => {
             if (e.ctrlKey || e.metaKey) {
               e.preventDefault()
@@ -1746,6 +1922,9 @@ export function TaskBeamFlowView({
                   { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 2 } },
                   h('span', { className: 'dnb-flow-step-kicker' }, bi('步骤 ', 'Step ') + flowCircledNum(selectedStage.index)),
                   h('span', { className: 'dnb-flow-status-pill', 'data-status': selectedStage.status }, flowStatusLabel(selectedStage.status)),
+                  selectedStage.hasBlockedConflict
+                    ? h('span', { className: 'dnb-flow-status-pill', 'data-status': 'blocked' }, bi('⚠️ 含受阻分支', '⚠️ Blocked branch'))
+                    : null,
                   selCanToggle
                     ? h('button', {
                         type: 'button',

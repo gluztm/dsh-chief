@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export const SECRET_REDACT_PATTERN = /(?:sk-[a-zA-Z0-9_-]{16,}|ghp_[a-zA-Z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|Bearer\s+[A-Za-z0-9._~+/=-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$))/g
+export const SECRET_REDACT_PATTERN = /(?:sk-[a-zA-Z0-9_-]{16,}|ghp_[a-zA-Z0-9]{20,}|gho_[a-zA-Z0-9]{16,}|github_pat_[a-zA-Z0-9_]{20,}|xox[baprs]-[a-zA-Z0-9-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|Bearer\s+[A-Za-z0-9._~+/=-]{20,}|Basic\s+[A-Za-z0-9+/=]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$))/g
 
 let auditIdSeq = 0
 
@@ -27,7 +27,9 @@ function clampSingleLine(value, max) {
 export function redactAuditText(text, maxLen = 220) {
   const raw = String(text == null ? '' : text)
   if (!raw) return ''
-  const redacted = raw.replace(SECRET_REDACT_PATTERN, '[REDACTED]')
+  const redacted = raw
+    .replace(SECRET_REDACT_PATTERN, '[REDACTED]')
+    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[REDACTED]@')
   return clampSingleLine(redacted, maxLen)
 }
 
@@ -84,7 +86,7 @@ export function readRecentAuditJsonl({ sessionId = '', limit = 80 } = {}) {
       try {
         const parsed = JSON.parse(lines[i])
         if (!parsed || typeof parsed !== 'object') continue
-        if (sessionId && parsed.sessionId && parsed.sessionId !== sessionId) continue
+        if (sessionId && parsed.sessionId !== sessionId) continue
         out.push(parsed)
       } catch {}
     }

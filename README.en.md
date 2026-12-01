@@ -56,7 +56,7 @@ flowchart LR
 - **Two plain concepts instead of overlapping switches**: **🛡️ Safety Block** (enforced by code before tools run) and **📝 Rules for AI** (reminded to AI every turn: Must Do / Don't Do / Notes).
 - **Read-only by default**: Even after enabling a session, Chief observes without touching workspace files until you raise the permission tier (`L0`–`L3`).
 - **Keep prompt tokens low**: Only items pinned to the Cognitive Desktop (up to `2,400 tokens / 6 items`) go into each turn; everything else stays on disk until pulled.
-- **Main tab + right sidebar + Collaboration 2.0**: Switch to the top `Chief` tab (hiding the duplicate host input bar); the top-left identity row immediately shows `status dot → Chief nickname → v2.1.0 → icon-only GitHub Star` (one-click starring via local `gh` CLI or browser fallback without cluttering the header); dispatch local `Codex` / `Claude Code` / `Gemini CLI` with live output streams, 2-hop handoff chaining, and verified subagent/peer routing guards.
+- **Main tab + right sidebar + Collaboration 2.0**: Switch to the top `Chief` tab (hiding the duplicate host input bar); the top-left identity row immediately shows `status dot → Chief nickname → v2.2.0 → icon-only GitHub Star` (one-click starring via local `gh` CLI or browser fallback without cluttering the header); dispatch local `Codex` / `Claude Code` / `Gemini CLI` with live output streams, 2-hop handoff chaining, and verified subagent/peer routing guards.
 - **Chief-Only Memory Studio, Bilingual BM25 & Clear Memory-vs-Archive Split (`v2.0.0` – `v2.1.0`)**: Name your Chief in Settings with an out-of-the-box `MEMORY.md` (`sup=<id>` evolution + 200-line cap), 2D/3D Starfield, and locked 5-section `USER_PROFILE.md`; **Chief Memory** handles daily habits and quick fragments (with 1-click `⤒ Precipitate to Archives`), while **Project Archives** store reproducible lessons and pitfalls with near-to-far scope sorting, non-clipping tooltips, CJK+Latin BM25 search, 5-version `history[]` rollback, and `[[WikiLinks]]` (0-byte `@lead` isolated).
 - **V3 Four-Architecture Themes, Community Palettes/DIY Decoupling, Dream Roam 2.0 & Denoised Voice Wake (`v2.1.0` New)**: Ships 4 distinct theme layouts (**Classic Clean / Warm Paper / Frosted Mist / Starlight**) with non-white low-glare light surfaces, keeps active layout intact when applying **Community Palettes / DIY** overlays or wallpapers, adds **Dream Roam 2.0** transcript auditing & topic Wiki compilation (5-per-cabinet cap, lossless rollback), and enhances voice wake matching with DC removal, gain normalization, and 600ms pre-roll segmentation alongside the 6-channel Mobile Pager and `~/.dsh/chief/` theme sync.
 
@@ -91,7 +91,7 @@ Open the `⚙️` gear in the top bar to switch between these three built-in pre
 
 <img src="assets/hero-banner.png?v=2.1.0" alt="dsh-chief v2.1.0 four-architecture V3 panel showcase" width="100%" />
 
-Ships 4 distinct layout architectures (**Classic Clean / Warm Paper / Frosted Mist / Starlight**) with top-bar `nickname + v2.1.0 + icon-only star`, non-clipping global hover tooltips, and low-glare non-white light themes:
+Ships 4 distinct layout architectures (**Classic Clean / Warm Paper / Frosted Mist / Starlight**) with top-bar `nickname + v2.2.0 + icon-only star`, non-clipping global hover tooltips, and low-glare non-white light themes:
 
 | Location | What you do here |
 | :--- | :--- |
@@ -268,6 +268,16 @@ Read the full story and tradeoffs in **[Architecture Evolution (`EVOLUTION.en.md
 </details>
 
 <details>
+<summary>What Changed in v2.2.0</summary>
+
+- **🧠 Clean Split Between Chief Memory & Project Archives**: Chief Memory converges into three clear buckets (Preferences / Rapport / Clues) with strict 0-byte isolation from main chat and Promote to Docs reserved for clues; background reviews automatically route personal habits to Memory and verified engineering findings to Session Archives without cross-pollution, while keeping Session, Global, Topic Wiki, Cognitive Desktop, Voice Notes, and Cold filters strictly separate.
+- **🛡️ 30-Item Full-Plugin Security Audit Hardening (Gemini Lead Audit & Fixes, Claude Co-Audit)**: Blocks relative and symlink reads targeting `.env` or private keys, enforces fail-closed local API guards and SSRF/cloud-metadata protections, isolates cross-origin credentials and per-session settings, and hardens suggestions, approvals, and elevations against replay, tampering, or downgrades.
+- **🎙️ 4-Theme V3 Voice Stage, Serpentine Flow & Native Host Integration**: Ships a 4-theme V3 Voice Stage with an embedded Voice Inbox drawer, integrates native DSH Settings and persisted host frosted-glass styling, upgrades the widescreen workbench and horizontal serpentine task flow canvas, and declutters the composer and cards.
+- **🔄 Live Model Auto-Follow & Long-Task Stability**: Follow-mode tracks each session's live selected model without cross-session bleed; preserves Chinese commas and completion badges in plan steps; supports lightweight summary-and-points archiving while curbing duplicate prompts and rate-limit retry churn.
+
+</details>
+
+<details>
 <summary>What Changed in v2.1.0</summary>
 
 - **🎨 V3 Four-Architecture Visuals, Non-White Light Mode & Community/DIY Decoupling (`src/client/v3/*.js` / `Panel.js` / `custom-theme.js` / `theme-diy.js`)**: Delivers 4 structurally distinct shells (`Classic Clean`, `Warm Paper` top bookmark editorial flow, `Frosted Mist` floating mica islands, and `Starlight` 52px prism rail + bottom status bar) with tinted non-white light palettes; decouples **Community Palettes** and **DIY skins** into cross-layout color overlays (with one-click **Restore Base**).
@@ -398,14 +408,14 @@ Read the full story and tradeoffs in **[Architecture Evolution (`EVOLUTION.en.md
 Search **`dsh-chief`** inside [dshmarket](https://github.com/dsh-market/dsh-market) / DSH Plugin Market, or install via CLI (replace `desktop` with `web` for the web profile):
 
 ```bash
-# Option 1: Install latest release (v2.1.0) from npm
+# Option 1: Install latest release (v2.2.0) from npm
 dsh plugin --profile desktop add dsh-chief
 
 # Option 2: Install directly from GitHub main branch
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# Option 3: Install prebuilt GitHub Release tarball (v2.1.0)
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.1.0/dsh-chief-2.1.0.tgz
+# Option 3: Install prebuilt GitHub Release tarball (v2.2.0)
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.2.0/dsh-chief-2.2.0.tgz
 ```
 
 | DeepSeek Harness (DSH) Version | Panel / Board / Vaults / Pre-Execute Walls | Named Subagent Tree (`task.dispatch` / `team.*`) | Notes |
@@ -417,22 +427,22 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>Modular Architecture (v2.1.0)</summary>
+<summary>Modular Architecture (v2.2.0)</summary>
 
-**In one sentence:** `53` backend modules and `57` frontend modules run locally under `~/.dsh/chief/`, staying completely inactive in unactivated chats, injecting only the Cognitive Desktop into main chat, and keeping custom Chief naming, Memory Studio, Voice Notes, Theme Studio, and GitHub Star sync strictly 0-byte isolated from `@lead`.
+**In one sentence:** `53` backend modules and `59` frontend modules run locally under `~/.dsh/chief/`, staying completely inactive in unactivated chats, injecting only the Cognitive Desktop into main chat, and keeping custom Chief naming, Memory Studio, Voice Notes, Theme Studio, and GitHub Star sync strictly 0-byte isolated from `@lead`.
 
-`v2.1.0` spans **53 backend modules (including 9 isolated modules under `pkg/safety/`, `chief-tts.js`, `voice-inbox.js`, `remote-pager.js`, `external-memory*.js`, `guard-wall-presets.js`, `chief-theme-diy.js`, and `github-star.js`) and 57 frontend modules** (including 9 V3 architecture modules under `src/client/v3/`, zero `export let`, acyclic) for easy audit and maintenance. See [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries and contracts.
+`v2.2.0` spans **53 backend modules (including 9 isolated modules under `pkg/safety/`, `chief-tts.js`, `voice-inbox.js`, `remote-pager.js`, `external-memory*.js`, `guard-wall-presets.js`, `chief-theme-diy.js`, and `github-star.js`) and 59 frontend modules** (including 11 V3 architecture modules under `src/client/v3/`, adding `settings-section.js` & `voice-stage.js`, zero `export let`, acyclic) for easy audit and maintenance. See [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries and contracts.
 
 ```mermaid
 flowchart TB
-  subgraph UI["DSH Right Sidebar & Main Tab (client.js <- 57 modules · 4 V3 Layout Architectures)"]
-    T1["Chief Tab (Inline Voice Stage · Denoised Wake · Lean Controls · Report Export)"]
+  subgraph UI["DSH Right Sidebar & Main Tab (client.js <- 59 modules · 4 V3 Layout Architectures)"]
+    T1["Chief Tab (V3 Voice Stage · Denoised Wake · Lean Controls · Report Export)"]
     T2["Tasks Tab (Bento Objective · Unified Beam Flow · Compact Handoff Bar)"]
     T3["Peers Tab (Collab 2.0 · Codex/Claude/Gemini CLI · Live Stream · Verified Routing)"]
     T5["Docs/Archives (Cognitive Desktop · Near-to-Far Scope · Topic Wiki · Voice Notes · 0B Cold)"]
     T6["Memory Tab (MEMORY.md sup= · 2D/3D Starfield · 1-Click Precipitate · External Bridge)"]
     T7["Guards Tab (Guard Walls · 1-Click Pause Rules · 3 Preset Packs v2)"]
-    T8["Header & Appearance (Nickname+v2.1.0+Star · Community/DIY Overlay · TTS · Pager)"]
+    T8["Header & Appearance (Nickname+v2.2.0+Star · Native settings.section · Host Glass · Pager)"]
   end
 
   subgraph Core["Local Backend & Safety Kernel (Zero External Deps · 53 modules)"]
@@ -490,8 +500,8 @@ flowchart TB
 | Contributor | Role |
 | --- | --- |
 | [gluztm](https://github.com/gluztm) | Creator, product design, and maintainer |
-| [Claude](https://github.com/claude) | Plain-language docs & UI copy overhaul, frontend polish, and V3 "Warm Paper (`linen`)" editorial aesthetic inspiration |
-| [Gemini](https://github.com/gemini-code-assist) | Feature development, `pkg/safety/` kernel, Cognitive Desktop, runtime controls, fan gauge, CI gates, V3 frontend craft & "Starlight (`prism`)" visual style |
+| [Claude](https://github.com/claude) | `v2.2.0` co-audit, plain-language docs & UI copy overhaul, frontend polish, and V3 "Warm Paper (`linen`)" editorial aesthetic inspiration |
+| [Gemini](https://github.com/gemini-code-assist) | Full-plugin security audit & hardening, feature development, `pkg/safety/` kernel, Cognitive Desktop, runtime controls, fan gauge, CI gates, V3 frontend craft & "Starlight (`prism`)" visual style |
 | [Codex](https://github.com/codex) | Modular architecture split, concurrency stress tests, red-team audits, and V3 "Frosted Mist (`glass`)" mica-island aesthetic inspiration |
 | [deepseek-ai](https://github.com/deepseek-ai) | DeepSeek Harness host runtime, SuperAgent workflow alignment, and "Classic Clean (`slate`)" visual baseline |
 

@@ -5,7 +5,7 @@
  */
 
 import crypto from 'node:crypto'
-import { loadArchiveStore } from './archives.js'
+import { loadArchiveStore, mutateArchive } from './archives.js'
 import { normalizePermissionMode, permissionRank, buildCapabilityScope } from './chief-executor.js'
 import { detectPrematurePromiseText, isWaitingExternalInputText } from './idle-guard.js'
 import {
@@ -51,13 +51,17 @@ import {
   maybeRunPreCompaction,
 } from './chief-compaction.js'
 import { applyFactChanges, applyBoardOps, executeChiefArchiveInjectionOp } from './chief-commands.js'
+import { splitMemoryAndArchiveChanges } from './command-helpers.js'
 import { executeBatchSuggestions } from './chief-approvals.js'
+
+export { splitMemoryAndArchiveChanges }
 
 const TURN_REVIEW_SYSTEM = [
   '你是「DSH 参谋长」（宰相级协同与督导中枢）的后台复盘与督导模块。某个对话刚结束一轮输出。',
   '请阅读最新对话片段、工作区核心目标、计划步骤、团队状态、生效边界（🚫 禁止红线 / ✅ 必做事项 / 💡 注意事项）、持久记忆与当前开启的战术开关，只输出一个 JSON 对象：',
   '',
-  '1. `memoryChanges`：仅当出现跨轮次持久有效的规矩、分工、关键架构结论或踩坑教训时才新增/修订/删除；普通干活过程返回 `[]`。严禁保存密码或密钥。',
+  '1. `memoryChanges`：**仅存跨会话通用个人偏好、沟通习惯、简短行为红线或协作默契**（每条精炼 <= 100 字）。**严禁**把具体排障经过、根因取证、代码文件路径/偏移量、命令脚本或某次事件复盘写进 `memoryChanges`（这些工程事实全部属于 `sessionArchives`！）；普通干活过程返回 `[]`。严禁保存密码或密钥。',
+  '1b. `sessionArchives`（**本局工程档案自动沉淀**）：每当本轮产出具体工程发现、排障根因、修复方案、关键文件路径/命令/配置或实测验证结论时，务必在此输出 1~2 条结构化卷宗进「本局档案」：`[{ "title": "简洁标题", "folder": "coords|incidents|contracts|ops|plans", "summary": "一句话结论", "tags": ["..."], "paperclip": "gold|silver|copper", "points": [{ "title": "要点标题", "cue": "速览", "detail": "无损保留路径/命令/根因证据" }], "body": "可选正文" }]`；普通寒暄或未产出具体工程结论返回 `[]`。',
   '2. `boardOps`：若发现当前 `计划步骤 (Plan)` 明显仍对应旧需求/与最新 `总目标 (Objective)` 严重脱节（stale plan），务必输出 `{ "op": "plan.resetForGoal" }` 或 `{ "op": "plan.set", "steps": [...] }` 自动修正计划；也可更新 `task.update` / `cursor.set`。注意：当 `INTERVENTION_SUPERVISOR` 开启时，核心目标已锁定，严禁输出 `objective.set` 擅改目标！',
   '3. `planAssessment`：`{ "stale": true|false, "reason": "…" }`，指明当前计划步骤是否与总目标失配陈旧。',
   '4. `goalStatus` 与 `unmetMustDo`：当开启 `GOAL_MODE` 或 `INTERVENTION_SUPERVISOR`（主动强介入）时重点评估，取值 `"in_progress" | "achieved" | "blocked"`。',
@@ -80,7 +84,8 @@ const TURN_REVIEW_SYSTEM = [
   '',
   '输出格式（严格 JSON）：',
   '{',
-  '  "memoryChanges": [{ "op": "add", "category": "discipline|architecture|progress|preference|team", "text": "…" }],',
+  '  "memoryChanges": [{ "op": "add", "category": "preference|discipline|team", "text": "…" }],',
+  '  "sessionArchives": [{ "title": "…", "folder": "incidents", "summary": "…", "tags": ["…"], "paperclip": "silver", "points": [{ "title": "…", "cue": "…", "detail": "…" }] }],',
   '  "boardOps": [],',
   '  "planAssessment": { "stale": false, "reason": "" },',
   '  "goalStatus": "in_progress",',
@@ -97,6 +102,56 @@ const TURN_REVIEW_SYSTEM = [
   '  "desktopArchivePin": null',
   '}',
 ].join('\n')
+
+const AUTO_INTERVENTION_DEDUPE_WINDOW_MS = 90_000
+const INFLIGHT_HEARTBEAT_WINDOW_MS = 90_000
+const INFLIGHT_HEARTBEAT_RE = /(?:^|\s)(?:在途[：:]|heartbeat[：:]|后台.{0,12}(?:运行|跑着))/i
+const lastAutoInterventionByRoot = new Map()
+
+function normalizeSimilarityText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\s`*_#>\-—~·.,，。!！?？:：;；"'()[\]{}（）【】]/g, '')
+}
+
+/** Detect near-duplicate auto-intervention directives (bigram Dice >= 0.80 or 80-char prefix match). */
+export function isDuplicateAutoIntervention(prevText, nextText) {
+  const a = normalizeSimilarityText(prevText)
+  const b = normalizeSimilarityText(nextText)
+  if (!a || !b) return false
+  if (a === b) return true
+  if (a.length >= 80 && b.length >= 80 && a.slice(0, 80) === b.slice(0, 80)) return true
+  if (a.length < 12 || b.length < 12) return false
+  const bgA = new Set()
+  for (let i = 0; i < a.length - 1; i += 1) bgA.add(a.slice(i, i + 2))
+  let hits = 0
+  const bgB = new Set()
+  for (let i = 0; i < b.length - 1; i += 1) {
+    const g = b.slice(i, i + 2)
+    if (!bgB.has(g)) {
+      bgB.add(g)
+      if (bgA.has(g)) hits += 1
+    }
+  }
+  const union = bgA.size + bgB.size
+  if (!union) return false
+  return ((2 * hits) / union) >= 0.80
+}
+
+function hasRecentInflightHeartbeatLog(board, now = Date.now()) {
+  const logs = Array.isArray(board && board.log) ? board.log : []
+  for (let i = logs.length - 1; i >= Math.max(0, logs.length - 8); i -= 1) {
+    const entry = logs[i]
+    if (!entry || !entry.text) continue
+    const by = String(entry.by || '').toLowerCase()
+    if (by === 'chief' || by === 'guard') continue
+    const at = Number(entry.at) || 0
+    if (at > 0 && now - at <= INFLIGHT_HEARTBEAT_WINDOW_MS && INFLIGHT_HEARTBEAT_RE.test(String(entry.text))) {
+      return true
+    }
+  }
+  return false
+}
 
 function buildArchiveCandidates(deps, rootId, stateSnapshot, { autoPilot = false } = {}) {
   if (!rootId || rootId === 'global') return []
@@ -355,6 +410,8 @@ function extractLatestTurnDigest(agent, turn) {
 
 const lastReviewAtByRoot = new Map()
 const lastFallbackStampByRoot = new Map()
+const inFlightReviews = new Set()
+const reviewErrorTrackByRoot = new Map()
 
 export function scheduleChiefTurnReview(deps, { agent, sessionId, turn, abnormalTrigger = '', delayOverrideMs = null }) {
   const sid = String(sessionId || (agent && agent.id) || '').trim()
@@ -407,6 +464,13 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
   const sid = String(sessionId || (agent && agent.id) || '').trim()
   if (!sid) return { ok: false, skipped: 'no-session' }
   const rootId = (deps.resolveRootSessionId && deps.resolveRootSessionId(sid, agent)) || sid
+  if (inFlightReviews.has(rootId)) {
+    return { ok: false, skipped: 'in-flight' }
+  }
+  const errTrack = reviewErrorTrackByRoot.get(rootId)
+  if (!force && errTrack && errTrack.backoffUntil > Date.now()) {
+    return { ok: false, skipped: 'error-backoff', retryAfterMs: errTrack.backoffUntil - Date.now() }
+  }
 
   const stateBefore = loadChiefState()
   const effCfgBefore = resolveWorkspaceConfig(stateBefore, rootId)
@@ -530,6 +594,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
   }
 
   lastReviewAtByRoot.set(rootId, now)
+  inFlightReviews.add(rootId)
   const isAutoPilotActiveNow = Boolean(runMode === 'managed' && !effCfgBefore.stopped)
   const reviewWorkId = beginChiefActiveWork(rootId, {
     tone: 'neon',
@@ -621,11 +686,25 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
   const parsed = res && res.ok ? extractJsonObject(res.text) : null
   if (!res.ok || !parsed) {
     const errTag = !res.ok ? (res.error || 'review-llm-failed') : 'non-json-review'
+    const isPermErr = /(?:401|403|unauthorized|forbidden|invalid[_\s-]*api[_\s-]*key|insufficient[_\s-]*(?:balance|quota|funds)|quota[_\s-]*exceeded|billing|payment required)/i.test(String(errTag))
+    const prevErr = reviewErrorTrackByRoot.get(rootId) || { failCount: 0, backoffUntil: 0 }
+    const nextFailCount = prevErr.failCount + 1
+    const backoffMs = isPermErr
+      ? Math.min(15 * 60_000, 120_000 * Math.pow(2, Math.min(3, nextFailCount - 1)))
+      : (nextFailCount >= 3 ? Math.min(5 * 60_000, 15_000 * Math.pow(2, nextFailCount - 3)) : 0)
+    reviewErrorTrackByRoot.set(rootId, {
+      failCount: nextFailCount,
+      backoffUntil: backoffMs > 0 ? (Date.now() + backoffMs) : 0,
+    })
+    if (reviewErrorTrackByRoot.size > 128) {
+      const oldestErrKey = reviewErrorTrackByRoot.keys().next().value
+      if (oldestErrKey && oldestErrKey !== rootId) reviewErrorTrackByRoot.delete(oldestErrKey)
+    }
     if (interventionChannel) {
       if (typeof deps.appendBoardLog === 'function' && rootId !== 'global') {
-        deps.appendBoardLog(rootId, `⚠️ 强介入后台复盘异常（${clamp(errTag, 100)}），准备自动重试/兜底检查`, 'chief')
+        deps.appendBoardLog(rootId, `⚠️ 强介入后台复盘异常（${clamp(errTag, 100)}）${backoffMs > 0 ? `，已进入退避 ${Math.round(backoffMs / 1000)}s` : '，准备自动重试/兜底检查'}`, 'chief')
       }
-      if (!force && abnormalTrigger !== 'review_retry') {
+      if (!force && abnormalTrigger !== 'review_retry' && backoffMs === 0) {
         scheduleChiefTurnReview(deps, { agent, sessionId: sid, turn, abnormalTrigger: 'review_retry', delayOverrideMs: 5_000 })
       }
       const permCheck = normalizePermissionMode(effCfgBefore.permissionMode, {
@@ -674,6 +753,11 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     return !res.ok ? { ok: false, error: res.error } : { ok: false, error: 'non-json-review' }
   }
 
+  if (!force && res && res.ok && parsed) {
+    reviewErrorTrackByRoot.delete(rootId)
+  } else if (force && res && res.ok && parsed) {
+    reviewErrorTrackByRoot.delete(rootId)
+  }
   const cfgNow = resolveWorkspaceConfig(loadChiefState(), rootId)
   const wsNowPerm = ensureWorkspace(loadChiefState(), rootId)
   const hasAckNow = hasValidChiefRiskAck(wsNowPerm)
@@ -785,6 +869,8 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     )
   }
 
+  const orthogonalSplit = splitMemoryAndArchiveChanges(parsed.memoryChanges, parsed.sessionArchives)
+
   mutateChiefState((s) => {
     const ws = ensureWorkspace(s, rootId)
     ws.reviewCursors[cursorKey] = digest.stamp
@@ -793,7 +879,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     }
     if (permRankNow >= 1) {
       const activeCluster = getLinkedCluster(s, rootId)
-      applyFactChanges(ws, numberedFacts, parsed.memoryChanges, speaker, {
+      applyFactChanges(ws, numberedFacts, orthogonalSplit.memoryChanges, speaker, {
         originRootId: rootId,
         peerRootIds: activeCluster.filter(id => id !== rootId),
       })
@@ -931,9 +1017,11 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
         ...normalizeTacticalModes(ws.config.tacticalModes),
         intervention: false,
       }
-      s.config.tacticalModes = {
-        ...normalizeTacticalModes(s.config.tacticalModes),
-        intervention: false,
+      if (rootId === 'global' && s.config && typeof s.config === 'object') {
+        s.config.tacticalModes = {
+          ...normalizeTacticalModes(s.config.tacticalModes),
+          intervention: false,
+        }
       }
       hazardAlertCreated = {
         id: nextId('hazard'),
@@ -957,7 +1045,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
         at: Date.now(),
       })
       if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
-      pushAuditToWs(ws, { mode: permNow, stage: 'safety_guard', decision: 'hazard_stop', operation: '高危操作急停', target: 'lead', reason: hazardAlertCreated.reason, outcome: 'blocked', by: 'chief' })
+      pushAuditToWs(ws, { mode: permNow, stage: 'safety_guard', decision: 'hazard_stop', operation: '高危操作急停', target: 'lead', reason: hazardAlertCreated.reason, outcome: 'blocked', by: 'chief' }, rootId)
       pushAlertEventToWs(ws, {
         kind: 'hazard_halt',
         level: 'danger',
@@ -980,7 +1068,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
         ...normalizeTacticalModes(ws.config.tacticalModes),
         intervention: false,
       }
-      if (s.config && typeof s.config === 'object') {
+      if (rootId === 'global' && s.config && typeof s.config === 'object') {
         s.config.tacticalModes = {
           ...normalizeTacticalModes(s.config.tacticalModes),
           intervention: false,
@@ -999,7 +1087,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
         at: Date.now(),
       })
       if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
-      pushAuditToWs(ws, { mode: permNow, stage: 'safety_guard', decision: 'blocker_pause', operation: '外部硬阻塞暂停强介入', target: 'lead', reason: blockerPauseReason, outcome: 'paused', by: 'chief' })
+      pushAuditToWs(ws, { mode: permNow, stage: 'safety_guard', decision: 'blocker_pause', operation: '外部硬阻塞暂停强介入', target: 'lead', reason: blockerPauseReason, outcome: 'paused', by: 'chief' }, rootId)
       pushAlertEventToWs(ws, {
         kind: 'blocker_halt',
         level: 'warn',
@@ -1070,9 +1158,11 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
             ...normalizeTacticalModes(ws.config.tacticalModes),
             intervention: false,
           }
-          s.config.tacticalModes = {
-            ...normalizeTacticalModes(s.config.tacticalModes),
-            intervention: false,
+          if (rootId === 'global' && s.config && typeof s.config === 'object') {
+            s.config.tacticalModes = {
+              ...normalizeTacticalModes(s.config.tacticalModes),
+              intervention: false,
+            }
           }
           ws.runtimeGuard.circuitBroken = true
           ws.runtimeGuard.circuitReason = circuitReason
@@ -1106,7 +1196,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
               })
               if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
             }
-            pushAuditToWs(ws, { mode: permNow, stage: 'permission_gate', decision: 'readonly_inspection', operation: '强介入只读巡检', target: 'chief_panel', reason: clamp(cleanBody, 120), outcome: 'ok', by: 'chief' })
+            pushAuditToWs(ws, { mode: permNow, stage: 'permission_gate', decision: 'readonly_inspection', operation: '强介入只读巡检', target: 'chief_panel', reason: clamp(cleanBody, 120), outcome: 'ok', by: 'chief' }, rootId)
           } else if (permRankNow === 1) {
             // L1 Assistant: manages internal Chief board/facts/suggestions only; does NOT inject into @lead
             const sug = normalizeSuggestion({
@@ -1129,16 +1219,16 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
               at: Date.now(),
             })
             if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
-            pushAuditToWs(ws, { mode: permNow, stage: 'permission_gate', decision: 'suggested_only', operation: '强介入转建议卡', target: 'lead', reason: clamp(cleanBody, 120), outcome: 'ok', by: 'chief' })
+            pushAuditToWs(ws, { mode: permNow, stage: 'permission_gate', decision: 'suggested_only', operation: '强介入转建议卡', target: 'lead', reason: clamp(cleanBody, 120), outcome: 'ok', by: 'chief' }, rootId)
           } else if (permRankNow === 2) {
             // L2 Strategist: requires explicit user approval popup before sending followup into @lead!
             interventionForApproval = cleanBody
             interventionDedupeKey = `intv:${rootId}:${digest.stamp}:${sig}`
-            pushAuditToWs(ws, { mode: permNow, stage: 'permission_gate', decision: 'pending_approval', operation: '强介入督导主对话', target: 'lead', reason: clamp(cleanBody, 120), outcome: 'pending', by: 'chief' })
+            pushAuditToWs(ws, { mode: permNow, stage: 'permission_gate', decision: 'pending_approval', operation: '强介入督导主对话', target: 'lead', reason: clamp(cleanBody, 120), outcome: 'pending', by: 'chief' }, rootId)
           } else {
             // L3 Chief of Staff (ack verified): full autonomous intervention
             interventionMessage = cleanBody
-            pushAuditToWs(ws, { mode: permNow, stage: 'executor', decision: 'executed', operation: '强介入自动督导推进', target: 'lead', reason: clamp(cleanBody, 120), outcome: 'ok', by: 'chief' })
+            pushAuditToWs(ws, { mode: permNow, stage: 'executor', decision: 'executed', operation: '强介入自动督导推进', target: 'lead', reason: clamp(cleanBody, 120), outcome: 'ok', by: 'chief' }, rootId)
           }
         }
       }
@@ -1320,6 +1410,15 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
         staleInterventionSkipped = 'stale-turn'
       }
     }
+    if (!staleInterventionSkipped) {
+      const nowMs = Date.now()
+      const prevAuto = lastAutoInterventionByRoot.get(rootId)
+      if (prevAuto && (nowMs - prevAuto.at < AUTO_INTERVENTION_DEDUPE_WINDOW_MS) && isDuplicateAutoIntervention(prevAuto.text, interventionMessage)) {
+        staleInterventionSkipped = 'duplicate-intervention'
+      } else if (hasRecentInflightHeartbeatLog(board, nowMs)) {
+        staleInterventionSkipped = 'inflight-heartbeat'
+      }
+    }
     if (staleInterventionSkipped) {
       mutateChiefState((s) => {
         const ws = ensureWorkspace(s, rootId)
@@ -1345,6 +1444,11 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     }).catch(err => ({ ok: false, deliveredPhysical: false, error: String(err && err.message ? err.message : err) }))
     const deliveredOk = Boolean(delivRes && delivRes.ok && delivRes.deliveredPhysical !== false)
     if (deliveredOk) {
+      lastAutoInterventionByRoot.set(rootId, { text: interventionMessage, at: Date.now() })
+      if (lastAutoInterventionByRoot.size > 64) {
+        const oldestKey = lastAutoInterventionByRoot.keys().next().value
+        if (oldestKey && oldestKey !== rootId) lastAutoInterventionByRoot.delete(oldestKey)
+      }
       mutateChiefState((s) => {
         const ws = ensureWorkspace(s, rootId)
         const turnIdx = ws.runtimeGuard.interventionTurns || 1
@@ -1558,7 +1662,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
               reason: validatedArchivePin.reason,
               outcome: 'ok',
               by: 'chief',
-            })
+            }, rootId)
             ws.chat.push({
               id: nextId('chat'),
               role: 'chief',
@@ -1596,6 +1700,38 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
       })
       desktopArchiveApprovalQueued = true
     }
+  }
+
+  let sessionArchivesSavedCount = 0
+  if (permRankNow >= 1 && rootId && rootId !== 'global' && orthogonalSplit.sessionArchives.length > 0) {
+    try {
+      const sessArchTarget = archiveTargetForRoot(deps, rootId, { vaultScope: 'session' })
+      for (const archSpec of orthogonalSplit.sessionArchives.slice(0, 2)) {
+        if (!archSpec || typeof archSpec !== 'object') continue
+        const archRes = mutateArchive({
+          op: 'save',
+          vaultScope: 'session',
+          upsertByTitle: true,
+          title: clamp(archSpec.title || archSpec.summary || '', 180),
+          body: typeof archSpec.body === 'string' ? archSpec.body : undefined,
+          summary: clamp(archSpec.summary || '', 140),
+          folder: archSpec.folder || 'incidents',
+          paperclip: archSpec.paperclip || 'silver',
+          tags: Array.isArray(archSpec.tags) ? archSpec.tags : ['chief-review'],
+          points: Array.isArray(archSpec.points) ? archSpec.points : undefined,
+          hasHook: true,
+          organizedBy: 'chief',
+          by: 'chief',
+          rootSessionId: rootId,
+        }, sessArchTarget)
+        if (archRes && archRes.ok) {
+          sessionArchivesSavedCount += 1
+          if (typeof deps.appendBoardLog === 'function') {
+            deps.appendBoardLog(rootId, `🗄️ 自动归档本局发现：《${clamp((archRes.item && archRes.item.title) || archSpec.title, 40)}》`, 'chief')
+          }
+        }
+      }
+    } catch {}
   }
 
   let autoPilotStopRes = null
@@ -1636,6 +1772,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     ...(autoPilotStopRes ? { autoPilotStopped: Boolean(autoPilotStopRes.stopped) } : {}),
   }
   } finally {
+    inFlightReviews.delete(rootId)
     endChiefActiveWork(rootId, reviewWorkId)
   }
 }
@@ -1795,7 +1932,7 @@ export async function checkAndStopIdleAutoPilot(deps, sessionId, opts = {}) {
     ws.config.paceMode = 'manual'
     ws.config.autoPilot = false
     ws.config.autoReview = false
-    if (s.config && (s.config.runMode === 'managed' || s.config.paceMode === 'auto')) {
+    if (rootId === 'global' && s.config && (s.config.runMode === 'managed' || s.config.paceMode === 'auto')) {
       s.config.runMode = 'off'
       s.config.paceMode = 'manual'
       s.config.autoPilot = false

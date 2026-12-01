@@ -22,6 +22,16 @@ import {
 const PLACEMENT_STORAGE_KEY = 'dsh-chief:placement-pref'
 const SKIN_STORAGE_KEY = 'dsh-chief:ui-skin'
 const NAV_LAYOUT_STORAGE_KEY = 'dsh-chief:nav-layout'
+const HOST_GLASS_STORAGE_KEY = 'dsh-chief:host-glass'
+
+export function readSavedHostGlass() {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      return localStorage.getItem(HOST_GLASS_STORAGE_KEY) === '1'
+    }
+  } catch {}
+  return false
+}
 
 export function normalizeNavLayout(raw) {
   const clean = String(raw || '').trim().toLowerCase()
@@ -288,6 +298,7 @@ export const store = {
   voiceModeActive: false,
   voiceStageMinimized: false,
   voiceHandsFree: false,
+  voiceHandsFreeStandby: false,
   voiceWakeEnabled: false,
   voiceWakeListening: false,
   voiceWakeLastHeard: '',
@@ -347,6 +358,7 @@ export const store = {
   uiLangPref: readSavedUiLang(),
   uiSkin: readSavedUiSkin(),
   navLayout: readSavedNavLayout(),
+  hostGlass: readSavedHostGlass(),
   chiefSubTab: 'all',
   tasksSubTab: 'plan',
   peersSubTab: 'all',
@@ -487,8 +499,13 @@ export const runtimeRefs = {
   ttsChatBaselineBySession: {},
   ttsSeenChatIds: {},
   ttsLastAutoAlertAt: 0,
+  voiceControllerOwner: null,
   triggerVoiceAction: null,
+  cancelVoiceCapture: null,
+  activateVoiceByWakeCall: null,
   exitVoiceMode: null,
+  toggleVoiceMode: null,
+  toggleWakeWord: null,
 }
 
 let noticeTimer = null
@@ -939,6 +956,17 @@ export function saveNavLayout(nextLayout) {
     }
   } catch {}
   patch({ navLayout: clean })
+  return clean
+}
+
+export function saveHostGlass(nextOn) {
+  const clean = Boolean(nextOn)
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(HOST_GLASS_STORAGE_KEY, clean ? '1' : '0')
+    }
+  } catch {}
+  patch({ hostGlass: clean })
   return clean
 }
 

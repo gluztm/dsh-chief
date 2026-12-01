@@ -339,8 +339,8 @@ export function createRuntimeHooks(deps) {
             })
             return { allowed: false, skipped: 'guard-wall-blocked', logMessage: `安全防护阻断自动续跑：${safetyGuard.reason}` }
           }
-          const activeWalls = listGuardWalls(cwdForCheck)
-          if (detail && Array.isArray(activeWalls) && activeWalls.some(w => w && w.enabled && w.mode === 'deny' && Array.isArray(w.patterns) && w.patterns.some(p => p && detail.includes(p)))) {
+          const activeWalls = listGuardWalls({ cwd: cwdForCheck })
+          if (detail && Array.isArray(activeWalls) && activeWalls.some(w => w && w.activeNow && ['forbid_cmd', 'deny_tool', 'forbid_path', 'require_approval_cmd'].includes(w.ruleType) && Array.isArray(w.patterns) && w.patterns.some(p => p && String(detail).includes(p)))) {
             return { allowed: false, skipped: 'guard-wall-blocked', logMessage: '触发自定义拦截规则，已暂停自动续跑等待人工确认' }
           }
 
@@ -486,8 +486,16 @@ export function createRuntimeHooks(deps) {
         if (deps.hostState.activeLlm === ownLlm) deps.hostState.activeLlm = null
       }, 'dsh-chief: chief llm service')
     })
-    ctx.on?.('llm/adapters-updated', () => invalidateChiefModelCatalog())
-    ctx.on?.('settings/document-updated', () => invalidateChiefModelCatalog())
+    if (typeof ctx.on === 'function') {
+      ctx.effect(() => {
+        const d1 = ctx.on('llm/adapters-updated', () => invalidateChiefModelCatalog())
+        const d2 = ctx.on('settings/document-updated', () => invalidateChiefModelCatalog())
+        return () => {
+          if (typeof d1 === 'function') d1()
+          if (typeof d2 === 'function') d2()
+        }
+      }, 'dsh-chief: model catalog invalidation listeners')
+    }
 
     ctx.effect(() => ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
       const decision = await next()
@@ -767,6 +775,9 @@ export function createRuntimeHooks(deps) {
     ctx.effect(() => ctx.on('session/event', (session, event) => {
       try {
         if (!event || !session || !session.id) return
+        if (event.type === 'model/selection') {
+          invalidateChiefModelCatalog()
+        }
         const id = String(session.id)
         const rootIdForAct = resolveRootSessionId(id) || id
         if (!isSessionActive(rootIdForAct)) return
@@ -887,7 +898,10 @@ export function createRuntimeHooks(deps) {
               const tOwn = String(task.owner || '').toLowerCase()
               const matched = (selfName && (tSub === selfName || tOwn === selfName || tSub.split('/').pop() === shortSelf || tOwn.split('/').pop() === shortSelf))
                 || (task.session && String(task.session) === id)
-              if (matched && capturedEntry && capturedEntry.text) {
+              const SUBAGENT_FAILURE_OR_BLOCK_RE = /(?:❌|⛔|🚨|\[blocked\]|hard[- ]?blocker|权限被拒|被拦截|无法继续|需要您|请用户确认|报错如下|执行失败[：:]|error[：:]|failed[：:]|exception[：:])/i
+              const SUBAGENT_EXPLICIT_DONE_RE = /(?:修复成功|验证通过|已全部完成|全部通过)/
+              const looksFailedOrBlocked = SUBAGENT_FAILURE_OR_BLOCK_RE.test(capturedEntry.text) && !SUBAGENT_EXPLICIT_DONE_RE.test(capturedEntry.text)
+              if (matched && capturedEntry && capturedEntry.text && !looksFailedOrBlocked) {
                 task.status = 'done'
                 if (!task.evidence) {
                   task.evidence = String(capturedEntry.title || capturedEntry.text).slice(0, CAP_TASK_EVIDENCE)
@@ -988,7 +1002,7 @@ export function createRuntimeHooks(deps) {
             const oldest = deps.hostState.autoSteeredTurns.keys().next().value
             if (oldest) deps.hostState.autoSteeredTurns.delete(oldest)
           }
-          noteIntervention(id, turn)
+          noteIntervention(id, turn, verdict.kind)
           // Clear the trail only once the steer landed: a loop that survived a
           // failed steer deserves the next nudge, not a silent reset.
           if (verdict.kind === 'loop') clearCallTrail(id)
@@ -1061,6 +1075,24 @@ export function createRuntimeHooks(deps) {
       const hookOn = typeof toolCtx.on === 'function'
         ? toolCtx.on.bind(toolCtx)
         : (typeof ctx.on === 'function' ? ctx.on.bind(ctx) : null)
+      const PERIPHERAL_SENSITIVE_BASE_RE = /^(?:\.env(?:\..+)?|.*\.(?:pem|key|p12|pfx)|id_(?:rsa|ed25519|ecdsa)(?:\.pub)?|credentials\.json|secrets?\.(?:json|yaml|yml))$/i
+      const detectPeripheralSensitivePath = (execArgs, cwdDir) => {
+        if (!execArgs || typeof execArgs !== 'object') return ''
+        const candFields = [execArgs.path, execArgs.file_path, execArgs.target_file, execArgs.filename, execArgs.destination]
+        for (const rawP of candFields) {
+          if (typeof rawP !== 'string' || !rawP.trim()) continue
+          const abs = path.resolve(cwdDir || process.cwd(), rawP.trim())
+          let real = abs
+          try { real = fs.realpathSync(abs) } catch {}
+          for (const checkPath of [abs, real]) {
+            const base = path.basename(checkPath)
+            if (PERIPHERAL_SENSITIVE_BASE_RE.test(base)) {
+              return checkPath
+            }
+          }
+        }
+        return ''
+      }
       if (hookOn) {
         toolCtx.effect(() => hookOn('tools/pre-execute', async (exec, next) => {
           try {
@@ -1074,13 +1106,27 @@ export function createRuntimeHooks(deps) {
             const safetyGuardEnabled = !(preEffCfg && preEffCfg.tacticalModes && preEffCfg.tacticalModes.safetyGuardEnabled === false)
             const cwd = (sid && getSessionCwd(runtime, sid)) || (rootId !== 'global' && getSessionCwd(runtime, rootId)) || process.cwd()
             const board = rootId && rootId !== 'global' ? boardForSession(boardFileFor(rootId)) : loadBoard(boardFile())
-            const verdict = evaluatePreExecuteDefense({
-              tool: String(exec.name),
-              args: exec.arguments && typeof exec.arguments === 'object' ? exec.arguments : {},
-              cwd,
-              board,
-              safetyGuardEnabled,
-            })
+            let verdict = null
+            if (safetyGuardEnabled) {
+              const hitSensitive = detectPeripheralSensitivePath(exec.arguments, cwd)
+              if (hitSensitive) {
+                verdict = {
+                  decision: 'deny',
+                  stage: 'safety_guard',
+                  rule: 'sensitive_credential_path_symlink',
+                  reason: `路径（含相对路径或符号链接真实目标）命中受保护凭据文件：${path.basename(hitSensitive)}`,
+                }
+              }
+            }
+            if (!verdict) {
+              verdict = evaluatePreExecuteDefense({
+                tool: String(exec.name),
+                args: exec.arguments && typeof exec.arguments === 'object' ? exec.arguments : {},
+                cwd,
+                board,
+                safetyGuardEnabled,
+              })
+            }
             if (verdict && verdict.decision === 'deny') {
               const st = loadChiefState()
               const effCfg = resolveWorkspaceConfig(st, rootId)
@@ -1173,7 +1219,16 @@ export function createRuntimeHooks(deps) {
                 displayReason: verdict.displayReason || verdict.reason,
               }
             }
-          } catch {}
+          } catch (preExecErr) {
+            try {
+              console.warn('[dsh-chief] pre-execute defense error; failing closed:', preExecErr && preExecErr.message ? preExecErr.message : preExecErr)
+            } catch {}
+            return {
+              kind: 'deny',
+              reason: '[DSH 安全拦截异常保护] 安全防线检查发生内部异常，已默认阻断本轮工具调用。',
+              info: { stage: 'safety_guard', rule: 'pre_execute_fail_closed' },
+            }
+          }
           return next()
         }), 'dsh-chief: pre-execute physical defense')
       }
@@ -1199,24 +1254,33 @@ export function createRuntimeHooks(deps) {
       } catch {}
     })
     try {
-      ctx.on?.('subagent/provider-added', (prov) => {
-        const pname = String((prov && prov.name) || '').trim()
-        if (!pname || pname === 'spawn' || pname === 'fork') return
-        if (typeof prov?.prepareContinuable === 'function') return
-        deps.hostState.detectedHarnessProviders.set(pname, prov)
-      })
-      ctx.on?.('subagent/provider-removed', (pname) => {
-        if (pname) deps.hostState.detectedHarnessProviders.delete(String(pname))
-      })
-      ctx.on?.('subagent/end', (info) => {
-        const cid = String((info && info.id) || '').trim()
-        if (!cid) return
-        for (const [k, run] of deps.hostState.activeBubbleRuns.entries()) {
-          if (run && String(run.childId || '') === cid) {
-            deps.hostState.activeBubbleRuns.delete(k)
+      if (typeof ctx.on === 'function') {
+        ctx.effect(() => {
+          const d1 = ctx.on('subagent/provider-added', (prov) => {
+            const pname = String((prov && prov.name) || '').trim()
+            if (!pname || pname === 'spawn' || pname === 'fork') return
+            if (typeof prov?.prepareContinuable === 'function') return
+            deps.hostState.detectedHarnessProviders.set(pname, prov)
+          })
+          const d2 = ctx.on('subagent/provider-removed', (pname) => {
+            if (pname) deps.hostState.detectedHarnessProviders.delete(String(pname))
+          })
+          const d3 = ctx.on('subagent/end', (info) => {
+            const cid = String((info && info.id) || '').trim()
+            if (!cid) return
+            for (const [k, run] of deps.hostState.activeBubbleRuns.entries()) {
+              if (run && String(run.childId || '') === cid) {
+                deps.hostState.activeBubbleRuns.delete(k)
+              }
+            }
+          })
+          return () => {
+            if (typeof d1 === 'function') d1()
+            if (typeof d2 === 'function') d2()
+            if (typeof d3 === 'function') d3()
           }
-        }
-      })
+        }, 'dsh-chief: subagent harness provider lifecycle listeners')
+      }
     } catch {}
     try {
       ctx.inject(['subprocess'], (subProcCtx) => {

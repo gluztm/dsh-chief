@@ -17,20 +17,48 @@
 import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
 import { clampTitle, timeLabel } from '../utils.js'
-import { extMemCatMeta } from '../tabs/extmem-starfield.js'
 import { cuiSplitMemoryText, CUI_DEFAULT_THEME } from './themes.js'
 
+const CUI_MEM_BUCKET_META = {
+  preference: {
+    key: 'preference',
+    labelZh: '偏好与禁忌',
+    labelEn: 'Preferences',
+    color: '#8f9df8',
+    code: 'PREF',
+  },
+  bond: {
+    key: 'bond',
+    labelZh: '相处默契',
+    labelEn: 'Rapport',
+    color: '#e6b865',
+    code: 'BOND',
+  },
+  clue: {
+    key: 'clue',
+    labelZh: '随手线索',
+    labelEn: 'Quick Clues',
+    color: '#58c9a8',
+    code: 'CLUE',
+  },
+}
+
+export function cuiMemBucket(rawCat) {
+  if (rawCat === 'bond') return 'bond'
+  if (rawCat === 'decision' || rawCat === 'lesson' || rawCat === 'clue') return 'clue'
+  return 'preference'
+}
+
+export function cuiMemBucketMeta(bucket) {
+  return CUI_MEM_BUCKET_META[cuiMemBucket(bucket)]
+}
+
 function cuiSafeCat(category) {
-  const valid = ['preference', 'rule', 'decision', 'lesson', 'bond']
-  return valid.includes(category) ? category : 'preference'
+  return cuiMemBucket(category)
 }
 
 function cuiPrismCatCode(cat) {
-  if (cat === 'rule') return 'RULE'
-  if (cat === 'decision') return 'DEC'
-  if (cat === 'lesson') return 'CASE'
-  if (cat === 'bond') return 'BOND'
-  return 'PREF'
+  return cuiMemBucketMeta(cat).code
 }
 
 function cuiVitalityPct(it) {
@@ -39,37 +67,51 @@ function cuiVitalityPct(it) {
   return Math.max(12, Math.min(100, Math.round(raw)))
 }
 
+function cuiVitalityLevel(pct) {
+  if (pct < 35) return 'low'
+  if (pct < 60) return 'orange'
+  if (pct < 80) return 'yellow'
+  return 'high'
+}
+
+function cuiVitalityLevelLabel(level) {
+  if (level === 'low') return bi('低活跃', 'Low')
+  if (level === 'orange') return bi('偏低', 'Fading')
+  if (level === 'yellow') return bi('中等活跃', 'Warm')
+  return bi('高活跃', 'Fresh')
+}
+
 function cuiDocKindLabel(it) {
-  if (it && it.dossierKind === 'wiki') return bi('📘 Wiki 手册', '📘 Wiki')
-  if (it && it.takenOut) return bi('📌 桌面在用', '📌 On Desk')
-  if (it && it._scope === 'global') return bi('🌐 全局经验', '🌐 Global')
-  return bi('🗂 本局档案', '🗂 Session')
+  if (it && it.dossierKind === 'wiki') return bi('Wiki 手册', 'Wiki')
+  if (it && it.takenOut) return bi('桌面在用', 'On Desk')
+  if (it && it._scope === 'global') return bi('全局经验', 'Global')
+  return bi('本局档案', 'Session')
 }
 
 function cuiDocKindTip(it) {
   if (it && it.dossierKind === 'wiki') {
     return {
-      title: bi('📘 Wiki 专题手册', '📘 Compiled Topic Wiki'),
+      title: bi('Wiki 专题手册', 'Compiled Topic Wiki'),
       meta: bi('专题合集', 'Synthesized'),
       text: bi('由多份同类经验自动综合而成的全局手册，适合一次性看懂整体架构与规则全貌。', 'Synthesized from multiple dossiers into one cohesive topic handbook.'),
     }
   }
   if (it && it.takenOut) {
     return {
-      title: bi('📌 桌面在用资料', '📌 Pinned to Active Desk'),
+      title: bi('桌面在用资料', 'Pinned to Active Desk'),
       meta: bi('主对话自动可读', 'In @lead Prompt'),
       text: bi('当前已放到桌面热存，主对话每轮都能直接看见；任务完成后可撤回省出上下文空间。', 'Pinned on Desk so @lead sees it automatically every turn. Unpin when finished.'),
     }
   }
   if (it && it._scope === 'global') {
     return {
-      title: bi('🌐 全局工程经验', '🌐 Global Engineering Archive'),
+      title: bi('全局工程经验', 'Global Engineering Archive'),
       meta: bi('跨项目通用', 'Cross-Repo'),
       text: bi('跨所有项目长期复用的排障经验、环境事实与避坑清单；默认占 0 字节，按需放桌或递给主对话。', 'Reusable across all repos; 0-byte until pinned or relayed.'),
     }
   }
   return {
-    title: bi('🗂 本局项目档案', '🗂 Session Project Archive'),
+    title: bi('本局项目档案', 'Session Project Archive'),
     meta: bi('当前会话', 'This Chat'),
     text: bi('仅跟随当前会话或仓库的坐标、断点与临时契约，不污染其他项目。', 'Scoped to this conversation/workspace only.'),
   }
@@ -105,16 +147,19 @@ function cuiBuildMemoryMetaStamp(it) {
 
 function cuiRenderVitalMeter(it, cat) {
   const pct = cuiVitalityPct(it)
+  const level = cuiVitalityLevel(pct)
   return h(
     'span',
     {
       className: 'cui-mem-vital',
-      'data-cui-tip-title': bi(`艾宾浩斯活力度 ${pct}%`, `Ebbinghaus Vitality ${pct}%`),
+      'data-level': level,
+      'data-cui-tip-title': bi(`艾宾浩斯活力度 ${pct}% · ${cuiVitalityLevelLabel(level)}`, `Ebbinghaus Vitality ${pct}% · ${cuiVitalityLevelLabel(level)}`),
       'data-cui-tip-meta': it && it.pinned ? bi('已常驻锁定', 'Pinned 100%') : bi('随时间自然衰减', 'Natural Decay'),
       'data-cui-tip': bi('越常提起或强化就越鲜活，久不提及会温和淡出；展开点「设为常驻」可永久锁定不遗忘。', 'Reinforces with reuse and gently fades over time; pin to keep at 100%.'),
     },
     h('span', {
       className: 'cui-mem-vital-fill',
+      'data-level': level,
       'data-cat': cat,
       style: { width: `${pct}%` },
     }),
@@ -193,7 +238,7 @@ export function CuiMemoryListRenderer({
         const isExpanded = expandedId === cardId
         const isEditing = editId === cardId
         const cat = cuiSafeCat(it.category)
-        const cm = extMemCatMeta(cat)
+        const cm = cuiMemBucketMeta(cat)
         const parsed = cuiSplitMemoryText(it.text || it.preview || '', it.title || '')
         const stamp = cuiBuildMemoryMetaStamp(it)
 
@@ -254,15 +299,15 @@ export function CuiMemoryListRenderer({
                             'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
                             onClick: () => void onTogglePin(it),
                           }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
-                          typeof onPromoteToArchive === 'function'
+                          cat === 'clue' && typeof onPromoteToArchive === 'function'
                             ? h('button', {
                                 type: 'button',
                                 className: 'cui-ed-link-btn',
-                                'data-cui-tip-title': bi('升级为共享工程档案', 'Promote to Global Archive'),
-                                'data-cui-tip-meta': bi('打通记忆 → 资料', 'Memory → Docs'),
-                                'data-cui-tip': bi('如果这条已总结出可复现步骤或硬避坑点，点此一键复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this note to Global Archive so @lead can reuse it (keeps source memory).'),
+                                'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
+                                'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
+                                'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                                 onClick: () => void onPromoteToArchive(it),
-                              }, bi('⤒ 沉淀为档案', '⤒ To Archive'))
+                              }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                             : null,
                           writable
                             ? h('button', {
@@ -299,7 +344,7 @@ export function CuiMemoryListRenderer({
         const isExpanded = expandedId === cardId
         const isEditing = editId === cardId
         const cat = cuiSafeCat(it.category)
-        const cm = extMemCatMeta(cat)
+        const cm = cuiMemBucketMeta(cat)
         const parsed = cuiSplitMemoryText(it.text || it.preview || '', it.title || '')
         const stamp = cuiBuildMemoryMetaStamp(it)
 
@@ -366,16 +411,16 @@ export function CuiMemoryListRenderer({
                         'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
                         onClick: () => void onTogglePin(it),
                       }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
-                      typeof onPromoteToArchive === 'function'
+                      cat === 'clue' && typeof onPromoteToArchive === 'function'
                         ? h('button', {
                             type: 'button',
                             className: 'cui-btn',
                             'data-tone': 'cyan',
-                            'data-cui-tip-title': bi('升级为共享工程档案', 'Promote to Global Archive'),
-                            'data-cui-tip-meta': bi('打通记忆 → 资料', 'Memory → Docs'),
-                            'data-cui-tip': bi('如果这条已总结出可复现步骤或硬避坑点，点此一键复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this note to Global Archive so @lead can reuse it (keeps source memory).'),
+                            'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
+                            'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
+                            'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                             onClick: () => void onPromoteToArchive(it),
-                          }, bi('⤒ 沉淀为档案', '⤒ Archive'))
+                          }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                         : null,
                       writable
                         ? h('button', {
@@ -410,7 +455,7 @@ export function CuiMemoryListRenderer({
         const isExpanded = expandedId === cardId
         const isEditing = editId === cardId
         const cat = cuiSafeCat(it.category)
-        const cm = extMemCatMeta(cat)
+        const cm = cuiMemBucketMeta(cat)
         const parsed = cuiSplitMemoryText(it.text || it.preview || '', it.title || '')
 
         return h(
@@ -466,16 +511,16 @@ export function CuiMemoryListRenderer({
                           'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
                           onClick: () => void onTogglePin(it),
                         }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
-                        typeof onPromoteToArchive === 'function'
+                        cat === 'clue' && typeof onPromoteToArchive === 'function'
                           ? h('button', {
                               type: 'button',
                               className: 'cui-btn',
                               'data-tone': 'cyan',
-                              'data-cui-tip-title': bi('升级为共享工程档案', 'Promote to Global Archive'),
-                              'data-cui-tip-meta': bi('打通记忆 → 资料', 'Memory → Docs'),
-                              'data-cui-tip': bi('如果这条已总结出可复现步骤或硬避坑点，点此一键复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this note to Global Archive so @lead can reuse it (keeps source memory).'),
+                              'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
+                              'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
+                              'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                               onClick: () => void onPromoteToArchive(it),
-                            }, bi('⤒ 沉淀为档案', '⤒ Archive'))
+                            }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                           : null,
                         writable
                           ? h('button', {
@@ -510,7 +555,7 @@ export function CuiMemoryListRenderer({
       const isExpanded = expandedId === cardId
       const isEditing = editId === cardId
       const cat = cuiSafeCat(it.category)
-      const cm = extMemCatMeta(cat)
+      const cm = cuiMemBucketMeta(cat)
       const parsed = cuiSplitMemoryText(it.text || it.preview || '', it.title || '')
 
       return h(
@@ -571,16 +616,16 @@ export function CuiMemoryListRenderer({
                           'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
                           onClick: () => void onTogglePin(it),
                         }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
-                        typeof onPromoteToArchive === 'function'
+                        cat === 'clue' && typeof onPromoteToArchive === 'function'
                           ? h('button', {
                               type: 'button',
                               className: 'cui-btn',
                               'data-tone': 'cyan',
-                              'data-cui-tip-title': bi('升级为共享工程档案', 'Promote to Global Archive'),
-                              'data-cui-tip-meta': bi('打通记忆 → 资料', 'Memory → Docs'),
-                              'data-cui-tip': bi('如果这条已总结出可复现步骤或硬避坑点，点此一键复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this note to Global Archive so @lead can reuse it (keeps source memory).'),
+                              'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
+                              'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
+                              'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                               onClick: () => void onPromoteToArchive(it),
-                            }, bi('⤒ 沉淀为档案', '⤒ Archive'))
+                            }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                           : null,
                         writable
                           ? h('button', {
@@ -655,7 +700,7 @@ export function CuiDocsListRenderer({
                   'data-cui-tip-title': kindTip.title,
                   'data-cui-tip-meta': kindTip.meta,
                   'data-cui-tip': kindTip.text,
-                }, cuiDocKindLabel(it)),
+                }, h('span', { className: 'cui-doc-kind-dot', 'data-cat': cat, 'aria-hidden': 'true' }), cuiDocKindLabel(it)),
                 tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
               ),
               cuiRenderDocQuickRelay(it, onRelay, true),
@@ -742,7 +787,9 @@ export function CuiDocsListRenderer({
             h(
               'div',
               { className: 'cui-doc-ribbon-left' },
-              h('span', { className: 'cui-doc-kind', 'data-cat': cat }, cuiDocKindLabel(it)),
+              h('span', { className: 'cui-doc-kind', 'data-cat': cat },
+                h('span', { className: 'cui-doc-kind-dot', 'data-cat': cat, 'aria-hidden': 'true' }),
+                cuiDocKindLabel(it)),
               tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
             ),
             cuiRenderDocQuickRelay(it, onRelay, false),
@@ -940,7 +987,9 @@ export function CuiDocsListRenderer({
           h(
             'div',
             { className: 'cui-doc-ribbon-left' },
-            h('span', { className: 'cui-doc-kind', 'data-cat': cat }, cuiDocKindLabel(it)),
+            h('span', { className: 'cui-doc-kind', 'data-cat': cat },
+              h('span', { className: 'cui-doc-kind-dot', 'data-cat': cat, 'aria-hidden': 'true' }),
+              cuiDocKindLabel(it)),
             tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
           ),
           cuiRenderDocQuickRelay(it, onRelay, false),

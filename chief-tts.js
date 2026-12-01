@@ -14,7 +14,7 @@
  *   - 上游 API Key 仅在后端按需解析，绝不下发前端，报错消息彻底剥离密钥字样。
  */
 
-import { normalizeTtsConfig, redactTtsConfigForUi } from './state-schema.js'
+import { normalizeTtsConfig, redactTtsConfigForUi, normalizeHttpEndpointUrl, isAllowedCredentialEnvName } from './state-schema.js'
 
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024
 const MAX_STT_AUDIO_BYTES = 7 * 1024 * 1024
@@ -326,6 +326,17 @@ async function resolveCredentialByRef(runtime, ref) {
   return ''
 }
 
+function isTrustedDeepSeekHostEndpoint(endpoint, hostBaseUrl = '') {
+  if (!endpoint) return false
+  if (isOfficialDeepSeekEndpoint(endpoint)) return true
+  if (hostBaseUrl) {
+    try {
+      return new URL(String(endpoint)).origin === new URL(String(hostBaseUrl)).origin
+    } catch {}
+  }
+  return false
+}
+
 async function resolveDeepSeekAuthCandidates(runtime, ttsCfg, hostCtx, endpoint) {
   const direct = ttsCfg && typeof ttsCfg.apiKey === 'string' ? ttsCfg.apiKey.trim() : ''
   if (direct) {
@@ -340,7 +351,7 @@ async function resolveDeepSeekAuthCandidates(runtime, ttsCfg, hostCtx, endpoint)
     seen.add(key)
     list.push(cand)
   }
-  if (ttsCfg && ttsCfg.apiKeyEnv) {
+  if (ttsCfg && ttsCfg.apiKeyEnv && isAllowedCredentialEnvName(ttsCfg.apiKeyEnv)) {
     const byCfg = await resolveCredentialByRef(runtime, ttsCfg.apiKeyEnv)
     if (byCfg) {
       pushUnique({ headerName: 'authorization', headerValue: `Bearer ${byCfg}`, secret: byCfg, authMode: 'api-key' })
@@ -350,7 +361,7 @@ async function resolveDeepSeekAuthCandidates(runtime, ttsCfg, hostCtx, endpoint)
   if (grantTok) {
     pushUnique({ headerName: 'x-dsh-auth-token', headerValue: grantTok, secret: grantTok, authMode: 'dsh-account' })
   }
-  if (hostCtx && hostCtx.apiKeyEnv) {
+  if (hostCtx && hostCtx.apiKeyEnv && isTrustedDeepSeekHostEndpoint(endpoint, hostCtx.baseUrl)) {
     const byHost = await resolveCredentialByRef(runtime, hostCtx.apiKeyEnv)
     if (byHost) {
       pushUnique({ headerName: 'authorization', headerValue: `Bearer ${byHost}`, secret: byHost, authMode: 'api-key' })
@@ -364,15 +375,15 @@ async function resolveDeepSeekAuthHeader(runtime, ttsCfg, hostCtx, endpoint) {
   return list[0] || null
 }
 
-async function resolveTtsApiKey(runtime, ttsCfg, hostCtx) {
+async function resolveTtsApiKey(runtime, ttsCfg, hostCtx, endpoint = '') {
   if (ttsCfg.apiKey && ttsCfg.apiKey.trim()) {
     return ttsCfg.apiKey.trim()
   }
-  if (ttsCfg.apiKeyEnv) {
+  if (ttsCfg.apiKeyEnv && isAllowedCredentialEnvName(ttsCfg.apiKeyEnv)) {
     const byCfgEnv = await resolveCredentialByRef(runtime, ttsCfg.apiKeyEnv)
     if (byCfgEnv) return byCfgEnv
   }
-  if (ttsCfg.provider === 'deepseek' && hostCtx && hostCtx.apiKeyEnv) {
+  if (ttsCfg.provider === 'deepseek' && hostCtx && hostCtx.apiKeyEnv && isTrustedDeepSeekHostEndpoint(endpoint, hostCtx.baseUrl)) {
     const byHost = await resolveCredentialByRef(runtime, hostCtx.apiKeyEnv)
     if (byHost) return byHost
   }
@@ -385,6 +396,63 @@ function redactKeyFromErrorText(rawMsg, secretKey = '') {
     msg = msg.split(secretKey).join('***')
   }
   return msg.replace(/\s+/g, ' ').trim().slice(0, 220)
+}
+
+function safeEndpointLabel(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || ''))
+    return `${u.origin}${u.pathname}`
+  } catch {
+    return ''
+  }
+}
+
+function extractNetworkErrorMeta(err) {
+  const cause = err && typeof err === 'object' ? err.cause : null
+  const firstAgg = cause && Array.isArray(cause.errors) ? cause.errors[0] : null
+  const code = String(
+    (err && err.code)
+      || (cause && cause.code)
+      || (firstAgg && firstAgg.code)
+      || '',
+  ).trim().toUpperCase()
+  const innerMsg = String(
+    (firstAgg && firstAgg.message)
+      || (cause && cause.message)
+      || (err && err.message)
+      || err
+      || '',
+  ).trim()
+  return { code, innerMsg }
+}
+
+const NETWORK_ERR_HINTS = {
+  ECONNREFUSED: '目标地址拒绝连接（本地服务未启动或端口未监听）',
+  ECONNRESET: '连接被远端或代理重置',
+  UND_ERR_SOCKET: '连接被远端或代理重置',
+  EPIPE: '连接被远端或代理重置',
+  ENOTFOUND: '域名解析失败',
+  ETIMEDOUT: '网络连接超时',
+  UND_ERR_CONNECT_TIMEOUT: '网络连接超时',
+}
+
+function formatNetworkErrorDetail(err, secretKey = '') {
+  const { code, innerMsg } = extractNetworkErrorMeta(err)
+  const hint = NETWORK_ERR_HINTS[code] || ''
+  if (hint) {
+    return redactKeyFromErrorText(`${hint}（${code}）`, secretKey)
+  }
+  const cleanMsg = redactKeyFromErrorText(innerMsg, secretKey)
+  if (code && cleanMsg && !cleanMsg.includes(code)) {
+    return redactKeyFromErrorText(`${code}: ${cleanMsg}`, secretKey)
+  }
+  return cleanMsg || code || '网络请求异常'
+}
+
+function isTransientResetError(err) {
+  const { code, innerMsg } = extractNetworkErrorMeta(err)
+  return /^(?:ECONNRESET|UND_ERR_SOCKET|EPIPE)$/i.test(code)
+    || /\b(?:ECONNRESET|UND_ERR_SOCKET|EPIPE)\b|other side closed/i.test(innerMsg)
 }
 
 function buildDeepSeekTtsEndpoint(rawBase) {
@@ -535,7 +603,15 @@ export async function synthesizeChiefSpeech(
   if (cfg.provider === 'deepseek') {
     const rawFmt = typeof format === 'string' && format.trim() ? format.trim().toLowerCase() : cfg.format
     effectiveFormat = rawFmt === 'pcm' ? 'pcm' : 'wav'
-    endpoint = buildDeepSeekTtsEndpoint(cfg.baseUrl || hostCtx.baseUrl || 'https://api.deepseek.com')
+    endpoint = normalizeHttpEndpointUrl(buildDeepSeekTtsEndpoint(cfg.baseUrl || hostCtx.baseUrl || 'https://api.deepseek.com'))
+    if (!endpoint) {
+      return {
+        ok: false,
+        code: 'UNSAFE_ENDPOINT',
+        error: 'TTS Endpoint 地址不合法或命中受保护元地址，已拦截请求',
+        canFallbackBrowser: true,
+      }
+    }
     const dsCandidates = await resolveDeepSeekAuthCandidates(runtime, cfg, hostCtx, endpoint)
     if (!dsCandidates.length) {
       return {
@@ -553,8 +629,8 @@ export async function synthesizeChiefSpeech(
       filter_markdown: cfg.filterMarkdown !== false,
     }
   } else {
-    apiKey = await resolveTtsApiKey(runtime, cfg, hostCtx)
-    endpoint = buildOpenAiSpeechEndpoint(cfg.baseUrl)
+    endpoint = normalizeHttpEndpointUrl(buildOpenAiSpeechEndpoint(cfg.baseUrl))
+    apiKey = await resolveTtsApiKey(runtime, cfg, hostCtx, endpoint)
     if (!endpoint) {
       return {
         ok: false,
@@ -595,12 +671,24 @@ export async function synthesizeChiefSpeech(
       if (cand.headerName && cand.headerValue) {
         attemptHeaders[cand.headerName] = cand.headerValue
       }
-      resp = await fetchImpl(endpoint, {
-        method: 'POST',
-        headers: attemptHeaders,
-        body: JSON.stringify(reqBody),
-        signal: ac.signal,
-      })
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          resp = await fetchImpl(endpoint, {
+            method: 'POST',
+            headers: attemptHeaders,
+            body: JSON.stringify(reqBody),
+            signal: ac.signal,
+          })
+          break
+        } catch (fetchErr) {
+          const canRetry = attempt === 0
+            && isTransientResetError(fetchErr)
+            && !ac.signal.aborted
+            && (Date.now() - startedAt) < Math.max(2000, cfg.timeoutMs - 3000)
+          if (!canRetry) throw fetchErr
+          await new Promise(r => setTimeout(r, 180))
+        }
+      }
       const st = resp ? resp.status : 0
       if ((st === 401 || st === 403) && i + 1 < authAttempts.length) {
         continue
@@ -684,9 +772,11 @@ export async function synthesizeChiefSpeech(
     }
   } catch (err) {
     const isTimeout = Boolean(ac.signal.aborted) || /abort|timeout/i.test(String(err && err.message || err))
+    const epLabel = safeEndpointLabel(endpoint)
+    const detail = formatNetworkErrorDetail(err, apiKey)
     const errMsg = isTimeout
       ? `语音合成超时（超过 ${Math.round(cfg.timeoutMs / 1000)} 秒）`
-      : `语音合成请求失败：${redactKeyFromErrorText(err && err.message ? err.message : err, apiKey)}`
+      : (epLabel ? `语音合成请求失败（${epLabel}）：${detail}` : `语音合成请求失败：${detail}`)
     ttsRuntimeStats.lastProvider = cfg.provider
     ttsRuntimeStats.lastError = errMsg
     ttsRuntimeStats.lastErrorAt = Date.now()
@@ -907,9 +997,11 @@ export async function transcribeChiefAudio(
     }
   } catch (err) {
     const isTimeout = Boolean(ac.signal.aborted) || /abort|timeout/i.test(String(err && err.message || err))
+    const epLabel = safeEndpointLabel(endpoint)
+    const detail = formatNetworkErrorDetail(err, lastSecret)
     const errMsg = isTimeout
       ? '语音识别请求超时'
-      : `语音识别请求失败：${redactKeyFromErrorText(err && err.message ? err.message : err, lastSecret)}`
+      : (epLabel ? `语音识别请求失败（${epLabel}）：${detail}` : `语音识别请求失败：${detail}`)
     ttsRuntimeStats.lastSttProvider = 'deepseek-asr'
     ttsRuntimeStats.lastSttError = errMsg
     return { ok: false, code: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR', error: errMsg }

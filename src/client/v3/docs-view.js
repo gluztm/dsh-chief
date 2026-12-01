@@ -20,8 +20,8 @@ import {
   requestOrganizeArchives,
   harvestArchivesApi,
   openArchiveRelayModal,
+  searchColdArchives,
   searchArchivesRemoteApi,
-  fetchVoiceInboxApi,
 } from '../api.js'
 import { Icon } from '../components/common.js'
 import { ArchiveEditorCard } from '../tabs/archives-cards.js'
@@ -30,92 +30,28 @@ import { CUI_DEFAULT_THEME } from './themes.js'
 import { CuiPageLeadBand } from './page-chrome.js'
 import { CuiDocsListRenderer } from './item-renderers.js'
 
-const CUI_DOC_SCOPE_OPTIONS = [
-  {
-    value: 'desktop',
-    icon: '📌',
-    zh: '桌面在用',
-    en: 'Pinned Desk',
-    badgeZh: '手边最热',
-    badgeEn: 'Active Desk',
-    subZh: '主对话每轮自动读到的手边重点',
-    subEn: 'Pinned hot docs always visible to @lead',
-    tipZh: '放上桌面的关键卷宗每轮都会提供给主对话参考（默认最多 6 份 / 2400T），做完可随时撤回省上下文。',
-    tipEn: 'Pinned docs stay visible to @lead every turn (default cap 6 / 2400T). Unpin anytime to save context.',
+const CUI_DOC_SCOPE_TIPS = {
+  all: {
+    zh: '一屏汇总本局与全局的全部有效资料（由近及远排序；桌面在用已固定显示在顶部）。',
+    en: 'All active playbooks ordered near to far (Pinned Desk docs appear at top).',
   },
-  {
-    value: 'notes',
-    icon: '🎙️',
-    zh: '语音手记',
-    en: 'Voice Notes',
-    badgeZh: '口述草稿',
-    badgeEn: 'Draft Inbox',
-    subZh: '语音聊完暂存的灵感与待整理手记',
-    subEn: 'Spoken notes waiting to be distilled',
-    tipZh: '语音模式说过的想法先脱敏暂存这里，可经「梦境整理」拆入记忆、画像或正式经验档案。',
-    tipEn: 'Voice snippets land here scrubbed and ready for Dream Roam digestion.',
+  session: {
+    zh: '只看当前对话或仓库的阶段资料、端口坐标与临时契约，不污染其他项目。',
+    en: 'Scoped to this conversation/repo; keeps other workspaces clean.',
   },
-  {
-    value: 'session',
-    icon: '🗂',
-    zh: '本局档案',
-    en: 'Session Only',
-    badgeZh: '当前会话',
-    badgeEn: 'This Chat',
-    subZh: '只跟着当前会话或项目走的阶段资料',
-    subEn: 'Project anchors scoped to current chat',
-    tipZh: '记录当前对话的端口坐标、阶段进度与临时契约，不会污染其他项目。',
-    tipEn: 'Scoped to the active conversation/repo; keeps other projects clean.',
+  global: {
+    zh: '所有项目通用的可复现经验、环境基线与硬避坑清单，随时可放上桌面或递给主对话。',
+    en: 'Cross-repo reusable playbooks, environment facts & pitfall checklists.',
   },
-  {
-    value: 'global',
-    icon: '🌐',
-    zh: '全局经验',
-    en: 'Global Only',
-    badgeZh: '跨项目通用',
-    badgeEn: 'Cross-Repo',
-    subZh: '所有项目通用的可复现经验与避坑清单',
-    subEn: 'Reusable playbooks & pitfalls across projects',
-    tipZh: '跨窗口长期复用的排障方案、机器环境事实与硬避坑点，随时可放上桌面或递给主对话。',
-    tipEn: 'Shared across all workspaces for proven workflows & pitfall checklists.',
+  wiki: {
+    zh: '正交筛选开关：只看多份同类经验自动汇总而成的专题 Wiki 手册（可与本局/全局自由组合）。',
+    en: 'Orthogonal filter: show only synthesized topic Wiki handbooks.',
   },
-  {
-    value: 'wiki',
-    icon: '📘',
-    zh: 'Wiki 汇总',
-    en: 'Wikis Only',
-    badgeZh: '专题合集',
-    badgeEn: 'Compiled Wiki',
-    subZh: '多份零散卷宗综合提炼的专题百科',
-    subEn: 'Topic handbooks synthesized from dossiers',
-    tipZh: '参谋把多份同类经验自动汇总成的专题手册（每柜最多 5 份），适合一眼看清全局架构。',
-    tipEn: 'Synthesized topic handbooks (up to 5 per cabinet) for fast architectural grasp.',
+  cold: {
+    zh: '已沉淀封存的老项目与历史档案，平时 0 干扰隐藏，需要翻旧账时点此打开。',
+    en: 'Zero-clutter cold archive for completed projects; toggle anytime.',
   },
-  {
-    value: 'all',
-    icon: '📚',
-    zh: '全部有效',
-    en: 'All Active',
-    badgeZh: '默认全览',
-    badgeEn: 'Default All',
-    subZh: '合并浏览以上全部在用资料（默认视图）',
-    subEn: 'Unified active view ordered near to far',
-    tipZh: '一屏汇总桌面、本局、全局与 Wiki 的全部有效资料，并按由近及远、由小及大排列。',
-    tipEn: 'Shows all active playbooks ordered from nearest/focused to broadest.',
-  },
-  {
-    value: 'precipitated',
-    icon: '🧊',
-    zh: '冷藏与旧版',
-    en: 'Cold Vault',
-    badgeZh: '历史冷存',
-    badgeEn: 'Cold Archive',
-    subZh: '已沉淀封存的老项目与历史档案',
-    subEn: 'Archived & superseded cold storage',
-    tipZh: '平时 0 干扰隐藏的历史归档库，需要翻旧账时随时可搜回或重新启用。',
-    tipEn: 'Zero-clutter cold storage for completed projects; searchable anytime.',
-  },
-]
+}
 
 function cuiDocTierRank(it) {
   if (!it) return 9
@@ -125,35 +61,51 @@ function cuiDocTierRank(it) {
 }
 
 export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTelemetry, addSignal = 0 }) {
+  const isBoundSession = Boolean(view.sessionId && !view.archiveUnboundSession)
   const [scopeFilter, setScopeFilter] = React.useState(() => {
-    if (view.archiveTabScope === 'notes') return 'notes'
-    if (view.archiveTabScope === 'precipitated' || view.archiveTabScope === 'archived') return 'precipitated'
+    if (view.archiveTabScope === 'global') return 'global'
+    if (view.archiveTabScope === 'session' && isBoundSession) return 'session'
     return 'all'
   })
+  const [wikiOnly, setWikiOnly] = React.useState(false)
+  const [showCold, setShowCold] = React.useState(() => view.archiveTabScope === 'precipitated' || view.archiveTabScope === 'archived')
   const [expandedId, setExpandedId] = React.useState('')
   const [showOld, setShowOld] = React.useState(false)
   const [moreOpen, setMoreOpen] = React.useState(false)
-  const [scopeMenuOpen, setScopeMenuOpen] = React.useState(false)
   const [remoteHits, setRemoteHits] = React.useState(null)
 
-  const isBoundSession = Boolean(view.sessionId && !view.archiveUnboundSession)
   const query = String(view.archiveQuery || '').trim()
 
   React.useEffect(() => {
     void loadArchives(false, '', 'global')
     if (isBoundSession) void loadArchives(false, '', 'session')
-    void fetchVoiceInboxApi()
+    void searchColdArchives('')
   }, [view.sessionId])
 
   React.useEffect(() => {
-    if ((!moreOpen && !scopeMenuOpen) || typeof document === 'undefined') return undefined
-    const close = () => {
-      setMoreOpen(false)
-      setScopeMenuOpen(false)
+    if (view.archiveTabScope === 'notes') {
+      patch({ archiveTabScope: 'all' })
+    } else if (view.archiveTabScope === 'precipitated' || view.archiveTabScope === 'archived') {
+      setShowCold(true)
+    } else if (view.archiveTabScope === 'session' && isBoundSession) {
+      setShowCold(false)
+      setScopeFilter('session')
+    } else if (view.archiveTabScope === 'global') {
+      setShowCold(false)
+      setScopeFilter('global')
     }
+  }, [view.archiveTabScope, isBoundSession])
+
+  React.useEffect(() => {
+    if (!isBoundSession && scopeFilter === 'session') setScopeFilter('all')
+  }, [isBoundSession, scopeFilter])
+
+  React.useEffect(() => {
+    if (!moreOpen || typeof document === 'undefined') return undefined
+    const close = () => setMoreOpen(false)
     document.addEventListener('click', close)
     return () => document.removeEventListener('click', close)
-  }, [moreOpen, scopeMenuOpen])
+  }, [moreOpen])
 
   React.useEffect(() => {
     if (!query) {
@@ -223,14 +175,13 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       if (it.supersededBy) return false
       if (scopeFilter === 'session' && it._scope !== 'session') return false
       if (scopeFilter === 'global' && it._scope !== 'global') return false
-      if (scopeFilter === 'wiki' && it.dossierKind !== 'wiki') return false
-      if (scopeFilter === 'desktop' && !it.takenOut) return false
+      if (wikiOnly && it.dossierKind !== 'wiki') return false
       if (!qLower) return true
       if (remoteHits && remoteHits.has(it.id)) return true
       const hay = `${it.title || ''} ${it.summary || ''} ${it.hookCue || ''} ${(it.tags || []).join(' ')}`.toLowerCase()
       return hay.includes(qLower)
     })
-  }, [mergedDocs, scopeFilter, query, remoteHits])
+  }, [mergedDocs, scopeFilter, wikiOnly, query, remoteHits])
 
   const oldDocs = React.useMemo(() => mergedDocs.filter(it => Boolean(it.supersededBy)), [mergedDocs])
 
@@ -267,38 +218,41 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
     })
   }
 
-  const switchFilter = nextVal => {
+  const switchScope = nextVal => {
+    setShowCold(false)
     setScopeFilter(nextVal)
-    setScopeMenuOpen(false)
-    if (nextVal === 'notes') patch({ archiveTabScope: 'notes' })
-    else if (nextVal === 'precipitated') patch({ archiveTabScope: 'precipitated' })
-    else if (nextVal === 'global') patch({ archiveTabScope: 'global' })
+    if (nextVal === 'global') patch({ archiveTabScope: 'global' })
     else if (nextVal === 'session') patch({ archiveTabScope: 'session' })
     else patch({ archiveTabScope: 'all' })
+  }
+
+  const toggleColdVault = () => {
+    const next = !showCold
+    setShowCold(next)
+    patch({ archiveTabScope: next ? 'precipitated' : scopeFilter })
   }
 
   const folderOptions = (Array.isArray(view.archiveFolders) && view.archiveFolders.length)
     ? view.archiveFolders
     : (Array.isArray(view.globalVaultFolders) ? view.globalVaultFolders : [])
 
-  const desktopDocs = React.useMemo(() => activeDocs.filter(it => Boolean(it.takenOut)), [activeDocs])
+  const desktopDocs = React.useMemo(() => mergedDocs.filter(it => !it.supersededBy && Boolean(it.takenOut)), [mergedDocs])
   const activeDocsTotal = React.useMemo(() => mergedDocs.filter(it => !it.supersededBy).length, [mergedDocs])
   const scopeCounts = React.useMemo(() => {
     const valid = mergedDocs.filter(it => !it.supersededBy)
-    const vData = view.voiceInboxData || {}
+    const wikiBase = valid.filter(it => (
+      scopeFilter === 'session' ? it._scope === 'session' : (scopeFilter === 'global' ? it._scope === 'global' : true)
+    ))
     return {
-      desktop: valid.filter(it => Boolean(it.takenOut)).length,
-      notes: Number(vData.pendingCount || 0),
+      all: valid.length,
       session: valid.filter(it => it._scope === 'session').length,
       global: valid.filter(it => it._scope === 'global').length,
-      wiki: valid.filter(it => it.dossierKind === 'wiki').length,
-      all: valid.length,
+      wiki: wikiBase.filter(it => it.dossierKind === 'wiki').length,
       precipitated: Array.isArray(view.precipitatedItems) ? view.precipitatedItems.length : 0,
     }
-  }, [mergedDocs, view.voiceInboxData, view.precipitatedItems])
-  const curScopeOpt = CUI_DOC_SCOPE_OPTIONS.find(o => o.value === scopeFilter) || CUI_DOC_SCOPE_OPTIONS[5]
+  }, [mergedDocs, scopeFilter, view.precipitatedItems])
 
-  // Shared CleanUI Top Search + Theme-Adaptive Scope Picker (Ordered Near -> Far, Small -> Large)
+  // CleanUI Orthogonal Toolbar: Search + Cold Toggle + New + Actions
   const topToolbar = h(
     'div',
     { className: 'cui-toolbar', style: { position: 'relative' }, onClick: e => e.stopPropagation() },
@@ -306,69 +260,19 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       className: 'cui-well-input',
       placeholder: bi('检索可复现经验、避坑指南、Wiki 或标签…', 'Search playbooks, pitfalls, Wikis & tags…'),
       value: view.archiveQuery || '',
-      onFocus: () => {
-        setScopeMenuOpen(false)
-        setMoreOpen(false)
-      },
+      onFocus: () => setMoreOpen(false),
       onChange: e => patch({ archiveQuery: e.target.value }),
     }),
-    h(
-      'div',
-      { className: 'cui-scope-wrap' },
-      h(
-        'button',
-        {
-          type: 'button',
-          className: 'cui-scope-btn',
-          'data-scope-picker': '1',
-          'data-open': scopeMenuOpen ? '1' : '0',
-          'aria-haspopup': 'listbox',
-          'aria-expanded': scopeMenuOpen ? 'true' : 'false',
-          'data-cui-tip-title': `${curScopeOpt.icon} ${bi(curScopeOpt.zh, curScopeOpt.en)}`,
-          'data-cui-tip-meta': bi(curScopeOpt.badgeZh, curScopeOpt.badgeEn),
-          'data-cui-tip': bi(curScopeOpt.tipZh, curScopeOpt.tipEn),
-          onClick: () => {
-            setMoreOpen(false)
-            setScopeMenuOpen(v => !v)
-          },
-        },
-        h('span', { className: 'cui-scope-btn-lbl' }, `${curScopeOpt.icon} ${bi(curScopeOpt.zh, curScopeOpt.en)}`),
-        h('span', { className: 'cui-scope-caret', 'aria-hidden': 'true' }, '▾'),
-      ),
-      scopeMenuOpen
-        ? h(
-            'div',
-            { className: 'cui-scope-menu', role: 'listbox', 'aria-label': bi('筛选资料范围（由近及远）', 'Scope filter (near to far)') },
-            CUI_DOC_SCOPE_OPTIONS.map(opt => {
-              const isAct = scopeFilter === opt.value
-              const cnt = scopeCounts[opt.value]
-              return h(
-                'button',
-                {
-                  key: opt.value,
-                  type: 'button',
-                  role: 'option',
-                  className: 'cui-scope-opt',
-                  'data-scope-opt': opt.value,
-                  'data-active': isAct ? '1' : '0',
-                  'aria-selected': isAct ? 'true' : 'false',
-                  'data-cui-tip-title': `${opt.icon} ${bi(opt.zh, opt.en)}`,
-                  'data-cui-tip-meta': bi(opt.badgeZh, opt.badgeEn),
-                  'data-cui-tip': bi(opt.tipZh, opt.tipEn),
-                  onClick: () => switchFilter(opt.value),
-                },
-                h(
-                  'div',
-                  { className: 'cui-scope-opt-top' },
-                  h('span', { className: 'cui-scope-opt-name' }, `${opt.icon} ${bi(opt.zh, opt.en)}`),
-                  h('span', { className: 'cui-scope-opt-badge' }, cnt > 0 ? `${bi(opt.badgeZh, opt.badgeEn)} · ${cnt}` : bi(opt.badgeZh, opt.badgeEn)),
-                ),
-                h('div', { className: 'cui-scope-opt-sub' }, bi(opt.subZh, opt.subEn)),
-              )
-            }),
-          )
-        : null,
-    ),
+    h('button', {
+      type: 'button',
+      className: 'cui-btn cui-cold-toggle',
+      'data-active': showCold ? '1' : '0',
+      'data-cui-tip-title': bi('冷藏库（历史封存）', 'Cold Archive Vault'),
+      'data-cui-tip': bi(CUI_DOC_SCOPE_TIPS.cold.zh, CUI_DOC_SCOPE_TIPS.cold.en),
+      onClick: toggleColdVault,
+    },
+    h(Icon, { name: 'archive', size: 12 }),
+    showCold ? bi('返回在用', 'Active') : (scopeCounts.precipitated > 0 ? `${bi('冷藏', 'Cold')} ${scopeCounts.precipitated}` : bi('冷藏', 'Cold'))),
     h('button', {
       type: 'button',
       className: 'cui-sq-btn',
@@ -376,9 +280,10 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       'data-cui-tip-title': bi('新建可复现经验 / 避坑档案', 'New Playbook / Archive'),
       'data-cui-tip': bi('手动记录一套验证过的工程步骤、环境坐标或避坑清单；默认写入当前作用域，可随时放到桌面或递给主对话。', 'Create a verified playbook, coordinate anchor, or pitfall note.'),
       onClick: () => {
-        setScopeMenuOpen(false)
         setMoreOpen(false)
+        setShowCold(false)
         patch({
+          archiveTabScope: scopeFilter,
           archiveEditor: {
             mode: 'create',
             vaultScope: scopeFilter === 'global' || !isBoundSession ? 'global' : 'session',
@@ -399,10 +304,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       'aria-label': bi('更多资料操作', 'More Archive Actions'),
       'data-cui-tip-title': bi('档案整理与提炼工具', 'Organize & Harvest Tools'),
       'data-cui-tip': bi('让参谋把杂乱笔记重拆为结构化要点、从本局对话自动收割经验，或强制刷新档案柜。', 'Let Chief split messy notes into crisp points, harvest this chat, or refresh.'),
-      onClick: () => {
-        setScopeMenuOpen(false)
-        setMoreOpen(v => !v)
-      },
+      onClick: () => setMoreOpen(v => !v),
     }, '⋯'),
     moreOpen
       ? h(
@@ -445,20 +347,66 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       : null,
   )
 
-  if (scopeFilter === 'notes' || scopeFilter === 'precipitated') {
+  const scopeChipBar = !showCold
+    ? h(
+        'div',
+        { className: 'cui-chips cui-docs-scope-bar' },
+        h('button', {
+          type: 'button',
+          className: 'cui-chip',
+          'data-active': scopeFilter === 'all' ? '1' : '0',
+          'data-cui-tip-title': bi('全部有效资料', 'All Active Docs'),
+          'data-cui-tip-meta': `${scopeCounts.all} ${bi('卷', 'docs')}`,
+          'data-cui-tip': bi(CUI_DOC_SCOPE_TIPS.all.zh, CUI_DOC_SCOPE_TIPS.all.en),
+          onClick: () => switchScope('all'),
+        }, `${bi('全部', 'All')} ${scopeCounts.all}`),
+        isBoundSession
+          ? h('button', {
+              type: 'button',
+              className: 'cui-chip',
+              'data-active': scopeFilter === 'session' ? '1' : '0',
+              'data-cui-tip-title': bi('本局档案', 'Session Archive'),
+              'data-cui-tip-meta': `${scopeCounts.session} ${bi('卷', 'docs')}`,
+              'data-cui-tip': bi(CUI_DOC_SCOPE_TIPS.session.zh, CUI_DOC_SCOPE_TIPS.session.en),
+              onClick: () => switchScope('session'),
+            }, h(Icon, { name: 'folder', size: 11.5 }), `${bi('本局', 'Session')} ${scopeCounts.session}`)
+          : null,
+        h('button', {
+          type: 'button',
+          className: 'cui-chip',
+          'data-active': scopeFilter === 'global' ? '1' : '0',
+          'data-cui-tip-title': bi('全局经验', 'Global Archive'),
+          'data-cui-tip-meta': `${scopeCounts.global} ${bi('卷', 'docs')}`,
+          'data-cui-tip': bi(CUI_DOC_SCOPE_TIPS.global.zh, CUI_DOC_SCOPE_TIPS.global.en),
+          onClick: () => switchScope('global'),
+        }, h(Icon, { name: 'globe', size: 11.5 }), `${bi('全局', 'Global')} ${scopeCounts.global}`),
+        h('span', { className: 'cui-scope-divider', 'aria-hidden': 'true' }),
+        h('button', {
+          type: 'button',
+          className: 'cui-chip',
+          'data-active': wikiOnly ? '1' : '0',
+          'data-cui-tip-title': bi('只看专题 Wiki', 'Topic Wikis Only'),
+          'data-cui-tip-meta': `${scopeCounts.wiki} ${bi('份', 'wikis')}`,
+          'data-cui-tip': bi(CUI_DOC_SCOPE_TIPS.wiki.zh, CUI_DOC_SCOPE_TIPS.wiki.en),
+          onClick: () => setWikiOnly(v => !v),
+        }, h(Icon, { name: 'fileText', size: 11.5 }), `${bi('仅看 Wiki', 'Wiki Only')} ${scopeCounts.wiki}`),
+      )
+    : null
+
+  if (showCold) {
     return h(
       'div',
       { className: 'cui-page-wrap', 'data-cui-page': 'archive', 'data-cui-theme': themeId },
       h(CuiPageLeadBand, {
         themeId,
         code: '07 ARCHIVE',
-        titleZh: '经验与档案柜',
-        titleEn: 'Playbooks & Archives',
-        subZh: '沉淀可复现经验、避坑清单与 Wiki · 可递主对话',
-        subEn: 'Reusable playbooks, pitfalls & Wikis · Shared',
-        metaText: bi(`${activeDocsTotal} 卷 · ${desktopDocs.length} 桌面`, `${activeDocsTotal} docs · ${desktopDocs.length} desk`),
-        metaTipTitle: bi('档案体量与桌面热存', 'Vault & Active Desk'),
-        metaTip: bi(`当前有效共 ${activeDocsTotal} 卷（未上桌部分对主对话占 0 字节）；其中 ${desktopDocs.length} 卷已「放上桌面」，主对话每轮自动可见。`, `${activeDocsTotal} active dossiers (0 bytes injected until pinned); ${desktopDocs.length} currently pinned on Desk.`),
+        titleZh: '经验与档案柜 · 冷藏库',
+        titleEn: 'Cold Archive Vault',
+        subZh: '已沉淀封存的老项目与历史卷宗 · 默认 0 干扰隐藏',
+        subEn: 'Archived & superseded dossiers · 0-clutter unless opened',
+        metaText: bi(`${scopeCounts.precipitated} 卷冷藏`, `${scopeCounts.precipitated} cold`),
+        metaTipTitle: bi('冷藏库容量', 'Cold Storage'),
+        metaTip: bi('封存在此的历史资料完全不占主对话上下文，随时可搜索翻出或恢复启用。', 'Cold storage consumes 0 prompt tokens; search or restore anytime.'),
         tone: 'accent',
       }),
       topToolbar,
@@ -474,24 +422,27 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       code: '07 ARCHIVE',
       titleZh: '经验与档案柜',
       titleEn: 'Playbooks & Archives',
-      subZh: '沉淀可复现经验、避坑清单与 Wiki · 可递主对话',
-      subEn: 'Reusable playbooks, pitfalls & Wikis · Shared',
+      subZh: '共享可复现经验、避坑清单与专题 Wiki（与参谋记忆 0 串台）',
+      subEn: 'Shared playbooks, pitfalls & Wikis (orthogonal to Memory)',
       metaText: bi(`${activeDocsTotal} 卷 · ${desktopDocs.length} 桌面`, `${activeDocsTotal} docs · ${desktopDocs.length} desk`),
       metaTipTitle: bi('档案体量与桌面热存', 'Vault & Active Desk'),
       metaTip: bi(`当前有效共 ${activeDocsTotal} 卷（未上桌部分对主对话占 0 字节）；其中 ${desktopDocs.length} 卷已「放上桌面」，主对话每轮自动可见。`, `${activeDocsTotal} active dossiers (0 bytes injected until pinned); ${desktopDocs.length} currently pinned on Desk.`),
       tone: 'accent',
     }),
     topToolbar,
+    scopeChipBar,
 
     desktopDocs.length > 0
       ? h(
           'div',
           { className: 'cui-desk-strip' },
-          h('span', {
-            className: 'cui-desk-label',
-            'data-cui-tip-title': bi('📌 认知桌面（Core RAM 热存）', '📌 Active Desk (Shared Hot Context)'),
-            'data-cui-tip': bi('摆在桌面上的资料主对话每轮都能直接看见（默认上限 6 份 / 2400T）；任务做完点「撤出桌面」即可省回上下文。', 'Pinned docs stay visible to @lead every turn (default 6 docs / 2400T). Unpin when done.'),
-          }, bi('📌 桌面在用（主对话随时可读）', '📌 Desk (Shared with @lead)')),
+          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+            h('span', {
+              className: 'cui-desk-label',
+              'data-cui-tip-title': bi('认知桌面（Core RAM 热存）', 'Active Desk (Shared Hot Context)'),
+              'data-cui-tip': bi('摆在桌面上的资料主对话每轮都能直接看见（默认上限 6 份 / 2400T）；任务做完点「撤出桌面」即可省回上下文。', 'Pinned docs stay visible to @lead every turn (default 6 docs / 2400T). Unpin when done.'),
+            }, h(Icon, { name: 'pin', size: 11.5 }), bi('桌面在用（主对话每轮自动可见）', 'Active Desk (Visible to @lead)')),
+            h('span', { style: { fontSize: 10.5, fontFamily: 'var(--cui-font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--cui-accent-hi)' } }, `${desktopDocs.length}/6`)),
           h(
             'div',
             { className: 'cui-desk-pills' },

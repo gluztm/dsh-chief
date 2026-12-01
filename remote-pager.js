@@ -12,6 +12,7 @@ import crypto from 'node:crypto'
 import {
   clamp,
   normalizePagerConfig,
+  normalizeHttpEndpointUrl,
   redactPagerConfigForUi,
   registerAlertEventListener,
   scrubExternalMemoryText,
@@ -211,7 +212,8 @@ export async function sendRemotePagerMessage(
   }
 
   const now = Date.now()
-  const dedupeKey = `${cfg.channel}:${String(eventSpec.dedupeKey || eventSpec.kind || 'manual')}`
+  const sidTag = String(eventSpec.sessionId || 'global').trim().slice(0, 64) || 'global'
+  const dedupeKey = `${cfg.channel}:${sidTag}:${String(eventSpec.dedupeKey || eventSpec.kind || 'manual')}`
   const cooldownMs = Math.max(0, (Number(cfg.cooldownSec) || 15) * 1000)
   if (!bypassCooldown && cooldownMs > 0) {
     const prevAt = Number(lastSentByKey.get(dedupeKey)) || 0
@@ -226,6 +228,10 @@ export async function sendRemotePagerMessage(
   }
 
   const req = buildPagerRequestPayload(cfg, { ...eventSpec, at: eventSpec.at || now })
+  const safeUrl = normalizeHttpEndpointUrl(req.url)
+  if (!safeUrl) {
+    return { ok: false, code: 'UNSAFE_URL', error: '传呼通道地址不合法或命中受保护地址，已拒绝外发' }
+  }
   const ac = new AbortController()
   const timer = setTimeout(() => {
     try { ac.abort(new Error('timeout')) } catch {}
@@ -234,7 +240,7 @@ export async function sendRemotePagerMessage(
 
   const startedAt = Date.now()
   try {
-    const resp = await fetchImpl(req.url, {
+    const resp = await fetchImpl(safeUrl, {
       method: 'POST',
       headers: req.headers,
       body: JSON.stringify(req.body),

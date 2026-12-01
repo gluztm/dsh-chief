@@ -491,7 +491,46 @@ try {
       statusFilter: 'done',
     })
     assert.equal(findInFakeTree(unifiedDone, n => String(n.props?.className || '').includes('dnb-flow-done-fold')), false, 'W5 statusFilter=done must show done subtasks directly without double-folding')
-    console.log('[W5 PASS] Client tasks-flow model (with nested grandchildren), unified TaskBeamFlowView, done-task folding & React smoke verified')
+
+    // Serpentine horizontal layout (isLR=true with constrained width) & subagent dispatch/return routing
+    const bSnake = schemaMod.normalizeBoard({
+      objective: '横向折行与子代理回归验证',
+      plan: [
+        { id: 's1', text: '步骤一调研', done: true },
+        { id: 's2', text: '步骤二开发', done: false },
+        { id: 's3', text: '步骤三联调', done: false },
+        { id: 's4', text: '步骤四测试', done: false },
+        { id: 's5', text: '步骤五发布', done: false },
+      ],
+      tasks: [
+        { id: 'st2', title: '子代理实现接口', status: 'doing', subagent: 'backend-lead', planStepId: 's2', targetPlanStepId: 's3' },
+        { id: 'st3', title: '子代理回归验证', status: 'todo', subagent: 'backend-lead/sql-helper', planStepId: 's3' },
+      ],
+    })
+    const snakeModel = flowClientMod.buildTaskFlowModel(bSnake, bSnake.tasks, bSnake.tasks, hier, {
+      statusFilter: 'all',
+      filterAgent: '',
+      focusedTaskScopeSet: new Set(),
+      focusedAgentSet: new Set(),
+    })
+    const snakeLayout = flowClientMod.computeFlowCanvasLayout(snakeModel, true, { maxRowWidth: 620 })
+    assert.equal(snakeLayout.cols, 2, 'W5 serpentine layout must wrap 5 stages into 2 columns at width 620')
+    assert.equal(snakeLayout.rows, 3, 'W5 serpentine layout must span 3 rows for 5 stages at 2 cols')
+    assert.ok(snakeLayout.svgW <= 660, `W5 serpentine layout svgW must stay compact (got ${snakeLayout.svgW})`)
+    const sb = snakeLayout.stageBoxes
+    assert.ok(sb[1].x > sb[0].x && sb[1].y === sb[0].y, 'W5 Row 0 must flow left-to-right')
+    assert.ok(sb[3].x < sb[2].x && sb[3].y === sb[2].y, 'W5 Row 1 must flow right-to-left')
+    assert.equal(sb[4].x, sb[3].x, 'W5 Row 2 starts directly beneath left end of Row 1')
+    assert.ok(snakeLayout.spineEdges[1].d.includes(' Q '), 'W5 Row 0->1 spine turn must use rounded U-turn Q arc')
+    assert.ok(snakeLayout.spineEdges[3].d.includes(' Q '), 'W5 Row 1->2 spine turn must use rounded U-turn Q arc')
+    const crossRet = snakeLayout.returnEdges.find(e => e.crossStep)
+    assert.ok(crossRet, 'W5 serpentine layout must preserve cross-step subagent return edge')
+    const s2Agent = snakeLayout.agentBoxes.find(a => a.stageId === 's2')
+    assert.ok(s2Agent && crossRet.d.startsWith(`M ${s2Agent.x + Math.round(s2Agent.w * 0.5)} ${s2Agent.y + s2Agent.h}`), 'W5 cross-row return must exit from subagent bottom')
+    assert.ok(crossRet.d.endsWith(`${sb[2].x + Math.round(sb[2].w * 0.5)} ${sb[2].y - 4}`), 'W5 cross-row return must land on lower row step top')
+    const uTurnX = Number((snakeLayout.spineEdges[1].d.match(/Q\s+(\d+)/) || [])[1] || 0)
+    assert.ok(uTurnX > s2Agent.x + s2Agent.w, 'W5 right U-turn corridor must clear Step 2 subagent right edge')
+    console.log('[W5 PASS] Client tasks-flow model (with nested grandchildren), unified TaskBeamFlowView, serpentine wrap & React smoke verified')
   } finally {
     if (prevWin === undefined) delete globalThis.window
     else globalThis.window = prevWin

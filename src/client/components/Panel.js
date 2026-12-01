@@ -59,13 +59,12 @@ import {
   adoptSession,
   fetchGithubStarStatus,
   toggleGithubStarApi,
-  submitChiefBar,
 } from '../api.js'
 import { Style } from '../styles.js'
 import { CuiStyle } from '../v3/styles.js'
 import { cuiThemeFromSkin, cuiSkinFromTheme, cuiSaveTheme, CUI_THEMES } from '../v3/themes.js'
 import { CuiWorkbench } from '../v3/shell.js'
-import { speakChiefText, stopChiefSpeech } from '../tts.js'
+import { ChiefVoiceModeStage } from '../v3/voice-stage.js'
 import { Icon, ChiefErrorBoundary, SearchDrawer } from './common.js'
 import {
   ModelPickerPopover,
@@ -93,7 +92,7 @@ import { TasksTab } from '../tabs/tasks.js'
 import { ArchiveTab } from '../tabs/archives.js'
 import { ExternalMemoryTab } from '../tabs/extmem.js'
 import { BoundariesTab } from '../tabs/boundaries.js'
-import { ChiefTab, ChiefComposerBar } from '../tabs/chief.js'
+import { ChiefTab, ChiefComposerBar, ChiefVoiceController } from '../tabs/chief.js'
 import { PeersTab } from '../tabs/peers.js'
 import { HandoffTab } from '../tabs/plan.js'
 
@@ -348,208 +347,6 @@ function ChiefWorkStageOverlay({ fx }) {
   )
 }
 
-function ChiefVoiceModeStage({ view }) {
-  if (!view || !view.voiceModeActive || view.voiceStageMinimized) return null
-  const isRecording = view.voiceRecState === 'recording'
-  const isThinking = view.voiceRecState === 'transcribing' || Boolean(view.secBusy)
-  const ttsPlayer = view.ttsPlayer || {}
-  const isSpeaking = ttsPlayer.status === 'playing' || ttsPlayer.status === 'loading'
-  const stageState = isRecording
-    ? 'recording'
-    : (isThinking ? 'thinking' : (isSpeaking ? 'speaking' : 'idle'))
-
-  const secElapsed = Math.max(0, Math.round((Number(view.voiceRecElapsedMs) || 0) / 1000))
-  const lv = isRecording ? Math.min(1, Math.max(0, Number(view.voiceRecLevel) || 0)) : 0
-  const rawCaption = view.voiceInterimText
-    || (view.secLatestReply && view.secLatestReply.text ? view.secLatestReply.text : '')
-  const captionText = String(rawCaption || '')
-    .replace(/^\s*[-•]\s*【[^】]+】\s*/gm, '')
-    .trim()
-
-  const statusTitle = stageState === 'recording'
-    ? bi(`正在聆听 · ${secElapsed}s`, `Listening · ${secElapsed}s`)
-    : (stageState === 'thinking'
-        ? (view.voiceRecState === 'transcribing'
-            ? bi('正在转写语音手记…', 'Transcribing voice note…')
-            : bi(`${chiefDisplayName(view)} 正在组织口语回复…`, `${chiefDisplayName(view)} is replying…`))
-        : (stageState === 'speaking'
-            ? bi(`${chiefDisplayName(view)} 正在语音回答…`, `${chiefDisplayName(view)} is speaking…`)
-            : bi(`与 ${chiefDisplayName(view)} 语音面聊中`, `Voice Chat with ${chiefDisplayName(view)}`)))
-
-  const isHandsFree = Boolean(view.voiceHandsFree)
-  const vadHeard = Boolean(view.voiceVadHeardSpeech)
-  const handoffDraft = typeof view.voiceHandoffDraft === 'string' ? view.voiceHandoffDraft.trim() : ''
-
-  const statusSub = stageState === 'recording'
-    ? (isHandsFree
-        ? (vadHeard
-            ? bi('已听见声音 · 说完停顿约 1.3 秒自动发送', 'Speech detected · pauses auto-send')
-            : bi('免提倾听中 · 请直接开口说话（停顿自动发送）', 'Hands-free listening · speak naturally'))
-        : bi('轻触光球结束录音并发送（极速口语 · 秒回不写长文）', 'Tap the orb to send your voice note'))
-    : (stageState === 'thinking'
-        ? bi('极速口语快答，完成后自动语音播报', 'Fast spoken reply · auto-speaks result')
-        : (stageState === 'speaking'
-            ? bi(isHandsFree ? '轻触光球随时插话打断 · 播完自动继续听' : '轻触光球可随时打断当前播报', 'Tap orb to interrupt speech')
-            : bi('轻触光球开口说话 · 语音自动存入手记待梦境整理', 'Tap the orb to speak · queued for Dream Roam')))
-
-  const onOrbClick = () => {
-    if (stageState === 'thinking') return
-    if (stageState === 'speaking') {
-      stopChiefSpeech()
-      if (isHandsFree && typeof runtimeRefs.triggerVoiceAction === 'function') {
-        setTimeout(() => {
-          if (store.voiceModeActive && store.voiceRecState === 'idle' && typeof runtimeRefs.triggerVoiceAction === 'function') {
-            void runtimeRefs.triggerVoiceAction('voice_chat')
-          }
-        }, 120)
-      }
-      return
-    }
-    if (typeof runtimeRefs.triggerVoiceAction === 'function') {
-      void runtimeRefs.triggerVoiceAction('voice_chat')
-    }
-  }
-
-  const toggleHandsFree = () => {
-    const next = !isHandsFree
-    patch({ voiceHandsFree: next })
-    if (next && stageState === 'idle' && typeof runtimeRefs.triggerVoiceAction === 'function') {
-      void runtimeRefs.triggerVoiceAction('voice_chat')
-    }
-  }
-
-  return h(
-    'div',
-    {
-      className: 'dnb-voice-stage',
-      'data-state': stageState,
-      role: 'dialog',
-      'aria-label': bi('语音面聊舞台', 'Voice Chat Stage'),
-    },
-    h('div', { className: 'dnb-voice-stage-glow', 'aria-hidden': true }),
-    h(
-      'div',
-      { className: 'dnb-voice-orb-wrap' },
-      h('span', { className: 'dnb-voice-orb-ring', 'aria-hidden': true }),
-      h('span', { className: 'dnb-voice-orb-ring-2', 'aria-hidden': true }),
-      h(
-        'button',
-        {
-          type: 'button',
-          className: 'dnb-voice-orb',
-          disabled: stageState === 'thinking',
-          style: { '--voice-lv': lv.toFixed(3) },
-          title: statusSub,
-          onClick: onOrbClick,
-        },
-        h('span', { className: 'dnb-voice-orb-halo', 'aria-hidden': true }),
-        h(
-          'span',
-          { className: 'dnb-voice-orb-blobs', 'aria-hidden': true },
-          h('span', { className: 'dnb-voice-orb-blob-a' }),
-          h('span', { className: 'dnb-voice-orb-blob-b' }),
-          h('span', { className: 'dnb-voice-orb-blob-c' }),
-        ),
-        h('span', { className: 'dnb-voice-orb-glass', 'aria-hidden': true }),
-        h(
-          'span',
-          { className: 'dnb-voice-orb-core' },
-          stageState === 'recording'
-            ? h(Icon, { name: 'mic', size: 30 })
-            : (stageState === 'thinking'
-                ? h(Icon, { name: 'refresh', size: 28, style: { animation: 'dnb-spin 0.9s linear infinite' } })
-                : (stageState === 'speaking'
-                    ? h('span', { className: 'dnb-tts-wave', style: { transform: 'scale(1.85)' } }, h('span'), h('span'), h('span'))
-                    : h(Icon, { name: 'voiceSpark', size: 32 }))),
-        ),
-      ),
-    ),
-    h('div', { className: 'dnb-voice-stage-title' }, statusTitle),
-    h('div', { className: 'dnb-voice-stage-sub' }, statusSub),
-    captionText
-      ? h('div', { className: 'dnb-voice-caption' }, captionText)
-      : null,
-    handoffDraft
-      ? h(
-          'div',
-          { className: 'dnb-voice-handoff-card' },
-          h('div', { style: { fontSize: 11, fontWeight: 650, opacity: 0.9 } },
-            bi('🎯 参谋长整理好的待办（需你点确认再发给主对话）：', '🎯 Task Draft for @lead (confirm to send):')),
-          h('div', { style: { fontSize: 11.5, lineHeight: 1.45, opacity: 0.95, wordBreak: 'break-word' } }, handoffDraft),
-          h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' } },
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-tone': 'accent',
-              disabled: Boolean(view.secBusy),
-              onClick: () => {
-                const msg = handoffDraft
-                patch({ voiceHandoffDraft: '', voiceStageMinimized: true })
-                void submitChiefBar(msg, '', { voiceChat: false })
-              },
-            }, bi('📨 确认发给 @主对话', '📨 Send to @lead')),
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              onClick: () => patch({ voiceHandoffDraft: '' }),
-            }, bi('忽略', 'Dismiss')),
-          ),
-        )
-      : null,
-    h(
-      'div',
-      { className: 'dnb-voice-stage-actions' },
-      h('button', {
-        type: 'button',
-        className: 'dnb-voice-stage-pill-btn',
-        'data-active': isHandsFree ? '1' : '0',
-        onClick: toggleHandsFree,
-      }, h(Icon, { name: 'waves', size: 12 }), isHandsFree ? bi('免提连续：开', 'Hands-Free: ON') : bi('免提连续：关', 'Hands-Free: OFF')),
-      h('button', {
-        type: 'button',
-        className: 'dnb-voice-stage-pill-btn',
-        'data-active': view.voiceWakeEnabled ? '1' : '0',
-        title: bi('开启后喊参谋长名字会自动回复并进入语音模式', 'Say Chief name to wake and start voice chat'),
-        onClick: () => {
-          if (typeof runtimeRefs.toggleWakeWord === 'function') void runtimeRefs.toggleWakeWord()
-        },
-      }, h(Icon, { name: 'mic', size: 12 }), view.voiceWakeEnabled ? bi('叫名唤醒：开', 'Wake Call: ON') : bi('叫名唤醒：关', 'Wake Call: OFF')),
-      h('button', {
-        type: 'button',
-        className: 'dnb-voice-stage-pill-btn',
-        onClick: () => patch({ voiceStageMinimized: true }),
-      }, h(Icon, { name: 'eye', size: 12 }), bi('收起看内容', 'Show Panel')),
-      stageState === 'speaking'
-        ? h('button', {
-            type: 'button',
-            className: 'dnb-voice-stage-pill-btn',
-            onClick: () => stopChiefSpeech(),
-          }, h(Icon, { name: 'stop', size: 11.5 }), bi('停止播报', 'Stop Speech'))
-        : (view.secLatestReply && view.secLatestReply.text
-            ? h('button', {
-                type: 'button',
-                className: 'dnb-voice-stage-pill-btn',
-                onClick: () => void speakChiefText(view.secLatestReply.text, {
-                  itemId: `voice-replay:${view.secLatestReply.at || 1}`,
-                  label: bi('重听回答', 'Replay'),
-                  style: 'full',
-                }),
-              }, h(Icon, { name: 'volume', size: 12 }), bi('重听上句', 'Replay'))
-            : null),
-      h('button', {
-        type: 'button',
-        className: 'dnb-voice-stage-pill-btn',
-        onClick: () => {
-          if (typeof runtimeRefs.exitVoiceMode === 'function') runtimeRefs.exitVoiceMode()
-          else patch({ voiceModeActive: false, voiceStageMinimized: false, voiceHandsFree: false, voiceHandoffDraft: '' })
-        },
-      }, h(Icon, { name: 'x', size: 12 }), bi('退出语音', 'Exit Voice')),
-    ),
-  )
-}
-
 function PanelInner(props) {
   const view = useStore()
   const [composerExpanded, setComposerExpanded] = React.useState(false)
@@ -680,6 +477,7 @@ function PanelInner(props) {
         className: isDock ? 'dnb-panel dnb-main dnb-dock cui-v3-host' : isPage ? 'dnb-panel dnb-main cui-v3-host' : 'dnb-panel cui-v3-host',
         'data-dnb-skin': activeSkin,
         'data-cui-theme': v3Theme,
+        'data-cui-host-glass': (v3Theme === 'glass' || view.hostGlass) ? '1' : '0',
         'data-dnb-nav-layout': view.navLayout || 'sidebar',
         role: isPage || isDock ? 'region' : 'dialog',
         'aria-label': BRAND_NAME,
@@ -701,8 +499,11 @@ function PanelInner(props) {
         v3Theme,
         onSelectV3Theme: selectV3Theme,
         githubStarNode: h(GithubStarButton, { ghState: view.githubStarState }),
-        voiceStageNode: h(ChiefVoiceModeStage, { view }),
+        voiceStageNode: h(ChiefVoiceModeStage, { view, themeId: v3Theme }),
       }),
+
+      // Persistent headless voice & wake-standby controller
+      h(ChiefVoiceController, { view }),
 
       // Chief System Active Working Stage FX Overlay (suppressed while inline Voice Stage is open)
       h(ChiefWorkStageOverlay, {

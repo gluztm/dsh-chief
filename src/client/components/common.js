@@ -24,7 +24,7 @@ export function Icon({ name, size = 14, style, filled = false }) {
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 1.8,
+    strokeWidth: 1.55,
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
     'aria-hidden': true,

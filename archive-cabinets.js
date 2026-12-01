@@ -495,9 +495,14 @@ export function mutateCabinetRegistry(payload = {}, targetOpt) {
       hit.updatedAt = Date.now()
       writeRegistryRaw(regFile, reg)
       const cabFile = cabinetFilePath(hit.id, opts.customSharedBoardFile)
-      const cabStore = normalizeArchiveStore(readJsonSafe(cabFile, { cabinetId: hit.id, projectKey }))
-      cabStore.cabinetName = name
-      atomicWriteJson(cabFile, cabStore)
+      const releaseCab = acquireFileLock(cabFile)
+      try {
+        const cabStore = normalizeArchiveStore(readJsonSafe(cabFile, { cabinetId: hit.id, projectKey }))
+        cabStore.cabinetName = name
+        atomicWriteJson(cabFile, cabStore)
+      } finally {
+        releaseCab()
+      }
       invalidateArchiveCache()
       return {
         ok: true,
@@ -521,10 +526,13 @@ export function mutateCabinetRegistry(payload = {}, targetOpt) {
         container.activeCabinetId = container.cabinets[0].id
       }
       writeRegistryRaw(regFile, reg)
+      const rmFile = cabinetFilePath(removed.id, opts.customSharedBoardFile)
+      const releaseCab = acquireFileLock(rmFile)
       try {
-        const rmFile = cabinetFilePath(removed.id, opts.customSharedBoardFile)
         if (fs.existsSync(rmFile)) fs.unlinkSync(rmFile)
-      } catch {}
+      } catch {} finally {
+        releaseCab()
+      }
       invalidateArchiveCache()
       return {
         ok: true,
@@ -700,7 +708,16 @@ export function loadArchiveStore(targetOpt) {
     })
     setCachedArchiveStore(file, st.mtimeMs, store)
     return store
-  } catch {
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') {
+      try {
+        if (fs.existsSync(file)) {
+          const bak = `${file}.corrupt.${Date.now()}.bak`
+          fs.copyFileSync(file, bak)
+          console.warn('[dsh-chief] archive store corrupted, backed up before reset:', bak, err && err.message ? err.message : err)
+        }
+      } catch {}
+    }
     return normalizeArchiveStore({
       cabinetId: resolved.cabinetId,
       cabinetName: resolved.cabinetName,

@@ -12,7 +12,7 @@ import path from 'node:path'
 export const HUMAN_BOUNDS_CONFIRM_TOKEN = Symbol.for('dsh-chief.humanBoundsConfirm')
 
 const SENSITIVE_CREDENTIAL_BASENAMES = /^(?:\.+env(?:\.[a-z0-9_-]+)?|\.credentials(?:\.[a-z0-9_-]+)?|\.(?:git-credentials|npmrc|pypirc|netrc))$/i
-const SENSITIVE_CREDENTIAL_FULLPATH = /(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|\.pem$|\.p12$|\.pfx$|credentials\.json$|secrets?\.(?:json|ya?ml)$)/i
+const SENSITIVE_CREDENTIAL_FULLPATH = /(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|\.pem$|\.key$|\.p12$|\.pfx$|credentials\.json$|secrets?\.(?:json|ya?ml)$|(?:^|\/)\.aws\/credentials$)/i
 const WINDOWS_RESERVED_DEVICE_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.[^.]*)?$/i
 
 export function safeRealpath(targetPath) {
@@ -23,7 +23,7 @@ export function safeRealpath(targetPath) {
   }
 }
 
-function resolveDeepestExistingPath(absPath) {
+export function resolveDeepestExistingPath(absPath) {
   if (fs.existsSync(absPath)) {
     return safeRealpath(absPath)
   }
@@ -75,33 +75,46 @@ function isSensitiveNameOrStream(candidate) {
   return false
 }
 
-function resolveWithSymlinkTarget(filePath) {
+function resolveWithSymlinkTarget(filePath, baseDir = '') {
   const out = []
   const raw = String(filePath || '').trim()
   if (!raw) return out
   out.push(raw)
-  try {
-    const abs = path.resolve(raw)
-    out.push(abs)
+  const baseList = []
+  if (baseDir && String(baseDir).trim()) {
+    const cleanBase = String(baseDir).trim()
+    baseList.push(path.resolve(cleanBase))
+    const realBase = safeRealpath(cleanBase)
+    if (realBase && realBase !== path.resolve(cleanBase)) {
+      baseList.push(realBase)
+    }
+  } else {
+    baseList.push('')
+  }
+  for (const base of baseList) {
     try {
-      const lst = fs.lstatSync(abs)
-      if (lst.isSymbolicLink()) {
-        const linkTarget = fs.readlinkSync(abs)
-        out.push(linkTarget)
-        out.push(path.resolve(path.dirname(abs), linkTarget))
+      const abs = base ? path.resolve(base, raw) : path.resolve(raw)
+      out.push(abs)
+      try {
+        const lst = fs.lstatSync(abs)
+        if (lst.isSymbolicLink()) {
+          const linkTarget = fs.readlinkSync(abs)
+          out.push(linkTarget)
+          out.push(path.resolve(path.dirname(abs), linkTarget))
+        }
+      } catch {}
+      out.push(safeRealpath(abs))
+      const parent = path.dirname(abs)
+      if (fs.existsSync(parent)) {
+        out.push(path.join(safeRealpath(parent), path.basename(abs)))
       }
     } catch {}
-    out.push(safeRealpath(abs))
-    const parent = path.dirname(abs)
-    if (fs.existsSync(parent)) {
-      out.push(path.join(safeRealpath(parent), path.basename(abs)))
-    }
-  } catch {}
+  }
   return out
 }
 
-export function isSensitiveCredentialPath(filePath) {
-  const candidates = resolveWithSymlinkTarget(filePath)
+export function isSensitiveCredentialPath(filePath, baseDir = '') {
+  const candidates = resolveWithSymlinkTarget(filePath, baseDir)
   for (const cand of candidates) {
     if (isSensitiveNameOrStream(cand)) return true
     // Strip Windows drive letter `C:` then inspect any NTFS Alternate Data Streams (`file.txt:.env:$DATA`)
@@ -139,7 +152,7 @@ export function validateWorkspacePath(workspaceRoot, targetPath, { mode = 'write
     }
   }
 
-  if (isSensitiveCredentialPath(raw)) {
+  if (isSensitiveCredentialPath(raw, workspaceRoot)) {
     return {
       blocked: true,
       stage: 'safety_guard',
@@ -160,21 +173,32 @@ export function validateWorkspacePath(workspaceRoot, targetPath, { mode = 'write
   }
 
   const resolvedAbs = workspaceRoot ? path.resolve(safeRealpath(workspaceRoot), raw) : path.resolve(raw)
-  if (mode === 'write' && Array.isArray(allowedSubPrefixes) && allowedSubPrefixes.length > 0 && !allowedSubPrefixes.includes('*') && workspaceRoot) {
-    const rootAbs = safeRealpath(workspaceRoot)
-    const rel = path.relative(rootAbs, resolveDeepestExistingPath(resolvedAbs)).replace(/\\/g, '/').toLowerCase()
-    const matched = allowedSubPrefixes.some(pref => {
-      const clean = String(pref || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '').toLowerCase()
-      if (!clean) return false
-      return rel === clean || rel.startsWith(clean + '/')
-    })
-    if (!matched) {
+  if (mode === 'write' && Array.isArray(allowedSubPrefixes) && workspaceRoot) {
+    if (allowedSubPrefixes.length === 0) {
       return {
         blocked: true,
         stage: 'permission_gate',
         rule: 'capability_prefix_denied',
-        reason: `当前授权写前缀未覆盖目标路径：${rel || '.'}`,
-        badge: '🔒 路径前缀未授权',
+        reason: '策略插件交集后可写目录白名单为空，禁止写入工作区任何路径',
+        badge: '🔒 写白名单交集为空',
+      }
+    }
+    if (!allowedSubPrefixes.includes('*')) {
+      const rootAbs = safeRealpath(workspaceRoot)
+      const rel = path.relative(rootAbs, resolveDeepestExistingPath(resolvedAbs)).replace(/\\/g, '/').toLowerCase()
+      const matched = allowedSubPrefixes.some(pref => {
+        const clean = String(pref || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '').toLowerCase()
+        if (!clean) return false
+        return rel === clean || rel.startsWith(clean + '/')
+      })
+      if (!matched) {
+        return {
+          blocked: true,
+          stage: 'permission_gate',
+          rule: 'capability_prefix_denied',
+          reason: `当前授权写前缀未覆盖目标路径：${rel || '.'}`,
+          badge: '🔒 路径前缀未授权',
+        }
       }
     }
   }

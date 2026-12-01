@@ -217,6 +217,10 @@ export const CSS_BASE = `
     color: var(--dsw-alias-label-primary);
     background: var(--dsw-alias-bg-base, transparent);
   }
+  .dnb-page:has(.dnb-panel.cui-v3-host[data-cui-host-glass="1"]),
+  .dnb-page:has(.dnb-panel.cui-v3-host:not([data-dnb-skin="custom"])) {
+    background: transparent;
+  }
 
   .dnb-dock-page {
     background: transparent;

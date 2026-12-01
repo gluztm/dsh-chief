@@ -31,6 +31,7 @@ import {
   setBubbleHarnessMembership,
 } from './chief-state.js'
 import { listGuardWalls } from './chief-executor.js'
+import { scrubExternalMemoryText } from './state-schema.js'
 
 let peerDirectoryReader = null
 
@@ -1068,7 +1069,8 @@ export async function dispatchBubbleHarness(deps, {
   }
 
   const writeSettlementReceipt = (childIdVal, outText, ok = true) => {
-    const bodyTxt = clamp(String(outText || '').trim() || (ok ? '外部 Harness 任务已完成' : '外部 Harness 执行未返回有效结果'), 1400)
+    const rawBodyTxt = String(outText || '').trim() || (ok ? '外部 Harness 任务已完成' : '外部 Harness 执行未返回有效结果')
+    const bodyTxt = clamp(scrubExternalMemoryText(rawBodyTxt), 1400)
     mutateChiefState((st) => {
       const ws = ensureWorkspace(st, rid)
       const harnessRoot = `harness:${cleanProvider}`

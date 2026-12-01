@@ -324,6 +324,7 @@ try {
       on: () => () => {},
     }),
     get: (n) => {
+      if (n === 'connection') return { requestRejection: () => 0 }
       if (n === 'agents') return { get: (id) => fakeAgentsMap.get(id) || null, list: () => [...fakeAgentsMap.values()] }
       if (n === 'sessions') return { get: (id) => ({ id, blank: false, seq: 3 }) }
       if (n === 'workspaceRegistry') return { resolve: () => ({ id: 'ws-v190', cwd: wsDir }) }
