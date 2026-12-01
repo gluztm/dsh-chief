@@ -53,6 +53,8 @@ try {
   const voiceStageMod = await import(modUrl('src/client/v3/voice-stage.js'))
   const pagesStylesMod = await import(modUrl('src/client/v3/pages-styles.js'))
   const extMemMod = await import(modUrl('external-memory.js'))
+  const i18nMod = await import(modUrl('src/client/i18n.js'))
+  i18nMod.setRuntimeUiLang('zh')
 
   // =========================================================================
   // T1: Memory 3-bucket convergence & theme-consistent promote button

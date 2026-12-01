@@ -61,6 +61,8 @@ try {
     setItem: (k, v) => { memStorage.set(k, String(v)) },
   }
   const storeMod = await import(modUrl('src/client/store.js'))
+  const i18nMod = await import(modUrl('src/client/i18n.js'))
+  i18nMod.setRuntimeUiLang('zh')
   try {
     assert.equal(storeMod.readSavedHostGlass(), false, 'G1 hostGlass defaults to false')
     storeMod.saveHostGlass(true)
