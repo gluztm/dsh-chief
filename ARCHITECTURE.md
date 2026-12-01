@@ -5,8 +5,8 @@
 > 2. **边界规则**：
 >    - 子模块禁止反向导入门面（`index.js` / `chief.js` / `archives.js`）。
 >    - 禁止循环依赖与跨模块 `export let` / `export var` 可变导出。
->    - `pkg/safety/*.js` 仅允许相对导入 `./`，禁止依赖业务模块或 `child_process`；`chief-executor.js` 与 `pkg/safety/*.js` 受 MD5 校验保护（见 `audit-v130-redteam-boundaries.mjs` 与 `verify-chief-facade-split.mjs`）。
-> 3. **构建同步**：修改 `pkg/src/client/` 下任何源码后，必须运行 `npm run build:client` 重新生成 [client.js](client.js)（由 [build-client.mjs](scripts/build-client.mjs) 拼装）。
+>    - `safety/*.js` 仅允许相对导入 `./`，禁止依赖业务模块或 `child_process`；`chief-executor.js` 与 `safety/*.js` 受 MD5 校验保护（见 `audit-v130-redteam-boundaries.mjs` 与 `verify-chief-facade-split.mjs`）。
+> 3. **构建同步**：修改 `src/client/` 下任何源码后，必须运行 `npm run build:client` 重新生成 [client.js](client.js)（由 [build-client.mjs](scripts/build-client.mjs) 拼装）。
 
 ---
 
@@ -35,9 +35,9 @@
 
 ---
 
-## 二、安全内核与执行层（`chief-executor.js` + `pkg/safety/` 9 模块）
+## 二、安全内核与执行层（`chief-executor.js` + `safety/` 9 模块）
 
-- **`pkg/safety/`（9 个无业务依赖模块，与 `chief-executor.js` 共受 MD5 锁）**
+- **`safety/`（9 个无业务依赖模块，与 `chief-executor.js` 共受 MD5 锁）**
   - `safety/audit-log.js`：写入只追加审计日志 `chief-audit.jsonl`，自动将疑似凭据脱敏为 `[REDACTED]`。
   - `safety/command-analyzer.js`：命令规范化、复合管道分段与内联脚本载荷提取（`node -e` / `python -c` / `pwsh` / `iex` + Base64）。
   - `safety/guard-walls.js`：维护 `~/.dsh/chief/guard-walls.json`（`global` / `workspace` / `paused`），提供 `verifyBoundsWriteAuth` 与 `evaluatePreExecuteDefense`（先判用户手工物理驻墙，再读 `safetyGuardEnabled` 决定是否执行内置硬规则）。
@@ -75,7 +75,7 @@
 
 ---
 
-## 五、客户端 ES Module 结构（`pkg/src/client/` 59 模块 → `client.js`）
+## 五、客户端 ES Module 结构（`src/client/` 59 模块 → `client.js`）
 
 由 [build-client.mjs](scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](client.js)，`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `2.2.0`：
 

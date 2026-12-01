@@ -243,9 +243,9 @@ flowchart LR
 ## 进阶：给想深入了解的人
 
 <details>
-<summary>架构演进路线：从右侧记事本到四架构视觉与多代理管理中心（v1.0 → v2.1）</summary>
+<summary>架构演进路线：从右侧记事本到四架构视觉与多代理管理中心（v1.0 → v2.2）</summary>
 
-从最初共享一份 JSON 的右侧记事本（`dnb-`），到如今 `53` 个后端模块 + `57` 个前端模块、0 外部依赖的管理中心，每一步都是遇到实际问题后再改出来的：
+从最初共享一份 JSON 的右侧记事本（`dnb-`），到如今 `53` 个后端模块 + `59` 个前端模块、0 外部依赖的管理中心，每一步都是遇到实际问题后再改出来的：
 
 <div align="center">
   <img src="assets/evolution-roadmap.gif?v=2.0.1" alt="dsh-chief 架构演进动态图：从右侧记事本到多代理与语音管理中心" width="840" />
@@ -261,6 +261,7 @@ flowchart LR
   F --> G["v1.8–v1.9\n主题 + 协同2.0 + 记忆工坊\nDIY 工坊 · 记忆星图 · 外挂桥接"]
   G --> H["v2.0\n语音参谋 + 手机传呼\n音箱告警 · 6 通道传呼 · 三协议向量"]
   H --> I["v2.1\nV3 四架构 + 梦境Wiki 2.0\n社区调色/DIY解耦 · 降噪唤醒 · 沉淀"]
+  I --> J["v2.2\n记忆与档案分家 · 全量安全审计\nV3 语音舞台 · 毛玻璃与原生设置"]
 ```
 
 想看完整的前因后果和取舍，直接读 👉 **[架构演进 (`EVOLUTION.md`)](EVOLUTION.md)**。
@@ -275,73 +276,7 @@ flowchart LR
 - **🎙️ 四套主题 V3 语音舞台、蛇形任务流与宿主原生集成**：上线适配全部四套主题的语音舞台与语音手记抽屉，接入 DSH 原生设置页与宿主毛玻璃透明质感；升级宽屏工作台与横向蛇形任务流画布，精简底部输入栏并清理卡片噪点。
 - **🔄 主模型实时跟随与长任务稳定性**：跟随模式实时追踪当前会话所选模型且互不串台；完整保留计划步骤中的中文逗号并准确识别完成标记；支持轻量「摘要 + 要点」归档，减少建议/审批重复弹窗与限流冷却期空转重试。
 
-</details>
-
-<details>
-<summary>v2.1.0 改了什么</summary>
-
-- **🎨 V3 四套独立视觉架构、护眼浅色体系与「社区调色 / DIY」色调解耦（`src/client/v3/*.js` / `Panel.js` / `custom-theme.js` / `theme-diy.js`）**：推出 `原生简约`、`温润纸感`（顶部书签导航 + 衬线编辑流）、`晨雾琉璃`（悬浮云母岛）与 `星夜幻想`（52px 晶石轨 + 底栏）4 套差异化架构；全站浅色避开纯白底改用淡蓝 / 陶土 / 淡绿 / 温润紫低眩光纸底；「社区调色 / DIY」配色与壁纸改为跨架构色调叠加层，切换配色不再切回原生布局并支持一键「还原主题原色」。
-- **✨ 顶栏参谋昵称 + 版本号 + 极简星星 & 全局悬停提示（`Panel.js` / `shell.js` / `pages-styles.js`）**：左上角统一呈现 `状态点 → 参谋昵称 → v2.1.0 → 极简星星图标`（去掉多余文字与星标计数，点亮为金色实心星，清理 `...` 菜单重复项）；新增全局不裁切 `CuiTooltipLayer` 悬停提示层与主题化 7 项范围下拉菜单。
-- **🧠 记忆与档案职责分流、由近及远排序 & 梦境漫游 2.0 Wiki（`archive-*.js` / `chief-archives.js` / `external-memory-*.js` · `T1–T7`）**：参谋记忆专注细节偏好并新增一键 `⤒ 沉淀为档案`，工程档案专注可复现经验与避坑定论，范围与分类统一按由小及大、由近及远排序；后端新增 `dossierKind/supersededBy/compiledFrom`（旧档降权 `0.35×`、Wiki 加权、无损快照回滚）、每柜 5 份 Wiki 上限与原文审计综合、臃肿档案软合并、`MEMORY.md` `sup=<id>` 标记及 200 行索引封顶。
-- **🎙️ 语音唤醒三层容错与降噪预录分段（`voice-recorder.js` / `chief-tts.js` / `api-routes.js` · `T8–T10`）**：升级三层中英同音唤醒与防误触发守卫；录音新增去直流偏置、增益归一化与 600ms 自适应预录分段；唤醒模式遇静音空转写平滑返回 `HTTP 200` 并为中文参谋默认传递 `zh` 本地 STT 提示。
-
-</details>
-
-<details>
-<summary>v2.0.0 改了什么</summary>
-
-- **🎙️ 语音参谋长、行内语音舞台与真实发令闭环（`chief-tts.js` / `src/client/tts.js` / `voice-recorder.js`）**：支持 DeepSeek 原生 `/v1/tools/tts`、OpenAI 兼容 `/v1/audio/speech` 与浏览器离线朗读（密钥与代码路径自动口语脱敏），以及 SenseVoice / DeepSeek ASR 双通道识别；取消全屏毛玻璃遮罩，面板内联展开语音面聊舞台（`Alt+V` 一键呼出、免提连续 VAD、叫名唤醒），并加固语音发令防空口支票守卫（严格走 L0–L3 提权与逐项确认投递 `@lead`）。
-- **📲 手机远程传呼与里程碑推送（`remote-pager.js`）**：支持 **飞书 / 钉钉 / 企业微信 / Telegram / Discord / 自定义 Webhook** 6 个通道，自动将待审批、提权、安全拦停、高危急停、托管收工与预算熔断脱敏推送到手机端。
-- **🎙️ 「档案 → 手记」独立子页签 & 梦境手记收件区（`voice-inbox.js`）**：语音输入与语音唠嗑先脱敏落盘 `~/.dsh/chief/voice-inbox/`，经「🌙 梦境整理」拆入长期记忆、用户画像、日记与手记文稿（与 `@lead` 0 字节隔离）；并在「档案」下新增第 5 个子页签 `🎙️ 手记`，让「全局 / 本局」专注工程档案、「记忆」专注记忆清单。
-- **🎨 独立「外观与主题工坊」页面 & 多端同步（致谢社区 Issue `#7`）**：`精选预设` 与 `DIY 工坊` 支持双模社区调色、图片提色、壁纸叠层、AI DIY 与配色 JSON 导入导出；选中主题与自定义配色同步至服务端 `~/.dsh/chief/`，跨浏览器、局域网与 Tailnet 自动一致。
-- **📚 档案双语 BM25 搜正文 · 演进回滚 · `[[双链]]` 预警 · 三协议向量工坊（`archive-core.js` / `archive-dossiers.js` / `external-memory-studio.js` · `X1–X4`）**：工程档案上线 CJK+Latin BM25 智能检索正文与亮金优先排序；每次编辑自动保存最多 5 版 `history[]` 快照支持 UI 一键无损回滚；支持 `[[目标卷宗]]` 双向跳转、暗铜作废下游预警与无幽灵残留更新；记忆工坊新增 OpenAI 兼容 / 本地 Ollama / Google Gemini 三协议向量客户端与一键预设。
-- **⏸ 边界「暂挂」、开箱记忆写入与全量小白瘦身**：支持单条边界随时勾选暂挂/恢复；内置 `builtin-md` 长期记忆本改为默认开启且参谋对话可自主同步写入；完成 `+` 控制面板、任务交接单、记忆空态、边界添加栏与排版行话的多轮真机打磨。
-
-</details>
-
-<details>
-<summary>v1.9.0 改了什么</summary>
-
-- **🧠 参谋专属「记忆工作台」与外部记忆桥接（对 `@lead` 严格 0 字节隔离）**：上线零配置 `MEMORY.md` 纯文本记事本、2D/3D 星云星图（少节点零重叠排斥 + 年轮回放）、艾宾浩斯活力巩固、5 维可锁定 `USER_PROFILE.md` 用户画像、提示词工坊、X-Ray 召回测试与可选 Embedding API 语义重排；开放支持 `mcp-http`、`chief-http`（含独立心境槽位）、只读 `markdown-vault` 与 `cordis-provider`，内置 KV Cache 静态前置、无信号门卫、3 次超时熔断与口语前缀自动剥离。
-- **🎨 第 6 套「自定义 DIY 主题工坊」& 默认「极简左侧边栏」工作台**：纯前端 4 色衍生深浅双模主题 + 图片 0 Token 提取 6 色卡 + 最高 25MB 高清壁纸（`IndexedDB` 持久化）+ **参谋长 AI DIY**；宽屏默认升级为左侧导航栏布局并精修 5+1 套皮肤的护眼浅色体系。
-- **🛡️ 开箱「安全拦截预设包 v2」与真机实测 21 项清零**：新装默认开启涉密文件防泄露与高危操作防误删；扩容认知桌面、打通梦境漫游跨作用域路由与品牌彩蛋；发版前在隔离沙盒三波真机实测并修清 21 项问题（含全屏切换修复、`swe-2` 原生控制标签净化、关键词防劫持、托管红色急停及流光画布键盘无障碍）。
-
-</details>
-
-<details>
-<summary>v1.8.0 改了什么</summary>
-
-- **内置 5 套高定主题系统与全插件视觉重构**：默认启用「**晨雾琉璃**」，随时在顶栏调色盘或设置页一键秒切「**温润纸感 / 静谧森系 / 星夜幻想 / 原生简约**」（全部双模适配深/浅色宿主）；洗去工控红绿黄粗框与多余 Emoji，并将思考深度控件升级为随主题同步变形的柔雾轨道弧、书签刻度、苔绿步进条与星轨器。
-- **参谋长全局自定义取名（主对话 0 字节隔离）与私有脑剥离**：支持在设置页直接为参谋长起专属名字（如「哈基米」「贾维斯」），经密钥硬拦截并写入全局状态、对主对话 `@lead` 严格 0 字节隔离；同时彻底剥离内置私有脑存储与视图，为后续开放仅作用于参谋模型的外部记忆插件接口留出清晰边界。
-- **真状态同步 GitHub Star 按钮与安全模板包**：顶栏左上角接入公开 Star 实时计数；本机已装并登录官方 `gh` CLI 时可直接在面板内点击点亮并同步状态，未装时优雅打开仓库页并自动回刷计数，且绝不激活普通聊天窗。边界页新增 4 套一键防翻车模板包。
-- **「协同系统 2.0」与防自回旋路由修复**：新增本机 `Gemini CLI` 自动探测与官方图标、脱敏外协实时输出终端流、`Codex → Claude Code / Gemini CLI` 2 棒链式自动转交；并根治无实例任务 `owner` 误绑主对话会话 ID、Path B 自回旋弹回 `@lead`、`readBy` 假吞信与同名 `peer-session` 冲突问题。
-
-</details>
-
-<details>
-<summary>v1.7.0 改了什么</summary>
-
-- **「协同系统」与本机 `Codex` / `Claude Code` 直连**：
-  - 做出可视化的「协同系统」编队画布：主对话、子代理、跨窗口与外部代理同屏连线，待命时静止、干活时对应图标和连线泛光流动，工作中自动锁编防误拆（HTTP 409）并支持 `⏹ 急停解体`。
-  - 免 `ccSwitch` 跨平台探测本机 `Codex` / `Claude Code`（含 Windows `.cmd` shim）并一键派单，派单自动带当前红线与物理驻墙；待命池支持「刷新扫描」免切窗发现休眠会话并过滤 `Mnemon` 后台任务与空白空壳，外部代理消息统一归入「跨窗」，同时让 `@lead` 看清编队视野并支持 L2/L3 桌面取档。
-- **主页面大屏 (`conversation.view`) 与子代理加页签**：对话顶部新增 `参谋长 / Chief` 主页面页签，切过去后自动隐藏宿主重复主框（兼容 `rc.3` 贴底高度与快捷键独立开关）；协同页点子代理默认改为在现有右侧栏加页签并去重，可在设置切回新开分屏。
-- **会话级按需启用（普通窗口不打扰）**：新开的普通聊天窗及其子代理默认不启用参谋长，后端全 8 处钩子直接放行（不注提示词、不拦工具、不写空白看板）；面板顶部带「在本会话启用」提示条，设置页可按单会话或全局开关，老会话自动兼容。
-- **内置安全卫兵开关与误报收敛**：设置页新增人类专控的「🛡️ 本会话 / 全局内置安全卫兵」开关（关闭需弹窗确认并写审计，与红线哨兵和手工物理驻墙互相独立）；修掉 `destructive_command` 对非可执行 heredoc 和只读查询（`grep`/`rg`/`git log --format=`/`git commit`）的误判，同时自动过滤 `cursor.blocked` 里的「无 / 已获批准 / 用户已接受…」非阻塞文案，不再误亮红色受阻条。
-- **浅色主题适配、代码拆分与演进路线图**：5 页签统一卡片样式并适配 DSH 桌面浅色主题，把超长文件拆细为 **44 个后端模块 + 39 个前端模块**，并新增双语 [架构演进 (`EVOLUTION.md`)](EVOLUTION.md)。
-
-</details>
-
-<details>
-<summary>v1.6.0 改了什么</summary>
-
-<img src="assets/v160-highlights.png" alt="dsh-chief v1.6.0 功能示意：SVG 流程画布、点击展开组织树、顶栏齿轮设置与情景预设、中英双语切换与脱敏复盘导出" width="100%" />
-
-- **流程画布与 5 页签合一**：把原来的「规划」并进「任务」页，顶部精简为 **参谋 / 任务 / 协同 / 档案 / 边界** 5 个页签。「流程画布」用 SVG 画出顺序步骤、嵌套子代理和跨步回指线；「组织树」默认收起，点击 `👑 主代理` 整张卡片即可展开或折叠下属详情。
-- **离桌托管配套提醒与预算上限**：待审批、提权、被拦截、断流续跑、自动休眠、触达预算、急停等 7 个节点会发桌面通知，可选开启提示音（新会话静默建基线，不重放旧通知）。`llmLedger` 按问答、巡检、梦境漫游分账，托管模式下默认达到 `30 次 / 300K tokens` 就停机（你在输入框主动提问不受此限），并可一键导出或复制脱敏后的 `.md` 复盘报告。
-- **顶栏设置页、3 档预设与中英切换**：点顶栏标题旁的 `⚙️` 图标打开设置页，提供 **只读旁观 / 日常协作 / 离桌托管** 三档预设（切到离桌托管有双重风险确认），支持 `自动 / 简体中文 / English` 实时切换。
-- **命令检查与空转拦截补强**：区分 `--format` 参数和真正的磁盘格式化命令（`format C:` 仍直接拦下）；增加回合中途重复报错空转检测，防止后台超时或触发上限后继续发送请求。
-
-> 协同分工参考了 **[SuperAgent (`dsh-superagent-prototype`)](https://github.com/deepseek-ai/dsh-superagent-prototype)** 的 Router + Workers 模型，侧边栏状态和主对话上下文互相隔离。
+想看 `v1.0.0` – `v2.1.0` 完整历史变更，见 👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
 
 </details>
 
@@ -433,7 +368,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 **一句话**：`53` 个后端模块加 `59` 个前端模块，本地数据全部留在 `~/.dsh/chief/`，未启用的普通会话零介入，已启用会话只有「认知桌面」会每轮注入主对话；参谋长自定义名称、记忆工作台、语音手记、主题配置与 GitHub Star 状态严格对 `@lead` 主对话 0 字节隔离。
 
-`v2.2.0` 包含 **53 个后端模块（含 `pkg/safety/` 下 9 个独立安全内核模块、`chief-tts.js`、`voice-inbox.js`、`remote-pager.js`、`external-memory*.js`、`guard-wall-presets.js`、`chief-theme-diy.js` 与 `github-star.js`）+ 59 个前端模块**（含 `src/client/v3/` 11 个独立架构视图模块，新增 `settings-section.js` 与 `voice-stage.js`，无环依赖、无 `export let` 可变导出），方便审查与长期维护。详情见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+`v2.2.0` 包含 **53 个后端模块（含 `safety/` 下 9 个独立安全内核模块、`chief-tts.js`、`voice-inbox.js`、`remote-pager.js`、`external-memory*.js`、`guard-wall-presets.js`、`chief-theme-diy.js` 与 `github-star.js`）+ 59 个前端模块**（含 `src/client/v3/` 11 个独立架构视图模块，新增 `settings-section.js` 与 `voice-stage.js`，无环依赖、无 `export let` 可变导出），方便审查与长期维护。详情见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ```mermaid
 flowchart TB
@@ -491,7 +426,7 @@ flowchart TB
 **一句话**：文件写入带锁且只存在本地 `~/.dsh/chief/`，接口只认本机回环来源，疑似密钥在入库前自动替换成 `[REDACTED]`。
 
 - **跨进程与多线程文件锁**：`board-store.js`、`chief-state.js`、`archive-core.js`、`safety/guard-walls.js` 落盘使用 `O_EXCL` 加抖动重试的文件锁（涵盖 Windows NTFS 瞬态 `EPERM/EACCES/EBUSY`）以及带 `threadId` 的原子临时文件替换，并发写入不容易丢记录。
-- **独立安全内核与反变形检测**：`pkg/safety/`（9 个模块）与 `chief-executor.js` 通过 MD5 校验守护，覆盖复合管道、内联脚本（`node -e` / `python -c` / `pwsh` / `iex` + Base64）、引号/反斜杠凭据变形、`bounds.*` / 自定义拦截规则人类确认令牌以及单次授权 `capabilityScope` 绑定，同时对正常的 `process.env.NODE_ENV` 与 `node .\env\setup.js` 放行。
+- **独立安全内核与反变形检测**：`safety/`（9 个模块）与 `chief-executor.js` 通过 MD5 校验守护，覆盖复合管道、内联脚本（`node -e` / `python -c` / `pwsh` / `iex` + Base64）、引号/反斜杠凭据变形、`bounds.*` / 自定义拦截规则人类确认令牌以及单次授权 `capabilityScope` 绑定，同时对正常的 `process.env.NODE_ENV` 与 `node .\env\setup.js` 放行。
 - **27 条接口同源环回校验**：全部 `/api/dsh-chief/*` 接口先检查 Loopback 来源与 `Origin/Host`，连接检查异常时默认返回 `403`。
 - **凭据防误存与本地运行**：不保存 `sk-*`、`ghp_*`、Bearer Token、`AIza*`、`AKIA*` 与私钥片段；收纳含疑似密钥的便签时会自动替换成 `[REDACTED]`。状态、档案、自定义拦截规则与审计日志都留在本地 `~/.dsh/chief/`，不依赖外部包，也不向外发送数据。
 
@@ -505,7 +440,7 @@ flowchart TB
 | --- | --- |
 | [gluztm](https://github.com/gluztm) | 项目发起、产品设计与长期维护 |
 | [Claude](https://github.com/claude) | `v2.2.0` 副审计、文档与界面大白话文风重构、前端交互与提示文案整改、V3「温润纸感 (`linen`)」编辑流美术风格参考 |
-| [Gemini](https://github.com/gemini-code-assist) | 全量安全审计主审与加固修复、功能研发、`pkg/safety/` 安全内核、认知桌面、表盘、测试门禁、V3 前端精修与「星夜幻想 (`prism`)」美术风格 |
+| [Gemini](https://github.com/gemini-code-assist) | 全量安全审计主审与加固修复、功能研发、`safety/` 安全内核、认知桌面、表盘、测试门禁、V3 前端精修与「星夜幻想 (`prism`)」美术风格 |
 | [Codex](https://github.com/codex) | 模块化拆分、并发压测、红队测试、边界审查与 V3「晨雾琉璃 (`glass`)」云母岛美术风格参考 |
 | [deepseek-ai](https://github.com/deepseek-ai) | DeepSeek Harness 宿主运行时、SuperAgent 机制支持与「原生简约 (`slate`)」风格基调 |
 

@@ -243,9 +243,9 @@ Yes. You can type plain instructions in the composer, switch presets with one cl
 ## Going deeper
 
 <details>
-<summary>Architecture Evolution: From a Sidebar Notepad to Four-Layout Visuals & Multi-Agent Voice Hub (v1.0 -> v2.1)</summary>
+<summary>Architecture Evolution: From a Sidebar Notepad to Four-Layout Visuals & Multi-Agent Voice Hub (v1.0 -> v2.2)</summary>
 
-What began as a shared-JSON sidebar scratchpad (`dnb-`) grew through practical daily issues into a zero-dependency control hub with **53 backend modules + 57 frontend modules**:
+What began as a shared-JSON sidebar scratchpad (`dnb-`) grew through practical daily issues into a zero-dependency control hub with **53 backend modules + 59 frontend modules**:
 
 <div align="center">
   <img src="assets/evolution-roadmap-en.gif?v=2.0.1" alt="dsh-chief architecture evolution animation" width="840" />
@@ -261,6 +261,7 @@ flowchart LR
   F --> G["v1.8–v1.9\nThemes + Collab 2.0 + Memory\nDIY Studio · Starfield · External Bridge"]
   G --> H["v2.0\nVoice Chief + Mobile Pager\nSpeaker Alerts · 6-Channel Pager · 3-Protocol Vector"]
   H --> I["v2.1\nV3 Four Layouts + Dream Wiki 2.0\nCommunity/DIY Overlay · Wake · Precipitate"]
+  I --> J["v2.2\nMemory vs. Archives · Security Audit\nV3 Voice Stage · Host Glass & Settings"]
 ```
 
 Read the full story and tradeoffs in **[Architecture Evolution (`EVOLUTION.en.md`)](EVOLUTION.en.md)**.
@@ -275,73 +276,7 @@ Read the full story and tradeoffs in **[Architecture Evolution (`EVOLUTION.en.md
 - **🎙️ 4-Theme V3 Voice Stage, Serpentine Flow & Native Host Integration**: Ships a 4-theme V3 Voice Stage with an embedded Voice Inbox drawer, integrates native DSH Settings and persisted host frosted-glass styling, upgrades the widescreen workbench and horizontal serpentine task flow canvas, and declutters the composer and cards.
 - **🔄 Live Model Auto-Follow & Long-Task Stability**: Follow-mode tracks each session's live selected model without cross-session bleed; preserves Chinese commas and completion badges in plan steps; supports lightweight summary-and-points archiving while curbing duplicate prompts and rate-limit retry churn.
 
-</details>
-
-<details>
-<summary>What Changed in v2.1.0</summary>
-
-- **🎨 V3 Four-Architecture Visuals, Non-White Light Mode & Community/DIY Decoupling (`src/client/v3/*.js` / `Panel.js` / `custom-theme.js` / `theme-diy.js`)**: Delivers 4 structurally distinct shells (`Classic Clean`, `Warm Paper` top bookmark editorial flow, `Frosted Mist` floating mica islands, and `Starlight` 52px prism rail + bottom status bar) with tinted non-white light palettes; decouples **Community Palettes** and **DIY skins** into cross-layout color overlays (with one-click **Restore Base**).
-- **✨ Top-Bar Identity, Icon-Only Star & Non-Clipping Tooltips (`Panel.js` / `shell.js` / `pages-styles.js`)**: Aligns the top-left header as `status dot → Chief nickname → v2.1.0 → icon-only GitHub Star` (removing text/count clutter and duplicate `...` popover entry); adds `CuiTooltipLayer` global hover tooltips and a themed 7-item `.cui-scope-menu`.
-- **🧠 Memory-vs-Archive Split, Near-to-Far Ordering & Dream Roam 2.0 Wiki (`archive-*.js` / `chief-archives.js` / `external-memory-*.js` · `T1–T7`)**: Clarifies daily Memory vs verified Archives with `⤒ Precipitate to Archives`, near-to-far ordering, `dossierKind/supersededBy/compiledFrom` metadata (`0.35×` superseded demotion, Wiki boost, lossless rollback), per-cabinet `5`-Wiki cap & transcript auditing, soft bloat pruning, `MEMORY.md` `sup=<id>` markers, and 200-line cap.
-- **🎙️ 3-Tier Wake Matching & Denoised Pre-Roll Recording (`voice-recorder.js` / `chief-tts.js` / `api-routes.js` · `T8–T10`)**: Adds DC removal, gain normalization, and 600ms adaptive pre-roll segmentation; handles wake-mode `EMPTY_TRANSCRIPT` smoothly via HTTP `200`; defaults local STT hint to `zh` for CJK Chief names.
-
-</details>
-
-<details>
-<summary>What Changed in v2.0.0</summary>
-
-- **🎙️ Dual-Mode Voice Chief, Inline Stage & Real Relay Execution (`chief-tts.js` / `src/client/tts.js` / `voice-recorder.js`)**: Adds DeepSeek native `/v1/tools/tts`, OpenAI-compatible `/v1/audio/speech`, and offline browser speech with secret/path/code scrubbing plus SenseVoice + DeepSeek `/v1/tools/asr` STT; replaces the full-screen blur overlay with an inline Voice Stage (`Alt+V` hotkey, hands-free VAD, name-call wake word with homophone & typed wake tolerance) and enforces real L0–L3 relay/elevation execution on push commands instead of empty verbal promises.
-- **📲 Mobile Remote Pager (`remote-pager.js`)**: Dispatches milestone & approval alerts across **Feishu / DingTalk / WeCom / Telegram / Discord / Webhook** with payload redaction, HMAC signing, and cooldown deduplication.
-- **🎙️ Voice Inbox & Dedicated `Archives → Voice Notes` Subtab (`voice-inbox.js` / `src/client/tabs/archives.js`)**: Queues dictation and Voice Mode transcripts into `~/.dsh/chief/voice-inbox/` with 0-byte `@lead` isolation, digests them via Dream Roam into Memory/Profile/Diary/Manuscripts, and moves voice manuscripts into their own dedicated 5th Archives subtab (`🎙️ Notes`).
-- **🎨 Dedicated Theme Studio Page & Multi-Origin Server Sync ([Issue #7](https://github.com/gluztm/dsh-chief/issues/7))**: Pairs curated presets with the full DIY Workshop (adaptive Community Palettes, canvas image palette extraction, Chief AI DIY, and JSON import/export) alongside server-side persistence in `~/.dsh/chief/` for consistent skins across localhost, LAN, Tailnet, and browsers.
-- **📚 Bilingual BM25 Dossier Search, Version Rollback, `[[WikiLinks]]` & 3-Protocol Embedding (`archive-core.js` / `archive-dossiers.js` / `external-memory-studio.js` · `X1–X4`)**: Adds CJK+Latin BM25 full-body search with gold-clip priority, automatic 5-version `history[]` snapshots with 1-click UI rollback, clickable `[[Target]]` cross-links with copper deprecation warnings (zero ghost links), and native `OpenAI / Local Ollama / Google Gemini` protocol support in Memory Studio.
-- **⏸ Pause Rules, Default Memory Writing & End-to-End UX Streamlining**: Adds a 1-click pause checkbox on individual boundary rules, enables `builtin-md` Chief memory writing out of the box, and streamlines high-frequency controls across the `+` popover, Tasks handoff bar, empty Memory tab, Guards bar, and narrow-sidebar Settings layout.
-
-</details>
-
-<details>
-<summary>What Changed in v1.9.0</summary>
-
-- **🧠 Chief-Only Memory Studio & External Memory Bridge (`dsh-chief.provider/v1`, 0-byte `@lead` isolation)**: Adds an out-of-the-box `MEMORY.md` notebook, 2D SVG / 3D Canvas Constellation Starfield (with bounding-box overlap prevention and timeline replay), Ebbinghaus decay/reinforcement, locked 5-section `USER_PROFILE.md`, Prompt Studio (`PROMPTS.json`), X-Ray probe, and optional OpenAI-compatible Embedding API semantic rerank; also bridges `mcp-http`, dual-slot `chief-http` (optional muted `moodSlot`), read-only `markdown-vault` (BM25), and `cordis-provider`, with KV-Cache static-first prompts, trivial-query gating, 3-strike circuit breaker, and oral-prefix stripping.
-- **🎨 6th Skin "Custom DIY Theme Studio" & Default Minimalist Left Rail**: Pure-client 4-color WCAG theme derivation, zero-token `<canvas>` 6-swatch image extractor, up to 25MB HD wallpapers persisted in `IndexedDB`, and Chief AI DIY (`op: 'theme.diy'`); promotes the clean Left Rail (`sidebar`) workspace navigation as the default layout with low-glare light theme refinements.
-- **🛡️ Out-of-the-Box Guard Wall Preset Pack v2 & 21 Live-QA Fixes**: Ships 3 streamlined pre-execute physical block presets (with Secrets & Destructive Git ON by default on fresh installs), expands Cognitive Desktop capacity, adds cross-scope Dream-Roam routing & brand Easter eggs, and resolves all 21 issues surfaced across 3 live sandbox dogfood waves (main-tab maximize fix, raw `<|open|>tools...` control-tag sanitization, keyword false-trigger fixes, Managed red Halt button, 2D starfield layout, and keyboard-accessible flow nodes).
-
-</details>
-
-<details>
-<summary>What Changed in v1.8.0</summary>
-
-- **Built-In 5-Skin Theme System & Whole-Plugin Visual Overhaul**: Defaults to **Frosted Mist** (`glass`) with 1-click switching across **Warm Paper / Botanical / Starlight / Classic Clean** in both the header palette popover and Settings (dark & light host adaptive); replaces harsh red/green boxes, raw emojis, and the rainbow gauge with fine hairline threads, crisp vector icons, and a skin-morphing thinking effort dial (`EffortFanGauge`).
-- **Global Custom Chief Naming (0-byte `@lead` isolation) & Private Brain Stripped**: Name your Chief in Settings with secret hard-blocking and Chief-only prompt injection (strictly 0-byte isolated from `@lead`); the experimental built-in Private Brain module and views have been cleanly removed ahead of a dedicated Chief-only external memory plugin bridge.
-- **Live GitHub Star Sync & Guard-Wall Preset Packs**: Displays public star counts in the top-left header, supports 1-click direct starring/sync inside the panel via local `gh` CLI (or graceful web fallback when `gh` is absent/unauthenticated) with zero intrusion on plain chats, and adds 4 one-click Guard-Wall preset packs.
-- **Collaboration 2.0 & Anti-Self-Steer Routing Fixes**: Adds local `Gemini CLI` auto-discovery + badge, redacted real-time stream output logs, and 2-hop handoff chaining (`depth <= 1`); also fixes phantom subagent `id` inheritance from `t.session`, Path B self-steer boomerangs into `@lead`, premature `readBy` marking, and same-name `peer-session` collisions.
-
-</details>
-
-<details>
-<summary>What Changed in v1.7.0</summary>
-
-- **Collaboration System & Direct Local `Codex` / `Claude Code` Dispatch**:
-  - Redesigned the `Peers` squad canvas for `@lead`, subagents, linked windows, and local external CLIs—staying still when idle, lighting up only active workers and connectors, auto-locking busy squads (`HTTP 409`), and offering `⏹ Halt`.
-  - Discovers and dispatches local `Codex` and `Claude Code` without `ccSwitch` (including Windows `.cmd` shims) with active redlines and Guard Walls attached; adds Standby **Refresh Scan** to find dormant windows while filtering `Mnemon` tasks and empty `DS Bot` shells, routes external replies into cross-window pairs, and gives `@lead` full squad visibility plus L2/L3 archive pull.
-- **Main Page Tab (`conversation.view`) & Subagent Tabs (`#5`)**: Adds a top `Chief` / `参谋长` conversation tab that hides the duplicate host composer, fits `0.2.2-rc.3` viewport height, offers independent shortcut toggles, and opens subagent views as tabs in the existing sidebar by default.
-- **Opt-In Per Session (`#6`)**: Unactivated plain chats and their subagents pass all 8 backend hooks untouched (zero prompt injection, zero pre-execute blocking, zero stray board files), with an in-panel opt-in banner, Settings toggles, and legacy compatibility.
-- **Safety Guard Toggles & False-Positive Fixes (`#6`)**: Adds human-only per-session and global Safety Guard switches in Settings (confirm-gated and audited, independent of Redline Sentinel and manual Guard Walls), fixes `destructive_command` false positives on non-executable heredocs and read-only queries (`grep`/`rg`/`git log --format=`/`git commit`), and clears benign `cursor.blocked` notes so approved/resolved status does not show false red alarms.
-- **Light Theme Alignment, Module Split & Evolution Doc**: Unified card styling and light-theme surfaces across all 5 tabs, split remaining large files into **44 backend modules and 39 frontend modules**, and added bilingual [Architecture Evolution (`EVOLUTION.en.md`)](EVOLUTION.en.md).
-
-</details>
-
-<details>
-<summary>What Changed in v1.6.0</summary>
-
-<img src="assets/v160-highlights.png" alt="dsh-chief v1.6.0 overview: SVG Flow Canvas with cross-step return arcs, click-to-expand Org Tree, top-bar Settings gear with Presets/Alerts/Budget Cap, live zh/en switching, and redacted .md report export" width="100%" />
-
-- **Flow Canvas & 5-Tab Layout**: Merged Plan into **Tasks** so the header holds five tabs (`Chief / Tasks / Peers / Archives / Guards`). **Flow Canvas** draws sequential stages, nested subagent lanes, and cross-step return arcs in SVG; **Org Tree** stays collapsed to one line until you click the Lead card.
-- **Alerts, Usage Ledger & Budget Cap**: Fires desktop `Notification` alerts (and an optional two-note chime) on 7 milestones such as approvals, elevations, wall blocks, rescue wakes, auto-sleep, budget stops, and hazard halts, suppressing old events on first load. Tracks calls and tokens across `chat / review / dream` with a default `30 calls / 300K tokens` Managed limit (your direct `ask_chief` questions stay unblocked) and exports redacted `.md` reports.
-- **Top-Bar Settings, 3 Presets & Bilingual UI**: Moved configuration to the `⚙️` gear between the title and `v1.6.0`, with **Observer / Co-Pilot / Away Mode** presets (entering L3/Managed requires two confirmation steps) and instant `Auto / 简体中文 / English` switching via `locale/zh.json` & `locale/en.json`.
-- **Command Check & Mid-Turn Loop Guards**: Tells `--format` CLI flags apart from disk-format commands (`format C:` still stays blocked); adds mid-turn duplicate/error spin detection (`detectMidTurnSpin`) with `planWrite` exemption and blocks late background calls after a budget stop.
-
-> Uses a Router + Workers split modeled after DeepSeek's **[SuperAgent (`dsh-superagent-prototype`)](https://github.com/deepseek-ai/dsh-superagent-prototype)**, keeping Chief state and prompts separate from the main chat.
+For earlier releases (`v1.0.0` – `v2.1.0`), see 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
 
 </details>
 
@@ -431,7 +366,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 **In one sentence:** `53` backend modules and `59` frontend modules run locally under `~/.dsh/chief/`, staying completely inactive in unactivated chats, injecting only the Cognitive Desktop into main chat, and keeping custom Chief naming, Memory Studio, Voice Notes, Theme Studio, and GitHub Star sync strictly 0-byte isolated from `@lead`.
 
-`v2.2.0` spans **53 backend modules (including 9 isolated modules under `pkg/safety/`, `chief-tts.js`, `voice-inbox.js`, `remote-pager.js`, `external-memory*.js`, `guard-wall-presets.js`, `chief-theme-diy.js`, and `github-star.js`) and 59 frontend modules** (including 11 V3 architecture modules under `src/client/v3/`, adding `settings-section.js` & `voice-stage.js`, zero `export let`, acyclic) for easy audit and maintenance. See [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries and contracts.
+`v2.2.0` spans **53 backend modules (including 9 isolated modules under `safety/`, `chief-tts.js`, `voice-inbox.js`, `remote-pager.js`, `external-memory*.js`, `guard-wall-presets.js`, `chief-theme-diy.js`, and `github-star.js`) and 59 frontend modules** (including 11 V3 architecture modules under `src/client/v3/`, adding `settings-section.js` & `voice-stage.js`, zero `export let`, acyclic) for easy audit and maintenance. See [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries and contracts.
 
 ```mermaid
 flowchart TB
@@ -487,7 +422,7 @@ flowchart TB
 **In one sentence:** All data writes use file locks inside `~/.dsh/chief/`, HTTP routes restrict access to localhost, and detected secrets are masked to `[REDACTED]` before storage.
 
 - **Process & Worker-Thread Lock Safety**: `board-store.js`, `chief-state.js`, `archive-core.js`, and `safety/guard-walls.js` serialize writes with `O_EXCL` spin locks (handling transient Windows NTFS `EPERM`/`EACCES`/`EBUSY` retries) and `threadId`-scoped temporary files before atomic rename.
-- **Isolated Safety Kernel & De-obfuscation**: `pkg/safety/` (9 modules) and `chief-executor.js` are checksum-locked and catch compound shells, inline scripts (`node -e` / `python -c` / `pwsh` / `iex` + Base64), quote-backslash credential obfuscation (without flagging `process.env.NODE_ENV` or `node .\env\setup.js`), `bounds.*` / wall human confirmation tokens, and single-use `capabilityScope` checks.
+- **Isolated Safety Kernel & De-obfuscation**: `safety/` (9 modules) and `chief-executor.js` are checksum-locked and catch compound shells, inline scripts (`node -e` / `python -c` / `pwsh` / `iex` + Base64), quote-backslash credential obfuscation (without flagging `process.env.NODE_ENV` or `node .\env\setup.js`), `bounds.*` / wall human confirmation tokens, and single-use `capabilityScope` checks.
 - **27 Loopback-Guarded HTTP Routes**: All `/api/dsh-chief/*` endpoints validate local origin/host headers and fail closed (`403`) if connection checks throw.
 - **Secret Protection & Local-Only Data**: Refuses to store `sk-*`, `ghp_*`, Bearer tokens, `AIza*`, `AKIA*`, or private keys (redacting temporary notes to `[REDACTED]`). Boards, archives, guard walls, and `chief-audit.jsonl` stay locally under `~/.dsh/chief/` with no external dependencies or outbound telemetry.
 
@@ -501,7 +436,7 @@ flowchart TB
 | --- | --- |
 | [gluztm](https://github.com/gluztm) | Creator, product design, and maintainer |
 | [Claude](https://github.com/claude) | `v2.2.0` co-audit, plain-language docs & UI copy overhaul, frontend polish, and V3 "Warm Paper (`linen`)" editorial aesthetic inspiration |
-| [Gemini](https://github.com/gemini-code-assist) | Full-plugin security audit & hardening, feature development, `pkg/safety/` kernel, Cognitive Desktop, runtime controls, fan gauge, CI gates, V3 frontend craft & "Starlight (`prism`)" visual style |
+| [Gemini](https://github.com/gemini-code-assist) | Full-plugin security audit & hardening, feature development, `safety/` kernel, Cognitive Desktop, runtime controls, fan gauge, CI gates, V3 frontend craft & "Starlight (`prism`)" visual style |
 | [Codex](https://github.com/codex) | Modular architecture split, concurrency stress tests, red-team audits, and V3 "Frosted Mist (`glass`)" mica-island aesthetic inspiration |
 | [deepseek-ai](https://github.com/deepseek-ai) | DeepSeek Harness host runtime, SuperAgent workflow alignment, and "Classic Clean (`slate`)" visual baseline |
 

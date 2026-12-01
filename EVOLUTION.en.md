@@ -8,7 +8,7 @@ If you check `dsh-chief`'s CSS classes, almost all of them start with `dnb-`. On
 
 `dnb` stands for **DSH Notebook**.
 
-What now runs as **53 backend modules (9 in `pkg/safety/`) + 59 frontend modules**—handling speaker-out Voice Chief alerts & denoised wake commands, a 6-channel mobile pager, four-architecture V3 themes with multi-origin syncing, Dream Roam 2.0 Topic Wikis with BM25 / WikiLinks / rollback, pre-execute checks, and multi-agent coordination—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
+What now runs as **53 backend modules (9 in `safety/`) + 59 frontend modules**—handling speaker-out Voice Chief alerts & denoised wake commands, a 6-channel mobile pager, four-architecture V3 themes with multi-origin syncing, Dream Roam 2.0 Topic Wikis with BM25 / WikiLinks / rollback, pre-execute checks, and multi-agent coordination—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
 
 From `v1.0.0` on November 14, 2026 through `v2.2.0` on December 1, 2026 (18 days of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
 
@@ -121,7 +121,7 @@ With the structure cleaner, two practical gaps showed up in daily runs:
 
 `v1.4.0` addressed both:
 
-- **Standalone Safety Kernel at `tools/pre-execute`**: Security checks moved out of business modules into **9 standalone files under `pkg/safety/`**, checksum-locked alongside `chief-executor.js`. Hooking into DSH's `tools/pre-execute` meant reads, writes, and commands from `@lead`, subagents, and Chief all pass **Guard Walls** (`global` / `workspace` / `paused`) before touching disk. Users can draft rules in plain text for manual approval, and even `L3` models cannot delete or disable locked walls.
+- **Standalone Safety Kernel at `tools/pre-execute`**: Security checks moved out of business modules into **9 standalone files under `safety/`**, checksum-locked alongside `chief-executor.js`. Hooking into DSH's `tools/pre-execute` meant reads, writes, and commands from `@lead`, subagents, and Chief all pass **Guard Walls** (`global` / `workspace` / `paused`) before touching disk. Users can draft rules in plain text for manual approval, and even `L3` models cannot delete or disable locked walls.
 - **Lazy Delegation**: Chief focuses on planning, reviews, and guardrails. Unless you explicitly ask Chief to edit directly, workspace changes dispatch to `@lead` as `[EXECUTION_REQUEST]` items. Blank new chats start with read-only inspection and `graph.plan`, and mid-run questions slip into `@lead`'s queue as non-blocking `[INQUIRY]` cards.
 
 That turned the plugin from a passive observer into a shared pre-execute gate across the whole agent team.
@@ -156,7 +156,7 @@ Once single-window tracking and budget caps worked reliably, daily workflows (`I
   - Switched from process-wide interception to **per-session opt-in (`sessionEnabled`)**: unactivated plain chats and their subagents pass all 8 backend hooks untouched;
   - Added human-only **per-session and global Safety Guard switches** in Settings (default on, independent of Redline Sentinel and manual Guard Walls, confirm-gated & audited, persisted across reloads);
   - Updated `isDestructiveShellCommand` to stop flagging non-executable document heredocs, `export` prefixes, `grep`/`rg`, `git log --format=`, `git commit`, and unpiped `echo`, while adding `normalizeCursorBlocked` across backend and frontend so cleared/approved remarks no longer light up red `Blocked` pills.
-- **Final File Split**: Split remaining 2,000+ line files so the package runs cleanly across **44 backend modules (9 in `pkg/safety/`) + 39 frontend modules**, still with zero external npm dependencies.
+- **Final File Split**: Split remaining 2,000+ line files so the package runs cleanly across **44 backend modules (9 in `safety/`) + 39 frontend modules**, still with zero external npm dependencies.
 
 ---
 
