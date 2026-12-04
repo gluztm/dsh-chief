@@ -2,7 +2,7 @@
 
 # DSH Chief (`dsh-chief`)
 
-**Safety gate & sidekick for DeepSeek Harness (DSH): silent in plain chats, blocks risky edits before execution, cleanly separates memory from project archives, and alerts via voice or 6-channel pager.**
+**Safety gate & sidekick for DeepSeek Harness (DSH): muted by default, 5 polished themes with 3-tier head-pat chatter, read-only advisor consults, persistent Cognitive Desktop sizing, hard pre-execute walls, memory/archive split, and voice or 6-channel pager alerts.**
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
@@ -37,7 +37,7 @@ In DeepSeek Harness (DSH), the main chat AI reads code, edits files, and runs co
    dsh plugin --profile desktop add dsh-chief
    ```
 2. **Open the panel**: Reload or restart DSH, then click `✦ DSH 参谋长` in the top-right corner (new chats start in muted 0-byte standby—click **`Wake Now`** to enter the **Home** workbench, or switch to the full-width top tab).
-3. **Pick a preset**: Open top-bar `⋯` → Settings and pick **🤝 Daily Co-Pilot** (or leave defaults alone to stay `L0` read-only—you can still ask main chat to run read-only `chief.consult` reviews anytime); use the unified status pill for mute, mode & usage, or click red `⏹ Halt` anytime to stop.
+3. **Pick a preset**: Open top-bar `⋯` → Settings and pick **🤝 Daily Co-Pilot** (or leave defaults at `L0` read-only—the main AI can still invoke read-only advisor second opinions at key checkpoints); click the top-bar helper name for a head-pat cycling **Silent / Key-Points / Chatty** chatter, use the unified status pill for mute, mode & usage, or hit red `⏹ Halt` anytime.
 
 <details>
 <summary>More Install Options (GitHub / Release Tarball) & Host Compatibility</summary>
@@ -91,7 +91,7 @@ Open top-bar `⋯` → Settings (or native DSH Settings) to switch presets (`L0�
 <td width="50%" align="center">
 <img src="assets/readme/06-safety-guards.webp" width="100%" alt="06 - Safety Block and Rules for AI" /><br />
 <b>Pre-Execute Safety Block &amp; Rules for AI</b><br />
-<sub>Built-in mistake prevention + Preset Packs v2 + per-rule <code>⏸</code> pause (AI cannot bypass)</sub>
+<sub>Built-in mistake prevention + Preset Packs v3 + per-rule <code>⏸</code> pause (AI cannot bypass)</sub>
 </td>
 <td width="50%" align="center">
 <img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - V3 Five Themes and Low-Glare Light Mode" /><br />
@@ -146,10 +146,10 @@ Open top-bar `⋯` → Settings (or native DSH Settings) to switch presets (`L0�
 <summary>What Changed in v2.3.0 (Quiet Defaults · Cognitive Desktop · Advisor Consult · 5 Polished Themes)</summary>
 
 - **🫥 Quiet Defaults, Slim Header & 3-Tier Head-Pat Chatter**: Plain chats stay muted with zero corner/rightbar clutter; the top bar merges mode, mute, and usage into one unified status pill while keeping `v2.3.0` and `★` in place; renames the primary tab to **Home**; clicking the header name plays a borderless character-wave pat cycling **Silent / Key-Points / Chatty** with zero-byte plain-chat isolation.
-- **🩺 Lightweight Advisor Consult (`chief.consult`) & Anti-Overblocking Fixes**: Main chat can request synchronous read-only second opinions across 4 self-check checkpoints even in `L0` advisor mode (with rate-limit anti-spam throttling, initial-goal anchoring, and `advisor.consult*` audit logging); prompts prioritize constructive project suggestions over adding restrictions, Auto-Pilot stops silently appending `forbidden`/`allowed` bounds, manual/`off` & Safety-Off modes skip idle-guard blocks, literal `forbidden_bound` matches prompt native `ask` confirmation, and `preset-secret-files` narrows bare `credentials` while linking wall pause with Safety Block toggles.
+- **🩺 Read-Only Advisor Second Opinions & Anti-Overblocking Fixes**: Main chat can ask Chief for synchronous read-only second opinions before edits, when stuck, on pivots, or before wrapping up (with cooldown throttling and initial-goal anchoring); prompts prioritize constructive project advice over adding restrictions, Auto-Pilot stops silently adding blocking rules, manual/`Off` & Safety-Off modes skip idle nudges, text rules prompt native confirmation instead of hard denials, and secret-file presets narrow overbroad matches while linking rule pauses with Safety Block toggles.
 - **📌 Persistent Cognitive Desktop Stage & In-Place Tuning**: Pins an always-visible Cognitive Desktop stage above Docs, adds 1-click **Desk / On Desk** card actions and a Home header strip, and adds inline sizing presets (`6/2.4kT` up to `24/9.6kT`) plus concurrent refresh race fixes.
 - **🎨 5 Balanced Themes & Frosted Mist (`glass`) Redesign**: Pins **Classic Clean** first across 5 distinct themes, redesigns **Frosted Mist** with cool ice-mist translucency, cleans up starfield noise, and merges the 5-dimension User Profile into clean single-paragraph cards.
-- **🛡️ Issue #8 Stream Hardening, TTS Singleflight Fix & 12-Module Refactor**: Handles DSH `0.2.2-rc.5` compact event stream terminal states safely, eliminates cross-reload/window TTS overlap, and splits 12 huge files cleanly into **64 backend + 80 frontend modules** (10-file MD5-locked safety kernel untouched).
+- **🛡️ Issue #8 Auto-Continue Fix, Voice Overlap Prevention & 12-Module Refactor**: Fixes false-silent repeated follow-ups on compact DSH event streams, eliminates overlapping local/browser speech across reloads and tabs, and splits 12 oversized files into **64 backend + 80 frontend modules** (10-file MD5-locked safety kernel untouched).
 
 Read the full `v1.0.0` – `v2.3.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
 

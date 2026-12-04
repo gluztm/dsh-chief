@@ -2,7 +2,7 @@
 
 # DSH 参谋长 (`dsh-chief`)
 
-**DeepSeek Harness（DSH）安全督导与参谋插件：普通窗口默认零介入，改文件前物理拦险，记忆与工程档案彻底分家，离开座位还能语音播报与 6 通道传呼。**
+**DeepSeek Harness（DSH）安全督导与参谋插件：默认静默零打扰、五套主题与摸头三档说话频率、关键关口自主顾问会诊、常驻认知桌面调容、改文件前物理拦险、记忆与工程档案分家，离开座位还能语音播报与 6 通道传呼。**
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/zh/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
@@ -37,7 +37,7 @@
    dsh plugin --profile desktop add dsh-chief
    ```
 2. **打开面板**：刷新或重启 DSH，点击工作区右上角 `✦ DSH 参谋长` 图标（新会话默认保持「已静音 · 0 字节隔离」，点 **`立即唤醒`** 即进入「主页」工作台，支持切到顶部大屏模式）。
-3. **挑一个预设开始用**：点顶栏 `⋯` → 偏好设置选 **🤝 日常协作**（或保持新会话默认 `L0 只读`，也可直接请主对话在关键关口通过 `chief.consult` 做只读顾问会诊）；顶栏唯一状态胶囊一键管免打扰、模式与用量，随时可点右下角红色 `⏹ 急停`。
+3. **挑一个预设开始用**：点顶栏 `⋯` → 偏好设置选 **🤝 日常协作**（或保持新会话默认 `L0 只读`，主对话遇到卡点或在动手/换方案/完工前也能自动请助手做只读顾问会诊）；点顶栏助手昵称「摸头」可切换 **沉默 / 关键点插话 / 话痨** 三档频率，右侧唯一状态胶囊一键管免打扰、模式与用量，随时可点右下角红色 `⏹ 急停`。
 
 <details>
 <summary>更多安装方式（GitHub / 预构建包）与宿主版本兼容表</summary>
@@ -91,7 +91,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 <td width="50%" align="center">
 <img src="assets/readme/06-safety-guards.webp" width="100%" alt="06 - 安全拦截与给 AI 的规矩" /><br />
 <b>执行前安全拦截 &amp; 给 AI 的规矩</b><br />
-<sub>内置防删盘泄密 + 预设包 v2 + 单条 <code>⏸</code> 暂挂，AI 绕不过</sub>
+<sub>内置防删盘泄密 + 预设包 v3 + 单条 <code>⏸</code> 暂挂，AI 绕不过</sub>
 </td>
 <td width="50%" align="center">
 <img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - V3 五套视觉主题与护眼浅色" /><br />
@@ -146,10 +146,10 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 <summary>v2.3.0 核心更新亮点（少设限停误拦 · 自主顾问会诊 · 默认静默减噪 · 认知桌面升级 · 五套主题平衡）</summary>
 
 - **🫥 默认静默与顶栏减负 · 摸头三档说话频率**：新会话默认静音零打扰，顶栏收口为唯一主状态胶囊（合并免打扰、手动/巡检/托管与用量概览）并原位保留 `v2.3.0` 与 `★`；主导航首签更名为 **「主页」**；点击顶栏助手昵称无框摸头切换 **沉默 / 关键点插话 / 话痨**（配语义图标与气泡），纯普通对话持续保持 0 字节隔离。
-- **🩺 轻量顾问会诊（`chief.consult`）& 少设限、停误拦**：L0 只读免提权即可在四大关键关口自主或按需触发三段式建设性顾问会诊（带防刷屏节制阀与首尾初心保真）；明确以项目建设性建议为先、杜绝乱加 `forbidden` 限制；手动模式或关停防护真正不再被空转拦截打断，文字红线改走原生弹窗一键放行，收窄 `preset-secret-files` 裸词 `credentials`，且关闭防护弹窗默认联动暂停生效规则。
-- **📌 认知桌面存在感与原地调控**：「资料」页顶部新增常驻认知桌面舞台，卡片右上角一键「上桌 / 已在桌」，「主页」顶栏紧凑条直达展开，支持 4 档规模预设、步进调容及并发竞态修复。
+- **🩺 轻量自主顾问会诊 & 少设限、停误拦**：即使在默认只读模式下，主对话也能在动手前、卡住、换方案或完工前请助手同步把关（带防刷屏冷却节制与首尾初心保真）；先输出针对项目的建设性建议、绝不后台静默乱添拦截规矩；切回手动或关闭安全拦截不再被空转催促打断，收窄涉密词误伤，文字规矩命中改走弹窗一键放行，且关闭防护可一键暂停生效规则。
+- **📌 认知桌面存在感与原地调控**：「资料」页顶部新增常驻认知桌面舞台，卡片右上角一键「上桌 / 已在桌」，「主页」顶栏紧凑条直达展开，支持 4 档规模预设、槽位/预算微调及并发竞态修复。
 - **🎨 五套主题打磨与「晨雾琉璃」重构**：确立 `经典纯粹` 置顶 + 4 套风格预设；将「晨雾琉璃」重塑为月白晨雾 · 霁青琉璃并净化深空 2D/3D 星图；记忆页五维画像合并为整洁单段展示。
-- **🛡️ Issue #8 紧凑流适配、TTS 防叠音根治与 12 巨石拆解**：兼容 DSH `0.2.2-rc.5` 紧凑事件流终态判定；加入跨重载/多窗语音互斥去重；代码收口重构为 **64 后端 + 80 前端模块化架构**（10 安全内核 MD5 锁定）。
+- **🛡️ Issue #8 自动续跑根治、本地语音防叠音与架构收口**：彻底修复新版 DeepSeek Harness 正常答完后仍误判沉默并连续续跑的问题；加入跨刷新/多窗口语音并发互斥去重；12 个超长文件无环拆解为 **64 后端 + 80 前端精炼模块**（10 安全内核 MD5 锁定）。
 
 查看 `v1.0.0` – `v2.3.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
 
