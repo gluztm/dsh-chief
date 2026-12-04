@@ -263,12 +263,15 @@ export async function resolveRouteCapabilities(llm, provider, model) {
     const cached = modelEffortCache.get(ref)
     if (Date.now() - cached.at < CATALOG_TTL_MS * 6) return cached.data
   }
-  const data = { defaultMaxTokens: 0, efforts: [], defaultEffort: '' }
+  const data = { defaultMaxTokens: 0, efforts: [], defaultEffort: '', supportsVision: null }
   try {
     if (llm && typeof llm.resolveModelInfo === 'function' && provider && model) {
       const info = await llm.resolveModelInfo(provider, model)
       if (typeof info?.defaultMaxTokens === 'number' && info.defaultMaxTokens > 0) {
         data.defaultMaxTokens = info.defaultMaxTokens
+      }
+      if (Array.isArray(info?.inputModalities)) {
+        data.supportsVision = info.inputModalities.includes('image')
       }
       if (Array.isArray(info?.reasoning?.efforts)) {
         data.efforts = info.reasoning.efforts.map(e => (
@@ -358,6 +361,7 @@ export async function listChiefModels(deps, fresh = false, sessionId = '') {
             providerName: pname,
             id: String(m.id),
             name: String(m.name || m.label || m.id),
+            ...(Array.isArray(m.inputModalities) ? { supportsVision: m.inputModalities.includes('image') } : {}),
             ...(needsKey ? { needsKey: true } : {}),
           })
         }
@@ -554,7 +558,17 @@ function extractUsageMetrics(rawUsage, promptText = '', outputText = '') {
   }
 }
 
-async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MAX_TOKENS, sessionId = '', imageBlocks = [], desiredEffort = 'medium', timeoutMs = 0) {
+function makeAbortError(reason = 'advisor_aborted') {
+  const err = new Error(String(reason || 'advisor_aborted'))
+  err.aborted = true
+  err.abortReason = String(reason || 'advisor_aborted')
+  return err
+}
+
+async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MAX_TOKENS, sessionId = '', imageBlocks = [], desiredEffort = 'medium', timeoutMs = 0, signal = null) {
+  if (signal && signal.aborted) {
+    throw makeAbortError(signal.reason || 'advisor_aborted')
+  }
   const caps = await resolveRouteCapabilities(llm, route.provider, route.model)
   const modelDefaultMaxTokens = caps.defaultMaxTokens || 0
   const efforts = Array.isArray(caps.efforts) ? caps.efforts : []
@@ -566,8 +580,30 @@ async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MA
   const budgets = retryBudget > firstBudget ? [firstBudget, retryBudget] : [firstBudget]
   const safeImages = Array.isArray(imageBlocks) ? imageBlocks : []
   const promptBasis = `${system || ''}\n${userText || ''}`
+  const effectiveTimeoutMs = Number(timeoutMs) > 0 ? Math.max(1000, Math.round(Number(timeoutMs))) : MODEL_TIMEOUT_MS
 
   const runOnce = async (budget) => {
+    if (signal && signal.aborted) {
+      throw makeAbortError(signal.reason || 'advisor_aborted')
+    }
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      try { controller.abort(new Error(`LLM timeout after ${effectiveTimeoutMs}ms`)) } catch {}
+    }, effectiveTimeoutMs)
+    timer.unref?.()
+    const onExternalAbort = () => {
+      try { controller.abort((signal && signal.reason) || 'advisor_aborted') } catch {}
+    }
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onExternalAbort, { once: true })
+    }
+    const cleanupSignal = () => {
+      clearTimeout(timer)
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onExternalAbort)
+      }
+    }
+
     const userContent = [...safeImages, { type: 'text', text: userText || '请查看附图并回答。' }]
     const request = {
       provider: route.provider,
@@ -577,62 +613,80 @@ async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MA
       system,
       messages: [{ role: 'user', content: userContent }],
       maxTokens: budget,
-      signal: AbortSignal.timeout(Number(timeoutMs) > 0 ? Math.max(1000, Math.round(Number(timeoutMs))) : MODEL_TIMEOUT_MS),
+      signal: controller.signal,
     }
 
-    const dshLlm = await loadDshLlm()
-    if (dshLlm && typeof dshLlm.BlockAssembler === 'function') {
-      const assembler = new dshLlm.BlockAssembler()
-      let streamUsage = null
-      for await (const chunk of llm.stream(request)) {
-        assembler.push(chunk)
-        if (chunk && typeof chunk === 'object' && (chunk.usage || chunk.type === 'usage')) {
-          streamUsage = chunk.usage || chunk
+    try {
+      const dshLlm = await loadDshLlm()
+      if (dshLlm && typeof dshLlm.BlockAssembler === 'function') {
+        const assembler = new dshLlm.BlockAssembler()
+        let streamUsage = null
+        for await (const chunk of llm.stream(request)) {
+          if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
+          assembler.push(chunk)
+          if (chunk && typeof chunk === 'object' && (chunk.usage || chunk.type === 'usage')) {
+            streamUsage = chunk.usage || chunk
+          }
         }
-      }
-      const finish = assembler.finish
-      if (finish && (finish.kind === 'error' || finish.kind === 'aborted')) {
-        const err = new Error(finish.failure?.message || finish.failure?.code || finish.kind || 'LLM request error')
-        err.failure = finish.failure
-        throw err
-      }
-      const text = assembler
-        .blocks()
-        .filter(b => b && b.type === 'text' && typeof b.text === 'string')
-        .map(b => b.text)
-        .join('\n')
-        .trim()
-      const usage = extractUsageMetrics(assembler.usage || finish?.usage || finish?.reason?.usage || streamUsage, promptBasis, text)
-      return { text, finishKind: finish?.kind || '', modelRef: route.ref, thinkingEffort: effort || 'none', usage }
-    }
-
-    // Pure standalone fallback stream reader (for unit tests / lightweight hosts)
-    const parts = []
-    let finishKind = ''
-    let streamUsage = null
-    for await (const chunk of llm.stream(request)) {
-      if (!chunk || typeof chunk !== 'object') continue
-      if (chunk.usage || chunk.type === 'usage') {
-        streamUsage = chunk.usage || chunk
-      }
-      if (chunk.type === 'text-delta' || chunk.type === 'text_delta') {
-        if (typeof chunk.text === 'string') parts.push(chunk.text)
-        else if (typeof chunk.delta === 'string') parts.push(chunk.delta)
-      } else if (chunk.type === 'text' && typeof chunk.text === 'string') parts.push(chunk.text)
-      else if (typeof chunk.content === 'string') parts.push(chunk.content)
-      else if (chunk.type === 'finish') {
-        finishKind = chunk.reason?.kind || chunk.finishReason || ''
-        if (chunk.reason?.usage) streamUsage = chunk.reason.usage
-        if (finishKind === 'error') {
-          const err = new Error(chunk.reason?.failure?.message || 'LLM stream error')
-          err.failure = chunk.reason?.failure
+        if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
+        const finish = assembler.finish
+        if (finish && (finish.kind === 'error' || finish.kind === 'aborted')) {
+          const err = new Error(finish.failure?.message || finish.failure?.code || finish.kind || 'LLM request error')
+          err.failure = finish.failure
+          if (finish.kind === 'aborted' && signal && signal.aborted) {
+            err.aborted = true
+            err.abortReason = String(signal.reason || 'advisor_aborted')
+          }
           throw err
         }
+        const text = assembler
+          .blocks()
+          .filter(b => b && b.type === 'text' && typeof b.text === 'string')
+          .map(b => b.text)
+          .join('\n')
+          .trim()
+        const usage = extractUsageMetrics(assembler.usage || finish?.usage || finish?.reason?.usage || streamUsage, promptBasis, text)
+        return { text, finishKind: finish?.kind || '', modelRef: route.ref, thinkingEffort: effort || 'none', usage }
       }
+
+      // Pure standalone fallback stream reader (for unit tests / lightweight hosts)
+      const parts = []
+      let finishKind = ''
+      let streamUsage = null
+      for await (const chunk of llm.stream(request)) {
+        if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
+        if (!chunk || typeof chunk !== 'object') continue
+        if (chunk.usage || chunk.type === 'usage') {
+          streamUsage = chunk.usage || chunk
+        }
+        if (chunk.type === 'text-delta' || chunk.type === 'text_delta') {
+          if (typeof chunk.text === 'string') parts.push(chunk.text)
+          else if (typeof chunk.delta === 'string') parts.push(chunk.delta)
+        } else if (chunk.type === 'text' && typeof chunk.text === 'string') parts.push(chunk.text)
+        else if (typeof chunk.content === 'string') parts.push(chunk.content)
+        else if (chunk.type === 'finish') {
+          finishKind = chunk.reason?.kind || chunk.finishReason || ''
+          if (chunk.reason?.usage) streamUsage = chunk.reason.usage
+          if (finishKind === 'error') {
+            const err = new Error(chunk.reason?.failure?.message || 'LLM stream error')
+            err.failure = chunk.reason?.failure
+            throw err
+          }
+        }
+      }
+      if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
+      const text = parts.join('').trim()
+      const usage = extractUsageMetrics(streamUsage, promptBasis, text)
+      return { text, finishKind, modelRef: route.ref, thinkingEffort: effort || 'none', usage }
+    } catch (err) {
+      if (signal && signal.aborted && err && !err.aborted) {
+        err.aborted = true
+        err.abortReason = String(signal.reason || 'advisor_aborted')
+      }
+      throw err
+    } finally {
+      cleanupSignal()
     }
-    const text = parts.join('').trim()
-    const usage = extractUsageMetrics(streamUsage, promptBasis, text)
-    return { text, finishKind, modelRef: route.ref, thinkingEffort: effort || 'none', usage }
   }
 
   let lastRes = {
@@ -645,11 +699,12 @@ async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MA
   for (let i = 0; i < budgets.length; i += 1) {
     const res = await runOnce(budgets[i])
     lastRes = res
-    if (res.text && res.finishKind !== 'max-tokens') {
-      return { text: res.text, modelRef: res.modelRef, thinkingEffort: res.thinkingEffort, usage: res.usage }
+    if (res.text && res.finishKind !== 'max-tokens' && res.finishKind !== 'length') {
+      return { text: res.text, finishKind: res.finishKind || '', truncated: false, modelRef: res.modelRef, thinkingEffort: res.thinkingEffort, usage: res.usage }
     }
   }
-  return { text: lastRes.text, modelRef: lastRes.modelRef, thinkingEffort: lastRes.thinkingEffort, usage: lastRes.usage }
+  const truncated = Boolean(lastRes.finishKind === 'max-tokens' || lastRes.finishKind === 'length')
+  return { text: lastRes.text, finishKind: lastRes.finishKind || '', truncated, modelRef: lastRes.modelRef, thinkingEffort: lastRes.thinkingEffort, usage: lastRes.usage }
 }
 
 async function filterVisionRoutes(llm, queue) {
@@ -688,6 +743,7 @@ export async function callChiefLlm(deps, {
   effortOverride = '',
   allowFollowFallback = true,
   timeoutMs = 0,
+  signal = null,
 }) {
   const safeImages = Array.isArray(imageBlocks) ? imageBlocks : []
   const rootSid = (deps && deps.resolveRootSessionId ? deps.resolveRootSessionId(sessionId) : '') || String(sessionId || '').trim()
@@ -716,6 +772,17 @@ export async function callChiefLlm(deps, {
     }
   }
 
+  if (signal && signal.aborted) {
+    return {
+      ok: false,
+      aborted: true,
+      abortReason: String(signal.reason || 'advisor_aborted'),
+      error: 'advisor_aborted',
+      thinkingEffort: desiredEffort,
+      thinkingEffortMode,
+    }
+  }
+
   const promptBasis = `${system || ''}\n${prompt || ''}`
 
   if (deps && typeof deps.callLlmOverride === 'function') {
@@ -731,6 +798,7 @@ export async function callChiefLlm(deps, {
       thinkingEffortMode,
       allowFollowFallback,
       timeoutMs,
+      signal,
     })
     if (overrideRes && typeof overrideRes === 'object') {
       const usage = extractUsageMetrics(overrideRes.usage, promptBasis, overrideRes.text || '')
@@ -788,8 +856,19 @@ export async function callChiefLlm(deps, {
 
   let lastError = '模型返回内容为空'
   for (const route of queue.slice(0, 4)) {
+    if (signal && signal.aborted) {
+      return {
+        ok: false,
+        aborted: true,
+        abortReason: String(signal.reason || 'advisor_aborted'),
+        error: 'advisor_aborted',
+        degradedToTextOnly,
+        thinkingEffort: desiredEffort,
+        thinkingEffortMode,
+      }
+    }
     try {
-      const res = await callOneRoute(llm, route, system, prompt, maxTokens, sessionId, sendImages, desiredEffort, timeoutMs)
+      const res = await callOneRoute(llm, route, system, prompt, maxTokens, sessionId, sendImages, desiredEffort, timeoutMs, signal)
       if (res.text) {
         const usage = res.usage || extractUsageMetrics(null, promptBasis, res.text)
         const ledgerRec = recordChiefLlmUsage(rootSid, {
@@ -803,6 +882,8 @@ export async function callChiefLlm(deps, {
         return {
           ok: true,
           text: res.text,
+          finishKind: res.finishKind || '',
+          truncated: Boolean(res.truncated),
           modelRef: res.modelRef,
           degradedToTextOnly,
           thinkingEffort: res.thinkingEffort || desiredEffort,
@@ -814,10 +895,21 @@ export async function callChiefLlm(deps, {
       lastError = `${route.ref} 返回内容为空`
       markRouteFailure(route, new Error(lastError))
     } catch (err) {
+      if ((err && err.aborted) || (signal && signal.aborted)) {
+        return {
+          ok: false,
+          aborted: true,
+          abortReason: String((err && err.abortReason) || (signal && signal.reason) || 'advisor_aborted'),
+          error: 'advisor_aborted',
+          degradedToTextOnly,
+          thinkingEffort: desiredEffort,
+          thinkingEffortMode,
+        }
+      }
       lastError = String(err && err.message ? err.message : err)
       if (sendImages.length > 0 && allowTextFallbackOnVisionMiss) {
         try {
-          const textRes = await callOneRoute(llm, route, system, prompt, maxTokens, sessionId, [], desiredEffort, timeoutMs)
+          const textRes = await callOneRoute(llm, route, system, prompt, maxTokens, sessionId, [], desiredEffort, timeoutMs, signal)
           if (textRes.text) {
             const usage = textRes.usage || extractUsageMetrics(null, promptBasis, textRes.text)
             const ledgerRec = recordChiefLlmUsage(rootSid, {
@@ -831,6 +923,8 @@ export async function callChiefLlm(deps, {
             return {
               ok: true,
               text: textRes.text,
+              finishKind: textRes.finishKind || '',
+              truncated: Boolean(textRes.truncated),
               modelRef: textRes.modelRef,
               degradedToTextOnly: true,
               thinkingEffort: textRes.thinkingEffort || desiredEffort,
@@ -839,7 +933,19 @@ export async function callChiefLlm(deps, {
               ...(ledgerRec && ledgerRec.tripped ? { budgetTripped: true } : {}),
             }
           }
-        } catch {}
+        } catch (fallbackErr) {
+          if ((fallbackErr && fallbackErr.aborted) || (signal && signal.aborted)) {
+            return {
+              ok: false,
+              aborted: true,
+              abortReason: String((fallbackErr && fallbackErr.abortReason) || (signal && signal.reason) || 'advisor_aborted'),
+              error: 'advisor_aborted',
+              degradedToTextOnly,
+              thinkingEffort: desiredEffort,
+              thinkingEffortMode,
+            }
+          }
+        }
       }
       markRouteFailure(route, err)
     }

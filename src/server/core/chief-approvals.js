@@ -353,6 +353,65 @@ export async function handleSuggestionDecision(deps, { sessionId, suggestionId, 
     }
   }
 
+  if (decision === 'approve' && found.kind === 'support_request') {
+    const spec = found.supportSpec && typeof found.supportSpec === 'object' ? found.supportSpec : {}
+    const cat = String(spec.category || 'resource').trim() || 'resource'
+    const resolvedText = editedText ? cleanMultiline(editedText, 1200) : (found.draftText || spec.resourceHint || found.title)
+    let wallPaused = false
+    let wallErr = ''
+    if (cat === 'unblock_rule' && spec.wallId) {
+      try {
+        const cwd = resolveSessionWorkspaceCwd(deps, rootId)
+        const pauseRes = mutateGuardWalls({
+          op: 'set_scope',
+          wallId: String(spec.wallId),
+          scope: 'paused',
+          cwd,
+          callerOrigin: _byUserClick !== false ? 'human_approval' : 'chief_auto',
+          humanConfirmToken: _byUserClick !== false ? HUMAN_BOUNDS_CONFIRM_TOKEN : '',
+        })
+        wallPaused = Boolean(pauseRes && pauseRes.ok)
+        if (!wallPaused && pauseRes && pauseRes.error) wallErr = String(pauseRes.error)
+      } catch (e) {
+        wallErr = String((e && e.message) || e || 'wall_pause_failed')
+      }
+    }
+    const leadMsg = cat === 'unblock_rule'
+      ? `用户已响应放行请求「${found.title}」：${wallPaused ? `已暂停拦截规则「${spec.wallTitle || spec.wallId}」，可按用户指示继续。` : `用户已批准继续${wallErr ? `（规则暂停提示：${wallErr}）` : ''}。`}${resolvedText ? `\n说明：${resolvedText}` : ''}`
+      : `用户已响应支持请求「${found.title}」：${resolvedText || '已确认补充/授权，可继续执行。'}`
+    const delivery = await deliverCrossMessage(deps, {
+      fromSession: rootId,
+      fromLabel: '用户正反馈支持',
+      target: 'lead',
+      subject: found.title,
+      text: leadMsg,
+      mode: 'followup',
+    })
+    appendChiefAuditLog(rootId, {
+      mode: resolveWorkspaceConfig(loadChiefState(), rootId).permissionMode || DEFAULT_CHIEF_PERMISSION_MODE,
+      stage: 'advisor_support',
+      decision: 'allow',
+      operation: 'advisor.support_approved',
+      target: cat + (spec.wallId ? `:${spec.wallId}` : ''),
+      reason: clamp(found.title, 140),
+      outcome: delivery && delivery.ok === false ? 'delivery_failed' : 'ok',
+      by: 'operator',
+    })
+    if (typeof deps.appendBoardLog === 'function' && rootId !== 'global') {
+      deps.appendBoardLog(rootId, `🧰 用户已响应支持请求：${clamp(found.title, 44)}`, 'user')
+    }
+    return {
+      ok: delivery.ok !== false,
+      supportApproved: {
+        category: cat,
+        wallId: spec.wallId ? String(spec.wallId) : '',
+        wallPaused,
+      },
+      delivery,
+      view: _suppressChatReceipt ? null : await getChiefView(deps, rootId, { autoSummarize: false }),
+    }
+  }
+
   if (decision === 'approve' && (found.kind === 'relay' || found.kind === 'advice')) {
     const body = editedText ? cleanMultiline(editedText, 1200) : found.draftText
     const deliverTarget = found.target || 'lead'
@@ -439,7 +498,7 @@ export async function executeBatchSuggestions(deps, {
       skippedGoals.push({ id: sug.id, title: sug.title })
       continue
     }
-    if (sug.kind === 'wall_removal' && byAutoRunner) {
+    if ((sug.kind === 'wall_removal' || sug.kind === 'support_request') && byAutoRunner) {
       skippedGoals.push({ id: sug.id, title: sug.title })
       continue
     }
@@ -448,7 +507,7 @@ export async function executeBatchSuggestions(deps, {
       continue
     }
 
-    if (sug.kind !== 'bound' && sug.kind !== 'goal_approval' && sug.kind !== 'guard_wall' && sug.kind !== 'wall_removal') {
+    if (sug.kind !== 'bound' && sug.kind !== 'goal_approval' && sug.kind !== 'guard_wall' && sug.kind !== 'wall_removal' && sug.kind !== 'support_request') {
       const cmdSample = `${sug.draftText || ''}\n${sug.title || ''}`.trim()
       const guardRes = evaluateSafetyGuardHardRules({
         tool: 'relay',
@@ -501,6 +560,9 @@ export async function executeBatchSuggestions(deps, {
       } else if (res.wallRemoved) {
         const r = res.wallRemoved
         summaries.push(`🚧 已按人工批复${r.action === 'remove' ? '删除' : '暂停'}自定义拦截规则「${clamp(r.title || r.wallId, 36)}」`)
+      } else if (res.supportApproved) {
+        const s = res.supportApproved
+        summaries.push(`🧰 已响应支持请求「${clamp(sug.title, 36)}」${s.wallPaused ? '（已暂停误拦规则并通知主对话）' : '（已通知主对话继续）'}`)
       } else if (res.goalApproved) {
         summaries.push('✅ 已批准并结项当前核心目标')
       } else if (res.archiveApplied && res.archiveApplied.actionText) {

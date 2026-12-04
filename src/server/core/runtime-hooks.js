@@ -62,6 +62,7 @@ import { bootstrapArchivesFromSharedBoard, resolveProjectKey } from '../memory/a
 import { createChiefMemoryHostService, syncChiefTurnAsync } from '../memory/external-memory.js'
 import { normalizePermissionMode, buildCapabilityScope, evaluatePreExecuteDefense, evaluateSafetyGuardHardRules, listGuardWalls } from '../chief-executor.js'
 import { shouldInspectRelayAsCommand } from './command-helpers.js'
+import { abortConsultOnUserMessage, cancelActiveAdvisorConsult } from './advisor-consult.js'
 import {
   newId,
   nowMs,
@@ -88,6 +89,7 @@ export function createRuntimeHooks(deps) {
   const getSessionCwd = (...args) => deps.getSessionCwd(...args)
   const getSubagentRoster = (...args) => deps.getSubagentRoster(...args)
   const handoffTool = (...args) => deps.handoffTool(...args)
+  const advisorTool = (...args) => (typeof deps.advisorTool === 'function' ? deps.advisorTool(...args) : null)
   const injectInto = (...args) => deps.injectInto(...args)
   const linkedPeersForSession = (...args) => deps.linkedPeersForSession(...args)
   const loadBoard = (...args) => deps.loadBoard(...args)
@@ -787,6 +789,17 @@ export function createRuntimeHooks(deps) {
         if (event.type === 'turn/start') {
           clearMidTurnSpin(id)
           if (id === rootIdForAct) clearPeerDropState(rootIdForAct)
+        } else if (event.type === 'user/message' || event.type === 'message/user') {
+          if (!event.surfaceOp || event.surfaceOp === 'append') {
+            const evData = event.data && typeof event.data === 'object' ? event.data : {}
+            const msgObj = evData.message && typeof evData.message === 'object' ? evData.message : evData
+            const srcKind = String((evData.source && evData.source.kind) || (msgObj.source && msgObj.source.kind) || '').trim()
+            if (!srcKind || srcKind === 'user') {
+              abortConsultOnUserMessage(rootIdForAct)
+            }
+          }
+        } else if (event.type === 'approval/request' || event.type === 'user-questions/request') {
+          noteExternalWait(id, event.data && event.data.turn)
         } else if (event.type === 'tool/call' && event.data) {
           const turn = event.data.turn
           noteToolCall(id, turn)
@@ -805,6 +818,9 @@ export function createRuntimeHooks(deps) {
           const reason = String(rawReason && typeof rawReason === 'object' ? (rawReason.kind || '') : (rawReason || '')).toLowerCase()
           const nestedReason = String(rawReason && typeof rawReason === 'object' && rawReason.reason && typeof rawReason.reason === 'object' ? (rawReason.reason.kind || '') : '').toLowerCase()
           const isStoppedByUserOrPolicy = reason === 'aborted' || reason === 'blocked' || nestedReason === 'aborted' || nestedReason === 'blocked'
+          if (isStoppedByUserOrPolicy || reason === 'interrupted' || nestedReason === 'interrupted') {
+            cancelActiveAdvisorConsult(rootIdForAct, 'turn_aborted')
+          }
           const abnormalTrig = (reason === 'error' || nestedReason === 'error')
             ? 'turn_error'
             : ((reason === 'interrupted' || nestedReason === 'interrupted' || reason === 'max-tokens' || reason === 'no-visible-output') ? 'stream_interrupted' : '')
@@ -1081,7 +1097,7 @@ export function createRuntimeHooks(deps) {
 
     // Model tools: the cross-Session half of the same operations + whole-session pre-execute physical defense.
     ctx.inject(['tools'], toolCtx => {
-      for (const tool of [boardTool(runtime), boundariesTool(runtime), handoffTool(runtime), memoryTool(runtime)]) {
+      for (const tool of [boardTool(runtime), boundariesTool(runtime), handoffTool(runtime), memoryTool(runtime), advisorTool(runtime)].filter(Boolean)) {
         toolCtx.effect(() => toolCtx.tools.register(tool), 'dsh-chief: tool ' + tool.name)
       }
       const hookOn = typeof toolCtx.on === 'function'
@@ -1109,6 +1125,7 @@ export function createRuntimeHooks(deps) {
         toolCtx.effect(() => hookOn('tools/pre-execute', async (exec, next) => {
           try {
             if (!exec || !exec.name) return next()
+            if (String(exec.name) === 'chief_advisor') return next()
             const caller = exec.agent || null
             const sid = caller && caller.id ? String(caller.id) : ''
             const rootId = resolveRootSessionId(sid, caller) || sid || 'global'

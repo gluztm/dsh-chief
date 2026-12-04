@@ -121,6 +121,87 @@ export const LLM_LEDGER_RECENT_CAP = 20
 
 export const CHIEF_UI_LANGS = ['auto', 'zh', 'en']
 
+export const ADVISOR_MODEL_NONE = '__none__'
+
+export const ADVISOR_CONSULT_TIMEOUT_MS = 300_000
+
+export const ADVISOR_CONSULTS_CAP = 16
+
+export const ADVISOR_CONTEXT_TIERS = ['compact', 'standard', 'wide']
+
+export const ADVISOR_CONTEXT_TIER_SPECS = Object.freeze({
+  compact: {
+    id: 'compact',
+    labelZh: '紧凑',
+    labelEn: 'Compact',
+    maxChars: 4000,
+    maxMessages: 10,
+    scanTail: 18,
+    maxImages: 2,
+    approxTokens: '~1.5K',
+    costWarning: false,
+  },
+  standard: {
+    id: 'standard',
+    labelZh: '标准',
+    labelEn: 'Standard',
+    maxChars: 12000,
+    maxMessages: 20,
+    scanTail: 36,
+    maxImages: 4,
+    approxTokens: '~4.5K',
+    costWarning: false,
+  },
+  wide: {
+    id: 'wide',
+    labelZh: '宽窗',
+    labelEn: 'Wide',
+    maxChars: 32000,
+    maxMessages: 40,
+    scanTail: 72,
+    maxImages: 6,
+    approxTokens: '~12K',
+    costWarning: true,
+  },
+})
+
+export function normalizeAdvisorContextTier(raw) {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+  if (ADVISOR_CONTEXT_TIERS.includes(s)) return s
+  return 'standard'
+}
+
+export function normalizeAdvisorConsultRecord(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const id = typeof raw.id === 'string' && raw.id ? raw.id.trim().slice(0, 64) : nextId('advc')
+  const validStatuses = ['running', 'done', 'aborted', 'unavailable', 'throttled']
+  const status = validStatuses.includes(raw.status) ? raw.status : 'done'
+  const turnRaw = Number(raw.turn)
+  const turn = Number.isFinite(turnRaw) && turnRaw > 0 ? Math.round(turnRaw) : 0
+  const startedAt = Math.max(0, Number(raw.startedAt) || Date.now())
+  const finishedAt = Math.max(0, Number(raw.finishedAt) || (status === 'running' ? 0 : startedAt))
+  const elapsedMs = Math.max(0, Number(raw.elapsedMs) || (finishedAt > startedAt ? finishedAt - startedAt : 0))
+  return {
+    id,
+    turn,
+    stage: clamp(raw.stage || 'general', 32) || 'general',
+    stageLabel: clamp(raw.stageLabel || '通用复核', 32) || '通用复核',
+    modelRef: clamp(raw.modelRef || '', 120),
+    modelLabel: clamp(raw.modelLabel || raw.modelRef || '', 64),
+    status,
+    question: clamp(raw.question || '', 300),
+    advice: cleanMultiline(raw.advice || '', 2400),
+    truncated: Boolean(raw.truncated),
+    imageCount: Math.max(0, Math.round(Number(raw.imageCount) || 0)),
+    degradedToTextOnly: Boolean(raw.degradedToTextOnly),
+    contextTier: normalizeAdvisorContextTier(raw.contextTier),
+    startedAt,
+    finishedAt,
+    elapsedMs,
+    reason: clamp(raw.reason || '', 160),
+  }
+}
+
 
 export function normalizeManagedBudgetCalls(raw) {
   if (raw === 0 || raw === '0') return 0
@@ -630,6 +711,7 @@ export function emptyWorkspace() {
     facts: [],
     narrative: { hash: '', text: '', at: 0, byModel: '', clusterSig: '' },
     suggestions: [],
+    advisorConsults: [],
     inquiries: [],
     chat: [],
     mailbox: [],
@@ -689,13 +771,24 @@ export function normalizeSuggestion(raw) {
   if (!raw || typeof raw !== 'object') return null
   const title = clamp(raw.title, 90)
   if (!title) return null
-  const kind = ['bound', 'board', 'goal_approval', 'relay', 'advice', 'guard_wall', 'wall_removal', 'archive_op', 'model_effort'].includes(raw.kind) ? raw.kind : 'relay'
+  const kind = ['bound', 'board', 'goal_approval', 'relay', 'advice', 'guard_wall', 'wall_removal', 'archive_op', 'model_effort', 'support_request'].includes(raw.kind) ? raw.kind : 'relay'
   const boundField = ['forbidden', 'allowed', 'notes'].includes(raw.boundField) ? raw.boundField : 'forbidden'
   const replaces = Array.isArray(raw.replaces)
     ? raw.replaces.map(x => String(x || '').trim()).filter(Boolean).slice(0, 20)
     : []
   const wallSpec = raw.wallSpec && typeof raw.wallSpec === 'object' ? { ...raw.wallSpec } : null
   const wallRemovalSpec = raw.wallRemovalSpec && typeof raw.wallRemovalSpec === 'object' ? { ...raw.wallRemovalSpec } : null
+  const supportSpecRaw = raw.supportSpec && typeof raw.supportSpec === 'object' ? raw.supportSpec : null
+  const supportSpec = (kind === 'support_request' || supportSpecRaw)
+    ? {
+        category: ['resource', 'auth', 'unblock_rule'].includes(supportSpecRaw && supportSpecRaw.category)
+          ? supportSpecRaw.category
+          : 'resource',
+        wallId: clamp((supportSpecRaw && supportSpecRaw.wallId) || '', 64),
+        wallTitle: clamp((supportSpecRaw && supportSpecRaw.wallTitle) || '', 80),
+        resourceHint: clamp((supportSpecRaw && supportSpecRaw.resourceHint) || '', 240),
+      }
+    : null
   const archiveSpec = (raw.archiveSpec && typeof raw.archiveSpec === 'object')
     ? { ...raw.archiveSpec }
     : ((raw.archiveOp && typeof raw.archiveOp === 'object') ? { ...raw.archiveOp } : null)
@@ -710,20 +803,21 @@ export function normalizeSuggestion(raw) {
     pinGlobal: Boolean(raw.pinGlobal),
     ...(wallSpec ? { wallSpec } : {}),
     ...(wallRemovalSpec ? { wallRemovalSpec } : {}),
+    ...(supportSpec ? { supportSpec } : {}),
     ...(archiveSpec ? { archiveSpec } : {}),
     ...(effortSpec ? { effortSpec } : {}),
     fromAgent: clamp(raw.fromAgent || '', 48),
     title,
     reason: clamp(raw.reason || '', 220),
-    target: clamp(raw.target || (kind === 'bound' ? 'bounds' : (kind === 'guard_wall' || kind === 'wall_removal') ? 'guard_walls' : kind === 'goal_approval' ? 'board' : kind === 'archive_op' ? 'archive' : kind === 'model_effort' ? 'lead' : 'lead'), 64),
-    targetLabel: clamp(raw.targetLabel || raw.target || (kind === 'bound' ? '工作边界' : kind === 'guard_wall' ? '自定义拦截规则' : kind === 'wall_removal' ? '关闭拦截规则申请' : kind === 'goal_approval' ? '目标结项批示' : kind === 'advice' ? '助手建议' : kind === 'archive_op' ? '档案与桌面调配' : kind === 'model_effort' ? '模型思考强度调节' : '主对话'), 40),
+    target: clamp(raw.target || (kind === 'bound' ? 'bounds' : (kind === 'guard_wall' || kind === 'wall_removal') ? 'guard_walls' : kind === 'support_request' ? 'support' : kind === 'goal_approval' ? 'board' : kind === 'archive_op' ? 'archive' : kind === 'model_effort' ? 'lead' : 'lead'), 64),
+    targetLabel: clamp(raw.targetLabel || raw.target || (kind === 'bound' ? '工作边界' : kind === 'guard_wall' ? '自定义拦截规则' : kind === 'wall_removal' ? '关闭拦截规则申请' : kind === 'support_request' ? '请求支持与放行' : kind === 'goal_approval' ? '目标结项批示' : kind === 'advice' ? '助手建议' : kind === 'archive_op' ? '档案与桌面调配' : kind === 'model_effort' ? '模型思考强度调节' : '主对话'), 40),
     mode: ['steer', 'followup', 'silent'].includes(raw.mode) ? raw.mode : (kind === 'advice' ? 'followup' : 'steer'),
     draftText: cleanMultiline(raw.draftText || '', 600),
     evidence: cleanMultiline(raw.evidence || '', 600),
     missing: clamp(raw.missing || '', 300),
     boardOp: raw.boardOp && typeof raw.boardOp === 'object' ? raw.boardOp : null,
-    popup: Boolean(raw.popup || kind === 'advice' || kind === 'wall_removal'),
-    urgency: ['normal', 'high'].includes(raw.urgency) ? raw.urgency : (kind === 'wall_removal' ? 'high' : 'normal'),
+    popup: Boolean(raw.popup || kind === 'advice' || kind === 'wall_removal' || kind === 'support_request'),
+    urgency: ['normal', 'high'].includes(raw.urgency) ? raw.urgency : ((kind === 'wall_removal' || kind === 'support_request') ? 'high' : 'normal'),
     status: ['pending', 'applied', 'dismissed'].includes(raw.status) ? raw.status : 'pending',
     ...(typeof raw.linkedApprovalId === 'string' && raw.linkedApprovalId.trim() ? { linkedApprovalId: raw.linkedApprovalId.trim().slice(0, 64) } : {}),
     createdAt: Number(raw.createdAt) || Date.now(),
@@ -811,6 +905,10 @@ export function normalizeWorkspace(raw) {
     .map(normalizeSuggestion)
     .filter(Boolean)
     .slice(-SUGGESTIONS_CAP * 2)
+  base.advisorConsults = (Array.isArray(src.advisorConsults) ? src.advisorConsults : [])
+    .map(normalizeAdvisorConsultRecord)
+    .filter(Boolean)
+    .slice(-ADVISOR_CONSULTS_CAP)
   base.inquiries = (Array.isArray(src.inquiries) ? src.inquiries : [])
     .map(normalizeInquiryItem)
     .filter(Boolean)
@@ -926,7 +1024,15 @@ export function normalizeWorkspace(raw) {
       ? Math.min(2 * 60 * 60 * 1000, Math.round(Number(src.config.managedIdleTimeoutMs)))
       : DEFAULT_MANAGED_IDLE_TIMEOUT_MS
     base.config = {
-      ...(typeof src.config.modelRef === 'string' ? { modelRef: src.config.modelRef.trim() } : {}),
+      ...(typeof src.config.modelRef === 'string'
+        ? {
+            modelRef: src.config.modelRef.trim() === ADVISOR_MODEL_NONE ? '' : src.config.modelRef.trim(),
+            ...(src.config.modelRef.trim() === ADVISOR_MODEL_NONE ? { advisorDisabled: true } : {}),
+          }
+        : {}),
+      ...(typeof src.config.advisorDisabled === 'boolean' ? { advisorDisabled: src.config.advisorDisabled } : {}),
+      ...(typeof src.config.advisorContextTier === 'string' ? { advisorContextTier: normalizeAdvisorContextTier(src.config.advisorContextTier) } : {}),
+      ...(typeof src.config.advisorVision === 'boolean' ? { advisorVision: src.config.advisorVision } : {}),
       ...(typeof src.config.sessionEnabled === 'boolean' ? { sessionEnabled: src.config.sessionEnabled } : {}),
       permissionMode: rawPerm,
       runMode: rm,
@@ -1026,9 +1132,18 @@ export function resolveWorkspaceConfig(state, sessionId = '') {
     : (typeof base.stopped === 'boolean' ? base.stopped : false)
   const stopped = rawPaceMode === 'stopped' || explicitStopped
   const paceMode = stopped ? 'stopped' : rawPaceMode
-  const modelRef = wsCfg && typeof wsCfg.modelRef === 'string'
-    ? wsCfg.modelRef.trim()
-    : (typeof base.modelRef === 'string' ? base.modelRef.trim() : '')
+  const advisorEnabled = base.advisorEnabled !== false
+  const advisorDefaultModelRef = typeof base.advisorDefaultModelRef === 'string' ? base.advisorDefaultModelRef.trim() : ''
+  const rawWsModelRef = wsCfg && typeof wsCfg.modelRef === 'string' ? wsCfg.modelRef.trim() : undefined
+  const advisorDisabled = Boolean(wsCfg && (wsCfg.advisorDisabled === true || rawWsModelRef === ADVISOR_MODEL_NONE))
+  const advisorEffectiveEnabled = Boolean(advisorEnabled && !advisorDisabled)
+  const advisorContextTier = normalizeAdvisorContextTier((wsCfg && wsCfg.advisorContextTier) || base.advisorContextTier)
+  const advisorVision = typeof (wsCfg && wsCfg.advisorVision) === 'boolean'
+    ? wsCfg.advisorVision
+    : (base.advisorVision !== false)
+  const modelRef = rawWsModelRef !== undefined
+    ? (rawWsModelRef === ADVISOR_MODEL_NONE ? '' : rawWsModelRef)
+    : (advisorDefaultModelRef || (typeof base.modelRef === 'string' ? base.modelRef.trim() : ''))
   const globalSafetyGuardEnabled = baseTactical.safetyGuardEnabled !== false
   const sessionSafetyGuardEnabled = !(wsCfg && wsCfg.tacticalModes && wsCfg.tacticalModes.safetyGuardEnabled === false)
   const mergedTactical = wsCfg && wsCfg.tacticalModes
@@ -1095,6 +1210,12 @@ export function resolveWorkspaceConfig(state, sessionId = '') {
         : DEFAULT_MANAGED_BUDGET_MAX_TOKENS)
   return {
     modelRef,
+    advisorEnabled,
+    advisorDefaultModelRef,
+    advisorDisabled,
+    advisorEffectiveEnabled,
+    advisorContextTier,
+    advisorVision,
     chiefName: normalizeChiefName(base.chiefName),
     chatterMode: normalizeChatterMode((wsCfg && wsCfg.chatterMode) || base.chatterMode),
     sessionEnabled: isChiefSessionEnabled(safeState, sid),
@@ -1200,7 +1321,11 @@ export function normalizeState(raw) {
   return {
     version: STATE_VERSION,
     config: {
-      modelRef: typeof cfg.modelRef === 'string' ? cfg.modelRef.trim() : '',
+      modelRef: typeof cfg.modelRef === 'string' ? (cfg.modelRef.trim() === ADVISOR_MODEL_NONE ? '' : cfg.modelRef.trim()) : '',
+      advisorEnabled: typeof cfg.advisorEnabled === 'boolean' ? cfg.advisorEnabled : true,
+      advisorDefaultModelRef: typeof cfg.advisorDefaultModelRef === 'string' ? cfg.advisorDefaultModelRef.trim() : '',
+      advisorContextTier: normalizeAdvisorContextTier(cfg.advisorContextTier),
+      advisorVision: typeof cfg.advisorVision === 'boolean' ? cfg.advisorVision : true,
       chiefName: normalizeChiefName(cfg.chiefName),
       chatterMode: normalizeChatterMode(cfg.chatterMode),
       defaultAutoEnableSessions: Boolean(cfg.defaultAutoEnableSessions),

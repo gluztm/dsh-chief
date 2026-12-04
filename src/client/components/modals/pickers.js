@@ -24,9 +24,16 @@ import { Icon, EffortFanGauge, renderStructuredText } from '../common.js'
 export function ModelPickerPopover({ view }) {
   if (!view.secModelMenuOpen) return null
   const catalog = view.secModelsCatalog || (view.secView && view.secView.models) || null
-  const currentRef = (view.chiefMeta && view.chiefMeta.modelRef) || ''
+  const advisorMeta = view.chiefMeta || {}
+  const currentRef = advisorMeta.modelRef || ''
+  const advisorGlobalEnabled = advisorMeta.advisorEnabled !== false
+  const advisorDisabled = Boolean(advisorMeta.advisorDisabled) || currentRef === '__none__'
+  const advisorContextTier = ['compact', 'standard', 'wide'].includes(advisorMeta.advisorContextTier)
+    ? advisorMeta.advisorContextTier
+    : 'standard'
+  const advisorVisionOn = advisorMeta.advisorVision !== false
   const followRef = (catalog && (catalog.followRef || catalog.defaultRef))
-    || (view.chiefMeta && view.chiefMeta.followModelRef)
+    || advisorMeta.followModelRef
     || ''
   const followProvider = followRef.includes('/') ? followRef.split('/')[0] : ''
   const followSubtitle = (catalog && catalog.followLabel) || fullModelWithChannel(followRef, catalog)
@@ -98,14 +105,41 @@ export function ModelPickerPopover({ view }) {
       ),
       h('div', { style: { padding: '5px 10px 4px', fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-text-3)' } },
         bi('选择助手使用的模型', 'Choose Chief Model')),
+      !advisorGlobalEnabled
+        ? h(
+            'div',
+            {
+              'data-cui-advisor-global-paused': '1',
+              style: {
+                margin: '2px 8px 6px',
+                padding: '6px 8px',
+                borderRadius: 8,
+                background: 'rgba(245, 158, 11, 0.12)',
+                border: '1px solid rgba(245, 158, 11, 0.3)',
+                fontSize: 10.5,
+                color: 'var(--dnb-text-2)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              },
+            },
+            h('span', null, bi('全局顾问总开关已关闭（各对话已选模型已保留）', 'Global advisor is paused (saved per-chat models kept)')),
+            h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              onClick: () => void updateSecConfig({ advisorEnabled: true }),
+            }, bi('开启', 'Resume')),
+          )
+        : null,
       h(
         'div',
         {
           className: 'dnb-menu-item',
-          style: { justifyContent: 'space-between', gap: 8, fontWeight: !currentRef ? 600 : 400, color: !currentRef ? 'var(--dnb-accent)' : undefined },
+          style: { justifyContent: 'space-between', gap: 8, fontWeight: (!currentRef && !advisorDisabled) ? 600 : 400, color: (!currentRef && !advisorDisabled) ? 'var(--dnb-accent)' : undefined },
           onClick: () => {
             patch({ secModelMenuOpen: false })
-            void updateSecConfig({ modelRef: '' })
+            void updateSecConfig({ modelRef: '', advisorDisabled: false })
           },
         },
         h('div', { style: { minWidth: 0, flex: 1 } },
@@ -117,7 +151,25 @@ export function ModelPickerPopover({ view }) {
               }, followSubtitle)
             : null,
         ),
-        !currentRef ? h(Icon, { name: 'check', size: 13 }) : null,
+        (!currentRef && !advisorDisabled) ? h(Icon, { name: 'check', size: 13 }) : null,
+      ),
+      h(
+        'div',
+        {
+          className: 'dnb-menu-item',
+          'data-cui-model-none': '1',
+          style: { justifyContent: 'space-between', gap: 8, fontWeight: advisorDisabled ? 600 : 400, color: advisorDisabled ? 'var(--dnb-accent)' : undefined },
+          onClick: () => {
+            patch({ secModelMenuOpen: false })
+            void updateSecConfig({ modelRef: '__none__' })
+          },
+        },
+        h('div', { style: { minWidth: 0, flex: 1 } },
+          h('div', null, bi('🚫 无（仅本对话停用顾问）', '🚫 None (Disable advisor in this chat only)')),
+          h('div', { style: { fontSize: 10, color: 'var(--dnb-text-3)' } },
+            bi('保留之前所选模型，不影响其他对话', 'Keeps saved model config; does not affect other chats')),
+        ),
+        advisorDisabled ? h(Icon, { name: 'check', size: 13 }) : null,
       ),
       providers.map(prov =>
         h(
@@ -132,7 +184,7 @@ export function ModelPickerPopover({ view }) {
               : (prov.needsKey ? h('span', { style: { fontSize: 9.5 } }, '未配密钥') : null),
           ),
           (prov.models || []).map(mod => {
-            const active = currentRef === mod.ref
+            const active = !advisorDisabled && currentRef === mod.ref
             return h(
               'div',
               {
@@ -142,7 +194,7 @@ export function ModelPickerPopover({ view }) {
                 style: { justifyContent: 'space-between', gap: 6, fontWeight: active ? 600 : 400, color: active ? 'var(--dnb-accent)' : undefined },
                 onClick: () => {
                   patch({ secModelMenuOpen: false })
-                  void updateSecConfig({ modelRef: mod.ref })
+                  void updateSecConfig({ modelRef: mod.ref, advisorDisabled: false })
                 },
               },
               h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 } }, mod.label || mod.id),
@@ -171,7 +223,7 @@ export function ModelPickerPopover({ view }) {
         'div',
         {
           'data-cui-model-advisor-hint': '1',
-          'data-hint-kind': (Boolean(currentRef) && (!followRef || currentRef !== followRef)) ? 'privacy' : 'same-model',
+          'data-hint-kind': (Boolean(currentRef) && !advisorDisabled && (!followRef || currentRef !== followRef)) ? 'privacy' : 'same-model',
           style: {
             marginTop: 4,
             padding: '6px 10px',
@@ -181,9 +233,58 @@ export function ModelPickerPopover({ view }) {
             color: 'var(--dnb-text-3)',
           },
         },
-        (Boolean(currentRef) && (!followRef || currentRef !== followRef))
+        (Boolean(currentRef) && !advisorDisabled && (!followRef || currentRef !== followRef))
           ? bi('复盘与顾问会诊会将当前会话摘要与关键工具结果发送至所选服务商，涉密项目请确认提供方。', 'Reviews & advisor consults send session summaries and key tool outputs to the selected provider.')
           : bi('当前与主对话使用同一模型；选择更强或不同家族的模型作为顾问，把关互补效果更好。', 'Same model as main chat; pairing a stronger or different-family model improves review coverage.'),
+      ),
+      h(
+        'div',
+        {
+          style: {
+            marginTop: 4,
+            padding: '6px 10px 4px',
+            borderTop: '1px solid var(--dnb-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+          },
+        },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
+          h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi('上下文档位', 'Context Window')),
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 4 } },
+            [
+              { id: 'compact', zh: '精简', en: 'Compact' },
+              { id: 'standard', zh: '标准', en: 'Standard' },
+              { id: 'wide', zh: '宽窗', en: 'Wide' },
+            ].map(t =>
+              h('button', {
+                key: t.id,
+                type: 'button',
+                className: 'dnb-mini-btn',
+                'data-cui-advisor-tier': t.id,
+                style: advisorContextTier === t.id
+                  ? { borderColor: 'var(--dnb-accent)', color: 'var(--dnb-accent)', fontWeight: 600 }
+                  : undefined,
+                onClick: () => void updateSecConfig({ advisorContextTier: t.id }),
+              }, bi(t.zh, t.en)),
+            ),
+          ),
+        ),
+        h(
+          'label',
+          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: 'pointer', fontSize: 10.5, color: 'var(--dnb-text-2)' } },
+          h('span', null, bi('会诊透传对话截图（多模态）', 'Pass chat screenshots (Vision)')),
+          h('input', {
+            type: 'checkbox',
+            'data-cui-advisor-vision': '1',
+            checked: advisorVisionOn,
+            onChange: e => void updateSecConfig({ advisorVision: Boolean(e.target.checked) }),
+          }),
+        ),
       ),
     ),
   )
@@ -249,6 +350,20 @@ function describeSuggestionMeta(sug) {
       bg: 'rgba(245, 158, 11, 0.12)',
     }
   }
+  if (sug.kind === 'support_request') {
+    const spec = sug.supportSpec && typeof sug.supportSpec === 'object' ? sug.supportSpec : {}
+    const cat = String(spec.category || 'resource')
+    const actHint = cat === 'unblock_rule'
+      ? `暂停误拦规则「${spec.wallTitle || spec.wallId || '拦截规则'}」并通知 @lead 继续`
+      : (cat === 'auth' ? '确认授权/拍板并回传主对话' : '确认已补齐资源/条件并通知主对话')
+    return {
+      typeLabel: '🧰 请求支持',
+      impact: actHint,
+      expect: '正反馈通道：点击执行后会立刻通知主对话继续推进',
+      tone: 'var(--cui-accent, var(--dnb-accent))',
+      bg: 'rgba(10, 132, 255, 0.14)',
+    }
+  }
   if (sug.kind === 'advice') {
     return {
       typeLabel: '💡 助手建议',
@@ -271,7 +386,7 @@ export function SuggestionBanner({ view }) {
   const rawSuggestions = (view.secView && Array.isArray(view.secView.suggestions))
     ? view.secView.suggestions.filter(s => s && s.status === 'pending')
     : []
-  const rankSug = s => ((s.kind === 'goal_approval' || s.kind === 'wall_removal') ? 0 : (s.kind === 'bound' || s.kind === 'guard_wall') ? 1 : 2)
+  const rankSug = s => ((s.kind === 'goal_approval' || s.kind === 'wall_removal' || s.kind === 'support_request') ? 0 : (s.kind === 'bound' || s.kind === 'guard_wall') ? 1 : 2)
   const suggestions = [...rawSuggestions].sort((a, b) => rankSug(a) - rankSug(b))
   const [expandedId, setExpandedId] = React.useState('')
   const [unselectedIds, setUnselectedIds] = React.useState({})

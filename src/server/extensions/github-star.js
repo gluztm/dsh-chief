@@ -2,8 +2,9 @@
  * github-star.js — gluztm/dsh-chief 公开 Star 数拉取与本机 `gh` CLI 一键直连点星同步
  *
  * 【设计说明（方案 1 混搭双模）】
- *   1. 公开总数：直接读取 `https://api.github.com/repos/gluztm/dsh-chief`（带 30 分钟缓存与超时容错），
- *      无需登录即可展示全网真实 Star 数。
+ *   1. 公开总数：优先实时抓取 GitHub 零缓存轻量网页端点（`hovercard` `max-age=0` -> 主页 HTML `"stargazerCount"`），
+ *      彻底绕开 `api.github.com` 60 秒边缘 CDN 缓存且不消耗每小时 60 次匿名 API 配额；失败时自动回退
+ *      `https://api.github.com/repos/gluztm/dsh-chief`（支持 `DSH_CHIEF_GITHUB_API_BASE` / `DSH_CHIEF_GITHUB_WEB_BASE` 测试注入）。
  *   2. 个人同步与直连点星：当用户本机已安装且登录官方 GitHub CLI（`gh`）时，仅通过宿主沙箱
  *      `subprocess.spawn` 调用 `/user/starred/gluztm/dsh-chief` 读取真实已点/未点状态；
  *      用户主动点击星标时可直接在面板内 `PUT` 点亮（已点亮时默认直接打开仓库避免误取消，
@@ -24,7 +25,7 @@ export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_SLUG}`
 const PUBLIC_TTL_MS = 30 * 60 * 1000
 const PERSONAL_TTL_MS = 2 * 60 * 1000
 
-const publicCache = { at: 0, count: null }
+const publicCache = { at: 0, count: null, source: '' }
 const ghCache = { at: 0, envSig: '', starred: null, ghAuthenticated: false, ghBin: '' }
 
 function isFileSafe(p) {
@@ -143,6 +144,105 @@ async function runGhViaSubprocess(subprocessSvc, ghBin, args = [], timeoutMs = 5
   }
 }
 
+function parseHovercardExactStars(html) {
+  if (typeof html !== 'string' || !html) return null
+  const slugEscaped = GITHUB_REPO_SLUG.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`href=["']\\/${slugEscaped}\\/stargazers["'][\\s\\S]*?<\\/svg>\\s*([^<]+?)\\s*<\\/a>`, 'i')
+  const m = html.match(re)
+  if (!m) return null
+  const token = String(m[1] || '').replace(/\s+/g, '').trim()
+  if (!/^\d[\d,]*$/.test(token)) return null
+  const n = Number(token.replace(/,/g, ''))
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null
+}
+
+function parseRepoHtmlExactStars(html) {
+  if (typeof html !== 'string' || !html) return null
+  const m = html.match(/"stargazerCount"\s*:\s*(\d+)/)
+  if (!m) return null
+  const n = Number(m[1])
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null
+}
+
+async function fetchWithTimeout(url, headers, timeoutMs) {
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timer = setTimeout(() => {
+    try { if (ac) ac.abort() } catch {}
+  }, timeoutMs)
+  try {
+    return await fetch(url, {
+      headers,
+      ...(ac ? { signal: ac.signal } : {}),
+    })
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function fetchFromGithubWebLive() {
+  const webBase = String(process.env.DSH_CHIEF_GITHUB_WEB_BASE || 'https://github.com').replace(/\/+$/, '')
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+
+  const hoverResp = await fetchWithTimeout(
+    `${webBase}/${GITHUB_REPO_SLUG}/hovercard`,
+    {
+      Accept: 'text/html',
+      'X-Requested-With': 'XMLHttpRequest',
+      'User-Agent': ua,
+      'Cache-Control': 'no-cache',
+      Pragma: 'no-cache',
+    },
+    3000,
+  )
+  if (hoverResp && hoverResp.ok) {
+    try {
+      const hoverCount = parseHovercardExactStars(await hoverResp.text())
+      if (hoverCount !== null) return { count: hoverCount, source: 'hovercard' }
+    } catch {}
+  }
+
+  const pageResp = await fetchWithTimeout(
+    `${webBase}/${GITHUB_REPO_SLUG}`,
+    {
+      Accept: 'text/html,application/xhtml+xml',
+      'User-Agent': ua,
+      'Cache-Control': 'no-cache',
+      Pragma: 'no-cache',
+    },
+    4200,
+  )
+  if (pageResp && pageResp.ok) {
+    try {
+      const htmlCount = parseRepoHtmlExactStars(await pageResp.text())
+      if (htmlCount !== null) return { count: htmlCount, source: 'repo_html' }
+    } catch {}
+  }
+
+  return null
+}
+
+async function fetchFromGithubApi(apiBase) {
+  const resp = await fetchWithTimeout(
+    `${apiBase}/repos/${GITHUB_REPO_SLUG}`,
+    {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'dsh-chief-plugin',
+    },
+    3500,
+  )
+  if (!resp || !resp.ok) return null
+  try {
+    const data = await resp.json()
+    const raw = data && typeof data.stargazers_count === 'number' ? data.stargazers_count : null
+    if (raw !== null && Number.isFinite(raw) && raw >= 0) {
+      return { count: Math.round(raw), source: 'api' }
+    }
+  } catch {}
+  return null
+}
+
 export async function fetchPublicStarCount({ force = false } = {}) {
   if (process.env.DSH_CHIEF_DISABLE_GITHUB_FETCH === '1') {
     return publicCache.count
@@ -151,32 +251,21 @@ export async function fetchPublicStarCount({ force = false } = {}) {
   if (!force && publicCache.count !== null && (now - publicCache.at) < PUBLIC_TTL_MS) {
     return publicCache.count
   }
-  const apiBase = String(process.env.DSH_CHIEF_GITHUB_API_BASE || 'https://api.github.com').replace(/\/+$/, '')
-  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null
-  const timer = setTimeout(() => {
-    try { if (ac) ac.abort() } catch {}
-  }, 3500)
-  try {
-    const resp = await fetch(`${apiBase}/repos/${GITHUB_REPO_SLUG}`, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'dsh-chief-plugin',
-      },
-      ...(ac ? { signal: ac.signal } : {}),
-    })
-    if (!resp || !resp.ok) return publicCache.count
-    const data = await resp.json()
-    const raw = data && typeof data.stargazers_count === 'number' ? data.stargazers_count : null
-    if (raw !== null && Number.isFinite(raw) && raw >= 0) {
-      publicCache.count = Math.round(raw)
-      publicCache.at = Date.now()
-    }
-    return publicCache.count
-  } catch {
-    return publicCache.count
-  } finally {
-    clearTimeout(timer)
+  const rawCustomApiBase = String(process.env.DSH_CHIEF_GITHUB_API_BASE || '').trim()
+  const hasCustomApiBase = Boolean(rawCustomApiBase)
+  const hasCustomWebBase = Boolean(String(process.env.DSH_CHIEF_GITHUB_WEB_BASE || '').trim())
+  const apiBase = (rawCustomApiBase || 'https://api.github.com').replace(/\/+$/, '')
+
+  const picked = (hasCustomApiBase && !hasCustomWebBase)
+    ? (await fetchFromGithubApi(apiBase))
+    : ((await fetchFromGithubWebLive()) || (await fetchFromGithubApi(apiBase)))
+
+  if (picked && typeof picked.count === 'number' && Number.isFinite(picked.count) && picked.count >= 0) {
+    publicCache.count = Math.round(picked.count)
+    publicCache.at = Date.now()
+    publicCache.source = picked.source || ''
   }
+  return publicCache.count
 }
 
 async function queryPersonalGhStar({ subprocessSvc, ghBin, force = false } = {}) {
@@ -242,6 +331,7 @@ export async function getGithubStarStatus({
     repo: GITHUB_REPO_SLUG,
     repoUrl: GITHUB_REPO_URL,
     starCount,
+    starSource: publicCache.source || '',
     starred,
     ghAvailable,
     ghAuthenticated,
@@ -376,6 +466,7 @@ export async function toggleGithubStar({
 export function resetGithubStarCacheForTests() {
   publicCache.at = 0
   publicCache.count = null
+  publicCache.source = ''
   ghCache.at = 0
   ghCache.envSig = ''
   ghCache.starred = null

@@ -1030,6 +1030,34 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
+  .cui-usage-advisor-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--cui-border, rgba(148, 163, 184, 0.14));
+    background: var(--cui-surface-2, rgba(255, 255, 255, 0.03));
+    color: inherit;
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  .cui-usage-advisor-row:hover {
+    border-color: var(--cui-accent-border, rgba(56, 189, 248, 0.4));
+  }
+  .cui-usage-advisor-row[data-tone="running"] {
+    border-color: var(--cui-accent, #38bdf8);
+  }
+  .cui-usage-advisor-row[data-tone="running"] .cui-usage-advisor-val {
+    color: var(--cui-accent, #38bdf8);
+  }
+  .cui-usage-advisor-row[data-tone="muted"] .cui-usage-advisor-val {
+    color: var(--cui-muted);
+    font-weight: 500;
+  }
 
   .cui-chief-onboarding {
     display: flex;

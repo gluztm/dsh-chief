@@ -53,6 +53,8 @@ import {
   redactPagerConfigForUi,
   normalizeUiSkinPref,
   normalizeServerCustomSkin,
+  ADVISOR_MODEL_NONE,
+  normalizeAdvisorContextTier,
 } from './state-schema.js'
 
 export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspace, pushAuditToWs }) {
@@ -77,7 +79,21 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
       error: '助手名称检测到疑似密钥/令牌，已硬拦截拒绝写入',
     }
   }
-  const GLOBAL_ONLY_CFG_KEYS = new Set(['defaultAutoEnableSessions', 'uiLang', 'uiSkin', 'customSkin', 'notifyEnabled', 'notifySound', 'chiefName', 'chatterMode', 'externalMemory', 'tts', 'remotePager'])
+  const GLOBAL_ONLY_CFG_KEYS = new Set([
+    'defaultAutoEnableSessions',
+    'uiLang',
+    'uiSkin',
+    'customSkin',
+    'notifyEnabled',
+    'notifySound',
+    'chiefName',
+    'chatterMode',
+    'externalMemory',
+    'tts',
+    'remotePager',
+    'advisorEnabled',
+    'advisorDefaultModelRef',
+  ])
   const META_CFG_KEYS = new Set([
     'sessionId',
     'session',
@@ -86,6 +102,7 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     '_fromUiPanel',
     'confirmedDisableSafetyGuard',
     'safetyGuardScope',
+    'advisorScope',
   ])
   const payloadKeys = Object.keys(safePatch).filter(k => !META_CFG_KEYS.has(k) && safePatch[k] !== undefined)
   const callerBy = typeof safePatch.by === 'string' ? safePatch.by.trim() : ''
@@ -111,7 +128,12 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     k === 'globalSafetyGuardEnabled'
     || (k === 'tacticalModes' && wantsGlobalSafetyToggle && !wantsSessionSafetyToggle && Object.keys(incomingTacticalRaw || {}).length === 1),
   )
-  const isGlobalPrefOnly = payloadKeys.length > 0 && payloadKeys.every(k => GLOBAL_ONLY_CFG_KEYS.has(k))
+  const isAdvisorGlobalOnly = Boolean(
+    safePatch.advisorScope === 'global'
+    && payloadKeys.length > 0
+    && payloadKeys.every(k => ['advisorEnabled', 'advisorDefaultModelRef', 'advisorContextTier', 'advisorVision'].includes(k)),
+  )
+  const isGlobalPrefOnly = isAdvisorGlobalOnly || (payloadKeys.length > 0 && payloadKeys.every(k => GLOBAL_ONLY_CFG_KEYS.has(k)))
   const isDefaultAutoOnly = payloadKeys.length === 1 && payloadKeys[0] === 'defaultAutoEnableSessions'
   return mutateChiefState((state) => {
     const existingWs = state.workspaces && state.workspaces[sid] ? state.workspaces[sid] : null
@@ -220,6 +242,21 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
       }
       if (safePatch.remotePager && typeof safePatch.remotePager === 'object') {
         state.config.remotePager = normalizePagerConfig(safePatch.remotePager, state.config.remotePager)
+      }
+      if (typeof safePatch.advisorEnabled === 'boolean') {
+        state.config.advisorEnabled = safePatch.advisorEnabled
+      }
+      if (typeof safePatch.advisorDefaultModelRef === 'string') {
+        const defRef = safePatch.advisorDefaultModelRef.trim()
+        state.config.advisorDefaultModelRef = defRef === ADVISOR_MODEL_NONE ? '' : defRef
+      }
+      if (safePatch.advisorScope === 'global' || sid === 'global') {
+        if (typeof safePatch.advisorContextTier === 'string') {
+          state.config.advisorContextTier = normalizeAdvisorContextTier(safePatch.advisorContextTier)
+        }
+        if (typeof safePatch.advisorVision === 'boolean') {
+          state.config.advisorVision = safePatch.advisorVision
+        }
       }
       const nextCfg = resolveWorkspaceConfig(state, sid)
       const redactedExt = redactExternalMemoryConfigForUi(nextCfg.externalMemory)
@@ -481,8 +518,32 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
       }
     }
 
-    const applyPatchTo = (targetCfg, allowIntervention, allowAutoPilot = allowIntervention, allowPermSync = false, allowLocks = false, allowSafetyGuardToggle = false, allowModelRef = true) => {
-      if (allowModelRef && typeof safePatch.modelRef === 'string') targetCfg.modelRef = safePatch.modelRef.trim()
+    const applyPatchTo = (targetCfg, allowIntervention, allowAutoPilot = allowIntervention, allowPermSync = false, allowLocks = false, allowSafetyGuardToggle = false, allowModelRef = true, isGlobalTarget = false) => {
+      if (allowModelRef && typeof safePatch.modelRef === 'string') {
+        const rawMod = safePatch.modelRef.trim()
+        if (rawMod === ADVISOR_MODEL_NONE) {
+          if (!isGlobalTarget) {
+            targetCfg.advisorDisabled = true
+            if (targetCfg.modelRef === ADVISOR_MODEL_NONE) targetCfg.modelRef = ''
+          }
+        } else {
+          targetCfg.modelRef = rawMod
+          if (!isGlobalTarget && safePatch.advisorDisabled === undefined) {
+            targetCfg.advisorDisabled = false
+          }
+        }
+      }
+      if (!isGlobalTarget && typeof safePatch.advisorDisabled === 'boolean') {
+        targetCfg.advisorDisabled = safePatch.advisorDisabled
+      }
+      if ((!isGlobalTarget && safePatch.advisorScope !== 'global') || (isGlobalTarget && (sid === 'global' || safePatch.advisorScope === 'global'))) {
+        if (typeof safePatch.advisorContextTier === 'string') {
+          targetCfg.advisorContextTier = normalizeAdvisorContextTier(safePatch.advisorContextTier)
+        }
+        if (typeof safePatch.advisorVision === 'boolean') {
+          targetCfg.advisorVision = safePatch.advisorVision
+        }
+      }
       if (typeof safePatch.thinkingEffort === 'string') {
         targetCfg.thinkingEffort = normalizeThinkingEffort(safePatch.thinkingEffort)
       }
@@ -667,6 +728,13 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     if (safePatch.remotePager && typeof safePatch.remotePager === 'object') {
       state.config.remotePager = normalizePagerConfig(safePatch.remotePager, state.config.remotePager)
     }
+    if (typeof safePatch.advisorEnabled === 'boolean') {
+      state.config.advisorEnabled = safePatch.advisorEnabled
+    }
+    if (typeof safePatch.advisorDefaultModelRef === 'string') {
+      const defRef = safePatch.advisorDefaultModelRef.trim()
+      state.config.advisorDefaultModelRef = defRef === ADVISOR_MODEL_NONE ? '' : defRef
+    }
     if (typeof safePatch.sessionEnabled === 'boolean') {
       ws.config.sessionEnabled = safePatch.sessionEnabled
       if (!safePatch.sessionEnabled) {
@@ -700,12 +768,13 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     }
     // Session permissionMode, intervention, lockedModelEfforts, autoPilot, and explicit modelRef pins NEVER leak globally across new sessions!
     state.config.permissionMode = DEFAULT_CHIEF_PERMISSION_MODE
+    const rawPatchModelRef = typeof safePatch.modelRef === 'string' ? safePatch.modelRef.trim() : undefined
     const allowGlobalModelRef = Boolean(
       sid === 'global'
       || safePatch.modelScope === 'global'
-      || (typeof safePatch.modelRef === 'string' && safePatch.modelRef.trim() === ''),
+      || (rawPatchModelRef === '' && !safePatch.advisorDefaultModelRef && rawPatchModelRef !== ADVISOR_MODEL_NONE),
     )
-    applyPatchTo(state.config, false, false, false, false, false, allowGlobalModelRef)
+    applyPatchTo(state.config, false, false, false, false, false, allowGlobalModelRef, true)
 
     if (normalizedReqPerm) {
       if (normalizedReqPerm === 'chief' && safePatch.confirmedChiefRisk === true) {

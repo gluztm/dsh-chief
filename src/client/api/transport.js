@@ -169,6 +169,15 @@ export function applySecView(viewData) {
       modelRef: pinnedRef,
       followModelRef: followRef,
       resolvedModelRef: resolvedRef,
+      advisorEnabled: typeof cfg.advisorEnabled === 'boolean' ? cfg.advisorEnabled : (prevMeta.advisorEnabled !== false),
+      advisorDefaultModelRef: typeof cfg.advisorDefaultModelRef === 'string' ? cfg.advisorDefaultModelRef : (prevMeta.advisorDefaultModelRef || ''),
+      advisorDisabled: typeof cfg.advisorDisabled === 'boolean' ? cfg.advisorDisabled : Boolean(prevMeta.advisorDisabled),
+      advisorEffectiveEnabled: typeof cfg.advisorEffectiveEnabled === 'boolean'
+        ? cfg.advisorEffectiveEnabled
+        : (typeof cfg.advisorEnabled === 'boolean' ? cfg.advisorEnabled : (prevMeta.advisorEnabled !== false)) && !(typeof cfg.advisorDisabled === 'boolean' ? cfg.advisorDisabled : Boolean(prevMeta.advisorDisabled)),
+      advisorContextTier: ['compact', 'standard', 'wide'].includes(cfg.advisorContextTier) ? cfg.advisorContextTier : (prevMeta.advisorContextTier || 'standard'),
+      advisorVision: typeof cfg.advisorVision === 'boolean' ? cfg.advisorVision : (prevMeta.advisorVision !== false),
+      advisorConsults: viewData.advisorConsults !== undefined ? viewData.advisorConsults : (prevMeta.advisorConsults || null),
       pendingSuggestions,
       factsCount,
       mailboxCount,

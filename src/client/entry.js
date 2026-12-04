@@ -34,6 +34,7 @@ import {
   SidebarChiefTab,
 } from './components/Panel.js'
 import { ChiefSettingsSection } from './v3/settings-section.js'
+import { AdvisorTurnTail } from './v3/advisor-turn-tail.js'
 
 /* ---------------------------------------------------------- Plugin Init */
 
@@ -234,6 +235,21 @@ export function createClientPlugin() {
             ),
           ),
         'dsh-chief: native settings section',
+      )
+
+      ctx.effect(
+        () =>
+          ctx.slots.inject('conversation.chat.turnTail', () =>
+            ctx.slots.register(
+              {
+                name: 'conversation.chat.turnTail',
+                id: 'dsh-chief-advisor-tail',
+                order: 10,
+              },
+              AdvisorTurnTail,
+            ),
+          ),
+        'dsh-chief: advisor turn tail',
       )
     },
   }

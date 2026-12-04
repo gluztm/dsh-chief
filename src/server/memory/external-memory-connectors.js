@@ -19,7 +19,7 @@ import { clamp, scrubExternalMemoryText, isAllowedCredentialEnvName, isUnsafeLoc
 
 const MCP_PROTOCOL_VERSION = '2024-11-05'
 const MCP_CACHE_TTL_MS = 60_000
-const MCP_CLIENT_INFO = { name: 'dsh-chief', version: '2.3.0' }
+const MCP_CLIENT_INFO = { name: 'dsh-chief', version: '2.4.0' }
 export const MAX_MEMORY_INDEX_LINES = 200
 const mcpSessionCache = new Map()
 let rpcSeq = 1

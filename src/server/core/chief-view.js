@@ -34,6 +34,7 @@ import { redactExternalMemoryConfigForUi, redactTtsConfigForUi, redactPagerConfi
 import { resolveProjectKey } from '../memory/archives.js'
 import { getExternalMemoryRuntimeStatus } from '../memory/external-memory.js'
 import { listChiefModels, callChiefLlm } from './chief-models.js'
+import { getAdvisorConsultState } from './advisor-consult.js'
 import { collectClusterPeerProgress, listPeerDirectory, computeBubbleState } from './chief-network.js'
 
 let idleAutoPilotHook = null
@@ -565,6 +566,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     inquiries: (Array.isArray(ownWs.inquiries) ? ownWs.inquiries : []).slice(-12).reverse(),
     guardWalls: listGuardWalls({ cwd: wsCwd }),
     activeWork: getChiefActiveWork(rootId),
+    advisorConsults: getAdvisorConsultState(rootId),
     llmLedger: summarizeLlmLedger(ownWs.llmLedger, effectiveConfig),
     alertEvents: (Array.isArray(ownWs.alertEvents) ? ownWs.alertEvents : []).slice(-12),
     bubble: computeBubbleState(deps, rootId, finalState, directory),

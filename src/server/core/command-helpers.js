@@ -11,7 +11,6 @@
  *     绝对不依赖 `chief-commands.js` 或 `command-ops.js`。
  */
 
-import crypto from 'node:crypto'
 import path from 'node:path'
 import { normalizePermissionMode } from '../chief-executor.js'
 import {
@@ -21,7 +20,10 @@ import {
   stripCheckpointNoise,
   isInternalCheckpointNoise,
 } from './chief-state.js'
+import { extractLatestTurnDigest, stripUndefinedDeep } from './turn-digest.js'
 import { buildConciseSixLineReport, summarizeSubagentsCompact } from './chief-view.js'
+
+export { extractLatestTurnDigest, stripUndefinedDeep }
 
 export const ASK_CHIEF_SYSTEM = [
   '你是「DSH 助手」（DSH Chief）——遵循四级权限安全架构（`L0 顾问 advisor` / `L1 助手 assistant` / `L2 参谋 strategist` / `L3 参谋长 chief`）的协同助手中枢，新对话默认位于最低只读档 `L0 顾问模式`。',
@@ -709,172 +711,4 @@ export function splitMemoryAndArchiveChanges(memoryChanges = [], sessionArchives
     memoryChanges: keptMemory,
     sessionArchives: routedArchives.slice(0, 3),
   }
-}
-
-const DIRECTIVE_SOURCE_KINDS = new Set([
-  '',
-  'user',
-  'dsh-chief-relay',
-  'dsh-chief-execution-request',
-  'dsh-chief-auto-continue',
-])
-
-function extractMessageTextBlocks(msg) {
-  const blocks = Array.isArray(msg && msg.content)
-    ? msg.content
-    : (typeof (msg && msg.content) === 'string' ? [{ type: 'text', text: msg.content }] : [])
-  const textParts = []
-  const toolHints = []
-  for (const b of blocks) {
-    if (!b || typeof b !== 'object') continue
-    if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
-      textParts.push(b.text.trim())
-    } else if ((b.type === 'tool_use' || b.type === 'tool-call' || b.type === 'toolCall') && (b.name || b.toolName)) {
-      const tName = String(b.name || b.toolName)
-      let argHint = ''
-      try {
-        const rawArgs = b.input || b.arguments || b.args
-        const obj = typeof rawArgs === 'string' ? JSON.parse(rawArgs) : rawArgs
-        if (obj && typeof obj === 'object') {
-          const val = obj.action || obj.command || obj.cmd || obj.path || obj.file_path || obj.agent || obj.title || ''
-          if (val) argHint = clamp(String(val), 40)
-        }
-      } catch {}
-      toolHints.push(argHint ? `${tName}(${argHint})` : tName)
-    }
-  }
-  return {
-    text: textParts.join('\n').trim(),
-    toolHints,
-  }
-}
-
-function resolveTurnTag(turn) {
-  if (typeof turn === 'number' && Number.isFinite(turn)) return String(turn)
-  if (turn && typeof turn === 'object') {
-    if (turn.turn !== undefined) return String(turn.turn)
-    if (turn.index !== undefined) return String(turn.index)
-    if (turn.id !== undefined) return String(turn.id)
-    if (turn.ok) return 'ok'
-    if (turn.error) return 'err'
-  }
-  return 't'
-}
-
-export function extractLatestTurnDigest(agent, turn) {
-  if (!agent || !agent.session) return null
-  try {
-    if (typeof agent.session.deriveMessages === 'function') {
-      const msgs = agent.session.deriveMessages() || []
-      let initialUserPrompt = ''
-      let initialUserIdx = -1
-      for (let i = 0; i < msgs.length; i += 1) {
-        const um0 = msgs[i]
-        if (!um0 || um0.role !== 'user') continue
-        const srcKind0 = String((um0.source && um0.source.kind) || '').trim()
-        if (srcKind0 && srcKind0 !== 'user') continue
-        const uTxt0 = extractMessageTextBlocks(um0).text
-        if (uTxt0 && !isInternalCheckpointNoise(uTxt0)) {
-          initialUserPrompt = clamp(uTxt0, 800)
-          initialUserIdx = i
-          break
-        }
-      }
-      let latestUserPrompt = ''
-      for (let i = msgs.length - 1; i >= 0; i -= 1) {
-        const um = msgs[i]
-        if (!um || um.role !== 'user') continue
-        const srcKind = String((um.source && um.source.kind) || '').trim()
-        if (!DIRECTIVE_SOURCE_KINDS.has(srcKind)) continue
-        const uTxt = extractMessageTextBlocks(um).text
-        if (uTxt && !isInternalCheckpointNoise(uTxt)) {
-          latestUserPrompt = clamp(uTxt, 1000)
-          break
-        }
-      }
-
-      const scanStart = Math.max(0, msgs.length - 24)
-      const omittedMsgCount = (initialUserIdx >= 0 && scanStart > initialUserIdx + 1)
-        ? (scanStart - initialUserIdx - 1)
-        : 0
-      const collected = []
-      let hasUser = false
-      let lastAssistantText = ''
-      let lastDirectiveIdx = -1
-      for (let i = msgs.length - 1; i >= 0; i -= 1) {
-        const m = msgs[i]
-        if (!m || m.role !== 'user') continue
-        const srcKind = String((m.source && m.source.kind) || '').trim()
-        if (!DIRECTIVE_SOURCE_KINDS.has(srcKind)) continue
-        const uTxt = extractMessageTextBlocks(m).text
-        if (uTxt && !isInternalCheckpointNoise(uTxt)) {
-          lastDirectiveIdx = i
-          break
-        }
-      }
-      const actionToolHints = []
-      const boardOnlyTools = new Set(['chief_board', 'notebook_board', 'notebook_memory'])
-      for (let i = Math.max(0, lastDirectiveIdx + 1); i < msgs.length; i += 1) {
-        const m = msgs[i]
-        if (!m || m.role !== 'assistant') continue
-        const { toolHints } = extractMessageTextBlocks(m)
-        for (const hint of toolHints) {
-          const baseName = String(hint || '').split('(')[0].trim()
-          if (baseName && !boardOnlyTools.has(baseName)) {
-            actionToolHints.push(hint)
-          }
-        }
-      }
-      const latestActionToolSig = actionToolHints.length
-        ? clamp(actionToolHints.slice(-6).join(' -> '), 220)
-        : ''
-
-      for (let i = msgs.length - 1; i >= scanStart && collected.length < 8; i -= 1) {
-        const m = msgs[i]
-        if (!m || !m.role) continue
-        const srcKind = String((m.source && m.source.kind) || '').trim()
-        if (m.role === 'user') {
-          if (!DIRECTIVE_SOURCE_KINDS.has(srcKind)) continue
-          const uTxt = extractMessageTextBlocks(m).text
-          if (!uTxt || isInternalCheckpointNoise(uTxt)) continue
-          if (!srcKind || srcKind === 'user') {
-            hasUser = true
-            collected.push('User: ' + clamp(uTxt, 1200))
-          } else {
-            collected.push('Chief->Lead: ' + clamp(uTxt, 900))
-          }
-        } else if (m.role === 'assistant') {
-          const { text: aTxt, toolHints } = extractMessageTextBlocks(m)
-          const cleanTxt = aTxt && !isInternalCheckpointNoise(aTxt) ? aTxt : ''
-          if (!cleanTxt && !toolHints.length) continue
-          if (cleanTxt) {
-            if (!lastAssistantText) lastAssistantText = cleanTxt
-            collected.push('Assistant: ' + clamp(cleanTxt, 900) + (toolHints.length ? ` [Tools: ${toolHints.slice(0, 4).join(' -> ')}]` : ''))
-          } else {
-            collected.push('Assistant Tools: ' + toolHints.slice(0, 6).join(' -> '))
-          }
-        }
-      }
-      const lines = collected.reverse()
-      if (lines.length > 0) {
-        const joined = lines.join('\n')
-        const lastMsg = msgs[msgs.length - 1]
-        const lastMsgId = String((lastMsg && (lastMsg.id || lastMsg.messageId || lastMsg.timestamp)) || 'm').slice(0, 24)
-        const tailHash8 = crypto.createHash('sha1').update(joined).digest('hex').slice(0, 8)
-        const stamp = `${resolveTurnTag(turn)}:${msgs.length}:${lastMsgId}:${tailHash8}`
-        return {
-          text: joined,
-          hasUser,
-          initialUserPrompt,
-          omittedMsgCount,
-          latestUserPrompt,
-          lastAssistantText,
-          latestActionToolSig,
-          msgCount: msgs.length,
-          stamp,
-        }
-      }
-    }
-  } catch {}
-  return null
 }

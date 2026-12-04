@@ -114,6 +114,7 @@ import {
   fetchRemotePagerStatusApi,
   testRemotePagerApi,
   sendRemotePagerDigestApi,
+  cancelAdvisorConsultApi,
 } from './api/chief.js'
 
 export {
@@ -213,6 +214,7 @@ export {
   fetchRemotePagerStatusApi,
   testRemotePagerApi,
   sendRemotePagerDigestApi,
+  cancelAdvisorConsultApi,
 }
 
 function clearBoundSessionToBlank() {

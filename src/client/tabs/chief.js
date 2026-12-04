@@ -36,6 +36,7 @@ import {
 } from '../components/common.js'
 import { cuiThemeFromSkin } from '../v3/themes.js'
 import { CuiPageLeadBand } from '../v3/page-chrome.js'
+import { AdvisorTurnTail } from '../v3/advisor-turn-tail.js'
 import { ChiefVoiceController } from './chief-voice-controller.js'
 import { ChiefComposerBar } from './chief-composer.js'
 
@@ -305,6 +306,11 @@ export function ChiefTab({ board, view, themeId = '' }) {
         ? ledgerChipLabel
         : (chat.length > 0 ? bi(`${chat.length} 条对话`, `${chat.length} msgs`) : digestStatusText),
       tone: alertRows.length > 0 ? 'warn' : 'accent',
+    }),
+    h(AdvisorTurnTail, {
+      sessionId: view.sessionId,
+      variant: 'panel',
+      consults: (view.chiefMeta && view.chiefMeta.advisorConsults) || (sec && sec.advisorConsults) || null,
     }),
     // Editorial Goal Brief or Standard Structured Digest
     h('div', { 'data-dnb-section': 'chief-digest' },

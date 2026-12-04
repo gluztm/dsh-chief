@@ -298,6 +298,91 @@ export function ChiefSettingsSection() {
 
           h(
             'div',
+            { key: 'advisor-settings', 'data-cui-advisor-settings': '1', style: { display: 'grid', gap: 10, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--dnb-border)' } },
+            h(
+              'div',
+              { className: 'cui-ns-row' },
+              h('div', { className: 'cui-ns-row-text' },
+                h('span', { className: 'cui-ns-label' }, bi('🩺 顾问模式全局总开关', '🩺 Global Advisor Master Switch')),
+                h('span', { className: 'cui-ns-hint' }, bi('关闭会全局暂停 `chief_advisor` / `chief.consult` 顾问会诊，但完整保留各对话原先选好的顾问模型。', 'Pauses advisor consultations globally while preserving all saved per-chat model selections.'))),
+              h(Switch, {
+                checked: meta.advisorEnabled !== false,
+                onChange: nextVal => void saveSec(
+                  { advisorEnabled: Boolean(nextVal) },
+                  nextVal ? '全局顾问总开关已开启' : '全局顾问总开关已关闭（各对话配置已保留）',
+                  nextVal ? 'Global advisor enabled' : 'Global advisor paused',
+                ),
+              }),
+            ),
+            h(
+              'div',
+              { className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
+              h('div', { className: 'cui-ns-row-text' },
+                h('span', { className: 'cui-ns-label' }, bi('全局默认顾问模型', 'Global Default Advisor Model')),
+                h('span', { className: 'cui-ns-hint' }, bi('新建或未单独指定顾问的对话默认使用此处选择的模型。', 'Used by chats without a per-chat advisor override.'))),
+              h(
+                'select',
+                {
+                  className: 'cui-ns-select',
+                  'data-cui-advisor-default-model': '1',
+                  value: String(meta.advisorDefaultModelRef || ''),
+                  onChange: e => void saveSec(
+                    { advisorScope: 'global', advisorDefaultModelRef: e.target.value },
+                    '全局默认顾问模型已保存',
+                    'Default advisor model saved',
+                  ),
+                },
+                h('option', { value: '' }, bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
+                ...((view.secModelsCatalog && Array.isArray(view.secModelsCatalog.models)) ? view.secModelsCatalog.models : []).map(m =>
+                  h('option', { key: m.ref, value: m.ref }, m.name || m.label || m.ref),
+                ),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
+              h('div', { className: 'cui-ns-row-text' },
+                h('span', { className: 'cui-ns-label' }, bi('顾问上下文窗口档位', 'Advisor Context Window')),
+                h('span', { className: 'cui-ns-hint' }, bi('控制发给顾问的最近对话与工具摘要深度（精简省额 / 标准均衡 / 宽窗深度排障）。', 'Controls conversation digest depth sent to the advisor.'))),
+              h(
+                'div',
+                { className: 'cui-ns-chip-row' },
+                [
+                  { key: 'compact', zh: '精简', en: 'Compact', tipZh: '顾问窗口：精简', tipEn: 'Advisor context: Compact' },
+                  { key: 'standard', zh: '标准', en: 'Standard', tipZh: '顾问窗口：标准', tipEn: 'Advisor context: Standard' },
+                  { key: 'wide', zh: '宽窗', en: 'Wide', tipZh: '顾问窗口：宽窗', tipEn: 'Advisor context: Wide' },
+                ].map(t => {
+                  const curTier = ['compact', 'standard', 'wide'].includes(meta.advisorContextTier) ? meta.advisorContextTier : 'standard'
+                  return h('button', {
+                    key: t.key,
+                    type: 'button',
+                    className: 'cui-ns-chip',
+                    'data-advisor-tier-opt': t.key,
+                    'data-active': curTier === t.key ? '1' : '0',
+                    onClick: () => void saveSec({ advisorContextTier: t.key }, t.tipZh, t.tipEn),
+                  }, bi(t.zh, t.en))
+                }),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'cui-ns-row' },
+              h('div', { className: 'cui-ns-row-text' },
+                h('span', { className: 'cui-ns-label' }, bi('顾问视觉看图开关', 'Advisor Vision Screenshots')),
+                h('span', { className: 'cui-ns-hint' }, bi('开启后会诊时附带最近报错或界面截图；纯文本/不支持看图模型会自动降级，绝不报错中断。', 'Attaches recent images during consultations; safely degrades to text-only if unsupported.'))),
+              h(Switch, {
+                checked: meta.advisorVision !== false,
+                onChange: nextVal => void saveSec(
+                  { advisorVision: Boolean(nextVal) },
+                  nextVal ? '已开启会诊带图' : '已关闭会诊带图',
+                  nextVal ? 'Advisor vision enabled' : 'Advisor vision disabled',
+                ),
+              }),
+            ),
+          ),
+
+          h(
+            'div',
             { key: 'theme-grid', style: { display: 'grid', gap: 6 } },
             h('span', { className: 'cui-ns-label' }, bi('界面架构风格', 'Theme Architecture')),
             h(

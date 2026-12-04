@@ -6,11 +6,11 @@ import { isHostLightTheme } from '../styles.js'
 export const EXTMEM_CAT_ORDER = ['preference', 'rule', 'decision', 'lesson', 'bond']
 
 export const EXTMEM_CAT_META = {
-  preference: { key: 'preference', labelZh: '习惯偏好', labelEn: 'Preference', color: '#4aa3ff', lightColor: '#0a74e6', spaceColor: '#dceaff', glyph: '●' },
-  rule: { key: 'rule', labelZh: '规矩底线', labelEn: 'Rule', color: '#ffa04d', lightColor: '#d96f12', spaceColor: '#f5ead6', glyph: '●' },
-  decision: { key: 'decision', labelZh: '项目决策', labelEn: 'Decision', color: '#a78bfa', lightColor: '#6d5ce7', spaceColor: '#e4e0fa', glyph: '●' },
-  lesson: { key: 'lesson', labelZh: '踩坑教训', labelEn: 'Lesson', color: '#5fd47d', lightColor: '#2a9d4b', spaceColor: '#d6f2ea', glyph: '●' },
-  bond: { key: 'bond', labelZh: '人物约定', labelEn: 'Bond', color: '#ff9fc0', lightColor: '#d6457f', spaceColor: '#f5dfe8', glyph: '●' },
+  preference: { key: 'preference', labelZh: '习惯偏好', labelEn: 'Preference', color: '#4aa3ff', lightColor: '#0a74e6', spaceColor: '#58b4ff', glyph: '●' },
+  rule: { key: 'rule', labelZh: '规矩底线', labelEn: 'Rule', color: '#ffa04d', lightColor: '#d96f12', spaceColor: '#ffb057', glyph: '●' },
+  decision: { key: 'decision', labelZh: '项目决策', labelEn: 'Decision', color: '#a78bfa', lightColor: '#6d5ce7', spaceColor: '#b794ff', glyph: '●' },
+  lesson: { key: 'lesson', labelZh: '踩坑教训', labelEn: 'Lesson', color: '#5fd47d', lightColor: '#2a9d4b', spaceColor: '#5ce08a', glyph: '●' },
+  bond: { key: 'bond', labelZh: '人物约定', labelEn: 'Bond', color: '#ff9fc0', lightColor: '#d6457f', spaceColor: '#ff8eb8', glyph: '●' },
 }
 
 export const EXTMEM_PALETTE_2D_DARK = {
@@ -133,13 +133,13 @@ export const EXTMEM_PALETTE_3D_SPACE = {
   labelMeta: '#a5b2c9',
   focus: '#e6f0ff',
   superseded: '#64748b',
-  pinnedRing: '#f2dfb8',
+  pinnedRing: '#f5c666',
   nodes: {
-    preference: '#dceaff',
-    rule: '#f5ead6',
-    decision: '#e4e0fa',
-    lesson: '#d6f2ea',
-    bond: '#f5dfe8',
+    preference: '#58b4ff',
+    rule: '#ffb057',
+    decision: '#b794ff',
+    lesson: '#5ce08a',
+    bond: '#ff8eb8',
   },
 }
 

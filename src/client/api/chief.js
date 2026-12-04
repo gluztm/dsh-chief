@@ -125,7 +125,7 @@ export async function updateSecConfig(nextCfg) {
     let autoBrandEgg = null
     let autoRolledName = ''
 
-    if (typeof effectiveCfg.modelRef === 'string' && !('chiefName' in effectiveCfg)) {
+    if (typeof effectiveCfg.modelRef === 'string' && effectiveCfg.modelRef !== '__none__' && effectiveCfg.advisorDisabled !== true && !('chiefName' in effectiveCfg)) {
       const targetModelRef = effectiveCfg.modelRef
         || (catBefore && (catBefore.followRef || catBefore.defaultRef))
         || metaBefore.followModelRef
@@ -222,6 +222,13 @@ export async function updateSecConfig(nextCfg) {
     const resolvedPager = cfgObj && cfgObj.remotePager && typeof cfgObj.remotePager === 'object'
       ? cfgObj.remotePager
       : null
+    const resolvedAdvisorEnabled = cfgObj && typeof cfgObj.advisorEnabled === 'boolean' ? cfgObj.advisorEnabled : null
+    const resolvedAdvisorDefaultModelRef = cfgObj && typeof cfgObj.advisorDefaultModelRef === 'string' ? cfgObj.advisorDefaultModelRef : null
+    const resolvedAdvisorDisabled = cfgObj && typeof cfgObj.advisorDisabled === 'boolean' ? cfgObj.advisorDisabled : null
+    const resolvedAdvisorEffective = cfgObj && typeof cfgObj.advisorEffectiveEnabled === 'boolean' ? cfgObj.advisorEffectiveEnabled : null
+    const resolvedAdvisorTier = cfgObj && ['compact', 'standard', 'wide'].includes(cfgObj.advisorContextTier) ? cfgObj.advisorContextTier : null
+    const resolvedAdvisorVision = cfgObj && typeof cfgObj.advisorVision === 'boolean' ? cfgObj.advisorVision : null
+    const resolvedAdvisorModelRef = cfgObj && typeof cfgObj.modelRef === 'string' ? cfgObj.modelRef : null
     const updatedSubagents = resolvedLocks && Array.isArray(store.subagents)
       ? store.subagents.map(ag => {
           if (!ag || typeof ag !== 'object') return ag
@@ -238,7 +245,7 @@ export async function updateSecConfig(nextCfg) {
     patch({
       compactInputDraft: null,
       compactLowWarning: value.compactLowWarning || '',
-      ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedPager !== null)
+      ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedPager !== null || resolvedAdvisorEnabled !== null || resolvedAdvisorDefaultModelRef !== null || resolvedAdvisorDisabled !== null || resolvedAdvisorEffective !== null || resolvedAdvisorTier !== null || resolvedAdvisorVision !== null || resolvedAdvisorModelRef !== null)
         ? {
             chiefMeta: {
               ...store.chiefMeta,
@@ -247,6 +254,13 @@ export async function updateSecConfig(nextCfg) {
               ...(resolvedExternalMemory !== null ? { externalMemory: resolvedExternalMemory } : {}),
               ...(resolvedTts !== null ? { tts: resolvedTts } : {}),
               ...(resolvedPager !== null ? { remotePager: resolvedPager } : {}),
+              ...(resolvedAdvisorEnabled !== null ? { advisorEnabled: resolvedAdvisorEnabled } : {}),
+              ...(resolvedAdvisorDefaultModelRef !== null ? { advisorDefaultModelRef: resolvedAdvisorDefaultModelRef } : {}),
+              ...(resolvedAdvisorDisabled !== null ? { advisorDisabled: resolvedAdvisorDisabled } : {}),
+              ...(resolvedAdvisorEffective !== null ? { advisorEffectiveEnabled: resolvedAdvisorEffective } : {}),
+              ...(resolvedAdvisorTier !== null ? { advisorContextTier: resolvedAdvisorTier } : {}),
+              ...(resolvedAdvisorVision !== null ? { advisorVision: resolvedAdvisorVision } : {}),
+              ...(resolvedAdvisorModelRef !== null ? { modelRef: resolvedAdvisorModelRef } : {}),
               ...(resolvedLocks ? { lockedModelEfforts: resolvedLocks } : {}),
               ...(resolvedTeamEffortMode ? { teamEffortMode: resolvedTeamEffortMode === 'manual' ? 'manual' : 'auto' } : {}),
               ...(resolvedSessionEnabled !== null ? { sessionEnabled: resolvedSessionEnabled } : {}),
@@ -1648,3 +1662,29 @@ runtimeRefs.syncThemeToServer = (themePatch = {}) => {
 }
 
 apiBridge.loadChiefView = loadChiefView
+
+export async function cancelAdvisorConsultApi(sessionId = '') {
+  const sid = String(sessionId || store.sessionId || '').trim() || 'global'
+  try {
+    const out = await call('chief/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: sid,
+        cancelAdvisorConsult: true,
+        reason: 'user_cancelled',
+      }),
+    })
+    if (out && out.advisorConsults) {
+      patch({
+        chiefMeta: {
+          ...(store.chiefMeta || {}),
+          advisorConsults: out.advisorConsults,
+        },
+      })
+    }
+    return out
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '停止顾问咨询失败') }
+  }
+}

@@ -1280,9 +1280,6 @@ export function createSubagentRuntime(deps) {
         if (op === 'switch_model') {
           const rawRef = String(modelRef || '').trim()
           if (!rawRef) return { ok: false, error: 'switch_model 需要 modelRef 参数（如 provider/model）' }
-          if (!ctrl || typeof ctrl.selectModel !== 'function') {
-            return { ok: false, error: '当前宿主未挂载 sessionController.selectModel 接口' }
-          }
           const slash = rawRef.indexOf('/')
           let provider = slash > 0 ? rawRef.slice(0, slash).trim() : ''
           const model = slash > 0 ? rawRef.slice(slash + 1).trim() : rawRef
@@ -1291,7 +1288,35 @@ export function createSubagentRuntime(deps) {
             const curRef = String((curInfo && curInfo.modelRef) || '')
             if (curRef.includes('/')) provider = curRef.split('/')[0]
           }
+          const agentsSvc = rt ? rt.get('agents') : null
+          let targetAgent = agentsSvc && typeof agentsSvc.get === 'function' ? agentsSvc.get(targetSid) : null
+          if (!targetAgent && ctrl && typeof ctrl.resolveAgent === 'function') {
+            try {
+              const r = await ctrl.resolveAgent(targetSid)
+              if (r && !r.error && r.agent) targetAgent = r.agent
+            } catch {}
+          }
           try {
+            if (targetAgent && targetAgent.model && typeof targetAgent.model.select === 'function') {
+              await targetAgent.model.select({
+                ...(provider ? { provider } : {}),
+                model,
+                ...(reasoningEffort ? { reasoningEffort } : {}),
+              })
+              const persistence = rt ? rt.get('sessionPersistence') : null
+              if (persistence && typeof persistence.flush === 'function') {
+                await persistence.flush().catch(() => {})
+              }
+              return {
+                ok: true,
+                perSessionOnly: true,
+                selected: { provider, model },
+                badge: `🔄 主模型 → ${model}`,
+              }
+            }
+            if (!ctrl || typeof ctrl.selectModel !== 'function') {
+              return { ok: false, error: '当前宿主未挂载 agent.model.select 或 sessionController.selectModel 接口' }
+            }
             const selRes = await ctrl.selectModel({
               sessionId: targetSid,
               ...(provider ? { provider } : {}),
@@ -1300,6 +1325,7 @@ export function createSubagentRuntime(deps) {
             })
             return {
               ok: true,
+              perSessionOnly: false,
               selected: selRes && selRes.selected ? selRes.selected : { provider, model },
               badge: `🔄 主模型 → ${model}`,
             }

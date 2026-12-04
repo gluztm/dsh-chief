@@ -26,6 +26,8 @@ import {
   queueChiefApproval,
   normalizeSuggestion,
   hasValidChiefRiskAck,
+  isChiefSessionEnabled,
+  ADVISOR_MODEL_NONE,
   setBubbleHarnessMembership,
   setBubbleManualLock,
   appendChiefAuditLog,
@@ -34,6 +36,7 @@ import {
   CHAT_CAP,
   nextId,
 } from './chief-state.js'
+import { getAdvisorConsultState, cancelActiveAdvisorConsult } from './advisor-consult.js'
 import {
   listPeerDirectory,
   computeBubbleState,
@@ -52,6 +55,30 @@ export async function handleChiefView(ctx, req, res) {
   try {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
     let sessionId = url.searchParams.get('session') || ''
+    const advisorOnly = url.searchParams.get('advisorOnly') === '1'
+    if (advisorOnly) {
+      const rootSid = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(sessionId) : '') || sessionId || 'global'
+      const st = loadChiefState()
+      const effCfg = resolveWorkspaceConfig(st, rootSid)
+      const sessionEnabled = isChiefSessionEnabled(st, rootSid)
+      const consults = getAdvisorConsultState(rootSid)
+      sendJson(res, 200, {
+        ok: true,
+        sessionId: rootSid,
+        sessionEnabled,
+        advisorEnabled: effCfg.advisorEnabled !== false,
+        advisorDisabled: Boolean(effCfg.advisorDisabled),
+        advisorEffectiveEnabled: effCfg.advisorEffectiveEnabled !== false,
+        advisorContextTier: effCfg.advisorContextTier || 'standard',
+        advisorVision: effCfg.advisorVision !== false,
+        modelRef: effCfg.modelRef || '',
+        advisorDefaultModelRef: effCfg.advisorDefaultModelRef || '',
+        active: consults.active || null,
+        recent: Array.isArray(consults.history) ? consults.history : (Array.isArray(consults.recent) ? consults.recent : []),
+        history: Array.isArray(consults.history) ? consults.history : [],
+      })
+      return
+    }
     let regenerate = url.searchParams.get('regenerate') === '1'
     const qSync = url.searchParams.get('syncHandoff')
     let syncHandoff = qSync === '1' || qSync === 'true' ? true : (qSync === '0' || qSync === 'false' ? false : undefined)
@@ -79,6 +106,79 @@ export async function handleChiefAsk(ctx, req, res) {
   try {
     const body = await readBody(req)
     const sessionId = typeof body.session === 'string' ? body.session : ''
+    const rawText = typeof body.text === 'string' ? body.text.trim() : ''
+    const advMatch = /^\/advisor(?:\s+(.*))?$/i.exec(rawText)
+    if (advMatch) {
+      const rootSid = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(sessionId) : '') || sessionId || 'global'
+      const arg = String(advMatch[1] || '').trim()
+      const lowArg = arg.toLowerCase()
+      let reply = ''
+      if (lowArg === 'on') {
+        updateChiefConfig({
+          sessionId: rootSid,
+          advisorEnabled: true,
+          advisorDisabled: false,
+          _fromUiPanel: true,
+          byUser: true,
+          by: 'operator',
+        })
+        reply = '已开启顾问总开关并恢复本对话顾问（各对话原先选好的模型均保留）。'
+      } else if (lowArg === 'off') {
+        updateChiefConfig({
+          sessionId: rootSid,
+          advisorEnabled: false,
+          _fromUiPanel: true,
+          byUser: true,
+          by: 'operator',
+        })
+        reply = '已关闭全局顾问总开关（各对话已选模型配置已保留，可随时 `/advisor on` 恢复）。'
+      } else if (lowArg === 'none' || lowArg === ADVISOR_MODEL_NONE) {
+        updateChiefConfig({
+          sessionId: rootSid,
+          modelRef: ADVISOR_MODEL_NONE,
+          _fromUiPanel: true,
+          byUser: true,
+          by: 'operator',
+        })
+        reply = '已在本对话单独关闭顾问（设为「无」，不影响其他对话，之前选过的模型已保留）。'
+      } else if (arg && lowArg !== 'status') {
+        updateChiefConfig({
+          sessionId: rootSid,
+          modelRef: arg,
+          advisorDisabled: false,
+          _fromUiPanel: true,
+          byUser: true,
+          by: 'operator',
+        })
+        reply = `已将本对话顾问模型切换为：${arg}`
+      }
+      const stAfter = loadChiefState()
+      const cfgAfter = resolveWorkspaceConfig(stAfter, rootSid)
+      const enabledAfter = isChiefSessionEnabled(stAfter, rootSid)
+      if (!reply) {
+        reply = `顾问状态：全局总开关 ${cfgAfter.advisorEnabled !== false ? '开启' : '已关闭'}｜本对话 ${cfgAfter.advisorDisabled ? '无（已停用）' : (cfgAfter.modelRef || cfgAfter.advisorDefaultModelRef || '跟随主对话')}｜上下文档位 ${cfgAfter.advisorContextTier || 'standard'}｜带图 ${cfgAfter.advisorVision !== false ? '开' : '关'}`
+      }
+      const view = enabledAfter
+        ? await getChiefView(makeChiefDeps(runtime), rootSid, { autoSummarize: false }).catch(() => null)
+        : null
+      sendJson(res, 200, {
+        ok: true,
+        slashHandled: true,
+        command: 'advisor',
+        reply,
+        advisorStatus: {
+          advisorEnabled: cfgAfter.advisorEnabled !== false,
+          advisorDisabled: Boolean(cfgAfter.advisorDisabled),
+          advisorEffectiveEnabled: cfgAfter.advisorEffectiveEnabled !== false,
+          advisorContextTier: cfgAfter.advisorContextTier || 'standard',
+          advisorVision: cfgAfter.advisorVision !== false,
+          modelRef: cfgAfter.modelRef || '',
+          advisorDefaultModelRef: cfgAfter.advisorDefaultModelRef || '',
+        },
+        ...(view ? { view } : {}),
+      })
+      return
+    }
     markSessionActivated(sessionId)
     const out = await askOrCommandChief(makeChiefDeps(runtime), {
       sessionId,
@@ -164,6 +264,15 @@ export async function handleChiefConfig(ctx, req, res) {
     const rootSid = resolveRootSessionId(sessionId) || sessionId || 'global'
     const cleanBody = (body && typeof body === 'object') ? { ...body } : {}
     delete cleanBody._fromUiPanel
+    if (cleanBody.cancelAdvisorConsult === true) {
+      const cancelled = cancelActiveAdvisorConsult(rootSid, String(cleanBody.reason || 'user_cancelled'))
+      sendJson(res, 200, {
+        ok: true,
+        cancelled,
+        advisorConsults: getAdvisorConsultState(rootSid),
+      })
+      return
+    }
     if (cleanBody.toggleLockAgentEffort && typeof cleanBody.toggleLockAgentEffort === 'object') {
       const lkTarget = String(cleanBody.toggleLockAgentEffort.target || 'lead').trim().slice(0, 64)
       const lkVal = Boolean(cleanBody.toggleLockAgentEffort.locked)

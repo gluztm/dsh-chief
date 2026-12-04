@@ -437,25 +437,28 @@ export function extMemCreate3DEngine() {
       const alpha = dimmed ? 0.14 : (n.isSuperseded ? 0.36 : 1)
       const sr = isSel ? p.sr * 1.35 : (isHov ? p.sr * 1.18 : p.sr)
 
-      // Restrained additive starlight glow (clear transparent vacuum look, zero colored smog)
+      // Crisp category-tinted starlight corona (clear deep-space clarity, vivid category hue without whiteout)
       ctx.save()
       ctx.globalCompositeOperation = 'lighter'
       if (!dimmed) {
-        const glowR = sr * (isSel || isHov ? 2.8 : (n.isHub ? 2.4 : 1.7))
-        if (st.sprites) {
-          ctx.globalAlpha = (isSel || isHov) ? 0.38 : (n.isHub ? 0.24 : 0.14)
-          ctx.drawImage(st.sprites.glow, p.sx - glowR, p.sy - glowR, glowR * 2, glowR * 2)
-        }
-        const cGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, sr * 1.85)
-        cGrad.addColorStop(0, extMemHexToRgba(baseColor, isSel ? 0.30 : 0.16))
+        const coronaR = sr * (isSel || isHov ? 2.8 : (n.isHub ? 2.4 : 1.85))
+        const cGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, coronaR)
+        cGrad.addColorStop(0, extMemHexToRgba(baseColor, (isSel || isHov) ? 0.56 : 0.40))
+        cGrad.addColorStop(0.38, extMemHexToRgba(baseColor, (isSel || isHov) ? 0.24 : 0.16))
         cGrad.addColorStop(1, extMemHexToRgba(baseColor, 0))
         ctx.globalAlpha = 1
         ctx.fillStyle = cGrad
         ctx.beginPath()
-        ctx.arc(p.sx, p.sy, sr * 1.85, 0, Math.PI * 2)
+        ctx.arc(p.sx, p.sy, coronaR, 0, Math.PI * 2)
         ctx.fill()
 
-        // Crisp pure-white 4-point diffraction spikes with delicate tint edge
+        if (st.sprites) {
+          const pinGlowR = sr * (isSel || isHov ? 1.54 : (n.isHub ? 1.32 : 0.94))
+          ctx.globalAlpha = (isSel || isHov) ? 0.18 : (n.isHub ? 0.12 : 0.10)
+          ctx.drawImage(st.sprites.glow, p.sx - pinGlowR, p.sy - pinGlowR, pinGlowR * 2, pinGlowR * 2)
+        }
+
+        // Crisp 4-point diffraction spikes tinted with category hue
         if ((n.isHub || isSel || isHov || n.pinned) && !n.isSuperseded) {
           const armLen = sr * (isSel || isHov ? 3.5 : (n.isHub ? 2.9 : 2.0))
           const armThick = isSel || isHov ? 1.35 : 0.95
@@ -466,11 +469,11 @@ export function extMemCreate3DEngine() {
           for (let ray = 0; ray < 2; ray += 1) {
             if (ray === 1) ctx.rotate(Math.PI / 2)
             const rGrad = ctx.createLinearGradient(-armLen, 0, armLen, 0)
-            rGrad.addColorStop(0, 'rgba(255,255,255,0)')
-            rGrad.addColorStop(0.32, extMemHexToRgba(baseColor, 0.22))
-            rGrad.addColorStop(0.5, 'rgba(255,255,255,0.96)')
-            rGrad.addColorStop(0.68, extMemHexToRgba(baseColor, 0.22))
-            rGrad.addColorStop(1, 'rgba(255,255,255,0)')
+            rGrad.addColorStop(0, extMemHexToRgba(baseColor, 0))
+            rGrad.addColorStop(0.32, extMemHexToRgba(baseColor, 0.60))
+            rGrad.addColorStop(0.5, 'rgba(255,255,255,0.92)')
+            rGrad.addColorStop(0.68, extMemHexToRgba(baseColor, 0.60))
+            rGrad.addColorStop(1, extMemHexToRgba(baseColor, 0))
             ctx.fillStyle = rGrad
             ctx.beginPath()
             ctx.moveTo(-armLen, 0)
@@ -495,22 +498,20 @@ export function extMemCreate3DEngine() {
       }
       ctx.restore()
 
-      // Crystal-clear incandescent star core
+      // Crystal-clear incandescent star core preserving rich category hue around pinpoint hot center
       ctx.save()
       ctx.globalAlpha = alpha
       const coreR = Math.max(1.85, sr * 0.80)
       const coreGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, coreR)
       if (isSel) {
         coreGrad.addColorStop(0, '#ffffff')
-        coreGrad.addColorStop(0.62, '#f8fbff')
-        coreGrad.addColorStop(1, '#e8f1ff')
-      } else if (isHov) {
-        coreGrad.addColorStop(0, '#ffffff')
-        coreGrad.addColorStop(0.60, '#f4f8ff')
+        coreGrad.addColorStop(0.30, extMemHexToRgba(baseColor, 0.96))
+        coreGrad.addColorStop(0.68, baseColor)
         coreGrad.addColorStop(1, baseColor)
       } else {
         coreGrad.addColorStop(0, '#ffffff')
-        coreGrad.addColorStop(0.52, '#f4f8ff')
+        coreGrad.addColorStop(0.24, extMemHexToRgba(baseColor, 0.94))
+        coreGrad.addColorStop(0.55, baseColor)
         coreGrad.addColorStop(1, baseColor)
       }
       ctx.fillStyle = coreGrad
@@ -519,7 +520,7 @@ export function extMemCreate3DEngine() {
       ctx.fill()
 
       if (n.pinned && !n.isSuperseded && !dimmed) {
-        ctx.strokeStyle = 'rgba(242, 223, 184, 0.72)'
+        ctx.strokeStyle = 'rgba(245, 198, 102, 0.85)'
         ctx.lineWidth = 1.0
         ctx.beginPath()
         ctx.arc(p.sx, p.sy, sr + 2.4, 0, Math.PI * 2)

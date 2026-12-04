@@ -704,6 +704,11 @@ export function createAutoContinueEngine(options = {}) {
         st.tools.onResult(data)
         return null
 
+      case 'approval/request':
+      case 'user-questions/request':
+        st.tools.hadExternalWaitTool = true
+        return null
+
       case 'user/message':
         if (isNonAppendSurfaceOp(event.surfaceOp)) return null
         if (isOurMessage(st, event)) return { action: 'ignored-echo' }

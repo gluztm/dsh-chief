@@ -17,7 +17,8 @@ import {
 } from './chief.js'
 import { normalizePermissionMode } from '../chief-executor.js'
 import { computeBubbleState } from './chief-network.js'
-import { consultChiefAdvisor } from './command-ops.js'
+import { consultChiefAdvisor, submitAdvisorSupportRequest } from './command-ops.js'
+import { stripUndefinedDeep } from './turn-digest.js'
 
 function summarizeBubbleSnapshot(secDeps, rootId, dir) {
   try {
@@ -146,7 +147,7 @@ export function createModelTools(deps) {
           + 'Use "task.dispatch" to spawn or message a subagent, "team.steer" to steer a subagent, and "mail.send" to relay messages or dispatch work across lead/subagents/linked sessions/enrolled Bubble harnesses (pass provider id as target). For cross-session challenges/requests, send directly to the peer session handle/id (target peer lead) rather than only "chief" (which only notifies your own local Chief); for a remote subagent use "PeerTitle/subagentName". '
           + 'Use "inquiry.reply" (inquiryId, text) whenever you see a priority [INQUIRY #id] from DSH Chief — answer accurately and continue your current work immediately without stopping. '
           + 'Use "chief.request" (subject, text) to ask DSH Chief for cross-session coordination, permission elevation, to report exploration & planning results, or when blocked by an insurmountable guard wall that cannot be bypassed safely. '
-          + 'Use "chief.consult" (stage?: "before_edit"|"stuck"|"pivot"|"before_done"|"general", question?) for a synchronous read-only advisor second-opinion before major edits, when stuck, before pivoting, or before declaring done (works even in L0 advisor mode; never edits files or blocks if unavailable). '
+          + 'Use "chief.consult" (stage?: "before_edit"|"stuck"|"pivot"|"before_done"|"general", question?) or standalone tool `chief_advisor` for a synchronous read-only advisor second-opinion before major edits, when stuck, before pivoting, or before declaring done (works even in L0 advisor mode; never edits files or blocks if unavailable). Use `chief_advisor({ mode: "request_support", category, title, detail })` to ask the user directly for missing resources, permissions, or false-positive wall relief. '
           + 'Use "wall.list" (read-only) to inspect currently active persistent guard walls defending high-risk paths/commands. '
           + 'Use "bounds.propose" (field: "forbidden"|"allowed"|"notes", item, reason) conservatively—only when the user explicitly requests a long-term rule or when hitting an unresolvable environment/permission hard blocker ("allowed" = 必做事项, "forbidden" = 禁止红线, "notes" = 注意事项); do NOT propose "forbidden" rules for routine dev hiccups or solvable issues (debug first or call "chief.consult"). '
           + 'Use "permission.request" (targetMode: "assistant"|"strategist"|"chief", reason) when requesting higher DSH Chief permission tier from the user. '
@@ -402,7 +403,8 @@ export function createModelTools(deps) {
             if (cr.available === false) {
               lines.push(`🩺 advisor unavailable [${cr.stageLabel || cr.stage}]: ${cr.advice || cr.reason || 'unavailable'}`)
             } else {
-              lines.push(`🩺 advisor consult [${cr.stageLabel || cr.stage}${cr.modelRef ? ' · ' + cr.modelRef : ''}]:\n${cr.advice}`)
+              const truncNote = cr.truncated ? '\n[提示：顾问回复已达单次输出上限被截断，可针对未完部分继续追问]' : ''
+              lines.push(`🩺 advisor consult [${cr.stageLabel || cr.stage}${cr.modelRef ? ' · ' + cr.modelRef : ''}]:\n${cr.advice}${truncNote}`)
             }
           }
           if (Array.isArray(view.inbox)) {
@@ -588,15 +590,16 @@ export function createModelTools(deps) {
             stage: str(passed.stage, 'general'),
             question: str(passed.question || passed.text || passed.subject || passed.body, ''),
             by: byDefault,
+            signal: exec && exec.signal ? exec.signal : null,
           })
           if (!cRes.ok) return { ok: false, error: cRes.error }
           const board = session ? boardForSession(boardFileFor(session)) : emptyBoard()
           const roster = session ? await refreshSubagentTree(runtime, session, board) : []
-          return {
+          return stripUndefinedDeep({
             ok: true,
             consultResult: cRes,
             ...summary(board, roster),
-          }
+          })
         }
 
         if (passed.action === 'mail.send') {
@@ -941,11 +944,115 @@ export function createModelTools(deps) {
     }
   }
 
+  function advisorTool(runtime) {
+    return {
+      name: 'chief_advisor',
+      description:
+        'Synchronous read-only advisor second-opinion & positive support channel. '
+        + 'mode="consult" (default): ask the advisor for constructive second-opinion at key gates '
+        + '(stage: before_edit | stuck | pivot | before_done | general). Works even in L0, never edits files or blocks on unavailability. '
+        + 'mode="request_support": ask the user directly for missing resources/auth or relief from a false-positive custom guard wall.',
+      parameters: {
+        type: 'object',
+        properties: {
+          mode: {
+            type: 'string',
+            enum: ['consult', 'request_support'],
+            description: 'Operation mode: "consult" (second opinion, default) or "request_support" (ask user for resource/auth/unblock).',
+          },
+          stage: {
+            type: 'string',
+            enum: ['before_edit', 'stuck', 'pivot', 'before_done', 'general'],
+            description: 'Consultation timing for mode="consult".',
+          },
+          question: {
+            type: 'string',
+            description: 'Focused question, concern, or hypothesis to verify with the advisor.',
+          },
+          category: {
+            type: 'string',
+            enum: ['resource', 'auth', 'unblock_rule'],
+            description: 'Support category for mode="request_support".',
+          },
+          title: {
+            type: 'string',
+            description: 'Short user-facing card headline for mode="request_support".',
+          },
+          detail: {
+            type: 'string',
+            description: 'Concrete missing resource, decision needed, or rule blockage explanation.',
+          },
+          wallId: {
+            type: 'string',
+            description: 'Optional guard wall id when category="unblock_rule".',
+          },
+          session: {
+            type: 'string',
+            description: 'Target session id; defaults to the calling agent session.',
+          },
+        },
+        additionalProperties: false,
+      },
+      output: {
+        schema: { type: 'object', description: 'Advisor consult or support request result.' },
+        render(_args, value) {
+          const v = value && typeof value === 'object' ? value : {}
+          if (v.error) return [{ type: 'text', text: `⚠️ chief_advisor error: ${v.error}` }]
+          if (v.queued !== undefined || v.category) {
+            const wallPart = v.matchedWallTitle ? ` [规则: ${v.matchedWallTitle}]` : ''
+            return [{ type: 'text', text: `🧰 support_request (${v.category || 'resource'}${wallPart}): ${v.title || ''}\n${v.message || ''}`.trim() }]
+          }
+          if (v.available === false) {
+            return [{ type: 'text', text: `🩺 advisor unavailable [${v.stageLabel || v.stage || 'general'}]: ${v.advice || v.reason || 'unavailable'}` }]
+          }
+          const truncNote = v.truncated ? '\n[提示：顾问回复已达单次输出上限被截断，可针对未完部分继续追问]' : ''
+          return [{
+            type: 'text',
+            text: `🩺 advisor consult [${v.stageLabel || v.stage || 'general'}${v.modelRef ? ' · ' + v.modelRef : ''}]:\n${v.advice || ''}${truncNote}`,
+          }]
+        },
+      },
+      async execute(args, exec) {
+        const passed = args && typeof args === 'object' ? args : {}
+        const callerAgent = exec && exec.agent ? exec.agent : null
+        const rawSession = typeof passed.session === 'string' && passed.session
+          ? passed.session
+          : (callerAgent && callerAgent.id ? String(callerAgent.id) : '')
+        const session = resolveRootSessionId(rawSession, callerAgent) || rawSession
+        const identity = resolveAgentIdentity(runtime, rawSession, callerAgent)
+        const byDefault = identity && identity.isChild ? identity.self : 'lead'
+        const mode = str(passed.mode, 'consult')
+        if (mode === 'request_support') {
+          const sRes = submitAdvisorSupportRequest(makeChiefDeps(runtime), {
+            sessionId: rawSession || session,
+            callerAgent,
+            category: str(passed.category, 'resource'),
+            title: str(passed.title, ''),
+            detail: str(passed.detail || passed.question, ''),
+            wallId: str(passed.wallId, ''),
+            by: byDefault,
+          })
+          return stripUndefinedDeep(sRes)
+        }
+        const cRes = await consultChiefAdvisor(makeChiefDeps(runtime), {
+          sessionId: rawSession || session,
+          callerAgent,
+          stage: str(passed.stage, 'general'),
+          question: str(passed.question || passed.detail, ''),
+          by: byDefault,
+          signal: exec && exec.signal ? exec.signal : null,
+        })
+        return stripUndefinedDeep(cRes)
+      },
+    }
+  }
+
   return {
     BOARD_PARAMETERS,
     boardTool,
     memoryTool,
     boundariesTool,
     handoffTool,
+    advisorTool,
   }
 }

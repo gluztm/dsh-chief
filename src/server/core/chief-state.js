@@ -118,6 +118,13 @@ import {
   getChiefActiveWork,
   OFFICIAL_HARNESS_CATALOG,
   stripModelControlMarkup,
+  ADVISOR_MODEL_NONE,
+  ADVISOR_CONSULT_TIMEOUT_MS,
+  ADVISOR_CONSULTS_CAP,
+  ADVISOR_CONTEXT_TIERS,
+  ADVISOR_CONTEXT_TIER_SPECS,
+  normalizeAdvisorContextTier,
+  normalizeAdvisorConsultRecord,
 } from './state-schema.js'
 import {
   archiveTargetForRoot,
@@ -213,7 +220,14 @@ export {
   OFFICIAL_HARNESS_CATALOG,
   normalizeBubbleHarness,
   stripModelControlMarkup,
-}
+  ADVISOR_MODEL_NONE,
+  ADVISOR_CONSULT_TIMEOUT_MS,
+  ADVISOR_CONSULTS_CAP,
+  ADVISOR_CONTEXT_TIERS,
+  ADVISOR_CONTEXT_TIER_SPECS,
+  normalizeAdvisorContextTier,
+  normalizeAdvisorConsultRecord,
+} from './state-schema.js'
 export {
   resolveSessionWorkspaceCwd,
   archiveTargetForRoot,
@@ -262,7 +276,6 @@ export function activateChiefSession(sessionId, { force = false } = {}) {
       const ws = ensureWorkspace(state, sid)
       if (!ws.config || typeof ws.config !== 'object') {
         ws.config = {
-          modelRef: effBefore.modelRef || '',
           paceMode: effBefore.paceMode || 'manual',
           runMode: effBefore.runMode || 'off',
           thinkingEffort: effBefore.thinkingEffort || 'auto',

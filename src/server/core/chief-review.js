@@ -387,7 +387,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     .map(raw => normalizeSuggestion({ ...raw, fromAgent: raw?.fromAgent || speaker }))
     .filter(Boolean)
     .filter(sug => !(chatterModeNow === 'silent' && sug.kind === 'advice'))
-    .map(sug => (chatterModeNow === 'silent' ? { ...sug, popup: false } : sug))
+    .map(sug => (chatterModeNow === 'silent' && sug.kind !== 'support_request' ? { ...sug, popup: false } : sug))
     .slice(0, chatterModeNow === 'chatty' ? 2 : 1)
 
   // Stale plan check & auto-reconcile (L1+ only; L0 Advisor is strictly read-only)
@@ -545,7 +545,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
 
       const useOneStopRunnerNow = Boolean(permNow === 'chief' && hasAckNow && tactical.intervention)
       for (const sug of rawSuggestions) {
-        if (!useOneStopRunnerNow && sug.kind === 'bound') {
+        if (sug.kind !== 'support_request' && !useOneStopRunnerNow && sug.kind === 'bound') {
           const colList = Array.isArray(bounds[sug.boundField]) ? bounds[sug.boundField] : []
           if (colList.some(x => String(x).trim() === sug.draftText)) continue
           if (autoPilot && sug.draftText && sug.boundField === 'notes') {
@@ -555,7 +555,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
             continue
           }
         }
-        if (!useOneStopRunnerNow && autoPilot && sug.kind === 'relay' && sug.draftText && isInternalRelayTarget(sug.target)) {
+        if (sug.kind !== 'support_request' && !useOneStopRunnerNow && autoPilot && sug.kind === 'relay' && sug.draftText && isInternalRelayTarget(sug.target)) {
           if (permNow === 'chief' && hasAckNow) {
             sug.status = 'applied'
             autoRelays.push(sug)
@@ -571,14 +571,14 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
             && existing.kind === sug.kind
             && (sug.kind === 'bound'
               ? existing.draftText === sug.draftText
-              : (sug.kind === 'advice'
+              : (sug.kind === 'advice' || sug.kind === 'support_request'
                 ? (existing.title === sug.title && existing.draftText === sug.draftText)
                 : (existing.target === sug.target && existing.title === sug.title))),
         )
         if (!dup) {
           const pending = ws.suggestions.filter(item => item.status === 'pending')
           if (pending.length >= 5) {
-            const victim = pending.find(item => item.kind !== 'bound' && item.kind !== 'goal_approval' && item.kind !== 'advice') || pending[0]
+            const victim = pending.find(item => item.kind !== 'bound' && item.kind !== 'goal_approval' && item.kind !== 'advice' && item.kind !== 'support_request') || pending[0]
             victim.status = 'dismissed'
           }
           ws.suggestions.push(sug)
@@ -589,6 +589,30 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
         const lastOrgAt = Number(ws.runtimeGuard.lastAutoArchiveOrgAt || 0)
         if (!lastOrgAt || Date.now() - lastOrgAt > 60_000) {
           shouldAutoOrganizeSession = true
+        }
+      }
+    } else {
+      for (const sug of rawSuggestions) {
+        if (!sug || sug.kind !== 'support_request') continue
+        const dup = ws.suggestions.some(
+          existing => existing.status === 'pending'
+            && existing.kind === 'support_request'
+            && existing.title === sug.title,
+        )
+        if (!dup) {
+          const pending = ws.suggestions.filter(item => item.status === 'pending')
+          if (pending.length >= 5) {
+            const victim = pending.find(item => item.kind !== 'bound' && item.kind !== 'goal_approval' && item.kind !== 'advice' && item.kind !== 'support_request') || pending[0]
+            victim.status = 'dismissed'
+          }
+          ws.suggestions.push(sug)
+          pushAlertEventToWs(ws, {
+            kind: 'pending_approval',
+            level: 'warn',
+            title: `🧰 ${clamp(sug.title, 60)}`,
+            body: clamp(sug.reason || sug.draftText || '主对话请求你补充资源、确认授权或放行规则', 160),
+            dedupeKey: `suprev:${rootId}:${sug.id}`,
+          })
         }
       }
     }

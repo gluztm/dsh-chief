@@ -259,6 +259,7 @@ export function CuiWorkbench({
     && (
       view.chiefWorkFx
       || (meta && meta.activeWork)
+      || (meta && meta.advisorConsults && meta.advisorConsults.active)
       || view.secBusy
       || view.secRegenerating
       || (Array.isArray(view.subagents) && view.subagents.some(a => a && a.status === 'running'))
@@ -451,8 +452,12 @@ export function CuiWorkbench({
   const effortKey = meta.thinkingEffort || 'auto'
   const effortOpt = effortMeta(effortKey) || THINKING_EFFORT_OPTIONS.find(x => x.key === effortKey)
   const effBadge = effortOpt ? effortOpt.shortLabel : bi('自动', 'Auto')
-  const rawShort = eff ? shortModelName(eff, cat, false).replace(/^deepseek[\s\-_]*/i, '').trim() : ''
-  const modelShort = rawShort ? clampTitle(rawShort, 16) : (eff ? clampTitle(shortModelName(eff, cat, false), 16) : bi('跟随主对话', 'Auto'))
+  const rawShort = (eff && eff !== '__none__') ? shortModelName(eff, cat, false).replace(/^deepseek[\s\-_]*/i, '').trim() : ''
+  const modelShort = meta.advisorEnabled === false
+    ? bi('顾问已关', 'Adv Off')
+    : ((meta.advisorDisabled === true || meta.modelRef === '__none__')
+        ? bi('顾问：无', 'No Adv')
+        : (rawShort ? clampTitle(rawShort, 16) : ((eff && eff !== '__none__') ? clampTitle(shortModelName(eff, cat, false), 16) : bi('跟随主对话', 'Auto'))))
 
   const curRunMode = meta.stopped
     ? 'off'
@@ -888,6 +893,24 @@ export function CuiWorkbench({
   const ledger = (view.secView && view.secView.llmLedger) || meta.llmLedgerSummary || {}
   const ledgerBuckets = (ledger && ledger.buckets) || {}
   const deskCap = Math.max(1, Number((view.archiveDesktop && view.archiveDesktop.maxItems) || (archMeta && archMeta.desktopMaxItems)) || 6)
+  const advState = meta.advisorConsults || (view.secView && view.secView.advisorConsults) || null
+  const advHist = advState && Array.isArray(advState.history) ? advState.history : []
+  const advAct = advState && advState.active && typeof advState.active === 'object' ? advState.active : null
+  const advTotal = advHist.length + (advAct ? 1 : 0)
+  const advLatest = advAct || (advHist.length > 0 ? advHist[advHist.length - 1] : null)
+  const advLatestSec = advLatest ? Math.max(0, Math.round((Number(advLatest.elapsedMs) || 0) / 1000)) : 0
+  const advTone = meta.advisorEnabled === false || meta.advisorDisabled === true || meta.modelRef === '__none__'
+    ? 'muted'
+    : (advAct ? 'running' : (advTotal > 0 ? 'ready' : 'idle'))
+  const advSummary = meta.advisorEnabled === false
+    ? bi('全局已暂停', 'Global Off')
+    : ((meta.advisorDisabled === true || meta.modelRef === '__none__')
+        ? bi('本对话已关', 'Off Here')
+        : (advAct
+            ? bi('会诊中…', 'Consulting…')
+            : (advTotal > 0
+                ? `${advTotal} ${bi('次', 'x')}${advLatestSec > 0 ? ` · ${advLatestSec}s` : ''}${advLatest && advLatest.truncated ? ` · ${bi('截断', 'Trimmed')}` : ''}`
+                : bi('待命 · 0 次', 'Ready · 0'))))
   const CUI_RUNMODE_CARDS = [
     {
       key: 'off',
@@ -1007,6 +1030,19 @@ export function CuiWorkbench({
               h('span', null, bi('费用账本', 'Budget')),
               h('b', null, `${Math.round((Number(ledger.totalTokens) || 0) / 1000)}K`)),
           ),
+          h('button', {
+            type: 'button',
+            className: 'cui-usage-advisor-row',
+            'data-cui-advisor-usage': '1',
+            'data-tone': advTone,
+            onClick: () => {
+              setUsageOpen(false)
+              if (meta.advisorEnabled === false) patch({ settingsOpen: true, themeOpen: false })
+              else navigateTab('chief')
+            },
+          },
+          h('span', null, `🩺 ${bi('顾问会诊', 'Advisor Consults')}`),
+          h('b', { className: 'cui-usage-advisor-val' }, advSummary)),
           h('div', { className: 'cui-usage-buckets' },
             `${bi('对话', 'Chat')} ${(ledgerBuckets.chat && ledgerBuckets.chat.calls) || 0} · ${bi('巡检', 'Review')} ${(ledgerBuckets.review && ledgerBuckets.review.calls) || 0} · ${bi('梦境', 'Dream')} ${(ledgerBuckets.dream && ledgerBuckets.dream.calls) || 0}`),
         ),

@@ -61,7 +61,14 @@ import {
 import { ChiefVoiceController } from '../tabs/chief.js'
 
 const GITHUB_REPO_STAR_URL = 'https://github.com/gluztm/dsh-chief'
-const GITHUB_STAR_STORAGE_KEY = 'dsh-chief:github-starred'
+const GITHUB_STAR_STORAGE_KEY = 'dsh-chief:github-starred-v2'
+const GITHUB_STAR_META_KEY = 'dsh-chief:github-star-meta-v1'
+const GITHUB_STAR_PENDING_KEY = 'dsh-chief:github-star-pending-v1'
+const GITHUB_STAR_PENDING_TTL_MS = 3 * 60 * 1000
+const GITHUB_STAR_ACTIVE_POLL_MS = 120 * 1000
+
+let pendingWebStarMem = null
+let lastPublicStarSyncAt = 0
 
 function readSavedStarState() {
   try {
@@ -69,6 +76,120 @@ function readSavedStarState() {
   } catch {
     return false
   }
+}
+
+function readStarMeta() {
+  try {
+    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return null
+    const raw = localStorage.getItem(GITHUB_STAR_META_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return null
+    const litAt = Number(parsed.litAt)
+    const litCount = typeof parsed.litCount === 'number' && Number.isFinite(parsed.litCount) ? Math.round(parsed.litCount) : null
+    const lastKnownCount = typeof parsed.lastKnownCount === 'number' && Number.isFinite(parsed.lastKnownCount) ? Math.round(parsed.lastKnownCount) : litCount
+    const lastSyncAt = Number(parsed.lastSyncAt)
+    return {
+      litAt: Number.isFinite(litAt) && litAt > 0 ? litAt : 0,
+      litCount,
+      lastKnownCount,
+      lastSyncAt: Number.isFinite(lastSyncAt) && lastSyncAt > 0 ? lastSyncAt : 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeStarMeta(meta) {
+  try {
+    if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') return
+    if (!meta || typeof meta !== 'object') {
+      localStorage.removeItem(GITHUB_STAR_META_KEY)
+      return
+    }
+    const litCount = typeof meta.litCount === 'number' && Number.isFinite(meta.litCount) ? Math.round(meta.litCount) : null
+    const lastKnownCount = typeof meta.lastKnownCount === 'number' && Number.isFinite(meta.lastKnownCount) ? Math.round(meta.lastKnownCount) : litCount
+    localStorage.setItem(GITHUB_STAR_META_KEY, JSON.stringify({
+      litAt: Number(meta.litAt) > 0 ? Number(meta.litAt) : Date.now(),
+      litCount,
+      lastKnownCount,
+      lastSyncAt: Number(meta.lastSyncAt) > 0 ? Number(meta.lastSyncAt) : Date.now(),
+    }))
+  } catch {}
+}
+
+function clearStarMeta() {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
+      localStorage.removeItem(GITHUB_STAR_META_KEY)
+    }
+  } catch {}
+}
+
+function normalizePendingStar(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const startedAt = Number(raw.startedAt)
+  if (!Number.isFinite(startedAt) || startedAt <= 0) return null
+  if ((Date.now() - startedAt) > GITHUB_STAR_PENDING_TTL_MS) return null
+  const mode = raw.mode === 'unstar' ? 'unstar' : 'star'
+  const baseline = typeof raw.baseline === 'number' && Number.isFinite(raw.baseline) ? raw.baseline : null
+  const minSeen = typeof raw.minSeen === 'number' && Number.isFinite(raw.minSeen) ? raw.minSeen : baseline
+  const maxSeen = typeof raw.maxSeen === 'number' && Number.isFinite(raw.maxSeen) ? raw.maxSeen : baseline
+  const leftAt = Number(raw.leftAt)
+  const calibrated = Number(raw.calibrated)
+  return {
+    startedAt,
+    mode,
+    baseline,
+    minSeen,
+    maxSeen,
+    leftAt: Number.isFinite(leftAt) && leftAt > 0 ? leftAt : 0,
+    calibrated: Number.isFinite(calibrated) && calibrated > 0 ? Math.round(calibrated) : 0,
+  }
+}
+
+function clearPendingStar() {
+  pendingWebStarMem = null
+  try {
+    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.removeItem === 'function') {
+      sessionStorage.removeItem(GITHUB_STAR_PENDING_KEY)
+    }
+  } catch {}
+}
+
+function readPendingStar() {
+  const fromMem = normalizePendingStar(pendingWebStarMem)
+  if (fromMem) return fromMem
+  pendingWebStarMem = null
+  try {
+    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.getItem === 'function') {
+      const raw = sessionStorage.getItem(GITHUB_STAR_PENDING_KEY)
+      if (raw) {
+        const parsed = normalizePendingStar(JSON.parse(raw))
+        if (parsed) {
+          pendingWebStarMem = parsed
+          return parsed
+        }
+        sessionStorage.removeItem(GITHUB_STAR_PENDING_KEY)
+      }
+    }
+  } catch {}
+  return null
+}
+
+function writePendingStar(next) {
+  const norm = normalizePendingStar(next)
+  if (!norm) {
+    clearPendingStar()
+    return null
+  }
+  pendingWebStarMem = norm
+  try {
+    if (typeof sessionStorage !== 'undefined' && typeof sessionStorage.setItem === 'function') {
+      sessionStorage.setItem(GITHUB_STAR_PENDING_KEY, JSON.stringify(norm))
+    }
+  } catch {}
+  return norm
 }
 
 function formatGithubStarCount(n) {
@@ -83,45 +204,357 @@ function GithubStarButton({ ghState }) {
   const [localStarred, setLocalStarred] = React.useState(readSavedStarState)
   const [burstKey, setBurstKey] = React.useState(0)
   const [bursting, setBursting] = React.useState(false)
-  const pendingWebReturnRef = React.useRef(false)
-  const countAtLeaveRef = React.useRef(null)
+  const verifyingReturnRef = React.useRef(false)
+  const watchTimerRef = React.useRef(null)
+  const recheckTimersRef = React.useRef([])
+  const unmountedRef = React.useRef(false)
 
   const ghSynced = gs.syncedVia === 'gh' && typeof gs.starred === 'boolean'
   const starred = ghSynced ? Boolean(gs.starred) : localStarred
 
+  const gsRef = React.useRef(gs)
+  gsRef.current = gs
+  const ghSyncedRef = React.useRef(ghSynced)
+  ghSyncedRef.current = ghSynced
+  const starredRef = React.useRef(starred)
+  starredRef.current = starred
+
+  const clearWatchTimers = () => {
+    if (watchTimerRef.current) {
+      clearTimeout(watchTimerRef.current)
+      watchTimerRef.current = null
+    }
+    if (recheckTimersRef.current.length) {
+      for (const tid of recheckTimersRef.current) clearTimeout(tid)
+      recheckTimersRef.current = []
+    }
+  }
+
+  const persistLocalStar = val => {
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+        localStorage.setItem(GITHUB_STAR_STORAGE_KEY, val ? '1' : '0')
+      }
+    } catch {}
+  }
+
+  const isPendingApplicable = pending => Boolean(
+    pending && ((pending.mode === 'unstar' && starredRef.current) || (pending.mode === 'star' && !starredRef.current)),
+  )
+
+  const markVerifiedStarred = (showThanks = false, liveCount = null) => {
+    clearPendingStar()
+    clearWatchTimers()
+    starredRef.current = true
+    setLocalStarred(true)
+    persistLocalStar(true)
+    const effectiveCount = typeof liveCount === 'number' && Number.isFinite(liveCount)
+      ? Math.round(liveCount)
+      : (typeof gsRef.current.starCount === 'number' && Number.isFinite(gsRef.current.starCount) ? Math.round(gsRef.current.starCount) : null)
+    writeStarMeta({
+      litAt: Date.now(),
+      litCount: effectiveCount,
+      lastKnownCount: effectiveCount,
+      lastSyncAt: Date.now(),
+    })
+    setBurstKey(k => k + 1)
+    if (showThanks) {
+      patch({
+        notice: bi('🎉 检测到仓库 Star +1，感谢你的支持！', '🎉 Star count increased — thanks for supporting dsh-chief!'),
+      })
+    }
+  }
+
+  const markVerifiedUnstarred = (showNotice = false) => {
+    clearPendingStar()
+    clearWatchTimers()
+    clearStarMeta()
+    starredRef.current = false
+    setLocalStarred(false)
+    persistLocalStar(false)
+    if (showNotice) {
+      patch({
+        notice: bi('☆ 检测到仓库 Star -1，已同步取消本机点亮状态', '☆ Star count decreased — cleared local starred status'),
+      })
+    }
+  }
+
+  const reconcileLitStarWithLiveCount = (liveCount, showNotice = false) => {
+    if (!starredRef.current || ghSyncedRef.current || typeof liveCount !== 'number' || !Number.isFinite(liveCount)) {
+      return false
+    }
+    const cleanLive = Math.round(liveCount)
+    const meta = readStarMeta()
+    if (!meta) {
+      writeStarMeta({
+        litAt: Date.now(),
+        litCount: cleanLive,
+        lastKnownCount: cleanLive,
+        lastSyncAt: Date.now(),
+      })
+      return false
+    }
+    const refCnt = typeof meta.lastKnownCount === 'number' ? meta.lastKnownCount : meta.litCount
+    if (typeof refCnt === 'number' && cleanLive < refCnt) {
+      markVerifiedUnstarred(showNotice)
+      return true
+    }
+    writeStarMeta({
+      ...meta,
+      litCount: typeof meta.litCount === 'number' ? meta.litCount : cleanLive,
+      lastKnownCount: cleanLive,
+      lastSyncAt: Date.now(),
+    })
+    return false
+  }
+
+  const verifyStarOnReturn = async (_reason = 'focus') => {
+    if (unmountedRef.current) return false
+    const pending = readPendingStar()
+    if (!pending) return false
+    if (!isPendingApplicable(pending)) {
+      clearPendingStar()
+      clearWatchTimers()
+      return false
+    }
+    if (verifyingReturnRef.current) return false
+    verifyingReturnRef.current = true
+    try {
+      const res = await fetchGithubStarStatus({ checkPersonal: true, force: true })
+      if (unmountedRef.current) return false
+      if (res && typeof res.starCount === 'number') {
+        lastPublicStarSyncAt = Date.now()
+      }
+      const latestPending = readPendingStar()
+      if (!latestPending || !isPendingApplicable(latestPending)) return false
+      if (res && res.syncedVia === 'gh' && typeof res.starred === 'boolean') {
+        clearPendingStar()
+        clearWatchTimers()
+        if (res.starred) {
+          markVerifiedStarred(latestPending.mode === 'star', res.starCount)
+          return true
+        }
+        markVerifiedUnstarred(latestPending.mode === 'unstar')
+        return latestPending.mode === 'unstar'
+      }
+      if (res && typeof res.starCount === 'number') {
+        if (latestPending.mode === 'unstar') {
+          const refMax = typeof latestPending.maxSeen === 'number'
+            ? latestPending.maxSeen
+            : latestPending.baseline
+          if (typeof refMax !== 'number') {
+            writePendingStar({
+              ...latestPending,
+              baseline: res.starCount,
+              maxSeen: res.starCount,
+            })
+            return false
+          }
+          if (res.starCount < refMax) {
+            markVerifiedUnstarred(true)
+            return true
+          }
+          if (res.starCount > refMax) {
+            writePendingStar({
+              ...latestPending,
+              maxSeen: res.starCount,
+            })
+          }
+          return false
+        }
+        const prevCnt = typeof latestPending.minSeen === 'number'
+          ? latestPending.minSeen
+          : latestPending.baseline
+        if (typeof prevCnt !== 'number') {
+          writePendingStar({
+            ...latestPending,
+            baseline: res.starCount,
+            minSeen: res.starCount,
+          })
+          return false
+        }
+        if (res.starCount > prevCnt) {
+          markVerifiedStarred(true, res.starCount)
+          return true
+        }
+        if (res.starCount < prevCnt) {
+          const withinCalibration = (Date.now() - latestPending.startedAt) < 2500 && latestPending.calibrated < 1
+          writePendingStar({
+            ...latestPending,
+            minSeen: res.starCount,
+            ...(withinCalibration
+              ? {
+                  baseline: typeof latestPending.baseline === 'number'
+                    ? Math.min(latestPending.baseline, res.starCount)
+                    : res.starCount,
+                  calibrated: latestPending.calibrated + 1,
+                }
+              : {}),
+          })
+        }
+      }
+      return false
+    } finally {
+      verifyingReturnRef.current = false
+    }
+  }
+
+  const schedulePendingWatch = () => {
+    if (unmountedRef.current) return
+    if (watchTimerRef.current) {
+      clearTimeout(watchTimerRef.current)
+      watchTimerRef.current = null
+    }
+    const pending = readPendingStar()
+    if (!pending) return
+    if (!isPendingApplicable(pending)) {
+      clearPendingStar()
+      return
+    }
+    const elapsed = Date.now() - pending.startedAt
+    if (elapsed >= GITHUB_STAR_ACTIVE_POLL_MS) return
+    const delay = elapsed < 35000 ? 2500 : 6000
+    watchTimerRef.current = setTimeout(async () => {
+      watchTimerRef.current = null
+      const matched = await verifyRef.current('poll')
+      if (!matched && !unmountedRef.current && isPendingApplicable(readPendingStar())) {
+        scheduleRef.current()
+      }
+    }, delay)
+  }
+
+  const verifyRef = React.useRef(verifyStarOnReturn)
+  verifyRef.current = verifyStarOnReturn
+  const scheduleRef = React.useRef(schedulePendingWatch)
+  scheduleRef.current = schedulePendingWatch
+
   React.useEffect(() => {
+    unmountedRef.current = false
+    let bootRecheckTimer = null
     const t = setTimeout(() => {
-      void fetchGithubStarStatus({ checkPersonal: true })
+      const pending = readPendingStar()
+      if (pending && isPendingApplicable(pending)) {
+        void verifyRef.current('mount_resume').then(matched => {
+          if (!matched && !unmountedRef.current && isPendingApplicable(readPendingStar())) {
+            scheduleRef.current()
+          }
+        })
+        return
+      }
+      const needForceOnBoot = starredRef.current && !ghSyncedRef.current
+      void fetchGithubStarStatus({ checkPersonal: true, force: needForceOnBoot }).then(res => {
+        if (!res || unmountedRef.current) return
+        if (typeof res.starCount === 'number') {
+          lastPublicStarSyncAt = Date.now()
+          if (starredRef.current && !ghSyncedRef.current) {
+            reconcileLitStarWithLiveCount(res.starCount, false)
+          }
+        }
+        if (needForceOnBoot && !unmountedRef.current && starredRef.current && !ghSyncedRef.current && !readPendingStar()) {
+          bootRecheckTimer = setTimeout(() => {
+            bootRecheckTimer = null
+            if (unmountedRef.current || !starredRef.current || ghSyncedRef.current || readPendingStar()) return
+            void fetchGithubStarStatus({ checkPersonal: false, force: true }).then(res2 => {
+              if (!res2 || unmountedRef.current) return
+              if (typeof res2.starCount === 'number') {
+                lastPublicStarSyncAt = Date.now()
+                if (starredRef.current && !ghSyncedRef.current) {
+                  reconcileLitStarWithLiveCount(res2.starCount, false)
+                }
+              }
+            })
+          }, 6000)
+        }
+      })
     }, 180)
-    return () => clearTimeout(t)
+    return () => {
+      unmountedRef.current = true
+      clearTimeout(t)
+      if (bootRecheckTimer) clearTimeout(bootRecheckTimer)
+      clearWatchTimers()
+    }
   }, [])
 
   React.useEffect(() => {
     if (!ghSynced) return
-    setLocalStarred(Boolean(gs.starred))
-    try {
-      if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-        localStorage.setItem(GITHUB_STAR_STORAGE_KEY, gs.starred ? '1' : '0')
+    clearPendingStar()
+    if (gs.starred) {
+      setLocalStarred(true)
+      persistLocalStar(true)
+      if (typeof gs.starCount === 'number') {
+        writeStarMeta({ litAt: Date.now(), litCount: gs.starCount, lastKnownCount: gs.starCount, lastSyncAt: Date.now() })
       }
-    } catch {}
-  }, [ghSynced, gs.starred])
+    } else {
+      clearStarMeta()
+      setLocalStarred(false)
+      persistLocalStar(false)
+    }
+  }, [ghSynced, gs.starred, gs.starCount])
 
   React.useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined
-    const onFocus = async () => {
-      if (!pendingWebReturnRef.current) return
-      pendingWebReturnRef.current = false
-      const prevCnt = countAtLeaveRef.current
-      const res = await fetchGithubStarStatus({ checkPersonal: true, force: true })
-      if (res && typeof res.starCount === 'number' && typeof prevCnt === 'number' && res.starCount > prevCnt) {
-        setBurstKey(k => k + 1)
-        patch({
-          notice: bi('🎉 检测到仓库 Star +1，感谢你的支持！', '🎉 Star count increased — thanks for supporting dsh-chief!'),
+    const triggerReturnCheck = (reason) => {
+      const pending = readPendingStar()
+      if (pending && isPendingApplicable(pending)) {
+        if (recheckTimersRef.current.length) {
+          for (const tid of recheckTimersRef.current) clearTimeout(tid)
+          recheckTimersRef.current = []
+        }
+        void verifyRef.current(reason).then(matched => {
+          if (!matched && !unmountedRef.current && isPendingApplicable(readPendingStar())) {
+            scheduleRef.current()
+          }
+        })
+        for (const delay of [1500, 4000]) {
+          const tid = setTimeout(() => {
+            recheckTimersRef.current = recheckTimersRef.current.filter(id => id !== tid)
+            if (unmountedRef.current || !isPendingApplicable(readPendingStar())) return
+            void verifyRef.current(`${reason}_recheck`)
+          }, delay)
+          recheckTimersRef.current.push(tid)
+        }
+        return
+      }
+      if (starredRef.current && !ghSyncedRef.current && (Date.now() - lastPublicStarSyncAt) > 5000) {
+        void fetchGithubStarStatus({ checkPersonal: true, force: true }).then(res => {
+          if (!res || unmountedRef.current || typeof res.starCount !== 'number') return
+          lastPublicStarSyncAt = Date.now()
+          reconcileLitStarWithLiveCount(res.starCount, true)
         })
       }
     }
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
+
+    const onBlur = () => {
+      const pending = readPendingStar()
+      if (pending && isPendingApplicable(pending) && !pending.leftAt) {
+        writePendingStar({ ...pending, leftAt: Date.now() })
+      }
+    }
+    const onFocus = () => {
+      triggerReturnCheck('focus')
+    }
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        triggerReturnCheck('visibility')
+      }
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('blur', onBlur)
+      window.addEventListener('focus', onFocus)
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVisibilityChange)
+    }
+    return () => {
+      clearWatchTimers()
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('blur', onBlur)
+        window.removeEventListener('focus', onFocus)
+      }
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
+    }
   }, [])
 
   React.useEffect(() => {
@@ -130,6 +563,69 @@ function GithubStarButton({ ghState }) {
     const timer = setTimeout(() => setBursting(false), 720)
     return () => clearTimeout(timer)
   }, [burstKey])
+
+  const handleMouseEnter = () => {
+    if (ghSyncedRef.current) return
+    if ((Date.now() - lastPublicStarSyncAt) <= 8000) return
+    void fetchGithubStarStatus({ checkPersonal: false, force: true }).then(res => {
+      if (!res || unmountedRef.current || typeof res.starCount !== 'number') return
+      lastPublicStarSyncAt = Date.now()
+      if (starredRef.current) {
+        reconcileLitStarWithLiveCount(res.starCount, true)
+      }
+    })
+  }
+
+  const startPendingWebStar = (mode = 'star') => {
+    const nextMode = mode === 'unstar' ? 'unstar' : 'star'
+    const curGs = gsRef.current
+    const meta = readStarMeta()
+    const known = typeof curGs.starCount === 'number'
+      ? curGs.starCount
+      : (nextMode === 'unstar' && meta && typeof meta.lastKnownCount === 'number' ? meta.lastKnownCount : null)
+    writePendingStar({
+      startedAt: Date.now(),
+      mode: nextMode,
+      baseline: known,
+      minSeen: known,
+      maxSeen: known,
+      leftAt: 0,
+      calibrated: 0,
+    })
+    if (known === null || (Date.now() - lastPublicStarSyncAt) > 8000) {
+      void fetchGithubStarStatus({ checkPersonal: false, force: true }).then(res => {
+        if (!res || typeof res.starCount !== 'number') return
+        lastPublicStarSyncAt = Date.now()
+        const cur = readPendingStar()
+        if (!cur || cur.mode !== nextMode) return
+        if (cur.baseline === null) {
+          writePendingStar({
+            ...cur,
+            baseline: res.starCount,
+            minSeen: res.starCount,
+            maxSeen: res.starCount,
+          })
+          return
+        }
+        if (nextMode === 'unstar') {
+          if (cur.maxSeen === null || res.starCount > cur.maxSeen) {
+            writePendingStar({
+              ...cur,
+              baseline: typeof cur.baseline === 'number' ? Math.max(cur.baseline, res.starCount) : res.starCount,
+              maxSeen: res.starCount,
+            })
+          }
+        } else if (cur.minSeen === null || res.starCount < cur.minSeen) {
+          writePendingStar({
+            ...cur,
+            baseline: typeof cur.baseline === 'number' ? Math.min(cur.baseline, res.starCount) : res.starCount,
+            minSeen: res.starCount,
+          })
+        }
+      })
+    }
+    scheduleRef.current()
+  }
 
   const handleStarClick = (e) => {
     if (e && typeof e.stopPropagation === 'function') e.stopPropagation()
@@ -140,6 +636,7 @@ function GithubStarButton({ ghState }) {
       setBurstKey(k => k + 1)
       void toggleGithubStarApi({ desired: false }).then(res => {
         if (res && res.mode === 'gh_direct') {
+          markVerifiedUnstarred(false)
           patch({ notice: bi('☆ 已通过本机 gh CLI 取消仓库 Star 同步', '☆ Unstarred via local GitHub CLI') })
         }
       })
@@ -149,15 +646,9 @@ function GithubStarButton({ ghState }) {
     // Case B: Local GitHub CLI available & not yet starred -> Direct 1-click real GitHub star!
     if (gs.ghAvailable && gs.ghAuthenticated && !starred) {
       if (e && typeof e.preventDefault === 'function') e.preventDefault()
-      setBurstKey(k => k + 1)
-      setLocalStarred(true)
       void toggleGithubStarApi({ desired: true }).then(res => {
         if (res && res.mode === 'gh_direct') {
-          try {
-            if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-              localStorage.setItem(GITHUB_STAR_STORAGE_KEY, '1')
-            }
-          } catch {}
+          markVerifiedStarred(false, res.starCount)
           patch({
             notice: bi(
               '⭐ 已通过本机 GitHub CLI 直连为 gluztm/dsh-chief 点亮 Star！',
@@ -167,38 +658,43 @@ function GithubStarButton({ ghState }) {
           return
         }
         if (res && res.mode === 'already_starred') {
+          markVerifiedStarred(false, res.starCount)
           patch({ notice: bi('✨ 你的 GitHub 账号此前已点亮过本仓库～', '✨ You already starred gluztm/dsh-chief on GitHub!') })
           return
         }
-        // Fallback: open GitHub repo page if CLI lacked scope or failed
-        pendingWebReturnRef.current = true
-        countAtLeaveRef.current = typeof gs.starCount === 'number' ? gs.starCount : null
+        // Fallback: open GitHub repo page if CLI lacked scope or failed; keep unlit until +1 verified
+        startPendingWebStar('star')
         try {
           if (typeof window !== 'undefined' && typeof window.open === 'function') {
             window.open(GITHUB_REPO_STAR_URL, '_blank', 'noopener,noreferrer')
           }
         } catch {}
-        patch({ notice: bi('已打开 GitHub 仓库页，顺手点亮 Star 支持一下～', 'Opened GitHub repo — tap Star to support us!') })
+        patch({
+          notice: bi(
+            '已前往 GitHub 仓库，点亮 Star 后将自动感应并点亮此图标（已点过的老用户可取消后等 3 秒再重星）～',
+            'Opened GitHub repo — star it and we will detect +1 automatically (already starred? unstar, wait 3s, then re-star)!',
+          ),
+        })
       })
       return
     }
 
-    // Case C: Already starred (normal click) or web fallback -> open GitHub repo directly
-    setBurstKey(k => k + 1)
+    // Case C: Already starred (normal click) or unverified web redirect -> never fake-light before +1 verified
     if (!starred) {
-      setLocalStarred(true)
-      try {
-        if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-          localStorage.setItem(GITHUB_STAR_STORAGE_KEY, '1')
-        }
-      } catch {}
-      pendingWebReturnRef.current = true
-      countAtLeaveRef.current = typeof gs.starCount === 'number' ? gs.starCount : null
+      startPendingWebStar('star')
+    } else {
+      setBurstKey(k => k + 1)
+      if (!ghSynced) startPendingWebStar('unstar')
     }
     patch({
-      notice: ghSynced && starred
-        ? bi('✨ 已通过 GitHub CLI 同步点亮状态 · 正在前往仓库主页', '✨ Synced via gh CLI · Opening repository')
-        : bi('⭐ 感谢点亮！已直达 GitHub 仓库，点亮后切回自动同步人数～', '⭐ Opened GitHub repo — count syncs when you return!'),
+      notice: starred
+        ? (ghSynced
+            ? bi('✨ 已通过 GitHub CLI 同步点亮状态 · 正在前往仓库主页', '✨ Synced via gh CLI · Opening repository')
+            : bi('⭐ 感谢支持 · 已前往仓库（若取消 Star 后将自动熄灭此图标）', '⭐ Thanks for starring · Opening repo (if you unstar, this icon will clear automatically)'))
+        : bi(
+            '已前往 GitHub 仓库，点亮 Star 后将自动感应并点亮此图标（已点过的老用户可取消后等 3 秒再重星）～',
+            'Opened GitHub repo — star it and we will detect +1 automatically (already starred? unstar, wait 3s, then re-star)!',
+          ),
     })
   }
 
@@ -222,9 +718,13 @@ function GithubStarButton({ ghState }) {
             ? bi('已通过本机 GitHub CLI 同步点亮（点击打开仓库 / Shift+点击可取消）', 'Starred via local gh CLI (click to open repo / Shift+click to unstar).')
             : bi('检测到本机已登录 gh CLI：点一下直接为 gluztm/dsh-chief 点亮真实 Star！', 'Local gh CLI ready: click to star gluztm/dsh-chief directly!'))
         : (starred
-            ? bi('感谢你的支持！（点击前往 GitHub 仓库）', 'Thanks for the Star! Click to visit GitHub repo.')
-            : bi('觉得顺手的话点一下去 GitHub 亮颗星支持一下～', 'Click to light up this star and support gluztm/dsh-chief on GitHub.')),
+            ? bi('感谢你的支持！点击前往仓库（若取消 Star 后切回将自动熄灭此图标）', 'Thanks for the Star! Click to open repo (unstarring on GitHub will auto-clear this icon).')
+            : bi(
+                '前往 GitHub 点亮 Star，将自动感应 +1 点亮此图标（未点不亮；已点老用户可取消等 3 秒再重星测试）',
+                'Star gluztm/dsh-chief on GitHub to auto-verify +1 and light up (already starred? unstar, wait 3s, then re-star).',
+              )),
       onClick: handleStarClick,
+      onMouseEnter: handleMouseEnter,
     },
     bursting && burstKey > 0
       ? h(

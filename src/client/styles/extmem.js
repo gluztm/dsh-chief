@@ -515,13 +515,13 @@ export const CSS_EXTMEM = `
     flex: 0 0 5.5px;
     border-radius: 50%;
     background: var(--label-dot);
-    box-shadow: 0 0 5px rgba(244, 247, 255, 0.45);
+    box-shadow: 0 0 6px var(--label-dot);
   }
-  .dnb-extmem-space-label[data-cat="preference"] { --label-dot: #dceaff; }
-  .dnb-extmem-space-label[data-cat="rule"] { --label-dot: #f5ead6; }
-  .dnb-extmem-space-label[data-cat="decision"] { --label-dot: #e4e0fa; }
-  .dnb-extmem-space-label[data-cat="lesson"] { --label-dot: #d6f2ea; }
-  .dnb-extmem-space-label[data-cat="bond"] { --label-dot: #f5dfe8; }
+  .dnb-extmem-space-label[data-cat="preference"] { --label-dot: #58b4ff; }
+  .dnb-extmem-space-label[data-cat="rule"] { --label-dot: #ffb057; }
+  .dnb-extmem-space-label[data-cat="decision"] { --label-dot: #b794ff; }
+  .dnb-extmem-space-label[data-cat="lesson"] { --label-dot: #5ce08a; }
+  .dnb-extmem-space-label[data-cat="bond"] { --label-dot: #ff8eb8; }
   .dnb-extmem-space-label.is-hub {
     color: #f8fbff;
     background: rgba(9, 13, 21, 0.76);

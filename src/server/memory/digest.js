@@ -542,7 +542,7 @@ export function renderDigest(board, extras) {
       + '  1. 逢变必记：定目标、拆任务、切换推进(doing)/受阻(blocked)/完成(done)、产出结论或断点时，必须当轮调用 chief_board（graph.plan / task.update / cursor.set / note.write）或 chief_memory 落盘，纯文字口头宣告无效。\n'
       + '  2. 逢协必传：派发子代理、给子代理/主代理/联动窗口传话同步关键发现时，必须调用 chief_board 的 task.dispatch / team.steer / mail.send（务必写明目标代理名，跨会话子代理须带「会话名/子代理名」）；若调用 wait_agent 或等待跨会话回复，切勿无上限干等，超时后先查 mail.inbox 或主动 mail.send 催促对方 lead。\n'
       + '  3. 仅在真正撞墙且确认无解（或用户明确要求记下规矩）时，才调用 chief_board({ action: "bounds.propose", field: "forbidden"|"allowed"|"notes", item: "简明条文", reason: "原因" }) 呈交确认；切勿把日常小问题或开发细节动辄上报成禁止红线。\n'
-      + '  4. 关键关口自主会诊（人定方向，AI 自把关）：仅在准备大改核心结构前（before_edit）、连续两轮卡壳未突破（stuck）、准备推翻方案改道（pivot）或宣称复杂任务完工前（before_done），可主动调用 chief_board({ action: "chief.consult", stage, question }) 获取只读建设性第二意见；日常问答、查资料与小修小改严禁乱问，避免拖慢与耗费额度。'
+      + '  4. 关键关口自主会诊与正向求助：准备大改核心结构前（before_edit）、连续两轮卡壳未突破（stuck）、准备推翻方案改道（pivot）或宣称复杂任务完工前（before_done），推荐调用 chief_advisor({ stage, question })（亦兼容 chief_board({ action: "chief.consult", stage, question })）获取只读建设性第二意见；日常问答、查资料与小修小改严禁乱问，切勿把日常小问题或开发细节动辄上报成禁止红线。若遇缺失资源/权限或被过严自定义拦截规则误拦，可调用 chief_advisor({ mode: "request_support", category, title, detail }) 向用户申请放行。'
       + (extras && extras.smartCompactActive
         ? '\n  5. 智选压缩协同：当前已启用「✦ 智选」无阈值共管（硬阈值不触发）；当完成一个阶段子步、排查收口、或上下文占用接近 35%+ 时，主动调用 chief_board({ action: "context.compact", text: "本阶段关键事实与断点摘要" })，由助手自动抢救归档入本会话档案柜并轻装压缩。'
         : '')

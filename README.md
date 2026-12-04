@@ -7,7 +7,7 @@
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/zh/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
 <!-- HERO_BANNER_SLOT: replace this image when the next-gen custom hero artwork is ready -->
-<img src="assets/hero-banner.webp?v=2.3.0" alt="dsh-chief v2.3.0 深海琉璃虎鲸与棱镜安全护盾主视觉" width="100%" />
+<img src="assets/hero-banner.webp?v=2.4.0" alt="dsh-chief v2.4.0 深海琉璃虎鲸与棱镜安全护盾主视觉" width="100%" />
 
 <sub>普通窗口默认零介入 · 新会话 L0 只读 · 0 外部依赖 · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">B 站实机演示 (BV1Fksq6iEw8)</a></sub>
 
@@ -46,8 +46,8 @@
 # 从 GitHub main 最新代码直接安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v2.3.0 预构建 Release 包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.3.0/dsh-chief-2.3.0.tgz
+# 安装 v2.4.0 预构建 Release 包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.4.0/dsh-chief-2.4.0.tgz
 ```
 
 | DeepSeek Harness (DSH) 版本 | 面板 / 看板 / 三层档案 / 安全拦截 | 命名子代理树 (`task.dispatch` / `team.*`) | 说明 |
@@ -143,15 +143,13 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 ## 深入了解
 
 <details>
-<summary>v2.3.0 核心更新亮点（少设限停误拦 · 自主顾问会诊 · 默认静默减噪 · 认知桌面升级 · 五套主题平衡）</summary>
+<summary>v2.4.0 核心更新亮点（L0 顾问模式进化 · 双位置进度与随时打断 · 零缓存双向亮星 · 五色记忆星空）</summary>
 
-- **🫥 默认静默与顶栏减负 · 摸头三档说话频率**：新会话默认静音零打扰，顶栏收口为唯一主状态胶囊（合并免打扰、手动/巡检/托管与用量概览）并原位保留 `v2.3.0` 与 `★`；主导航首签更名为 **「主页」**；点击顶栏助手昵称无框摸头切换 **沉默 / 关键点插话 / 话痨**（配语义图标与气泡），纯普通对话持续保持 0 字节隔离。
-- **🩺 轻量自主顾问会诊 & 少设限、停误拦**：即使在默认只读模式下，主对话也能在动手前、卡住、换方案或完工前请助手同步把关（带防刷屏冷却节制与首尾初心保真）；先输出针对项目的建设性建议、绝不后台静默乱添拦截规矩；切回手动或关闭安全拦截不再被空转催促打断，收窄涉密词误伤，文字规矩命中改走弹窗一键放行，且关闭防护可一键暂停生效规则。
-- **📌 认知桌面存在感与原地调控**：「资料」页顶部新增常驻认知桌面舞台，卡片右上角一键「上桌 / 已在桌」，「主页」顶栏紧凑条直达展开，支持 4 档规模预设、槽位/预算微调及并发竞态修复。
-- **🎨 五套主题打磨与「晨雾琉璃」重构**：确立 `经典纯粹` 置顶 + 4 套风格预设；将「晨雾琉璃」重塑为月白晨雾 · 霁青琉璃并净化深空 2D/3D 星图；记忆页五维画像合并为整洁单段展示。
-- **🛡️ Issue #8 自动续跑根治、本地语音防叠音与架构收口**：彻底修复新版 DeepSeek Harness 正常答完后仍误判沉默并连续续跑的问题；加入跨刷新/多窗口语音并发互斥去重；12 个超长文件无环拆解为 **64 后端 + 80 前端精炼模块**（10 安全内核 MD5 锁定）。
+- **🩺 L0 顾问模式全面进化与正向求助通道**：提供独立 `chief_advisor` 顾问工具与 `/advisor` 零消耗指令；支持全局开关、单对话设「无」、3 档顾问上下文视野以及视觉截图自动透传（不支持看图自动纯文本降级）；被误拦或需资源授权时走置顶「请求支持」通道一键放行，彻底减少误设限。
+- **📊 双位置实时进度条与顶栏药丸统计**：Chief 首页顶部与主对话回合尾部同步呈现顾问状态（15 秒显耗时、35 秒友好提示、最长 5 分钟并支持随时打断与截断标记，全会话共享单路刷新省资源）；顶栏状态药丸联动工作态并在用量弹层展示「顾问会诊」次数与耗时。
+- **⭐ 仓库亮星真·双向零缓存同步 & 🌌 五色 3D 记忆星空**：不装命令行工具也能真实感应点亮/取消星标（带冷启动 6 秒延迟兜底）；找回 3D 记忆星空五类鲜明配色；修复单会话切模型串台及等待授权/提问态误催促。
 
-查看 `v1.0.0` – `v2.3.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
+查看 `v1.0.0` – `v2.4.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
 
 </details>
 
@@ -177,19 +175,20 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>模块架构、4 个模型工具与本地安全边界（v2.3.0）</summary>
+<summary>模块架构、5 个模型工具与本地安全边界（v2.4.0）</summary>
 
-`v2.3.0` 采用 **64 个后端模块 + 80 个前端模块**（0 外部 npm 依赖、无环依赖、无 `export let`），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** 与 **[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)**。
+`v2.4.0` 采用 **66 个后端模块 + 81 个前端模块**（0 外部 npm 依赖、无环依赖、无 `export let`），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** 与 **[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)**。
 
 | 分层 | 模块范围 | 关键边界与机制 |
 | :--- | :--- | :--- |
-| **前端视图 (`src/client/`)** | `80` 模块（含 `v3/` 5 套主题体系与样式拆分子模块、`chief-composer.js`、`voice-stage.js`、`settings-section.js`） | 右侧栏与顶部大屏双形态；27 条同源环回 API（异常 fail-closed `403`） |
+| **前端视图 (`src/client/`)** | `81` 模块（含 `v3/` 5 套主题体系、首页与回合尾部 `AdvisorTurnTail` 共享轮询、风格拆分子模块） | 右侧栏与顶部大屏双形态；27 条同源环回 API（异常 fail-closed `403`） |
 | **安全与存储内核 (`src/server/safety/` 等)** | `src/server/safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
 | **参谋侧孤岛与外部协同** | `src/server/memory/*`、`src/server/extensions/*` | 记忆/画像/手记/主题/Star 对 `@lead` 严格 `0` 字节隔离；本机三端 CLI + 6 通道 HMAC 传呼 |
 
 | 注册工具 | 用途 | 常用动作 (`action`) |
 | :--- | :--- | :--- |
-| `chief_board` | 任务流、档案检索拉取、L0 只读顾问会诊、协同传信、安全墙查询与压缩 | `graph.plan`、`task.update`、`chief.consult`、`archive.search`、`archive.pull`、`wall.list`、`context.compact` |
+| `chief_advisor` | 独立 L0 只读顾问会诊（支持多模态截图与 3 档上下文）及正向请求支持 | `consult`、`request_support` |
+| `chief_board` | 任务流、档案检索拉取、协同传信、安全墙查询与压缩 | `graph.plan`、`task.update`、`archive.search`、`archive.pull`、`wall.list`、`context.compact` |
 | `chief_memory` | 会话热记忆读写（决策 / 进展 / 验证 / 风险） | `list`、`get`、`add`、`update`、`remove` |
 | `chief_boundaries` | 全局 `📌` 红线、必做检查与注意事项 | `get`、`set`、`add`、`pin`、`remove` |
 | `chief_handoff` | 预览并生成自包含跨窗口 Markdown 交接单 | `preview` / 会话接力 |
