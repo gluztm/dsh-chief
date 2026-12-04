@@ -790,10 +790,11 @@ export const CSS_TASKS_FLOW = `
   .dnb-canvas {
     position: relative;
     border-radius: 13px;
-    border: 1px solid var(--dnb-border);
-    background-color: var(--dnb-surface-sub, var(--dnb-card));
-    background-image: radial-gradient(var(--dnb-border-strong) 1px, transparent 1px);
-    background-size: 18px 18px;
+    border: 1px solid var(--dnb-canvas-border, var(--dnb-border));
+    background-color: var(--dnb-canvas-bg, var(--dnb-surface-sub, var(--dnb-card)));
+    background-image: var(--dnb-canvas-bg-image, none);
+    background-size: var(--dnb-canvas-bg-size, auto);
+    box-shadow: var(--dnb-canvas-shadow, none);
     overflow: auto;
   }
   .dnb-canvas::-webkit-scrollbar { width: 5px; height: 5px; }

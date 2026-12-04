@@ -105,18 +105,18 @@ function makeStrictCordisContext(services, declaredInject = new Set(), handlers 
 }
 
 try {
-  const storeMod = await import(modUrl('board-store.js'))
-  const subagentMod = await import(modUrl('subagent-runtime.js'))
-  const actionsMod = await import(modUrl('board-actions.js'))
-  const toolsMod = await import(modUrl('model-tools.js'))
-  const routesMod = await import(modUrl('api-routes.js'))
-  const hooksMod = await import(modUrl('runtime-hooks.js'))
-  const stateMod = await import(modUrl('chief-state.js'))
-  const chiefMod = await import(modUrl('chief.js'))
-  const guardMod = await import(modUrl('idle-guard.js'))
-  const schemaMod = await import(modUrl('board-schema.js'))
-  const reviewMod = await import(modUrl('chief-review.js'))
-  const execMod = await import(modUrl('chief-executor.js'))
+  const storeMod = await import(modUrl('src/server/board/board-store.js'))
+  const subagentMod = await import(modUrl('src/server/board/subagent-runtime.js'))
+  const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+  const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
+  const routesMod = await import(modUrl('src/server/core/api-routes.js'))
+  const hooksMod = await import(modUrl('src/server/core/runtime-hooks.js'))
+  const stateMod = await import(modUrl('src/server/core/chief-state.js'))
+  const chiefMod = await import(modUrl('src/server/core/chief.js'))
+  const guardMod = await import(modUrl('src/server/board/idle-guard.js'))
+  const schemaMod = await import(modUrl('src/server/board/board-schema.js'))
+  const reviewMod = await import(modUrl('src/server/core/chief-review.js'))
+  const execMod = await import(modUrl('src/server/chief-executor.js'))
 
   // Sanity check that Proxy simulates Cordis 4.2 strictness faithfully
   {

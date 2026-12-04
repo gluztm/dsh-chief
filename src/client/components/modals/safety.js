@@ -441,7 +441,7 @@ export function ElevationRequestModal({ view }) {
       h(
         'div',
         { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
-        h('span', { style: { fontSize: 13.5, fontWeight: 700, color: '#60a5fa' } }, '⬆️ 参谋长申请更高权限'),
+        h('span', { style: { fontSize: 13.5, fontWeight: 700, color: '#60a5fa' } }, '⬆️ 助手申请更高权限'),
         h('button', {
           type: 'button',
           className: 'dnb-icon-btn',
@@ -462,7 +462,7 @@ export function ElevationRequestModal({ view }) {
           h('span', { className: 'dnb-op-code' },
             (() => {
               const rawBy = String(req.by || 'chief').trim()
-              const byMap = { chief: '参谋长', lead: '主对话', user: '你', operator: '你', system: '系统' }
+              const byMap = { chief: '助手', lead: '主对话', user: '你', operator: '你', system: '系统' }
               return byMap[rawBy] || rawBy
             })()),
         ),

@@ -58,12 +58,12 @@ try {
   // B1: Version alignment (1.8.0), files[] & v1.8.0 client bundle markers
   // =========================================================================
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
-  const schemaMod = await import(modUrl('board-schema.js'))
+  const schemaMod = await import(modUrl('src/server/board/board-schema.js'))
   const constMod = await import(modUrl('src/client/constants.js'))
   assert.ok(/^(?:1\.(?:[89]|[1-9]\d)|[2-9]\.\d+)\.\d+/.test(pkgJson.version), `B1 package.json must be >= 1.8.0, got ${pkgJson.version}`)
   assert.equal(schemaMod.BACKEND_BUILD, pkgJson.version, 'B1 board-schema BACKEND_BUILD must align with package.json')
   assert.equal(constMod.EXPECTED_BACKEND_BUILD, pkgJson.version, 'B1 constants EXPECTED_BACKEND_BUILD must align with package.json')
-  assert.ok(Array.isArray(pkgJson.files) && pkgJson.files.includes('github-star.js'), 'B1 package.json files must include github-star.js')
+  assert.ok(Array.isArray(pkgJson.files) && (pkgJson.files.includes('src/server/extensions/*.js') || pkgJson.files.includes('src/server/extensions/github-star.js')), 'B1 package.json files must include src/server/extensions/*.js')
   assert.equal(pkgJson.files.includes('private-brain.js'), false, 'B1 package.json files must NOT include private-brain.js')
   assert.equal(fs.existsSync(path.join(PKG, 'private-brain.js')), false, 'B1 private-brain.js must be removed')
   assert.equal(fs.existsSync(path.join(PKG, 'src', 'client', 'tabs', 'brain.js')), false, 'B1 src/client/tabs/brain.js must be removed')
@@ -206,10 +206,10 @@ try {
 
   // Mount index.js once for B10, B12, and 27-route invariant checks
   const idxMod = await import(modUrl('index.js'))
-  const stateMod = await import(modUrl('chief-state.js'))
-  const netMod = await import(modUrl('chief-network.js'))
-  const storeMod = await import(modUrl('board-store.js'))
-  const subagentMod = await import(modUrl('subagent-runtime.js'))
+  const stateMod = await import(modUrl('src/server/core/chief-state.js'))
+  const netMod = await import(modUrl('src/server/core/chief-network.js'))
+  const storeMod = await import(modUrl('src/server/board/board-store.js'))
+  const subagentMod = await import(modUrl('src/server/board/subagent-runtime.js'))
 
   const routes = new Map()
   const tools = new Map()
@@ -477,7 +477,7 @@ try {
   // =========================================================================
   // B12: Option 1 Real GitHub Star Sync & Zero Plain-Session Intrusion
   // =========================================================================
-  const starMod = await import(modUrl('github-star.js'))
+  const starMod = await import(modUrl('src/server/extensions/github-star.js'))
   const prevDisableFetch = process.env.DSH_CHIEF_DISABLE_GITHUB_FETCH
   const prevGhBin = process.env.DSH_CHIEF_GH_BIN
   try {
@@ -872,12 +872,12 @@ try {
   // B14: Collab Friction & Guard Regression Gate (Auto-Continue, Idle-Guard, Cross-Session Disambiguation & Hooks)
   // =========================================================================
   {
-    const acMod = await import(modUrl('auto-continue.js'))
-    const guardMod = await import(modUrl('idle-guard.js'))
-    const actionsMod = await import(modUrl('board-actions.js'))
-    const toolsMod = await import(modUrl('model-tools.js'))
-    const routesMod = await import(modUrl('api-routes.js'))
-    const hooksMod = await import(modUrl('runtime-hooks.js'))
+    const acMod = await import(modUrl('src/server/board/auto-continue.js'))
+    const guardMod = await import(modUrl('src/server/board/idle-guard.js'))
+    const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+    const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
+    const routesMod = await import(modUrl('src/server/core/api-routes.js'))
+    const hooksMod = await import(modUrl('src/server/core/runtime-hooks.js'))
 
     // B14.1: auto-continue silent-end & child anti-wake
     const leadB14 = 'lead-root-b14'
@@ -1263,11 +1263,11 @@ try {
   // B15: Peer Drop Recovery & Cross-Session Sync Gate
   // =========================================================================
   {
-    const acMod = await import(modUrl('auto-continue.js'))
-    const actionsMod = await import(modUrl('board-actions.js'))
-    const toolsMod = await import(modUrl('model-tools.js'))
-    const routesMod = await import(modUrl('api-routes.js'))
-    const hooksMod = await import(modUrl('runtime-hooks.js'))
+    const acMod = await import(modUrl('src/server/board/auto-continue.js'))
+    const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+    const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
+    const routesMod = await import(modUrl('src/server/core/api-routes.js'))
+    const hooksMod = await import(modUrl('src/server/core/runtime-hooks.js'))
 
     // B15.1: Mid-turn dsh-chief-relay steer resets stale turnOutput/tools so subsequent silent end recovers
     const hSid = 'sess-b15-helper-ac'
@@ -1493,9 +1493,9 @@ try {
   // B16: Smart Compact pressure-tier hint, cooldown reschedule & 40%+ fallback
   // =========================================================================
   {
-    const reviewMod = await import(modUrl('chief-review.js'))
-    const actionsMod = await import(modUrl('board-actions.js'))
-    const toolsMod = await import(modUrl('model-tools.js'))
+    const reviewMod = await import(modUrl('src/server/core/chief-review.js'))
+    const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+    const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
 
     const bus16 = {
       hostState: {
@@ -1683,9 +1683,9 @@ try {
   // B17: Chief short-term chat sliding window (anti-amnesia, receipt filtering & 6-turn cap)
   // =========================================================================
   {
-    const cmdMod = await import(modUrl('chief-commands.js'))
-    const actionsMod = await import(modUrl('board-actions.js'))
-    const toolsMod = await import(modUrl('model-tools.js'))
+    const cmdMod = await import(modUrl('src/server/core/chief-commands.js'))
+    const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+    const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
 
     const bus17 = {
       hostState: {

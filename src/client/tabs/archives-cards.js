@@ -65,14 +65,14 @@ function resolveDossierViewerMeta(item, scope) {
   const vs = item && item.viewerStatus && typeof item.viewerStatus === 'object' ? item.viewerStatus : null
   const fullLabel = (vs && vs.label) || (vs && vs.badgeText) || (
     item && item.takenOut
-      ? '已放到桌面：主对话和参谋都能看'
+      ? '已放到桌面：主对话和助手都能看'
       : scope === 'precipitated'
-        ? '仅你可见：主对话和参谋都看不到'
+        ? '仅你可见：主对话和助手都看不到'
         : scope === 'global'
-          ? (item && item.chiefMounted ? '参谋正在看 · 主对话看不到' : (item && item.hasHook ? '参谋可按关键词查看 · 主对话看不到' : '仅你可见（还没打标签）'))
-          : (item && item.leadPulled ? '主对话已查看 · 参谋也能看' : (item && item.hasHook ? '主对话可按关键词查看 · 参谋能看' : '仅参谋能看（还没打标签）'))
+          ? (item && item.chiefMounted ? '助手正在看 · 主对话看不到' : (item && item.hasHook ? '助手可按关键词查看 · 主对话看不到' : '仅你可见（还没打标签）'))
+          : (item && item.leadPulled ? '主对话已查看 · 助手也能看' : (item && item.hasHook ? '主对话可按关键词查看 · 助手能看' : '仅助手能看（还没打标签）'))
   )
-  let shortText = '参谋'
+  let shortText = '助手'
   let dataViewer = 'chief'
   if ((vs && (vs.code === 'on_desktop' || vs.mode === 'desktop')) || (item && item.takenOut)) {
     dataViewer = 'desktop'
@@ -164,13 +164,13 @@ export function ArchiveEditorCard({ folders, editor, defaultScope = '' }) {
       { style: { display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap' } },
       h('select', {
         className: 'dnb-input',
-        style: { flex: 1, minWidth: 130, height: 28, fontSize: 11.5, padding: '0 8px' },
+        style: { flex: 1, minWidth: 130, height: 30, fontSize: 12, padding: '0 24px 0 10px' },
         value: editor.folder || 'coords',
         onChange: e => updateField({ folder: e.target.value }),
       }, folderList.map(f => h('option', { key: f.id, value: f.id }, '抽屉：' + f.label))),
       h('select', {
         className: 'dnb-input',
-        style: { width: 110, height: 28, fontSize: 11.5, padding: '0 8px' },
+        style: { width: 120, height: 30, fontSize: 12, padding: '0 24px 0 10px' },
         value: editor.paperclip || 'silver',
         onChange: e => updateField({ paperclip: e.target.value }),
       },
@@ -702,7 +702,7 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
                       : null,
                   )
                 })
-              : h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', padding: '2px 0' } }, '还没拆出要点，点右下角 ⋯ 让参谋长整理一下。'),
+              : h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', padding: '2px 0' } }, '还没拆出要点，点右下角 ⋯ 让助手整理一下。'),
 
           // WikiLinks & Backlinks
           (outgoingLinks.length > 0 || incomingLinks.length > 0)
@@ -835,7 +835,7 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
                       h('div', { style: { fontSize: 11, fontWeight: 600, color: 'var(--dnb-text)', display: 'flex', gap: 6, flexWrap: 'wrap' } },
                         h('span', null, `#${hIdx + 1}`),
                         h('span', { style: { fontSize: 10, color: 'var(--dnb-text-3)', fontWeight: 400 } },
-                          `${snap.by === 'chief' ? '参谋' : '用户'} · ${snap.updatedAt ? timeLabel(snap.updatedAt) : '旧版'}`),
+                          `${snap.by === 'chief' ? '助手' : '用户'} · ${snap.updatedAt ? timeLabel(snap.updatedAt) : '旧版'}`),
                       ),
                       h('div', {
                         style: {
@@ -900,10 +900,10 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
                       if (!item.chiefMounted && !isBoundSession) return
                       void mutateArchiveApi(
                         { op: item.chiefMounted ? 'unmountChief' : 'mountChief', archiveId: item.id, vaultScope: 'global' },
-                        item.chiefMounted ? '已取消参谋参阅' : '👁️ 已开放参谋参阅',
+                        item.chiefMounted ? '已取消助手参阅' : '👁️ 已开放助手参阅',
                       )
                     },
-                  }, item.chiefMounted ? '参谋参阅中' : '参谋参阅')
+                  }, item.chiefMounted ? '助手参阅中' : '助手参阅')
                 : h('button', {
                     type: 'button',
                     className: 'dnb-mini-btn',
@@ -1000,7 +1000,7 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
                         setOpenMenuKey('')
                         void requestOrganizeArchives({ ids: [item.id], scope: 'selected', vaultScope: activeScope })
                       },
-                    }, '✦ 让参谋重整这份'),
+                    }, '✦ 让助手重整这份'),
                     points.length > 1
                       ? h('button', {
                           type: 'button',

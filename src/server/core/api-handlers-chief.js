@@ -1,0 +1,685 @@
+/**
+ * HTTP API route handlers (chief) extracted from api-routes.js.
+ */
+import {
+  loadChiefState,
+  resolveWorkspaceConfig,
+  setPeerLink,
+  listChiefModels,
+  deliverCrossMessage,
+  getChiefView,
+  recommendAndSetCompactThreshold,
+  askOrCommandChief,
+  consolidateBoundsWithChief,
+  handleSuggestionDecision,
+  executeBatchSuggestions,
+  updateChiefConfig,
+  suggestCoreObjectiveWithChief,
+  relayArchivesWithChief,
+  handleApprovalDecision,
+  handleElevationDecision,
+  scheduleChiefTurnReview,
+} from './chief.js'
+import {
+  mutateChiefState,
+  ensureWorkspace,
+  queueChiefApproval,
+  normalizeSuggestion,
+  hasValidChiefRiskAck,
+  setBubbleHarnessMembership,
+  setBubbleManualLock,
+  appendChiefAuditLog,
+  clamp,
+  SUGGESTIONS_CAP,
+  CHAT_CAP,
+  nextId,
+} from './chief-state.js'
+import {
+  listPeerDirectory,
+  computeBubbleState,
+  dispatchBubbleHarness,
+  refreshBubbleDiscovery,
+} from './chief-network.js'
+import {
+  DEFAULT_CHIEF_PERMISSION_MODE,
+  normalizePermissionMode,
+  permissionRank,
+  buildCapabilityScope,
+} from '../chief-executor.js'
+
+export async function handleChiefView(ctx, req, res) {
+  const { runtime, boardFileFor, boardForSession, makeChiefDeps, sendJson, readBody, markSessionActivated } = ctx
+  try {
+    const url = new URL(req.url || '/', 'http://127.0.0.1')
+    let sessionId = url.searchParams.get('session') || ''
+    let regenerate = url.searchParams.get('regenerate') === '1'
+    const qSync = url.searchParams.get('syncHandoff')
+    let syncHandoff = qSync === '1' || qSync === 'true' ? true : (qSync === '0' || qSync === 'false' ? false : undefined)
+    if (req.method === 'POST') {
+      const body = await readBody(req).catch(() => ({}))
+      if (typeof body.session === 'string' && body.session) sessionId = body.session
+      if (body.regenerate === true) regenerate = true
+      if (typeof body.syncHandoff === 'boolean') syncHandoff = body.syncHandoff
+    }
+    if (regenerate) markSessionActivated(sessionId)
+    const view = await getChiefView(makeChiefDeps(runtime), sessionId, { regenerate, autoSummarize: !regenerate, syncHandoff })
+    if (view && view.handoffSyncResult && view.handoffSyncResult.synced && sessionId) {
+      sendJson(res, 200, { ...view, board: boardForSession(boardFileFor(sessionId)) })
+      return
+    }
+    sendJson(res, 200, view)
+  } catch (error) {
+    sendJson(res, 500, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefAsk(ctx, req, res) {
+  const { runtime, boardFileFor, boardForSession, makeChiefDeps, sendJson, readBody, markSessionActivated, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req)
+    const sessionId = typeof body.session === 'string' ? body.session : ''
+    markSessionActivated(sessionId)
+    const out = await askOrCommandChief(makeChiefDeps(runtime), {
+      sessionId,
+      text: typeof body.text === 'string' ? body.text : '',
+      forcedTarget: typeof body.target === 'string' ? body.target : '',
+      forcedMode: typeof body.mode === 'string' ? body.mode : 'steer',
+      quickAction: typeof body.quickAction === 'string' ? body.quickAction.trim().slice(0, 40) : '',
+      images: Array.isArray(body.images) ? body.images : [],
+      voiceChat: Boolean(body.voiceChat),
+      voiceTranscriptId: typeof body.voiceTranscriptId === 'string' ? body.voiceTranscriptId.trim() : '',
+    })
+    const board = out.ok && sessionId ? boardForSession(boardFileFor(sessionId)) : undefined
+    sendJson(res, out.ok ? 200 : 400, board ? { ...out, board } : out)
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefRelayArchives(ctx, req, res) {
+  const { runtime, makeChiefDeps, resolveRootSessionId, sendJson, readBody, markSessionActivated, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req)
+    const sessionId = typeof body?.session === 'string' ? body.session : ''
+    const rootSid = resolveRootSessionId(sessionId) || sessionId || 'global'
+    markSessionActivated(rootSid)
+    const out = await relayArchivesWithChief(makeChiefDeps(runtime), {
+      sessionId: rootSid,
+      items: Array.isArray(body?.items) ? body.items : [],
+      instruction: typeof body?.instruction === 'string' ? body.instruction : '',
+      target: typeof body?.target === 'string' ? body.target : 'lead',
+      mode: typeof body?.mode === 'string' ? body.mode : 'steer',
+      cabinetId: typeof body?.cabinetId === 'string' ? body.cabinetId : '',
+    })
+    sendJson(res, out && out.ok === false ? 400 : 200, out)
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefRelay(ctx, req, res) {
+  const { runtime, makeChiefDeps, sendJson, readBody, markSessionActivated, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req)
+    const sessionId = typeof body.session === 'string' ? body.session : ''
+    markSessionActivated(sessionId)
+    const out = await deliverCrossMessage(makeChiefDeps(runtime), {
+      fromSession: sessionId,
+      fromLabel: typeof body.by === 'string' && body.by ? body.by : 'DSH 助手',
+      target: typeof body.target === 'string' ? body.target : 'lead',
+      subject: typeof body.subject === 'string' ? body.subject : '',
+      text: typeof body.text === 'string' ? body.text : '',
+      mode: typeof body.mode === 'string' ? body.mode : 'steer',
+      images: Array.isArray(body.images) ? body.images : [],
+    })
+    const view = await getChiefView(makeChiefDeps(runtime), sessionId, { autoSummarize: false })
+    sendJson(res, out.ok ? 200 : 400, { ...out, view })
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefModels(ctx, req, res) {
+  const { runtime, makeChiefDeps, sendJson } = ctx
+  try {
+    const url = new URL(req.url || '/', 'http://127.0.0.1')
+    const fresh = url.searchParams.get('fresh') === '1'
+    const sessionId = url.searchParams.get('session') || ''
+    const catalog = await listChiefModels(makeChiefDeps(runtime), fresh, sessionId)
+    sendJson(res, 200, { ok: true, ...catalog })
+  } catch (error) {
+    sendJson(res, 500, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefConfig(ctx, req, res) {
+  const { deps, runtime, boardFileFor, boardForSession, makeChiefDeps, resolveRootSessionId, runAction, sendJson, readBody, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req)
+    const sessionId = typeof body?.session === 'string' ? body.session : ''
+    const rootSid = resolveRootSessionId(sessionId) || sessionId || 'global'
+    const cleanBody = (body && typeof body === 'object') ? { ...body } : {}
+    delete cleanBody._fromUiPanel
+    if (cleanBody.toggleLockAgentEffort && typeof cleanBody.toggleLockAgentEffort === 'object') {
+      const lkTarget = String(cleanBody.toggleLockAgentEffort.target || 'lead').trim().slice(0, 64)
+      const lkVal = Boolean(cleanBody.toggleLockAgentEffort.locked)
+      const rawAliases = Array.isArray(cleanBody.toggleLockAgentEffort.aliases)
+        ? cleanBody.toggleLockAgentEffort.aliases.map(x => String(x || '').trim().slice(0, 64)).filter(Boolean)
+        : []
+      const shortT = lkTarget.includes('/') ? lkTarget.split('/').pop() : ''
+      const allKeys = Array.from(new Set([lkTarget, shortT, ...rawAliases].filter(Boolean)))
+      if (allKeys.length) {
+        const nextLocks = {
+          ...((cleanBody.lockedModelEfforts && typeof cleanBody.lockedModelEfforts === 'object') ? cleanBody.lockedModelEfforts : {}),
+        }
+        for (const k of allKeys) nextLocks[k] = lkVal
+        cleanBody.lockedModelEfforts = nextLocks
+      }
+    }
+    const updated = updateChiefConfig({
+      ...cleanBody,
+      sessionId: rootSid,
+      _fromUiPanel: true,
+      byUser: true,
+      by: 'operator',
+    })
+    let effortRes = null
+    if (updated && updated.ok !== false && body && body.directSetAgentEffort && typeof body.directSetAgentEffort === 'object') {
+      const chiefDeps = makeChiefDeps(runtime)
+      if (typeof chiefDeps.controlMainAgent === 'function') {
+        effortRes = await chiefDeps.controlMainAgent({
+          rootId: rootSid,
+          sessionId: sessionId || rootSid,
+          op: 'set_effort',
+          target: body.directSetAgentEffort.target || 'lead',
+          reasoningEffort: body.directSetAgentEffort.effort || 'medium',
+          reason: '用户从助手面板手动调节模型思考强度',
+          byUser: true,
+        }).catch(err => ({ ok: false, error: String(err && err.message || err) }))
+      }
+    }
+    const wantsInterventionOn = Boolean(body && body.tacticalModes && body.tacticalModes.intervention === true)
+    const coreObjDraft = typeof body?.coreObjective === 'string' ? body.coreObjective.trim() : ''
+    const targetSessionForBoard = sessionId || (rootSid !== 'global' ? rootSid : '')
+    if (updated && updated.ok !== false && wantsInterventionOn && coreObjDraft && targetSessionForBoard) {
+      runAction({
+        action: 'objective.set',
+        objective: coreObjDraft,
+        session: targetSessionForBoard,
+        by: 'operator',
+        _fromInterventionSetup: true,
+      })
+    }
+    if (updated && (updated.emergencyStopped || (updated.config && (updated.config.stopped || updated.config.paceMode === 'stopped')))) {
+      if (deps.hostState.activeAutoContinue && typeof deps.hostState.activeAutoContinue.cancelSession === 'function') {
+        deps.hostState.activeAutoContinue.cancelSession(sessionId, 'chief stopped')
+        if (rootSid && rootSid !== sessionId) deps.hostState.activeAutoContinue.cancelSession(rootSid, 'chief stopped')
+      }
+    }
+    let immediateKickoff = null
+    if (updated && updated.ok !== false && wantsInterventionOn && targetSessionForBoard && body && body.startImmediately === true) {
+      const boardNow = boardForSession(boardFileFor(targetSessionForBoard))
+      const lockedGoal = coreObjDraft || String((boardNow && boardNow.objective) || '').trim()
+      const stateNow = loadChiefState()
+      const ownWsNow = stateNow.workspaces && stateNow.workspaces[rootSid]
+      const cfgNow = resolveWorkspaceConfig(stateNow, rootSid)
+      const effectivePerm = normalizePermissionMode(cfgNow.permissionMode || DEFAULT_CHIEF_PERMISSION_MODE, {
+        requireAck: true,
+        hasChiefRiskAck: hasValidChiefRiskAck(ownWsNow),
+      })
+      const permRk = permissionRank(effectivePerm)
+      const agentsSvc = runtime && typeof runtime.get === 'function' ? runtime.get('agents') : null
+      const leadAg = agentsSvc && typeof agentsSvc.get === 'function' ? agentsSvc.get(targetSessionForBoard) : null
+      const leadRunning = Boolean(leadAg && leadAg.status === 'running')
+      if (lockedGoal && !cfgNow.stopped) {
+        const kickoffText = [
+          '【强介入已开启并锁定核心总目标 — 立即开始推进】',
+          `🎯 锁定核心总目标：${lockedGoal}`,
+          '请立即围绕上述已锁定的核心总目标核对当前看板任务与未完成项并直接推进执行（若已有待办先继续推进并在收尾时提交实测验证），无需等待用户再次手动输入“继续”。',
+        ].join('\n')
+        if (leadRunning) {
+          immediateKickoff = { triggered: false, alreadyRunning: true, mode: effectivePerm }
+        } else if (permRk >= 3) {
+          const chiefDeps = makeChiefDeps(runtime)
+          const delivRes = await deliverCrossMessage(chiefDeps, {
+            fromSession: rootSid,
+            fromLabel: 'DSH 助手 (强介入锁定目标立即推进)',
+            target: 'lead',
+            subject: '强介入已开启 · 立即围绕总目标推进',
+            text: kickoffText,
+            mode: 'followup',
+            envelopeKind: 'execution_request',
+          }).catch(err => ({ ok: false, error: String(err && err.message || err) }))
+          mutateChiefState((st) => {
+            const ws = ensureWorkspace(st, rootSid)
+            ws.chat.push({
+              id: nextId('chat'),
+              role: 'chief',
+              kind: 'receipt',
+              text: `- 【⚡ 强介入已锁定目标并立即推进】已自动向 \`@lead\` 下发首轮推进请求\n- 【🎯 锁定总目标】${lockedGoal.slice(0, 180)}`,
+              actions: [delivRes && delivRes.ok ? '⚡ 已立即唤醒推进' : '⚠️ 唤醒未送达'],
+              at: Date.now(),
+            })
+            if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+          })
+          immediateKickoff = { triggered: Boolean(delivRes && delivRes.ok), mode: effectivePerm }
+        } else if (permRk === 2) {
+          queueChiefApproval(rootSid, {
+            category: 'main_workflow',
+            operationLabel: '强介入开启 · 立即唤醒主对话推进',
+            targetLabel: '主对话 (@lead)',
+            reason: '强介入已锁定核心总目标，按 L2 参谋模式请您一键放行首轮推进执行请求（之后无需手动发“继续”）',
+            impact: '允许后立即向 @lead 投递首轮强介入推进指令',
+            preview: lockedGoal.slice(0, 220),
+            kind: 'relay',
+            capabilityScope: buildCapabilityScope({ kind: 'relay', tool: 'relay', target: 'lead' }),
+            payload: {
+              fromSession: rootSid,
+              fromLabel: 'DSH 助手 (强介入锁定目标立即推进)',
+              target: 'lead',
+              subject: '强介入已开启 · 立即推进',
+              text: kickoffText,
+              mode: 'followup',
+              envelopeKind: 'execution_request',
+            },
+            by: 'chief',
+          })
+          immediateKickoff = { triggered: false, queuedApproval: true, mode: effectivePerm }
+        } else {
+          mutateChiefState((st) => {
+            const ws = ensureWorkspace(st, rootSid)
+            const sug = normalizeSuggestion({
+              kind: 'relay',
+              fromAgent: '⚡ 强介入首轮就绪',
+              title: '立即向主对话发首轮强介入推进指令',
+              reason: `已锁定核心总目标并开启强介入（当前 ${effectivePerm === 'assistant' ? 'L1 助手档' : 'L0 顾问档'}，无权直改主对话工作流；升至 L2/L3 即可全自动推跑）。`,
+              target: 'lead',
+              targetLabel: '主对话 (@lead)',
+              mode: 'followup',
+              draftText: kickoffText,
+            })
+            if (sug) {
+              ws.suggestions.push(sug)
+              if (ws.suggestions.length > SUGGESTIONS_CAP) ws.suggestions = ws.suggestions.slice(-SUGGESTIONS_CAP)
+            }
+            ws.chat.push({
+              id: nextId('chat'),
+              role: 'chief',
+              kind: 'receipt',
+              text: `- 【⚡ 强介入已锁定核心总目标（当前 ${effectivePerm === 'assistant' ? 'L1' : 'L0'} 仅监督待命）】已生成首轮推进建议，升至 L2/L3 即可直接自动推动 \`@lead\`。\n- 【🎯 锁定总目标】${lockedGoal.slice(0, 180)}`,
+              actions: ['🎯 目标已锁定'],
+              at: Date.now(),
+            })
+            if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+          })
+          immediateKickoff = { triggered: false, queuedSuggestion: true, mode: effectivePerm }
+        }
+      }
+    }
+    const cfgActive = updated && updated.config ? updated.config : null
+    const switchedToActiveRunOrIntv = Boolean(
+      wantsInterventionOn
+      || body?.runMode === 'managed'
+      || body?.runMode === 'patrol'
+      || body?.paceMode === 'auto'
+      || body?.paceMode === 'smart'
+      || body?.autoPilot === true,
+    )
+    if (
+      updated
+      && updated.ok !== false
+      && targetSessionForBoard
+      && !(immediateKickoff && immediateKickoff.triggered)
+      && cfgActive
+      && !cfgActive.stopped
+      && cfgActive.tacticalModes
+      && cfgActive.tacticalModes.intervention === true
+      && switchedToActiveRunOrIntv
+    ) {
+      const agentsSvcNow = runtime && typeof runtime.get === 'function' ? runtime.get('agents') : null
+      const leadAgNow = agentsSvcNow && typeof agentsSvcNow.get === 'function' ? agentsSvcNow.get(targetSessionForBoard) : null
+      if (leadAgNow && leadAgNow.status !== 'running') {
+        scheduleChiefTurnReview(makeChiefDeps(runtime), {
+          agent: leadAgNow,
+          sessionId: targetSessionForBoard,
+          abnormalTrigger: 'config_activated',
+        })
+      }
+    }
+    const view = await getChiefView(makeChiefDeps(runtime), sessionId, { autoSummarize: false })
+    const latestBoard = targetSessionForBoard ? boardForSession(boardFileFor(targetSessionForBoard)) : null
+    const curChiefName = (updated && updated.config && typeof updated.config.chiefName === 'string')
+      ? updated.config.chiefName
+      : (resolveWorkspaceConfig(loadChiefState(), rootSid).chiefName || '')
+    sendJson(res, updated && updated.ok === false ? 400 : 200, {
+      ...updated,
+      chiefName: curChiefName,
+      ...(updated && updated.config
+        ? { config: { ...updated.config, chiefName: curChiefName } }
+        : {}),
+      ...(effortRes ? { effortRes } : {}),
+      ...(immediateKickoff ? { immediateKickoff } : {}),
+      ...(latestBoard ? { board: latestBoard } : {}),
+      view,
+    })
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefApproval(ctx, req, res) {
+  const { runtime, boardFileFor, boardForSession, makeChiefDeps, sendJson, readBody, markSessionActivated, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req)
+    const sessionId = typeof body?.session === 'string' ? body.session : ''
+    markSessionActivated(sessionId)
+    const out = await handleApprovalDecision(makeChiefDeps(runtime), {
+      sessionId,
+      approvalId: typeof body?.id === 'string' ? body.id : '',
+      decision: body?.decision === 'approve' ? 'approve' : 'reject',
+      reason: typeof body?.reason === 'string' ? body.reason : '',
+    })
+    const board = out.ok && sessionId ? boardForSession(boardFileFor(sessionId)) : undefined
+    sendJson(res, out.ok ? 200 : 400, board ? { ...out, board } : out)
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefElevation(ctx, req, res) {
+  const { runtime, boardFileFor, boardForSession, makeChiefDeps, sendJson, readBody, markSessionActivated, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req)
+    const sessionId = typeof body?.session === 'string' ? body.session : ''
+    markSessionActivated(sessionId)
+    const out = await handleElevationDecision(makeChiefDeps(runtime), {
+      sessionId,
+      elevationId: typeof body?.id === 'string' ? body.id : '',
+      decision: body?.decision === 'approve' ? 'approve' : 'reject',
+      targetMode: typeof body?.targetMode === 'string' ? body.targetMode : '',
+      confirmedChiefRisk: Boolean(body?.confirmedChiefRisk),
+    })
+    const board = sessionId ? boardForSession(boardFileFor(sessionId)) : undefined
+    sendJson(res, out.ok ? 200 : 400, board ? { ...out, board } : out)
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefSuggestObjective(ctx, req, res) {
+  const { runtime, makeChiefDeps, sendJson, readBody, markSessionActivated, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req).catch(() => ({}))
+    const sessionId = typeof body?.session === 'string' ? body.session : ''
+    markSessionActivated(sessionId)
+    const out = await suggestCoreObjectiveWithChief(makeChiefDeps(runtime), {
+      sessionId,
+      draft: typeof body?.draft === 'string' ? body.draft : '',
+      mode: typeof body?.mode === 'string' ? body.mode : 'auto',
+      previousSuggestions: Array.isArray(body?.previousSuggestions) ? body.previousSuggestions : [],
+    })
+    sendJson(res, out && out.ok === false ? 400 : 200, out)
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefRecommendCompact(ctx, req, res) {
+  const { runtime, makeChiefDeps, sendJson, readBody, markSessionActivated, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req).catch(() => ({}))
+    const sessionId = typeof body?.session === 'string' ? body.session : ''
+    markSessionActivated(sessionId)
+    const out = await recommendAndSetCompactThreshold(makeChiefDeps(runtime), { sessionId })
+    sendJson(res, out && out.ok === false ? 400 : 200, out)
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefLink(ctx, req, res) {
+  const { deps, runtime, makeChiefDeps, resolveRootSessionId, sendJson, readBody, markSessionActivated, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req)
+    const sessionId = typeof body.session === 'string' ? body.session : ''
+    const rootA = resolveRootSessionId(sessionId) || sessionId
+    const op = typeof body.op === 'string' ? body.op.trim() : ''
+    const chiefDeps = makeChiefDeps(runtime)
+
+    if (op === 'bubble_refresh') {
+      refreshBubbleDiscovery(runtime, deps.hostState)
+      const view = await getChiefView(chiefDeps, rootA, { autoSummarize: false })
+      const bNow = (view && view.bubble) || {}
+      const totalHarnesses = ((bNow.enrolledHarnesses || []).filter(h => h && h.installed !== false).length)
+        + ((bNow.availableHarnesses || []).length)
+      const otherList = Array.isArray(view && view.otherSessions) ? view.otherSessions : []
+      sendJson(res, 200, {
+        ok: true,
+        refreshed: {
+          harnesses: totalHarnesses,
+          otherSessions: otherList.length,
+          dormantSessions: otherList.filter(s => s && s.dormant).length,
+        },
+        view,
+      })
+      return
+    }
+
+    markSessionActivated(rootA)
+    const dirNow = await listPeerDirectory(chiefDeps, rootA).catch(() => ({ targets: [], cluster: [] }))
+    const bState = computeBubbleState(chiefDeps, rootA, loadChiefState(), dirNow)
+    const LOCK_ERR = '🔒 协同水泡工作中已锁死结构，不允许中途拆解或改动编队；请等待全员收工或点击「⏹ 急停解体」'
+
+    if (op === 'bubble_emergency_stop') {
+      const subagents = runtime && typeof runtime.get === 'function' ? runtime.get('subagents') : null
+      let stoppedCount = 0
+      if (deps.hostState.activeBubbleRuns instanceof Map) {
+        for (const [rKey, run] of [...deps.hostState.activeBubbleRuns.entries()]) {
+          if (!run || (run.rootId && run.rootId !== rootA)) continue
+          try { run.abortController?.abort() } catch {}
+          try { if (typeof run.terminate === 'function') run.terminate() } catch {}
+          try {
+            if (run.childId && subagents && typeof subagents.interrupt === 'function') {
+              subagents.interrupt(run.childId, { kind: 'user' })
+            }
+          } catch {}
+          deps.hostState.activeBubbleRuns.delete(rKey)
+          stoppedCount += 1
+        }
+      }
+      if (subagents && typeof subagents.interrupt === 'function') {
+        for (const peer of (dirNow.targets || [])) {
+          if (peer && peer.status === 'running' && peer.id && (peer.kind === 'subagent' || peer.kind === 'peer-session')) {
+            try {
+              subagents.interrupt(peer.id, { kind: 'user' })
+              stoppedCount += 1
+            } catch {}
+          }
+        }
+      }
+      try {
+        deps.hostState.activeAutoContinue?.cancelSession?.(rootA, 'bubble emergency stop')
+      } catch {}
+      try {
+        updateChiefConfig({
+          sessionId: rootA,
+          tacticalModes: { intervention: false },
+          byUser: true,
+          _fromUiPanel: true,
+        })
+      } catch {}
+      setBubbleManualLock(rootA, { locked: false, reason: 'emergency_stop' })
+      appendChiefAuditLog(rootA, {
+        kind: 'bubble_emergency_stop',
+        decision: 'allowed',
+        tool: 'bubble_emergency_stop',
+        reason: `触发水泡急停解体，终止 ${stoppedCount} 个在途成员并释放结构锁`,
+      })
+      mutateChiefState((st) => {
+        const ws = ensureWorkspace(st, rootA)
+        ws.chat.push({
+          id: nextId('chat'),
+          role: 'chief',
+          kind: 'receipt',
+          text: `- 【⏹ 水泡急停解体】已中断 ${stoppedCount} 个在途执行并解除协同编队锁死。`,
+          actions: ['🔓 结构已解锁'],
+          at: Date.now(),
+        })
+        if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+      })
+      const view = await getChiefView(chiefDeps, rootA, { autoSummarize: false })
+      sendJson(res, 200, { ok: true, stoppedCount, view })
+      return
+    }
+
+    if (op === 'bubble_lock') {
+      const wantLock = Boolean(body.locked)
+      if (!wantLock && bState.autoLocked) {
+        sendJson(res, 409, {
+          ok: false,
+          locked: true,
+          error: '🔒 仍有成员或外部 Harness 运行中，无法直接解锁；请等待完结或点击「⏹ 急停解体」',
+          bubble: bState,
+        })
+        return
+      }
+      const lockRes = setBubbleManualLock(rootA, {
+        locked: wantLock,
+        reason: typeof body.reason === 'string' ? body.reason : '',
+      })
+      if (!lockRes.ok) {
+        sendJson(res, 400, lockRes)
+        return
+      }
+      const view = await getChiefView(chiefDeps, rootA, { autoSummarize: false })
+      sendJson(res, 200, { ...lockRes, view })
+      return
+    }
+
+    if (op === 'harness_toggle') {
+      if (bState.locked && body.force !== true) {
+        sendJson(res, 409, { ok: false, locked: true, error: LOCK_ERR, bubble: bState })
+        return
+      }
+      const hRes = setBubbleHarnessMembership(rootA, {
+        provider: body.provider,
+        label: body.label,
+        role: body.role,
+        joined: Boolean(body.joined),
+      })
+      if (!hRes.ok) {
+        sendJson(res, 400, hRes)
+        return
+      }
+      const view = await getChiefView(chiefDeps, rootA, { autoSummarize: false })
+      sendJson(res, 200, { ...hRes, view })
+      return
+    }
+
+    if (op === 'harness_dispatch') {
+      const provider = clamp(String(body.provider || '').trim(), 64)
+      const taskText = typeof body.text === 'string' ? body.text.trim() : ''
+      const taskLabel = clamp(String(body.label || taskText || provider).trim(), 48)
+      const rawChain = body.chainNext && typeof body.chainNext === 'object' ? body.chainNext : null
+      const chainNext = rawChain && rawChain.provider
+        ? { provider: clamp(String(rawChain.provider).trim(), 64), instruction: clamp(String(rawChain.instruction || '').trim(), 600) }
+        : null
+      const disp = await dispatchBubbleHarness(chiefDeps, {
+        rootId: rootA,
+        provider,
+        text: taskText,
+        label: taskLabel,
+        fromLabel: resolveWorkspaceConfig(loadChiefState(), rootA).chiefName || 'DSH 助手',
+        force: body.force === true,
+        allowAutoEnroll: true,
+        chainNext,
+      })
+      if (!disp.ok) {
+        const status = disp.statusCode || (disp.locked ? 409 : 400)
+        sendJson(res, status, disp)
+        return
+      }
+      const view = await getChiefView(chiefDeps, rootA, { autoSummarize: false })
+      sendJson(res, 200, { ok: true, runId: disp.runId, childId: disp.childId, transport: disp.transport, view })
+      return
+    }
+
+    if (bState.locked && body.force !== true) {
+      sendJson(res, 409, { ok: false, locked: true, error: LOCK_ERR, bubble: bState })
+      return
+    }
+    const peerSession = typeof body.peerSession === 'string' ? body.peerSession : ''
+    const rootB = resolveRootSessionId(peerSession) || peerSession
+    const linked = Boolean(body.linked)
+    const out = setPeerLink(rootA, rootB, linked)
+    if (!out.ok) {
+      sendJson(res, 400, out)
+      return
+    }
+    const view = await getChiefView(chiefDeps, rootA, { autoSummarize: false })
+    sendJson(res, 200, { ...out, view })
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefSuggestion(ctx, req, res) {
+  const { runtime, boardFileFor, boardForSession, makeChiefDeps, sendJson, readBody, markSessionActivated, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req)
+    const sessionId = typeof body.session === 'string' ? body.session : ''
+    markSessionActivated(sessionId)
+    const isBatch = body.decision === 'execute_batch' || body.batch === true
+    const out = isBatch
+      ? await executeBatchSuggestions(makeChiefDeps(runtime), {
+          sessionId,
+          ids: Array.isArray(body.ids) ? body.ids : [],
+          includeGoalApproval: Boolean(body.includeGoalApproval),
+          pinGlobalDefault: typeof body.pinGlobal === 'boolean'
+            ? body.pinGlobal
+            : (typeof body.pinGlobalDefault === 'boolean' ? body.pinGlobalDefault : undefined),
+        })
+      : await handleSuggestionDecision(makeChiefDeps(runtime), {
+          sessionId,
+          suggestionId: typeof body.id === 'string' ? body.id : '',
+          decision: body.decision === 'approve' ? 'approve' : 'dismiss',
+          editedText: typeof body.text === 'string' ? body.text : '',
+          boundField: typeof body.boundField === 'string' ? body.boundField : '',
+          pinGlobal: typeof body.pinGlobal === 'boolean' ? body.pinGlobal : undefined,
+        })
+    const board = out.ok && sessionId ? boardForSession(boardFileFor(sessionId)) : undefined
+    sendJson(res, out.ok ? 200 : 400, board ? { ...out, board } : out)
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}
+
+export async function handleChiefConsolidateBounds(ctx, req, res) {
+  const { runtime, boardFileFor, boardForSession, makeChiefDeps, sendJson, readBody, markSessionActivated, requirePost } = ctx
+  if (!requirePost(req, res)) return
+  try {
+    const body = await readBody(req)
+    const sessionId = typeof body.session === 'string' ? body.session : ''
+    markSessionActivated(sessionId)
+    const out = await consolidateBoundsWithChief(makeChiefDeps(runtime), {
+      sessionId,
+      field: typeof body.field === 'string' ? body.field : '',
+      items: Array.isArray(body.items) ? body.items : [],
+      instruction: typeof body.instruction === 'string' ? body.instruction : '',
+    })
+    const board = sessionId ? boardForSession(boardFileFor(sessionId)) : undefined
+    sendJson(res, out.ok ? 200 : 400, board ? { ...out, board } : out)
+  } catch (error) {
+    sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
+  }
+}

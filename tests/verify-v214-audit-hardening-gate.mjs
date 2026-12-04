@@ -58,26 +58,26 @@ try {
   const mockPort = mockServer.address().port
   const mockBaseUrl = `http://127.0.0.1:${mockPort}`
 
-  const schemaStateMod = await import(modUrl('state-schema.js'))
-  const chiefStateMod = await import(modUrl('chief-state.js'))
-  const boardSchemaMod = await import(modUrl('board-schema.js'))
-  const boardStoreMod = await import(modUrl('board-store.js'))
-  const boardActionsMod = await import(modUrl('board-actions.js'))
-  const subagentMod = await import(modUrl('subagent-runtime.js'))
-  const modelToolsMod = await import(modUrl('model-tools.js'))
-  const routesMod = await import(modUrl('api-routes.js'))
-  const hooksMod = await import(modUrl('runtime-hooks.js'))
-  const approvalsMod = await import(modUrl('chief-approvals.js'))
-  const compactionMod = await import(modUrl('chief-compaction.js'))
-  const modelsMod = await import(modUrl('chief-models.js'))
-  const cmdHelpersMod = await import(modUrl('command-helpers.js'))
-  const extMemMod = await import(modUrl('external-memory-connectors.js'))
-  const ttsMod = await import(modUrl('chief-tts.js'))
-  const pagerMod = await import(modUrl('remote-pager.js'))
-  const voiceInboxMod = await import(modUrl('voice-inbox.js'))
-  const idleGuardMod = await import(modUrl('idle-guard.js'))
-  const autoContMod = await import(modUrl('auto-continue.js'))
-  const archivesMod = await import(modUrl('archives.js'))
+  const schemaStateMod = await import(modUrl('src/server/core/state-schema.js'))
+  const chiefStateMod = await import(modUrl('src/server/core/chief-state.js'))
+  const boardSchemaMod = await import(modUrl('src/server/board/board-schema.js'))
+  const boardStoreMod = await import(modUrl('src/server/board/board-store.js'))
+  const boardActionsMod = await import(modUrl('src/server/board/board-actions.js'))
+  const subagentMod = await import(modUrl('src/server/board/subagent-runtime.js'))
+  const modelToolsMod = await import(modUrl('src/server/core/model-tools.js'))
+  const routesMod = await import(modUrl('src/server/core/api-routes.js'))
+  const hooksMod = await import(modUrl('src/server/core/runtime-hooks.js'))
+  const approvalsMod = await import(modUrl('src/server/core/chief-approvals.js'))
+  const compactionMod = await import(modUrl('src/server/core/chief-compaction.js'))
+  const modelsMod = await import(modUrl('src/server/core/chief-models.js'))
+  const cmdHelpersMod = await import(modUrl('src/server/core/command-helpers.js'))
+  const extMemMod = await import(modUrl('src/server/memory/external-memory-connectors.js'))
+  const ttsMod = await import(modUrl('src/server/extensions/chief-tts.js'))
+  const pagerMod = await import(modUrl('src/server/extensions/remote-pager.js'))
+  const voiceInboxMod = await import(modUrl('src/server/extensions/voice-inbox.js'))
+  const idleGuardMod = await import(modUrl('src/server/board/idle-guard.js'))
+  const autoContMod = await import(modUrl('src/server/board/auto-continue.js'))
+  const archivesMod = await import(modUrl('src/server/memory/archives.js'))
 
   // =========================================================================
   // 1. P0-6: SSRF metadata block, env whitelist, TTS cross-origin key, vault path & probe isolation
@@ -618,9 +618,9 @@ try {
   // =========================================================================
   // 5. Batch 3 Safety Kernel Upgrade Gates (P0-1 ~ P0-5, P0-9 kernel, P1-12 kernel)
   // =========================================================================
-  const safetyMod = await import(modUrl('safety/index.js'))
-  const execMod = await import(modUrl('chief-executor.js'))
-  const presetsMod = await import(modUrl('guard-wall-presets.js'))
+  const safetyMod = await import(modUrl('src/server/safety/index.js'))
+  const execMod = await import(modUrl('src/server/chief-executor.js'))
+  const presetsMod = await import(modUrl('src/server/core/guard-wall-presets.js'))
 
   // P0-1: relative path credential & symlink resolution using explicit baseDir/cwd
   const secretEnvFile = path.join(wsDir, '.env')

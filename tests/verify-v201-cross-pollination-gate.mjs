@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Cross-Pollination Regression Gate (`X1-X4`) for dsh-chief
- * Verifies capabilities adopted from hakimi-memory without touching ~/.dsh or safety kernels:
+ * Verifies memory cross-pollination capabilities without touching ~/.dsh or safety kernels:
  *  - X1: Bilingual CJK + Latin BM25 archive ranking & copper down-weighting
  *  - X2: Evolution snapshots (`history[]` cap 5) on save/sameTitle/curate + `rollbackHistory`
  *  - X3: WikiLinks `[[...]]` auto-extraction, `relations` (outgoing/incoming/staleDependencies) & `setClip('copper')` `affectedDependents`
@@ -24,10 +24,10 @@ const {
   listArchiveHeaders,
   mutateArchive,
   searchArchives,
-} = await import(pathToFileURL(path.join(PKG, 'archives.js')).href)
+} = await import(pathToFileURL(path.join(PKG, 'src/server/memory/archives.js')).href)
 
-const { normalizeExternalMemoryConfig } = await import(pathToFileURL(path.join(PKG, 'state-schema.js')).href)
-const { fetchEmbeddingVectors, probeEmbeddingApi } = await import(pathToFileURL(path.join(PKG, 'external-memory-studio.js')).href)
+const { normalizeExternalMemoryConfig } = await import(pathToFileURL(path.join(PKG, 'src/server/core/state-schema.js')).href)
+const { fetchEmbeddingVectors, probeEmbeddingApi } = await import(pathToFileURL(path.join(PKG, 'src/server/memory/external-memory-studio.js')).href)
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-chief-x201-'))
 const targetOpt = {

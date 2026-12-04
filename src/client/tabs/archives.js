@@ -852,15 +852,15 @@ export function ArchiveTab({ board, view }) {
       ? {
           color: '#a855f7',
           title: bi(`全局档案 · ${globalRegularItems.length} 份`, `Global Vault · ${globalRegularItems.length}`),
-          sub: isBoundSession ? bi(`参谋参阅 ${globalRegularItems.filter(it => it && it.chiefMounted).length}`, `Chief Ref ${globalRegularItems.filter(it => it && it.chiefMounted).length}`) : '',
-          hint: bi('跨对话共用的工程资料。打标签后参谋长可按需查看，不发给主对话。', 'Shared across chats. Chief reads tagged notes on demand; never sent to main chat.'),
+          sub: isBoundSession ? bi(`助手参阅 ${globalRegularItems.filter(it => it && it.chiefMounted).length}`, `Chief Ref ${globalRegularItems.filter(it => it && it.chiefMounted).length}`) : '',
+          hint: bi('跨对话共用的工程资料。打标签后助手可按需查看，不发给主对话。', 'Shared across chats. Chief reads tagged notes on demand; never sent to main chat.'),
         }
       : activeScope === 'precipitated'
         ? {
             color: '#94a3b8',
             title: bi(`冷藏档案 · ${precipBadgeCount} 份`, `Cold Vault · ${precipBadgeCount}`),
             sub: flippedSet.size > 0 ? bi(`已置顶 ${flippedSet.size}`, `Pinned ${flippedSet.size}`) : '',
-            hint: bi('只给你自己看的私密资料，主对话和参谋长都看不到。', 'Private vault for you only. Main chat and Chief never see it.'),
+            hint: bi('只给你自己看的私密资料，主对话和助手都看不到。', 'Private vault for you only. Main chat and Chief never see it.'),
           }
         : {
             color: '#38bdf8',
@@ -1112,7 +1112,7 @@ export function ArchiveTab({ board, view }) {
               { key: 'global_only', label: '全局独有' },
               { key: 'synced', label: '已同步' },
               { key: 'differs', label: '内容有异' },
-              { key: 'mounted', label: '参谋参阅' },
+              { key: 'mounted', label: '助手参阅' },
             ].map(opt =>
               h('button', {
                 key: opt.key,
@@ -1131,7 +1131,7 @@ export function ArchiveTab({ board, view }) {
             h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } }, '分柜：'),
             h('select', {
               className: 'dnb-input',
-              style: { flex: 1, minWidth: 110, height: 24, padding: '0 6px', borderRadius: 6, fontSize: 11 },
+              style: { flex: 1, minWidth: 110, height: 30, padding: '0 24px 0 8px', borderRadius: 6, fontSize: 11.5 },
               value: activeCabId,
               onChange: e => {
                 const nextCid = e.target.value

@@ -1,5 +1,5 @@
 /**
- * tabs/extmem-studio.js — 记忆工作台三大核心子视图：参谋日记本、用户画像、提示词工坊
+ * tabs/extmem-studio.js — 记忆工作台三大核心子视图：日记本、用户画像、提示词工坊
  *
  * 【边界约定】
  *   - 严格保持对 `@lead` 的 0 字节隔离（全部读取与修改只通过 `ext_mem.*` 私有接口）；
@@ -11,13 +11,130 @@ import { bi } from '../i18n.js'
 import { patch } from '../store.js'
 import { Icon } from '../components/common.js'
 
+const EXTMEM_PROFILE_MAX_CHARS = 650
+
 const EXTMEM_PROFILE_SECTIONS = [
-  { key: 'salutation', zh: '称呼与身份', en: 'Identity & Addressing', hintZh: '例如：总司令、团队角色', hintEn: 'How Chief addresses you' },
-  { key: 'communication', zh: '沟通节奏与习惯', en: 'Communication Style', hintZh: '例如：先给结论、少用黑话', hintEn: 'Tone, verbosity, plain-speak' },
-  { key: 'engineering', zh: '工程偏好与红线', en: 'Tech & Rules', hintZh: '例如：不动 git、轻量零依赖', hintEn: 'Engineering conventions' },
-  { key: 'projects', zh: '长期项目与重心', en: 'Ongoing Projects', hintZh: '例如：dsh-chief、本地工具链', hintEn: 'Active long-running work' },
-  { key: 'traits', zh: '性格印象与偏好', en: 'Traits & Tastes', hintZh: '例如：偏爱极简风、彩蛋称呼', hintEn: 'Personal preferences & style' },
+  { key: 'salutation', zh: '称呼与身份', en: 'Identity & Addressing', hintZh: '例如：希望助手如何称呼你、常用系统环境与日常协作方式', hintEn: 'How Chief addresses you and your setup' },
+  { key: 'communication', zh: '沟通节奏与习惯', en: 'Communication Style', hintZh: '例如：结论先行、平视交流、嫌啰嗦铺垫；明确叫停时立刻停手', hintEn: 'Tone, verbosity, plain-speak' },
+  { key: 'engineering', zh: '工程偏好与红线', en: 'Tech & Rules', hintZh: '例如：凭证绝不明文回显；未经确认不执行 git 推送与发版；改动后补齐自动化验证', hintEn: 'Engineering conventions & hard rules' },
+  { key: 'projects', zh: '长期项目与重心', en: 'Ongoing Projects', hintZh: '例如：当前主力仓库、长期推进的项目模块与技术栈重心', hintEn: 'Active long-running work' },
+  { key: 'traits', zh: '性格印象与偏好', en: 'Traits & Tastes', hintZh: '例如：偏好的视觉与文档风格、审美倾向或日常兴趣方向', hintEn: 'Personal preferences & style' },
 ]
+
+function extMemNormalizeProfileText(raw) {
+  const cleaned = String(raw || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .split('\n')
+    .map(line => line.replace(/^\s*[-•*]\s+/, '').trimEnd())
+    .join('\n')
+    .trim()
+  return cleaned.length > EXTMEM_PROFILE_MAX_CHARS ? cleaned.slice(0, EXTMEM_PROFILE_MAX_CHARS) : cleaned
+}
+
+function extMemStripFragmentEnd(part) {
+  return String(part || '').trim().replace(/[。！？；;.!?]+$/u, '').toLowerCase()
+}
+
+function extMemJoinProfileParts(parts) {
+  let out = ''
+  for (const rawPart of parts) {
+    const part = String(rawPart || '').trim()
+    if (!part) continue
+    if (!out) {
+      out = part
+      continue
+    }
+    const lastChar = out.slice(-1)
+    out += /[。！？；;\n]/.test(lastChar) ? part : `；${part}`
+  }
+  const trimmed = out.trim()
+  return trimmed.length > EXTMEM_PROFILE_MAX_CHARS ? trimmed.slice(0, EXTMEM_PROFILE_MAX_CHARS) : trimmed
+}
+
+function extMemMergeProfileTexts(texts = []) {
+  const accepted = []
+  const acceptedNorm = []
+  const pushUnique = chunk => {
+    const clean = extMemNormalizeProfileText(chunk)
+    if (!clean) return
+    const key = extMemStripFragmentEnd(clean)
+    if (!key) return
+    for (let i = 0; i < acceptedNorm.length; i += 1) {
+      if (acceptedNorm[i] === key || acceptedNorm[i].includes(key)) return
+      if (key.includes(acceptedNorm[i])) {
+        accepted[i] = clean
+        acceptedNorm[i] = key
+        return
+      }
+    }
+    accepted.push(clean)
+    acceptedNorm.push(key)
+  }
+
+  for (const rawTxt of texts) {
+    const cleanTxt = extMemNormalizeProfileText(rawTxt)
+    if (!cleanTxt) continue
+    const frags = cleanTxt.split(/\n+|[；;]+/).map(s => s.trim()).filter(Boolean)
+    if (frags.length <= 1) {
+      pushUnique(cleanTxt)
+    } else {
+      const anyDup = frags.some(f => {
+        const k = extMemStripFragmentEnd(f)
+        return k && acceptedNorm.some(a => a === k || a.includes(k) || k.includes(a))
+      })
+      if (anyDup || accepted.length > 0) {
+        for (const f of frags) pushUnique(f)
+      } else {
+        pushUnique(cleanTxt)
+      }
+    }
+  }
+  return extMemJoinProfileParts(accepted)
+}
+
+function extMemConsolidateProfileSection(rawRows) {
+  const rows = typeof rawRows === 'string'
+    ? [rawRows]
+    : (Array.isArray(rawRows) ? rawRows : (rawRows && typeof rawRows === 'object' ? [rawRows] : []))
+  const items = []
+  for (const row of rows) {
+    if (!row) continue
+    const text = extMemNormalizeProfileText(typeof row === 'string' ? row : (row.text || row.summary || ''))
+    if (!text) continue
+    items.push({
+      id: (typeof row === 'object' && typeof row.id === 'string' && row.id.trim()) ? row.id.trim().slice(0, 60) : '',
+      text,
+      locked: Boolean(typeof row === 'object' && row.locked),
+      source: (typeof row === 'object' && row.source === 'auto') ? 'auto' : 'manual',
+      updatedAt: (typeof row === 'object' && Number(row.updatedAt)) || Date.now(),
+    })
+  }
+  if (!items.length) return []
+  const mergedText = extMemMergeProfileTexts(items.map(it => it.text))
+  if (!mergedText) return []
+  const lockedItem = items.find(it => it.locked)
+  const id = (lockedItem && lockedItem.id) || (items.find(it => it.id) || {}).id || `pf-${Date.now().toString(36)}`
+  const locked = Boolean(lockedItem)
+  const manual = locked || items.some(it => it.source !== 'auto')
+  const updatedAt = items.reduce((mx, it) => Math.max(mx, Number(it.updatedAt) || 0), 0) || Date.now()
+  return [{
+    id,
+    text: mergedText,
+    locked,
+    source: manual ? 'manual' : 'auto',
+    updatedAt,
+  }]
+}
+
+function extMemBuildConsolidatedSections(rawSections = {}) {
+  const out = {}
+  const src = rawSections && typeof rawSections === 'object' ? rawSections : {}
+  for (const sec of EXTMEM_PROFILE_SECTIONS) {
+    out[sec.key] = extMemConsolidateProfileSection(src[sec.key])
+  }
+  return out
+}
 
 export function ExtMemDiaryView({
   entries = [],
@@ -59,7 +176,7 @@ export function ExtMemDiaryView({
       { className: 'dnb-extmem-studio-head' },
       h('div', null,
         h('div', { style: { fontSize: 13, fontWeight: 600, color: 'var(--dnb-text)' } },
-          bi('参谋日记本（并肩协作编年史）', 'Chief Chronicle Diary')),
+          bi('日记本（并肩协作编年史）', 'Chronicle Diary')),
         h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
           bi('后台聊天会自动总结并记下共同经历与关键收获，也支持随时补记或删改。',
             'Auto-generated from meaningful conversations, with full manual editing.')),
@@ -221,7 +338,7 @@ export function ExtMemDiaryView({
             h('div', { style: { fontSize: 12.5, fontWeight: 550, color: 'var(--dnb-text)' } },
               bi('日记本还是空的', 'No diary entries yet')),
             h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)', maxWidth: 420 } },
-              bi('和参谋长聊几句后后台会自动生成共同经历日记；你也可以点上方「✦ 立即从对话写日记」或「手写一篇」。',
+              bi('和助手聊几句后后台会自动生成共同经历日记；你也可以点上方「✦ 立即从对话写日记」或「手写一篇」。',
                 'Diary entries grow automatically as you chat, or click Auto-Write / New Entry above.')),
           ),
 
@@ -240,35 +357,97 @@ export function ExtMemProfileView({
   onSaveProfile,
   onDistillNow,
 }) {
-  const [draftInputs, setDraftInputs] = React.useState({})
-  const sections = (profile && profile.sections) || {}
-  const totalCount = EXTMEM_PROFILE_SECTIONS.reduce((acc, s) => acc + ((sections[s.key] || []).length), 0)
+  const [editingKey, setEditingKey] = React.useState('')
+  const [editDraft, setEditDraft] = React.useState('')
+  const [savingKey, setSavingKey] = React.useState('')
+  const rawSections = (profile && profile.sections) || {}
 
-  const addItem = async secKey => {
-    const text = String(draftInputs[secKey] || '').trim()
-    if (!text || !onSaveProfile) return
+  const consolidatedMap = React.useMemo(
+    () => extMemBuildConsolidatedSections(rawSections),
+    [rawSections],
+  )
+  const hasLegacyFragments = React.useMemo(
+    () => EXTMEM_PROFILE_SECTIONS.some(s => Array.isArray(rawSections[s.key]) && rawSections[s.key].length > 1),
+    [rawSections],
+  )
+  const filledCount = EXTMEM_PROFILE_SECTIONS.filter(s => (consolidatedMap[s.key] || []).length > 0).length
+
+  const startEdit = secKey => {
+    const entry = (consolidatedMap[secKey] || [])[0] || null
+    setEditingKey(secKey)
+    setEditDraft(entry ? entry.text : '')
+  }
+
+  const cancelEdit = () => {
+    setEditingKey('')
+    setEditDraft('')
+  }
+
+  const saveSectionText = async secKey => {
+    if (!onSaveProfile || savingKey) return
+    const text = extMemNormalizeProfileText(editDraft)
+    const existing = (consolidatedMap[secKey] || [])[0] || null
     const nextSections = {
-      ...sections,
-      [secKey]: [
-        ...(Array.isArray(sections[secKey]) ? sections[secKey] : []),
-        { id: `pf-${Date.now().toString(36)}`, text, locked: true, source: 'manual', updatedAt: Date.now() },
-      ],
+      ...consolidatedMap,
+      [secKey]: text
+        ? [{
+            id: (existing && existing.id) || `pf-${secKey}-${Date.now().toString(36)}`,
+            text,
+            locked: true,
+            source: 'manual',
+            updatedAt: Date.now(),
+          }]
+        : [],
     }
-    setDraftInputs(prev => ({ ...prev, [secKey]: '' }))
-    await onSaveProfile({ ...profile, sections: nextSections })
+    setSavingKey(secKey)
+    try {
+      await onSaveProfile({ ...(profile || {}), sections: nextSections })
+      setEditingKey('')
+      setEditDraft('')
+    } finally {
+      setSavingKey('')
+    }
   }
 
-  const toggleLock = async (secKey, itemId) => {
-    if (!onSaveProfile) return
-    const nextList = (sections[secKey] || []).map(it =>
-      it && it.id === itemId ? { ...it, locked: !it.locked, updatedAt: Date.now() } : it)
-    await onSaveProfile({ ...profile, sections: { ...sections, [secKey]: nextList } })
+  const toggleLock = async secKey => {
+    if (!onSaveProfile || savingKey) return
+    const existing = (consolidatedMap[secKey] || [])[0] || null
+    if (!existing) return
+    const nextSections = {
+      ...consolidatedMap,
+      [secKey]: [{ ...existing, locked: !existing.locked, updatedAt: Date.now() }],
+    }
+    setSavingKey(secKey)
+    try {
+      await onSaveProfile({ ...(profile || {}), sections: nextSections })
+    } finally {
+      setSavingKey('')
+    }
   }
 
-  const removeItem = async (secKey, itemId) => {
-    if (!onSaveProfile) return
-    const nextList = (sections[secKey] || []).filter(it => it && it.id !== itemId)
-    await onSaveProfile({ ...profile, sections: { ...sections, [secKey]: nextList } })
+  const clearSection = async secKey => {
+    if (!onSaveProfile || savingKey) return
+    const nextSections = {
+      ...consolidatedMap,
+      [secKey]: [],
+    }
+    if (editingKey === secKey) cancelEdit()
+    setSavingKey(secKey)
+    try {
+      await onSaveProfile({ ...(profile || {}), sections: nextSections })
+    } finally {
+      setSavingKey('')
+    }
+  }
+
+  const consolidateAllNow = async () => {
+    if (!onSaveProfile || savingKey) return
+    setSavingKey('__all__')
+    try {
+      await onSaveProfile({ ...(profile || {}), sections: consolidatedMap })
+    } finally {
+      setSavingKey('')
+    }
   }
 
   return h(
@@ -279,18 +458,31 @@ export function ExtMemProfileView({
       { className: 'dnb-extmem-studio-head' },
       h('div', null,
         h('div', { style: { fontSize: 13, fontWeight: 600, color: 'var(--dnb-text)' } },
-          bi(`用户画像档案（${totalCount} 项印象）`, `User Profile (${totalCount} traits)`)),
+          bi(`用户画像档案（已点亮 ${filledCount} / ${EXTMEM_PROFILE_SECTIONS.length} 维）`, `User Profile (${filledCount}/${EXTMEM_PROFILE_SECTIONS.length})`)),
         h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-          bi('越相处越懂你的偏好档案。带「已锁定」小锁头的条目，后台自动复盘绝不会覆盖或删改。',
-            'Auto-evolving portrait of your preferences. Locked items are never overwritten by background updates.')),
+          bi('五个维度各自融合成一整段连贯画像，不再一条条累加；点击任意卡片即可整段编辑，锁定后后台不会覆盖。',
+            'Each dimension merges into one coherent paragraph instead of stacked bullets. Click any card to edit or lock.')),
       ),
-      h('button', {
-        type: 'button',
-        className: 'dnb-primary-btn',
-        style: { minHeight: 28, padding: '0 11px', fontSize: 11.5 },
-        disabled: distilling,
-        onClick: () => { if (onDistillNow) void onDistillNow() },
-      }, distilling ? bi('分析更新中…', 'Updating…') : bi('✦ 从对话更新画像', '✦ Auto-Update Profile')),
+      h(
+        'div',
+        { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+        hasLegacyFragments
+          ? h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              disabled: Boolean(savingKey),
+              title: bi('检测到旧版多条碎片，点此立即将合并结果落盘到 USER_PROFILE.md', 'Flush consolidated paragraphs to USER_PROFILE.md'),
+              onClick: () => void consolidateAllNow(),
+            }, savingKey === '__all__' ? bi('合并中…', 'Merging…') : bi('✦ 合并规整', '✦ Consolidate'))
+          : null,
+        h('button', {
+          type: 'button',
+          className: 'dnb-primary-btn',
+          style: { minHeight: 28, padding: '0 11px', fontSize: 11.5 },
+          disabled: distilling,
+          onClick: () => { if (onDistillNow) void onDistillNow() },
+        }, distilling ? bi('分析融合中…', 'Updating…') : bi('✦ 从对话更新画像', '✦ Auto-Update Profile')),
+      ),
     ),
 
     loading && !profile
@@ -300,69 +492,134 @@ export function ExtMemProfileView({
           'div',
           { className: 'dnb-extmem-profile-grid' },
           EXTMEM_PROFILE_SECTIONS.map(sec => {
-            const list = Array.isArray(sections[sec.key]) ? sections[sec.key] : []
-            const inputVal = draftInputs[sec.key] || ''
+            const entry = (consolidatedMap[sec.key] || [])[0] || null
+            const isEditing = editingKey === sec.key
+            const isLocked = Boolean(entry && entry.locked)
+            const statusText = entry
+              ? (isLocked ? bi('已锁', 'Locked') : (entry.source === 'auto' ? bi('自动', 'Auto') : bi('手动', 'Edited')))
+              : ''
             return h(
               'div',
-              { key: sec.key, className: 'dnb-extmem-profile-sec' },
+              {
+                key: sec.key,
+                className: 'dnb-extmem-profile-sec',
+                'data-profile-sec': sec.key,
+                'data-locked': isLocked ? '1' : '0',
+              },
               h(
                 'div',
                 { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
-                h('span', { style: { fontSize: 12.2, fontWeight: 600, color: 'var(--dnb-text)' } }, bi(sec.zh, sec.en)),
-                h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, String(list.length)),
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
+                  h('span', { style: { fontSize: 12.5, fontWeight: 600, color: 'var(--dnb-text)' } }, bi(sec.zh, sec.en)),
+                  statusText
+                    ? h('span', {
+                        className: 'dnb-extmem-profile-status',
+                        'data-locked': isLocked ? '1' : '0',
+                      }, statusText)
+                    : null,
+                ),
+                h(
+                  'div',
+                  { style: { display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 } },
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    style: { padding: '1px 7px', fontSize: 10.5 },
+                    'data-tone': isEditing ? 'accent' : undefined,
+                    onClick: () => {
+                      if (isEditing) cancelEdit()
+                      else startEdit(sec.key)
+                    },
+                  }, isEditing ? bi('取消', 'Cancel') : bi('编辑', 'Edit')),
+                  entry && !isEditing
+                    ? h('button', {
+                        type: 'button',
+                        className: 'dnb-mini-btn',
+                        style: { padding: '1px 7px', fontSize: 10.5 },
+                        'data-tone': isLocked ? 'amber' : undefined,
+                        disabled: Boolean(savingKey),
+                        title: isLocked ? bi('已锁定：后台自动更新不会修改它（点击解锁）', 'Locked from auto-edits (click to unlock)') : bi('自动可更新（点击锁定保护）', 'Click to lock'),
+                        onClick: () => void toggleLock(sec.key),
+                      }, isLocked ? bi('🔒 已锁', '🔒 Lock') : bi('自动', 'Auto'))
+                    : null,
+                  entry && !isEditing
+                    ? h('button', {
+                        type: 'button',
+                        className: 'dnb-icon-btn',
+                        style: { width: 20, height: 20, color: 'var(--dnb-text-3)' },
+                        disabled: Boolean(savingKey),
+                        title: bi('清空该维度', 'Clear section'),
+                        onClick: () => void clearSection(sec.key),
+                      }, h(Icon, { name: 'x', size: 11 }))
+                    : null,
+                ),
               ),
-              list.length > 0
+              isEditing
                 ? h(
                     'div',
-                    { style: { display: 'flex', flexDirection: 'column', gap: 5 } },
-                    list.map(it =>
+                    { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+                    h('textarea', {
+                      className: 'dnb-input dnb-extmem-profile-textarea',
+                      rows: 5,
+                      maxLength: EXTMEM_PROFILE_MAX_CHARS,
+                      autoFocus: true,
+                      placeholder: bi(sec.hintZh, sec.hintEn),
+                      value: editDraft,
+                      onChange: e => setEditDraft(e.target.value),
+                      onKeyDown: e => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault()
+                          cancelEdit()
+                        } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                          e.preventDefault()
+                          void saveSectionText(sec.key)
+                        }
+                      },
+                    }),
+                    h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
+                      h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', fontVariantNumeric: 'tabular-nums' } },
+                        `${extMemNormalizeProfileText(editDraft).length}/${EXTMEM_PROFILE_MAX_CHARS}`),
                       h(
                         'div',
-                        { key: it.id, className: 'dnb-extmem-profile-item', 'data-locked': it.locked ? '1' : '0' },
-                        h('span', { style: { flex: 1, color: 'var(--dnb-text)', wordBreak: 'break-word' } }, it.text),
-                        h(
-                          'div',
-                          { style: { display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 } },
-                          h('button', {
-                            type: 'button',
-                            className: 'dnb-mini-btn',
-                            style: { padding: '1px 6px', fontSize: 10 },
-                            'data-tone': it.locked ? 'amber' : undefined,
-                            title: it.locked ? bi('已锁定：后台自动更新不会修改它（点击解锁）', 'Locked from auto-edits (click to unlock)') : bi('自动可更新（点击锁定保护）', 'Click to lock'),
-                            onClick: () => void toggleLock(sec.key, it.id),
-                          }, it.locked ? bi('🔒 锁', '🔒 Lock') : bi('自动', 'Auto')),
-                          h('button', {
-                            type: 'button',
-                            className: 'dnb-icon-btn',
-                            style: { width: 20, height: 20, color: 'var(--dnb-text-3)' },
-                            title: bi('移除', 'Remove'),
-                            onClick: () => void removeItem(sec.key, it.id),
-                          }, h(Icon, { name: 'x', size: 11 })),
-                        ),
-                      )),
+                        { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
+                        h('button', {
+                          type: 'button',
+                          className: 'dnb-mini-btn',
+                          onClick: cancelEdit,
+                        }, bi('取消', 'Cancel')),
+                        h('button', {
+                          type: 'button',
+                          className: 'dnb-primary-btn',
+                          style: { minHeight: 26, padding: '0 11px', fontSize: 11 },
+                          disabled: Boolean(savingKey),
+                          onClick: () => void saveSectionText(sec.key),
+                        }, savingKey === sec.key ? bi('保存中…', 'Saving…') : bi('保存', 'Save')),
+                      ),
+                    ),
                   )
-                : h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', padding: '6px 2px' } },
-                    bi('暂无记录，可在下方手动添加一条或等后台自动归纳。', 'Empty so far; add below or let auto-distill fill.')),
-              h(
-                'div',
-                { style: { display: 'flex', gap: 5, marginTop: 'auto', paddingTop: 3 } },
-                h('input', {
-                  className: 'dnb-input',
-                  style: { flex: 1, minHeight: 28, fontSize: 11.5, padding: '3px 8px' },
-                  placeholder: bi(sec.hintZh, sec.hintEn),
-                  value: inputVal,
-                  onChange: e => setDraftInputs(prev => ({ ...prev, [sec.key]: e.target.value })),
-                  onKeyDown: e => {
-                    if (e.key === 'Enter' && inputVal.trim()) void addItem(sec.key)
-                  },
-                }),
-                h('button', {
-                  type: 'button',
-                  className: 'dnb-mini-btn',
-                  disabled: !inputVal.trim(),
-                  onClick: () => void addItem(sec.key),
-                }, '+'),
-              ),
+                : entry
+                  ? h('div', {
+                      className: 'dnb-extmem-profile-body',
+                      role: 'button',
+                      tabIndex: 0,
+                      title: bi('点击整段编辑', 'Click to edit paragraph'),
+                      onClick: () => startEdit(sec.key),
+                      onKeyDown: e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          startEdit(sec.key)
+                        }
+                      },
+                    }, entry.text)
+                  : h('button', {
+                      type: 'button',
+                      className: 'dnb-extmem-profile-empty',
+                      onClick: () => startEdit(sec.key),
+                    }, bi('暂无记录，点击直接写一段画像，或等后台自动归纳。', 'Empty — click to write a summary or let auto-distill fill.')),
             )
           }),
         ),
@@ -386,7 +643,7 @@ export function ExtMemPromptsView({
 
   const groups = [
     { key: 'processing', title: bi('后台提取与记录规则', 'Processing & Distillation'), desc: bi('控制如何从对话中提炼记忆、写日记与更新画像', 'Controls memory extraction, diary writing & profile refinement') },
-    { key: 'injection', title: bi('记忆召回注入语', 'Recall Injection'), desc: bi('向参谋模型注入历史记录前的引导语句（不影响 @lead）', 'Guidance before injected recall lines (0-byte isolated from @lead)') },
+    { key: 'injection', title: bi('记忆召回注入语', 'Recall Injection'), desc: bi('向助手模型注入历史记录前的引导语句（不影响 @lead）', 'Guidance before injected recall lines (0-byte isolated from @lead)') },
   ]
 
   return h(
@@ -399,7 +656,7 @@ export function ExtMemPromptsView({
         h('div', { style: { fontSize: 13, fontWeight: 600, color: 'var(--dnb-text)' } },
           bi('记录提示词工坊（教模型怎么记）', 'Prompt Studio')),
         h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-          bi('完全透明地调教参谋长记录记忆、写作日记和注入回忆的规则，随时可一键恢复默认。',
+          bi('完全透明地调教助手记录记忆、写作日记和注入回忆的规则，随时可一键恢复默认。',
             'Customize how Chief extracts memories, writes diary entries, and injects context.')),
       ),
       prompts.some(p => p.customized)

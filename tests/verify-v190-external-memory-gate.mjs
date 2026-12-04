@@ -76,7 +76,7 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({
         jsonrpc: '2.0',
         id: body.id,
-        result: { protocolVersion: '2024-11-05', serverInfo: { name: 'mock-unified-memory', version: '1.0.0' }, capabilities: { tools: {} } },
+        result: { protocolVersion: '2024-11-05', serverInfo: { name: 'mock-ext-memory', version: '1.0.0' }, capabilities: { tools: {} } },
       }))
       return
     }
@@ -121,7 +121,7 @@ const server = http.createServer(async (req, res) => {
             content: [{
               type: 'text',
               text: JSON.stringify([
-                { id: 'mcp-mem-1', title: '统一记忆架构约束', content: 'EXT_SECRET_MCP_TOKEN_9981：用户要求参谋外部记忆绝不能污染主对话。', kind: 'decision', scope: 'project', source: 'unified-memory', score: 0.96 },
+                { id: 'mcp-mem-1', title: '统一记忆架构约束', content: 'EXT_SECRET_MCP_TOKEN_9981：用户要求参谋外部记忆绝不能污染主对话。', kind: 'decision', scope: 'project', source: 'ext-memory', score: 0.96 },
               ]),
             }],
           },
@@ -240,10 +240,9 @@ try {
   // M1: Module invariants & client markers
   // =========================================================================
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
-  assert.ok(pkgJson.files.includes('external-memory.js'), 'M1 files[] must include external-memory.js')
-  assert.ok(pkgJson.files.includes('external-memory-connectors.js'), 'M1 files[] must include external-memory-connectors.js')
+  assert.ok(pkgJson.files.includes('src/server/memory/*.js') || pkgJson.files.includes('src/server/memory/external-memory.js'), 'M1 files[] must include src/server/memory/*.js')
 
-  for (const rel of ['external-memory.js', 'external-memory-connectors.js']) {
+  for (const rel of ['src/server/memory/external-memory.js', 'src/server/memory/external-memory-connectors.js']) {
     const src = fs.readFileSync(path.join(PKG, rel), 'utf8')
     assert.equal(/(?:from|import\s*\(|require\s*\()\s*['"](?:node:)?child_process['"]/.test(src), false, `M1 ${rel} must not import child_process`)
   }
@@ -256,18 +255,18 @@ try {
   }
   console.log('[M1 PASS] Module invariants, zero child_process & client markers verified')
 
-  const stateMod = await import(modUrl('state-schema.js'))
-  const chiefStateMod = await import(modUrl('chief-state.js'))
-  const extMod = await import(modUrl('external-memory.js'))
-  const storeMod = await import(modUrl('board-store.js'))
-  const subagentMod = await import(modUrl('subagent-runtime.js'))
-  const actionsMod = await import(modUrl('board-actions.js'))
-  const toolsMod = await import(modUrl('model-tools.js'))
-  const routesMod = await import(modUrl('api-routes.js'))
-  const hooksMod = await import(modUrl('runtime-hooks.js'))
-  const cmdMod = await import(modUrl('chief-commands.js'))
-  const compactMod = await import(modUrl('chief-compaction.js'))
-  const archMod = await import(modUrl('chief-archives.js'))
+  const stateMod = await import(modUrl('src/server/core/state-schema.js'))
+  const chiefStateMod = await import(modUrl('src/server/core/chief-state.js'))
+  const extMod = await import(modUrl('src/server/memory/external-memory.js'))
+  const storeMod = await import(modUrl('src/server/board/board-store.js'))
+  const subagentMod = await import(modUrl('src/server/board/subagent-runtime.js'))
+  const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+  const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
+  const routesMod = await import(modUrl('src/server/core/api-routes.js'))
+  const hooksMod = await import(modUrl('src/server/core/runtime-hooks.js'))
+  const cmdMod = await import(modUrl('src/server/core/chief-commands.js'))
+  const compactMod = await import(modUrl('src/server/core/chief-compaction.js'))
+  const archMod = await import(modUrl('src/server/core/chief-archives.js'))
 
   // Wire fake host bus + apply(ctx)
   const bus = {
@@ -380,7 +379,7 @@ try {
         memorySlot: {
           enabled: true,
           kind: 'mcp-http',
-          label: 'unified-memory',
+          label: 'ext-memory',
           endpoint: `${baseUrl}/mcp`,
           authToken: 'secret-token-never-leak-ui',
           autoSyncChat: true,
@@ -762,7 +761,7 @@ try {
   // =========================================================================
   // M10: Starfield taxonomy, Ebbinghaus vitality, reinforce/pin/edit & bundle guard
   // =========================================================================
-  const connMod = await import(modUrl('external-memory-connectors.js'))
+  const connMod = await import(modUrl('src/server/memory/external-memory-connectors.js'))
   const vMemDir = path.join(tmpRoot, 'vitality-mem')
   fs.mkdirSync(vMemDir, { recursive: true })
   const vMemFile = connMod.defaultChiefMemoryFile(vMemDir)
@@ -972,7 +971,7 @@ try {
   // M13: Cognitive Desktop capacity expansion (setDesktopCapacity + >6 pinned)
   // =========================================================================
   {
-    const archMod13 = await import(modUrl('archives.js'))
+    const archMod13 = await import(modUrl('src/server/memory/archives.js'))
     const capRes = await invokeRoute('/api/dsh-chief/archives', {
       method: 'POST',
       body: {
@@ -1205,7 +1204,7 @@ try {
   // M15: Embedding API, Diary, Locked User Profile, Prompt Studio, Auto-Distill & Studio Layout Fixes
   // =========================================================================
   {
-    const extStudioMod = await import(modUrl('external-memory-studio.js'))
+    const extStudioMod = await import(modUrl('src/server/memory/external-memory-studio.js'))
     const studioMemDir = path.join(tmpRoot, 'studio-mem')
     fs.mkdirSync(studioMemDir, { recursive: true })
 
@@ -1308,7 +1307,7 @@ try {
         op: 'ext_mem.profile_save',
         profile: {
           sections: {
-            salutation: [{ id: 'lock-1', text: '称呼我为总司令', locked: true, source: 'manual' }],
+            salutation: [{ id: 'lock-1', text: '称呼我为 Alex', locked: true, source: 'manual' }],
             communication: [{ id: 'auto-1', text: '先给核心结论', locked: false, source: 'auto' }],
           },
         },
@@ -1321,7 +1320,7 @@ try {
       salutation: ['称呼我为普通用户'],
       engineering: ['零外部依赖，尽量轻量化'],
     }, studioMemDir)
-    assert.ok(mergedProf.profile.sections.salutation.some(it => it.id === 'lock-1' && it.locked && it.text === '称呼我为总司令'), 'M15 locked profile item must stay untouched')
+    assert.ok(mergedProf.profile.sections.salutation.some(it => it.id === 'lock-1' && it.locked && it.text === '称呼我为 Alex'), 'M15 locked profile item must stay untouched')
     assert.ok(mergedProf.profile.sections.engineering.some(it => it.text.includes('零外部依赖')), 'M15 unlocked section must merge auto updates')
 
     // 5. Prompt Studio CRUD + recall_inject reflected on Chief prompt while @lead remains 0-byte isolated
@@ -1346,11 +1345,11 @@ try {
       },
     }, { sessionId: sidMain, text: '查询语义匹配测试并汇报进展' })
     assert.ok(studioChiefPrompt.includes('STUDIO_PROMPT_MARKER_8812'), 'M15 customized recall_inject prompt must enter Chief prompt')
-    assert.ok(studioChiefPrompt.includes('称呼我为总司令'), 'M15 user profile must enter Chief prompt')
+    assert.ok(studioChiefPrompt.includes('称呼我为 Alex'), 'M15 user profile must enter Chief prompt')
 
     const spLeadStudio = await registeredSystemPrompt.text({ agent: fakeAgentsMap.get(sidMain), session: fakeAgentsMap.get(sidMain).session })
     assert.equal(spLeadStudio.includes('STUDIO_PROMPT_MARKER_8812'), false, 'M15 @lead must remain 0-byte isolated from Prompt Studio')
-    assert.equal(spLeadStudio.includes('称呼我为总司令'), false, 'M15 @lead must remain 0-byte isolated from User Profile')
+    assert.equal(spLeadStudio.includes('称呼我为 Alex'), false, 'M15 @lead must remain 0-byte isolated from User Profile')
 
     const prReset = await invokeRoute('/api/dsh-chief/chief/fact', {
       method: 'POST',
@@ -1389,8 +1388,8 @@ try {
   // M16: Noise-Free Auto-Distill (No Auto-Diary), Zero node_modules Scraping, Slim 3-Tab Studio & Light Theme
   // =========================================================================
   {
-    const extStudioMod = await import(modUrl('external-memory-studio.js'))
-    const extConnMod = await import(modUrl('external-memory-connectors.js'))
+    const extStudioMod = await import(modUrl('src/server/memory/external-memory-studio.js'))
+    const extConnMod = await import(modUrl('src/server/memory/external-memory-connectors.js'))
     const studioMemDir = path.join(tmpRoot, 'studio-mem')
 
     // 1. Noise / compaction maintenance rejection (never fabricate spam diary)
@@ -1496,8 +1495,8 @@ try {
   // M17: Out-of-the-box Guard Wall Preset Packs (3 streamlined packs + v1->v2 cleanup)
   // =========================================================================
   {
-    const presetsMod = await import(modUrl('guard-wall-presets.js'))
-    const execMod17 = await import(modUrl('chief-executor.js'))
+    const presetsMod = await import(modUrl('src/server/core/guard-wall-presets.js'))
+    const execMod17 = await import(modUrl('src/server/chief-executor.js'))
     const prevWallsEnv = process.env.DSH_CHIEF_WALLS_FILE
     const m17WallsFile = path.join(tmpRoot, 'walls-m17.json')
     process.env.DSH_CHIEF_WALLS_FILE = m17WallsFile
@@ -1633,7 +1632,7 @@ try {
       for (const removedMarker of ['preset-db-prod', 'preset-ci-workflow']) {
         assert.equal(clientBundle17.includes(removedMarker), false, `M17 client.js must not contain removed ${removedMarker}`)
       }
-      const hooksSrc17 = fs.readFileSync(path.join(PKG, 'runtime-hooks.js'), 'utf8')
+      const hooksSrc17 = fs.readFileSync(path.join(PKG, 'src/server/core/runtime-hooks.js'), 'utf8')
       assert.equal(hooksSrc17.includes('上下文压力：干预计数耗尽，交接单已自动生成并放入待领取'), false, 'M17 idle-guard exhaustion must NOT silently enqueue global pending-transfer')
       assert.ok(hooksSrc17.includes('交接单已保存至本会话看板'), 'M17 idle-guard exhaustion must back up handoff inside session board only')
       console.log('[M17 PASS] Guard wall 3-preset streamlining, v1->v2 cleanup, pre-execute block & UI markers verified')

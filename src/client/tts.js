@@ -1,5 +1,5 @@
 /**
- * src/client/tts.js — 参谋长前端 TTS 语音播报、LRU 音频缓存与自动口语提示引擎
+ * src/client/tts.js — 助手前端 TTS 语音播报、LRU 音频缓存与自动口语提示引擎
  *
  * 【核心职责】
  *   1. 支持服务端代理音频流（DeepSeek 官方 TTS / OpenAI 兼容 TTS）与 Web Speech API 离线系统语音。
@@ -17,12 +17,156 @@ import { bi } from './i18n.js'
 
 const TTS_CACHE_MAX = 12
 const TTS_AUTO_ALERT_COOLDOWN_MS = 2000
+const TTS_HOST_GLOBAL_KEY = '__DSH_CHIEF_TTS_HOST__'
+const TTS_BUS_CHANNEL_NAME = 'dsh-chief:tts-bus'
+const TTS_BUS_STORAGE_KEY = 'dsh-chief:tts-bus-msg'
+const TTS_SPOKEN_ALERTS_STORAGE_KEY = 'dsh-chief:tts-spoken-alerts'
+const TTS_SPOKEN_ALERT_TTL_MS = 10 * 60 * 1000
+const TTS_SPOKEN_ALERT_MAX = 60
+const TTS_TAB_ID = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
 const ttsBlobCache = new Map()
+const ttsFallbackHost = { seq: 0, activeStopper: null, spokenAlerts: {} }
 let ttsPlaybackSeq = 0
 let ttsActiveAbort = null
 let ttsActiveAudio = null
 let ttsActiveObjectUrl = ''
+let ttsActiveStopSettle = null
+let ttsBroadcastChannel = null
+let ttsStorageListenerBound = false
+
+function ttsGetHostController() {
+  try {
+    if (typeof window !== 'undefined' && window) {
+      let host = window[TTS_HOST_GLOBAL_KEY]
+      if (!host || typeof host !== 'object') {
+        host = { seq: 0, activeStopper: null, spokenAlerts: {} }
+        window[TTS_HOST_GLOBAL_KEY] = host
+      }
+      if (!host.spokenAlerts || typeof host.spokenAlerts !== 'object') {
+        host.spokenAlerts = {}
+      }
+      return host
+    }
+  } catch {}
+  return ttsFallbackHost
+}
+
+function ttsStorageGet(key) {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      return localStorage.getItem(key)
+    }
+  } catch {}
+  return null
+}
+
+function ttsStorageSet(key, val) {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(key, val)
+    }
+  } catch {}
+}
+
+function ttsStorageRemove(key) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (typeof localStorage.removeItem === 'function') localStorage.removeItem(key)
+      else if (typeof localStorage.setItem === 'function') localStorage.setItem(key, '')
+    }
+  } catch {}
+}
+
+function ttsOnBusMessage(msg) {
+  if (!msg || typeof msg !== 'object') return
+  if (msg.type !== 'stop' || msg.origin === TTS_TAB_ID) return
+  stopChiefSpeech({ broadcast: false })
+}
+
+function ttsOnStorageBusEvent(ev) {
+  try {
+    if (!ev || ev.key !== TTS_BUS_STORAGE_KEY || !ev.newValue) return
+    const parsed = JSON.parse(ev.newValue)
+    ttsOnBusMessage(parsed)
+  } catch {}
+}
+
+function ttsEnsureBroadcastBus() {
+  if (typeof window === 'undefined') return
+  if (!ttsBroadcastChannel && typeof BroadcastChannel === 'function' && typeof document === 'object') {
+    try {
+      const ch = new BroadcastChannel(TTS_BUS_CHANNEL_NAME)
+      ch.onmessage = (ev) => ttsOnBusMessage(ev && ev.data)
+      if (typeof ch.unref === 'function') ch.unref()
+      ttsBroadcastChannel = ch
+    } catch {}
+  }
+  if (!ttsStorageListenerBound && typeof window.addEventListener === 'function') {
+    try {
+      window.addEventListener('storage', ttsOnStorageBusEvent)
+      ttsStorageListenerBound = true
+    } catch {}
+  }
+}
+
+function ttsBroadcastStop(seq = 0) {
+  if (typeof window === 'undefined') return
+  const payload = { type: 'stop', origin: TTS_TAB_ID, seq, at: Date.now() }
+  if (ttsBroadcastChannel) {
+    try { ttsBroadcastChannel.postMessage(payload) } catch {}
+  } else if (typeof BroadcastChannel === 'function' && typeof document === 'object') {
+    try {
+      const tmpCh = new BroadcastChannel(TTS_BUS_CHANNEL_NAME)
+      tmpCh.postMessage(payload)
+      tmpCh.close()
+    } catch {}
+  }
+  if (typeof document === 'object') {
+    ttsStorageSet(TTS_BUS_STORAGE_KEY, JSON.stringify(payload))
+  }
+}
+
+function ttsIsCurrentToken(token) {
+  if (!token || token !== ttsPlaybackSeq) return false
+  const host = ttsGetHostController()
+  return Number(host.seq) === token && (host.activeStopper === null || host.activeStopper === ttsStopLocalOnly)
+}
+
+function ttsPruneSpokenAlerts(map, nowMs) {
+  const out = {}
+  const entries = Object.entries(map && typeof map === 'object' ? map : {})
+    .filter(([, ts]) => Number(ts) > 0 && nowMs - Number(ts) < TTS_SPOKEN_ALERT_TTL_MS)
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .slice(0, TTS_SPOKEN_ALERT_MAX)
+  for (const [k, ts] of entries) out[k] = Number(ts)
+  return out
+}
+
+function ttsTryClaimAutoAlert(claimKey, nowMs = Date.now()) {
+  const cleanKey = String(claimKey || '').trim()
+  if (!cleanKey) return true
+  const host = ttsGetHostController()
+  let merged = { ...(host.spokenAlerts || {}) }
+  const rawStored = ttsStorageGet(TTS_SPOKEN_ALERTS_STORAGE_KEY)
+  if (rawStored) {
+    try {
+      const parsed = JSON.parse(rawStored)
+      if (parsed && typeof parsed === 'object') {
+        merged = { ...parsed, ...merged }
+      }
+    } catch {}
+  }
+  merged = ttsPruneSpokenAlerts(merged, nowMs)
+  if (merged[cleanKey]) {
+    host.spokenAlerts = merged
+    return false
+  }
+  merged[cleanKey] = nowMs
+  host.spokenAlerts = ttsPruneSpokenAlerts(merged, nowMs)
+  ttsStorageSet(TTS_SPOKEN_ALERTS_STORAGE_KEY, JSON.stringify(host.spokenAlerts))
+  return true
+}
 
 function ttsSetPlayerState(next) {
   patch({
@@ -80,10 +224,13 @@ export function cleanClientTextForSpeech(rawText, style = 'full') {
   s = s.replace(/!\[([^\]]*)\]\([^)]+\)/g, (_, alt) => (alt || ''))
   s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
   s = s.replace(/https?:\/\/[^\s)>"']+/gi, '相关链接')
-  s = s.replace(/^\s{0,3}#{1,6}\s+/gm, '')
+  s = s.replace(/(?:^|(?<=\s))#{1,6}\s+/gm, '')
   s = s.replace(/^\s*>\s?/gm, '')
   s = s.replace(/^\s*(?:[-*+•]|\d+\.)\s+/gm, '')
   s = s.replace(/(\*\*|__|\*|~~)/g, '')
+  s = s.replace(/【([^】]{1,24})】/g, '$1，')
+  s = s.replace(/\s+[·•]\s+/g, '，')
+  s = s.replace(/\s+-\s+/g, '，')
   s = s.replace(/\r?\n+/g, '。')
   s = s.replace(/[。]{2,}/g, '。')
   s = s.replace(/\s+/g, ' ').trim()
@@ -150,11 +297,20 @@ function ttsReleaseAudioResources() {
   }
 }
 
-export function stopChiefSpeech() {
-  ttsPlaybackSeq += 1
+function ttsStopLocalOnly(forcedSeq = null) {
+  if (typeof forcedSeq === 'number' && Number.isFinite(forcedSeq)) {
+    ttsPlaybackSeq = forcedSeq
+  } else {
+    ttsPlaybackSeq += 1
+  }
   if (ttsActiveAbort) {
     try { ttsActiveAbort.abort() } catch {}
     ttsActiveAbort = null
+  }
+  const prevSettle = ttsActiveStopSettle
+  ttsActiveStopSettle = null
+  if (typeof prevSettle === 'function') {
+    try { prevSettle() } catch {}
   }
   ttsReleaseAudioResources()
   if (ttsIsBrowserSpeechSupported()) {
@@ -163,9 +319,54 @@ export function stopChiefSpeech() {
   ttsSetPlayerState({ status: 'idle', itemId: '', label: '', provider: '', error: '' })
 }
 
+function ttsClaimPlaybackSlot() {
+  ttsEnsureBroadcastBus()
+  const host = ttsGetHostController()
+  const prevStopper = host.activeStopper
+  if (prevStopper && prevStopper !== ttsStopLocalOnly) {
+    try { prevStopper() } catch {}
+  }
+  const nextSeq = Math.max(Number(host.seq) || 0, ttsPlaybackSeq) + 1
+  host.seq = nextSeq
+  ttsStopLocalOnly(nextSeq)
+  host.activeStopper = ttsStopLocalOnly
+  ttsBroadcastStop(nextSeq)
+  return nextSeq
+}
+
+export function stopChiefSpeech(opts = {}) {
+  const broadcast = !(opts && opts.broadcast === false)
+  const host = ttsGetHostController()
+  const nextSeq = Math.max(Number(host.seq) || 0, ttsPlaybackSeq) + 1
+  host.seq = nextSeq
+  const prevStopper = host.activeStopper
+  if (prevStopper && prevStopper !== ttsStopLocalOnly) {
+    try { prevStopper() } catch {}
+  }
+  host.activeStopper = null
+  ttsStopLocalOnly(nextSeq)
+  if (broadcast) ttsBroadcastStop(nextSeq)
+}
+
+export function disposeChiefTtsClient() {
+  stopChiefSpeech({ broadcast: false })
+  const host = ttsGetHostController()
+  if (host.activeStopper === ttsStopLocalOnly) {
+    host.activeStopper = null
+  }
+  if (ttsBroadcastChannel) {
+    try { ttsBroadcastChannel.close() } catch {}
+    ttsBroadcastChannel = null
+  }
+  if (ttsStorageListenerBound && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+    try { window.removeEventListener('storage', ttsOnStorageBusEvent) } catch {}
+  }
+  ttsStorageListenerBound = false
+}
+
 function ttsPlayAudioBlob(blob, { itemId = '', label = '', provider = 'deepseek', speed = 1.0, volume = 0.9, token = 0, isAuto = false } = {}) {
   return new Promise((resolve) => {
-    if (token !== ttsPlaybackSeq) {
+    if (!ttsIsCurrentToken(token)) {
       resolve({ ok: false, cancelled: true })
       return
     }
@@ -175,6 +376,9 @@ function ttsPlayAudioBlob(blob, { itemId = '', label = '', provider = 'deepseek'
       return
     }
     ttsReleaseAudioResources()
+    if (ttsIsBrowserSpeechSupported()) {
+      try { window.speechSynthesis.cancel() } catch {}
+    }
     const objUrl = URL.createObjectURL(blob)
     ttsActiveObjectUrl = objUrl
     const audio = new Audio(objUrl)
@@ -186,40 +390,72 @@ function ttsPlayAudioBlob(blob, { itemId = '', label = '', provider = 'deepseek'
     } catch {}
 
     let settled = false
+    let settleFn = null
     const finish = (res) => {
       if (settled) return
       settled = true
-      if (token === ttsPlaybackSeq) {
-        ttsReleaseAudioResources()
-        ttsSetPlayerState({ status: 'idle', itemId: '', label: '', provider: '', error: '' })
+      if (settleFn && ttsActiveStopSettle === settleFn) {
+        ttsActiveStopSettle = null
+      }
+      if (ttsActiveAudio === audio || token === ttsPlaybackSeq) {
+        if (ttsActiveAudio === audio) ttsReleaseAudioResources()
+        if (ttsPlaybackSeq === token) {
+          const host = ttsGetHostController()
+          if (host.activeStopper === ttsStopLocalOnly && Number(host.seq) === token) {
+            host.activeStopper = null
+          }
+          ttsSetPlayerState({ status: 'idle', itemId: '', label: '', provider: '', error: '' })
+        }
       }
       resolve(res)
     }
+    settleFn = () => finish({ ok: false, cancelled: true })
+    ttsActiveStopSettle = settleFn
 
     audio.onplay = () => {
-      if (token !== ttsPlaybackSeq) return
+      if (!ttsIsCurrentToken(token)) {
+        try {
+          audio.pause()
+          audio.src = ''
+        } catch {}
+        finish({ ok: false, cancelled: true })
+        return
+      }
+      if (ttsIsBrowserSpeechSupported()) {
+        try { window.speechSynthesis.cancel() } catch {}
+      }
       ttsSetPlayerState({ status: 'playing', itemId, label, provider, error: '' })
     }
     audio.onended = () => finish({ ok: true, provider })
     audio.onerror = () => {
-      if (token === ttsPlaybackSeq && !isAuto) {
+      if (ttsIsCurrentToken(token) && !isAuto) {
         patch({ error: bi('音频播放失败，请检查系统声音或改用本机系统语音', 'Audio playback failed') })
       }
       finish({ ok: false, error: '音频解码或播放失败' })
     }
 
     ttsSetPlayerState({ status: 'playing', itemId, label, provider, error: '' })
-    Promise.resolve(audio.play()).catch((err) => {
-      if (token === ttsPlaybackSeq && !isAuto) {
-        const msg = String((err && err.message) || err || '')
-        patch({
-          notice: /notallowed|gesture|interact/i.test(msg)
-            ? bi('浏览器拦截了自动发声，请先点一次页面或朗读按钮激活音频', 'Autoplay blocked by browser; click once to enable audio')
-            : bi('音频播放被拦截或失败', 'Audio playback failed'),
-        })
-      }
-      finish({ ok: false, error: String((err && err.message) || err || 'play failed') })
-    })
+    Promise.resolve(audio.play())
+      .then(() => {
+        if (!ttsIsCurrentToken(token)) {
+          try {
+            audio.pause()
+            audio.src = ''
+          } catch {}
+          finish({ ok: false, cancelled: true })
+        }
+      })
+      .catch((err) => {
+        if (ttsIsCurrentToken(token) && !isAuto) {
+          const msg = String((err && err.message) || err || '')
+          patch({
+            notice: /notallowed|gesture|interact/i.test(msg)
+              ? bi('浏览器拦截了自动发声，请先点一次页面或朗读按钮激活音频', 'Autoplay blocked by browser; click once to enable audio')
+              : bi('音频播放被拦截或失败', 'Audio playback failed'),
+          })
+        }
+        finish({ ok: false, error: String((err && err.message) || err || 'play failed') })
+      })
   })
 }
 
@@ -228,8 +464,7 @@ export async function playChiefAudioBase64(base64, mimeType = 'audio/wav', { ite
   if (!b64 || typeof atob !== 'function' || typeof Blob !== 'function') {
     return { ok: false, error: '当前环境不支持解码音频预览' }
   }
-  stopChiefSpeech()
-  const token = ttsPlaybackSeq
+  const token = ttsClaimPlaybackSlot()
   const bin = atob(b64)
   const bytes = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i)
@@ -239,7 +474,7 @@ export async function playChiefAudioBase64(base64, mimeType = 'audio/wav', { ite
 
 function ttsSpeakWithBrowser(cleanText, { itemId = '', label = '', cfg = {}, token = 0, isAuto = false } = {}) {
   return new Promise((resolve) => {
-    if (token !== ttsPlaybackSeq) {
+    if (!ttsIsCurrentToken(token)) {
       resolve({ ok: false, cancelled: true })
       return
     }
@@ -249,6 +484,7 @@ function ttsSpeakWithBrowser(cleanText, { itemId = '', label = '', cfg = {}, tok
       resolve({ ok: false, error: 'speechSynthesis unavailable' })
       return
     }
+    ttsReleaseAudioResources()
     try { window.speechSynthesis.cancel() } catch {}
     const utter = new window.SpeechSynthesisUtterance(cleanText)
     const hasZh = /[\u4e00-\u9fff]/.test(cleanText)
@@ -266,27 +502,43 @@ function ttsSpeakWithBrowser(cleanText, { itemId = '', label = '', cfg = {}, tok
 
     let settled = false
     let safetyTimer = null
+    let settleFn = null
     const finish = (res) => {
       if (settled) return
       settled = true
+      if (settleFn && ttsActiveStopSettle === settleFn) {
+        ttsActiveStopSettle = null
+      }
       if (safetyTimer) {
         clearTimeout(safetyTimer)
         safetyTimer = null
       }
       if (token === ttsPlaybackSeq) {
+        const host = ttsGetHostController()
+        if (host.activeStopper === ttsStopLocalOnly && Number(host.seq) === token) {
+          host.activeStopper = null
+        }
         ttsSetPlayerState({ status: 'idle', itemId: '', label: '', provider: '', error: '' })
       }
       resolve(res)
     }
+    settleFn = () => finish({ ok: false, cancelled: true })
+    ttsActiveStopSettle = settleFn
 
     const maxDurationMs = Math.max(15000, Math.min(90000, cleanText.length * 450))
     safetyTimer = setTimeout(() => {
       try { window.speechSynthesis.cancel() } catch {}
       finish({ ok: false, timeout: true, error: '系统语音播报超时，已自动恢复' })
     }, maxDurationMs)
+    if (safetyTimer && typeof safetyTimer.unref === 'function') safetyTimer.unref()
 
     utter.onstart = () => {
-      if (token !== ttsPlaybackSeq) return
+      if (!ttsIsCurrentToken(token)) {
+        try { window.speechSynthesis.cancel() } catch {}
+        finish({ ok: false, cancelled: true })
+        return
+      }
+      ttsReleaseAudioResources()
       ttsSetPlayerState({ status: 'playing', itemId, label, provider: 'browser', error: '' })
     }
     utter.onend = () => finish({ ok: true, provider: 'browser' })
@@ -327,8 +579,7 @@ export async function speakChiefText(
     return { ok: false, code: 'EMPTY_TEXT' }
   }
 
-  stopChiefSpeech()
-  const token = ttsPlaybackSeq
+  const token = ttsClaimPlaybackSlot()
   const provider = cfg.provider || 'deepseek'
   const voiceId = cfg.voiceId || 'stella'
   const format = cfg.format || 'wav'
@@ -368,7 +619,7 @@ export async function speakChiefText(
       ...(ac ? { signal: ac.signal } : {}),
     })
 
-    if (token !== ttsPlaybackSeq || (ac && ac.signal.aborted)) {
+    if (!ttsIsCurrentToken(token) || (ac && ac.signal.aborted)) {
       return { ok: false, cancelled: true }
     }
 
@@ -378,7 +629,7 @@ export async function speakChiefText(
 
     if (resp.ok && ct.includes('audio/')) {
       const blob = await resp.blob()
-      if (token !== ttsPlaybackSeq || (ac && ac.signal.aborted)) {
+      if (!ttsIsCurrentToken(token) || (ac && ac.signal.aborted)) {
         return { ok: false, cancelled: true }
       }
       if (!overrideConfig) ttsCacheSet(cacheKey, { mimeType: ct, blob })
@@ -387,6 +638,9 @@ export async function speakChiefText(
 
     let payload = null
     try { payload = await resp.json() } catch {}
+    if (!ttsIsCurrentToken(token) || (ac && ac.signal.aborted)) {
+      return { ok: false, cancelled: true }
+    }
     if (payload && payload.mode === 'browser' && payload.textUsed) {
       return ttsSpeakWithBrowser(payload.textUsed, { itemId, label, cfg, token, isAuto })
     }
@@ -399,13 +653,13 @@ export async function speakChiefText(
       return ttsSpeakWithBrowser(cleanText, { itemId, label, cfg, token, isAuto })
     }
 
-    if (token === ttsPlaybackSeq) {
+    if (ttsIsCurrentToken(token)) {
       ttsSetPlayerState({ status: 'idle', itemId: '', label: '', provider: '', error: errMsg })
       if (!isAuto) patch({ error: errMsg })
     }
     return { ok: false, error: errMsg }
   } catch (err) {
-    if (token !== ttsPlaybackSeq || (ac && ac.signal.aborted)) {
+    if (!ttsIsCurrentToken(token) || (ac && ac.signal.aborted)) {
       return { ok: false, cancelled: true }
     }
     const errMsg = String((err && err.message) || err || '语音请求失败')
@@ -426,6 +680,13 @@ export async function speakChiefText(
 export function maybeAutoSpeakAlert(ev, alertCopy = {}) {
   const ttsCfg = store.chiefMeta && store.chiefMeta.tts
   if (!ttsCfg || !ttsCfg.enabled || !ttsCfg.autoSpeakAlerts) return false
+  const chatterMode = (store.chiefMeta && store.chiefMeta.chatterMode) || 'keypoint'
+  const isCriticalHazardOrBlocker = Boolean(
+    ev && (ev.level === 'danger' || ev.kind === 'hazard_halt' || ev.kind === 'blocker_halt'),
+  )
+  if (chatterMode === 'silent' && !isCriticalHazardOrBlocker) {
+    return false
+  }
   const now = Date.now()
   if (now - (Number(runtimeRefs.ttsLastAutoAlertAt) || 0) < TTS_AUTO_ALERT_COOLDOWN_MS) {
     return false
@@ -436,6 +697,12 @@ export function maybeAutoSpeakAlert(ev, alertCopy = {}) {
   const body = String((alertCopy && alertCopy.body) || (ev && ev.body) || '').trim()
   const spoken = [title, body].filter(Boolean).join('。')
   if (!spoken) return false
+  const claimKey = (ev && (ev.id || ev.dedupeKey))
+    ? String(ev.id || ev.dedupeKey)
+    : `text:${spoken.slice(0, 80)}`
+  if (!ttsTryClaimAutoAlert(claimKey, now)) {
+    return false
+  }
   runtimeRefs.ttsLastAutoAlertAt = now
   void speakChiefText(spoken, {
     itemId: 'alert:' + ((ev && ev.id) || now),
@@ -477,6 +744,10 @@ export function maybeAutoSpeakIncomingChat(chatList, sessionId = '') {
     return { initialized: false, spoken: false, suppressed: true }
   }
 
+  const chatterMode = (store.chiefMeta && store.chiefMeta.chatterMode) || 'keypoint'
+  if (chatterMode === 'silent') {
+    return { initialized: false, spoken: false, suppressed: true }
+  }
   const ttsCfg = store.chiefMeta && store.chiefMeta.tts
   if (!ttsCfg || !ttsCfg.enabled || !ttsCfg.autoSpeakReplies) {
     return { initialized: false, spoken: false }
@@ -485,7 +756,7 @@ export function maybeAutoSpeakIncomingChat(chatList, sessionId = '') {
   const latest = freshChiefReplies[freshChiefReplies.length - 1]
   void speakChiefText(latest.text, {
     itemId: 'chat:' + latest.id,
-    label: bi('参谋回复', 'Chief Reply'),
+    label: bi('助手回复', 'Chief Reply'),
     style: ttsCfg.speechStyle || 'brief',
     isAuto: true,
   })
@@ -496,4 +767,7 @@ export function resetTtsSessionBaselines() {
   runtimeRefs.ttsChatBaselineBySession = {}
   runtimeRefs.ttsSeenChatIds = {}
   runtimeRefs.ttsLastAutoAlertAt = 0
+  const host = ttsGetHostController()
+  host.spokenAlerts = {}
+  ttsStorageRemove(TTS_SPOKEN_ALERTS_STORAGE_KEY)
 }

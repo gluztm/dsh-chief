@@ -1,0 +1,457 @@
+/**
+ * api-routes.js
+ *
+ * Same-origin HTTP route table and request guards for the DSH Chief browser panel.
+ */
+
+
+import { normalizeHttpEndpointUrl } from './state-schema.js'
+import { loadChiefState } from './chief.js'
+import { activateChiefSession } from './chief-state.js'
+import {
+  resolveProjectKey,
+  getTakenOutArchivesForSession,
+  getTakenOutGlobalForSession,
+  getFlippedOutPrecipitatedForSession,
+} from '../memory/archives.js'
+import { API, BODY_LIMIT } from '../board/board-schema.js'
+import {
+  handleSnapshot,
+  handleDigest,
+  handleMemory,
+  handleTransfer,
+  handleSessions,
+  handleHandoff,
+  handleAction,
+} from './api-handlers-board.js'
+import {
+  handleChiefView,
+  handleChiefAsk,
+  handleChiefRelayArchives,
+  handleChiefRelay,
+  handleChiefModels,
+  handleChiefConfig,
+  handleChiefApproval,
+  handleChiefElevation,
+  handleChiefSuggestObjective,
+  handleChiefRecommendCompact,
+  handleChiefLink,
+  handleChiefSuggestion,
+  handleChiefConsolidateBounds,
+} from './api-handlers-chief.js'
+import {
+  handleChiefFact,
+  handleArchives,
+  handleArchivesDetail,
+  handleArchivesOrganize,
+  handleArchivesDistillToGlobal,
+  handleArchivesHarvest,
+  handleArchivesPrecipitate,
+} from './api-handlers-ext.js'
+
+export function createApiRoutes(deps) {
+
+  const archiveTarget = (...args) => deps.archiveTarget(...args)
+  const boardFile = (...args) => deps.boardFile(...args)
+  const boardFileFor = (...args) => deps.boardFileFor(...args)
+  const boardForSession = (...args) => deps.boardForSession(...args)
+  const boundaries = (...args) => deps.boundaries(...args)
+  const collectDigestArchiveContext = (...args) => deps.collectDigestArchiveContext(...args)
+  const executeSubagentAction = (...args) => deps.executeSubagentAction(...args)
+  const fetchTeamTasks = (...args) => deps.fetchTeamTasks(...args)
+  const getSessionContextBreakdown = (...args) => deps.getSessionContextBreakdown(...args)
+  const linkedPeersForSession = (...args) => deps.linkedPeersForSession(...args)
+  const loadBoard = (...args) => deps.loadBoard(...args)
+  const makeChiefDeps = (...args) => deps.makeChiefDeps(...args)
+  const probeSubagentSupport = (...args) => deps.probeSubagentSupport(...args)
+  const readPending = (...args) => deps.readPending(...args)
+  const refreshSubagentTree = (...args) => deps.refreshSubagentTree(...args)
+  const resolveAgentIdentity = (...args) => deps.resolveAgentIdentity(...args)
+  const resolveEffectiveHandoff = (...args) => deps.resolveEffectiveHandoff(...args)
+  const resolveRootSessionId = (...args) => deps.resolveRootSessionId(...args)
+  const runAction = (...args) => deps.runAction(...args)
+  const saveBoard = (...args) => deps.saveBoard(...args)
+  const sessionName = (...args) => deps.sessionName(...args)
+  const transcriptTimes = (...args) => deps.transcriptTimes(...args)
+  const transferChief = (...args) => deps.transferChief(...args)
+  const withBoardLock = (...args) => deps.withBoardLock(...args)
+
+  /* ---------------------------------------------------------------------- routes */
+
+  function sendJson(res, status, value) {
+    const body = JSON.stringify(value)
+    res.statusCode = status
+    res.setHeader('content-type', 'application/json; charset=utf-8')
+    res.setHeader('cache-control', 'no-store')
+    res.end(body)
+  }
+
+  function readBody(req) {
+    return new Promise((resolve, reject) => {
+      const chunks = []
+      let size = 0
+      req.on('data', chunk => {
+        size += chunk.length
+        if (size > BODY_LIMIT) {
+          reject(new Error('body too large'))
+          req.destroy()
+          return
+        }
+        chunks.push(chunk)
+      })
+      req.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8').trim()
+        if (!text) return resolve({})
+        try {
+          resolve(JSON.parse(text))
+        } catch (error) {
+          reject(error)
+        }
+      })
+      req.on('error', reject)
+    })
+  }
+
+  function resolveArchiveHttpScope(raw) {
+    const s = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+    if (s === 'global') return 'global'
+    if (s === 'precipitated' || s === 'cold' || s === 'vault') return 'precipitated'
+    return 'session'
+  }
+
+  function resolveBoundRootSid(sessionId = '') {
+    const raw = String(sessionId || '').trim()
+    if (!raw || raw === 'global') return ''
+    const root = String(resolveRootSessionId(raw) || raw).trim()
+    return (!root || root === 'global') ? '' : root
+  }
+
+  function markSessionActivated(sessionId = '') {
+    const root = resolveBoundRootSid(sessionId)
+    if (root) activateChiefSession(root, { force: true })
+  }
+
+  function collectDeskItemsForUi(runtime, rootId, cabinetId = '') {
+    if (!rootId) return []
+    const targetOpt = archiveTarget(runtime, rootId, { cabinetId, vaultScope: 'session' })
+    const estTokens = (it) => Math.max(24, Math.round((String((it && it.title) || '').length + String((it && it.summary) || '').length + String((it && it.body) || '').length) / 2.6))
+    const out = []
+    try {
+      for (const it of getTakenOutArchivesForSession(rootId, targetOpt)) {
+        out.push({ id: it.id, scope: 'session', title: it.title, summary: it.summary || '', folder: it.folder || 'inbox', paperclip: it.paperclip || 'silver', tokens: estTokens(it) })
+      }
+    } catch {}
+    try {
+      const gOpt = archiveTarget(runtime, rootId, { cabinetId: '', vaultScope: 'global' })
+      for (const it of getTakenOutGlobalForSession(rootId, gOpt)) {
+        out.push({ id: it.id, scope: 'global', title: it.title, summary: it.summary || '', folder: it.folder || 'coords', paperclip: it.paperclip || 'silver', tokens: estTokens(it) })
+      }
+    } catch {}
+    try {
+      const st = loadChiefState()
+      const ws = st && st.workspaces && st.workspaces[rootId]
+      const flippedIds = ws && Array.isArray(ws.flippedPrecipitatedIds) ? ws.flippedPrecipitatedIds : []
+      if (flippedIds.length) {
+        const pk = resolveProjectKey(targetOpt.cwd)
+        for (const it of getFlippedOutPrecipitatedForSession(pk, rootId, true, targetOpt)) {
+          out.push({ id: it.id, scope: 'precipitated', title: it.title, summary: it.summary || '', folder: it.category || 'contracts', paperclip: 'gold', tokens: estTokens(it) })
+        }
+      }
+    } catch {}
+    return out
+  }
+
+  function routeTable(runtime) {
+    const guard = (req, res) => {
+      const connection = runtime.get('connection')
+      if (!connection || typeof connection.requestRejection !== 'function') {
+        console.warn('[dsh-chief] request guard unavailable; failing closed')
+        sendJson(res, 403, { ok: false, error: 'forbidden (guard unavailable)' })
+        return false
+      }
+      try {
+        const rejection = connection.requestRejection({ headers: req.headers })
+        if (rejection) {
+          sendJson(res, rejection, { ok: false, error: rejection === 401 ? 'unauthorized' : 'forbidden' })
+          return false
+        }
+      } catch (err) {
+        console.warn('[dsh-chief] request guard check failed; failing closed:', err && err.message ? err.message : err)
+        sendJson(res, 403, { ok: false, error: 'forbidden (guard check failed)' })
+        return false
+      }
+      return true
+    }
+
+    const requirePost = (req, res) => {
+      if (req && req.method !== undefined && String(req.method).toUpperCase() !== 'POST') {
+        sendJson(res, 405, { ok: false, error: 'method not allowed (POST required)' })
+        return false
+      }
+      return true
+    }
+
+    const sameNormalizedUrl = (a, b) => {
+      const na = normalizeHttpEndpointUrl(a)
+      const nb = normalizeHttpEndpointUrl(b)
+      return !na || !nb || na === nb
+    }
+
+    const sanitizeExtMemProbeBase = (savedExt, rawCfg) => {
+      const base = savedExt || {}
+      const rawMem = rawCfg && rawCfg.memorySlot && typeof rawCfg.memorySlot === 'object' ? rawCfg.memorySlot : {}
+      const rawMood = rawCfg && rawCfg.moodSlot && typeof rawCfg.moodSlot === 'object' ? rawCfg.moodSlot : {}
+      const memChanged = Boolean(rawMem.endpoint && !sameNormalizedUrl(rawMem.endpoint, base.memorySlot && base.memorySlot.endpoint))
+      const moodChanged = Boolean(rawMood.endpoint && !sameNormalizedUrl(rawMood.endpoint, base.moodSlot && base.moodSlot.endpoint))
+      return {
+        ...base,
+        memorySlot: memChanged
+          ? { ...(base.memorySlot || {}), authToken: '', authEnvVar: '' }
+          : base.memorySlot,
+        moodSlot: moodChanged
+          ? { ...(base.moodSlot || {}), authToken: '', authEnvVar: '' }
+          : base.moodSlot,
+      }
+    }
+
+    const ctx = {
+      deps,
+      runtime,
+      archiveTarget,
+      boardFile,
+      boardFileFor,
+      boardForSession,
+      boundaries,
+      collectDigestArchiveContext,
+      executeSubagentAction,
+      fetchTeamTasks,
+      getSessionContextBreakdown,
+      linkedPeersForSession,
+      loadBoard,
+      makeChiefDeps,
+      probeSubagentSupport,
+      readPending,
+      refreshSubagentTree,
+      resolveAgentIdentity,
+      resolveEffectiveHandoff,
+      resolveRootSessionId,
+      runAction,
+      saveBoard,
+      sessionName,
+      transcriptTimes,
+      transferChief,
+      withBoardLock,
+      sendJson,
+      readBody,
+      resolveArchiveHttpScope,
+      resolveBoundRootSid,
+      markSessionActivated,
+      collectDeskItemsForUi,
+      guard,
+      requirePost,
+      sameNormalizedUrl,
+      sanitizeExtMemProbeBase,
+    }
+
+    return [
+      {
+        path: API + '/snapshot',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleSnapshot(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/digest',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleDigest(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/memory',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleMemory(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/transfer',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleTransfer(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/sessions',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleSessions(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/handoff',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleHandoff(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/action',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleAction(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/view',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefView(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/ask',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefAsk(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/relay-archives',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefRelayArchives(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/relay',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefRelay(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/models',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefModels(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/config',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefConfig(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/approval',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefApproval(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/elevation',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefElevation(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/suggest-objective',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefSuggestObjective(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/recommend-compact',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefRecommendCompact(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/link',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefLink(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/suggestion',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefSuggestion(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/consolidate-bounds',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefConsolidateBounds(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/chief/fact',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleChiefFact(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/archives',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleArchives(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/archives/detail',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleArchivesDetail(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/archives/organize',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleArchivesOrganize(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/archives/distill-to-global',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleArchivesDistillToGlobal(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/archives/harvest',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleArchivesHarvest(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/archives/precipitate',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleArchivesPrecipitate(ctx, req, res)
+        },
+      },
+    ]
+  }
+
+  return {
+    sendJson,
+    readBody,
+    resolveArchiveHttpScope,
+    resolveBoundRootSid,
+    collectDeskItemsForUi,
+    routeTable,
+  }
+}

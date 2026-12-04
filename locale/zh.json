@@ -6,7 +6,7 @@
   "ui": {
     "brandName": "DSH 参谋长",
     "tabs": {
-      "chief": "参谋",
+      "chief": "主页",
       "tasks": "任务",
       "peers": "协同",
       "archive": "档案",
@@ -53,7 +53,7 @@
       "permUnsupported": "面板 Toast 提醒"
     },
     "ledger": {
-      "title": "📊 参谋长 LLM 账本与托管硬预算",
+      "title": "📊 LLM 账本与托管硬预算",
       "totalCalls": "累计调用",
       "totalTokens": "累计 Token",
       "catChat": "问答",

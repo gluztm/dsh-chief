@@ -1079,10 +1079,10 @@ export function PeersTab({ view, themeId = '' }) {
                   className: 'dnb-liquid-hub',
                   'data-locked': bubbleLocked ? '1' : '0',
                   'data-working': isWorking ? '1' : '0',
-                  title: bi('DSH 参谋长作为统一总调度枢纽，串联主对话、下属子代理、联动主窗与外部 Harness', 'DSH Chief orchestrates Primary Lead, Subagents, Linked Windows & Harnesses'),
+                  title: bi('DSH 助手作为统一总调度枢纽，串联主对话、下属子代理、联动主窗与外部 Harness', 'DSH Chief orchestrates Primary Lead, Subagents, Linked Windows & Harnesses'),
                 },
                 h('span', { className: 'dnb-liquid-hub-star' }, '✦'),
-                h('span', { className: 'dnb-liquid-hub-name' }, bi('DSH 参谋长', 'DSH Chief')),
+                h('span', { className: 'dnb-liquid-hub-name' }, bi('DSH 助手', 'DSH Chief')),
                 h('span', { className: 'dnb-liquid-hub-meta' }, `· ${counts.total} ${bi('在编', 'in squad')}`),
                 counts.running > 0
                   ? h('span', { className: 'dnb-liquid-run-badge' }, `${counts.running} ${bi('运行', 'run')}`)
@@ -1731,13 +1731,13 @@ export function PeersTab({ view, themeId = '' }) {
                           const modeLabel = modeKey === 'steer'
                             ? bi('插话', 'Steer')
                             : (modeKey === 'silent' ? bi('备忘', 'Silent') : bi('递话', 'Follow-up'))
-                          const fromName = String(mail.from || '参谋长')
+                          const fromName = String(mail.from || '助手')
                           const senderShort = fromName.replace(/[（(]执行请求[）)]/g, '').trim() || fromName
                           const toName = String(mail.to || 'lead')
                           const lowFrom = fromName.toLowerCase()
                           const senderRole = drawer.kind === 'detached'
                             ? 'detached'
-                            : (lowFrom.includes('参谋') || lowFrom.includes('chief')
+                            : (lowFrom.includes('助手') || lowFrom.includes('参谋') || lowFrom.includes('chief')
                                 ? 'chief'
                                 : (lowFrom.includes('claude') || lowFrom.includes('codex') || lowFrom.includes('harness') || lowFrom.includes('外协')
                                     ? 'harness'

@@ -32,7 +32,7 @@ import { CuiPageLeadBand } from '../v3/page-chrome.js'
 
 const WALL_TYPE_META = {
   forbid_cmd: { label: '禁跑命令', placeholder: '输入禁跑的命令关键词（如 npm publish、git push --force）…' },
-  forbid_path: { label: '禁碰路径', placeholder: '输入禁止读写的文件夹或文件（如 .github/workflows、DSHGuard）…' },
+  forbid_path: { label: '禁碰路径', placeholder: '输入禁止读写的文件夹或文件（如 .github/workflows、infra/prod）…' },
   restrict_write: { label: '仅限某目录可写', placeholder: '输入唯一允许写入的文件夹路径…' },
   require_approval_cmd: { label: '高危命令先请示', placeholder: '输入运行前要先问你的命令（如 prisma migrate）…' },
   deny_tool: { label: '禁用工具', placeholder: '输入要禁用的工具名（如 run_command、write_file）…' },
@@ -45,7 +45,7 @@ const GUARD_WALL_PRESET_PACKS = [
     desc: '不让 AI 偷看或乱改密码、密钥和账号配置文件（.env、私钥、凭据等）',
     ruleType: 'forbid_path',
     defaultEnabled: true,
-    patterns: ['.env', '.env.*', '.npmrc', '.netrc', '*.pem', '*.key', 'id_rsa', 'id_ed25519', 'credentials', 'secrets.*', '.aws/credentials'],
+    patterns: ['.env', '.env.*', '.npmrc', '.netrc', '*.pem', '*.key', 'id_rsa', 'id_ed25519', 'credentials.json', 'credentials.yaml', 'credentials.yml', 'secrets.*', '.aws/credentials'],
     reason: '预设包：默认保护密码、密钥与凭据文件，防止 AI 误读泄露或误改',
   },
   {
@@ -347,7 +347,7 @@ function GuardWallsCard({ view }) {
                   type: 'button',
                   className: 'dnb-more-item',
                   disabled: view.secBusy,
-                  title: '让参谋长按项目情况帮你写规则，确认后生效',
+                  title: '让助手按项目情况帮你写规则，确认后生效',
                   onClick: () => {
                     setWallMenuOpen(false)
                     void submitChiefBar(
@@ -355,7 +355,7 @@ function GuardWallsCard({ view }) {
                       'craft_wall',
                     )
                   },
-                }, h('span', null, view.secBusy && view.chiefQuickAction === 'craft_wall' ? '⏳ 生成规则中…' : '✨ 让参谋长写规则')),
+                }, h('span', null, view.secBusy && view.chiefQuickAction === 'craft_wall' ? '⏳ 生成规则中…' : '✨ 让助手写规则')),
                 selectedIds.length >= 2
                   ? h('button', {
                       type: 'button',
@@ -524,7 +524,7 @@ function GuardWallsCard({ view }) {
             'div',
             { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', paddingTop: 2 } },
             bi(
-              '需要发版审批、CI 或更细的目录/命令限制？老手可直接点右上角「+ 加规则」手搓，或让参谋长帮你写。',
+              '需要发版审批、CI 或更细的目录/命令限制？老手可直接点右上角「+ 加规则」手搓，或让助手帮你写。',
               'Need finer publish, CI, or path rules? Click "+ Add Rule" above to craft your own.',
             ),
           ),
@@ -610,7 +610,7 @@ function GuardWallsCard({ view }) {
                 h('span', { style: { fontSize: 12, fontWeight: 600, color: w.activeNow ? 'var(--dnb-text)' : 'var(--dnb-text-2)' } }, w.title),
                 h('span', { className: 'dnb-tag', style: { fontSize: 10 } }, typeMeta.label),
                 w.source === 'chief_crafted'
-                  ? h('span', { className: 'dnb-tag', style: { fontSize: 10, color: 'var(--dnb-accent)' } }, '参谋生成')
+                  ? h('span', { className: 'dnb-tag', style: { fontSize: 10, color: 'var(--dnb-accent)' } }, '助手生成')
                   : null,
               ),
               h(
@@ -1038,16 +1038,28 @@ export function BoundariesTab({ store: view, themeId = '' }) {
           ),
         ),
         safetyDisabled
-          ? h('button', {
-              type: 'button',
-              className: 'dnb-primary-btn',
-              style: { height: 26, padding: '0 10px', fontSize: 11, flexShrink: 0 },
-              onClick: () => void updateSecConfig(
-                !globalSafetyOn
-                  ? { globalSafetyGuardEnabled: true, ...(!sessionSafetyOn ? { tacticalModes: { safetyGuardEnabled: true } } : {}) }
-                  : { tacticalModes: { safetyGuardEnabled: true } },
-              ),
-            }, bi('一键开启', 'Enable'))
+          ? h(
+              'div',
+              { style: { display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flexShrink: 0 } },
+              activeWallCount > 0
+                ? h('button', {
+                    type: 'button',
+                    className: 'dnb-pill',
+                    style: { height: 26, padding: '0 10px', fontSize: 11, flexShrink: 0 },
+                    onClick: () => void setAllGuardWallsScopeApi('paused', wallsList.filter(w => w && w.activeNow).map(w => w.id)),
+                  }, bi(`暂停剩余 ${activeWallCount} 条`, `Pause ${activeWallCount} Rules`))
+                : null,
+              h('button', {
+                type: 'button',
+                className: 'dnb-primary-btn',
+                style: { height: 26, padding: '0 10px', fontSize: 11, flexShrink: 0 },
+                onClick: () => void updateSecConfig(
+                  !globalSafetyOn
+                    ? { globalSafetyGuardEnabled: true, ...(!sessionSafetyOn ? { tacticalModes: { safetyGuardEnabled: true } } : {}) }
+                    : { tacticalModes: { safetyGuardEnabled: true } },
+                ),
+              }, bi('一键开启', 'Enable')),
+            )
           : h('button', {
               type: 'button',
               className: 'dnb-pill',
@@ -1095,7 +1107,7 @@ export function BoundariesTab({ store: view, themeId = '' }) {
           className: 'dnb-pill',
           style: { height: 25, padding: '0 9px', fontSize: 11 },
           disabled: view.secBusy,
-          title: '让参谋长根据本次踩坑整理出新规矩',
+          title: '让助手根据本次踩坑整理出新规矩',
           onClick: () => {
             void submitChiefBar(
               '请结合当前会话的踩坑撞墙记录、工具权限约束与工作约定，简明分点总结给 AI 的工作规矩，并务必完整填入 JSON 的 boundProposals 数组向我发起请示（若提到具体条文请每条都放进 boundProposals）。',
@@ -1131,7 +1143,7 @@ export function BoundariesTab({ store: view, themeId = '' }) {
                       type: 'button',
                       className: 'dnb-more-item',
                       disabled: view.secBusy,
-                      title: '让参谋长把零散、重复的规矩合并精简',
+                      title: '让助手把零散、重复的规矩合并精简',
                       onClick: () => {
                         patch({ boundMoreMenuOpen: false })
                         void requestConsolidateBounds('', [])

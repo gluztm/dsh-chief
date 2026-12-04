@@ -54,12 +54,12 @@ function makeFakeReact() {
 
 try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
-  const schemaMod = await import(modUrl('board-schema.js'))
+  const schemaMod = await import(modUrl('src/server/board/board-schema.js'))
   const constMod = await import(modUrl('src/client/constants.js'))
-  const storeMod = await import(modUrl('board-store.js'))
-  const subagentMod = await import(modUrl('subagent-runtime.js'))
-  const actionsMod = await import(modUrl('board-actions.js'))
-  const digestMod = await import(modUrl('digest.js'))
+  const storeMod = await import(modUrl('src/server/board/board-store.js'))
+  const subagentMod = await import(modUrl('src/server/board/subagent-runtime.js'))
+  const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+  const digestMod = await import(modUrl('src/server/memory/digest.js'))
 
   // =========================================================================
   // W1: Version alignment (>= 1.6.0), client bundle markers & light-theme rules
@@ -543,10 +543,10 @@ try {
   // =========================================================================
   // W6: --format CLI flag zero false-positive vs real `format C:` hard guard
   // =========================================================================
-  const safetyMod = await import(modUrl('safety/index.js'))
+  const safetyMod = await import(modUrl('src/server/safety/index.js'))
   const emptyBoardClean = schemaMod.emptyBoard()
   const safeCmds = [
-    '"C:/Program Files/Git/usr/bin/ssh.exe" -o BatchMode=yes -o ConnectTimeout=25 astrbot "sudo -n docker ps --format \'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}\'"',
+    '"C:/Program Files/Git/usr/bin/ssh.exe" -o BatchMode=yes -o ConnectTimeout=25 prod-host "sudo -n docker ps --format \'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}\'"',
     'git log -n 5 --format="%h %s"',
     'npm run format',
     'npx prettier --write src/index.js --format',
@@ -586,12 +586,12 @@ try {
   // =========================================================================
   // W7 ~ W11: Strong Intervention + Idle Guard + Mid-Turn Spin Regression Gates
   // =========================================================================
-  const stateMod = await import(modUrl('chief-state.js'))
-  const reviewMod = await import(modUrl('chief-review.js'))
-  const guardMod = await import(modUrl('idle-guard.js'))
-  const toolsMod = await import(modUrl('model-tools.js'))
-  const routesMod = await import(modUrl('api-routes.js'))
-  const hooksMod = await import(modUrl('runtime-hooks.js'))
+  const stateMod = await import(modUrl('src/server/core/chief-state.js'))
+  const reviewMod = await import(modUrl('src/server/core/chief-review.js'))
+  const guardMod = await import(modUrl('src/server/board/idle-guard.js'))
+  const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
+  const routesMod = await import(modUrl('src/server/core/api-routes.js'))
+  const hooksMod = await import(modUrl('src/server/core/runtime-hooks.js'))
 
   Object.assign(bus, toolsMod.createModelTools(bus))
   Object.assign(bus, routesMod.createApiRoutes(bus))
@@ -669,11 +669,11 @@ try {
   // W7: Strong intervention works under runMode='off' and 'patrol', and checkAndStopIdleAutoPilot never sleeps while intervention is active
   const sidW7 = 'sess-w7-intv-modes'
   const w7Msgs = [
-    { id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '跑完 12 张立绘并目检交付' }] },
-    { id: 'a1', role: 'assistant', content: [{ type: 'text', text: '只欠 backb 3 张。重启 ComfyUI 补跑。' }] },
+    { id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '跑完 12 项批次任务并核验交付' }] },
+    { id: 'a1', role: 'assistant', content: [{ type: 'text', text: '只欠 batch-b 3 项。重启本地服务补跑。' }] },
   ]
   const agW7 = regWAgent(sidW7, w7Msgs, { status: 'idle' })
-  bus.runAction({ action: 'objective.set', session: sidW7, objective: '产出并目检全部 12 张立绘后交付', _fromInterventionSetup: true })
+  bus.runAction({ action: 'objective.set', session: sidW7, objective: '产出并核验全部 12 项任务后交付', _fromInterventionSetup: true })
 
   const cfgW7Off = await stateMod.updateChiefConfig({
     session: sidW7,
@@ -737,8 +737,8 @@ try {
   const sidW8 = 'sess-w8-digest'
   const w8Msgs = [
     { id: 'u-old', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '几个小时前的旧消息' }] },
-    { id: 'c-rel', role: 'user', source: { kind: 'dsh-chief-execution-request' }, content: [{ type: 'text', text: '继续 round-5 补齐 backb 3 张' }] },
-    { id: 'a-tool', role: 'assistant', content: [{ type: 'tool_use', name: 'run_code', input: { command: 'ls r5_backb*' } }] },
+    { id: 'c-rel', role: 'user', source: { kind: 'dsh-chief-execution-request' }, content: [{ type: 'text', text: '继续 batch-5 补齐 batch-b 3 项' }] },
+    { id: 'a-tool', role: 'assistant', content: [{ type: 'tool_use', name: 'run_code', input: { command: 'ls batch5_out*' } }] },
   ]
   const agW8 = regWAgent(sidW8, w8Msgs, { status: 'idle' })
   bus.runAction({ action: 'objective.set', session: sidW8, objective: 'W8 验证压缩后游标与参谋指令保留', _fromInterventionSetup: true })
@@ -775,15 +775,15 @@ try {
   const rW8 = await reviewMod.runTurnReview(wDepsBase, { agent: agW8, sessionId: sidW8, turn: 27 })
   assert.notEqual(rW8.skipped, 'same-stamp', 'W8 compressed msgs.length === old numeric cursor must not collide as same-stamp')
   assert.equal(rW8.ok, true)
-  assert.ok(capturedPromptW8.includes('Chief->Lead: 继续 round-5 补齐 backb 3 张'), 'W8 digest must retain Chief->Lead directives')
-  assert.ok(capturedPromptW8.includes('Assistant Tools: run_code(ls r5_backb*)'), 'W8 digest must retain assistant tool trail')
+  assert.ok(capturedPromptW8.includes('Chief->Lead: 继续 batch-5 补齐 batch-b 3 项'), 'W8 digest must retain Chief->Lead directives')
+  assert.ok(capturedPromptW8.includes('Assistant Tools: run_code(ls batch5_out*)'), 'W8 digest must retain assistant tool trail')
   console.log('[W8 PASS] Anti-collision review stamp & Chief->Lead + tool trail digest extraction verified')
 
   // W9: premature-promise detection & shouldGuard with wrote=true + >3 cap under strongIntervention
-  assert.ok(guardMod.detectPrematurePromiseText('r5_backa_73003 已落盘（重启前跑完了），只欠 backb 3 张。重启 ComfyUI 补跑。'))
-  assert.ok(guardMod.detectPrematurePromiseText('就绪。写 round-5 驱动。'))
+  assert.ok(guardMod.detectPrematurePromiseText('job_001 已落盘（重启前跑完了），只欠 batch-b 3 项。重启本地服务补跑。'))
+  assert.ok(guardMod.detectPrematurePromiseText('就绪。写任务驱动。'))
   assert.equal(guardMod.detectPrematurePromiseText('全部完成，已交付完毕。'), '')
-  assert.equal(guardMod.detectPrematurePromiseText('是否需要我重启 ComfyUI 补跑？'), '')
+  assert.equal(guardMod.detectPrematurePromiseText('是否需要我重启本地服务补跑？'), '')
 
   const sidW9 = 'sess-w9-promise'
   const makePromiseSession = (turnNo, text) => ({
@@ -793,14 +793,14 @@ try {
     ],
   })
   const w9Board = schemaMod.normalizeBoard({
-    objective: '完成 r5 全部 12 张',
-    plan: [{ id: 'p1', text: '补跑 backb 3 张', done: false }],
-    tasks: [{ id: 'tw9', title: 'r5 补跑', status: 'doing' }],
+    objective: '完成 batch-5 全部 12 项',
+    plan: [{ id: 'p1', text: '补跑 batch-b 3 项', done: false }],
+    tasks: [{ id: 'tw9', title: 'batch-5 补跑', status: 'doing' }],
   })
   // Even though wrote === true, premature promise must still be blocked
   const vW9 = guardMod.shouldGuard({
     board: w9Board,
-    session: makePromiseSession(1, 'r5_backa_73003 已落盘（重启前跑完了），只欠 backb 3 张。重启 ComfyUI 补跑。'),
+    session: makePromiseSession(1, 'job_001 已落盘（重启前跑完了），只欠 batch-b 3 项。重启本地服务补跑。'),
     sessionId: sidW9,
     turn: 1,
     settings: { guardIdle: true },
@@ -817,7 +817,7 @@ try {
   for (let i = 1; i <= 5; i += 1) {
     const vOff = guardMod.shouldGuard({
       board: w9Board,
-      session: makePromiseSession(i, '就绪。写 round-5 驱动。'),
+      session: makePromiseSession(i, '就绪。写任务驱动。'),
       sessionId: sidW9CapOff,
       turn: i,
       settings: { guardIdle: true, guardMaxPerSession: 3 },
@@ -832,7 +832,7 @@ try {
 
     const vOn = guardMod.shouldGuard({
       board: w9Board,
-      session: makePromiseSession(i, '就绪。写 round-5 驱动。'),
+      session: makePromiseSession(i, '就绪。写任务驱动。'),
       sessionId: sidW9CapOn,
       turn: i,
       settings: { guardIdle: true, guardMaxPerSession: 3 },
@@ -848,7 +848,7 @@ try {
   const sidW10 = 'sess-w10-spin'
   guardMod.clearMidTurnSpin(sidW10)
   for (let i = 0; i < 3; i += 1) {
-    guardMod.noteCallTrail(sidW10, 'run_command', JSON.stringify({ command: 'curl -s http://127.0.0.1:8188/queue' }))
+    guardMod.noteCallTrail(sidW10, 'run_command', JSON.stringify({ command: 'curl -s http://127.0.0.1:9000/queue' }))
   }
   assert.equal(guardMod.detectMidTurnSpin(sidW10, { strongIntervention: false })?.kind, undefined)
   assert.equal(guardMod.detectMidTurnSpin(sidW10, { strongIntervention: true })?.kind, 'exact-loop')
@@ -856,7 +856,7 @@ try {
   // Varying numbers/timestamps should trigger fuzzy-loop on 4th call in strong mode
   guardMod.clearMidTurnSpin(sidW10)
   for (let i = 1; i <= 4; i += 1) {
-    guardMod.noteCallTrail(sidW10, 'run_command', JSON.stringify({ command: `curl http://127.0.0.1:8188/history?t=${1795000 + i}&try=${i}` }))
+    guardMod.noteCallTrail(sidW10, 'run_command', JSON.stringify({ command: `curl http://127.0.0.1:9000/history?t=${1795000 + i}&try=${i}` }))
   }
   const fSpin = guardMod.detectMidTurnSpin(sidW10, { strongIntervention: true })
   assert.equal(fSpin?.kind, 'fuzzy-loop', `W10 varying-arg polling must trigger fuzzy-loop, got ${JSON.stringify(fSpin)}`)
@@ -892,7 +892,7 @@ try {
     { id: 'a1', role: 'assistant', content: [{ type: 'text', text: '我准备重启服务，现在先停在这里。' }] },
   ]
   const agW11 = regWAgent(sidW11, w11Msgs, { status: 'idle' })
-  bus.runAction({ action: 'objective.set', session: sidW11, objective: '完成 backb 3 张并交付', _fromInterventionSetup: true })
+  bus.runAction({ action: 'objective.set', session: sidW11, objective: '完成 batch-b 3 项并交付', _fromInterventionSetup: true })
   const cfgW11 = await stateMod.updateChiefConfig({
     session: sidW11,
     permissionMode: 'chief',
@@ -912,7 +912,7 @@ try {
       boardOps: [],
       planAssessment: { stale: false, reason: '' },
       goalStatus: 'in_progress',
-      goalMissing: '尚缺 backb 3 张生成与目检交付',
+      goalMissing: '尚缺 batch-b 3 项生成与核验交付',
       hazardStop: { triggered: false },
       shouldIntervene: false,
       interventionText: '',
@@ -937,7 +937,7 @@ try {
   // =========================================================================
   // W12: Chief LLM Usage Ledger Categorization & Hard Managed Budget Breaker
   // =========================================================================
-  const modelsMod = await import(modUrl('chief-models.js'))
+  const modelsMod = await import(modUrl('src/server/core/chief-models.js'))
   assert.ok(modelsMod.estimateTokensRough('hello world 测试统计') > 0, 'W12 estimateTokensRough must return positive estimate')
 
   const sidW12 = 'sess-w12-budget'
@@ -1306,12 +1306,12 @@ try {
     assert.equal(i18nMod.detectHostLang(), 'en', 'W16 detectHostLang must detect host document lang en-US')
     assert.equal(i18nMod.getUiLang(), 'en')
     assert.equal(i18nMod.bi('中文标签', 'English Label'), 'English Label')
-    assert.equal(i18nMod.tabLabel('chief'), 'Chief')
+    assert.equal(i18nMod.tabLabel('chief'), 'Home')
 
     i18nMod.setRuntimeUiLang('zh')
     assert.equal(i18nMod.getUiLang(), 'zh', 'W16 explicit zh override must win over English host document')
     assert.equal(i18nMod.bi('中文标签', 'English Label'), '中文标签')
-    assert.equal(i18nMod.tabLabel('chief'), '参谋')
+    assert.equal(i18nMod.tabLabel('chief'), '主页')
   } finally {
     i18nMod.setRuntimeUiLang('auto')
     if (hadDocDesc) Object.defineProperty(globalThis, 'document', hadDocDesc)

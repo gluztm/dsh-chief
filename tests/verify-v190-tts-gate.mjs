@@ -2,7 +2,7 @@
 /**
  * verify-v190-tts-gate.mjs
  *
- * Self-contained regression gate for Voice Chief TTS Playback (`chief-tts.js` + `src/client/tts.js`):
+ * Self-contained regression gate for Voice Chief TTS Playback (`src/server/extensions/chief-tts.js` + `src/client/tts.js`):
  *   - T1: Module invariants (files[] contains chief-tts.js, 27 HTTP routes, 0 child_process, 0 mutable exports, client markers)
  *   - T2: scrubSecretsForSpeech & prepareSpeechText (Markdown/code/paths/hashes/secrets redaction, brief vs full truncation)
  *   - T3: DeepSeek TTS E2E (auto-reuses runtime credentials DEEPSEEK_API_KEY, verifies payload, wav pass-through & pcm 24kHz RIFF wrap)
@@ -143,10 +143,9 @@ try {
   // T1: Module invariants, files[] whitelist, 0 child_process, client markers
   // =========================================================================
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
-  assert.ok(Array.isArray(pkgJson.files) && pkgJson.files.includes('chief-tts.js'), 'T1 package.json files[] must include chief-tts.js')
-  assert.ok(pkgJson.files.includes('voice-inbox.js'), 'T1 package.json files[] must include voice-inbox.js')
-  const ttsSrc = fs.readFileSync(path.join(PKG, 'chief-tts.js'), 'utf8')
-  const viSrc = fs.readFileSync(path.join(PKG, 'voice-inbox.js'), 'utf8')
+  assert.ok(Array.isArray(pkgJson.files) && (pkgJson.files.includes('src/server/extensions/*.js') || pkgJson.files.includes('src/server/extensions/chief-tts.js')), 'T1 package.json files[] must include src/server/extensions/*.js')
+  const ttsSrc = fs.readFileSync(path.join(PKG, 'src/server/extensions/chief-tts.js'), 'utf8')
+  const viSrc = fs.readFileSync(path.join(PKG, 'src/server/extensions/voice-inbox.js'), 'utf8')
   assert.equal(/(?:from|import\s*\(|require\s*\()\s*['"](?:node:)?child_process['"]/.test(ttsSrc), false, 'T1 chief-tts.js must not import child_process')
   assert.equal(/(?:from|import\s*\(|require\s*\()\s*['"](?:node:)?child_process['"]/.test(viSrc), false, 'T1 chief-voice-inbox.js must not import child_process')
   assert.equal(/^export\s+(?:let|var)\s+/m.test(ttsSrc), false, 'T1 chief-tts.js must have zero mutable exports')
@@ -177,8 +176,8 @@ try {
   }
 
   const safetyMd5Expected = {
-    'chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
-    'safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
+    'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+    'src/server/safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
   }
   for (const [rel, expected] of Object.entries(safetyMd5Expected)) {
     const actual = crypto.createHash('md5').update(fs.readFileSync(path.join(PKG, rel))).digest('hex')
@@ -189,7 +188,7 @@ try {
   // =========================================================================
   // T2: scrubSecretsForSpeech & prepareSpeechText
   // =========================================================================
-  const ttsMod = await import(modUrl('chief-tts.js'))
+  const ttsMod = await import(modUrl('src/server/extensions/chief-tts.js'))
   const secretRaw = '请检查 sk-proj-topsecretvalue1234567890 和 Bearer abcdefghijklmnop12345 以及 api_key=my_secret_value_9981'
   const scrubbed = ttsMod.scrubSecretsForSpeech(secretRaw)
   assert.equal(scrubbed.includes('sk-proj-topsecretvalue1234567890'), false, 'T2 sk- key must be redacted')
@@ -198,10 +197,10 @@ try {
 
   const mdSample = [
     '# 第三步完成汇报',
-    '- 已修改 `D:\\Agents WorkSpace\\DSH-Data\\WorkShop\\notebook-panel\\pkg\\chief-tts.js` 并补齐回归测试。',
+    '- 已修改 `C:\\workspace\\demo-app\\src\\chief-tts.js` 并补齐回归测试。',
     '- 详情请看 [说明文档](https://example.com/docs/tts) 或 `https://api.deepseek.com/v1/tools/tts`。',
     '```js\nconsole.log("ignore long code block")\n```',
-    '所有测试 8/8 均已通过，请老板确认是否继续发版。',
+    '所有测试 8/8 均已通过，请用户确认是否继续发版。',
     '第四句补充说明可以作为完整版补充展示内容。',
   ].join('\n')
 
@@ -209,7 +208,7 @@ try {
   assert.ok(briefOut.text.length > 0 && briefOut.text.length <= 240, 'T2 brief style must cap at <= 240 chars')
   assert.equal(briefOut.text.includes('```'), false, 'T2 brief must strip fenced code blocks')
   assert.equal(briefOut.text.includes('https://'), false, 'T2 brief must replace raw URLs')
-  assert.equal(briefOut.text.includes('D:\\Agents'), false, 'T2 brief must shorten absolute paths')
+  assert.equal(briefOut.text.includes('C:\\workspace'), false, 'T2 brief must shorten absolute paths')
 
   const fullOut = ttsMod.prepareSpeechText('这是一段很长很长的话。'.repeat(40), { style: 'full', maxChars: 160 })
   assert.equal(fullOut.truncated, true, 'T2 long full text must be truncated')
@@ -287,14 +286,14 @@ try {
   // =========================================================================
   // T5 & T6: Full HTTP routes (27/27), guard 403, binary/JSON, redaction, 0-byte @lead isolation
   // =========================================================================
-  const stateMod = await import(modUrl('state-schema.js'))
-  const chiefStateMod = await import(modUrl('chief-state.js'))
-  const storeMod = await import(modUrl('board-store.js'))
-  const subagentMod = await import(modUrl('subagent-runtime.js'))
-  const actionsMod = await import(modUrl('board-actions.js'))
-  const toolsMod = await import(modUrl('model-tools.js'))
-  const routesMod = await import(modUrl('api-routes.js'))
-  const hooksMod = await import(modUrl('runtime-hooks.js'))
+  const stateMod = await import(modUrl('src/server/core/state-schema.js'))
+  const chiefStateMod = await import(modUrl('src/server/core/chief-state.js'))
+  const storeMod = await import(modUrl('src/server/board/board-store.js'))
+  const subagentMod = await import(modUrl('src/server/board/subagent-runtime.js'))
+  const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+  const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
+  const routesMod = await import(modUrl('src/server/core/api-routes.js'))
+  const hooksMod = await import(modUrl('src/server/core/runtime-hooks.js'))
 
   const bus = {
     hostState: {
@@ -779,9 +778,9 @@ try {
   fs.mkdirSync(voiceInboxIso, { recursive: true })
   fs.mkdirSync(memoryIso, { recursive: true })
 
-  const voiceInboxMod = await import(modUrl('voice-inbox.js'))
-  const cmdMod = await import(modUrl('chief-commands.js'))
-  const archivesMod = await import(modUrl('chief-archives.js'))
+  const voiceInboxMod = await import(modUrl('src/server/extensions/voice-inbox.js'))
+  const cmdMod = await import(modUrl('src/server/core/chief-commands.js'))
+  const archivesMod = await import(modUrl('src/server/core/chief-archives.js'))
 
   const vcRec = voiceInboxMod.appendVoiceTranscript({
     text: '参谋长，帮我口头过一下今天是不是只要专心修完语音模式就行？',
@@ -829,7 +828,7 @@ try {
   assert.ok(capturedLlmCalls.length >= 1)
   assert.equal(capturedLlmCalls[0].reasonKind, 'voice_chat')
   assert.equal(capturedLlmCalls[0].desiredEffort, 'off')
-  const modelsMod = await import(modUrl('chief-models.js'))
+  const modelsMod = await import(modUrl('src/server/core/chief-models.js'))
   assert.equal(modelsMod.decideAdaptiveChiefEffort({ reasonKind: 'voice_chat', userText: '随便聊聊' }), 'off')
   assert.match(String(capturedLlmCalls[0].system || ''), /语音聊天模式/)
   assert.equal(leadDeliveredCount, 0, 'T11 voice_chat must not send anything to @lead')
@@ -840,7 +839,7 @@ try {
 
   const voicePushInboxIso = path.join(tmpRoot, 'voice-inbox-push-iso')
   fs.mkdirSync(voicePushInboxIso, { recursive: true })
-  const vcStateMod = await import(modUrl('chief-state.js'))
+  const vcStateMod = await import(modUrl('src/server/core/chief-state.js'))
   let pushDeliveredCount = 0
   vcStateMod.updateChiefConfig({ sessionId: 'sess-voice-push-1', permissionMode: 'assistant' })
   const vcPushL1Out = await cmdMod.askOrCommandChief({
@@ -1053,7 +1052,319 @@ try {
   assert.equal(resetRetryOut.ok, true, 'T14 retry after ECONNRESET must succeed cleanly')
   console.log('[T14 PASS] Stale compat baseUrl cleanup, network cause diagnostics & ECONNRESET auto-retry verified')
 
-  console.log('\nALL V1.9.0 VOICE CHIEF TTS + VOICE MODE GATES PASSED (T1–T14)')
+  // =========================================================================
+  // T15: Cross-reload TTS mutex, session-race alert guard, singleflight & abort cascade
+  // =========================================================================
+  assert.equal(stateMod.normalizeTtsConfig({ timeoutMs: 90000 }).timeoutMs, 90000, 'T15 timeoutMs should allow up to 120000ms')
+  assert.equal(stateMod.normalizeTtsConfig({ timeoutMs: 200000 }).timeoutMs, 120000, 'T15 timeoutMs must clamp at 120000ms')
+
+  const normInline = ttsMod.prepareSpeechText('主对话上报硬阻塞 · 请您拍板\n## 改动已完成 - 【现状】就绪', { style: 'full' })
+  assert.equal(/[·#【】]/.test(normInline.text), false, 'T15 server prepareSpeechText must strip inline ## / · / 【】 markers')
+  assert.equal(/\s-\s/.test(normInline.text), false, 'T15 server prepareSpeechText must normalize spaced hyphens')
+
+  // T15-c1: Backend singleflight + short-lived cache
+  let sfUpstreamCalls = 0
+  const sfFetch = async () => {
+    sfUpstreamCalls += 1
+    await new Promise(r => setTimeout(r, 120))
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => 'audio/wav' },
+      async arrayBuffer() { return fakeWav },
+    }
+  }
+  const sfCfg = { provider: 'openai-compat', baseUrl: `${baseUrl}/sf`, voiceId: 'alloy', format: 'wav', timeoutMs: 30000 }
+  const [sfRes1, sfRes2] = await Promise.all([
+    ttsMod.synthesizeChiefSpeech(emptyRuntime, sfCfg, { text: '并发去重同一文本', fetchImpl: sfFetch }),
+    ttsMod.synthesizeChiefSpeech(emptyRuntime, sfCfg, { text: '并发去重同一文本', fetchImpl: sfFetch }),
+  ])
+  assert.equal(sfUpstreamCalls, 1, 'T15 concurrent identical synthesize calls must deduplicate via singleflight')
+  assert.equal(sfRes1.ok && sfRes2.ok, true, 'T15 both singleflight waiters must succeed')
+  const sfRes3 = await ttsMod.synthesizeChiefSpeech(emptyRuntime, sfCfg, { text: '并发去重同一文本', fetchImpl: sfFetch })
+  assert.equal(sfUpstreamCalls, 1, 'T15 third call within TTL must hit server short-lived audio cache')
+  assert.equal(sfRes3.cached, true)
+
+  // T15-c2: Signal abort cascades when last waiter cancels, does NOT abort when another waiter remains
+  let abortCascadeSignal = null
+  const abortTestFetch = (_url, init) => new Promise((resolve, reject) => {
+    abortCascadeSignal = init && init.signal
+    const t = setTimeout(() => {
+      resolve({
+        ok: true,
+        status: 200,
+        headers: { get: () => 'audio/wav' },
+        async arrayBuffer() { return fakeWav },
+      })
+    }, 150)
+    if (abortCascadeSignal) {
+      abortCascadeSignal.addEventListener('abort', () => {
+        clearTimeout(t)
+        reject(new Error('aborted'))
+      }, { once: true })
+    }
+  })
+  const soloAc = new AbortController()
+  setTimeout(() => soloAc.abort(), 30)
+  const soloAbortOut = await ttsMod.synthesizeChiefSpeech(emptyRuntime, sfCfg, {
+    text: '单路断开取消测试',
+    fetchImpl: abortTestFetch,
+    signal: soloAc.signal,
+    useCache: false,
+  })
+  assert.equal(soloAbortOut.code, 'ABORTED')
+  assert.equal(soloAbortOut.cancelled, true)
+  assert.equal(soloAbortOut.canFallbackBrowser, false, 'T15 client abort must never fall back to browser speech')
+  assert.equal(Boolean(abortCascadeSignal && abortCascadeSignal.aborted), true, 'T15 solo client abort must cancel upstream fetch')
+
+  abortCascadeSignal = null
+  const sharedAc1 = new AbortController()
+  const sharedAc2 = new AbortController()
+  setTimeout(() => sharedAc1.abort(), 30)
+  const [sharedOut1, sharedOut2] = await Promise.all([
+    ttsMod.synthesizeChiefSpeech(emptyRuntime, sfCfg, {
+      text: '双路共享断其一保留其二',
+      fetchImpl: abortTestFetch,
+      signal: sharedAc1.signal,
+      useCache: false,
+    }),
+    ttsMod.synthesizeChiefSpeech(emptyRuntime, sfCfg, {
+      text: '双路共享断其一保留其二',
+      fetchImpl: abortTestFetch,
+      signal: sharedAc2.signal,
+      useCache: false,
+    }),
+  ])
+  assert.equal(sharedOut1.cancelled, true, 'T15 aborted waiter1 must return cancelled immediately')
+  assert.equal(sharedOut2.ok, true, 'T15 remaining waiter2 must still receive synthesized audio')
+  assert.equal(Boolean(abortCascadeSignal && abortCascadeSignal.aborted), false, 'T15 upstream fetch must stay alive while another waiter exists')
+
+  // T15-a & T15-b: Frontend cross-reload mutex, Audio vs SpeechSynthesis mutual exclusion, persistent alert dedup & session race guard
+  const entrySrc = fs.readFileSync(path.join(PKG, 'src/client/entry.js'), 'utf8')
+  assert.ok(entrySrc.includes('disposeChiefTtsClient'), 'T15 entry.js must dispose client TTS on plugin unload')
+
+  const lsBacking = new Map()
+  const prevWin15 = globalThis.window
+  const prevDoc15 = globalThis.document
+  const prevLs15 = globalThis.localStorage
+  const prevFetch15 = globalThis.fetch
+  const prevAudio15 = globalThis.Audio
+  const prevUrl15 = globalThis.URL
+  const prevUtter15 = globalThis.SpeechSynthesisUtterance
+
+  let speechSpeakCount = 0
+  let speechCancelCount = 0
+  let audioPlayCount = 0
+  let audioPauseCount = 0
+  let lastCreatedAudio = null
+  let lastFetchAborted = false
+  let pendingFetchResolve = null
+
+  globalThis.localStorage = {
+    getItem: (k) => (lsBacking.has(k) ? lsBacking.get(k) : null),
+    setItem: (k, v) => { lsBacking.set(String(k), String(v)) },
+    removeItem: (k) => { lsBacking.delete(String(k)) },
+  }
+  class MockUtterance15 {
+    constructor(t) { this.text = t }
+  }
+  class MockAudio15 {
+    constructor(src) {
+      this.src = src
+      this.paused = false
+      lastCreatedAudio = this
+    }
+    play() {
+      audioPlayCount += 1
+      this.onplay?.()
+      return Promise.resolve()
+    }
+    pause() {
+      audioPauseCount += 1
+      this.paused = true
+    }
+  }
+  globalThis.URL = {
+    createObjectURL: () => 'blob:mock-tts-15',
+    revokeObjectURL: () => {},
+  }
+  globalThis.Audio = MockAudio15
+  globalThis.SpeechSynthesisUtterance = MockUtterance15
+  const mockSynth15 = {
+    cancel: () => { speechCancelCount += 1 },
+    speak: (u) => {
+      speechSpeakCount += 1
+      u?.onstart?.()
+    },
+    getVoices: () => [],
+  }
+  globalThis.window = {
+    location: { href: 'http://127.0.0.1/', search: '' },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    speechSynthesis: mockSynth15,
+    SpeechSynthesisUtterance: MockUtterance15,
+    Audio: MockAudio15,
+    URL: globalThis.URL,
+  }
+  globalThis.document = {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    querySelector: () => null,
+    body: {},
+    hidden: false,
+    title: 'DSH',
+  }
+
+  try {
+    const clientTts15 = await import(modUrl('src/client/tts.js'))
+    const store15 = await import(modUrl('src/client/store.js'))
+    const notify15 = await import(modUrl('src/client/notify.js'))
+    const transport15 = await import(modUrl('src/client/api/transport.js'))
+
+    const inlineClientClean = clientTts15.cleanClientTextForSpeech('## 标题 - 【现状】已就绪 · 请拍板', 'full')
+    assert.equal(/[·#【】]/.test(inlineClientClean), false, 'T15 client cleaner must strip inline ## / · / 【】')
+
+    clientTts15.resetTtsSessionBaselines()
+    notify15.resetAlertSessionBaselines()
+
+    let legacyStopped = 0
+    globalThis.window.__DSH_CHIEF_TTS_HOST__ = {
+      seq: 77,
+      activeStopper: () => { legacyStopped += 1 },
+      spokenAlerts: {},
+    }
+
+    globalThis.fetch = (_url, init) => new Promise((resolve, reject) => {
+      pendingFetchResolve = resolve
+      if (init && init.signal) {
+        init.signal.addEventListener('abort', () => {
+          lastFetchAborted = true
+          reject(new Error('aborted'))
+        }, { once: true })
+      }
+    })
+
+    store15.patch({
+      chiefMeta: {
+        ...store15.store.chiefMeta,
+        tts: { ...stateMod.DEFAULT_TTS_CONFIG, enabled: true, autoSpeakAlerts: true, provider: 'openai-compat', fallbackToBrowser: true },
+      },
+    })
+
+    const speakProm = clientTts15.speakChiefText('热重载拦截测试', { itemId: 't15-hot', label: '测试' })
+    assert.equal(legacyStopped, 1, 'T15 claiming playback slot must stop previous hot-reload activeStopper')
+    clientTts15.disposeChiefTtsClient()
+    const disposedRes = await speakProm
+    assert.equal(lastFetchAborted, true, 'T15 disposeChiefTtsClient must abort in-flight TTS fetch')
+    assert.equal(disposedRes.cancelled, true)
+    assert.equal(audioPlayCount, 0, 'T15 disposed playback must not start Audio')
+    assert.equal(speechSpeakCount, 0, 'T15 disposed playback must not fall back to browser speech')
+
+    // Audio vs speechSynthesis two-way mutex
+    const browserPlayProm = clientTts15.speakChiefText('浏览器先说', {
+      itemId: 't15-br',
+      overrideConfig: { provider: 'browser' },
+    })
+    await Promise.resolve()
+    assert.equal(speechSpeakCount, 1)
+    const cancelsBeforeBlob = speechCancelCount
+    const blobPlayProm = clientTts15.playChiefAudioBase64(fakeWav.toString('base64'), 'audio/wav', { itemId: 't15-blob' })
+    assert.ok(speechCancelCount > cancelsBeforeBlob, 'T15 Audio playback must cancel active speechSynthesis')
+    assert.equal(audioPlayCount, 1)
+    const browserAfterBlob = await browserPlayProm
+    assert.equal(browserAfterBlob.cancelled, true, 'T15 interrupted browser speech must settle cleanly as cancelled')
+
+    const pausesBeforeBrowser = audioPauseCount
+    const browserPlay2Prom = clientTts15.speakChiefText('切回系统语音停掉音频', {
+      itemId: 't15-br2',
+      overrideConfig: { provider: 'browser' },
+    })
+    assert.ok(audioPauseCount > pausesBeforeBrowser, 'T15 browser speech start must pause/release active Audio')
+    const blobAfterBrowser = await blobPlayProm
+    assert.equal(blobAfterBrowser.cancelled, true, 'T15 interrupted audio playback must settle cleanly as cancelled')
+    clientTts15.stopChiefSpeech({ broadcast: false })
+    const browserAfterStop = await browserPlay2Prom
+    assert.equal(browserAfterStop.cancelled, true)
+
+    // Persistent auto-alert dedup across hot-reload memory resets
+    const now15 = Date.now()
+    const dupEv = { id: 'alt-t15-dup-' + now15, dedupeKey: 'esc:t15', title: '硬阻塞', body: '请拍板', at: now15 }
+    const firstAlertSpoken = clientTts15.maybeAutoSpeakAlert(dupEv, { title: '硬阻塞', body: '请拍板' })
+    assert.equal(firstAlertSpoken, true)
+    store15.runtimeRefs.ttsLastAutoAlertAt = 0
+    globalThis.window.__DSH_CHIEF_TTS_HOST__.spokenAlerts = {}
+    const secondAlertSpoken = clientTts15.maybeAutoSpeakAlert(dupEv, { title: '硬阻塞', body: '请拍板' })
+    assert.equal(secondAlertSpoken, false, 'T15 persisted spoken alert claim must block duplicate auto-speak after reload')
+
+    // Transport stale empty snapshot race must NOT poison new session baseline
+    store15.patch({ sessionId: '' })
+    globalThis.fetch = async () => {
+      // Simulate session adopting while empty snapshot is in flight
+      store15.patch({ sessionId: 'sess-race-t15' })
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return JSON.stringify({
+            ok: true,
+            chiefMeta: { alertEvents: [] },
+          })
+        },
+      }
+    }
+    const staleSnapRes = await transport15.call('snapshot')
+    assert.equal(staleSnapRes, null, 'T15 stale snapshot after session change must be ignored')
+    assert.equal(store15.runtimeRefs.alertBaselineBySession['sess-race-t15'], undefined, 'T15 stale empty snapshot must NOT mark new session alert baseline initialized')
+
+    // Notify persistence blocks replay across hot-reload baseline resets
+    const fired1 = notify15.processIncomingAlertEvents(
+      [{ id: 'alt-persist-t15-' + now15, kind: 'blocker_halt', title: '阻塞', at: now15, body: 'b' }],
+      { notifyEnabled: true, notifySound: false, sessionId: 'sess-race-t15', nowMs: now15 + 10 },
+    )
+    assert.equal(fired1.initialized, true)
+    const freshPersistEv = { id: 'alt-persist-fresh-' + now15, kind: 'blocker_halt', title: '阻塞2', at: now15 + 5, body: 'b2' }
+    const fired2 = notify15.processIncomingAlertEvents(
+      [{ id: 'alt-persist-t15-' + now15, kind: 'blocker_halt', title: '阻塞', at: now15, body: 'b' }, freshPersistEv],
+      { notifyEnabled: true, notifySound: false, sessionId: 'sess-race-t15', nowMs: now15 + 20 },
+    )
+    assert.equal(fired2.fired.length, 1)
+    // Simulate hot reload wiping in-memory store/runtimeRefs while keeping localStorage
+    store15.runtimeRefs.alertBaselineBySession = {}
+    store15.patch({ seenAlertEventIds: {} })
+    notify15.processIncomingAlertEvents([], { notifyEnabled: true, notifySound: false, sessionId: 'sess-race-t15', nowMs: now15 + 30 })
+    const replayAfterReload = notify15.processIncomingAlertEvents([freshPersistEv], { notifyEnabled: true, notifySound: false, sessionId: 'sess-race-t15', nowMs: now15 + 40 })
+    assert.equal(replayAfterReload.fired.length, 0, 'T15 persisted seenAlertEventIds must suppress replay even after hot reload + empty baseline race')
+
+    clientTts15.disposeChiefTtsClient()
+    notify15.resetAlertSessionBaselines()
+    clientTts15.resetTtsSessionBaselines()
+    store15.patch({ sessionId: '' })
+  } finally {
+    if (pendingFetchResolve) {
+      try { pendingFetchResolve({ ok: false, status: 500, async json() { return {} } }) } catch {}
+    }
+    if (lastCreatedAudio) {
+      try { lastCreatedAudio.pause() } catch {}
+    }
+    if (prevWin15 === undefined) delete globalThis.window
+    else globalThis.window = prevWin15
+    if (prevDoc15 === undefined) delete globalThis.document
+    else globalThis.document = prevDoc15
+    if (prevLs15 === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = prevLs15
+    if (prevFetch15 === undefined) delete globalThis.fetch
+    else globalThis.fetch = prevFetch15
+    if (prevAudio15 === undefined) delete globalThis.Audio
+    else globalThis.Audio = prevAudio15
+    if (prevUrl15 === undefined) delete globalThis.URL
+    else globalThis.URL = prevUrl15
+    if (prevUtter15 === undefined) delete globalThis.SpeechSynthesisUtterance
+    else globalThis.SpeechSynthesisUtterance = prevUtter15
+  }
+  console.log('[T15 PASS] Cross-reload TTS mutex, session-race guard, singleflight & abort cascade verified')
+
+  console.log('\nALL V1.9.0 VOICE CHIEF TTS + VOICE MODE GATES PASSED (T1–T15)')
 } finally {
   if (prevDsKey === undefined) delete process.env.DEEPSEEK_API_KEY
   else process.env.DEEPSEEK_API_KEY = prevDsKey

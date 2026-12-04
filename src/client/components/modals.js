@@ -35,7 +35,7 @@ import {
   ElevationRequestModal,
   AuditLogModal,
 } from './modals/safety.js'
-import { CustomThemeModal, ThemeStudioView, ThemeDiyWorkshop } from './modals/theme-diy.js'
+import { CustomThemeModal, ThemeDiyWorkshop } from './modals/theme-diy.js'
 
 export {
   ModelPickerPopover,
@@ -57,6 +57,5 @@ export {
   ElevationRequestModal,
   AuditLogModal,
   CustomThemeModal,
-  ThemeStudioView,
   ThemeDiyWorkshop,
 }

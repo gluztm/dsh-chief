@@ -104,7 +104,7 @@ export function formatBi(zhTpl, enTpl, vars = {}) {
 
 export function tabLabel(key) {
   switch (key) {
-    case 'chief': return bi('参谋', 'Chief')
+    case 'chief': return bi('主页', 'Home')
     case 'tasks': return bi('任务', 'Tasks')
     case 'peers': return bi('协同', 'Peers')
     case 'archive': return bi('资料', 'Docs')

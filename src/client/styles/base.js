@@ -827,6 +827,14 @@ export const CSS_BASE = `
   .dnb-input:focus, .dnb-area:focus, .dnb-textarea:focus {
     border-color: var(--dnb-accent);
   }
+  select.dnb-input,
+  .dnb-panel select.dnb-input,
+  .dnb-panel select.cui-ns-input {
+    padding: 0 26px 0 10px;
+    min-height: 30px;
+    line-height: 1.35;
+    vertical-align: middle;
+  }
   .dnb-input option,
   .dnb-area option,
   select.dnb-input option,
@@ -1035,13 +1043,14 @@ export const CSS_BASE = `
     background: var(--dnb-fill, rgba(128,128,136,0.18));
   }
 
-  /* Toast Notice (Top-center below header so bottom composer & voice strips never overlap) */
+  /* Toast Notice (Bottom-right safe corner so top subtitles, tab underlines & bottom composer never overlap) */
   .dnb-toast {
     position: absolute;
-    top: 50px;
-    bottom: auto;
-    left: 50%;
-    transform: translateX(-50%);
+    top: auto;
+    bottom: 84px;
+    left: auto;
+    right: calc(14px + var(--dnb-safe-right, 0px));
+    transform: none;
     z-index: 90;
     padding: 6px 14px;
     border-radius: 99px;
@@ -1053,9 +1062,14 @@ export const CSS_BASE = `
     color: var(--dnb-text);
     pointer-events: none;
     white-space: nowrap;
-    max-width: calc(100% - 32px);
+    max-width: calc(100% - 32px - var(--dnb-safe-right, 0px));
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .dnb-panel:has(.dnb-extmem-float-controls) .dnb-toast,
+  .dnb-panel:has(.dnb-composer) .dnb-toast,
+  .dnb-panel:has(.dnb-sec-bar) .dnb-toast {
+    bottom: 158px;
   }
 
   /* Header Compact Pills (Model Picker & Auto-Pilot) */

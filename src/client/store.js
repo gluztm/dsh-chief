@@ -23,6 +23,8 @@ const PLACEMENT_STORAGE_KEY = 'dsh-chief:placement-pref'
 const SKIN_STORAGE_KEY = 'dsh-chief:ui-skin'
 const NAV_LAYOUT_STORAGE_KEY = 'dsh-chief:nav-layout'
 const HOST_GLASS_STORAGE_KEY = 'dsh-chief:host-glass'
+const FONT_SCALE_STORAGE_KEY = 'dsh-chief:font-scale'
+const CLAUDE_FONT_STORAGE_KEY = 'dsh-chief:claude-font'
 
 export function readSavedHostGlass() {
   try {
@@ -31,6 +33,36 @@ export function readSavedHostGlass() {
     }
   } catch {}
   return false
+}
+
+export function normalizeFontScale(raw) {
+  const clean = String(raw || '').trim().toLowerCase()
+  return ['compact', 'standard', 'large'].includes(clean) ? clean : 'standard'
+}
+
+export function readSavedFontScale() {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      const raw = localStorage.getItem(FONT_SCALE_STORAGE_KEY)
+      if (raw) return normalizeFontScale(raw)
+    }
+  } catch {}
+  return 'standard'
+}
+
+export function normalizeClaudeFont(raw) {
+  const clean = String(raw || '').trim().toLowerCase()
+  return clean === 'system' ? 'system' : 'official'
+}
+
+export function readSavedClaudeFont() {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      const raw = localStorage.getItem(CLAUDE_FONT_STORAGE_KEY)
+      if (raw) return normalizeClaudeFont(raw)
+    }
+  } catch {}
+  return 'official'
 }
 
 export function normalizeNavLayout(raw) {
@@ -66,7 +98,8 @@ export function readSavedUiSkin() {
 const DEFAULT_PLACEMENT_PREF = {
   placement: 'both',
   showComposerEntry: true,
-  showCornerTrigger: true,
+  showCornerTrigger: false,
+  autoOpenRightbar: false,
   hideInSubagent: true,
   subagentOpenMode: 'tab',
 }
@@ -80,7 +113,8 @@ export function normalizePlacementPref(raw) {
   return {
     placement,
     showComposerEntry: src.showComposerEntry !== false,
-    showCornerTrigger: src.showCornerTrigger !== false,
+    showCornerTrigger: src.showCornerTrigger === true,
+    autoOpenRightbar: src.autoOpenRightbar === true,
     hideInSubagent: src.hideInSubagent !== false,
     subagentOpenMode,
   }
@@ -191,6 +225,7 @@ export const store = {
   // DSH Chief state
   chiefMeta: {
     chiefName: '',
+    chatterMode: 'keypoint',
     runMode: 'off',
     managedIdleTimeoutMs: 15 * 60 * 1000,
     notifyEnabled: true,
@@ -225,7 +260,7 @@ export const store = {
       hasSecret: false,
       hasTelegramBotToken: false,
       telegramChatId: '',
-      quietPrefix: '[DSH 参谋长]',
+      quietPrefix: '[DSH 助手]',
       cooldownSec: 15,
       events: {
         approvalRequired: true,
@@ -359,6 +394,8 @@ export const store = {
   uiSkin: readSavedUiSkin(),
   navLayout: readSavedNavLayout(),
   hostGlass: readSavedHostGlass(),
+  fontScale: readSavedFontScale(),
+  claudeFont: readSavedClaudeFont(),
   chiefSubTab: 'all',
   tasksSubTab: 'plan',
   peersSubTab: 'all',
@@ -423,6 +460,8 @@ export const store = {
   selectedArchiveMap: {},
   archiveDeskItems: [],
   archiveDeskLoaded: false,
+  archiveFocusKey: '',
+  archiveOpenDeskSettings: false,
   archiveCounts: {
     sessionCount: 0,
     globalCount: 0,
@@ -755,7 +794,7 @@ function findConversationTabEl(targetViewId) {
       || el.getAttribute('id')
       || ''
     )
-    return key === SIDE_ID || txt === BRAND_NAME || txt === 'DSH Chief' || txt.includes('参谋长') || txt === 'Chief'
+    return key === SIDE_ID || txt === BRAND_NAME || txt === 'DSH Chief' || txt.includes('助手') || txt.includes('参谋长') || txt === 'Chief'
   }
   const isChatTab = (el) => {
     if (isChiefTab(el)) return false
@@ -967,6 +1006,28 @@ export function saveHostGlass(nextOn) {
     }
   } catch {}
   patch({ hostGlass: clean })
+  return clean
+}
+
+export function saveFontScale(nextScale) {
+  const clean = normalizeFontScale(nextScale)
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(FONT_SCALE_STORAGE_KEY, clean)
+    }
+  } catch {}
+  patch({ fontScale: clean })
+  return clean
+}
+
+export function saveClaudeFont(nextMode) {
+  const clean = normalizeClaudeFont(nextMode)
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(CLAUDE_FONT_STORAGE_KEY, clean)
+    }
+  } catch {}
+  patch({ claudeFont: clean })
   return clean
 }
 

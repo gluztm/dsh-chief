@@ -41,13 +41,13 @@ function modUrl(rel) {
 }
 
 try {
-  const coreMod = await import(modUrl('archive-core.js'))
-  const archMod = await import(modUrl('archives.js'))
-  const chiefArchMod = await import(modUrl('chief-archives.js'))
-  const extConnMod = await import(modUrl('external-memory-connectors.js'))
-  const extStudioMod = await import(modUrl('external-memory-studio.js'))
-  const extMemMod = await import(modUrl('external-memory.js'))
-  const schemaMod = await import(modUrl('board-schema.js'))
+  const coreMod = await import(modUrl('src/server/memory/archive-core.js'))
+  const archMod = await import(modUrl('src/server/memory/archives.js'))
+  const chiefArchMod = await import(modUrl('src/server/core/chief-archives.js'))
+  const extConnMod = await import(modUrl('src/server/memory/external-memory-connectors.js'))
+  const extStudioMod = await import(modUrl('src/server/memory/external-memory-studio.js'))
+  const extMemMod = await import(modUrl('src/server/memory/external-memory.js'))
+  const schemaMod = await import(modUrl('src/server/board/board-schema.js'))
   const constMod = await import(modUrl('src/client/constants.js'))
 
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
@@ -445,6 +445,16 @@ try {
   assert.equal(dirCmd2.isGreetingOnly, false)
   assert.equal(dirCmd2.remainder, '现在进度怎么样')
 
+  const dirCmd3 = vrMod.matchChiefWakeCall('助手现在进度怎么样', ['鲸宝'], { allowAnywhere: true })
+  assert.equal(dirCmd3.matched, true)
+  assert.equal(dirCmd3.isGreetingOnly, false)
+  assert.equal(dirCmd3.remainder, '现在进度怎么样')
+
+  const dirCmd4 = vrMod.matchChiefWakeCall('小助手现在进度怎么样', ['鲸宝'], { allowAnywhere: true })
+  assert.equal(dirCmd4.matched, true)
+  assert.equal(dirCmd4.isGreetingOnly, false)
+  assert.equal(dirCmd4.remainder, '现在进度怎么样')
+
   for (const greet of ['鲸宝啊', '鲸宝呢', '鲸，宝，在吗', '哈基，米']) {
     const res = vrMod.matchChiefWakeCall(greet, ['鲸宝', '哈基米'], { allowAnywhere: true })
     assert.equal(res.matched, true, `T8 particle/punct "${greet}" must match`)
@@ -557,13 +567,13 @@ try {
   // =========================================================================
   // T10: api-routes.js tts.transcribe mode='wake' EMPTY_TRANSCRIPT -> HTTP 200
   // =========================================================================
-  const storeMod = await import(modUrl('board-store.js'))
-  const subMod = await import(modUrl('subagent-runtime.js'))
-  const actMod = await import(modUrl('board-actions.js'))
-  const toolsMod = await import(modUrl('model-tools.js'))
-  const routesMod = await import(modUrl('api-routes.js'))
-  const hooksMod = await import(modUrl('runtime-hooks.js'))
-  const ttsMod = await import(modUrl('chief-tts.js'))
+  const storeMod = await import(modUrl('src/server/board/board-store.js'))
+  const subMod = await import(modUrl('src/server/board/subagent-runtime.js'))
+  const actMod = await import(modUrl('src/server/board/board-actions.js'))
+  const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
+  const routesMod = await import(modUrl('src/server/core/api-routes.js'))
+  const hooksMod = await import(modUrl('src/server/core/runtime-hooks.js'))
+  const ttsMod = await import(modUrl('src/server/extensions/chief-tts.js'))
 
   const bus = {
     hostState: {

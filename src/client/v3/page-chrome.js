@@ -1,7 +1,7 @@
 /**
  * src/client/v3/page-chrome.js — V3 四套独立视觉架构的内页导览带与共享原语
  *
- * 为剩余 5 大内页（参谋 / 任务 / 协同 / 安全边界 / 偏好设置）提供 4 套真正不同的
+ * 为剩余 5 大内页（助手 / 任务 / 协同 / 安全边界 / 偏好设置）提供 4 套真正不同的
  * React 组件级页头/导览结构（非单一 DOM 换色）：
  *   1. `slate` & `custom-diy`: 硬件状态导览条 + LED 圆点 + 右侧压痕等宽遥测读数舱
  *   2. `linen`:             零外框书卷章节题头 + 衬线主标 + 0.5px 细丝底线
@@ -43,7 +43,18 @@ export function CuiTooltipLayer() {
       setPos(null)
     }
 
+    const isSuppressedTarget = el => {
+      if (!el || !el.isConnected) return true
+      if (el.getAttribute('data-patting') === '1') return true
+      const host = anchorRef.current && anchorRef.current.closest('.dnb-panel.cui-v3-host')
+      return Boolean(host && host.querySelector('.cui-pat-layer'))
+    }
+
     const scheduleShow = el => {
+      if (isSuppressedTarget(el)) {
+        hide()
+        return
+      }
       const text = String(el.getAttribute('data-cui-tip') || '').trim()
       const title = String(el.getAttribute('data-cui-tip-title') || '').trim()
       const meta = String(el.getAttribute('data-cui-tip-meta') || '').trim()
@@ -55,7 +66,7 @@ export function CuiTooltipLayer() {
       clearTimer()
       targetRef.current = el
       const showNow = () => {
-        if (!el.isConnected) {
+        if (isSuppressedTarget(el)) {
           hide()
           return
         }
@@ -101,7 +112,11 @@ export function CuiTooltipLayer() {
 
     const onFocusIn = e => {
       const el = findOwnTarget(e.target)
-      if (el) scheduleShow(el)
+      if (!el) return
+      try {
+        if (typeof el.matches === 'function' && !el.matches(':focus-visible')) return
+      } catch {}
+      scheduleShow(el)
     }
 
     const onKeyDown = e => {
@@ -113,6 +128,7 @@ export function CuiTooltipLayer() {
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', hide)
     document.addEventListener('mousedown', hide)
+    document.addEventListener('click', hide)
     document.addEventListener('scroll', hide, true)
     document.addEventListener('keydown', onKeyDown)
     return () => {
@@ -122,6 +138,7 @@ export function CuiTooltipLayer() {
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('focusout', hide)
       document.removeEventListener('mousedown', hide)
+      document.removeEventListener('click', hide)
       document.removeEventListener('scroll', hide, true)
       document.removeEventListener('keydown', onKeyDown)
     }
@@ -169,7 +186,7 @@ export function CuiTooltipLayer() {
             'data-ready': pos ? '1' : '0',
             style: pos
               ? { left: `${pos.left}px`, top: `${pos.top}px`, opacity: 1 }
-              : { left: `${Math.round(tip.rect.left)}px`, top: `${Math.round(tip.rect.bottom + 8)}px`, opacity: 0 },
+              : { left: '8px', top: '8px', opacity: 0 },
           },
           tip.title || tip.meta
             ? h(
@@ -189,6 +206,7 @@ export function cuiSegClassForTheme(themeId = CUI_DEFAULT_THEME) {
   if (themeId === 'linen') return 'cui-ed-seg'
   if (themeId === 'glass') return 'cui-cdx-seg'
   if (themeId === 'prism') return 'cui-prm-seg'
+  if (themeId === 'class') return 'cui-cls-seg'
   return 'cui-seg'
 }
 
@@ -216,50 +234,46 @@ export function CuiPageLeadBand({
       }
     : {}
 
-  // Architecture B: Warm Paper (零外框书卷章节题头)
+  // Architecture B: Warm Paper (零外框书卷章节题头 · 单行极简)
   if (themeId === 'linen') {
     return h(
       'div',
-      { className: 'cui-pg-ed-band', 'data-tone': tone },
+      { className: 'cui-pg-ed-band', 'data-tone': tone, title: sub || undefined },
       h(
         'div',
         { className: 'cui-pg-ed-main' },
         h('span', { className: 'cui-pg-ed-title' }, title),
-        sub ? h('span', { className: 'cui-pg-ed-sub' }, sub) : null,
       ),
       metaText ? h('span', { className: 'cui-pg-ed-meta', ...metaTipProps }, metaText) : null,
     )
   }
 
-  // Architecture C: Frosted Mist (云母终端区块条 + 发光立方体)
+  // Architecture C: Frosted Mist (云母终端区块条 · 单行极简)
   if (themeId === 'glass') {
     const cubeColor = spec && spec.cubeAccent ? spec.cubeAccent : 'var(--cui-accent)'
     return h(
       'div',
-      { className: 'cui-pg-cdx-band', 'data-tone': tone, style: { '--cui-pg-cube': cubeColor } },
+      { className: 'cui-pg-cdx-band', 'data-tone': tone, title: sub || undefined, style: { '--cui-pg-cube': cubeColor } },
       h(
         'div',
         { className: 'cui-pg-cdx-left' },
         h('span', { className: 'cui-pg-cdx-cube', 'aria-hidden': 'true' }),
         h('span', { className: 'cui-pg-cdx-title' }, title),
-        sub ? h('span', { className: 'cui-pg-cdx-sub' }, sub) : null,
       ),
       metaText ? h('span', { className: 'cui-pg-cdx-meta', ...metaTipProps }, metaText) : null,
     )
   }
 
-  // Architecture D: Starlight (零缝光学蚀刻导览带 + 顶部四色微光线)
+  // Architecture D: Starlight (零缝光学蚀刻导览带 · 去掉伪编号前缀)
   if (themeId === 'prism') {
     return h(
       'div',
-      { className: 'cui-pg-prm-band', 'data-tone': tone },
+      { className: 'cui-pg-prm-band', 'data-tone': tone, title: sub || undefined },
       h('span', { className: 'cui-pg-prm-line', 'aria-hidden': 'true' }),
       h(
         'div',
         { className: 'cui-pg-prm-left' },
-        h('span', { className: 'cui-pg-prm-code' }, code),
         h('span', { className: 'cui-pg-prm-title' }, title),
-        sub ? h('span', { className: 'cui-pg-prm-sub' }, sub) : null,
       ),
       h(
         'div',
@@ -277,16 +291,25 @@ export function CuiPageLeadBand({
     )
   }
 
-  // Architecture A: Classic Clean & Custom DIY (CleanUI 硬件精密状态条 + LED 圆点)
+  // Architecture E: Class Theme (中性卡片导览条 · 清晰边界无发光点)
+  if (themeId === 'class') {
+    return h(
+      'div',
+      { className: 'cui-pg-cls-band', 'data-tone': tone, title: sub || undefined },
+      h('span', { className: 'cui-pg-cls-title' }, title),
+      metaText ? h('span', { className: 'cui-pg-cls-meta', ...metaTipProps }, metaText) : null,
+    )
+  }
+
+  // Architecture A: Classic Clean & Custom DIY (CleanUI 硬件精密状态条 · 单行极简)
   return h(
     'div',
-    { className: 'cui-pg-classic-band', 'data-tone': tone },
+    { className: 'cui-pg-classic-band', 'data-tone': tone, title: sub || undefined },
     h(
       'div',
       { className: 'cui-pg-classic-left' },
       h('span', { className: 'cui-pg-classic-led', 'data-tone': tone, 'aria-hidden': 'true' }),
       h('span', { className: 'cui-pg-classic-title' }, title),
-      sub ? h('span', { className: 'cui-pg-classic-sub' }, sub) : null,
     ),
     metaText ? h('span', { className: 'cui-pg-classic-meta', ...metaTipProps }, metaText) : null,
   )

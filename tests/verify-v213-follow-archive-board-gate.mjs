@@ -35,17 +35,17 @@ function modUrl(rel) {
 }
 
 try {
-  const modelsMod = await import(modUrl('chief-models.js'))
-  const stateMod = await import(modUrl('chief-state.js'))
-  const archivesMod = await import(modUrl('archives.js'))
-  const schemaMod = await import(modUrl('board-schema.js'))
-  const storeMod = await import(modUrl('board-store.js'))
-  const actionsMod = await import(modUrl('board-actions.js'))
-  const digestMod = await import(modUrl('digest.js'))
-  const reviewMod = await import(modUrl('chief-review.js'))
-  const cmdOpsMod = await import(modUrl('command-ops.js'))
-  const approvalsMod = await import(modUrl('chief-approvals.js'))
-  const autoContMod = await import(modUrl('auto-continue.js'))
+  const modelsMod = await import(modUrl('src/server/core/chief-models.js'))
+  const stateMod = await import(modUrl('src/server/core/chief-state.js'))
+  const archivesMod = await import(modUrl('src/server/memory/archives.js'))
+  const schemaMod = await import(modUrl('src/server/board/board-schema.js'))
+  const storeMod = await import(modUrl('src/server/board/board-store.js'))
+  const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+  const digestMod = await import(modUrl('src/server/memory/digest.js'))
+  const reviewMod = await import(modUrl('src/server/core/chief-review.js'))
+  const cmdOpsMod = await import(modUrl('src/server/core/command-ops.js'))
+  const approvalsMod = await import(modUrl('src/server/core/chief-approvals.js'))
+  const autoContMod = await import(modUrl('src/server/board/auto-continue.js'))
 
   // =========================================================================
   // G1: Live model/selection priority + no global modelRef leak
@@ -126,7 +126,7 @@ try {
       {
         op: 'add',
         category: 'architecture',
-        text: '追凶终局：app.asar 里的 workerNodeModeEnv 在启动子进程时注入 ELECTRON_RUN_AS_NODE=1，导致 Antigravity 降级为纯 Node 模式',
+        text: '追凶终局：app.asar 里的 workerNodeModeEnv 在启动子进程时注入 ELECTRON_RUN_AS_NODE=1，导致桌面端应用降级为纯 Node 模式',
       },
     ],
     [],
@@ -225,9 +225,9 @@ try {
   assert.equal(p3.done, true)
   assert.equal(p3.text, '内存取证深挖毒源')
 
-  const p4 = schemaMod.parsePlanStepInput('5.[ ] Antigravity 实测验证')
+  const p4 = schemaMod.parsePlanStepInput('5.[ ] 桌面端实测验证')
   assert.equal(p4.done, false)
-  assert.equal(p4.text, '5. Antigravity 实测验证')
+  assert.equal(p4.text, '5. 桌面端实测验证')
 
   const p5 = schemaMod.parsePlanStepInput('[✗] 未通过的步骤')
   assert.equal(p5.done, false)

@@ -65,16 +65,16 @@ function checkCycles(graph, label) {
 try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
   const indexMod = await import(pathToFileURL(path.join(PKG, 'index.js')).href)
-  const chiefMod = await import(pathToFileURL(path.join(PKG, 'chief.js')).href)
-  const archivesMod = await import(pathToFileURL(path.join(PKG, 'archives.js')).href)
-  const execMod = await import(pathToFileURL(path.join(PKG, 'chief-executor.js')).href)
-  const safetyMod = await import(pathToFileURL(path.join(PKG, 'safety', 'index.js')).href)
-  const stateMod = await import(pathToFileURL(path.join(PKG, 'chief-state.js')).href)
-  const schemaMod = await import(pathToFileURL(path.join(PKG, 'board-schema.js')).href)
-  const storeMod = await import(pathToFileURL(path.join(PKG, 'board-store.js')).href)
-  const actionsMod = await import(pathToFileURL(path.join(PKG, 'board-actions.js')).href)
-  const routesMod = await import(pathToFileURL(path.join(PKG, 'api-routes.js')).href)
-  const toolsMod = await import(pathToFileURL(path.join(PKG, 'model-tools.js')).href)
+  const chiefMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/chief.js')).href)
+  const archivesMod = await import(pathToFileURL(path.join(PKG, 'src/server/memory/archives.js')).href)
+  const execMod = await import(pathToFileURL(path.join(PKG, 'src/server/chief-executor.js')).href)
+  const safetyMod = await import(pathToFileURL(path.join(PKG, 'src', 'server', 'safety', 'index.js')).href)
+  const stateMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/chief-state.js')).href)
+  const schemaMod = await import(pathToFileURL(path.join(PKG, 'src/server/board/board-schema.js')).href)
+  const storeMod = await import(pathToFileURL(path.join(PKG, 'src/server/board/board-store.js')).href)
+  const actionsMod = await import(pathToFileURL(path.join(PKG, 'src/server/board/board-actions.js')).href)
+  const routesMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/api-routes.js')).href)
+  const toolsMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/model-tools.js')).href)
   const constMod = await import(pathToFileURL(path.join(PKG, 'src', 'client', 'constants.js')).href)
 
   function makeTestDeps(boardDir, { callLlmOverride } = {}) {
@@ -133,7 +133,7 @@ try {
   assert.match(String(pkgJson.version || ''), /^(?:1\.(?:[4-9]|[1-9]\d)|[2-9]\.\d+)\.\d+/, 'package.json version must be >= 1.4.0')
   assert.equal(schemaMod.BACKEND_BUILD, pkgJson.version, 'BACKEND_BUILD must align with package.json version')
   assert.equal(constMod.EXPECTED_BACKEND_BUILD, pkgJson.version, 'EXPECTED_BACKEND_BUILD must align with package.json version')
-  assert.ok(Array.isArray(pkgJson.files) && pkgJson.files.includes('safety/*.js'), 'package.json files must include safety/*.js')
+  assert.ok(Array.isArray(pkgJson.files) && pkgJson.files.includes('src/server/safety/*.js'), 'package.json files must include src/server/safety/*.js')
 
   const expectedSafetyFiles = [
     'audit-log.js',
@@ -146,20 +146,20 @@ try {
     'policy-plugin.js',
     'tool-gate.js',
   ]
-  const actualSafetyFiles = fs.readdirSync(path.join(PKG, 'safety')).filter(f => f.endsWith('.js')).sort()
-  assert.deepEqual(actualSafetyFiles, expectedSafetyFiles, 'pkg/safety/ must contain exact 9 modules')
+  const actualSafetyFiles = fs.readdirSync(path.join(PKG, 'src', 'server', 'safety')).filter(f => f.endsWith('.js')).sort()
+  assert.deepEqual(actualSafetyFiles, expectedSafetyFiles, 'pkg/src/server/safety/ must contain exact 9 modules')
 
   const safetyGraph = new Map()
   for (const sf of actualSafetyFiles) {
-    const full = path.join(PKG, 'safety', sf)
+    const full = path.join(PKG, 'src', 'server', 'safety', sf)
     const { src, deps } = parseLocalSpecs(full)
     assert.equal(/^export\s+(?:let|var)\s+[A-Za-z0-9_$]+/m.test(src), false, `Mutable export forbidden in safety/${sf}`)
     assert.equal(/(?:from|import\s*\(|require\s*\()\s*['"](?:node:)?child_process['"]/.test(src), false, `safety/${sf} must never import child_process`)
     for (const d of deps) {
       const target = path.relative(PKG, path.resolve(path.dirname(full), d)).replace(/\\/g, '/')
-      assert.ok(target.startsWith('safety/'), `safety/${sf} must not depend on non-safety module: ${d}`)
+      assert.ok(target.startsWith('src/server/safety/'), `safety/${sf} must not depend on non-safety module: ${d}`)
     }
-    safetyGraph.set(`safety/${sf}`, deps.map(d => `safety/${d.replace(/^\.\//, '')}`))
+    safetyGraph.set(`src/server/safety/${sf}`, deps.map(d => `src/server/safety/${d.replace(/^\.\//, '')}`))
   }
   checkCycles(safetyGraph, 'safety-kernel')
 

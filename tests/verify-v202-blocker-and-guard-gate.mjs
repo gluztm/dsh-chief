@@ -35,14 +35,14 @@ function modUrl(rel) {
 }
 
 try {
-  const schemaMod = await import(modUrl('board-schema.js'))
-  const storeMod = await import(modUrl('board-store.js'))
-  const actionsMod = await import(modUrl('board-actions.js'))
-  const subagentMod = await import(modUrl('subagent-runtime.js'))
-  const stateMod = await import(modUrl('chief-state.js'))
-  const guardMod = await import(modUrl('idle-guard.js'))
-  const reviewMod = await import(modUrl('chief-review.js'))
-  const cmdOpsMod = await import(modUrl('command-ops.js'))
+  const schemaMod = await import(modUrl('src/server/board/board-schema.js'))
+  const storeMod = await import(modUrl('src/server/board/board-store.js'))
+  const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+  const subagentMod = await import(modUrl('src/server/board/subagent-runtime.js'))
+  const stateMod = await import(modUrl('src/server/core/chief-state.js'))
+  const guardMod = await import(modUrl('src/server/board/idle-guard.js'))
+  const reviewMod = await import(modUrl('src/server/core/chief-review.js'))
+  const cmdOpsMod = await import(modUrl('src/server/core/command-ops.js'))
 
   // =========================================================================
   // B1: idle-guard false positive & blocked board exemptions
@@ -50,7 +50,7 @@ try {
   const l462Text = '已回报。两条必做事项都卡在用户拍板，不是我这轮能单方面完成的：\n\n- **黑盒实测**：缺 SSH 接入信息（host/port/凭证、config.json 路径、重启命令）\n- **清扫现场**：`_routing_review` 里两份产物本身就是验收证据和待执行的 diff 草稿，验收前删等于销毁成果\n\n板子已更新断点，明确写了「卡在」的具体缺失项。这轮收工。'
   assert.equal(guardMod.detectPrematurePromiseText(l462Text), '', 'B1: "重启命令" + "卡在用户拍板" must not trigger detectPrematurePromiseText')
   assert.equal(guardMod.detectPrematurePromiseText('缺少云机 config 路径与重启命令，已上报用户。'), '', 'B1: noun phrase "重启命令" must not trigger promise detector')
-  assert.ok(guardMod.detectPrematurePromiseText('只欠 backb 3 张。重启 ComfyUI 补跑。'), 'B1: genuine promise "重启 ComfyUI 补跑" must still trigger')
+  assert.ok(guardMod.detectPrematurePromiseText('只欠 batch-b 3 项。重启本地服务补跑。'), 'B1: genuine promise "重启本地服务补跑" must still trigger')
 
   const b1BlockedBoard = schemaMod.normalizeBoard({
     objective: '完成生图路由改造并实测验收',
@@ -426,9 +426,9 @@ try {
   // =========================================================================
   // B6: Session v4 Postmortem Regressions (Auto-Continue, Idle-Guard, Wall Semantics, Win32 Tip, Dedupe)
   // =========================================================================
-  const acMod = await import(modUrl('auto-continue.js'))
-  const cmdHelpMod = await import(modUrl('command-helpers.js'))
-  const digestMod = await import(modUrl('digest.js'))
+  const acMod = await import(modUrl('src/server/board/auto-continue.js'))
+  const cmdHelpMod = await import(modUrl('src/server/core/command-helpers.js'))
+  const digestMod = await import(modUrl('src/server/memory/digest.js'))
 
   // B6.1: auto-continue accepts DSH v4 `surfaceOp: "append"` & `dsh-chief-execution-request`
   assert.equal(acMod.isNonAppendSurfaceOp(null), false)
@@ -533,9 +533,9 @@ try {
 
   // B6.3: wall proposal semantic sanitizer prevents forbid_path -> restrict_write misconfiguration
   const fixedWall = cmdHelpMod.sanitizeWallProposalSemantics({
-    title: '锁死本机 ComfyUI 模型与工作流目录',
+    title: '锁死本地模型与资产目录',
     ruleType: 'restrict_write',
-    patterns: ['D:/Applications/ComfyUI/models'],
+    patterns: ['C:/data/shared-models'],
     reason: '禁止任何代理误删误改本地模型',
   })
   assert.equal(fixedWall.ruleType, 'forbid_path', 'B6.3: protective lock-down must auto-correct restrict_write -> forbid_path')

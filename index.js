@@ -12,12 +12,12 @@
  * 安全边界：HTTP 入口强制走 api-routes `guard()` (`requestRejection` 401/403) + `BODY_LIMIT`；保留 `subagent-runtime` 的 `opendesign` 防崩补丁。
  */
 
-import { createBoardStore } from './board-store.js'
-import { createModelTools } from './model-tools.js'
-import { createApiRoutes } from './api-routes.js'
-import { createBoardActions } from './board-actions.js'
-import { createSubagentRuntime } from './subagent-runtime.js'
-import { createRuntimeHooks } from './runtime-hooks.js'
+import { createBoardStore } from './src/server/board/board-store.js'
+import { createModelTools } from './src/server/core/model-tools.js'
+import { createApiRoutes } from './src/server/core/api-routes.js'
+import { createBoardActions } from './src/server/board/board-actions.js'
+import { createSubagentRuntime } from './src/server/board/subagent-runtime.js'
+import { createRuntimeHooks } from './src/server/core/runtime-hooks.js'
 
 /**
  * Process-wide mutable host state shared cleanly across all injected modules

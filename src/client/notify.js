@@ -11,6 +11,47 @@ import { maybeAutoSpeakAlert } from './tts.js'
 
 const ALERT_RECENT_WINDOW_MS = 120_000
 const TAB_BADGE_STORAGE_KEY = 'dsh-chief:tab-badge-enabled'
+const SEEN_ALERTS_STORAGE_KEY = 'dsh-chief:seen-alert-ids'
+const SEEN_ALERTS_TTL_MS = 10 * 60 * 1000
+const SEEN_ALERTS_MAX = 80
+
+function prunePersistedAlertMap(rawMap, nowMs = Date.now()) {
+  const entries = Object.entries(rawMap && typeof rawMap === 'object' ? rawMap : {})
+    .filter(([, ts]) => Number(ts) > 0 && nowMs - Number(ts) < SEEN_ALERTS_TTL_MS)
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .slice(0, SEEN_ALERTS_MAX)
+  const out = {}
+  for (const [id, ts] of entries) out[id] = Number(ts)
+  return out
+}
+
+function readPersistedSeenAlertMap(nowMs = Date.now()) {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      const raw = localStorage.getItem(SEEN_ALERTS_STORAGE_KEY)
+      if (!raw) return {}
+      return prunePersistedAlertMap(JSON.parse(raw), nowMs)
+    }
+  } catch {}
+  return {}
+}
+
+function writePersistedSeenAlertMap(map, nowMs = Date.now()) {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(SEEN_ALERTS_STORAGE_KEY, JSON.stringify(prunePersistedAlertMap(map, nowMs)))
+    }
+  } catch {}
+}
+
+function clearPersistedSeenAlertMap() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (typeof localStorage.removeItem === 'function') localStorage.removeItem(SEEN_ALERTS_STORAGE_KEY)
+      else if (typeof localStorage.setItem === 'function') localStorage.setItem(SEEN_ALERTS_STORAGE_KEY, '')
+    }
+  } catch {}
+}
 
 let tabBadgeTimer = null
 let tabBadgeBaseTitle = ''
@@ -171,18 +212,18 @@ export async function requestNotificationPermission() {
 
 function localizedAlertCopy(ev) {
   if (!ev || typeof ev !== 'object') {
-    return { title: bi('DSH 参谋长提醒', 'DSH Chief Alert'), body: '' }
+    return { title: bi('DSH 助手提醒', 'DSH Chief Alert'), body: '' }
   }
   const body = String(ev.body || '').trim()
   switch (ev.kind) {
     case 'pending_approval':
       return {
         title: bi('🔐 等你确认操作', '🔐 Approval Needed'),
-        body: body || bi('参谋想改文件或调流程，等你点确认。', 'Chief wants to edit files or adjust a workflow and needs your OK.'),
+        body: body || bi('助手想改文件或调流程，等你点确认。', 'Chief wants to edit files or adjust a workflow and needs your OK.'),
       }
     case 'pending_elevation':
       return {
-        title: bi('⬆️ 参谋申请更高权限', '⬆️ Higher Permission Requested'),
+        title: bi('⬆️ 助手申请更高权限', '⬆️ Higher Permission Requested'),
         body: body || bi('这步需要更高权限，等你同意后才能继续。', 'This step needs a higher permission level before it can continue.'),
       }
     case 'guard_wall_blocked':
@@ -217,7 +258,7 @@ function localizedAlertCopy(ev) {
       }
     default:
       return {
-        title: String(ev.title || bi('DSH 参谋长提醒', 'DSH Chief Alert')),
+        title: String(ev.title || bi('DSH 助手提醒', 'DSH Chief Alert')),
         body,
       }
   }
@@ -255,24 +296,41 @@ export function fireChiefAlertNotification(ev, { sound = false, flashTitle = fal
 export function processIncomingAlertEvents(events, { notifyEnabled = true, notifySound = false, sessionId = '', nowMs = Date.now() } = {}) {
   const list = Array.isArray(events) ? events.filter(e => e && e.id) : []
   const sessKey = String(sessionId || '__global__').trim() || '__global__'
+  const persistedSeen = readPersistedSeenAlertMap(nowMs)
   const seen = { ...(store.seenAlertEventIds || {}) }
+  for (const pid of Object.keys(persistedSeen)) {
+    if (!seen[pid]) seen[pid] = true
+  }
   if (!runtimeRefs.alertBaselineBySession || typeof runtimeRefs.alertBaselineBySession !== 'object') {
     runtimeRefs.alertBaselineBySession = {}
   }
 
   if (!runtimeRefs.alertBaselineBySession[sessKey]) {
     runtimeRefs.alertBaselineBySession[sessKey] = true
-    for (const ev of list) seen[ev.id] = true
-    if (list.length > 0) patch({ seenAlertEventIds: seen })
+    for (const ev of list) {
+      seen[ev.id] = true
+      persistedSeen[ev.id] = nowMs
+    }
+    if (list.length > 0) {
+      patch({ seenAlertEventIds: seen })
+      writePersistedSeenAlertMap(persistedSeen, nowMs)
+    }
     return { initialized: true, fired: [] }
   }
 
   const fresh = []
+  let persistedDirty = false
   for (const ev of list) {
     if (seen[ev.id]) continue
     seen[ev.id] = true
+    persistedSeen[ev.id] = nowMs
+    persistedDirty = true
     const age = nowMs - (Number(ev.at) || 0)
     if (age <= ALERT_RECENT_WINDOW_MS) fresh.push(ev)
+  }
+
+  if (persistedDirty) {
+    writePersistedSeenAlertMap(persistedSeen, nowMs)
   }
 
   if (fresh.length === 0) {
@@ -314,5 +372,6 @@ export function processIncomingAlertEvents(events, { notifyEnabled = true, notif
 
 export function resetAlertSessionBaselines() {
   runtimeRefs.alertBaselineBySession = {}
+  clearPersistedSeenAlertMap()
   patch({ seenAlertEventIds: {} })
 }

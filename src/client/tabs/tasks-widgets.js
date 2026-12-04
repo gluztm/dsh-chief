@@ -173,7 +173,7 @@ export function TaskInspectorDrawer({ board, task }) {
         }),
         h('select', {
           className: 'dnb-input',
-          style: { width: 'auto', height: 28, padding: '0 8px', borderRadius: 99, fontSize: 11.5 },
+          style: { width: 'auto', height: 30, padding: '0 24px 0 10px', borderRadius: 99, fontSize: 12 },
           value: dispatchProvider,
           onChange: e => setDispatchProvider(e.target.value),
         },
@@ -249,7 +249,7 @@ export function TaskInspectorDrawer({ board, task }) {
       { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 } },
       h('select', {
         className: 'dnb-pill',
-        style: { height: 24, padding: '0 8px', maxWidth: 150 },
+        style: { height: 28, padding: '0 10px', maxWidth: 156, lineHeight: '1.3' },
         value: task.parentId || '',
         onChange: e => void act({ action: 'task.update', id: task.id, parentId: e.target.value }),
       },
@@ -264,7 +264,7 @@ export function TaskInspectorDrawer({ board, task }) {
             null,
             h('select', {
               className: 'dnb-pill',
-              style: { height: 24, padding: '0 8px', maxWidth: 146 },
+              style: { height: 28, padding: '0 10px', maxWidth: 152, lineHeight: '1.3' },
               title: '这条任务属于哪一步',
               value: task.planStepId || '',
               onChange: e => {
@@ -277,7 +277,7 @@ export function TaskInspectorDrawer({ board, task }) {
             ),
             h('select', {
               className: 'dnb-pill',
-              style: { height: 24, padding: '0 8px', maxWidth: 146 },
+              style: { height: 28, padding: '0 10px', maxWidth: 152, lineHeight: '1.3' },
               title: '做完后把结果交回哪一步',
               value: task.targetPlanStepId || '',
               onChange: e => {
@@ -313,7 +313,7 @@ export function TaskInspectorDrawer({ board, task }) {
       }),
       h('select', {
         className: 'dnb-pill',
-        style: { height: 24, padding: '0 8px', maxWidth: 118 },
+        style: { height: 28, padding: '0 10px', maxWidth: 124, lineHeight: '1.3' },
         value: '',
         onChange: e => addDep(e.target.value),
       },
@@ -479,7 +479,7 @@ export function AddTask({ board }) {
       planSteps.length > 0
         ? h('select', {
             className: 'dnb-pill',
-            style: { flex: '1 1 112px', height: 26, padding: '0 8px', fontSize: 11 },
+            style: { flex: '1 1 112px', height: 28, padding: '0 10px', fontSize: 11.5 },
             value: planStepId,
             title: '放到哪一步下面',
             onChange: e => setPlanStepId(e.target.value),
@@ -490,7 +490,7 @@ export function AddTask({ board }) {
         : null,
       h('select', {
         className: 'dnb-pill',
-        style: { flex: '1 1 112px', height: 26, padding: '0 8px', fontSize: 11 },
+        style: { flex: '1 1 112px', height: 28, padding: '0 10px', fontSize: 11.5 },
         value: parentId,
         title: '作为哪个大任务的子任务',
         onChange: e => setParentId(e.target.value),
@@ -500,7 +500,7 @@ export function AddTask({ board }) {
       ),
       h('select', {
         className: 'dnb-pill',
-        style: { flex: '1 1 112px', height: 26, padding: '0 8px', fontSize: 11 },
+        style: { flex: '1 1 112px', height: 28, padding: '0 10px', fontSize: 11.5 },
         value: blockedById,
         title: '选一个要先做完的任务',
         onChange: e => setBlockedById(e.target.value),
@@ -511,7 +511,7 @@ export function AddTask({ board }) {
       knownAgents.length > 0
         ? h('select', {
             className: 'dnb-pill',
-            style: { flex: '1 1 110px', height: 26, padding: '0 8px', fontSize: 11 },
+            style: { flex: '1 1 110px', height: 28, padding: '0 10px', fontSize: 11.5 },
             value: ownerPick,
             title: '交给哪个子代理去做',
             onChange: e => setOwnerPick(e.target.value),

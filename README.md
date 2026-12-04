@@ -7,7 +7,7 @@
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/zh/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
 <!-- HERO_BANNER_SLOT: replace this image when the next-gen custom hero artwork is ready -->
-<img src="assets/hero-banner.webp?v=2.2.0" alt="dsh-chief v2.2.0 深海琉璃虎鲸与棱镜安全护盾主视觉" width="100%" />
+<img src="assets/hero-banner.webp?v=2.3.0" alt="dsh-chief v2.3.0 深海琉璃虎鲸与棱镜安全护盾主视觉" width="100%" />
 
 <sub>普通窗口默认零介入 · 新会话 L0 只读 · 0 外部依赖 · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">B 站实机演示 (BV1Fksq6iEw8)</a></sub>
 
@@ -36,8 +36,8 @@
    ```bash
    dsh plugin --profile desktop add dsh-chief
    ```
-2. **打开面板**：刷新或重启 DSH，点击工作区右上角 `✦ DSH 参谋长` 图标（支持切到顶部大屏模式）。
-3. **挑一个预设开始用**：点顶栏 `⚙️` 选 **🤝 日常协作**（或保持新会话默认 `L0 只读`）；随时可点右下角红色 `⏹ 急停`。
+2. **打开面板**：刷新或重启 DSH，点击工作区右上角 `✦ DSH 参谋长` 图标（新会话默认保持「已静音 · 0 字节隔离」，点 **`立即唤醒`** 即进入「主页」工作台，支持切到顶部大屏模式）。
+3. **挑一个预设开始用**：点顶栏 `⋯` → 偏好设置选 **🤝 日常协作**（或保持新会话默认 `L0 只读`，也可直接请主对话在关键关口通过 `chief.consult` 做只读顾问会诊）；顶栏唯一状态胶囊一键管免打扰、模式与用量，随时可点右下角红色 `⏹ 急停`。
 
 <details>
 <summary>更多安装方式（GitHub / 预构建包）与宿主版本兼容表</summary>
@@ -46,8 +46,8 @@
 # 从 GitHub main 最新代码直接安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v2.2.0 预构建 Release 包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.2.0/dsh-chief-2.2.0.tgz
+# 安装 v2.3.0 预构建 Release 包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.3.0/dsh-chief-2.3.0.tgz
 ```
 
 | DeepSeek Harness (DSH) 版本 | 面板 / 看板 / 三层档案 / 安全拦截 | 命名子代理树 (`task.dispatch` / `team.*`) | 说明 |
@@ -62,7 +62,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 ## 10 秒选对预设
 
-点顶栏 `⚙️` 即可切换三档场景预设（`L0–L3` 写权限与后台运行模式独立受控）：
+点顶栏 `⋯` → 偏好设置（或宿主原生设置）即可切换三档场景预设（`L0–L3` 写权限与后台运行模式独立受控），状态胶囊可一键切换免打扰与运行模式：
 
 | 你的场景 | 选这个预设 | 它会做什么 | 后台额外花钱吗？ |
 | :--- | :--- | :--- | :--- |
@@ -94,9 +94,9 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 <sub>内置防删盘泄密 + 预设包 v2 + 单条 <code>⏸</code> 暂挂，AI 绕不过</sub>
 </td>
 <td width="50%" align="center">
-<img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - V3 四套独立视觉架构与护眼浅色" /><br />
-<b>V3 四套独立视觉架构 &amp; 护眼浅色</b><br />
-<sub>原生简约 / 温润纸感 / 晨雾琉璃 / 星夜幻想，DIY 调色只换色不改骨架</sub>
+<img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - V3 五套视觉主题与护眼浅色" /><br />
+<b>V3 五套主题体系 &amp; 护眼浅色</b><br />
+<sub>经典纯粹置顶 + 精密蓝图 / 温润纸感 / 晨雾琉璃 / 星夜幻想，DIY 只换色不改骨架</sub>
 </td>
 </tr>
 </table>
@@ -143,14 +143,15 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 ## 深入了解
 
 <details>
-<summary>v2.2.0 核心更新亮点（记忆与档案分家 · 30 项安全审计加固）</summary>
+<summary>v2.3.0 核心更新亮点（少设限停误拦 · 自主顾问会诊 · 默认静默减噪 · 认知桌面升级 · 五套主题平衡）</summary>
 
-- **🧠 记忆与工程档案彻底分家**：参谋记忆收敛为「偏好 / 默契 / 线索」且对主对话严格 0 字节隔离，仅「线索」开放「⤒ 沉淀为档案」升格入口；后台复盘自动分流个人习惯与工程排查结论，互不污染。
-- **🛡️ 全插件安全审计 30 项加固（Gemini 主审修复，Claude 副审计）**：拦截相对路径与符号链接指向 `.env` 和私钥的读取，收紧本地 API 环回校验、内网/元数据防探测、跨源密钥隔离及审批防重放/防篡改，锁定安全内核。
-- **🎙️ 四套主题 V3 语音舞台、蛇形任务流与宿主原生集成**：上线全主题适配语音舞台与 `🎙️ 手记`，接入 DSH 原生设置页与毛玻璃质感，升级横向蛇形任务流画布并精简底部控制区。
-- **🔄 主模型实时跟随与长任务稳定性**：跟随模式独立追踪各窗口实时模型且不串台，保留中文逗号与完成标记，抑制重复审批弹窗与限流冷却期空转。
+- **🫥 默认静默与顶栏减负 · 摸头三档说话频率**：新会话默认静音零打扰，顶栏收口为唯一主状态胶囊（合并免打扰、手动/巡检/托管与用量概览）并原位保留 `v2.3.0` 与 `★`；主导航首签更名为 **「主页」**；点击顶栏助手昵称无框摸头切换 **沉默 / 关键点插话 / 话痨**（配语义图标与气泡），纯普通对话持续保持 0 字节隔离。
+- **🩺 轻量顾问会诊（`chief.consult`）& 少设限、停误拦**：L0 只读免提权即可在四大关键关口自主或按需触发三段式建设性顾问会诊（带防刷屏节制阀与首尾初心保真）；明确以项目建设性建议为先、杜绝乱加 `forbidden` 限制；手动模式或关停防护真正不再被空转拦截打断，文字红线改走原生弹窗一键放行，收窄 `preset-secret-files` 裸词 `credentials`，且关闭防护弹窗默认联动暂停生效规则。
+- **📌 认知桌面存在感与原地调控**：「资料」页顶部新增常驻认知桌面舞台，卡片右上角一键「上桌 / 已在桌」，「主页」顶栏紧凑条直达展开，支持 4 档规模预设、步进调容及并发竞态修复。
+- **🎨 五套主题打磨与「晨雾琉璃」重构**：确立 `经典纯粹` 置顶 + 4 套风格预设；将「晨雾琉璃」重塑为月白晨雾 · 霁青琉璃并净化深空 2D/3D 星图；记忆页五维画像合并为整洁单段展示。
+- **🛡️ Issue #8 紧凑流适配、TTS 防叠音根治与 12 巨石拆解**：兼容 DSH `0.2.2-rc.5` 紧凑事件流终态判定；加入跨重载/多窗语音互斥去重；代码收口重构为 **64 后端 + 80 前端模块化架构**（10 安全内核 MD5 锁定）。
 
-查看 `v1.0.0` – `v2.2.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
+查看 `v1.0.0` – `v2.3.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
 
 </details>
 
@@ -176,19 +177,19 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>模块架构、4 个模型工具与本地安全边界（v2.2.0）</summary>
+<summary>模块架构、4 个模型工具与本地安全边界（v2.3.0）</summary>
 
-`v2.2.0` 采用 **53 个后端模块 + 59 个前端模块**（0 外部 npm 依赖、无环依赖、无 `export let`），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](ARCHITECTURE.md)** 与 **[演进之路 (`EVOLUTION.md`)](EVOLUTION.md)**。
+`v2.3.0` 采用 **64 个后端模块 + 80 个前端模块**（0 外部 npm 依赖、无环依赖、无 `export let`），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** 与 **[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)**。
 
 | 分层 | 模块范围 | 关键边界与机制 |
 | :--- | :--- | :--- |
-| **前端视图 (`src/client/`)** | `59` 模块（含 `v3/` 11 个四架构模块、`voice-stage.js`、`settings-section.js`） | 右侧栏与顶部大屏双形态；27 条同源环回 API（异常 fail-closed `403`） |
-| **安全与存储内核 (`safety/` 等)** | `safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
-| **参谋侧孤岛与外部协同** | `memory.js`、`voice-inbox.js`、`remote-pager.js`、`external-memory*.js` | 记忆/画像/手记/主题/Star 对 `@lead` 严格 `0` 字节隔离；本机三端 CLI + 6 通道 HMAC 传呼 |
+| **前端视图 (`src/client/`)** | `80` 模块（含 `v3/` 5 套主题体系与样式拆分子模块、`chief-composer.js`、`voice-stage.js`、`settings-section.js`） | 右侧栏与顶部大屏双形态；27 条同源环回 API（异常 fail-closed `403`） |
+| **安全与存储内核 (`src/server/safety/` 等)** | `src/server/safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
+| **参谋侧孤岛与外部协同** | `src/server/memory/*`、`src/server/extensions/*` | 记忆/画像/手记/主题/Star 对 `@lead` 严格 `0` 字节隔离；本机三端 CLI + 6 通道 HMAC 传呼 |
 
 | 注册工具 | 用途 | 常用动作 (`action`) |
 | :--- | :--- | :--- |
-| `chief_board` | 任务流、档案检索拉取、协同传信、安全墙查询与压缩 | `graph.plan`、`task.update`、`archive.search`、`archive.pull`、`wall.list`、`context.compact` |
+| `chief_board` | 任务流、档案检索拉取、L0 只读顾问会诊、协同传信、安全墙查询与压缩 | `graph.plan`、`task.update`、`chief.consult`、`archive.search`、`archive.pull`、`wall.list`、`context.compact` |
 | `chief_memory` | 会话热记忆读写（决策 / 进展 / 验证 / 风险） | `list`、`get`、`add`、`update`、`remove` |
 | `chief_boundaries` | 全局 `📌` 红线、必做检查与注意事项 | `get`、`set`、`add`、`pin`、`remove` |
 | `chief_handoff` | 预览并生成自包含跨窗口 Markdown 交接单 | `preview` / 会话接力 |
@@ -207,7 +208,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 | :--- | :--- |
 | [gluztm](https://github.com/gluztm) | 项目发起、产品设计与长期维护 |
 | [Claude](https://github.com/claude) | 安全审计复核、文档与界面大白话重构、前端交互整改与预设主题风格参考 |
-| [Gemini](https://github.com/gemini-code-assist) | 全量安全审计主审与加固修复、核心功能与 `safety/` 安全内核研发、测试门禁、前端精修与预设主题风格参考 |
+| [Gemini](https://github.com/gemini-code-assist) | 全量安全审计主审与加固修复、核心功能与 `src/server/safety/` 安全内核研发、测试门禁、前端精修与预设主题风格参考 |
 | [Codex](https://github.com/codex) | 模块化拆分、并发压测、红队边界审计与预设主题风格参考 |
 | [deepseek-ai](https://github.com/deepseek-ai) | DeepSeek Harness 宿主运行时、SuperAgent 支持与预设主题风格参考 |
 

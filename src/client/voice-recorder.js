@@ -723,6 +723,7 @@ const WAKE_HOMOPHONE_GROUPS = [
   ['杰米尼', '结米尼', '节米尼', '接米尼', '杰迷尼', '洁米尼', '杰米妮', '吉米尼', 'gemini'],
   ['哈基米', '哈吉米', '哈机米', '哈鸡米', '哈积米', '哈吉咪', '哈基咪', '阿基米', '哈极米', '哈奇米'],
   ['参谋长', '参谋', '餐谋长', '餐谋', '三谋长', '参谋掌', '参谋涨', '参谋张', '参谋章', '小参谋'],
+  ['小助手', '助手', '小助首', '小住手', '晓助手', '肖助手', '小主手', '小朱手', '笑助手'],
   ['小克', '小可', '晓克', 'claude', '克劳德'],
   ['鲸鱼娘', '小鲸鱼', '经语娘', '金鱼娘', '京语娘', '金语娘', 'deepseek'],
 ]
@@ -806,7 +807,7 @@ export function matchChiefWakeCall(rawText, chiefNames = [], opts = {}) {
   const seedNames = (Array.isArray(chiefNames) ? chiefNames : [chiefNames])
     .map(x => String(x || '').trim())
     .filter(x => x.length >= 2)
-  const expanded = new Set([...seedNames, '参谋长', '小参谋'])
+  const expanded = new Set([...seedNames, '助手', '小助手', '参谋长', '小参谋'])
   for (const name of [...expanded]) {
     const low = name.toLowerCase()
     for (const grp of WAKE_HOMOPHONE_GROUPS) {

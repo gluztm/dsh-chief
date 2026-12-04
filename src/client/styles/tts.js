@@ -1,5 +1,5 @@
 /**
- * src/client/styles/tts.js — 参谋长 TTS 语音播报与设置工作台双模样式
+ * src/client/styles/tts.js — 助手 TTS 语音播报与设置工作台双模样式
  */
 
 export const CSS_TTS = `
@@ -111,8 +111,8 @@ export const CSS_TTS = `
   }
   .dnb-panel[data-dnb-skin] .dnb-tts-field-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 7px;
+    grid-template-columns: repeat(auto-fit, minmax(196px, 1fr));
+    gap: 8px;
   }
   .dnb-panel[data-dnb-skin] .dnb-tts-status-pill {
     display: inline-flex;

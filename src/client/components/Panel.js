@@ -6,18 +6,12 @@
 
 import { React, h } from '../react-runtime.js'
 import {
-  API,
   SIDE_ID,
   BRAND_NAME,
-  EXPECTED_BACKEND_BUILD,
-  STATUS_BG,
-  TABS,
   DOCK_POLL_MS,
-  RUN_MODE_OPTIONS,
-  THINKING_EFFORT_OPTIONS,
   DEFAULT_UI_SKIN,
 } from '../constants.js'
-import { bi, tabLabel, runModeMeta, effortMeta, chiefDisplayName, chiefShortName } from '../i18n.js'
+import { bi } from '../i18n.js'
 import {
   store,
   patch,
@@ -25,37 +19,16 @@ import {
   useStore,
   service,
   isSubagentSessionId,
-  focusObjectiveInPyramid,
   selectPanel,
   rightbarExpanded,
   openChief,
-  openChiefInMainPage,
-  openChiefInRightbar,
-  switchConversationView,
-  closeChief,
   toggleChief,
   reserveCornerSpace,
-  saveNavLayout,
   saveUiSkin,
-  scrollWorkspaceSection,
-  openThemeStudio,
   runtimeRefs,
 } from '../store.js'
+import { sessionIdFromUrl } from '../utils.js'
 import {
-  clampTitle,
-  shortSession,
-  shortModelName,
-  fullModelWithChannel,
-  isInternalProbeName,
-  sessionIdFromUrl,
-  normalizeCursorBlocked,
-} from '../utils.js'
-import {
-  loadChiefView,
-  loadChiefModels,
-  updateSecConfig,
-  loadArchives,
-  refresh,
   adoptSession,
   fetchGithubStarStatus,
   toggleGithubStarApi,
@@ -65,10 +38,8 @@ import { CuiStyle } from '../v3/styles.js'
 import { cuiThemeFromSkin, cuiSkinFromTheme, cuiSaveTheme, CUI_THEMES } from '../v3/themes.js'
 import { CuiWorkbench } from '../v3/shell.js'
 import { ChiefVoiceModeStage } from '../v3/voice-stage.js'
-import { Icon, ChiefErrorBoundary, SearchDrawer } from './common.js'
+import { Icon, ChiefErrorBoundary } from './common.js'
 import {
-  ModelPickerPopover,
-  SuggestionBanner,
   InterventionConfirmModal,
   UnlimitedTurnsConfirmModal,
   AutoPilotConfirmModal,
@@ -86,15 +57,8 @@ import {
   AuditLogModal,
   AwayPresetConfirmModal,
   CustomThemeModal,
-  ThemeStudioView,
 } from './modals.js'
-import { TasksTab } from '../tabs/tasks.js'
-import { ArchiveTab } from '../tabs/archives.js'
-import { ExternalMemoryTab } from '../tabs/extmem.js'
-import { BoundariesTab } from '../tabs/boundaries.js'
-import { ChiefTab, ChiefComposerBar, ChiefVoiceController } from '../tabs/chief.js'
-import { PeersTab } from '../tabs/peers.js'
-import { HandoffTab } from '../tabs/plan.js'
+import { ChiefVoiceController } from '../tabs/chief.js'
 
 const GITHUB_REPO_STAR_URL = 'https://github.com/gluztm/dsh-chief'
 const GITHUB_STAR_STORAGE_KEY = 'dsh-chief:github-starred'
@@ -360,7 +324,7 @@ function PanelInner(props) {
   const v3Theme = cuiThemeFromSkin(activeSkin)
 
   React.useEffect(() => {
-    if (['classic', 'glass', 'editorial', 'botanical', 'starlight'].includes(activeSkin)) {
+    if (['classic', 'glass', 'editorial', 'botanical', 'starlight', 'class'].includes(activeSkin)) {
       cuiSaveTheme(cuiThemeFromSkin(activeSkin))
     }
   }, [activeSkin])
@@ -430,41 +394,7 @@ function PanelInner(props) {
   if (!isPage && !isDock && !view.open) return null
 
   const board = view.board
-  const tasks = (board && Array.isArray(board.tasks)) ? board.tasks : []
-  const openCount = tasks.filter(t => t && t.status !== 'done').length
   const meta = view.chiefMeta || {}
-  const subagentChildrenCount = Array.isArray(view.subagents)
-    ? view.subagents.filter(a => (
-        a
-        && a.name
-        && a.name !== 'lead'
-        && (view.showInternalProbes || a.status === 'running' || !isInternalProbeName(a.name))
-      )).length
-    : 0
-  const peersBadge = subagentChildrenCount + (meta.linkedPeersCount || 0)
-  const secBadge = (meta.pendingSuggestions || 0)
-  const archMeta = view.archiveMeta || {}
-  const archiveBadge = archMeta.takenOutCount || 0
-  const extMemBadge = Boolean(
-    meta.externalMemory
-    && meta.externalMemory.enabled
-    && meta.externalMemory.memorySlot
-    && meta.externalMemory.memorySlot.kind !== 'none'
-    && (!meta.externalMemoryStatus || meta.externalMemoryStatus.policy !== 'disabled'),
-  )
-  const extMemDegraded = Boolean(meta.externalMemoryStatus && meta.externalMemoryStatus.memory && meta.externalMemoryStatus.memory.degraded)
-  const panelWorking = Boolean(
-    meta.sessionEnabled !== false
-    && (
-      view.chiefWorkFx
-      || (meta && meta.activeWork)
-      || view.secBusy
-      || view.secRegenerating
-      || (Array.isArray(view.subagents) && view.subagents.some(a => a && a.status === 'running'))
-    ),
-  )
-
-  const chiefTitleLabel = chiefDisplayName(view)
 
   return h(
     React.Fragment,
@@ -477,6 +407,8 @@ function PanelInner(props) {
         className: isDock ? 'dnb-panel dnb-main dnb-dock cui-v3-host' : isPage ? 'dnb-panel dnb-main cui-v3-host' : 'dnb-panel cui-v3-host',
         'data-dnb-skin': activeSkin,
         'data-cui-theme': v3Theme,
+        'data-cui-scale': view.fontScale || 'standard',
+        'data-cui-claude-font': view.claudeFont || 'official',
         'data-cui-host-glass': (v3Theme === 'glass' || view.hostGlass) ? '1' : '0',
         'data-dnb-nav-layout': view.navLayout || 'sidebar',
         role: isPage || isDock ? 'region' : 'dialog',
@@ -677,7 +609,7 @@ export function CornerTrigger() {
   const urlSid = sessionIdFromUrl()
   const isSubagent = useIsSubagentSession(urlSid)
   const placement = (view.placementPref && view.placementPref.placement) || 'both'
-  const showCorner = (view.placementPref && view.placementPref.showCornerTrigger) !== false
+  const showCorner = Boolean(view.placementPref && view.placementPref.showCornerTrigger === true)
   const hideSub = (view.placementPref && view.placementPref.hideInSubagent) !== false
   const showing = view.open || view.convView || view.panel === SIDE_ID || dockShown || (placement === 'topTab' && Boolean(urlSid || view.sessionId))
   if (!showCorner || showing || (isSubagent && hideSub)) return null
@@ -776,7 +708,7 @@ export function ConversationChiefView(props) {
         h('div', { style: { fontSize: 13.5, fontWeight: 600, color: 'var(--dnb-text)' } },
           bi('当前处于子代理会话窗口', 'This is a subagent chat window')),
         h('div', { style: { fontSize: 12, color: 'var(--dnb-text-2)', lineHeight: 1.55 } },
-          bi('为避免混淆各子代理进度，DSH 参谋长主页面默认只在主对话窗口绑定展示。', 'To keep main-session state clean, DSH Chief binds to your primary conversation by default.')),
+          bi('为避免混淆各子代理进度，DSH 助手主页面默认只在主对话窗口绑定展示。', 'To keep main-session state clean, DSH Chief binds to your primary conversation by default.')),
         h(
           'div',
           { style: { display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 } },

@@ -360,11 +360,14 @@ export function deriveCustomSkinTokens(rawConfig) {
   const tintHsl = diyRgbToHsl(...Object.values(diyHexToRgb(cfg.bgTintHex)))
 
   const bgHue = tintHsl.s < 6 ? accentHsl.h : tintHsl.h
-  const darkSat = diyClamp(tintHsl.s, 10, 26)
-  const lightSat = diyClamp(Math.round(darkSat * 0.68), 6, 18)
+  const darkSat = diyClamp(tintHsl.s < 6 ? Math.round(accentHsl.s * 0.35) : Math.round(tintHsl.s * 0.72), 14, 42)
+  const darkPanelL = diyClamp(Math.round(11 + (diyClamp(tintHsl.l, 8, 55) - 8) * 0.15), 11, 18)
+  const lightSat = diyClamp(Math.round(darkSat * 0.72), 10, 28)
+  const lightPanelL = 90
 
   // Readable color clamping for dark background
   const darkAccent = diyHslToHex(accentHsl.h, diyClamp(accentHsl.s, 36, 86), diyClamp(accentHsl.l, 60, 74))
+  const darkAccentHi = diyHslToHex(accentHsl.h, diyClamp(accentHsl.s, 40, 88), diyClamp(accentHsl.l + 8, 66, 80))
   const darkPrimary = diyHslToHex(accentHsl.h, diyClamp(accentHsl.s, 44, 86), diyClamp(accentHsl.l, 45, 56))
   const darkPrimaryHover = diyHslToHex(accentHsl.h, diyClamp(accentHsl.s, 46, 88), diyClamp(accentHsl.l - 6, 38, 49))
   const darkSage = diyHslToHex(secHsl.h, diyClamp(secHsl.s, 34, 76), diyClamp(secHsl.l, 56, 70))
@@ -373,6 +376,7 @@ export function deriveCustomSkinTokens(rawConfig) {
 
   // Readable color clamping for light background
   const lightAccent = diyHslToHex(accentHsl.h, diyClamp(accentHsl.s, 44, 86), diyClamp(accentHsl.l, 35, 47))
+  const lightAccentHi = diyHslToHex(accentHsl.h, diyClamp(accentHsl.s, 46, 88), diyClamp(accentHsl.l - 7, 28, 40))
   const lightPrimary = diyHslToHex(accentHsl.h, diyClamp(accentHsl.s, 46, 86), diyClamp(accentHsl.l, 36, 48))
   const lightPrimaryHover = diyHslToHex(accentHsl.h, diyClamp(accentHsl.s, 48, 88), diyClamp(accentHsl.l - 7, 29, 41))
   const lightSage = diyHslToHex(secHsl.h, diyClamp(secHsl.s, 36, 74), diyClamp(secHsl.l, 32, 43))
@@ -384,7 +388,7 @@ export function deriveCustomSkinTokens(rawConfig) {
     : cfg.radius === 'medium'
       ? { panel: '16px', card: '12px', pill: '10px' }
       : { panel: '22px', card: '15px', pill: '999px' }
-  const displayFont = cfg.serifTitle ? 'Georgia, "Noto Serif SC", "Songti SC", serif' : 'inherit'
+  const displayFont = cfg.serifTitle ? '"Source Han Serif SC", "Noto Serif SC", "PingFang SC", "Microsoft YaHei UI", sans-serif' : 'inherit'
 
   const hasWallpaper = Boolean(cfg.bgImageEnabled && cfg.bgImageUrl)
   const darkAmbient = cfg.ambientGlow
@@ -394,72 +398,206 @@ export function deriveCustomSkinTokens(rawConfig) {
     ? `radial-gradient(circle at 14% 10%, ${diyHexToRgba(lightAccent, 0.10)}, transparent 45%), radial-gradient(circle at 86% 18%, ${diyHexToRgba(lightSage, 0.08)}, transparent 45%)`
     : 'none'
 
+  const darkCanvasAlpha = hasWallpaper ? '0.72' : '1'
+  const lightCanvasAlpha = hasWallpaper ? '0.78' : '1'
+  const darkCanvasBg = hasWallpaper ? diyHslToRgba(bgHue, darkSat, Math.max(9, darkPanelL - 2), 0.70) : diyHslToHex(bgHue, darkSat, Math.max(9, darkPanelL - 2))
+  const lightCanvasBg = hasWallpaper ? diyHslToRgba(bgHue, lightSat, lightPanelL, 0.78) : diyHslToHex(bgHue, lightSat, lightPanelL)
+  const custom3dBg = 'radial-gradient(circle at 50% 48%, #070b14 0%, #03050a 64%, #010205 100%)'
+
+  const darkPanelBg = diyHslToHex(bgHue, darkSat, darkPanelL)
+  const darkRailBg = hasWallpaper ? diyHslToRgba(bgHue, darkSat, Math.max(8, darkPanelL - 2), 0.80) : diyHslToHex(bgHue, darkSat, Math.max(8, darkPanelL - 2))
+  const darkCardBg = hasWallpaper ? diyHslToRgba(bgHue, darkSat, darkPanelL + 5, 0.76) : diyHslToHex(bgHue, darkSat, darkPanelL + 5)
+  const darkCardHoverBg = hasWallpaper ? diyHslToRgba(bgHue, darkSat, darkPanelL + 9, 0.84) : diyHslToHex(bgHue, darkSat, darkPanelL + 9)
+  const darkWellBg = hasWallpaper ? diyHslToRgba(bgHue, darkSat, Math.max(9, darkPanelL - 2), 0.74) : diyHslToHex(bgHue, darkSat, Math.max(9, darkPanelL - 2))
+  const darkHeadTint = diyHslToRgba(bgHue, Math.max(8, darkSat), 92, 0.055)
+  const darkFill = diyHslToRgba(bgHue, Math.max(8, darkSat), 90, hasWallpaper ? 0.105 : 0.09)
+  const darkElevated = diyHslToHex(bgHue, darkSat, darkPanelL + 9)
+  const darkPopover = diyHslToHex(bgHue, darkSat, darkPanelL + 6)
+  const darkBorder = diyHslToRgba(bgHue, Math.max(8, darkSat), 90, hasWallpaper ? 0.20 : 0.16)
+  const darkBorderStrong = diyHslToRgba(bgHue, Math.max(8, darkSat), 90, hasWallpaper ? 0.32 : 0.28)
+  const darkText = diyHslToHex(bgHue, 14, 95)
+  const darkText2 = diyHslToRgba(bgHue, 14, 92, 0.78)
+  const darkText3 = diyHslToRgba(bgHue, 14, 88, 0.56)
+  const darkAccentSoft = diyHexToRgba(darkAccent, 0.165)
+  const darkAccentBorder = diyHexToRgba(darkAccent, 0.44)
+  const darkPrimaryFg = diyContrastTextFor(darkPrimary)
+  const darkSageSoft = diyHexToRgba(darkSage, 0.14)
+  const darkAmberSoft = diyHexToRgba(darkAmber, 0.14)
+  const darkCoral = '#ef8787'
+  const darkCoralSoft = 'rgba(239, 135, 135, 0.13)'
+  const darkSwitchOff = 'rgba(235, 238, 248, 0.19)'
+
+  const lightPanelBg = diyHslToHex(bgHue, lightSat, lightPanelL)
+  const lightRailBg = hasWallpaper ? diyHslToRgba(bgHue, lightSat, 86, 0.84) : diyHslToHex(bgHue, lightSat, 86)
+  const lightCardBg = hasWallpaper ? diyHslToRgba(bgHue, lightSat, 96, 0.86) : diyHslToHex(bgHue, lightSat, 96)
+  const lightCardHoverBg = hasWallpaper ? diyHslToRgba(bgHue, lightSat, 93, 0.90) : diyHslToHex(bgHue, lightSat, 93)
+  const lightWellBg = hasWallpaper ? diyHslToRgba(bgHue, lightSat, 92, 0.80) : diyHslToHex(bgHue, lightSat, 92)
+  const lightHeadTint = diyHslToRgba(bgHue, Math.max(8, lightSat + 6), 28, 0.055)
+  const lightFill = diyHslToRgba(bgHue, Math.max(8, lightSat + 6), 28, hasWallpaper ? 0.095 : 0.082)
+  const lightElevated = diyHslToHex(bgHue, lightSat, 97)
+  const lightPopover = diyHslToHex(bgHue, lightSat, 97)
+  const lightBorder = diyHslToRgba(bgHue, Math.max(8, lightSat + 8), 30, hasWallpaper ? 0.25 : 0.22)
+  const lightBorderStrong = diyHslToRgba(bgHue, Math.max(8, lightSat + 8), 30, hasWallpaper ? 0.36 : 0.34)
+  const lightText = diyHslToHex(bgHue, Math.max(10, lightSat), 13)
+  const lightText2 = diyHslToHex(bgHue, Math.max(8, lightSat), 32)
+  const lightText3 = diyHslToHex(bgHue, Math.max(6, lightSat), 46)
+  const lightAccentSoft = diyHexToRgba(lightAccent, 0.12)
+  const lightAccentBorder = diyHexToRgba(lightAccent, 0.36)
+  const lightPrimaryFg = diyContrastTextFor(lightPrimary)
+  const lightSageSoft = diyHexToRgba(lightSage, 0.115)
+  const lightAmberSoft = diyHexToRgba(lightAmber, 0.115)
+  const lightCoral = '#be4d4d'
+  const lightCoralSoft = 'rgba(190, 77, 77, 0.105)'
+  const lightSwitchOff = diyHslToHex(bgHue, lightSat, 77)
+
   const dark = {
-    '--dnb-skin-bg': diyHslToHex(bgHue, darkSat, 9),
-    '--cui-custom-panel-bg': hasWallpaper ? 'transparent' : diyHslToHex(bgHue, darkSat, 9),
+    '--dnb-skin-bg': darkPanelBg,
+    '--cui-custom-panel-bg': darkPanelBg,
     '--dnb-skin-ambient': darkAmbient,
-    '--dnb-card': hasWallpaper ? diyHslToRgba(bgHue, darkSat, 13, 0.72) : diyHslToHex(bgHue, darkSat, 14),
-    '--dnb-card-hover': hasWallpaper ? diyHslToRgba(bgHue, darkSat, 17, 0.80) : diyHslToHex(bgHue, darkSat, 18),
-    '--dnb-surface-sub': hasWallpaper ? diyHslToRgba(bgHue, darkSat, 10, 0.64) : diyHslToHex(bgHue, darkSat, 11),
-    '--dnb-head-tint': diyHslToRgba(bgHue, Math.max(8, darkSat), 92, 0.048),
-    '--dnb-fill': diyHslToRgba(bgHue, Math.max(8, darkSat), 90, hasWallpaper ? 0.105 : 0.085),
-    '--dnb-elevated': diyHslToHex(bgHue, darkSat, 19),
-    '--dnb-popover': diyHslToHex(bgHue, darkSat, 16),
-    '--dnb-border': diyHslToRgba(bgHue, Math.max(8, darkSat), 90, hasWallpaper ? 0.20 : 0.16),
-    '--dnb-border-strong': diyHslToRgba(bgHue, Math.max(8, darkSat), 90, hasWallpaper ? 0.32 : 0.28),
-    '--dnb-text': diyHslToHex(bgHue, 14, 95),
-    '--dnb-text-2': diyHslToRgba(bgHue, 14, 92, 0.78),
-    '--dnb-text-3': diyHslToRgba(bgHue, 14, 88, 0.54),
+    '--dnb-card': darkCardBg,
+    '--dnb-card-hover': darkCardHoverBg,
+    '--dnb-surface-sub': darkWellBg,
+    '--dnb-head-tint': darkHeadTint,
+    '--dnb-fill': darkFill,
+    '--dnb-elevated': darkElevated,
+    '--dnb-popover': darkPopover,
+    '--dnb-border': darkBorder,
+    '--dnb-border-strong': darkBorderStrong,
+    '--dnb-text': darkText,
+    '--dnb-text-2': darkText2,
+    '--dnb-text-3': darkText3,
     '--dnb-accent': darkAccent,
-    '--dnb-accent-soft': diyHexToRgba(darkAccent, 0.165),
+    '--dnb-accent-soft': darkAccentSoft,
     '--dnb-primary-bg': darkPrimary,
     '--dnb-primary-bg-hover': darkPrimaryHover,
-    '--dnb-primary-fg': diyContrastTextFor(darkPrimary),
+    '--dnb-primary-fg': darkPrimaryFg,
     '--dnb-sage': darkSage,
-    '--dnb-sage-soft': diyHexToRgba(darkSage, 0.14),
+    '--dnb-sage-soft': darkSageSoft,
     '--dnb-amber': darkAmber,
-    '--dnb-amber-soft': diyHexToRgba(darkAmber, 0.14),
-    '--dnb-coral': '#ef8787',
-    '--dnb-coral-soft': 'rgba(239, 135, 135, 0.13)',
+    '--dnb-amber-soft': darkAmberSoft,
+    '--dnb-coral': darkCoral,
+    '--dnb-coral-soft': darkCoralSoft,
     '--dnb-switch-on': darkSwitchOn,
-    '--dnb-switch-off': 'rgba(235, 238, 248, 0.19)',
+    '--dnb-switch-off': darkSwitchOff,
     '--dnb-radius-panel': radii.panel,
     '--dnb-radius-card': radii.card,
     '--dnb-radius-pill': radii.pill,
     '--dnb-font-display': displayFont,
     '--dnb-skin-shadow': '0 20px 48px rgba(6, 8, 18, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.07)',
+    '--cui-diy-panel': darkPanelBg,
+    '--cui-diy-ambient': darkAmbient,
+    '--cui-diy-rail': darkRailBg,
+    '--cui-diy-card': darkCardBg,
+    '--cui-diy-card-hover': darkCardHoverBg,
+    '--cui-diy-well': darkWellBg,
+    '--cui-diy-border': darkBorder,
+    '--cui-diy-border-strong': darkBorderStrong,
+    '--cui-diy-text': darkText,
+    '--cui-diy-muted': darkText2,
+    '--cui-diy-faint': darkText3,
+    '--cui-diy-accent': darkAccent,
+    '--cui-diy-accent-hi': darkAccentHi,
+    '--cui-diy-accent-soft': darkAccentSoft,
+    '--cui-diy-accent-border': darkAccentBorder,
+    '--cui-diy-green': darkSage,
+    '--cui-diy-green-soft': darkSageSoft,
+    '--cui-diy-amber': darkAmber,
+    '--cui-diy-amber-soft': darkAmberSoft,
+    '--cui-diy-red': darkCoral,
+    '--cui-diy-red-soft': darkCoralSoft,
+    '--cui-diy-primary-bg': darkPrimary,
+    '--cui-diy-primary-bg-hover': darkPrimaryHover,
+    '--cui-diy-primary-fg': darkPrimaryFg,
+    '--cui-diy-switch-on': darkSwitchOn,
+    '--cui-diy-switch-off': darkSwitchOff,
+    '--cui-diy-popover': darkPopover,
+    '--cui-diy-elevated': darkElevated,
+    '--cui-diy-fill': darkFill,
+    '--cui-diy-head-tint': darkHeadTint,
+    '--dnb-custom-canvas-surface-alpha': darkCanvasAlpha,
+    '--dnb-custom-canvas-bg': darkCanvasBg,
+    '--dnb-custom-canvas-line': diyHslToHex(bgHue, Math.max(18, darkSat), 64),
+    '--dnb-custom-canvas-label': darkText,
+    '--dnb-custom-canvas-label-meta': diyHslToHex(bgHue, 14, 72),
+    '--dnb-custom-canvas-focus': darkAccent,
+    '--dnb-custom-canvas-glow-a': diyHexToRgba(darkAccent, 0.15),
+    '--dnb-custom-canvas-glow-b': diyHexToRgba(darkSage, 0.11),
+    '--dnb-custom-canvas-float-bg': diyHslToRgba(bgHue, darkSat, darkPanelL + 4, 0.88),
+    '--dnb-custom-canvas-float-border': diyHexToRgba(darkAccent, 0.30),
+    '--dnb-custom-canvas-3d-bg': custom3dBg,
   }
 
   const light = {
-    '--dnb-skin-bg': diyHslToHex(bgHue, lightSat, 88),
-    '--cui-custom-panel-bg': hasWallpaper ? 'transparent' : diyHslToHex(bgHue, lightSat, 88),
+    '--dnb-skin-bg': lightPanelBg,
+    '--cui-custom-panel-bg': lightPanelBg,
     '--dnb-skin-ambient': lightAmbient,
-    '--dnb-card': hasWallpaper ? diyHslToRgba(bgHue, lightSat, 95, 0.84) : diyHslToHex(bgHue, lightSat, 95),
-    '--dnb-card-hover': hasWallpaper ? diyHslToRgba(bgHue, lightSat, 92, 0.90) : diyHslToHex(bgHue, lightSat, 92),
-    '--dnb-surface-sub': hasWallpaper ? diyHslToRgba(bgHue, lightSat, 91, 0.78) : diyHslToHex(bgHue, lightSat, 91),
-    '--dnb-head-tint': diyHslToRgba(bgHue, Math.max(8, lightSat + 6), 28, 0.055),
-    '--dnb-fill': diyHslToRgba(bgHue, Math.max(8, lightSat + 6), 28, hasWallpaper ? 0.095 : 0.082),
-    '--dnb-elevated': diyHslToHex(bgHue, lightSat, 96),
-    '--dnb-popover': diyHslToHex(bgHue, lightSat, 96),
-    '--dnb-border': diyHslToRgba(bgHue, Math.max(8, lightSat + 8), 30, hasWallpaper ? 0.25 : 0.22),
-    '--dnb-border-strong': diyHslToRgba(bgHue, Math.max(8, lightSat + 8), 30, hasWallpaper ? 0.36 : 0.34),
-    '--dnb-text': diyHslToHex(bgHue, Math.max(10, lightSat), 13),
-    '--dnb-text-2': diyHslToHex(bgHue, Math.max(8, lightSat), 32),
-    '--dnb-text-3': diyHslToHex(bgHue, Math.max(6, lightSat), 46),
+    '--dnb-card': lightCardBg,
+    '--dnb-card-hover': lightCardHoverBg,
+    '--dnb-surface-sub': lightWellBg,
+    '--dnb-head-tint': lightHeadTint,
+    '--dnb-fill': lightFill,
+    '--dnb-elevated': lightElevated,
+    '--dnb-popover': lightPopover,
+    '--dnb-border': lightBorder,
+    '--dnb-border-strong': lightBorderStrong,
+    '--dnb-text': lightText,
+    '--dnb-text-2': lightText2,
+    '--dnb-text-3': lightText3,
     '--dnb-accent': lightAccent,
-    '--dnb-accent-soft': diyHexToRgba(lightAccent, 0.12),
+    '--dnb-accent-soft': lightAccentSoft,
     '--dnb-primary-bg': lightPrimary,
     '--dnb-primary-bg-hover': lightPrimaryHover,
-    '--dnb-primary-fg': diyContrastTextFor(lightPrimary),
+    '--dnb-primary-fg': lightPrimaryFg,
     '--dnb-sage': lightSage,
-    '--dnb-sage-soft': diyHexToRgba(lightSage, 0.115),
+    '--dnb-sage-soft': lightSageSoft,
     '--dnb-amber': lightAmber,
-    '--dnb-amber-soft': diyHexToRgba(lightAmber, 0.115),
-    '--dnb-coral': '#be4d4d',
-    '--dnb-coral-soft': 'rgba(190, 77, 77, 0.105)',
+    '--dnb-amber-soft': lightAmberSoft,
+    '--dnb-coral': lightCoral,
+    '--dnb-coral-soft': lightCoralSoft,
     '--dnb-switch-on': lightSwitchOn,
-    '--dnb-switch-off': diyHslToHex(bgHue, lightSat, 77),
+    '--dnb-switch-off': lightSwitchOff,
     '--dnb-skin-shadow': '0 14px 36px rgba(32, 42, 68, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.5)',
+    '--cui-diy-panel': lightPanelBg,
+    '--cui-diy-ambient': lightAmbient,
+    '--cui-diy-rail': lightRailBg,
+    '--cui-diy-card': lightCardBg,
+    '--cui-diy-card-hover': lightCardHoverBg,
+    '--cui-diy-well': lightWellBg,
+    '--cui-diy-border': lightBorder,
+    '--cui-diy-border-strong': lightBorderStrong,
+    '--cui-diy-text': lightText,
+    '--cui-diy-muted': lightText2,
+    '--cui-diy-faint': lightText3,
+    '--cui-diy-accent': lightAccent,
+    '--cui-diy-accent-hi': lightAccentHi,
+    '--cui-diy-accent-soft': lightAccentSoft,
+    '--cui-diy-accent-border': lightAccentBorder,
+    '--cui-diy-green': lightSage,
+    '--cui-diy-green-soft': lightSageSoft,
+    '--cui-diy-amber': lightAmber,
+    '--cui-diy-amber-soft': lightAmberSoft,
+    '--cui-diy-red': lightCoral,
+    '--cui-diy-red-soft': lightCoralSoft,
+    '--cui-diy-primary-bg': lightPrimary,
+    '--cui-diy-primary-bg-hover': lightPrimaryHover,
+    '--cui-diy-primary-fg': lightPrimaryFg,
+    '--cui-diy-switch-on': lightSwitchOn,
+    '--cui-diy-switch-off': lightSwitchOff,
+    '--cui-diy-popover': lightPopover,
+    '--cui-diy-elevated': lightElevated,
+    '--cui-diy-fill': lightFill,
+    '--cui-diy-head-tint': lightHeadTint,
+    '--dnb-custom-canvas-surface-alpha': lightCanvasAlpha,
+    '--dnb-custom-canvas-bg': lightCanvasBg,
+    '--dnb-custom-canvas-line': diyHslToHex(bgHue, Math.max(14, lightSat + 8), 44),
+    '--dnb-custom-canvas-label': lightText,
+    '--dnb-custom-canvas-label-meta': diyHslToHex(bgHue, Math.max(8, lightSat), 36),
+    '--dnb-custom-canvas-focus': lightAccent,
+    '--dnb-custom-canvas-glow-a': diyHexToRgba(lightAccent, 0.11),
+    '--dnb-custom-canvas-glow-b': diyHexToRgba(lightSage, 0.08),
+    '--dnb-custom-canvas-float-bg': diyHslToRgba(bgHue, lightSat, 96, 0.90),
+    '--dnb-custom-canvas-float-border': diyHexToRgba(lightAccent, 0.25),
+    '--dnb-custom-canvas-3d-bg': custom3dBg,
   }
 
   return { dark, light, swatches: cfg.swatches, config: cfg }
@@ -542,14 +680,16 @@ export function buildCustomSkinCss(rawConfig) {
   html[data-dnb-skin="custom"] .dnb-menu,
   html[data-dnb-skin="custom"] .dnb-modal-card,
   html[data-dnb-skin="custom"] .dnb-toast,
-  .dnb-panel[data-dnb-skin="custom"] {
+  .dnb-panel[data-dnb-skin="custom"],
+  .dnb-panel.cui-v3-host[data-cui-theme][data-dnb-skin="custom"] {
 ${formatCssVarsBlock(dark)}
   }
   html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin="custom"],
   html[data-ds-theme-source="light"][data-dnb-skin="custom"],
   html[data-ds-theme-source="light"][data-dnb-skin="custom"] .dnb-menu,
   html[data-ds-theme-source="light"][data-dnb-skin="custom"] .dnb-modal-card,
-  html[data-ds-theme-source="light"][data-dnb-skin="custom"] .dnb-toast {
+  html[data-ds-theme-source="light"][data-dnb-skin="custom"] .dnb-toast,
+  html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme][data-dnb-skin="custom"] {
 ${formatCssVarsBlock(light)}
   }
 ${wallpaperCss}

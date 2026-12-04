@@ -205,7 +205,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
             if (boardCollapsed) patch({ boardSectionCollapsed: false })
             setAddTaskOpen(v => !v)
           },
-        }, h(Icon, { name: 'plus', size: 10.5 }), addTaskOpen ? bi('收起', 'Close') : bi('任务', 'Task')),
+        }, h(Icon, { name: 'plus', size: 10.5 }), addTaskOpen ? bi('收起', 'Close') : bi('新建任务', 'New Task')),
       },
       focusedTask
         ? h(

@@ -157,15 +157,21 @@ function scopeValidArchiveIds(scope) {
   return new Set((Array.isArray(store.archiveItems) ? store.archiveItems : []).map(x => x && x.id).filter(Boolean))
 }
 
+const archiveInFlightScopes = new Set()
+const archiveLoadSeqByScope = new Map()
+
 /** Tier-1 Lazy Load: called ONLY when the user opens or switches scope in the `档案` tab */
 export async function loadArchives(force = false, cabinetIdOverride = '', scopeOverride = '') {
-  if (store.archiveLoading) return null
   const rawScope = scopeOverride || store.archiveTabScope || 'desktop'
-  const activeScope = rawScope === 'desktop' ? 'session' : rawScope
+  const activeScope = (rawScope === 'desktop' || rawScope === 'all') ? 'session' : rawScope
+  if (!force && archiveInFlightScopes.has(activeScope)) return null
   const alreadyLoaded = activeScope === 'global'
     ? store.globalVaultLoaded
     : (activeScope === 'precipitated' ? store.archiveLoaded : store.archiveSessionLoaded)
   if (alreadyLoaded && !force && !cabinetIdOverride && !scopeOverride) return null
+  const reqSeq = (archiveLoadSeqByScope.get(activeScope) || 0) + 1
+  archiveLoadSeqByScope.set(activeScope, reqSeq)
+  archiveInFlightScopes.add(activeScope)
   patch({ archiveLoading: true, error: '' })
   try {
     const qs = new URLSearchParams()
@@ -178,7 +184,7 @@ export async function loadArchives(force = false, cabinetIdOverride = '', scopeO
       qs.set('cabinetId', cid)
     }
     const value = await call('archives' + (qs.toString() ? '?' + qs.toString() : ''))
-    if (value && value.ok) {
+    if (value && value.ok && archiveLoadSeqByScope.get(activeScope) === reqSeq) {
       applyArchiveHeaders(value, [], activeScope)
       const validIds = scopeValidArchiveIds(activeScope)
       const openIds = Object.keys(store.archiveOpenFiles || {}).filter(id => store.archiveOpenFiles[id] && validIds.has(id) && !store.archiveDetails[id])
@@ -191,7 +197,10 @@ export async function loadArchives(force = false, cabinetIdOverride = '', scopeO
     patch({ error: String((error && error.message) || error) })
     return null
   } finally {
-    patch({ archiveLoading: false })
+    if (archiveLoadSeqByScope.get(activeScope) === reqSeq) {
+      archiveInFlightScopes.delete(activeScope)
+      patch({ archiveLoading: archiveInFlightScopes.size > 0 })
+    }
   }
 }
 
@@ -297,6 +306,9 @@ export async function mutateArchiveApi(payload, toastLabel = '') {
       if (value.archiveMeta && typeof value.archiveMeta === 'object') {
         extraPatch.archiveMeta = value.archiveMeta
       }
+      if (value.desktop && typeof value.desktop === 'object') {
+        extraPatch.archiveDesktop = value.desktop
+      }
       if (value.diffSummary && typeof value.diffSummary === 'object') {
         extraPatch.archiveDiffSummary = value.diffSummary
       }
@@ -366,8 +378,8 @@ export async function requestOrganizeArchives(opts = {}) {
   const isDream = Boolean(opts.dream || opts.reasonKind === 'dream_roam')
   return await withChiefWorkFx(
     isDream
-      ? { tone: 'dream', tab: 'archive', label: '🌙 参谋长正在梦境漫游，帮你整理档案…' }
-      : { tone: 'archive', tab: 'archive', label: '参谋长正在整理档案…' },
+      ? { tone: 'dream', tab: 'archive', label: '🌙 助手正在梦境漫游，帮你整理档案…' }
+      : { tone: 'archive', tab: 'archive', label: '助手正在整理档案…' },
     async () => {
       patch({ archiveOrganizing: true, error: '' })
       try {
@@ -640,7 +652,7 @@ export async function rejectGoalApi(reason) {
     return null
   }
   const value = await act({ action: 'goal.reject', reason: text })
-  if (value && value.ok) patch({ notice: '↩ 已退回重做，参谋长会继续盯着推进' })
+  if (value && value.ok) patch({ notice: '↩ 已退回重做，助手会继续盯着推进' })
   return value
 }
 

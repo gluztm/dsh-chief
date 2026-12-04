@@ -6,7 +6,7 @@
   "ui": {
     "brandName": "DSH Chief",
     "tabs": {
-      "chief": "Chief",
+      "chief": "Home",
       "tasks": "Tasks",
       "peers": "Peers",
       "archive": "Archives",

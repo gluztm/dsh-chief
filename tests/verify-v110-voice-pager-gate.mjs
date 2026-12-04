@@ -73,8 +73,8 @@ try {
   // P1: Module invariants & client bundle markers
   // =========================================================================
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
-  assert.ok(Array.isArray(pkgJson.files) && pkgJson.files.includes('remote-pager.js'), 'P1 package.json files[] must include remote-pager.js')
-  const pagerSrc = fs.readFileSync(path.join(PKG, 'remote-pager.js'), 'utf8')
+  assert.ok(Array.isArray(pkgJson.files) && (pkgJson.files.includes('src/server/extensions/*.js') || pkgJson.files.includes('src/server/extensions/remote-pager.js')), 'P1 package.json files[] must include extensions')
+  const pagerSrc = fs.readFileSync(path.join(PKG, 'src/server/extensions/remote-pager.js'), 'utf8')
   assert.equal(/(?:from|import\s*\(|require\s*\()\s*['"](?:node:)?child_process['"]/.test(pagerSrc), false, 'P1 remote-pager.js must not import child_process')
   assert.equal(/^export\s+(?:let|var)\s+/m.test(pagerSrc), false, 'P1 remote-pager.js must have zero mutable exports')
 
@@ -96,8 +96,8 @@ try {
   }
 
   const safetyMd5Expected = {
-    'chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
-    'safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
+    'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+    'src/server/safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
   }
   for (const [rel, expected] of Object.entries(safetyMd5Expected)) {
     const actual = crypto.createHash('md5').update(fs.readFileSync(path.join(PKG, rel))).digest('hex')
@@ -108,7 +108,7 @@ try {
   // =========================================================================
   // P2: Config normalization & UI redaction
   // =========================================================================
-  const schemaMod = await import(modUrl('state-schema.js'))
+  const schemaMod = await import(modUrl('src/server/core/state-schema.js'))
   const SECRET_URL = `${baseUrl}/hook/very-secret-token-xyz`
   const SECRET_SIGN = 'SEC_sign_alpha_9981'
   const TG_TOKEN = '123456:ABCDEF_fake_telegram_token'
@@ -146,7 +146,7 @@ try {
   // =========================================================================
   // P3 & P4: 6-channel delivery, HMAC signatures & error secret scrubbing
   // =========================================================================
-  const pagerMod = await import(modUrl('remote-pager.js'))
+  const pagerMod = await import(modUrl('src/server/extensions/remote-pager.js'))
   pagerMod.resetPagerRuntimeForTest()
 
   // Feishu with HMAC sign
@@ -242,7 +242,7 @@ try {
   // =========================================================================
   // P5: Alert Event bus auto-dispatch + cooldown + 0-byte @lead isolation
   // =========================================================================
-  const chiefStateMod = await import(modUrl('chief-state.js'))
+  const chiefStateMod = await import(modUrl('src/server/core/chief-state.js'))
   const saveCfgRes = chiefStateMod.updateChiefConfig({
     session: 'global',
     by: 'user',
@@ -293,11 +293,11 @@ try {
   // =========================================================================
   // P6: HTTP /api/dsh-chief/chief/fact pager.* routes & guard 403
   // =========================================================================
-  const storeMod = await import(modUrl('board-store.js'))
-  const subagentMod = await import(modUrl('subagent-runtime.js'))
-  const actionsMod = await import(modUrl('board-actions.js'))
-  const toolsMod = await import(modUrl('model-tools.js'))
-  const routesMod = await import(modUrl('api-routes.js'))
+  const storeMod = await import(modUrl('src/server/board/board-store.js'))
+  const subagentMod = await import(modUrl('src/server/board/subagent-runtime.js'))
+  const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+  const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
+  const routesMod = await import(modUrl('src/server/core/api-routes.js'))
 
   const bus = {
     hostState: {
@@ -478,11 +478,13 @@ try {
     secBusy: false,
   }), true, 'P7b voiceModeActive manual tap + wake enabled -> true')
 
-  const chiefTabSrc = fs.readFileSync(path.join(PKG, 'src/client/tabs/chief.js'), 'utf8')
-  assert.equal(chiefTabSrc.includes("ttsPlayer.status === 'speaking'"), false, 'P7b stale speaking status echo guard removed')
-  assert.ok(chiefTabSrc.includes('shouldRunWakeStandby'), 'P7b tabs/chief.js uses shouldRunWakeStandby')
-  assert.ok(chiefTabSrc.includes('voiceHandsFreeStandby: true'), 'P7b tabs/chief.js sets voiceHandsFreeStandby on silence timeout')
-  assert.ok(chiefTabSrc.includes('export function ChiefVoiceController'), 'P7b tabs/chief.js exports persistent ChiefVoiceController')
+  const chiefTabFacadeSrc = fs.readFileSync(path.join(PKG, 'src/client/tabs/chief.js'), 'utf8')
+  const chiefVoiceSrc = fs.readFileSync(path.join(PKG, 'src/client/tabs/chief-voice-controller.js'), 'utf8')
+  assert.equal(chiefVoiceSrc.includes("ttsPlayer.status === 'speaking'"), false, 'P7b stale speaking status echo guard removed')
+  assert.ok(chiefVoiceSrc.includes('shouldRunWakeStandby'), 'P7b chief-voice-controller.js uses shouldRunWakeStandby')
+  assert.ok(chiefVoiceSrc.includes('voiceHandsFreeStandby: true'), 'P7b chief-voice-controller.js sets voiceHandsFreeStandby on silence timeout')
+  assert.ok(chiefVoiceSrc.includes('export function ChiefVoiceController'), 'P7b chief-voice-controller.js exports persistent ChiefVoiceController')
+  assert.ok(/\bexport\b[\s\S]*\bChiefVoiceController\b/.test(chiefTabFacadeSrc), 'P7b tabs/chief.js re-exports persistent ChiefVoiceController')
   const panelSrc = fs.readFileSync(path.join(PKG, 'src/client/components/Panel.js'), 'utf8')
   assert.ok(panelSrc.includes('ChiefVoiceController'), 'P7b Panel.js mounts persistent ChiefVoiceController')
   console.log('[P7b PASS] Hands-free silence standby wake state machine & persistent controller invariants verified')
@@ -490,7 +492,7 @@ try {
   // =========================================================================
   // P8: Voice Mode handoffDraft output without touching @lead
   // =========================================================================
-  const cmdMod = await import(modUrl('chief-commands.js'))
+  const cmdMod = await import(modUrl('src/server/core/chief-commands.js'))
   let leadSent = 0
   const vcAsk = await cmdMod.askOrCommandChief({
     ...bus,

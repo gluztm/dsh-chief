@@ -52,7 +52,7 @@ try {
   const docsViewMod = await import(modUrl('src/client/v3/docs-view.js'))
   const voiceStageMod = await import(modUrl('src/client/v3/voice-stage.js'))
   const pagesStylesMod = await import(modUrl('src/client/v3/pages-styles.js'))
-  const extMemMod = await import(modUrl('external-memory.js'))
+  const extMemMod = await import(modUrl('src/server/memory/external-memory.js'))
   const i18nMod = await import(modUrl('src/client/i18n.js'))
   i18nMod.setRuntimeUiLang('zh')
 
@@ -70,7 +70,7 @@ try {
 
   const sampleItems = [
     { id: 'm-pref', category: 'rule', text: '绝不使用周报体', vitality: 90, pinned: true },
-    { id: 'm-bond', category: 'bond', text: '叫我总司令即可', vitality: 95, pinned: true },
+    { id: 'm-bond', category: 'bond', text: '保持简洁直奔主题', vitality: 95, pinned: true },
     { id: 'm-clue', category: 'lesson', text: 'PowerShell 5.1 不支持 &&', vitality: 80, pinned: false },
   ]
   for (const themeId of ['slate', 'linen', 'glass', 'prism']) {
@@ -204,16 +204,16 @@ try {
   // T5: 10-file Safety Kernel MD5 lock verification
   // =========================================================================
   const EXPECTED_SAFETY_MD5_MAP = {
-    'chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
-    'safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
-    'safety/command-analyzer.js': 'e8756b7ef41d94ba219f762b7563f014',
-    'safety/guard-walls.js': '37c4811f24e6acd4471f26ed0e1889b8',
-    'safety/index.js': '3c9661bd7e281b911413493982a71cce',
-    'safety/invariant-guards.js': '1f03c39765f1400e265f0fe4d1799de7',
-    'safety/path-guard.js': 'b480219776335b5f9b35ebe3686fc023',
-    'safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
-    'safety/policy-plugin.js': 'f24fff12e577effa2cd99f3db38219a1',
-    'safety/tool-gate.js': '04a64665a08b87ea24d0575afb5a0a3e',
+    'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+    'src/server/safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
+    'src/server/safety/command-analyzer.js': 'e8756b7ef41d94ba219f762b7563f014',
+    'src/server/safety/guard-walls.js': '37c4811f24e6acd4471f26ed0e1889b8',
+    'src/server/safety/index.js': '3c9661bd7e281b911413493982a71cce',
+    'src/server/safety/invariant-guards.js': '1f03c39765f1400e265f0fe4d1799de7',
+    'src/server/safety/path-guard.js': 'b480219776335b5f9b35ebe3686fc023',
+    'src/server/safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
+    'src/server/safety/policy-plugin.js': 'f24fff12e577effa2cd99f3db38219a1',
+    'src/server/safety/tool-gate.js': '04a64665a08b87ea24d0575afb5a0a3e',
   }
   for (const [rel, expected] of Object.entries(EXPECTED_SAFETY_MD5_MAP)) {
     const actual = crypto.createHash('md5').update(fs.readFileSync(path.join(PKG, rel))).digest('hex')

@@ -1,5 +1,5 @@
 /**
- * src/client/v3/memory-view.js — CleanUI V3 参谋专属「记忆」工作台 (`CuiMemoryView`)
+ * src/client/v3/memory-view.js — CleanUI V3 助手专属「记忆」工作台 (`CuiMemoryView`)
  *
  * 【核心职责】
  *   1. 严格保持与 `@lead` 主对话及「资料」页签 0 字节物理隔离：只读写 `ext_mem` 私有接口；
@@ -7,7 +7,7 @@
  *      「圆润短标题 + 右侧赭金分类 + 1 行顺滑摘要」，无斑马线、无刺眼亮黄常驻胶囊；
  *   3. 点击卡片翻开 CleanUI 深色内嵌凹槽（`#141519`），呈现完整正文、条理元信息、行内编辑与
  *      利落小方按钮（常驻 / 编辑 / 忘掉）；
- *   4. 无缝衔接 2D/3D「星图」(`ExtMemStarCanvas`)、可折叠「参谋对你的了解」画像卡片(`ExtMemProfileView`)
+ *   4. 无缝衔接 2D/3D「星图」(`ExtMemStarCanvas`)、可折叠「助手对你的了解」画像卡片(`ExtMemProfileView`)
  *      及完整的外置记忆库/遗忘曲线/心境设置(`ExternalMemoryTab`)。
  */
 
@@ -50,7 +50,7 @@ const CUI_MEM_CAT_TIPS = {
     en: 'Quick directions & pitfall clues; promote verified workflows to Docs.',
   },
   all: {
-    zh: '一屏查看全部有效的参谋私密记忆（对主对话 @lead 保持 0 字节隔离）。',
+    zh: '一屏查看全部有效的助手私密记忆（对主对话 @lead 保持 0 字节隔离）。',
     en: 'View all active Chief-private memories (0-byte isolated from @lead).',
   },
 }
@@ -98,6 +98,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
   const [savingEdit, setSavingEdit] = React.useState(false)
 
   const [skyDimMode, setSkyDimMode] = React.useState('2d')
+  const [skyCatFilter, setSkyCatFilter] = React.useState('all')
   const [skyResetTick, setSkyResetTick] = React.useState(0)
   const [profileExpanded, setProfileExpanded] = React.useState(false)
 
@@ -199,11 +200,10 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
     const out = []
     for (const key of ['communication', 'engineering', 'traits', 'salutation', 'projects']) {
       const arr = Array.isArray(secMap[key]) ? secMap[key] : []
-      for (const row of arr) {
-        const txt = String((row && row.text) || '').trim()
-        if (txt) out.push(txt)
-        if (out.length >= 2) return out
-      }
+      const joined = arr.map(r => String((r && r.text) || '').trim()).filter(Boolean).join('；').replace(/[\r\n]+/g, '；')
+      if (!joined) continue
+      out.push(joined.length > 72 ? `${joined.slice(0, 72)}…` : joined)
+      if (out.length >= 2) return out
     }
     return out
   }, [profileData])
@@ -218,7 +218,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
           externalMemory: {
             ...extCfg,
             enabled: true,
-            memorySlot: { ...(extCfg.memorySlot || {}), enabled: true, kind: 'builtin-md', label: '参谋自带记事本' },
+            memorySlot: { ...(extCfg.memorySlot || {}), enabled: true, kind: 'builtin-md', label: '自带记事本' },
           },
         })
       }
@@ -229,7 +229,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
         setAddText('')
         setAddPinned(false)
         setAddOpen(false)
-        patch({ notice: bi('已记入参谋记忆（主对话 0 字节隔离）', 'Saved to Chief Memory (isolated)') })
+        patch({ notice: bi('已记入助手记忆（主对话 0 字节隔离）', 'Saved to Chief Memory (isolated)') })
       }
     } finally {
       setSavingAdd(false)
@@ -302,23 +302,36 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
             className: 'cui-btn',
             onClick: () => patch({ extMemSubTab: 'book' }),
           }, bi('← 清单', '← List')),
-          h('span', { style: { fontSize: 11, color: 'var(--cui-faint)' } }, bi('仅参谋私密记忆，0 资料混入', 'Chief-private only, 0 archive mixing')),
+          h('span', { style: { fontSize: 11, color: 'var(--cui-faint)' } }, bi('仅助手私密记忆，0 资料混入', 'Chief-private only, 0 archive mixing')),
         ),
         h(
           'div',
-          { style: { display: 'flex', alignItems: 'center', gap: 5 } },
-          h('button', {
-            type: 'button',
-            className: 'cui-btn',
-            'data-tone': skyDimMode === '3d' ? 'accent' : undefined,
-            onClick: () => setSkyDimMode(m => (m === '2d' ? '3d' : '2d')),
-          }, skyDimMode.toUpperCase()),
+          { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+          h(
+            'div',
+            { className: 'dnb-extmem-dim-seg' },
+            h('button', {
+              type: 'button',
+              className: 'dnb-extmem-dim-btn',
+              'data-active': skyDimMode === '2d' ? '1' : '0',
+              onClick: () => setSkyDimMode('2d'),
+            }, bi('2D 平面', '2D')),
+            h('button', {
+              type: 'button',
+              className: 'dnb-extmem-dim-btn',
+              'data-active': skyDimMode === '3d' ? '1' : '0',
+              onClick: () => setSkyDimMode('3d'),
+            }, bi('3D 星空', '3D')),
+          ),
           h('button', {
             type: 'button',
             className: 'cui-sq-btn',
-            style: { width: 23, height: 23 },
+            style: { width: 24, height: 24 },
             title: bi('重置视角', 'Reset View'),
-            onClick: () => setSkyResetTick(t => t + 1),
+            onClick: () => {
+              setSkyCatFilter('all')
+              setSkyResetTick(t => t + 1)
+            },
           }, h(Icon, { name: 'refresh', size: 11 })),
         ),
       ),
@@ -328,8 +341,12 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
         mode: skyDimMode,
         onModeChange: setSkyDimMode,
         resetSignal: skyResetTick,
-        activeCategoryFilter: catFilter,
-        onCategoryFilterChange: setCatFilter,
+        activeCategoryFilter: skyCatFilter,
+        onCategoryFilterChange: setSkyCatFilter,
+        onReinforce: async id => {
+          const res = await updateExternalMemoryApi({ id, reinforce: true })
+          if (res && res.ok) applyList(res)
+        },
         onTogglePin: async (id, nextPinned) => {
           const res = await updateExternalMemoryApi({ id, pinned: nextPinned })
           if (res && res.ok) applyList(res)
@@ -359,7 +376,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
           className: 'cui-btn',
           onClick: () => patch({ extMemSubTab: 'book' }),
         }, bi('← 返回记忆', '← Back')),
-        h('span', { style: { fontSize: 11, color: 'var(--cui-faint)' } }, bi('总司令偏好画像', 'Chief User Profile')),
+        h('span', { style: { fontSize: 11, color: 'var(--cui-faint)' } }, bi('个人偏好画像', 'User Profile')),
       ),
       h(ExtMemProfileView, {
         profile: profileData,
@@ -420,13 +437,13 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
     h(CuiPageLeadBand, {
       themeId,
       code: '06 MEMO',
-      titleZh: '参谋记忆',
-      titleEn: 'Chief Memory',
+      titleZh: '私密记忆',
+      titleEn: 'Private Memory',
       subZh: '懂你这个人 · 偏好禁忌、相处默契与随手线索（0 字节隔离）',
       subEn: 'Preferences, rapport & quick clues (0-byte isolated)',
       metaText: bi(`${activeItems.length} 条 · ${pinnedCount} 常驻`, `${activeItems.length} · ${pinnedCount} pin`),
       metaTipTitle: bi('私密记忆容量（对主对话 0 字节）', 'Private Memory (0-Byte Isolated)'),
-      metaTip: bi(`当前有效共 ${activeItems.length} 条（其中 ${pinnedCount} 条已常驻），仅参谋长自己查看，绝不注入主对话；索引限制 200 行以保持清爽。`, `${activeItems.length} active memories (${pinnedCount} pinned). Strictly invisible to @lead.`),
+      metaTip: bi(`当前有效共 ${activeItems.length} 条（其中 ${pinnedCount} 条已常驻），仅助手自己查看，绝不注入主对话；索引限制 200 行以保持清爽。`, `${activeItems.length} active memories (${pinnedCount} pinned). Strictly invisible to @lead.`),
       tone: 'ok',
     }),
 
@@ -478,38 +495,40 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
         : null,
     ),
 
-    // Single-line category strip (Ordered Small -> Large, Near -> Far: specific types -> All)
-    h(
-      'div',
-      { className: 'cui-chips' },
-      catOrder.map(cat => {
-        const cm = cuiMemBucketMeta(cat)
-        const cnt = catCounts[cat] || 0
-        if (cnt === 0 && catFilter !== cat) return null
-        const tipObj = CUI_MEM_CAT_TIPS[cat] || CUI_MEM_CAT_TIPS.all
-        return h('button', {
-          key: cat,
-          type: 'button',
-          className: 'cui-chip',
-          'data-active': catFilter === cat ? '1' : '0',
-          'data-cui-tip-title': bi(cm.labelZh, cm.labelEn),
-          'data-cui-tip-meta': `${cnt} ${bi('条', 'items')}`,
-          'data-cui-tip': bi(tipObj.zh, tipObj.en),
-          onClick: () => setCatFilter(catFilter === cat ? 'all' : cat),
-        },
-        h('span', { className: 'cui-chip-dot', 'data-cat': cat }),
-        `${bi(cm.labelZh, cm.labelEn)} ${cnt}`)
-      }),
-      h('button', {
-        type: 'button',
-        className: 'cui-chip',
-        'data-active': catFilter === 'all' ? '1' : '0',
-        'data-cui-tip-title': bi('全部有效记忆', 'All Active Memories'),
-        'data-cui-tip-meta': `${activeItems.length} ${bi('条', 'items')}`,
-        'data-cui-tip': bi(CUI_MEM_CAT_TIPS.all.zh, CUI_MEM_CAT_TIPS.all.en),
-        onClick: () => setCatFilter('all'),
-      }, `${bi('全部', 'All')} (${activeItems.length})`),
-    ),
+    // Single-line category strip (auto-hidden when < 5 items & unfiltered)
+    (activeItems.length >= 5 || catFilter !== 'all' || Boolean(String(query || '').trim()))
+      ? h(
+          'div',
+          { className: 'cui-chips' },
+          catOrder.map(cat => {
+            const cm = cuiMemBucketMeta(cat)
+            const cnt = catCounts[cat] || 0
+            if (cnt === 0 && catFilter !== cat) return null
+            const tipObj = CUI_MEM_CAT_TIPS[cat] || CUI_MEM_CAT_TIPS.all
+            return h('button', {
+              key: cat,
+              type: 'button',
+              className: 'cui-chip',
+              'data-active': catFilter === cat ? '1' : '0',
+              'data-cui-tip-title': bi(cm.labelZh, cm.labelEn),
+              'data-cui-tip-meta': `${cnt} ${bi('条', 'items')}`,
+              'data-cui-tip': bi(tipObj.zh, tipObj.en),
+              onClick: () => setCatFilter(catFilter === cat ? 'all' : cat),
+            },
+            h('span', { className: 'cui-chip-dot', 'data-cat': cat }),
+            `${bi(cm.labelZh, cm.labelEn)} ${cnt}`)
+          }),
+          h('button', {
+            type: 'button',
+            className: 'cui-chip',
+            'data-active': catFilter === 'all' ? '1' : '0',
+            'data-cui-tip-title': bi('全部有效记忆', 'All Active Memories'),
+            'data-cui-tip-meta': `${activeItems.length} ${bi('条', 'items')}`,
+            'data-cui-tip': bi(CUI_MEM_CAT_TIPS.all.zh, CUI_MEM_CAT_TIPS.all.en),
+            onClick: () => setCatFilter('all'),
+          }, `${bi('全部', 'All')} (${activeItems.length})`),
+        )
+      : null,
 
     // Recessed inline Add Memory composer
     addOpen && writable
@@ -548,7 +567,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
               h('label', {
                 style: { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--cui-muted)', cursor: 'pointer', marginRight: 4 },
                 'data-cui-tip-title': bi('设为常驻记忆', 'Pin Memory'),
-                'data-cui-tip': bi('常驻条目的活力度永远保持 100%，不会随时间淡出，每次参谋沟通都会优先读取。', 'Pinned entries stay at 100% vitality and never decay.'),
+                'data-cui-tip': bi('常驻条目的活力度永远保持 100%，不会随时间淡出，每次助手沟通都会优先读取。', 'Pinned entries stay at 100% vitality and never decay.'),
               },
                 h('input', {
                   type: 'checkbox',
@@ -589,7 +608,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
               'data-cui-tip': bi('浓缩你的称呼、沟通节奏、偏好红线与背景；点此折叠或展开摘要，或点右侧编辑与锁定栏目。', 'Compact 5-dimension profile summary. Click to collapse/expand or edit sections.'),
               onClick: () => setProfileExpanded(v => !v),
             },
-            h('span', { className: 'cui-ed-profile-title' }, `${profileExpanded ? '▾' : '▸'} ${bi('参谋对你的了解', 'What Chief Knows')}`),
+            h('span', { className: 'cui-ed-profile-title' }, `${profileExpanded ? '▾' : '▸'} ${bi('助手对你的了解', 'What Chief Knows')}`),
             !profileExpanded && profileSummary.length > 0
               ? h('span', { className: 'cui-mem-profile-inline' }, profileSummary[0])
               : null),
@@ -598,7 +617,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
               className: 'cui-ed-link-btn',
               'data-active': '1',
               'data-cui-tip-title': bi('编辑或锁定画像栏目', 'Edit & Lock Profile'),
-              'data-cui-tip': bi('手动调整参谋对你的认知，并可点🔒锁定重要栏目防止被自动提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
+              'data-cui-tip': bi('手动调整助手对你的认知，并可点🔒锁定重要栏目防止被自动提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
               onClick: () => patch({ extMemSubTab: 'profile' }),
             }, bi('画像编辑 →', 'Edit Profile →')),
           ),
@@ -631,7 +650,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
                   onClick: () => setProfileExpanded(v => !v),
                 },
                 h('span', { className: 'cui-prm-micro-badge', 'data-cat': 'clue' }, 'PROFILE'),
-                h('span', { style: { fontSize: 12, fontWeight: 500, color: 'var(--cui-text)' } }, `${profileExpanded ? '▾' : '▸'} ${bi('参谋对你的了解', 'What Chief Knows')}`),
+                h('span', { style: { fontSize: 12, fontWeight: 500, color: 'var(--cui-text)' } }, `${profileExpanded ? '▾' : '▸'} ${bi('助手对你的了解', 'What Chief Knows')}`),
                 !profileExpanded && profileSummary.length > 0
                   ? h('span', { className: 'cui-mem-profile-inline' }, profileSummary[0])
                   : null),
@@ -641,7 +660,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
                   'data-tone': 'cyan',
                   style: { height: 22, padding: '0 8px', fontSize: 10.5, flexShrink: 0 },
                   'data-cui-tip-title': bi('编辑或锁定画像栏目', 'Edit & Lock Profile'),
-                  'data-cui-tip': bi('手动调整参谋对你的认知，并可点🔒锁定重要栏目防止被自动提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
+                  'data-cui-tip': bi('手动调整助手对你的认知，并可点🔒锁定重要栏目防止被自动提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
                   onClick: () => patch({ extMemSubTab: 'profile' }),
                 }, bi('画像编辑', 'Edit Profile')),
               ),
@@ -667,7 +686,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
                 'data-cui-tip': bi('浓缩你的称呼、沟通节奏、偏好红线与背景；点此折叠或展开摘要，或点右侧编辑与锁定栏目。', 'Compact 5-dimension profile summary. Click to collapse/expand or edit sections.'),
                 onClick: () => setProfileExpanded(v => !v),
               },
-              h('span', { style: { fontSize: 12, fontWeight: 600, color: 'var(--cui-text)' } }, `${profileExpanded ? '▾' : '▸'} ${bi('参谋对你的了解', 'What Chief Knows')}`),
+              h('span', { style: { fontSize: 12, fontWeight: 600, color: 'var(--cui-text)' } }, `${profileExpanded ? '▾' : '▸'} ${bi('助手对你的了解', 'What Chief Knows')}`),
               !profileExpanded && profileSummary.length > 0
                 ? h('span', { className: 'cui-mem-profile-inline' }, profileSummary[0])
                 : null),
@@ -677,7 +696,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
                 'data-tone': 'cyan',
                 style: { height: 22, padding: '0 8px', fontSize: 10.5, flexShrink: 0 },
                 'data-cui-tip-title': bi('编辑或锁定画像栏目', 'Edit & Lock Profile'),
-                'data-cui-tip': bi('手动调整参谋对你的认知，并可点🔒锁定重要栏目防止被自动提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
+                'data-cui-tip': bi('手动调整助手对你的认知，并可点🔒锁定重要栏目防止被自动提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
                 onClick: () => patch({ extMemSubTab: 'profile' }),
               }, bi('画像编辑', 'Edit Profile')),
             ),
@@ -702,7 +721,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
             h('div', { style: { fontSize: 12, color: 'var(--cui-muted)' } },
               query || pinOnly || catFilter !== 'all'
                 ? bi('当前筛选下没有匹配的记忆', 'No memories match the current filter')
-                : bi('参谋记忆抽屉还是空的，只记大概细节与个人偏好（对主对话 0 字节隔离）。', 'No Chief memories yet. Stores light clues & preferences (0-byte isolated from @lead).')),
+                : bi('助手记忆抽屉还是空的，只记大概细节与个人偏好（对主对话 0 字节隔离）。', 'No Chief memories yet. Stores light clues & preferences (0-byte isolated from @lead).')),
             writable && !query && !pinOnly && catFilter === 'all'
               ? h('button', {
                   type: 'button',
@@ -745,7 +764,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
             type: 'button',
             className: 'cui-fold-link',
             'data-cui-tip-title': bi('已替代的早期记忆', 'Superseded Memories'),
-            'data-cui-tip': bi('这些早期线索已被更新说法覆盖，不会再主动召回干扰参谋判断，保留于此仅供回溯。', 'Earlier notes superseded by newer preferences; kept folded for reference.'),
+            'data-cui-tip': bi('这些早期线索已被更新说法覆盖，不会再主动召回干扰助手判断，保留于此仅供回溯。', 'Earlier notes superseded by newer preferences; kept folded for reference.'),
             onClick: () => setShowOld(v => !v),
           }, showOld ? `▾ ${bi('收起已替代记录', 'Hide superseded')} (${oldItems.length})` : `▸ ${bi('已替代或早期记录', 'Superseded & earlier')} (${oldItems.length})`),
           showOld

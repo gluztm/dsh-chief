@@ -12,11 +12,10 @@ import { React, h } from '../react-runtime.js'
 import {
   BRAND_NAME,
   EXPECTED_BACKEND_BUILD,
-  RUN_MODE_OPTIONS,
   THINKING_EFFORT_OPTIONS,
   STATUS_BG,
 } from '../constants.js'
-import { bi, tabLabel, runModeMeta, effortMeta, chiefDisplayName, chiefShortName } from '../i18n.js'
+import { bi, tabLabel, effortMeta, chiefDisplayName, chiefShortName } from '../i18n.js'
 import {
   patch,
   focusObjectiveInPyramid,
@@ -26,6 +25,8 @@ import {
   switchConversationView,
   closeChief,
   openThemeStudio,
+  saveFontScale,
+  saveClaudeFont,
   runtimeRefs,
 } from '../store.js'
 import {
@@ -56,19 +57,69 @@ import { CuiMemoryView } from './memory-view.js'
 import { CuiDocsView } from './docs-view.js'
 import { CuiThemePickerGallery } from './theme-pickers.js'
 
+const CUI_CHATTER_CYCLE = ['silent', 'keypoint', 'chatty']
+
+const CUI_CHATTER_META = {
+  silent: {
+    badge: '🤫',
+    labelZh: '沉默',
+    labelEn: 'Silent',
+    descZh: '仅硬阻塞、高危急停与必守红线时打扰，日常零旁白',
+    descEn: 'Silent by default; alerts only on hard blockers or hazards',
+    linesZh: [
+      '嘘——收到摸头，乖乖闭麦待命。',
+      '摸头确认🤫 非紧要关头绝不啰嗦！',
+    ],
+    linesEn: [
+      'Shh—pat received. Staying quiet unless critical.',
+      'Quiet mode locked🤫 Speaking only on hard blockers.',
+    ],
+  },
+  keypoint: {
+    badge: '✦',
+    labelZh: '关键点插话',
+    labelEn: 'Keypoint',
+    descZh: '卡点与关键转折主动提示，平时安静值守不打扰',
+    descEn: 'Interjects on blockers and milestones without noise',
+    linesZh: [
+      '舒服～切回关键点插话，卡点一定提醒你！',
+      '收到摸头✦ 关键时刻才开口，不打乱节奏～',
+    ],
+    linesEn: [
+      'Nice pat~ Back to keypoint alerts when it counts!',
+      'Keypoint cadence✦ Quietly watching, ready on turns.',
+    ],
+  },
+  chatty: {
+    badge: '💬',
+    labelZh: '话痨',
+    labelEn: 'Chatty',
+    descZh: '每轮积极点评亮点、提醒细节并主动陪你多聊几句',
+    descEn: 'Chimes in every turn with lively commentary & tips',
+    linesZh: [
+      '欸嘿～话痨助手上线！等会儿多陪你唠几句～',
+      '摸头充能完毕💬 待会儿每轮都来汇报新发现！',
+    ],
+    linesEn: [
+      'Hehe~ Chatty mode! Ready to chime in every turn~',
+      'Pat power-up💬 Expect lively commentary after each turn!',
+    ],
+  },
+}
+
 const CUI_PRIMARY_NAV = [
   {
     key: 'chief',
     icon: 'sparkles',
-    zh: '参谋',
-    en: 'Chief',
+    zh: '主页',
+    en: 'Home',
     subZh: '汇报与建议',
     subEn: 'Briefing',
-    tipTitleZh: '参谋长主工作台',
-    tipTitleEn: 'Chief Briefing',
+    tipTitleZh: '主工作台',
+    tipTitleEn: 'Home Workbench',
     tipMetaZh: '随时待命',
     tipMetaEn: 'Standby',
-    tipZh: '查看参谋汇报、实时建议与对话沟通；默认只看、不动你的代码。',
+    tipZh: '查看助手汇报、实时建议与对话沟通；默认只看、不动你的代码。',
     tipEn: 'View Chief status reports, proactive tips & chat. Read-only by default.',
   },
   {
@@ -120,9 +171,9 @@ const CUI_PRIMARY_NAV = [
     en: 'Memory',
     subZh: '大概细节与偏好',
     subEn: 'Light clues & prefs',
-    tipTitleZh: '参谋专属记忆',
-    tipTitleEn: 'Chief Private Memory',
-    tipMetaZh: '仅参谋私密',
+    tipTitleZh: '私密记忆',
+    tipTitleEn: 'Private Memory',
+    tipMetaZh: '仅助手私密',
     tipMetaEn: '0-Byte Isolated',
     tipZh: '只记你的习惯偏好、沟通节奏与轻量线索；对主对话物理隔离 0 字节，有复用价值可一键沉淀为资料。',
     tipEn: 'Remembers habits & light clues privately (0-byte isolated from @lead). Promote lessons to Docs anytime.',
@@ -145,11 +196,20 @@ export function CuiWorkbench({
   voiceStageNode,
 }) {
   const [moreOpen, setMoreOpen] = React.useState(false)
-  const [viewTelemetry, setViewTelemetry] = React.useState({})
+  const [usageOpen, setUsageOpen] = React.useState(false)
   const [addSignals, setAddSignals] = React.useState({ extmem: 0, archive: 0 })
+  const [patFx, setPatFx] = React.useState(null)
+  const patTimerRef = React.useRef(null)
+  const patSeqRef = React.useRef(0)
+  const preMuteRunModeRef = React.useRef('')
+
+  React.useEffect(() => () => {
+    if (patTimerRef.current) clearTimeout(patTimerRef.current)
+  }, [])
 
   React.useEffect(() => {
     setMoreOpen(false)
+    setUsageOpen(false)
   }, [view.tab, view.settingsOpen, view.themeOpen])
 
   React.useEffect(() => {
@@ -157,11 +217,14 @@ export function CuiWorkbench({
   }, [])
 
   React.useEffect(() => {
-    if (!moreOpen || typeof document === 'undefined') return undefined
-    const close = () => setMoreOpen(false)
+    if ((!moreOpen && !usageOpen) || typeof document === 'undefined') return undefined
+    const close = () => {
+      setMoreOpen(false)
+      setUsageOpen(false)
+    }
     document.addEventListener('click', close)
     return () => document.removeEventListener('click', close)
-  }, [moreOpen])
+  }, [moreOpen, usageOpen])
 
   const meta = view.chiefMeta || {}
   const tasks = (board && Array.isArray(board.tasks)) ? board.tasks : []
@@ -232,28 +295,154 @@ export function CuiWorkbench({
     ? 'idle'
     : (panelWorking ? 'working' : 'on')
 
-  const renderBrandIdentity = (titleClass = 'cui-topbar-title') => h(
-    React.Fragment,
-    null,
-    h('span', { className: 'cui-status-dot', 'data-state': dotState, 'aria-hidden': 'true' }),
-    h('span', {
-      className: `${titleClass} cui-chief-name`,
-      'data-cui-tip-title': chiefNameText,
-      'data-cui-tip': bi('当前参谋长称呼（可在「偏好设置」里随时自定义）。', 'Active Chief nickname (customizable in Settings).'),
-    }, chiefNameText),
-    h('span', {
-      className: 'cui-head-ver',
-      'data-stale': view.staleBackendDetected ? '1' : '0',
-      'data-cui-tip-title': view.staleBackendDetected ? bi(`后台版本未同步 (v${EXPECTED_BACKEND_BUILD})`, 'Backend Restart Needed') : `${BRAND_NAME} v${EXPECTED_BACKEND_BUILD}`,
-      'data-cui-tip': view.staleBackendDetected
-        ? bi(`面板 v${EXPECTED_BACKEND_BUILD}，后台 ${meta.backendBuild || '旧版'}，重启 DSH 后完整生效。`, `Panel v${EXPECTED_BACKEND_BUILD}, backend ${meta.backendBuild || 'old'}. Restart DSH to sync.`)
-        : bi('当前运行版本；右旁星星可点亮 GitHub Star 或查看仓库。', 'Current plugin build; click the star beside it to Star on GitHub.'),
-    }, `v${EXPECTED_BACKEND_BUILD}`),
-    githubStarNode,
-    pageContextSub
-      ? h('span', { className: 'cui-topbar-sub cui-head-ctx' }, `· ${pageContextSub}`)
-      : null,
-  )
+  const curChatterMode = CUI_CHATTER_CYCLE.includes(meta.chatterMode) ? meta.chatterMode : 'keypoint'
+  const curChatterInfo = CUI_CHATTER_META[curChatterMode] || CUI_CHATTER_META.keypoint
+
+  const handleChiefHeadPat = (e) => {
+    if (e && e.stopPropagation) e.stopPropagation()
+    const curIdx = CUI_CHATTER_CYCLE.indexOf(curChatterMode)
+    const nextMode = CUI_CHATTER_CYCLE[(curIdx + 1) % CUI_CHATTER_CYCLE.length]
+    const nextInfo = CUI_CHATTER_META[nextMode] || CUI_CHATTER_META.keypoint
+    const nextSeq = (patSeqRef.current || 0) + 1
+    patSeqRef.current = nextSeq
+    const lines = bi(nextInfo.linesZh, nextInfo.linesEn)
+    const line = Array.isArray(lines) && lines.length ? lines[nextSeq % lines.length] : bi(nextInfo.labelZh, nextInfo.labelEn)
+    let anchor = { btnLeft: 18, btnWidth: 84, btnTop: 10, btnBottom: 34, panelWidth: 380 }
+    try {
+      if (e && e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function') {
+        const btnR = e.currentTarget.getBoundingClientRect()
+        const hostEl = runtimeRefs.panelEl || (typeof e.currentTarget.closest === 'function' ? e.currentTarget.closest('.dnb-panel') : null)
+        const hostR = hostEl && typeof hostEl.getBoundingClientRect === 'function' ? hostEl.getBoundingClientRect() : null
+        if (btnR && hostR && hostR.width > 0) {
+          anchor = {
+            btnLeft: Math.round(btnR.left - hostR.left),
+            btnWidth: Math.round(btnR.width),
+            btnTop: Math.round(btnR.top - hostR.top),
+            btnBottom: Math.round(btnR.bottom - hostR.top),
+            panelWidth: Math.round(hostR.width),
+          }
+        }
+      }
+    } catch {}
+    setPatFx({
+      id: nextSeq,
+      mode: nextMode,
+      badge: nextInfo.badge,
+      modeLabel: bi(nextInfo.labelZh, nextInfo.labelEn),
+      line,
+      anchor,
+    })
+    if (patTimerRef.current) clearTimeout(patTimerRef.current)
+    patTimerRef.current = setTimeout(() => setPatFx(null), 2150)
+    patch({ chiefMeta: { ...meta, chatterMode: nextMode } })
+    void updateSecConfig({ chatterMode: nextMode, _quietToast: true })
+  }
+
+  const renderPatOverlay = () => {
+    if (!patFx) return null
+    const anc = patFx.anchor || { btnLeft: 18, btnWidth: 84, btnTop: 10, btnBottom: 34, panelWidth: 380 }
+    const maxPanelW = Math.max(260, Number(anc.panelWidth) || 380)
+    const bubbleLeft = Math.max(10, Math.min(Number(anc.btnLeft) || 18, maxPanelW - 246))
+    const bubbleTop = Math.max(36, (Number(anc.btnBottom) || 34) + 7)
+    const arrowX = Math.max(14, Math.min(200, Math.round((Number(anc.btnLeft) || 18) + Math.min(Number(anc.btnWidth) || 72, 96) * 0.42 - bubbleLeft)))
+    return h(
+      'div',
+      { key: 'pat-' + patFx.id, className: 'cui-pat-layer', 'aria-live': 'polite' },
+      h(
+        'div',
+        {
+          className: 'cui-pat-bubble',
+          'data-chatter': patFx.mode,
+          style: {
+            left: `${bubbleLeft}px`,
+            top: `${bubbleTop}px`,
+            '--cui-pat-arrow-x': `${arrowX}px`,
+          },
+        },
+        h('span', { className: 'cui-pat-badge', 'data-chatter': patFx.mode }, `${patFx.badge} ${patFx.modeLabel}`),
+        h('span', { className: 'cui-pat-line' }, patFx.line),
+      ),
+    )
+  }
+
+  const renderBrandIdentity = (titleClass = 'cui-topbar-title') => {
+    const chiefChars = Array.from(String(chiefNameText || '参谋长'))
+    return h(
+      React.Fragment,
+      null,
+      h('span', { className: 'cui-status-dot', 'data-state': dotState, 'aria-hidden': 'true' }),
+      h(
+        'button',
+        {
+          type: 'button',
+          className: `${titleClass} cui-chief-name cui-chief-pat-btn`,
+          'data-cui-pat-toggle': '1',
+          'data-chatter': curChatterMode,
+          'data-patting': patFx ? '1' : '0',
+          'data-pat-mode': patFx ? patFx.mode : '',
+          'aria-label': bi(
+            `摸头切换助手交互频率（当前：${curChatterInfo.labelZh}）`,
+            `Pat Chief to switch chatter mode (current: ${curChatterInfo.labelEn})`,
+          ),
+          ...(patFx
+            ? {}
+            : {
+                'data-cui-tip-title': `${chiefNameText} · ${curChatterInfo.badge} ${bi(curChatterInfo.labelZh, curChatterInfo.labelEn)}`,
+                'data-cui-tip-meta': bi('点击摸头切换', 'Head-Pat Toggle'),
+                'data-cui-tip': `${bi(curChatterInfo.descZh, curChatterInfo.descEn)} ${bi('点一下名字摸头，在「沉默 → 关键点插话 → 话痨」间循环切换。', 'Click name to head-pat and cycle Silent → Keypoint → Chatty.')}`,
+              }),
+          onClick: handleChiefHeadPat,
+        },
+        h(
+          'span',
+          { key: patFx ? 'pat-' + patFx.id : 'idle', className: 'cui-chief-name-txt' },
+          ...chiefChars.map((ch, idx) =>
+            h(
+              'span',
+              {
+                key: 'ch-' + idx,
+                className: 'cui-chief-char',
+                style: { '--cui-char-i': idx },
+              },
+              ch,
+            ),
+          ),
+        ),
+        h('span', { className: 'cui-chatter-pip', 'data-chatter': curChatterMode, 'aria-hidden': 'true' },
+          curChatterMode === 'silent'
+            ? h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
+                h('circle', { cx: 8, cy: 8, r: 2.3, stroke: 'currentColor', strokeWidth: 1.45 }),
+                h('path', { d: 'M5.2 10.8 10.8 5.2', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }))
+            : curChatterMode === 'chatty'
+              ? h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
+                  h('path', {
+                    d: 'M2.6 9.8V6.2a2.2 2.2 0 0 1 2.2-2.2h6.4a2.2 2.2 0 0 1 2.2 2.2v2.7a2.2 2.2 0 0 1-2.2 2.2H7.1l-2.6 2.1v-2.1h-.1a1.8 1.8 0 0 1-1.8-1.3Z',
+                    fill: 'currentColor',
+                    fillOpacity: 0.18,
+                    stroke: 'currentColor',
+                    strokeWidth: 1.35,
+                    strokeLinejoin: 'round',
+                  }),
+                  h('circle', { cx: 5.7, cy: 7.6, r: 0.85, fill: 'currentColor', stroke: 'none' }),
+                  h('circle', { cx: 8, cy: 7.6, r: 0.85, fill: 'currentColor', stroke: 'none' }),
+                  h('circle', { cx: 10.3, cy: 7.6, r: 0.85, fill: 'currentColor', stroke: 'none' }))
+              : h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
+                  h('path', { d: 'M8 2.1l1.35 3.65L13 7.1l-3.65 1.35L8 12.1l-1.35-3.65L3 7.1l3.65-1.35L8 2.1z', fill: 'currentColor' }))),
+      ),
+      h('span', {
+        className: 'cui-head-ver',
+        'data-stale': view.staleBackendDetected ? '1' : '0',
+        'data-cui-tip-title': view.staleBackendDetected ? bi(`后台版本未同步 (v${EXPECTED_BACKEND_BUILD})`, 'Backend Restart Needed') : `${BRAND_NAME} v${EXPECTED_BACKEND_BUILD}`,
+        'data-cui-tip': view.staleBackendDetected
+          ? bi(`面板 v${EXPECTED_BACKEND_BUILD}，后台 ${meta.backendBuild || '旧版'}，重启 DSH 后完整生效。`, `Panel v${EXPECTED_BACKEND_BUILD}, backend ${meta.backendBuild || 'old'}. Restart DSH to sync.`)
+          : bi('当前运行版本；右旁星星可点亮 GitHub Star 或查看仓库。', 'Current plugin build; click the star beside it to Star on GitHub.'),
+      }, `v${EXPECTED_BACKEND_BUILD}`),
+      githubStarNode,
+      pageContextSub
+        ? h('span', { className: 'cui-topbar-sub cui-head-ctx' }, `· ${pageContextSub}`)
+        : null,
+    )
+  }
 
   const ttsPlayer = view.ttsPlayer || {}
   const isTtsActive = ttsPlayer.status === 'playing' || ttsPlayer.status === 'loading'
@@ -270,6 +459,58 @@ export function CuiWorkbench({
     : (meta.runMode && ['off', 'patrol', 'managed'].includes(meta.runMode)
         ? meta.runMode
         : (meta.paceMode === 'auto' ? 'managed' : (meta.paceMode === 'smart' ? 'patrol' : 'off')))
+
+  const isChiefMuted = meta.sessionEnabled === false
+  const isChiefStopped = !isChiefMuted && (Boolean(meta.stopped) || curRunMode === 'off')
+  const mutePillState = isChiefMuted
+    ? 'muted'
+    : (panelWorking ? 'working' : (isChiefStopped ? 'off' : (curRunMode === 'managed' ? 'managed' : 'on')))
+  const mutePillLabel = isChiefMuted
+    ? bi('已静音', 'Muted')
+    : (panelWorking
+        ? bi('思考中', 'Busy')
+        : (isChiefStopped
+            ? bi('手动', 'Manual')
+            : (curRunMode === 'managed' ? bi('托管中', 'Managed') : bi('巡检', 'Patrol'))))
+  const handleSessionMuteToggle = e => {
+    if (e && e.stopPropagation) e.stopPropagation()
+    setUsageOpen(false)
+    if (isChiefMuted) {
+      const restoreMode = preMuteRunModeRef.current === 'off' ? 'off' : 'patrol'
+      void updateSecConfig({
+        sessionEnabled: true,
+        runMode: restoreMode,
+        paceMode: restoreMode === 'off' ? 'manual' : 'smart',
+      })
+      return
+    }
+    preMuteRunModeRef.current = curRunMode
+    void updateSecConfig({ sessionEnabled: false })
+  }
+  const renderChiefMutePill = () => h(
+    'button',
+    {
+      type: 'button',
+      className: 'cui-mute-pill',
+      'data-cui-mute-toggle': '1',
+      'data-cui-usage-trigger': '1',
+      'data-state': mutePillState,
+      'data-active': usageOpen ? '1' : '0',
+      'aria-expanded': usageOpen ? 'true' : 'false',
+      'aria-pressed': isChiefMuted ? 'true' : 'false',
+      'data-cui-tip-title': `${mutePillLabel} · ${bi('模式与用量控制', 'Mode & Usage Controls')}`,
+      'data-cui-tip-meta': isChiefMuted ? bi('已静音', 'Muted') : bi('点击展开', 'Open Menu'),
+      'data-cui-tip': bi('点击切换后台模式（手动 / 巡检 / 托管）、一键静音当前对话，或查看今日用量与快捷跳转。', 'Click to switch run mode (Manual / Patrol / Managed), mute this chat, or inspect usage.'),
+      onClick: e => {
+        if (e && e.stopPropagation) e.stopPropagation()
+        setMoreOpen(false)
+        setUsageOpen(v => !v)
+      },
+    },
+    h('span', { className: 'cui-mute-pill-dot', 'aria-hidden': 'true' }),
+    h('span', { className: 'cui-mute-pill-txt' }, mutePillLabel),
+    h('span', { className: 'cui-mute-pill-caret', 'aria-hidden': 'true' }, '▾'),
+  )
 
   const navigateTab = nextTab => {
     setMoreOpen(false)
@@ -292,17 +533,6 @@ export function CuiWorkbench({
     if (key === 'archive') return archiveBadge
     return 0
   }
-
-  const telemetryText = (() => {
-    if (view.settingsOpen) return `v${EXPECTED_BACKEND_BUILD}`
-    if (view.themeOpen) return `${CUI_THEME_ORDER.length} 套主题`
-    if (curTabKey === 'extmem') return viewTelemetry.extmem || (extMemBadge ? bi('已开启', 'ON') : bi('待机', 'Idle'))
-    if (curTabKey === 'archive') return viewTelemetry.archive || bi(`${archiveBadge} 桌面`, `${archiveBadge} desk`)
-    if (curTabKey === 'tasks') return `${doneCount} / ${tasks.length}`
-    if (curTabKey === 'peers') return `${peersBadge}`
-    if (curTabKey === 'chief') return secBadge > 0 ? bi(`${secBadge} 建议`, `${secBadge} tips`) : (runModeMeta(curRunMode).shortLabel || 'OK')
-    return bi('保护中', 'Guarded')
-  })()
 
   const cursorBlocked = normalizeCursorBlocked(board && board.cursor && board.cursor.blocked)
   const cursorText = board && board.cursor && (board.cursor.next || board.cursor.step || cursorBlocked)
@@ -353,7 +583,6 @@ export function CuiWorkbench({
             view,
             themeId: v3Theme,
             addSignal: addSignals.extmem,
-            onTelemetry: txt => setViewTelemetry(prev => (prev.extmem === txt ? prev : { ...prev, extmem: txt })),
           })
         : curTabKey === 'archive'
           ? h(CuiDocsView, {
@@ -361,7 +590,6 @@ export function CuiWorkbench({
               view,
               themeId: v3Theme,
               addSignal: addSignals.archive,
-              onTelemetry: txt => setViewTelemetry(prev => (prev.archive === txt ? prev : { ...prev, archive: txt })),
             })
           : curTabKey === 'chief'
             ? h(ChiefTab, { board, view, themeId: v3Theme })
@@ -391,6 +619,7 @@ export function CuiWorkbench({
   const headerUtilityBtns = (btnClass = 'cui-sq-btn') => h(
     React.Fragment,
     null,
+    renderChiefMutePill(),
     (curTabKey === 'extmem' || curTabKey === 'archive') && !view.settingsOpen && !view.themeOpen
       ? h('button', {
           type: 'button',
@@ -398,7 +627,7 @@ export function CuiWorkbench({
           'aria-label': curTabKey === 'extmem' ? bi('记一条新记忆', 'New Memory') : bi('新建资料', 'New Doc'),
           'data-cui-tip-title': curTabKey === 'extmem' ? bi('记一条轻量记忆', 'New Private Memory') : bi('新建工程资料', 'New Playbook / Archive'),
           'data-cui-tip': curTabKey === 'extmem'
-            ? bi('记下习惯偏好、个人底线或轻量阶段线索（仅参谋长可见）。', 'Save personal preferences or light clues privately for Chief.')
+            ? bi('记下习惯偏好、个人底线或轻量阶段线索（仅助手可见）。', 'Save personal preferences or light clues privately for Chief.')
             : bi('记录可复现排障步骤、避坑清单或工程坐标，供日后复用。', 'Record reusable playbooks, pitfalls, or project anchors.'),
           onClick: () => setAddSignals(prev => ({ ...prev, [curTabKey]: (prev[curTabKey] || 0) + 1 })),
         }, h(Icon, { name: 'plus', size: 13.5 }))
@@ -407,8 +636,8 @@ export function CuiWorkbench({
       type: 'button',
       className: btnClass,
       'data-active': view.searchOpen ? '1' : '0',
-      'aria-label': bi('全局搜索或问参谋', 'Search Board'),
-      'data-cui-tip-title': bi('搜索或问参谋', 'Search or Ask Chief'),
+      'aria-label': bi('全局搜索或问助手', 'Search Board'),
+      'data-cui-tip-title': bi('搜索或问助手', 'Search or Ask Chief'),
       'data-cui-tip': bi('快速检索当前看板、档案资料与跨会话线索。', 'Quickly search tasks, playbooks & cross-session clues.'),
       onClick: () => patch({ searchOpen: !view.searchOpen, askHits: null }),
     }, h(Icon, { name: 'search', size: 13 })),
@@ -419,7 +648,7 @@ export function CuiWorkbench({
           'data-active': '1',
           'aria-label': bi('停止语音播报', 'Stop Speech'),
           'data-cui-tip-title': bi('停止语音播报', 'Stop Voice Playback'),
-          'data-cui-tip': bi('立即打断当前参谋长的语音朗读。', 'Immediately stop the current voice output.'),
+          'data-cui-tip': bi('立即打断当前助手的语音朗读。', 'Immediately stop the current voice output.'),
           onClick: () => stopChiefSpeech(),
         }, h(Icon, { name: 'waves', size: 13 }))
       : h('button', {
@@ -440,9 +669,9 @@ export function CuiWorkbench({
       'data-active': moreOpen ? '1' : '0',
       'aria-label': bi('工作台控制', 'Workbench Controls'),
       'data-cui-tip-title': bi('工作台与模型控制', 'Model & Workbench Controls'),
-      'data-cui-tip': bi('切换参谋模型、后台守护模式、外观速切、刷新状态或切换全屏视图。', 'Switch model, run mode, quick theme, refresh or full-page view.'),
+      'data-cui-tip': bi('切换助手模型、后台守护模式、外观速切、刷新状态或切换全屏视图。', 'Switch model, run mode, quick theme, refresh or full-page view.'),
       onClick: () => setMoreOpen(v => !v),
-    }, '⋯'),
+    }, h(Icon, { name: 'more', size: 14 })),
   )
 
   const morePopoverNode = moreOpen
@@ -451,7 +680,7 @@ export function CuiWorkbench({
         { className: 'cui-popover' },
         h(
           'div',
-          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '3px 6px 5px', fontSize: 11, color: 'var(--cui-muted)' } },
+          { className: 'cui-pop-brand-row' },
           h('span', null, `${chiefNameText} · v${EXPECTED_BACKEND_BUILD}`),
         ),
         h('button', {
@@ -466,39 +695,6 @@ export function CuiWorkbench({
         },
         h('span', { style: { color: 'var(--cui-muted)' } }, bi('模型', 'Model')),
         h('span', { style: { color: 'var(--cui-accent)', fontWeight: 500 } }, `${modelShort} / ${effBadge}`)),
-        h(
-          'div',
-          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, padding: '4px 6px' } },
-          h('span', { style: { fontSize: 11.5, color: 'var(--cui-muted)' } }, bi('后台模式', 'Run Mode')),
-          h(
-            'div',
-            { className: 'cui-btn-group' },
-            RUN_MODE_OPTIONS.map(opt => {
-              const rm = runModeMeta(opt.key)
-              const isRm = curRunMode === opt.key
-              return h('button', {
-                key: opt.key,
-                type: 'button',
-                className: 'cui-btn',
-                'data-tone': isRm ? 'accent' : undefined,
-                style: { height: 21, padding: '0 6px', fontSize: 10.5 },
-                title: rm.hint || opt.hint,
-                onClick: () => {
-                  setMoreOpen(false)
-                  if (opt.key === 'managed' && curRunMode !== 'managed') {
-                    patch({ autoPilotConfirmOpen: true, secPaceMenuOpen: false })
-                    return
-                  }
-                  patch({ secPaceMenuOpen: false })
-                  void updateSecConfig({
-                    runMode: opt.key,
-                    ...(opt.key === 'off' ? { paceMode: 'manual', autoPilot: false } : {}),
-                  })
-                },
-              }, rm.shortLabel || opt.shortLabel)
-            }),
-          ),
-        ),
         h('div', { className: 'cui-pop-sep' }),
         h('div', { style: { padding: '3px 6px 2px', fontSize: 10.5, color: 'var(--cui-faint)' } }, bi('外观主题', 'Themes')),
         h(
@@ -522,6 +718,58 @@ export function CuiWorkbench({
             }, bi(spec.shortZh, spec.shortEn))
           }),
         ),
+        h('div', { className: 'cui-pop-sep' }),
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, padding: '4px 6px' } },
+          h('span', { style: { fontSize: 11.5, color: 'var(--cui-muted)' } }, bi('字号大小', 'Font Size')),
+          h(
+            'div',
+            { className: 'cui-btn-group' },
+            [
+              { key: 'compact', zh: '紧凑', en: 'S' },
+              { key: 'standard', zh: '标准', en: 'M' },
+              { key: 'large', zh: '大字', en: 'L' },
+            ].map(sc => {
+              const curScale = view.fontScale || 'standard'
+              return h('button', {
+                key: sc.key,
+                type: 'button',
+                className: 'cui-btn',
+                'data-quick-scale': sc.key,
+                'data-tone': curScale === sc.key ? 'primary' : undefined,
+                style: { height: 21, padding: '0 7px', fontSize: 10.5 },
+                onClick: () => saveFontScale(sc.key),
+              }, bi(sc.zh, sc.en))
+            }),
+          ),
+        ),
+        v3Theme === 'linen'
+          ? h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, padding: '4px 6px' } },
+              h('span', { style: { fontSize: 11.5, color: 'var(--cui-muted)' } }, bi('纸感字体', 'Paper Font')),
+              h(
+                'div',
+                { className: 'cui-btn-group' },
+                [
+                  { key: 'official', zh: '衬线混排', en: 'Serif' },
+                  { key: 'system', zh: '纯无衬线', en: 'Sans' },
+                ].map(cf => {
+                  const curFont = view.claudeFont || 'official'
+                  return h('button', {
+                    key: cf.key,
+                    type: 'button',
+                    className: 'cui-btn',
+                    'data-quick-claude-font': cf.key,
+                    'data-tone': curFont === cf.key ? 'primary' : undefined,
+                    style: { height: 21, padding: '0 6px', fontSize: 10.5 },
+                    onClick: () => saveClaudeFont(cf.key),
+                  }, bi(cf.zh, cf.en))
+                }),
+              ),
+            )
+          : null,
         h('div', { className: 'cui-pop-sep' }),
         h('button', {
           type: 'button',
@@ -587,13 +835,26 @@ export function CuiWorkbench({
       ? h(
           'div',
           { className: 'cui-banner' },
-          h('span', { style: { color: 'var(--cui-muted)' } }, bi('普通模式，参谋待命中（不打扰也不触发拦截）', 'Standard mode, Chief idle')),
+          h('span', { style: { color: 'var(--cui-muted)' } }, bi('已静音，助手待命中（不打扰也不触发拦截）', 'Muted — Chief idle for this chat')),
           h('button', {
             type: 'button',
             className: 'cui-btn',
             'data-tone': 'primary',
-            onClick: () => void updateSecConfig({ sessionEnabled: true }),
-          }, bi('启用参谋', 'Enable')),
+            onClick: handleSessionMuteToggle,
+          }, bi('立即唤醒', 'Wake Up')),
+        )
+      : null,
+    view.sessionId && meta.sessionEnabled !== false && isChiefStopped
+      ? h(
+          'div',
+          { className: 'cui-banner' },
+          h('span', { style: { color: 'var(--cui-muted)' } }, bi('后台巡检已暂停（手动模式 · 仅在你发话时响应）', 'Background patrol paused (manual replies only)')),
+          h('button', {
+            type: 'button',
+            className: 'cui-btn',
+            'data-tone': 'primary',
+            onClick: () => void updateSecConfig({ sessionEnabled: true, runMode: 'patrol', paceMode: 'smart' }),
+          }, bi('恢复值守', 'Resume Patrol')),
         )
       : null,
     view.staleBackendDetected && !view.staleBackendDismissed
@@ -625,62 +886,138 @@ export function CuiWorkbench({
   )
 
   const ledger = (view.secView && view.secView.llmLedger) || meta.llmLedgerSummary || {}
-  const kpiCardsNode = isPage && !isDock && !showVoiceStage && !view.settingsOpen && !view.themeOpen
+  const ledgerBuckets = (ledger && ledger.buckets) || {}
+  const deskCap = Math.max(1, Number((view.archiveDesktop && view.archiveDesktop.maxItems) || (archMeta && archMeta.desktopMaxItems)) || 6)
+  const CUI_RUNMODE_CARDS = [
+    {
+      key: 'off',
+      titleZh: '手动',
+      titleEn: 'Manual',
+      descZh: '平时完全不动不花钱，仅在你主动提问时回复',
+      descEn: 'Idle until you explicitly ask',
+    },
+    {
+      key: 'patrol',
+      titleZh: '巡检',
+      titleEn: 'Patrol',
+      descZh: '平时不动不花钱，仅在报错、断线或触发拦截时兜底',
+      descEn: 'Zero idle cost; intervenes on errors, drops or guard blocks',
+    },
+    {
+      key: 'managed',
+      titleZh: '托管',
+      titleEn: 'Managed',
+      descZh: '后台持续盯完并整理资料，带预算上限 · 闲置 15m 停',
+      descEn: 'Watches progress & tidies docs with budget cap · 15m idle stop',
+    },
+  ]
+
+  const renderUsagePopover = (bottomPos = false) => (usageOpen
     ? h(
         'div',
-        { className: 'cui-kpi-grid', role: 'region', 'aria-label': bi('工作台概览', 'Workbench Overview') },
-        [
-          {
-            key: 'tasks',
-            label: bi('待办任务', 'Open Tasks'),
-            val: `${openCount}`,
-            sub: tasks.length > 0 ? bi(`已完成 ${doneCount}/${tasks.length}`, `${doneCount}/${tasks.length} done`) : bi('暂无任务', 'No tasks'),
-          },
-          {
-            key: 'archive',
-            label: bi('桌面在用', 'Active Desk'),
-            val: `${archiveBadge}/6`,
-            sub: bi('主对话自动可读上限', 'Shared hot slots'),
-          },
-          {
-            key: 'extmem',
-            label: bi('参谋记忆', 'Private Memory'),
-            val: viewTelemetry.extmem || (extMemBadge ? bi('已就绪', 'Ready') : bi('待机', 'Idle')),
-            sub: bi('对主对话 0 字节隔离', '0-byte isolated'),
-          },
-          {
-            key: 'settings',
-            label: bi('本轮参谋用量', 'Chief Usage'),
-            val: `${ledger.totalCalls || 0}`,
-            sub: bi(`累计 ${Math.round((Number(ledger.totalTokens) || 0) / 1000)}K tokens`, `${Math.round((Number(ledger.totalTokens) || 0) / 1000)}K tokens`),
-          },
-        ].map(k =>
+        {
+          className: 'cui-usage-popover',
+          'data-pos': bottomPos ? 'bottom' : 'top',
+          onClick: e => e.stopPropagation(),
+        },
+        h(
+          'div',
+          { className: 'cui-mode-pop-mute' },
+          h(
+            'div',
+            { className: 'cui-mode-pop-mute-info' },
+            h('span', { className: 'cui-mode-pop-mute-title' }, bi('本对话状态', 'This Chat')),
+            h(
+              'span',
+              { className: 'cui-mode-pop-mute-sub' },
+              isChiefMuted
+                ? bi('已静音 · 仅当前窗口免打扰', 'Muted · This window only')
+                : bi('活跃中 · 静音仅影响当前窗口', 'Active · Mute affects this window only'),
+            ),
+          ),
           h(
             'button',
             {
-              key: k.key,
               type: 'button',
-              className: 'cui-kpi-card',
-              'data-active': k.key !== 'settings' && curTabKey === k.key ? '1' : '0',
-              onClick: () => {
-                if (k.key === 'settings') patch({ settingsOpen: true, themeOpen: false })
-                else navigateTab(k.key)
-              },
+              className: 'cui-btn',
+              'data-cui-session-mute-btn': '1',
+              'data-tone': isChiefMuted ? 'primary' : undefined,
+              onClick: handleSessionMuteToggle,
             },
-            h('span', { className: 'cui-kpi-label' }, k.label),
-            h('span', { className: 'cui-kpi-val' }, k.val),
-            h('span', { className: 'cui-kpi-sub' }, k.sub),
+            isChiefMuted ? bi('立即唤醒', 'Wake') : bi('本局静音', 'Mute Chat'),
           ),
         ),
+        h('div', { className: 'cui-mode-pop-hd' },
+          h('span', null, bi('工作模式', 'Work Mode')),
+          h('span', { className: 'cui-mode-pop-scope' }, bi('当前窗口', 'This Chat'))),
+        h(
+          'div',
+          { className: 'cui-mode-pop-list' },
+          CUI_RUNMODE_CARDS.map(opt => {
+            const isCur = !isChiefMuted && curRunMode === opt.key
+            return h(
+              'button',
+              {
+                key: opt.key,
+                type: 'button',
+                className: 'cui-mode-opt',
+                'data-cui-runmode-opt': opt.key,
+                'data-active': isCur ? '1' : '0',
+                onClick: () => {
+                  setUsageOpen(false)
+                  if (opt.key === 'managed' && curRunMode !== 'managed') {
+                    patch({ autoPilotConfirmOpen: true, secPaceMenuOpen: false })
+                    return
+                  }
+                  patch({ secPaceMenuOpen: false })
+                  void updateSecConfig({
+                    sessionEnabled: true,
+                    runMode: opt.key,
+                    ...(opt.key === 'off' ? { paceMode: 'manual', autoPilot: false } : { paceMode: 'smart' }),
+                  })
+                },
+              },
+              h('div', { className: 'cui-mode-opt-top' },
+                h('span', null, bi(opt.titleZh, opt.titleEn)),
+                isCur ? h('span', { className: 'cui-mode-opt-tag' }, bi('当前', 'Active')) : null),
+              h('div', { className: 'cui-mode-opt-desc' }, bi(opt.descZh, opt.descEn)),
+            )
+          }),
+        ),
+        h('div', { className: 'cui-pop-sep' }),
+        h(
+          'div',
+          { className: 'cui-usage-section' },
+          h('div', { className: 'cui-usage-pop-hd' },
+            h('span', null, bi('工作台概览 & 用量', 'Workbench & Usage')),
+            h('span', { className: 'cui-usage-pop-tok' }, `${ledger.totalCalls || 0} ${bi('次', 'x')} · ${Math.round((Number(ledger.totalTokens) || 0) / 1000)}K`)),
+          h(
+            'div',
+            { className: 'cui-usage-grid' },
+            h('button', { type: 'button', className: 'cui-usage-cell', onClick: () => { setUsageOpen(false); navigateTab('tasks') } },
+              h('span', null, bi('待办任务', 'Tasks')),
+              h('b', null, `${openCount} / ${tasks.length}`)),
+            h('button', { type: 'button', className: 'cui-usage-cell', onClick: () => { setUsageOpen(false); navigateTab('archive') } },
+              h('span', null, bi('认知桌面', 'Desk')),
+              h('b', null, `${archiveBadge}/${deskCap}`)),
+            h('button', { type: 'button', className: 'cui-usage-cell', onClick: () => { setUsageOpen(false); navigateTab('extmem') } },
+              h('span', null, bi('私密记忆', 'Memory')),
+              h('b', null, extMemBadge ? bi('就绪', 'ON') : bi('待机', 'Idle'))),
+            h('button', { type: 'button', className: 'cui-usage-cell', onClick: () => { setUsageOpen(false); patch({ settingsOpen: true, themeOpen: false }) } },
+              h('span', null, bi('费用账本', 'Budget')),
+              h('b', null, `${Math.round((Number(ledger.totalTokens) || 0) / 1000)}K`)),
+          ),
+          h('div', { className: 'cui-usage-buckets' },
+            `${bi('对话', 'Chat')} ${(ledgerBuckets.chat && ledgerBuckets.chat.calls) || 0} · ${bi('巡检', 'Review')} ${(ledgerBuckets.review && ledgerBuckets.review.calls) || 0} · ${bi('梦境', 'Dream')} ${(ledgerBuckets.dream && ledgerBuckets.dream.calls) || 0}`),
+        ),
       )
-    : null
+    : null)
 
   const stageNode = showVoiceStage
     ? h('div', { className: 'cui-stage', style: { padding: 0, display: 'flex', flexDirection: 'column' } }, voiceStageNode)
     : h(
         'div',
         { className: 'cui-stage' },
-        kpiCardsNode,
         h(ChiefErrorBoundary, { key: (view.tab || 'chief') + ':' + (view.sessionId || 'none') }, bodyNode),
       )
 
@@ -726,7 +1063,7 @@ export function CuiWorkbench({
         'aria-label': bi('安全边界', 'Guards & Permissions'),
         'data-cui-tip-title': bi('安全边界与拦截墙', 'Safety Guards & Boundaries'),
         'data-cui-tip-meta': bi('执行前门禁', 'Pre-Execute'),
-        'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和参谋长的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
+        'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和助手的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
         onClick: () => navigateTab('boundaries'),
       },
       withZenGlide && !view.settingsOpen && !view.themeOpen && curTabKey === 'boundaries' ? h('span', { className: 'cui-prm-glide', 'aria-hidden': 'true' }) : null,
@@ -740,7 +1077,7 @@ export function CuiWorkbench({
         'data-active': view.themeOpen ? '1' : '0',
         'aria-label': bi('外观样式', 'Appearance'),
         'data-cui-tip-title': bi('外观样式与主题工坊', 'Appearance & Theme Studio'),
-        'data-cui-tip': bi('切换 4 套完全不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。', 'Switch among 4 distinct UI architectures or open DIY wallpaper studio.'),
+        'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。`, `Switch among ${CUI_THEME_ORDER.length} distinct UI architectures or open DIY wallpaper studio.`),
         onClick: () => {
           if (view.themeOpen) patch({ themeOpen: false })
           else openThemeStudio()
@@ -757,7 +1094,7 @@ export function CuiWorkbench({
         'data-active': view.settingsOpen ? '1' : '0',
         'aria-label': bi('偏好设置', 'Settings'),
         'data-cui-tip-title': bi('偏好设置与传呼告警', 'Preferences & Remote Pager'),
-        'data-cui-tip': bi('设置参谋称呼、语音音色、手机远程传呼与上下文安全上限。', 'Configure Chief name, TTS voice, mobile pager & safety caps.'),
+        'data-cui-tip': bi('设置助手称呼、语音音色、手机远程传呼与上下文安全上限。', 'Configure Chief name, TTS voice, mobile pager & safety caps.'),
         onClick: () => patch({ settingsOpen: !view.settingsOpen, themeOpen: false }),
       },
       withZenGlide && view.settingsOpen ? h('span', { className: 'cui-prm-glide', 'aria-hidden': 'true' }) : null,
@@ -793,7 +1130,6 @@ export function CuiWorkbench({
             h(
               'div',
               { className: 'cui-topbar-right' },
-              h('span', { className: 'cui-ed-telemetry' }, telemetryText),
               headerUtilityBtns('cui-ed-icon-btn'),
               h('button', {
                 type: 'button',
@@ -803,7 +1139,7 @@ export function CuiWorkbench({
                 'aria-label': bi('安全边界', 'Guards & Permissions'),
                 'data-cui-tip-title': bi('安全边界与拦截墙', 'Safety Guards & Boundaries'),
                 'data-cui-tip-meta': bi('执行前门禁', 'Pre-Execute'),
-                'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和参谋长的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
+                'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和助手的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
                 onClick: () => navigateTab('boundaries'),
               }, h(Icon, { name: 'shield', size: 13.5 })),
               h('button', {
@@ -812,7 +1148,7 @@ export function CuiWorkbench({
                 'data-active': view.themeOpen ? '1' : '0',
                 'aria-label': bi('外观样式', 'Appearance'),
                 'data-cui-tip-title': bi('外观样式与主题工坊', 'Appearance & Theme Studio'),
-                'data-cui-tip': bi('切换 4 套完全不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。', 'Switch among 4 distinct UI architectures or open DIY wallpaper studio.'),
+                'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。`, `Switch among ${CUI_THEME_ORDER.length} distinct UI architectures or open DIY wallpaper studio.`),
                 onClick: () => {
                   if (view.themeOpen) patch({ themeOpen: false })
                   else openThemeStudio()
@@ -824,11 +1160,12 @@ export function CuiWorkbench({
                 'data-active': view.settingsOpen ? '1' : '0',
                 'aria-label': bi('偏好设置', 'Settings'),
                 'data-cui-tip-title': bi('偏好设置与传呼告警', 'Preferences & Remote Pager'),
-                'data-cui-tip': bi('设置参谋称呼、语音音色、手机远程传呼与上下文安全上限。', 'Configure Chief name, TTS voice, mobile pager & safety caps.'),
+                'data-cui-tip': bi('设置助手称呼、语音音色、手机远程传呼与上下文安全上限。', 'Configure Chief name, TTS voice, mobile pager & safety caps.'),
                 onClick: () => patch({ settingsOpen: !view.settingsOpen, themeOpen: false }),
               }, h(Icon, { name: 'settings', size: 13.5 })),
             ),
             morePopoverNode,
+            renderUsagePopover(false),
             h(ModelPickerPopover, { view }),
           ),
           h(
@@ -877,7 +1214,7 @@ export function CuiWorkbench({
                   onClick: () => setComposerExpanded(true),
                 },
                 h(Icon, { name: 'plus', size: 13.5, style: { color: 'var(--cui-faint)' } }),
-                h('span', null, bi('向参谋长说点什么…', 'Reply to Chief…')),
+                h('span', null, bi('给当前对话助手发消息…', 'Message Chief for this chat…')),
               ),
               h(
                 'div',
@@ -900,7 +1237,8 @@ export function CuiWorkbench({
               ),
             ),
           ),
-      h(CuiTooltipLayer, null),
+      renderPatOverlay(),
+    h(CuiTooltipLayer, null),
     )
   }
 
@@ -933,10 +1271,10 @@ export function CuiWorkbench({
             h(
               'div',
               { className: 'cui-topbar-right' },
-              h('span', { className: 'cui-telemetry' }, telemetryText),
               headerUtilityBtns('cui-sq-btn'),
             ),
             morePopoverNode,
+            renderUsagePopover(false),
             h(ModelPickerPopover, { view }),
           ),
           h(
@@ -963,7 +1301,7 @@ export function CuiWorkbench({
                   onClick: () => setComposerExpanded(true),
                 },
                 h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
-                h('span', null, bi('向参谋长发送指令…', 'Message Chief…')),
+                h('span', null, bi('向助手发送指令…', 'Message Chief…')),
               ),
               h('button', {
                 type: 'button',
@@ -982,7 +1320,8 @@ export function CuiWorkbench({
               }, '↑'),
             ),
           ),
-      h(CuiTooltipLayer, null),
+      renderPatOverlay(),
+    h(CuiTooltipLayer, null),
     )
   }
 
@@ -1018,10 +1357,10 @@ export function CuiWorkbench({
               h(
                 'div',
                 { className: 'cui-topbar-right' },
-                h('span', { className: 'cui-telemetry' }, telemetryText),
                 headerUtilityBtns('cui-sq-btn'),
               ),
               morePopoverNode,
+              renderUsagePopover(false),
               h(ModelPickerPopover, { view }),
             ),
             bannersNode,
@@ -1042,7 +1381,7 @@ export function CuiWorkbench({
                         onClick: () => setComposerExpanded(true),
                       },
                       h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-accent-hi)' } }),
-                      h('span', null, bi('向参谋长提问…', 'Ask Chief…')),
+                      h('span', null, bi('向助手提问…', 'Ask Chief…')),
                     ),
                     h('button', {
                       type: 'button',
@@ -1069,17 +1408,197 @@ export function CuiWorkbench({
               h('span', { style: { background: '#9B72CB' } }),
               h('span', { style: { background: '#D96570' } }),
               h('span', { style: { background: '#F2B84B' } })),
-            h('span', null, `${activeTitle}${activeSub ? `  ${activeSub}` : ''}`),
+            h('span', { className: 'cui-prm-status-page' }, activeTitle),
+            h('span', { className: 'cui-prm-status-sep', 'aria-hidden': 'true' }, '·'),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'cui-prm-status-btn',
+                title: bi('切换助手模型与思考档位', 'Switch Chief model & effort'),
+                onClick: e => {
+                  e.stopPropagation()
+                  setMoreOpen(false)
+                  setUsageOpen(false)
+                  const nextOpen = !view.secModelMenuOpen
+                  patch({ secModelMenuOpen: nextOpen, secPaceMenuOpen: false, secPermMenuOpen: false })
+                  if (nextOpen) void loadChiefModels(true)
+                },
+              },
+              `${modelShort} / ${effBadge}`,
+            ),
           ),
           h(
             'div',
             { className: 'cui-prm-status-right' },
-            h('span', null, telemetryText),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'cui-prm-status-state',
+                'data-state': mutePillState,
+                title: bi('切换本对话助手状态、后台模式或查看用量', 'Toggle chat mute, run mode or inspect usage'),
+                onClick: e => {
+                  e.stopPropagation()
+                  setMoreOpen(false)
+                  setUsageOpen(v => !v)
+                },
+              },
+              h('span', { className: 'cui-prm-status-dot', 'aria-hidden': 'true' }),
+              h('span', null, mutePillLabel),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'cui-prm-status-btn',
+                title: bi('查看 Token 用量与账本详情', 'Inspect token usage & ledger'),
+                onClick: e => {
+                  e.stopPropagation()
+                  setMoreOpen(false)
+                  setUsageOpen(v => !v)
+                },
+              },
+              `${ledger.totalCalls || 0}x · ${Math.round((Number(ledger.totalTokens) || 0) / 1000)}K`,
+            ),
             h('span', { className: 'cui-prm-kbd' }, 'ALT+V'),
           ),
         ),
       ),
-      h(CuiTooltipLayer, null),
+      renderPatOverlay(),
+    h(CuiTooltipLayer, null),
+    )
+  }
+
+  /* ==========================================================================
+   * SHELL ARCHITECTURE E: Class Theme (Class 主题 — 无左侧轨 + 顶部分段胶囊 + 零纹理)
+   * ======================================================================== */
+  if (v3Theme === 'class') {
+    return h(
+      React.Fragment,
+      null,
+      h(
+        'div',
+        {
+          className: 'cui-root cui-cls-shell',
+          'data-cui-theme': v3Theme,
+          ...(activeRailSub ? { 'data-rail-sub': activeRailSub } : {}),
+        },
+        h(
+          'header',
+          { className: 'cui-cls-header', onClick: e => e.stopPropagation() },
+          h(
+            'div',
+            { className: 'cui-cls-header-top' },
+            h(
+              'div',
+              { className: 'cui-topbar-left' },
+              renderBrandIdentity('cui-cls-title'),
+            ),
+            h(
+              'div',
+              { className: 'cui-topbar-right' },
+              headerUtilityBtns('cui-cls-icon-btn'),
+              h('button', {
+                type: 'button',
+                className: 'cui-cls-icon-btn',
+                'data-tab': 'boundaries',
+                'data-active': !view.settingsOpen && !view.themeOpen && curTabKey === 'boundaries' ? '1' : '0',
+                'aria-label': bi('安全边界', 'Guards & Permissions'),
+                'data-cui-tip-title': bi('安全边界与拦截墙', 'Safety Guards & Boundaries'),
+                'data-cui-tip-meta': bi('执行前门禁', 'Pre-Execute'),
+                'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和助手的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
+                onClick: () => navigateTab('boundaries'),
+              }, h(Icon, { name: 'shield', size: 13.5 })),
+              h('button', {
+                type: 'button',
+                className: 'cui-cls-icon-btn',
+                'data-active': view.themeOpen ? '1' : '0',
+                'aria-label': bi('外观样式', 'Appearance'),
+                'data-cui-tip-title': bi('外观样式与主题工坊', 'Appearance & Theme Studio'),
+                'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。`, `Switch among ${CUI_THEME_ORDER.length} distinct UI architectures or open DIY wallpaper studio.`),
+                onClick: () => {
+                  if (view.themeOpen) patch({ themeOpen: false })
+                  else openThemeStudio()
+                },
+              }, h(Icon, { name: 'palette', size: 13.5 })),
+              h('button', {
+                type: 'button',
+                className: 'cui-cls-icon-btn',
+                'data-active': view.settingsOpen ? '1' : '0',
+                'aria-label': bi('偏好设置', 'Settings'),
+                'data-cui-tip-title': bi('偏好设置与传呼告警', 'Preferences & Remote Pager'),
+                'data-cui-tip': bi('设置助手称呼、语音音色、手机远程传呼与上下文安全上限。', 'Configure Chief name, TTS voice, mobile pager & safety caps.'),
+                onClick: () => patch({ settingsOpen: !view.settingsOpen, themeOpen: false }),
+              }, h(Icon, { name: 'settings', size: 13.5 })),
+            ),
+            morePopoverNode,
+            renderUsagePopover(false),
+            h(ModelPickerPopover, { view }),
+          ),
+          h(
+            'nav',
+            { className: 'cui-cls-seg-tabs', 'aria-label': bi('分段导航', 'Segmented Navigation') },
+            CUI_PRIMARY_NAV.map(nav => {
+              const isCur = !view.settingsOpen && !view.themeOpen && curTabKey === nav.key
+              const cnt = navBadgeCount(nav.key)
+              return h(
+                'button',
+                {
+                  key: nav.key,
+                  type: 'button',
+                  className: 'cui-cls-seg-tab',
+                  'data-tab': nav.key,
+                  'data-active': isCur ? '1' : '0',
+                  'data-cui-tip-title': bi(nav.tipTitleZh, nav.tipTitleEn),
+                  'data-cui-tip-meta': bi(nav.tipMetaZh, nav.tipMetaEn),
+                  'data-cui-tip': bi(nav.tipZh, nav.tipEn),
+                  onClick: () => navigateTab(nav.key),
+                },
+                h('span', null, bi(nav.zh, nav.en)),
+                nav.key === 'extmem' && extMemBadge
+                  ? h('span', { className: 'cui-ed-tab-dot', 'data-tone': extMemDegraded ? 'warn' : undefined })
+                  : (cnt > 0 ? h('span', { className: 'cui-cls-seg-cnt' }, cnt > 99 ? '99+' : String(cnt)) : null),
+              )
+            }),
+          ),
+        ),
+        bannersNode,
+        stageNode,
+      ),
+      showFullComposer
+        ? h('div', { className: 'cui-cls-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef }))
+        : h(
+            'div',
+            { ref: secBarRef, className: 'cui-cls-composer-bar' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'cui-cls-composer-prompt',
+                onClick: () => setComposerExpanded(true),
+              },
+              h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
+              h('span', null, bi('向当前对话助手发消息…', 'Message Chief for this chat…')),
+            ),
+            h('button', {
+              type: 'button',
+              className: 'cui-cls-icon-btn',
+              title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+              onClick: () => {
+                if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                else patch({ voiceModeActive: true, voiceStageMinimized: false })
+              },
+            }, h(Icon, { name: 'mic', size: 13 })),
+            h('button', {
+              type: 'button',
+              className: 'cui-cls-send-btn',
+              title: bi('展开对话输入', 'Open Composer'),
+              onClick: () => setComposerExpanded(true),
+            }, bi('发送', 'Send')),
+          ),
+      renderPatOverlay(),
+    h(CuiTooltipLayer, null),
     )
   }
 
@@ -1111,10 +1630,10 @@ export function CuiWorkbench({
           h(
             'div',
             { className: 'cui-topbar-right' },
-            h('span', { className: 'cui-telemetry' }, telemetryText),
             headerUtilityBtns('cui-sq-btn'),
           ),
           morePopoverNode,
+          renderUsagePopover(false),
           h(ModelPickerPopover, { view }),
         ),
         bannersNode,
@@ -1134,7 +1653,7 @@ export function CuiWorkbench({
               onClick: () => setComposerExpanded(true),
             },
             h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-cyan)' } }),
-            h('span', null, bi('问问参谋长…', 'Ask Chief…')),
+            h('span', null, bi('问问助手…', 'Ask Chief…')),
           ),
           h('button', {
             type: 'button',
@@ -1147,6 +1666,7 @@ export function CuiWorkbench({
             },
           }, h(Icon, { name: 'mic', size: 13 })),
         ),
+    renderPatOverlay(),
     h(CuiTooltipLayer, null),
   )
 }

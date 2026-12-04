@@ -518,7 +518,7 @@ export function rollChiefBrandNickname(brandKey, excludeName = '') {
   const exclude = String(excludeName || '').trim()
   const candidates = pool.filter(name => name !== exclude)
   const pickFrom = candidates.length > 0 ? candidates : pool
-  return pickFrom[Math.floor(Math.random() * pickFrom.length)] || '哈基米'
+  return pickFrom[Math.floor(Math.random() * pickFrom.length)] || '小鲸鱼'
 }
 
 /* ---------------------------------------------------- Spotlight Search */

@@ -302,23 +302,23 @@ function makeTestHarness({
 let h = null
 try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
-  const schemaMod = await import(modUrl('board-schema.js'))
+  const schemaMod = await import(modUrl('src/server/board/board-schema.js'))
   const constMod = await import(modUrl('src/client/constants.js'))
-  const archivesMod = await import(modUrl('archives.js'))
-  const digestMod = await import(modUrl('digest.js'))
-  const storeMod = await import(modUrl('board-store.js'))
-  const subagentMod = await import(modUrl('subagent-runtime.js'))
-  const actionsMod = await import(modUrl('board-actions.js'))
-  const toolsMod = await import(modUrl('model-tools.js'))
-  const routesMod = await import(modUrl('api-routes.js'))
-  const hooksMod = await import(modUrl('runtime-hooks.js'))
-  const stateMod = await import(modUrl('chief-state.js'))
-  const modelsMod = await import(modUrl('chief-models.js'))
-  const chiefArchMod = await import(modUrl('chief-archives.js'))
-  const cmdMod = await import(modUrl('chief-commands.js'))
-  const apprMod = await import(modUrl('chief-approvals.js'))
-  const reviewMod = await import(modUrl('chief-review.js'))
-  const execMod = await import(modUrl('chief-executor.js'))
+  const archivesMod = await import(modUrl('src/server/memory/archives.js'))
+  const digestMod = await import(modUrl('src/server/memory/digest.js'))
+  const storeMod = await import(modUrl('src/server/board/board-store.js'))
+  const subagentMod = await import(modUrl('src/server/board/subagent-runtime.js'))
+  const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+  const toolsMod = await import(modUrl('src/server/core/model-tools.js'))
+  const routesMod = await import(modUrl('src/server/core/api-routes.js'))
+  const hooksMod = await import(modUrl('src/server/core/runtime-hooks.js'))
+  const stateMod = await import(modUrl('src/server/core/chief-state.js'))
+  const modelsMod = await import(modUrl('src/server/core/chief-models.js'))
+  const chiefArchMod = await import(modUrl('src/server/core/chief-archives.js'))
+  const cmdMod = await import(modUrl('src/server/core/chief-commands.js'))
+  const apprMod = await import(modUrl('src/server/core/chief-approvals.js'))
+  const reviewMod = await import(modUrl('src/server/core/chief-review.js'))
+  const execMod = await import(modUrl('src/server/chief-executor.js'))
 
   // =========================================================================
   // F1: Version alignment, client selectors & frosted dream glass, 0 stale term
@@ -379,15 +379,16 @@ try {
 
   const staleDreamWord = '\u505a\u68a6'
   const scanFiles = []
-  for (const name of fs.readdirSync(PKG)) {
-    if (name.endsWith('.js')) scanFiles.push(path.join(PKG, name))
+  for (const walkEntry of fs.readdirSync(path.join(PKG, 'src', 'server'), { recursive: true })) {
+    const p = path.join(PKG, 'src', 'server', String(walkEntry))
+    if (p.endsWith('.js') && fs.statSync(p).isFile()) scanFiles.push(p)
   }
   const clientDir = path.join(PKG, 'src', 'client')
   for (const walkEntry of fs.readdirSync(clientDir, { recursive: true })) {
     const p = path.join(clientDir, String(walkEntry))
     if (p.endsWith('.js') && fs.statSync(p).isFile()) scanFiles.push(p)
   }
-  scanFiles.push(path.join(PKG, 'ARCHITECTURE.md'), path.join(PKG, 'CHANGELOG.md'))
+  scanFiles.push(path.join(PKG, 'docs/ARCHITECTURE.md'), path.join(PKG, 'CHANGELOG.md'))
   let staleCount = 0
   for (const fp of scanFiles) {
     const txt = fs.readFileSync(fp, 'utf8')
@@ -526,7 +527,7 @@ try {
   const pulledRow = sessHdrAfterPull.items.find(x => x.id === sessDraft.item.id)
   assert.ok(pulledRow && pulledRow.leadPulled && pulledRow.viewerStatus && pulledRow.viewerStatus.label.includes('📖 主代理已拉阅'), 'F2 session dossier lights up 📖 主代理已拉阅 badge')
 
-  // Chief sees Global Hook Index, pulls global into mountedGlobalItems (👁️ 参谋参阅中), Lead still 0-byte blind
+  // Chief sees Global Hook Index, pulls global into mountedGlobalItems (👁️ 参阅中), Lead still 0-byte blind
   const chiefVisAfterOrg = stateMod.collectChiefVisibleArchives(h.deps, sidF2, stateMod.loadChiefState())
   assert.ok(chiefVisAfterOrg.globalHookIndex.some(x => x.id === globDraft.item.id), 'F2 Chief sees organized global hook index')
   assert.ok(!chiefVisAfterOrg.mountedGlobalItems.some(x => x.id === globDraft.item.id), 'F2 global detail not mounted before pull_global')
@@ -541,7 +542,7 @@ try {
   assert.ok(chiefVisAfterPull.mountedGlobalItems.some(x => x.id === globDraft.item.id && String(x.body).includes('SECRET_GLOBAL_DRAFT_BODY')), 'F2 mountedGlobalItems carries pulled global body for Chief')
   const globHdrAfterPull = archivesMod.listArchiveHeaders(sidF2, { vaultScope: 'global' }, globOpt)
   const globRow = globHdrAfterPull.items.find(x => x.id === globDraft.item.id)
-  assert.ok(globRow && globRow.chiefPulled && globRow.viewerStatus && globRow.viewerStatus.label.includes('👁️ 参谋参阅中'), 'F2 global dossier lights up 👁️ 参谋参阅中 badge')
+  assert.ok(globRow && globRow.chiefPulled && globRow.viewerStatus && globRow.viewerStatus.label.includes('👁️ 参阅中'), 'F2 global dossier lights up 👁️ 参阅中 badge')
 
   const digestStillBlind = digestMod.renderDigest(
     h.bus.boardForSession(h.bus.boardFileFor(sidF2)),

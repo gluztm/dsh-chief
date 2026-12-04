@@ -10,7 +10,7 @@ export const SIDE_ID = 'dsh-chief'
 
 export const BRAND_NAME = 'DSH 参谋长'
 
-export const EXPECTED_BACKEND_BUILD = '2.2.0'
+export const EXPECTED_BACKEND_BUILD = '2.3.0'
 
 export const CHIEF_PERMISSION_LABELS = {
   advisor: 'L0 · 顾问模式',
@@ -62,7 +62,7 @@ export const STATUS_BG = {
 }
 
 export const TABS = [
-  { key: 'chief', label: '参谋' },
+  { key: 'chief', label: '主页' },
   { key: 'tasks', label: '任务' },
   { key: 'peers', label: '协同' },
   { key: 'archive', label: '资料' },
@@ -149,7 +149,7 @@ export const SIX_GOAL_ROWS_META = [
   { key: '受阻目标', shortKey: '当前受阻', role: 'blocked', aliases: ['受阻目标', '卡点', '受阻'], color: 'var(--dnb-coral, #f28b88)', bg: 'var(--dnb-coral-soft, rgba(242, 139, 136, 0.13))' },
   { key: '需要什么', shortKey: '还需补齐', role: 'need', aliases: ['需要什么', '尚需条件'], color: 'var(--dnb-text-3)', bg: 'transparent' },
   { key: '用户需要提供什么', shortKey: '需你确认', role: 'userNeed', aliases: ['用户需要提供什么', '用户需要提供', '需用户提供'], color: 'var(--dnb-amber, #f3be6d)', bg: 'var(--dnb-amber-soft, rgba(243, 190, 109, 0.14))' },
-  { key: '参谋长建议', shortKey: '参谋建议', role: 'advice', aliases: ['参谋长建议', '参谋长的建议'], color: 'var(--dnb-accent)', bg: 'var(--dnb-accent-soft, rgba(159, 142, 255, 0.14))' },
+  { key: '参谋长建议', shortKey: '行动建议', role: 'advice', aliases: ['行动建议', '建议', '助手建议', '助手的建议', '参谋长建议', '参谋长的建议', '参谋建议'], color: 'var(--dnb-accent)', bg: 'var(--dnb-accent-soft, rgba(159, 142, 255, 0.14))' },
 ]
 
 export const DOCK_POLL_MS = 600
@@ -159,53 +159,63 @@ export const DEFAULT_UI_SKIN = 'glass'
 export const UI_SKIN_OPTIONS = [
   {
     key: 'classic',
-    zh: '原生简约',
-    en: 'Classic Clean',
-    tagZh: '机械压痕',
-    tagEn: 'Precision',
-    descZh: '机械压痕景深，多语义状态灯与圆润字体',
-    descEn: 'Recessed slate craft with semantic LEDs & rounded sans',
+    zh: '精密蓝图',
+    en: 'Blueprint Craft',
+    tagZh: '工程机能',
+    tagEn: 'Engineering',
+    descZh: '工程蓝图点阵画布 · 机械压痕景深 · 多语义状态灯与精密左轨',
+    descEn: 'Blueprint dot-grid · recessed mechanical depth · semantic LEDs & dock rail',
     swatches: ['#2F7CF6', '#3BC868', '#F25C54'],
   },
   {
     key: 'editorial',
     zh: '温润纸感',
     en: 'Warm Paper',
-    tagZh: '书卷留白',
+    tagZh: '书卷编辑',
     tagEn: 'Editorial',
-    descZh: '顶部书页导航，零外框编辑流与陶土引文抽屉',
-    descEn: 'Top editorial nav, borderless hairline stream & serif drawer',
+    descZh: '暖调羊皮纸与衬线混排 · 零外框书页阅读流与圆角悬浮输入卡',
+    descEn: 'Warm parchment & serif/sans mix · borderless editorial flow & floating card',
     swatches: ['#D97757', '#D4B06D', '#8CA87E'],
   },
   {
     key: 'botanical',
     zh: '晨雾琉璃',
     en: 'Frosted Mist',
-    tagZh: '云母通透',
+    tagZh: '云母玻璃',
     tagEn: 'Mica Glass',
-    descZh: '悬浮云母三岛，立方体色块与高反差纯色动作',
-    descEn: 'Floating Mica islands, theme cubes & monochrome actions',
+    descZh: '悬浮云母毛玻璃三岛 · 细腻光雾通透层与高反差纯色交互',
+    descEn: 'Floating frosted Mica islands · translucent depth & monochrome actions',
     swatches: ['#339CFF', '#FAFAFA', '#40C977'],
   },
   {
     key: 'starlight',
     zh: '星夜幻想',
-    en: 'Starlight',
-    tagZh: '蚀刻棱镜',
-    tagEn: 'Prism Bento',
-    descZh: '零缝蚀刻便当盒，禅意晶石轨与四色光谱折光',
-    descEn: 'Zero-gap etched bento, zen glide rail & 4-stop prism rim',
+    en: 'Starlight Prism',
+    tagZh: '棱镜光谱',
+    tagEn: 'Optical Prism',
+    descZh: '零缝蚀刻便当矩阵 · 禅意晶石侧轨与四色光谱折光棱边',
+    descEn: 'Zero-gap etched bento · zen glide rail & 4-stop prism refraction',
     swatches: ['#4C8DF6', '#9B72CB', '#D96570'],
   },
   {
     key: 'glass',
-    zh: '原生简约',
-    en: 'Classic Clean',
+    zh: '精密蓝图',
+    en: 'Blueprint Craft',
     tagZh: '默认起点',
     tagEn: 'Default',
-    descZh: '机械压痕景深，多语义状态灯与圆润字体',
-    descEn: 'Default precision slate workbench',
+    descZh: '工程蓝图点阵画布 · 机械压痕景深 · 多语义状态灯与精密左轨',
+    descEn: 'Default blueprint engineering workbench',
     swatches: ['#2F7CF6', '#4BB8F0', '#3BC868'],
+  },
+  {
+    key: 'class',
+    zh: '经典纯粹',
+    en: 'Classic Pure',
+    tagZh: '标准基线',
+    tagEn: 'Baseline',
+    descZh: '零背景纹理 · 顶部分段切换 · 清晰边界卡片，回归清爽本色',
+    descEn: 'Plain solid canvas · top segmented tabs · crisp bordered cards',
+    swatches: ['#3B82F6', '#1E1F24', '#F4F6FA'],
   },
   {
     key: 'tide',
@@ -232,9 +242,9 @@ export const UI_SKIN_OPTIONS = [
     key: 'custom',
     zh: '自定义 DIY',
     en: 'Custom DIY',
-    tagZh: '导图取色 / 参谋定制',
+    tagZh: '导图取色 / AI 定制',
     tagEn: 'Image / AI DIY',
-    descZh: '导入图片自动提色，或让参谋长按你的想法 DIY 专属主题',
+    descZh: '导入图片自动提色，或让助手按你的想法 DIY 专属主题',
     descEn: 'Extract palette from an image or let Chief DIY your custom theme',
     swatches: ['#8b7cf6', '#5cc9a7', '#f0b868'],
   },

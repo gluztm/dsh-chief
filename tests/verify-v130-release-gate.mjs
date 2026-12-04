@@ -129,15 +129,15 @@ let subRtModGlobal
 
 try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
-  const chiefMod = await import(pathToFileURL(path.join(PKG, 'chief.js')).href)
+  const chiefMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/chief.js')).href)
   const indexMod = await import(pathToFileURL(path.join(PKG, 'index.js')).href)
-  const archivesMod = await import(pathToFileURL(path.join(PKG, 'archives.js')).href)
-  const execMod = await import(pathToFileURL(path.join(PKG, 'chief-executor.js')).href)
-  const schemaMod = await import(pathToFileURL(path.join(PKG, 'board-schema.js')).href)
-  boardStoreMod = await import(pathToFileURL(path.join(PKG, 'board-store.js')).href)
-  boardActionsMod = await import(pathToFileURL(path.join(PKG, 'board-actions.js')).href)
-  const routesMod = await import(pathToFileURL(path.join(PKG, 'api-routes.js')).href)
-  const subRtMod = subRtModGlobal = await import(pathToFileURL(path.join(PKG, 'subagent-runtime.js')).href)
+  const archivesMod = await import(pathToFileURL(path.join(PKG, 'src/server/memory/archives.js')).href)
+  const execMod = await import(pathToFileURL(path.join(PKG, 'src/server/chief-executor.js')).href)
+  const schemaMod = await import(pathToFileURL(path.join(PKG, 'src/server/board/board-schema.js')).href)
+  boardStoreMod = await import(pathToFileURL(path.join(PKG, 'src/server/board/board-store.js')).href)
+  boardActionsMod = await import(pathToFileURL(path.join(PKG, 'src/server/board/board-actions.js')).href)
+  const routesMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/api-routes.js')).href)
+  const subRtMod = subRtModGlobal = await import(pathToFileURL(path.join(PKG, 'src/server/board/subagent-runtime.js')).href)
   const constMod = await import(pathToFileURL(path.join(PKG, 'src', 'client', 'constants.js')).href)
   const storeClientMod = await import(pathToFileURL(path.join(PKG, 'src', 'client', 'store.js')).href)
 
@@ -154,14 +154,12 @@ try {
     assert.equal(typeof chiefMod[sym], 'function', `Missing chief.js export: ${sym}`)
   }
 
-  const safetyDir = path.join(PKG, 'safety')
+  const safetyDir = path.join(PKG, 'src', 'server', 'safety')
   const safetyFiles = fs.existsSync(safetyDir)
-    ? fs.readdirSync(safetyDir).filter(f => f.endsWith('.js')).sort().map(f => `safety/${f}`)
+    ? fs.readdirSync(safetyDir).filter(f => f.endsWith('.js')).sort().map(f => `src/server/safety/${f}`)
     : []
-  const backendFiles = [
-    ...fs.readdirSync(PKG).filter(f => f.endsWith('.js') && f !== 'client.js').sort(),
-    ...safetyFiles,
-  ]
+  const walkServerJs = (dir) => { const out = []; for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) out.push(...walkServerJs(p)); else if (e.isFile() && e.name.endsWith('.js')) out.push(path.relative(PKG, p).replace(/\\/g, '/')); } return out.sort(); }
+const backendFiles = ['index.js', ...walkServerJs(path.join(PKG, 'src', 'server'))]
   const clientFiles = walkJs(SRC_CLIENT).sort()
   const backendGraph = new Map()
   for (const relF of backendFiles) {
@@ -188,7 +186,7 @@ try {
   // -------------------------------------------------------------------------
   // G2. E1 Cross-Process `chief-state.json` Lock & `chief-audit.jsonl` Log
   // -------------------------------------------------------------------------
-  const stateUrl = pathToFileURL(path.join(PKG, 'chief-state.js')).href
+  const stateUrl = pathToFileURL(path.join(PKG, 'src/server/core/chief-state.js')).href
   const childCode = `
     import { mutateChiefState, pushAuditToWs, ensureWorkspace } from ${JSON.stringify(stateUrl)};
     const side = process.env.RT_SIDE;
@@ -805,8 +803,8 @@ try {
     'import path from "node:path"',
     'import { pathToFileURL } from "node:url"',
     'const { pkgDir, boardDir, workerIndex, opsPerWorker, sessionId } = workerData',
-    'const { createBoardStore } = await import(pathToFileURL(path.join(pkgDir, "board-store.js")).href)',
-    'const { createBoardActions } = await import(pathToFileURL(path.join(pkgDir, "board-actions.js")).href)',
+    'const { createBoardStore } = await import(pathToFileURL(path.join(pkgDir, "src/server/board/board-store.js")).href)',
+    'const { createBoardActions } = await import(pathToFileURL(path.join(pkgDir, "src/server/board/board-actions.js")).href)',
     'const deps = { hostState: { activeRuntime: null, activeLlm: null, handoffSeq: 0, autoSteeredTurns: new Map(), subagentRootMap: new Map(), subagentTreeCache: new Map() } }',
     'deps.boardFile = () => path.join(boardDir, "board.json")',
     'deps.boardFileFor = sid => path.join(boardDir, `${String(sid || "global")}.json`)',

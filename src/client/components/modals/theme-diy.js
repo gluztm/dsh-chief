@@ -1,12 +1,10 @@
 /**
- * src/client/components/modals/theme-diy.js — 独立外观主题页 & 「自定义主题 DIY 工坊」
+ * src/client/components/modals/theme-diy.js — 「自定义主题 DIY 工坊」与兼容弹窗 CustomThemeModal
  *
  * 【核心职责】
- *   1. `ThemeStudioView`：独立整页主题工坊，包含「精选预设 (6 套含潮汐蓝)」与「DIY 工坊」双子页，
- *      顶部展示服务端 ~/.dsh/chief/ 多端同步状态（呼应 Issue #7）。
- *   2. `ThemeDiyWorkshop`（复用于独立工坊页与兼容弹窗 `CustomThemeModal`）：
+ *   `ThemeDiyWorkshop`（复用于主题工坊弹窗与设置内嵌工坊）：
  *      - 导入图片自动提色 + 原图壁纸半透明/模糊叠层；
- *      - 让参谋长 AI DIY（灵感芯片 + 风格描述 + 参考图）；
+ *      - 让助手 AI DIY（灵感芯片 + 风格描述 + 参考图）；
  *      - 4 槽精细调色、圆角/光晕/书卷体、配色 JSON 导入导出与实时双模预览 + 安全取消回滚。
  */
 
@@ -334,7 +332,7 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
         extractedSwatches: aiRefSwatches.length > 0 ? aiRefSwatches : (extracted.swatches || []),
       })
       if (!res || res.ok === false || !res.theme) {
-        setLocalError((res && res.error) || bi('参谋长定制主题失败', 'Failed to generate custom theme'))
+        setLocalError((res && res.error) || bi('助手定制主题失败', 'Failed to generate custom theme'))
       } else {
         updateDraft({
           ...res.theme,
@@ -465,7 +463,7 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
         className: 'dnb-diy-tab',
         'data-active': mode === 'chief' ? '1' : '0',
         onClick: () => setMode('chief'),
-      }, bi('✨ 让参谋长 DIY', '✨ Ask Chief DIY')),
+      }, bi('✨ 让助手 DIY', '✨ Ask Chief DIY')),
     ),
 
       // Mode 1: Import Image Palette Extraction (Zero-dep, instant)
@@ -633,7 +631,7 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
                 disabled: aiBusy,
                 style: { height: 30, padding: '0 14px', fontSize: 11.5 },
                 onClick: () => void handleAskChiefDiy(),
-              }, aiBusy ? bi('✨ 参谋长调色中…', '✨ Designing…') : bi('✨ 让参谋长 DIY', '✨ Ask Chief to DIY')),
+              }, aiBusy ? bi('✨ 助手调色中…', '✨ Designing…') : bi('✨ 让助手 DIY', '✨ Ask Chief to DIY')),
             ),
             aiStatusNote
               ? h('div', {
@@ -1020,172 +1018,4 @@ export function CustomThemeModal({ view }) {
     onRequestClose: () => patch({ customThemeModalOpen: false }),
     onCommitted: () => patch({ customThemeModalOpen: false }),
   })
-}
-
-export function ThemeStudioView({ view }) {
-  const activeSkin = (view && view.uiSkin) || 'glass'
-  const studioTab = (view && view.themeStudioTab) === 'diy' ? 'diy' : 'presets'
-  const presetOptions = UI_SKIN_OPTIONS.filter(o => o && o.key !== 'custom' && !o.community)
-  const communityOptions = UI_SKIN_OPTIONS.filter(o => o && o.community)
-  const activeCommunity = communityOptions.find(o => o.key === activeSkin) || null
-  const customOpt = UI_SKIN_OPTIONS.find(o => o && o.key === 'custom')
-  const cSkin = (view && view.customSkin) || {}
-  const hasSavedCustom = Number(cSkin.updatedAt) > 0
-  const customDisplayName = hasSavedCustom ? cSkin.name : bi((customOpt && customOpt.zh) || '自定义 DIY', (customOpt && customOpt.en) || 'Custom DIY')
-  const customSwatches = Array.isArray(cSkin.swatches) && cSkin.swatches.length === 3
-    ? cSkin.swatches
-    : ((customOpt && customOpt.swatches) || ['#8b7cf6', '#5cc9a7', '#f0b868'])
-
-  return h(
-    'div',
-    { className: 'dnb-view dnb-theme-studio' },
-    // Dedicated Top Header with compact sync label
-    h(
-      'div',
-      { className: 'dnb-settings-bar' },
-      h(
-        'div',
-        { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' } },
-        h(Icon, { name: 'palette', size: 14, style: { color: 'var(--dnb-accent)', flexShrink: 0 } }),
-        h('span', { style: { fontSize: 12.5, fontWeight: 600, color: 'var(--dnb-text)' } },
-          bi('外观与主题工坊', 'Appearance & Theme Studio')),
-        h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)', fontWeight: 400 } },
-          bi('· 主题多端同步', '· Synced across devices')),
-      ),
-      h('button', {
-        type: 'button',
-        className: 'dnb-pill',
-        style: { height: 22, padding: '0 8px', fontSize: 11 },
-        onClick: () => patch({ themeOpen: false }),
-      }, bi('← 返回', '← Back')),
-    ),
-
-    // Segmented Sub-Tab Bar: Curated Presets (5) vs DIY Workshop
-    h(
-      'div',
-      { className: 'dnb-seg', style: { marginBottom: 4 } },
-      h('button', {
-        type: 'button',
-        className: 'dnb-seg-btn',
-        'data-active': studioTab === 'presets' ? '1' : '0',
-        onClick: () => patch({ themeStudioTab: 'presets' }),
-      }, bi(`🎨 精选预设 (${presetOptions.length})`, `🎨 Presets (${presetOptions.length})`)),
-      h('button', {
-        type: 'button',
-        className: 'dnb-seg-btn',
-        'data-active': studioTab === 'diy' ? '1' : '0',
-        onClick: () => patch({ themeStudioTab: 'diy' }),
-      }, bi('✨ DIY 工坊', '✨ DIY Workshop')),
-    ),
-
-    studioTab === 'presets'
-      ? h(
-          React.Fragment,
-          null,
-          h(
-            'div',
-            { className: 'dnb-skin-grid' },
-            presetOptions.map(opt => {
-              const isCur = activeSkin === opt.key
-              return h(
-                'button',
-                {
-                  key: opt.key,
-                  type: 'button',
-                  className: 'dnb-skin-card',
-                  'data-active': isCur ? '1' : '0',
-                  onClick: () => {
-                    saveUiSkin(opt.key)
-                    patch({ notice: bi('已切换主题：', 'Theme set to: ') + bi(opt.zh, opt.en) })
-                  },
-                },
-                h(
-                  'div',
-                  { className: 'dnb-skin-card-head' },
-                  h(
-                    'div',
-                    { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
-                    h('span', { className: 'dnb-skin-card-name' }, bi(opt.zh, opt.en)),
-                    isCur
-                      ? h('span', { className: 'dnb-acc-badge', 'data-tone': 'accent', style: { fontSize: 10 } }, bi('使用中', 'Active'))
-                      : h('span', { className: 'dnb-skin-card-tag' }, bi(opt.tagZh, opt.tagEn)),
-                  ),
-                  h(
-                    'div',
-                    { className: 'dnb-skin-swatches' },
-                    (opt.swatches || []).map(hex =>
-                      h('span', { key: hex, className: 'dnb-skin-swatch-dot', style: { background: hex } })),
-                  ),
-                ),
-                h('div', { className: 'dnb-skin-card-desc' }, bi(opt.descZh, opt.descEn)),
-              )
-            }),
-          ),
-
-          // Dedicated DIY Workshop Launch Card
-          h(
-            'div',
-            {
-              className: 'dnb-skin-card dnb-theme-diy-banner',
-              'data-active': (activeSkin === 'custom' || activeCommunity) ? '1' : '0',
-              style: { cursor: 'default' },
-            },
-            h(
-              'div',
-              { className: 'dnb-skin-card-head', style: { flexWrap: 'wrap' } },
-              h(
-                'div',
-                { style: { display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 } },
-                h(Icon, { name: 'sparkles', size: 14, style: { color: 'var(--dnb-accent)', flexShrink: 0 } }),
-                h('span', { className: 'dnb-skin-card-name' },
-                  activeCommunity
-                    ? bi(`✨ DIY 工坊 · 社区配色「${activeCommunity.zh}」`, `✨ DIY Workshop · ${activeCommunity.en}`)
-                    : (hasSavedCustom
-                        ? bi(`✨ 自定义 DIY · ${customDisplayName}`, `✨ Custom DIY · ${customDisplayName}`)
-                        : bi('✨ 自定义 DIY 主题工坊', '✨ Custom DIY Theme Workshop'))),
-                (activeSkin === 'custom' || activeCommunity)
-                  ? h('span', { className: 'dnb-acc-badge', 'data-tone': 'accent', style: { fontSize: 10 } }, bi('使用中', 'Active'))
-                  : null,
-              ),
-              h(
-                'div',
-                { className: 'dnb-skin-swatches' },
-                (activeCommunity ? activeCommunity.swatches : customSwatches).map((hex, idx) =>
-                  h('span', { key: `${hex}-${idx}`, className: 'dnb-skin-swatch-dot', style: { background: hex } })),
-              ),
-            ),
-            h('div', { className: 'dnb-skin-card-desc' },
-              bi('含社区配色、导入图片提色、让参谋长 AI 调色、4 槽色盘与配色 JSON 备份。',
-                'Includes community themes, image palette extraction, Chief AI DIY & palette JSON.')),
-            h(
-              'div',
-              { style: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 4, flexWrap: 'wrap' } },
-              hasSavedCustom && activeSkin !== 'custom'
-                ? h('button', {
-                    type: 'button',
-                    className: 'dnb-pill',
-                    style: { height: 26, padding: '0 10px', fontSize: 11 },
-                    onClick: () => {
-                      saveUiSkin('custom')
-                      patch({ notice: bi('已启用自定义主题：', 'Custom theme enabled: ') + customDisplayName })
-                    },
-                  }, bi('启用当前 DIY', 'Use Saved DIY'))
-                : null,
-              h('button', {
-                type: 'button',
-                className: 'dnb-primary-btn',
-                style: { height: 28, padding: '0 12px', fontSize: 11 },
-                onClick: () => patch({ themeStudioTab: 'diy' }),
-              }, bi('进入 DIY 工坊 →', 'Open DIY Workshop →')),
-            ),
-          ),
-        )
-      : h(ThemeDiyWorkshop, {
-          view,
-          embedded: true,
-          active: studioTab === 'diy',
-          onRequestClose: () => patch({ themeStudioTab: 'presets' }),
-          onCommitted: () => patch({ themeStudioTab: 'presets' }),
-        }),
-  )
 }

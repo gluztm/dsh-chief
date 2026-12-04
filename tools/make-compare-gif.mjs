@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
 const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
-const PYTHON = process.env.PYTHON_PATH ?? 'D:/Applications/Python312/python.exe'
+const PYTHON = process.env.PYTHON_PATH ?? 'python'
 const W = 960
 const H = 440
 const DELAY_MS = 100

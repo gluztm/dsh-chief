@@ -1,5 +1,5 @@
 /**
- * tabs/extmem.js — 参谋专属「记忆」工作台（对标 LivingMemory 极简双栏星图界面）
+ * tabs/extmem.js — 助手专属「记忆」工作台（极简双栏星图工作台界面）
  *
  * 【核心职责】
  *   1. 左导航 + 右画布响应式布局（宽屏双栏工作台、窄侧栏自动收折为顶部细栏），保留所有 0-byte @lead 隔离与接入能力；
@@ -120,7 +120,7 @@ const EXTMEM_INPUT_STYLE = {
 const EXTMEM_SAMPLE_NOTES_ZH = [
   '始终用简体中文交流，解释技术问题尽量用大白话',
   '改动重要代码或删文件前，先给我看方案不要擅自下手',
-  '主对话专注干活保持干净，偏好和长期记事放参谋长这边',
+  '主对话专注干活保持干净，偏好和长期记事放助手这边',
 ]
 
 const EXTMEM_SAMPLE_NOTES_EN = [
@@ -357,14 +357,14 @@ export function ExternalMemoryTab({ view }) {
         ...draft.memorySlot,
         enabled: true,
         kind: nextKind,
-        label: nextKind === 'builtin-md' && !draft.memorySlot.label ? '参谋自带记事本' : draft.memorySlot.label,
+        label: nextKind === 'builtin-md' && !draft.memorySlot.label ? '自带记事本' : draft.memorySlot.label,
       },
     }
     await saveConfig(
       next,
       on
-        ? bi('已开启参谋记忆系统（主对话保持 0 字节隔离）', 'Chief memory enabled (0-byte @lead isolation)')
-        : bi('已暂停参谋记忆', 'Chief memory paused'),
+        ? bi('已开启助手记忆系统（主对话保持 0 字节隔离）', 'Chief memory enabled (0-byte @lead isolation)')
+        : bi('已暂停助手记忆', 'Chief memory paused'),
     )
     if (on) void refreshDiscoveryAndList(buildSavePayload(next))
   }
@@ -403,7 +403,7 @@ export function ExternalMemoryTab({ view }) {
         const autoDraft = {
           ...draft,
           enabled: true,
-          memorySlot: { ...draft.memorySlot, enabled: true, kind: 'builtin-md', label: '参谋自带记事本' },
+          memorySlot: { ...draft.memorySlot, enabled: true, kind: 'builtin-md', label: '自带记事本' },
         }
         await saveConfig(autoDraft)
       }
@@ -530,7 +530,7 @@ export function ExternalMemoryTab({ view }) {
   const activeSourceTitle = (() => {
     const hit = sources.find(s => isSourceSelected(s) && s.slot !== 'mood')
     if (hit) return hit.title
-    if (activeKind === 'builtin-md' || activeKind === 'none') return bi('参谋自带记事本', 'Chief Notebook')
+    if (activeKind === 'builtin-md' || activeKind === 'none') return bi('自带记事本', 'Built-in Notebook')
     return draft.memorySlot.label || activeKind
   })()
 
@@ -556,9 +556,9 @@ export function ExternalMemoryTab({ view }) {
   const exportMemoryMarkdown = () => {
     const today = new Date().toISOString().slice(0, 10)
     const lines = [
-      '# DSH 参谋长记忆本 (MEMORY.md)',
+      '# DSH 助手记忆本 (MEMORY.md)',
       '',
-      '> 纯文本可携带迁移备份，仅对参谋长生效。',
+      '> 纯文本可携带迁移备份，仅对助手生效。',
       '',
       ...items.map(it => {
         const d = it.date && /^\d{4}-\d{2}-\d{2}$/.test(it.date) ? it.date : today
@@ -763,9 +763,9 @@ export function ExternalMemoryTab({ view }) {
                     'span',
                     {
                       className: 'dnb-docs-scope-tag',
-                      title: bi('只给参谋自己记的偏好与经验，不进入主对话上下文', 'Private preferences and lessons for Chief only (0-byte main-chat isolated)'),
+                      title: bi('只给助手自己记的偏好与经验，不进入主对话上下文', 'Private preferences and lessons for Chief only (0-byte main-chat isolated)'),
                     },
-                    bi('仅参谋可见', 'Chief Only'),
+                    bi('仅助手可见', 'Chief Only'),
                   ),
             ),
             h(
@@ -784,12 +784,22 @@ export function ExternalMemoryTab({ view }) {
                 ? h(
                     React.Fragment,
                     null,
-                    h('button', {
-                      type: 'button',
-                      className: 'dnb-extmem-tool-btn',
-                      'data-active': skyMode === '2d' ? '1' : '0',
-                      onClick: () => setSkyMode(skyMode === '2d' ? '3d' : '2d'),
-                    }, skyMode === '2d' ? '2D' : '3D'),
+                    h(
+                      'div',
+                      { className: 'dnb-extmem-dim-seg' },
+                      h('button', {
+                        type: 'button',
+                        className: 'dnb-extmem-dim-btn',
+                        'data-active': skyMode === '2d' ? '1' : '0',
+                        onClick: () => setSkyMode('2d'),
+                      }, bi('2D 平面', '2D')),
+                      h('button', {
+                        type: 'button',
+                        className: 'dnb-extmem-dim-btn',
+                        'data-active': skyMode === '3d' ? '1' : '0',
+                        onClick: () => setSkyMode('3d'),
+                      }, bi('3D 星空', '3D')),
+                    ),
                     h('button', {
                       type: 'button',
                       className: 'dnb-extmem-tool-btn',
@@ -805,7 +815,7 @@ export function ExternalMemoryTab({ view }) {
                     'data-active': bookDisplayMode === 'sky' ? '1' : '0',
                     title: bookDisplayMode === 'sky'
                       ? bi('返回记忆清单', 'Back to memory list')
-                      : bi('按关联脉络浏览参谋记忆，不影响主对话', 'Browse Chief memories as a constellation; isolated from main chat'),
+                      : bi('按关联脉络浏览助手记忆，不影响主对话', 'Browse Chief memories as a constellation; isolated from main chat'),
                     onClick: () => setBookDisplayMode(bookDisplayMode === 'sky' ? 'list' : 'sky'),
                   }, bookDisplayMode === 'sky' ? bi('← 清单', '← List') : bi('星图', 'Map'))
                 : null,
@@ -938,11 +948,9 @@ export function ExternalMemoryTab({ view }) {
                     const summaryLines = []
                     for (const k of ['communication', 'engineering', 'traits', 'salutation', 'projects']) {
                       const arr = Array.isArray(secMap[k]) ? secMap[k] : []
-                      for (const row of arr) {
-                        const txt = String((row && row.text) || '').trim()
-                        if (txt) summaryLines.push(txt)
-                        if (summaryLines.length >= 3) break
-                      }
+                      const joined = arr.map(r => String((r && r.text) || '').trim()).filter(Boolean).join('；').replace(/[\r\n]+/g, '；')
+                      if (!joined) continue
+                      summaryLines.push(joined.length > 72 ? `${joined.slice(0, 72)}…` : joined)
                       if (summaryLines.length >= 3) break
                     }
                     return h(
@@ -952,7 +960,7 @@ export function ExternalMemoryTab({ view }) {
                         'div',
                         { className: 'dnb-extmem-profile-mini-head' },
                         h('span', { style: { fontSize: 13, fontWeight: 500, color: 'var(--dnb-text)' } },
-                          bi('参谋对你的了解', 'What Chief Knows')),
+                          bi('助手对你的了解', 'What Chief Knows')),
                         h('button', {
                           type: 'button',
                           className: 'dnb-docs-old-link dnb-hover-reveal-action',
@@ -967,7 +975,7 @@ export function ExternalMemoryTab({ view }) {
                             summaryLines.map((line, i) => h('li', { key: i }, line)),
                           )
                         : h('div', { style: { fontSize: 12.5, color: 'var(--dnb-text-3)', lineHeight: 1.55 } },
-                            bi('聊几句后会自动记住你的习惯与偏好，也可点右上角「编辑」主动告诉参谋。',
+                            bi('聊几句后会自动记住你的习惯与偏好，也可点右上角「编辑」主动告诉助手。',
                               'Preferences distill here as you chat, or click Edit to customize.')),
                     )
                   })(),
@@ -1025,8 +1033,8 @@ export function ExternalMemoryTab({ view }) {
 
               !writable
                 ? h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)', padding: '8px 11px', borderRadius: 9, border: '1px solid var(--dnb-border)', background: 'var(--dnb-surface-sub)' } },
-                    bi('当前为只读共享笔记目录，参谋不修改原文件。如需直接增改，请在「接入设置」切换回参谋记事本。',
-                      'Read-only vault. Switch to Chief Notebook under Setup to edit directly.'))
+                    bi('当前为只读共享笔记目录，助手不修改原文件。如需直接增改，请在「接入设置」切换回「自带记事本」。',
+                      'Read-only vault. Switch to Built-in Notebook under Setup to edit directly.'))
                 : null,
 
               itemsLoading && items.length === 0
@@ -1362,11 +1370,11 @@ export function ExternalMemoryTab({ view }) {
                         id: 'builtin-md',
                         kind: 'builtin-md',
                         slot: 'memory',
-                        title: bi('参谋自带记事本', 'Chief Notebook'),
+                        title: bi('自带记事本', 'Built-in Notebook'),
                         badge: bi('开箱即用', 'Ready'),
                         subtitle: bi('零配置秒用 · 纯文本随时改', 'Zero setup · Plain MEMORY.md'),
                         available: true,
-                        applyPatch: { enabled: true, memorySlot: { enabled: true, kind: 'builtin-md', label: '参谋自带记事本' } },
+                        applyPatch: { enabled: true, memorySlot: { enabled: true, kind: 'builtin-md', label: '自带记事本' } },
                       }]
                   ).map(src => {
                     const picked = isSourceSelected(src)
@@ -1831,9 +1839,9 @@ export function ExternalMemoryTab({ view }) {
                               ),
                               Array.isArray(probeResult.formattedLines) && probeResult.formattedLines.length > 0
                                 ? h('pre', { className: 'dnb-extmem-xray-pre' },
-                                    `## 10.5 参谋专属外部记忆召回（仅参谋长可见 · 对主对话 @lead 0 字节隔离）\n${probeResult.formattedLines.join('\n')}`)
+                                    `## 10.5 专属外部记忆召回（仅助手可见 · 对主对话 @lead 0 字节隔离）\n${probeResult.formattedLines.join('\n')}`)
                                 : h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)' } },
-                                    bi('当前没有命中的外部记忆条目；参谋长本轮将保持零注入并严格按现场代码作答。',
+                                    bi('当前没有命中的外部记忆条目；助手本轮将保持零注入并严格按现场代码作答。',
                                       'No external hits matched; Chief will stay clean without hallucination.')),
                             )
                           : h('div', { style: { fontSize: 11.5, color: 'var(--dnb-coral, #f28b88)' } },

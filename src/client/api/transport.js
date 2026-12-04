@@ -1,12 +1,12 @@
 /**
- * src/client/api/transport.js — 底层 HTTP 通信、响应状态同步与参谋工作态动效协调器
+ * src/client/api/transport.js — 底层 HTTP 通信、响应状态同步与助手工作态动效协调器
  *
  * 【核心职责】
  *   1. `call(path, init)`：统一封装后端请求、版本漂移探测（`EXPECTED_BACKEND_BUILD`）、
  *      响应体内 `board` / `secView` / `archives` 元数据自动同步与错误提取。
- *   2. `syncBackendActiveWork` / `applySecView`：把后端参谋元信息与实时提醒写入前端 `store`。
+ *   2. `syncBackendActiveWork` / `applySecView`：把后端助手元信息与实时提醒写入前端 `store`。
  *   3. `classifyChiefWorkFx` / `resolveChiefSuggestionWorkFx` / `withChiefWorkFx`：
- *      管理底部参谋条调用时的流光/气泡状态指示与请求时序收敛。
+ *      管理底部助手条调用时的流光/气泡状态指示与请求时序收敛。
  *
  * 【边界与无环约定】
  *   - 处于 `src/client/api/*` DAG 最底层，不直接 import `board.js` / `archives.js` / `chief.js`。
@@ -57,8 +57,38 @@ export function syncBackendActiveWork(activeWork) {
   }
 }
 
+function extractRequestSessionId(reqPath, init) {
+  const rawPath = String(reqPath || '')
+  const qIdx = rawPath.indexOf('?')
+  if (qIdx >= 0 && typeof URLSearchParams === 'function') {
+    try {
+      const sp = new URLSearchParams(rawPath.slice(qIdx + 1))
+      if (sp.has('session')) return String(sp.get('session') || '').trim()
+    } catch {}
+  }
+  if (init && typeof init.body === 'string' && init.body.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(init.body)
+      if (parsed && typeof parsed.session === 'string') return parsed.session.trim()
+    } catch {}
+  }
+  return String(store.sessionId || '').trim()
+}
+
 export function applySecView(viewData) {
   if (!viewData || typeof viewData !== 'object') return
+  const viewSid = (typeof viewData.sessionId === 'string' && viewData.sessionId.trim())
+    ? viewData.sessionId.trim()
+    : ''
+  const viewRoot = (typeof viewData.rootId === 'string' && viewData.rootId.trim())
+    ? viewData.rootId.trim()
+    : ''
+  const curSid = String(store.sessionId || '').trim()
+  if (viewSid && curSid && viewSid !== curSid) return
+  if (viewSid && !curSid) return
+  if (viewRoot && curSid && viewRoot === 'global') return
+  if (viewRoot && !curSid && viewRoot !== 'global') return
+  const effSessionId = viewSid || curSid
   const pendingSuggestions = Array.isArray(viewData.suggestions)
     ? viewData.suggestions.filter(s => s && s.status === 'pending').length
     : 0
@@ -99,6 +129,7 @@ export function applySecView(viewData) {
     chiefMeta: {
       ...prevMeta,
       chiefName: typeof cfg.chiefName === 'string' ? cfg.chiefName : (prevMeta.chiefName || ''),
+      chatterMode: typeof cfg.chatterMode === 'string' && cfg.chatterMode ? cfg.chatterMode : (prevMeta.chatterMode || 'keypoint'),
       sessionEnabled: typeof cfg.sessionEnabled === 'boolean' ? cfg.sessionEnabled : prevMeta.sessionEnabled,
       defaultAutoEnableSessions: typeof cfg.defaultAutoEnableSessions === 'boolean' ? cfg.defaultAutoEnableSessions : Boolean(prevMeta.defaultAutoEnableSessions),
       globalSafetyGuardEnabled: typeof cfg.globalSafetyGuardEnabled === 'boolean' ? cfg.globalSafetyGuardEnabled : (prevMeta.globalSafetyGuardEnabled !== false),
@@ -181,16 +212,18 @@ export function applySecView(viewData) {
     processIncomingAlertEvents(viewData.alertEvents, {
       notifyEnabled: nextNotifyEnabled,
       notifySound: nextNotifySound,
-      sessionId: store.sessionId,
+      sessionId: effSessionId,
     })
   }
   if (Array.isArray(viewData.chat)) {
-    maybeAutoSpeakIncomingChat(viewData.chat, store.sessionId)
+    maybeAutoSpeakIncomingChat(viewData.chat, effSessionId)
   }
 }
 
 
 export async function call(path, init) {
+  const cleanPath = String(path || '').split('?')[0]
+  const reqSessionId = extractRequestSessionId(path, init)
   const response = await fetch(API + '/' + path, {
     cache: 'no-store',
     credentials: 'same-origin',
@@ -203,6 +236,17 @@ export async function call(path, init) {
     value = text ? JSON.parse(text) : null
   } catch {
     throw new Error('服务返回的数据格式不对：' + text.slice(0, 80))
+  }
+  const curSessionId = String(store.sessionId || '').trim()
+  const sessionMatches = reqSessionId === curSessionId
+  if (!sessionMatches && (cleanPath === 'snapshot' || cleanPath === 'chief/view')) {
+    if (!response.ok || (value && value.ok === false)) {
+      const err = new Error((value && value.error) || ('HTTP ' + response.status))
+      err.status = response.status
+      err.payload = value
+      throw err
+    }
+    return null
   }
   if (value && value.board) patch({ board: value.board })
   if (value && Array.isArray(value.subagents)) patch({ subagents: value.subagents })
@@ -237,13 +281,13 @@ export async function call(path, init) {
     if (value.chiefMeta && Object.prototype.hasOwnProperty.call(value.chiefMeta, 'activeWork')) {
       syncBackendActiveWork(value.chiefMeta.activeWork)
     }
-    if (value.chiefMeta && Array.isArray(value.chiefMeta.alertEvents)) {
+    if (sessionMatches && value.chiefMeta && Array.isArray(value.chiefMeta.alertEvents)) {
       const effNotify = value.chiefMeta.notifyEnabled !== undefined ? value.chiefMeta.notifyEnabled : (store.chiefMeta && store.chiefMeta.notifyEnabled !== false)
       const effSound = value.chiefMeta.notifySound !== undefined ? value.chiefMeta.notifySound : Boolean(store.chiefMeta && store.chiefMeta.notifySound)
       processIncomingAlertEvents(value.chiefMeta.alertEvents, {
         notifyEnabled: effNotify,
         notifySound: effSound,
-        sessionId: store.sessionId,
+        sessionId: reqSessionId,
       })
     }
   }
@@ -252,9 +296,21 @@ export async function call(path, init) {
     const nextCounts = (value.archiveMeta.counts && typeof value.archiveMeta.counts === 'object')
       ? { ...store.archiveCounts, ...value.archiveMeta.counts }
       : store.archiveCounts
+    const metaMaxItems = Number(value.archiveMeta.desktopMaxItems)
+    const metaTokenBudget = Number(value.archiveMeta.desktopTokenBudget)
+    const hasMetaCap = metaMaxItems > 0 || metaTokenBudget > 0
     patch({
       archiveMeta: nextMeta,
       archiveCounts: nextCounts,
+      ...(hasMetaCap
+        ? {
+            archiveDesktop: {
+              ...(store.archiveDesktop || {}),
+              ...(metaMaxItems > 0 ? { maxItems: metaMaxItems } : {}),
+              ...(metaTokenBudget > 0 ? { tokenBudget: metaTokenBudget } : {}),
+            },
+          }
+        : {}),
       ...(nextCounts && typeof nextCounts.unboundSession === 'boolean'
         ? { archiveUnboundSession: Boolean(nextCounts.unboundSession) }
         : {}),
@@ -264,7 +320,7 @@ export async function call(path, init) {
     patch({ archiveDeskItems: value.deskItems, archiveDeskLoaded: true })
   }
   if (value && value.archives && Array.isArray(value.archives.items) && apiBridge.applyArchiveHeaders) apiBridge.applyArchiveHeaders(value.archives)
-  if (value && value.view) applySecView(value.view)
+  if (sessionMatches && value.view) applySecView(value.view)
   if (!response.ok || (value && value.ok === false)) {
     const err = new Error((value && value.error) || ('HTTP ' + response.status))
     err.status = response.status
@@ -276,45 +332,45 @@ export async function call(path, init) {
 
 export function classifyChiefWorkFx(text, quickTag = '') {
   if (quickTag === 'consult_chief') {
-    return { tone: 'neon', tab: 'chief', label: '💡 参谋长正在看情况、想建议…' }
+    return { tone: 'neon', tab: 'chief', label: '💡 助手正在看情况、想建议…' }
   }
   if (quickTag === 'dream_roam') {
-    return { tone: 'dream', tab: 'archive', label: '🌙 参谋长正在梦境漫游，帮你整理档案…' }
+    return { tone: 'dream', tab: 'archive', label: '🌙 助手正在梦境漫游，帮你整理档案…' }
   }
   if (quickTag === 'craft_wall') {
-    return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在生成自定义拦截规则…' }
+    return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在生成自定义拦截规则…' }
   }
   if (quickTag === 'extract_bounds') {
-    return { tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在整理 AI 规矩…' }
+    return { tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在整理 AI 规矩…' }
   }
   const clean = String(text || '').trim()
   const hits = []
   if (/梦境漫游|dream.?roam/i.test(clean)) {
-    hits.push({ tone: 'dream', tab: 'archive', label: '🌙 参谋长正在梦境漫游，帮你整理档案…' })
+    hits.push({ tone: 'dream', tab: 'archive', label: '🌙 助手正在梦境漫游，帮你整理档案…' })
   }
   if (/思考强度|思考挡位|推理强度|调挡|reasoningEffort|effortOps/i.test(clean)) {
-    hits.push({ tone: 'neon', tab: store.tab || 'chief', label: '🧠 参谋长正在调整思考深度…' })
+    hits.push({ tone: 'neon', tab: store.tab || 'chief', label: '🧠 助手正在调整思考深度…' })
   }
   if (/置顶桌面|认知桌面|递送.*档案|拉阅.*钩子|archiveOps/i.test(clean)) {
-    hits.push({ tone: 'archive', tab: 'archive', label: '📌 参谋长正在整理认知桌面资料…' })
+    hits.push({ tone: 'archive', tab: 'archive', label: '📌 助手正在整理认知桌面资料…' })
   }
   if (/手搓|驻墙|筑墙|物理墙|拦截规则|guard_?wall|wallProposals/i.test(clean)) {
-    hits.push({ tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在生成自定义拦截规则…' })
+    hits.push({ tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在生成自定义拦截规则…' })
   }
   if (/提炼.{0,4}(边界|规矩)|工作边界|给 AI 的规矩|红线|必做项|注意事项|boundProposals/i.test(clean)) {
-    hits.push({ tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在整理 AI 规矩…' })
+    hits.push({ tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在整理 AI 规矩…' })
   }
   if (/整理档案|档案柜|卷宗|归档|收纳入柜|桌面档案|抽屉|archive/i.test(clean)) {
-    hits.push({ tone: 'archive', tab: 'archive', label: '参谋长正在整理档案…' })
+    hits.push({ tone: 'archive', tab: 'archive', label: '助手正在整理档案…' })
   }
   if (/任务看板|拆解任务|金字塔|子任务|graph\.plan/i.test(clean)) {
-    hits.push({ tone: 'tasks', tab: 'tasks', label: '参谋长正在整理任务列表…' })
+    hits.push({ tone: 'tasks', tab: 'tasks', label: '助手正在整理任务列表…' })
   }
   if (/执行计划|规划步骤|交接单|handoff/i.test(clean)) {
-    hits.push({ tone: 'tasks', tab: 'tasks', label: '参谋长正在拟定执行计划…' })
+    hits.push({ tone: 'tasks', tab: 'tasks', label: '助手正在拟定执行计划…' })
   }
   if (/协同网络|跨窗|关联会话|子代理|广播/i.test(clean)) {
-    hits.push({ tone: 'peers', tab: 'peers', label: '参谋长正在协调各窗口对话…' })
+    hits.push({ tone: 'peers', tab: 'peers', label: '助手正在协调各窗口对话…' })
   }
   if (hits.length === 1) return hits[0]
   if (hits.length >= 2) {
@@ -323,43 +379,43 @@ export function classifyChiefWorkFx(text, quickTag = '') {
       tone: 'neon',
       tab: allBoundaries ? 'boundaries' : (store.tab || 'chief'),
       ...(allBoundaries ? { boundSubTab: 'rules' } : {}),
-      label: allBoundaries ? '参谋长正在整理 AI 规矩和拦截规则…' : '参谋长正在批量处理中…',
+      label: allBoundaries ? '助手正在整理 AI 规矩和拦截规则…' : '助手正在批量处理中…',
     }
   }
   return {
     tone: 'neon',
     tab: store.tab || 'chief',
-    label: '参谋长正在思考…',
+    label: '助手正在思考…',
   }
 }
 
 export function resolveChiefSuggestionWorkFx(suggestions = []) {
   const list = Array.isArray(suggestions) ? suggestions.filter(Boolean) : []
   if (!list.length) {
-    return { tone: 'neon', tab: store.tab || 'chief', label: '参谋长正在执行你选的建议…' }
+    return { tone: 'neon', tab: store.tab || 'chief', label: '助手正在执行你选的建议…' }
   }
   const kinds = new Set(list.map(s => String(s.kind || '').trim()))
   if (kinds.size === 1 && kinds.has('guard_wall')) {
-    return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在启用自定义拦截规则…' }
+    return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在启用自定义拦截规则…' }
   }
   if (kinds.size === 1 && kinds.has('wall_removal')) {
     return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '⚠️ 正在按你的确认调整自定义拦截规则…' }
   }
   if (kinds.size === 1 && kinds.has('bound')) {
-    return { tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在添加 AI 规矩…' }
+    return { tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在添加 AI 规矩…' }
   }
   if (kinds.size === 1 && kinds.has('archive_op')) {
-    return { tone: 'archive', tab: 'archive', label: '📌 参谋长正在整理认知桌面资料…' }
+    return { tone: 'archive', tab: 'archive', label: '📌 助手正在整理认知桌面资料…' }
   }
   if (kinds.size === 1 && kinds.has('model_effort')) {
-    return { tone: 'neon', tab: 'chief', label: '🧠 参谋长正在调整思考深度…' }
+    return { tone: 'neon', tab: 'chief', label: '🧠 助手正在调整思考深度…' }
   }
   const allBoundsPage = [...kinds].every(k => k === 'guard_wall' || k === 'bound')
   return {
     tone: 'neon',
     tab: allBoundsPage ? 'boundaries' : (store.tab || 'chief'),
     ...(allBoundsPage ? { boundSubTab: 'rules' } : {}),
-    label: allBoundsPage ? '参谋长正在保存 AI 规矩和拦截规则…' : '🏁 参谋长正在依次执行建议…',
+    label: allBoundsPage ? '助手正在保存 AI 规矩和拦截规则…' : '🏁 助手正在依次执行建议…',
   }
 }
 
@@ -376,7 +432,7 @@ export async function withChiefWorkFx(fxSpec = {}, fn) {
       token,
       tone: spec.tone || 'neon',
       tab: targetTab,
-      label: spec.label || '参谋长正在处理…',
+      label: spec.label || '助手正在处理…',
     },
   })
   if (targetTab === 'archive' && !store.archiveLoaded && apiBridge.loadArchives) {

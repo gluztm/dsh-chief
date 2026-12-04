@@ -3,7 +3,7 @@
  *
  * 【核心职责】
  *   承载 `ModelPickerPopover` 与 `SuggestionBanner`（含 `describeSuggestionMeta`），
- *   提供轻量内联选择气泡与参谋建议逐条/一键采纳控制。
+ *   提供轻量内联选择气泡与助手建议逐条/一键采纳控制。
  *
  * 【边界约定】
  *   - 只包含非全屏遮罩类选择器与建议横幅；模态确认弹窗分布在 `modals/{intervention,workflow,safety}.js`。
@@ -97,7 +97,7 @@ export function ModelPickerPopover({ view }) {
         }),
       ),
       h('div', { style: { padding: '5px 10px 4px', fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-text-3)' } },
-        bi('选择参谋长使用的模型', 'Choose Chief Model')),
+        bi('选择助手使用的模型', 'Choose Chief Model')),
       h(
         'div',
         {
@@ -167,6 +167,24 @@ export function ModelPickerPopover({ view }) {
         ? h('div', { style: { padding: '8px 10px', fontSize: 11, color: 'var(--dnb-text-3)' } },
             catalog ? bi('没有其他可用模型，默认跟随主对话。', 'No extra providers found; following main chat.') : bi('正在加载模型…', 'Loading models…'))
         : null,
+      h(
+        'div',
+        {
+          'data-cui-model-advisor-hint': '1',
+          'data-hint-kind': (Boolean(currentRef) && (!followRef || currentRef !== followRef)) ? 'privacy' : 'same-model',
+          style: {
+            marginTop: 4,
+            padding: '6px 10px',
+            borderTop: '1px solid var(--dnb-border)',
+            fontSize: 10.5,
+            lineHeight: 1.45,
+            color: 'var(--dnb-text-3)',
+          },
+        },
+        (Boolean(currentRef) && (!followRef || currentRef !== followRef))
+          ? bi('复盘与顾问会诊会将当前会话摘要与关键工具结果发送至所选服务商，涉密项目请确认提供方。', 'Reviews & advisor consults send session summaries and key tool outputs to the selected provider.')
+          : bi('当前与主对话使用同一模型；选择更强或不同家族的模型作为顾问，把关互补效果更好。', 'Same model as main chat; pairing a stronger or different-family model improves review coverage.'),
+      ),
     ),
   )
 }
@@ -215,7 +233,7 @@ function describeSuggestionMeta(sug) {
     return {
       typeLabel: '⚠️ 申请关闭自定义拦截规则（需你确认）',
       impact: `涉及：${spec.wallTitle || sug.targetLabel || '这条自定义拦截规则'}（所有模式都要你同意）`,
-      expect: `同意后会${actText}，参谋长不能自己关闭`,
+      expect: `同意后会${actText}，助手不能自己关闭`,
       tone: '#ef4444',
       bg: 'rgba(239, 68, 68, 0.18)',
     }
@@ -233,7 +251,7 @@ function describeSuggestionMeta(sug) {
   }
   if (sug.kind === 'advice') {
     return {
-      typeLabel: '💡 参谋长建议',
+      typeLabel: '💡 助手建议',
       impact: `发给 @${shortAgentName(sug.targetLabel || sug.target || '主对话')} 的参考建议`,
       expect: '按建议调整方向或补上漏掉的检查',
       tone: 'var(--dnb-accent)',
@@ -290,7 +308,7 @@ export function SuggestionBanner({ view }) {
         'div',
         { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' } },
         h('span', { style: { fontSize: 12, fontWeight: 700, color: 'var(--dnb-text)' } },
-          `💡 参谋长建议 (${suggestions.length})`),
+          `💡 助手建议 (${suggestions.length})`),
         h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } },
           `已选 ${canExecuteCount}/${suggestions.length} 项，点右侧一起执行`),
       ),

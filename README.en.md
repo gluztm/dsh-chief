@@ -7,7 +7,7 @@
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
 <!-- HERO_BANNER_SLOT: replace this image when the next-gen custom hero artwork is ready -->
-<img src="assets/hero-banner.webp?v=2.2.0" alt="dsh-chief v2.2.0 Deep-Sea Translucent Orca and Geometric Safety Shield Hero" width="100%" />
+<img src="assets/hero-banner.webp?v=2.3.0" alt="dsh-chief v2.3.0 Deep-Sea Translucent Orca and Geometric Safety Shield Hero" width="100%" />
 
 <sub>Untouched in plain chats · Read-only L0 by default · Zero external deps · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">Video Demo (BV1Fksq6iEw8)</a></sub>
 
@@ -36,8 +36,8 @@ In DeepSeek Harness (DSH), the main chat AI reads code, edits files, and runs co
    ```bash
    dsh plugin --profile desktop add dsh-chief
    ```
-2. **Open the panel**: Reload or restart DSH, then click `✦ DSH 参谋长` in the top-right corner (or switch to the full-width top `Chief` tab).
-3. **Pick a preset**: Open top-bar `⚙️` and pick **🤝 Daily Co-Pilot** (or leave defaults alone to stay `L0` read-only); click red `⏹ Halt` anytime to stop.
+2. **Open the panel**: Reload or restart DSH, then click `✦ DSH 参谋长` in the top-right corner (new chats start in muted 0-byte standby—click **`Wake Now`** to enter the **Home** workbench, or switch to the full-width top tab).
+3. **Pick a preset**: Open top-bar `⋯` → Settings and pick **🤝 Daily Co-Pilot** (or leave defaults alone to stay `L0` read-only—you can still ask main chat to run read-only `chief.consult` reviews anytime); use the unified status pill for mute, mode & usage, or click red `⏹ Halt` anytime to stop.
 
 <details>
 <summary>More Install Options (GitHub / Release Tarball) & Host Compatibility</summary>
@@ -46,8 +46,8 @@ In DeepSeek Harness (DSH), the main chat AI reads code, edits files, and runs co
 # Install directly from GitHub main
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# Install v2.2.0 prebuilt Release tarball
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.2.0/dsh-chief-2.2.0.tgz
+# Install v2.3.0 prebuilt Release tarball
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.3.0/dsh-chief-2.3.0.tgz
 ```
 
 | DeepSeek Harness (DSH) Version | Panel / Board / Vaults / Safety Gate | Named Subagent Tree (`task.dispatch` / `team.*`) | Notes |
@@ -62,7 +62,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 ## Pick a Preset in 10 Seconds
 
-Open top-bar `⚙️` to switch presets (`L0–L3` file permissions stay decoupled from background supervision):
+Open top-bar `⋯` → Settings (or native DSH Settings) to switch presets (`L0–L3` file permissions stay decoupled from background supervision), and use the header status pill to toggle mute or mode:
 
 | Your situation | Pick this | What it does | Extra background cost? |
 | :--- | :--- | :--- | :--- |
@@ -94,9 +94,9 @@ Open top-bar `⚙️` to switch presets (`L0–L3` file permissions stay decoupl
 <sub>Built-in mistake prevention + Preset Packs v2 + per-rule <code>⏸</code> pause (AI cannot bypass)</sub>
 </td>
 <td width="50%" align="center">
-<img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - V3 Four Layout Architectures and Low-Glare Light Mode" /><br />
-<b>V3 Four Distinct Layouts &amp; Low-Glare Light Mode</b><br />
-<sub>Classic Clean / Warm Paper / Frosted Mist / Starlight with palette-only DIY overlays</sub>
+<img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - V3 Five Themes and Low-Glare Light Mode" /><br />
+<b>V3 Five Themes &amp; Low-Glare Light Mode</b><br />
+<sub>Classic Clean on top + Blueprint / Warm Paper / Frosted Mist / Starlight with palette-only DIY overlays</sub>
 </td>
 </tr>
 </table>
@@ -143,14 +143,15 @@ Open top-bar `⚙️` to switch presets (`L0–L3` file permissions stay decoupl
 ## Deep Dive
 
 <details>
-<summary>What Changed in v2.2.0 (Memory vs. Archives Split · 30-Item Security Audit)</summary>
+<summary>What Changed in v2.3.0 (Quiet Defaults · Cognitive Desktop · Advisor Consult · 5 Polished Themes)</summary>
 
-- **🧠 Clean Split Between Chief Memory & Project Archives**: Chief Memory converges into Preferences / Rapport / Clues with strict 0-byte isolation from `@lead` and Promote-to-Docs reserved for clues; background reviews cleanly separate personal habits from verified engineering dossiers.
-- **🛡️ 30-Item Full-Plugin Security Audit (Gemini Lead Audit & Fixes, Claude Co-Audit)**: Blocks relative and symlink reads targeting `.env` or private keys, hardens fail-closed localhost API guards, blocks SSRF/metadata probes, isolates cross-origin secrets, and hardens approval replay/elevation checks.
-- **🎙️ 4-Theme V3 Voice Stage, Serpentine Flow & Host Integration**: Adds a 4-theme Voice Stage and `🎙️ Notes` drawer, integrates native DSH Settings and persisted frosted-glass styling, and upgrades the horizontal serpentine task flow canvas.
-- **🔄 Live Model Auto-Follow & Long-Task Stability**: Tracks each window's active model independently without bleed, preserves Chinese punctuation in plan steps, and suppresses duplicate approval prompts or cooldown spin.
+- **🫥 Quiet Defaults, Slim Header & 3-Tier Head-Pat Chatter**: Plain chats stay muted with zero corner/rightbar clutter; the top bar merges mode, mute, and usage into one unified status pill while keeping `v2.3.0` and `★` in place; renames the primary tab to **Home**; clicking the header name plays a borderless character-wave pat cycling **Silent / Key-Points / Chatty** with zero-byte plain-chat isolation.
+- **🩺 Lightweight Advisor Consult (`chief.consult`) & Anti-Overblocking Fixes**: Main chat can request synchronous read-only second opinions across 4 self-check checkpoints even in `L0` advisor mode (with rate-limit anti-spam throttling, initial-goal anchoring, and `advisor.consult*` audit logging); prompts prioritize constructive project suggestions over adding restrictions, Auto-Pilot stops silently appending `forbidden`/`allowed` bounds, manual/`off` & Safety-Off modes skip idle-guard blocks, literal `forbidden_bound` matches prompt native `ask` confirmation, and `preset-secret-files` narrows bare `credentials` while linking wall pause with Safety Block toggles.
+- **📌 Persistent Cognitive Desktop Stage & In-Place Tuning**: Pins an always-visible Cognitive Desktop stage above Docs, adds 1-click **Desk / On Desk** card actions and a Home header strip, and adds inline sizing presets (`6/2.4kT` up to `24/9.6kT`) plus concurrent refresh race fixes.
+- **🎨 5 Balanced Themes & Frosted Mist (`glass`) Redesign**: Pins **Classic Clean** first across 5 distinct themes, redesigns **Frosted Mist** with cool ice-mist translucency, cleans up starfield noise, and merges the 5-dimension User Profile into clean single-paragraph cards.
+- **🛡️ Issue #8 Stream Hardening, TTS Singleflight Fix & 12-Module Refactor**: Handles DSH `0.2.2-rc.5` compact event stream terminal states safely, eliminates cross-reload/window TTS overlap, and splits 12 huge files cleanly into **64 backend + 80 frontend modules** (10-file MD5-locked safety kernel untouched).
 
-Read the full `v1.0.0` – `v2.2.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
+Read the full `v1.0.0` – `v2.3.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
 
 </details>
 
@@ -176,19 +177,19 @@ Read the full `v1.0.0` – `v2.2.0` history in 👉 **[Changelog (`CHANGELOG.md`
 </details>
 
 <details>
-<summary>Modular Architecture, 4 Model Tools & Local Security Guarantees (v2.2.0)</summary>
+<summary>Modular Architecture, 4 Model Tools & Local Security Guarantees (v2.3.0)</summary>
 
-`v2.2.0` ships **53 backend modules + 59 frontend modules** (zero external npm dependencies, acyclic, zero `export let`). See **[Architecture (`ARCHITECTURE.md`)](ARCHITECTURE.md)** and **[Evolution (`EVOLUTION.en.md`)](EVOLUTION.en.md)** for contracts and tradeoffs.
+`v2.3.0` ships **64 backend modules + 80 frontend modules** (zero external npm dependencies, acyclic, zero `export let`). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** and **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)** for contracts and tradeoffs.
 
 | Layer | Module Scope | Key Boundaries & Guarantees |
 | :--- | :--- | :--- |
-| **Frontend (`src/client/`)** | `59` modules (incl. 11 `v3/` layout modules, `voice-stage.js`, `settings-section.js`) | Sidebar + full-tab view; 27 same-origin loopback routes (fail-closed `403`) |
-| **Safety & Storage Kernel (`safety/` etc.)** | `9` modules in `safety/` + `chief-executor.js` (MD5 checksum locked) | `O_EXCL` cross-process atomic locks; compound/inline/symlink/quote-backslash de-obfuscation; `[REDACTED]` scrubbing |
-| **Isolated Studio & Bridges** | `memory.js`, `voice-inbox.js`, `remote-pager.js`, `external-memory*.js` | Memory, Profile, Voice Notes, Theme & Star stay strictly `0`-byte isolated from `@lead`; local CLIs + 6-channel HMAC pager |
+| **Frontend (`src/client/`)** | `80` modules (incl. 5-theme `v3/` + split style/tab modules, `chief-composer.js`, `voice-stage.js`, `settings-section.js`) | Sidebar + full-tab view; 27 same-origin loopback routes (fail-closed `403`) |
+| **Safety & Storage Kernel (`src/server/safety/` etc.)** | `9` modules in `src/server/safety/` + `chief-executor.js` (MD5 checksum locked) | `O_EXCL` cross-process atomic locks; compound/inline/symlink/quote-backslash de-obfuscation; `[REDACTED]` scrubbing |
+| **Isolated Studio & Bridges** | `src/server/memory/*`, `src/server/extensions/*` | Memory, Profile, Voice Notes, Theme & Star stay strictly `0`-byte isolated from `@lead`; local CLIs + 6-channel HMAC pager |
 
 | Tool Name | Purpose | Common Actions |
 | :--- | :--- | :--- |
-| `chief_board` | Task flow, cold archive search/pull, peer/chief requests, wall queries, compaction | `graph.plan`, `task.update`, `archive.search`, `archive.pull`, `wall.list`, `context.compact` |
+| `chief_board` | Task flow, cold archive search/pull, L0 read-only advisor consult, peer/chief requests, wall queries, compaction | `graph.plan`, `task.update`, `chief.consult`, `archive.search`, `archive.pull`, `wall.list`, `context.compact` |
 | `chief_memory` | Session hot items (`decisions`, `progress`, `verify`, `risks`) | `list`, `get`, `add`, `update`, `remove` |
 | `chief_boundaries` | Global `📌` redlines, must-do checks (`allowed`), and notes | `get`, `set`, `add`, `pin`, `remove` |
 | `chief_handoff` | Preview and emit self-contained cross-session Markdown handoff packets | `preview` / session handoff |
@@ -207,7 +208,7 @@ Read the full `v1.0.0` – `v2.2.0` history in 👉 **[Changelog (`CHANGELOG.md`
 | :--- | :--- |
 | [gluztm](https://github.com/gluztm) | Creator, product design, and maintainer |
 | [Claude](https://github.com/claude) | Security audit review, plain-language docs & UI copy overhaul, frontend polish, and preset theme style reference |
-| [Gemini](https://github.com/gemini-code-assist) | Full-plugin security audit & hardening, core features & `safety/` kernel, CI gates, frontend craft, and preset theme style reference |
+| [Gemini](https://github.com/gemini-code-assist) | Full-plugin security audit & hardening, core features & `src/server/safety/` kernel, CI gates, frontend craft, and preset theme style reference |
 | [Codex](https://github.com/codex) | Modular split, concurrency stress tests, red-team audits, and preset theme style reference |
 | [deepseek-ai](https://github.com/deepseek-ai) | DeepSeek Harness host runtime, SuperAgent support, and preset theme style reference |
 

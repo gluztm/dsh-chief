@@ -133,7 +133,7 @@ for (const modPath of topoOrder) {
 }
 
 // Enforce synchronized backend & client version constants
-const schemaPath = path.join(PKG_DIR, 'board-schema.js')
+const schemaPath = path.join(PKG_DIR, 'src', 'server', 'board', 'board-schema.js')
 const constPath = path.join(SRC_ROOT, 'constants.js')
 const backendBuildMatch = fs.readFileSync(schemaPath, 'utf8').match(/export\s+const\s+BACKEND_BUILD\s*=\s*['"]([^'"]+)['"]/)
 const frontendBuildMatch = fs.readFileSync(constPath, 'utf8').match(/export\s+const\s+EXPECTED_BACKEND_BUILD\s*=\s*['"]([^'"]+)['"]/)
@@ -143,7 +143,7 @@ if (!backendBuildVal || !frontendBuildVal) {
   fail(`Missing version constant: BACKEND_BUILD=${backendBuildVal || '(empty)'} EXPECTED_BACKEND_BUILD=${frontendBuildVal || '(empty)'}`)
 }
 if (backendBuildVal !== frontendBuildVal) {
-  fail(`Version mismatch: board-schema.js BACKEND_BUILD="${backendBuildVal}" !== src/client/constants.js EXPECTED_BACKEND_BUILD="${frontendBuildVal}"`)
+  fail(`Version mismatch: src/server/board/board-schema.js BACKEND_BUILD="${backendBuildVal}" !== src/client/constants.js EXPECTED_BACKEND_BUILD="${frontendBuildVal}"`)
 }
 
 const parts = []

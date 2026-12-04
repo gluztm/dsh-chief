@@ -11,7 +11,7 @@
  *   - `styles/base.js`           全局令牌、顶栏（含 `.dnb-ver-chip`）、通用控件、浮层与手风琴基础样式
  *   - `styles/modals.js`         战术舱、目标审批、冷库弹窗与四档权限审批卡片样式
  *   - `styles/archives.js`       工程记忆档案柜、回形针卷宗与“一沓纸”叠放档案样式
- *   - `styles/chief.js`          图钉戳、DS-Bot 叙事卡、参谋工作态流光 FX、思考深度仪与预算账本
+ *   - `styles/chief.js`          图钉戳、DS-Bot 叙事卡、助手工作态流光 FX、思考深度仪与预算账本
  *   - `styles/tasks-flow.js`     工作流任务抽屉、子代理卡片、交卷角标与任务板亮色适配样式
  *   - `styles/bubble.js`         Option A 液态融合协同水泡、官方 Logo 徽标与待命池样式
  *

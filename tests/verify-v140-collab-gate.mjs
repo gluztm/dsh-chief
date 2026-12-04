@@ -39,17 +39,17 @@ process.env.DSH_CHIEF_DATA_DIR = path.join(tmpHome, 'notebook')
 process.env.DSH_CHIEF_WALLS_FILE = path.join(tmpHome, 'chief', 'guard-walls.json')
 
 try {
-  const chiefMod = await import(pathToFileURL(path.join(PKG, 'chief.js')).href)
-  const execMod = await import(pathToFileURL(path.join(PKG, 'chief-executor.js')).href)
-  const stateMod = await import(pathToFileURL(path.join(PKG, 'chief-state.js')).href)
-  const storeMod = await import(pathToFileURL(path.join(PKG, 'board-store.js')).href)
-  const actionsMod = await import(pathToFileURL(path.join(PKG, 'board-actions.js')).href)
-  const toolsMod = await import(pathToFileURL(path.join(PKG, 'model-tools.js')).href)
-  const hooksMod = await import(pathToFileURL(path.join(PKG, 'runtime-hooks.js')).href)
-  const subMod = await import(pathToFileURL(path.join(PKG, 'subagent-runtime.js')).href)
-  const approvMod = await import(pathToFileURL(path.join(PKG, 'chief-approvals.js')).href)
-  const reviewMod = await import(pathToFileURL(path.join(PKG, 'chief-review.js')).href)
-  const guardWallsMod = await import(pathToFileURL(path.join(PKG, 'safety', 'guard-walls.js')).href)
+  const chiefMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/chief.js')).href)
+  const execMod = await import(pathToFileURL(path.join(PKG, 'src/server/chief-executor.js')).href)
+  const stateMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/chief-state.js')).href)
+  const storeMod = await import(pathToFileURL(path.join(PKG, 'src/server/board/board-store.js')).href)
+  const actionsMod = await import(pathToFileURL(path.join(PKG, 'src/server/board/board-actions.js')).href)
+  const toolsMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/model-tools.js')).href)
+  const hooksMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/runtime-hooks.js')).href)
+  const subMod = await import(pathToFileURL(path.join(PKG, 'src/server/board/subagent-runtime.js')).href)
+  const approvMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/chief-approvals.js')).href)
+  const reviewMod = await import(pathToFileURL(path.join(PKG, 'src/server/core/chief-review.js')).href)
+  const guardWallsMod = await import(pathToFileURL(path.join(PKG, 'src', 'server', 'safety', 'guard-walls.js')).href)
 
   function makeTestDeps(boardDir, {
     callLlmOverride,
@@ -586,7 +586,7 @@ try {
   // -------------------------------------------------------------------------
   // C7. Dynamic Persistent Guard Walls (`global` / `workspace` / `paused`) + Chief Craft + Anti-AI Remove
   // -------------------------------------------------------------------------
-  const protectedOtherRepo = path.join(tmpBase, 'DSHGuard', 'main.js')
+  const protectedOtherRepo = path.join(tmpBase, 'ProtectedRepo', 'main.js')
   const aiSaveAttempt = c7RunWallAction('model_tool', 'wall.save', {
     wall: { title: '非法AI篡改', ruleType: 'forbid_cmd', patterns: ['echo'] },
   })
@@ -598,12 +598,12 @@ try {
   const saveGlobalRes = execMod.mutateGuardWalls({
     op: 'save',
     wall: {
-      id: 'wall-protect-dshguard',
-      title: '保护核心仓库 DSHGuard',
+      id: 'wall-protect-core-repo',
+      title: '保护核心仓库 ProtectedRepo',
       ruleType: 'forbid_path',
-      patterns: ['DSHGuard'],
+      patterns: ['ProtectedRepo'],
       scope: 'global',
-      reason: '禁止任何会话越界修改或删除 DSHGuard',
+      reason: '禁止任何会话越界修改或删除 ProtectedRepo',
     },
     cwd: tmpWs,
     callerOrigin: 'human_ui',
@@ -629,7 +629,7 @@ try {
   // Switch wall to workspace-only (scoped to tmpWs) -> blocks in tmpWs, allows in tmpSiblingWs
   const wsSwitch = execMod.mutateGuardWalls({
     op: 'set_scope',
-    wallId: 'wall-protect-dshguard',
+    wallId: 'wall-protect-core-repo',
     scope: 'workspace',
     cwd: tmpWs,
     callerOrigin: 'human_ui',
@@ -705,7 +705,7 @@ try {
   const wallsNow = execMod.listGuardWalls({ cwd: tmpWs })
   assert.ok(wallsNow.some(w => w.title === '禁止强推主分支' && w.source === 'chief_crafted'), 'Approved wallProposal must persist into guard-walls.json')
 
-  const aiRemoveAttempt = c7RunWallAction('model_tool', 'wall.remove', { wallId: 'wall-protect-dshguard' })
+  const aiRemoveAttempt = c7RunWallAction('model_tool', 'wall.remove', { wallId: 'wall-protect-core-repo' })
   assert.equal(aiRemoveAttempt.ok, false, 'AI model tool must be blocked from removing guard walls')
 
   // Single-backslash regex JSON repair (`git\s+...`, `.\env`) in extractJsonObject
@@ -764,7 +764,7 @@ try {
   process.env.DSH_CHIEF_WALLS_FILE = c7MergeHomeWalls
   try {
     const seedSpecs = [
-      { id: 'wm-p1', title: 'pkg目录禁写', ruleType: 'forbid_path', patterns: ['pkg', 'WorkShop/pkg'], scope: 'global' },
+      { id: 'wm-p1', title: 'pkg目录禁写', ruleType: 'forbid_path', patterns: ['pkg', 'workspace/pkg'], scope: 'global' },
       { id: 'wm-p2', title: '凭据路径禁写', ruleType: 'forbid_path', patterns: ['.npmrc', '.env', '*.pem'], scope: 'global' },
       { id: 'wm-c1', title: '高危git禁跑', ruleType: 'forbid_cmd', patterns: ['git\\s+(checkout|reset)'], scope: 'global' },
       { id: 'wm-a1', title: 'npm发布审批', ruleType: 'require_approval_cmd', patterns: ['npm publish', 'npm unpublish'], scope: 'global' },
@@ -807,7 +807,7 @@ try {
     assert.equal(sameTypeOk.mergedCount, 2)
     assert.equal(sameTypeOk.createdCount, 1)
     assert.equal(sameTypeOk.wall.ruleType, 'forbid_path')
-    assert.deepEqual(sameTypeOk.wall.patterns, ['pkg', 'WorkShop/pkg', '.npmrc', '.env', '*.pem'])
+    assert.deepEqual(sameTypeOk.wall.patterns, ['pkg', 'workspace/pkg', '.npmrc', '.env', '*.pem'])
     assert.equal(execMod.listGuardWalls({ cwd: tmpWs }).length, 5)
 
     const autoMergeOk = execMod.mutateGuardWalls({

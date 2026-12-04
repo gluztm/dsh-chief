@@ -101,7 +101,7 @@ function flowRenderStepActionsRow({ stage, canBindStepMenu, stepApi, isAddingHer
           type: 'button',
           className: 'dnb-flow-step-text-btn',
           'data-active': stepApi.consultIdx === stage.planIndex ? '1' : '0',
-          title: bi('打开提问框，问主对话或参谋长', 'Ask main chat or Chief'),
+          title: bi('打开提问框，问主对话或助手', 'Ask main chat or Chief'),
           onClick: () => stepApi.onConsultStep(stage.planIndex),
         }, bi('提问', 'Ask'))
       : null,
@@ -116,7 +116,7 @@ function flowRenderStepActionsRow({ stage, canBindStepMenu, stepApi, isAddingHer
       ? h('button', {
           type: 'button',
           className: 'dnb-flow-mini-btn',
-          title: bi('更多操作：问参谋、标完成、删除', 'More: Ask Chief, Done, Delete'),
+          title: bi('更多操作：问助手、标完成、删除', 'More: Ask Chief, Done, Delete'),
           onClick: e => flowOpenStageMenu(stage, stepApi, e),
         }, '⋯')
       : null,
@@ -1450,7 +1450,11 @@ export function TaskBeamFlowView({
     ),
   )
 
-  const canvasMinH = Math.min(480, Math.max(210, Math.round(svgH * zoom) + 20))
+  const innerAvailW = canvasWidth > 120 ? Math.max(240, canvasWidth - 22) : 0
+  const fitScale = (zoom <= 1.001 && innerAvailW > 0 && svgW * zoom > innerAvailW)
+    ? (innerAvailW / svgW)
+    : zoom
+  const canvasMinH = Math.min(480, Math.max(210, Math.round(svgH * fitScale) + 20))
 
   return h(
     'div',
@@ -1509,7 +1513,7 @@ export function TaskBeamFlowView({
             minHeight: canvasMinH,
             maxHeight: 500,
             padding: 10,
-            textAlign: (!isLR || (svgW * zoom <= Math.max(canvasWidth - 20, 620))) ? 'center' : 'left',
+            textAlign: (!isLR || (svgW * fitScale <= Math.max(canvasWidth - 20, 620))) ? 'center' : 'left',
             cursor: 'grab',
           },
           onWheel: e => {
@@ -1546,8 +1550,8 @@ export function TaskBeamFlowView({
           'svg',
           {
             className: 'dnb-flow-svg',
-            width: Math.round(svgW * zoom),
-            height: Math.round(svgH * zoom),
+            width: Math.round(svgW * fitScale),
+            height: Math.round(svgH * fitScale),
             viewBox: `0 0 ${svgW} ${svgH}`,
             style: { display: 'inline-block', userSelect: 'none' },
           },

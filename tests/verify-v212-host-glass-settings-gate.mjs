@@ -75,7 +75,11 @@ try {
     else globalThis.localStorage = prevLs
   }
 
-  const stylesSrc = fs.readFileSync(path.join(PKG, 'src/client/v3/styles.js'), 'utf8')
+  const v3StylesDir = path.join(PKG, 'src/client/v3/styles')
+  const stylesSrc = [
+    fs.readFileSync(path.join(PKG, 'src/client/v3/styles.js'), 'utf8'),
+    ...fs.readdirSync(v3StylesDir).filter(f => f.endsWith('.js') && !f.startsWith('pages-')).sort().map(f => fs.readFileSync(path.join(v3StylesDir, f), 'utf8')),
+  ].join('\n')
   const clientBundle = fs.readFileSync(path.join(PKG, 'client.js'), 'utf8')
   for (const marker of ['--dsh-skin-bubble-alpha', '--dsh-skin-bubble-blur', 'data-cui-host-glass']) {
     assert.ok(stylesSrc.includes(marker), `G1 styles.js missing ${marker}`)
@@ -101,7 +105,7 @@ try {
   console.log(`[G2 PASS] ChiefSettingsSection & entry.js (${entryLines} lines) verified`)
 
   // =========================================================================
-  // G3: Full-page widescreen KPI grid (only in isPage && !isDock) & 1120px cap
+  // G3: Removed redundant .cui-kpi-grid, on-demand usage trigger & 1120px cap
   // =========================================================================
   const shellMod = await import(modUrl('src/client/v3/shell.js'))
   const baseProps = {
@@ -113,12 +117,13 @@ try {
   }
   const pageTree = shellMod.CuiWorkbench({ ...baseProps, isPage: true, isDock: false })
   const dockTree = shellMod.CuiWorkbench({ ...baseProps, isPage: true, isDock: true })
-  assert.ok(findNode(pageTree, n => String(n.props?.className || '').includes('cui-kpi-grid')), 'G3 full-page CuiWorkbench renders .cui-kpi-grid')
+  assert.equal(findNode(pageTree, n => String(n.props?.className || '').includes('cui-kpi-grid')), null, 'G3 full-page CuiWorkbench drops redundant .cui-kpi-grid')
   assert.equal(findNode(dockTree, n => String(n.props?.className || '').includes('cui-kpi-grid')), null, 'G3 narrow dock must NOT render .cui-kpi-grid')
+  assert.ok(findNode(pageTree, n => n.props && n.props['data-cui-usage-trigger'] === '1'), 'G3 CuiWorkbench renders on-demand usage trigger')
 
   const pagesStylesMod = await import(modUrl('src/client/v3/pages-styles.js'))
   assert.ok(pagesStylesMod.CSS_CUI_PAGES.includes('max-width: 1120px'), 'G3 pages-styles.js constrains widescreen width to 1120px')
-  console.log('[G3 PASS] Widescreen KPI overview & 1120px responsive layout verified')
+  console.log('[G3 PASS] Redundant KPI grid dropped, on-demand usage trigger & 1120px layout verified')
 
   // =========================================================================
   // G4: Emoji decluttering, tabular-nums, CSS hygiene & safety kernel MD5
@@ -152,16 +157,16 @@ try {
   }
 
   const EXPECTED_SAFETY_MD5_MAP = {
-    'chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
-    'safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
-    'safety/command-analyzer.js': 'e8756b7ef41d94ba219f762b7563f014',
-    'safety/guard-walls.js': '37c4811f24e6acd4471f26ed0e1889b8',
-    'safety/index.js': '3c9661bd7e281b911413493982a71cce',
-    'safety/invariant-guards.js': '1f03c39765f1400e265f0fe4d1799de7',
-    'safety/path-guard.js': 'b480219776335b5f9b35ebe3686fc023',
-    'safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
-    'safety/policy-plugin.js': 'f24fff12e577effa2cd99f3db38219a1',
-    'safety/tool-gate.js': '04a64665a08b87ea24d0575afb5a0a3e',
+    'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+    'src/server/safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
+    'src/server/safety/command-analyzer.js': 'e8756b7ef41d94ba219f762b7563f014',
+    'src/server/safety/guard-walls.js': '37c4811f24e6acd4471f26ed0e1889b8',
+    'src/server/safety/index.js': '3c9661bd7e281b911413493982a71cce',
+    'src/server/safety/invariant-guards.js': '1f03c39765f1400e265f0fe4d1799de7',
+    'src/server/safety/path-guard.js': 'b480219776335b5f9b35ebe3686fc023',
+    'src/server/safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
+    'src/server/safety/policy-plugin.js': 'f24fff12e577effa2cd99f3db38219a1',
+    'src/server/safety/tool-gate.js': '04a64665a08b87ea24d0575afb5a0a3e',
   }
   for (const [rel, expected] of Object.entries(EXPECTED_SAFETY_MD5_MAP)) {
     const actual = crypto.createHash('md5').update(fs.readFileSync(path.join(PKG, rel))).digest('hex')

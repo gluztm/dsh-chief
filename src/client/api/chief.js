@@ -1,5 +1,5 @@
 /**
- * src/client/api/chief.js — 参谋长视图、模型目录、协同水泡联动、审批/提权与许愿盒对话 API
+ * src/client/api/chief.js — 助手视图、模型目录、协同水泡联动、审批/提权与许愿盒对话 API
  *
  * 【核心职责】
  *   承载 `loadChiefView` / `loadChiefModels` / `updateSecConfig` / 场景预设一键套用、
@@ -159,6 +159,7 @@ export async function updateSecConfig(nextCfg) {
         safetyGuardModalOpen: true,
         safetyGuardModalScope: value.scope === 'global' ? 'global' : 'session',
         safetyGuardAgreed: false,
+        safetyGuardPauseWalls: Array.isArray(store.guardWalls) && store.guardWalls.some(w => w && w.activeNow),
       })
       return null
     }
@@ -209,6 +210,9 @@ export async function updateSecConfig(nextCfg) {
     const resolvedChiefName = (typeof value.chiefName === 'string')
       ? value.chiefName
       : (cfgObj && typeof cfgObj.chiefName === 'string' ? cfgObj.chiefName : null)
+    const resolvedChatterMode = (cfgObj && typeof cfgObj.chatterMode === 'string' && cfgObj.chatterMode)
+      ? cfgObj.chatterMode
+      : (typeof value.chatterMode === 'string' && value.chatterMode ? value.chatterMode : null)
     const resolvedExternalMemory = cfgObj && cfgObj.externalMemory && typeof cfgObj.externalMemory === 'object'
       ? cfgObj.externalMemory
       : null
@@ -234,11 +238,12 @@ export async function updateSecConfig(nextCfg) {
     patch({
       compactInputDraft: null,
       compactLowWarning: value.compactLowWarning || '',
-      ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedPager !== null)
+      ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedPager !== null)
         ? {
             chiefMeta: {
               ...store.chiefMeta,
               ...(resolvedChiefName !== null ? { chiefName: resolvedChiefName } : {}),
+              ...(resolvedChatterMode !== null ? { chatterMode: resolvedChatterMode } : {}),
               ...(resolvedExternalMemory !== null ? { externalMemory: resolvedExternalMemory } : {}),
               ...(resolvedTts !== null ? { tts: resolvedTts } : {}),
               ...(resolvedPager !== null ? { remotePager: resolvedPager } : {}),
@@ -259,8 +264,15 @@ export async function updateSecConfig(nextCfg) {
       ...(updatedSubagents ? { subagents: updatedSubagents } : {}),
     })
     if (resolvedLocks) void refresh()
-    if (nextCfg.ackHazardAlertId) {
-      // Quietly acknowledged; no intrusive toast needed
+    if (nextCfg.ackHazardAlertId || nextCfg._quietToast) {
+      // Quietly acknowledged (or interactive head-pat bubble handles its own feedback)
+    } else if (typeof nextCfg.chatterMode === 'string') {
+      const chatterMap = {
+        silent: bi('🤫 已切到「沉默模式」：仅硬阻塞或高危红线时打扰', '🤫 Silent mode: only alerts on hard blockers or hazards'),
+        keypoint: bi('✦ 已切到「关键点插话」：卡点或转折主动提示', '✦ Keypoint mode: interjects on blockers and milestones'),
+        chatty: bi('💬 已切到「话痨模式」：每轮都会热情插话陪聊', '💬 Chatty mode: active commentary after turns'),
+      }
+      patch({ notice: chatterMap[nextCfg.chatterMode] || bi('✦ 已更新交互频率', '✦ Chatter cadence updated') })
     } else if (nextCfg.emergencyStopIntervention) {
       patch({ notice: '⏹ 已急停：强介入和自动续跑都已停下' })
     } else if (typeof nextCfg.permissionMode === 'string') {
@@ -286,7 +298,7 @@ export async function updateSecConfig(nextCfg) {
       if (value.compactLowWarning) {
         patch({ notice: '⚠️ ' + value.compactLowWarning })
       } else if (normalizeMaxTurnsVal(nextCfg.tacticalModes.maxInterventionTurns) === 0 && Object.prototype.hasOwnProperty.call(nextCfg.tacticalModes, 'maxInterventionTurns') && !nextCfg.confirmedInterventionRisk) {
-        patch({ notice: '♾️ 已开启不限轮数：只要任务没完，参谋长就会一直催着继续' })
+        patch({ notice: '♾️ 已开启不限轮数：只要任务没完，助手就会一直催着继续' })
       } else if (typeof nextCfg.tacticalModes.intervention === 'boolean' && nextCfg.confirmedInterventionRisk) {
         const ko = value.immediateKickoff
         patch({
@@ -354,7 +366,7 @@ export async function updateSecConfig(nextCfg) {
       } else {
         patch({
           notice: nextCfg.modelRef
-            ? '参谋长当前模型：' + modelLabel
+            ? '助手当前模型：' + modelLabel
             : '已切回跟随主对话模型' + (followHint ? '（' + followHint + '）' : ''),
         })
       }
@@ -365,14 +377,14 @@ export async function updateSecConfig(nextCfg) {
         notice: nameEgg
           ? `彩蛋触发！「${resolvedChiefName}」已自动切换主题至「${nameEgg.skinLabelZh}」`
           : resolvedChiefName
-            ? `🏷️ 参谋长专属名字已设为「${resolvedChiefName}」`
-            : '🏷️ 已恢复参谋长默认名称',
+            ? `🏷️ 助手专属名字已设为「${resolvedChiefName}」`
+            : '🏷️ 已恢复助手默认名称',
       })
     } else if (typeof nextCfg.teamEffortMode === 'string') {
       patch({
         notice: nextCfg.teamEffortMode === 'manual'
-          ? '✋ 团队思考深度已设为手动，参谋长不会自动调整'
-          : '🪄 团队思考深度已设为自动，参谋长会按任务情况调整',
+          ? '✋ 团队思考深度已设为手动，助手不会自动调整'
+          : '🪄 团队思考深度已设为自动，助手会按任务情况调整',
       })
     } else if (nextCfg.directSetAgentEffort && typeof nextCfg.directSetAgentEffort === 'object') {
       const t = nextCfg.directSetAgentEffort.target || 'lead'
@@ -381,7 +393,7 @@ export async function updateSecConfig(nextCfg) {
     } else if (nextCfg.toggleLockAgentEffort && typeof nextCfg.toggleLockAgentEffort === 'object') {
       const t = nextCfg.toggleLockAgentEffort.target || 'lead'
       const l = Boolean(nextCfg.toggleLockAgentEffort.locked)
-      patch({ notice: l ? `🔒 已锁定 @${t} 的思考深度，参谋长不能自动改` : `🔓 已解锁 @${t} 的思考深度` })
+      patch({ notice: l ? `🔒 已锁定 @${t} 的思考深度，助手不能自动改` : `🔓 已解锁 @${t} 的思考深度` })
     } else if (nextCfg.preset) {
       const presetMap = {
         observer: bi('👁 已切到「只读旁观」：L0 · ⏸ 关停 · 低思考深度', '👁 Switched to Observer: L0 · Off · Low thinking'),
@@ -399,21 +411,21 @@ export async function updateSecConfig(nextCfg) {
     } else if (typeof nextCfg.notifySound === 'boolean') {
       patch({ notice: nextCfg.notifySound ? bi('🔊 已开启提示音', '🔊 Sound on') : bi('🔇 已关闭提示音', '🔇 Sound off') })
     } else if (nextCfg.tts && typeof nextCfg.tts === 'object') {
-      patch({ notice: bi('🎙️ 已保存语音参谋长设置', '🎙️ Chief voice settings saved') })
+      patch({ notice: bi('🎙️ 已保存语音助手设置', '🎙️ Chief voice settings saved') })
     } else if (nextCfg.remotePager && typeof nextCfg.remotePager === 'object') {
       patch({ notice: bi('📱 已保存手机远程传呼设置', '📱 Remote pager settings saved') })
     } else if (typeof nextCfg.sessionEnabled === 'boolean') {
       patch({
         notice: nextCfg.sessionEnabled
-          ? bi('✅ 已在本会话启用参谋长（提示词、看板与安全拦截已生效）', '✅ Chief enabled for this chat (prompts, board & Safety Block active)')
-          : bi('⏸ 已退出本会话参谋长（本会话恢复普通零侵入模式）', '⏸ Chief disabled for this chat (zero-intrusion mode)'),
+          ? bi('✅ 已在本会话启用助手（提示词、看板与安全拦截已生效）', '✅ Chief enabled for this chat (prompts, board & Safety Block active)')
+          : bi('⏸ 已退出本会话助手（本会话恢复普通零侵入模式）', '⏸ Chief disabled for this chat (zero-intrusion mode)'),
       })
       void refresh()
       void loadChiefView(false)
     } else if (typeof nextCfg.defaultAutoEnableSessions === 'boolean') {
       patch({
         notice: nextCfg.defaultAutoEnableSessions
-          ? bi('⚡ 新会话将默认自动启用参谋长', '⚡ New sessions will auto-enable Chief by default')
+          ? bi('⚡ 新会话将默认自动启用助手', '⚡ New sessions will auto-enable Chief by default')
           : bi('🛡 新会话已恢复默认按需启用（普通窗口零侵入）', '🛡 New sessions stay opt-in by default (zero intrusion)'),
       })
       void refresh()
@@ -421,7 +433,7 @@ export async function updateSecConfig(nextCfg) {
       patch({ notice: bi('💰 已更新托管费用上限', '💰 Spending limits updated') })
     } else if (typeof nextCfg.paceMode === 'string') {
       const paceNotice = nextCfg.paceMode === 'stopped'
-        ? '⏹ 已停止参谋长：自动推进和后台检查都已暂停'
+        ? '⏹ 已停止助手：自动推进和后台检查都已暂停'
         : nextCfg.paceMode === 'auto'
           ? '⚡ 已开启本对话托管：只管当前窗口，做完后会自动停下'
           : nextCfg.paceMode === 'smart'
@@ -455,7 +467,7 @@ export async function updateSecConfig(nextCfg) {
         safetyGuardModalOpen: true,
         safetyGuardModalScope: payload.scope === 'global' ? 'global' : 'session',
         safetyGuardAgreed: false,
-        safetyGuardPauseWalls: false,
+        safetyGuardPauseWalls: Array.isArray(store.guardWalls) && store.guardWalls.some(w => w && w.activeNow),
         tacticalMenuOpen: false,
       })
       return null
@@ -1019,7 +1031,7 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
           ...(createdSugCount > 0
             ? {
                 notice: hasWallRemovalOnly
-                  ? `⚠️ 参谋长申请关闭 ${value.wallRemovalProposals.length} 条自定义拦截规则，请在上方建议卡片里决定`
+                  ? `⚠️ 助手申请关闭 ${value.wallRemovalProposals.length} 条自定义拦截规则，请在上方建议卡片里决定`
                   : `✨ 已生成 ${createdSugCount} 条待确认建议，点顶部「▶ 执行建议」就能生效`,
               }
             : {}),

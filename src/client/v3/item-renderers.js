@@ -2,7 +2,7 @@
  * src/client/v3/item-renderers.js — 4 套完全独立的记忆与资料条目 React 组件 (`CuiMemoryListRenderer` / `CuiDocsListRenderer`)
  *
  * 定位差异与视觉形态分离：
- *   - **记忆 (`CuiMemoryListRenderer`)**：随身轻便签 / 脉络碎记（仅参谋私密，记大概细节与偏好）
+ *   - **记忆 (`CuiMemoryListRenderer`)**：随身轻便签 / 脉络碎记（仅助手私密，记大概细节与偏好）
  *     左侧细脉络色条 + 紧凑轻盈行 + 右侧微缩活力条 + 展开带「⤒ 沉淀为档案」按钮。
  *   - **资料 (`CuiDocsListRenderer`)**：工程经验卷宗 / 避坑手册（可递主对话复用）
  *     明显双层结构：顶部卷宗眉条（Wiki/桌面/全局/本局徽标 + 标签 + 快捷「↗ 递主对话」）+ 加粗标题 + 2 行摘要 + 元数据行。
@@ -18,6 +18,7 @@ import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
 import { clampTitle, timeLabel } from '../utils.js'
 import { cuiSplitMemoryText, CUI_DEFAULT_THEME } from './themes.js'
+import { Icon } from '../components/common.js'
 
 const CUI_MEM_BUCKET_META = {
   preference: {
@@ -180,6 +181,35 @@ function cuiRenderDocQuickRelay(it, onRelay, linkStyle = false) {
   }, bi('↗ 递主对话', '↗ Relay'))
 }
 
+function cuiRenderDocRibbonActions(it, { onRelay, onToggleDesktop, isBoundSession = false, linkStyle = false }) {
+  const pinned = Boolean(it && it.takenOut)
+  return h(
+    'div',
+    { className: 'cui-doc-ribbon-actions', onClick: e => e.stopPropagation() },
+    onToggleDesktop
+      ? h('button', {
+          type: 'button',
+          className: linkStyle ? 'cui-ed-link-btn cui-doc-desk-mini' : 'cui-doc-desk-mini',
+          'data-cui-doc-desk-btn': '1',
+          'data-pinned': pinned ? '1' : '0',
+          disabled: !pinned && !isBoundSession,
+          'data-cui-tip-title': pinned ? bi('从认知桌面撤回', 'Remove from Cognitive Desk') : bi('放上认知桌面', 'Pin to Cognitive Desk'),
+          'data-cui-tip-meta': pinned ? bi('主对话自动可见中', 'Active on Desk') : bi('常驻热存 (≤6 份)', 'Hot Context (Cap 6)'),
+          'data-cui-tip': pinned
+            ? bi('点击将这份资料撤回档案柜，立即释放桌面名额。', 'Unpin from Cognitive Desk to free context quota.')
+            : bi('放到桌面后主对话每轮自动看到它，适合当前任务反复对照。', 'Pin to Cognitive Desk so @lead sees it automatically every turn.'),
+          onClick: e => {
+            e.stopPropagation()
+            onToggleDesktop(it)
+          },
+        },
+          h(Icon, { name: 'pin', size: 10.5 }),
+          pinned ? bi('已在桌', 'On Desk') : bi('上桌', 'Pin'))
+      : null,
+    cuiRenderDocQuickRelay(it, onRelay, linkStyle),
+  )
+}
+
 /* ============================================================================
  * MEMORY LIST RENDERERS (轻便签 / 脉络碎记 — 4 distinct React structures)
  * ============================================================================ */
@@ -263,7 +293,7 @@ export function CuiMemoryListRenderer({
                   ? h('span', {
                       className: 'cui-ed-pin-badge',
                       'data-cui-tip-title': bi('常驻优先记忆', 'Pinned Memory'),
-                      'data-cui-tip': bi('已锁定活力度 100%，每次参谋交流都会优先带上它。', 'Locked at 100% vitality for Chief prompts.'),
+                      'data-cui-tip': bi('已锁定活力度 100%，每次助手交流都会优先带上它。', 'Locked at 100% vitality for Chief prompts.'),
                     }, bi('常驻', 'Pinned'))
                   : null,
               ),
@@ -371,7 +401,7 @@ export function CuiMemoryListRenderer({
                     ? h('span', {
                         className: 'cui-pin-dot',
                         'data-cui-tip-title': bi('常驻优先记忆', 'Pinned Memory'),
-                        'data-cui-tip': bi('已锁定活力度 100%，每次参谋交流都会优先带上它。', 'Locked at 100% vitality for Chief prompts.'),
+                        'data-cui-tip': bi('已锁定活力度 100%，每次助手交流都会优先带上它。', 'Locked at 100% vitality for Chief prompts.'),
                       })
                     : null,
                 ),
@@ -581,7 +611,7 @@ export function CuiMemoryListRenderer({
                   ? h('span', {
                       className: 'cui-pin-dot',
                       'data-cui-tip-title': bi('常驻优先记忆', 'Pinned Memory'),
-                      'data-cui-tip': bi('已锁定活力度 100%，每次参谋交流都会优先带上它。', 'Locked at 100% vitality for Chief prompts.'),
+                      'data-cui-tip': bi('已锁定活力度 100%，每次助手交流都会优先带上它。', 'Locked at 100% vitality for Chief prompts.'),
                     })
                   : null,
               ),
@@ -703,7 +733,7 @@ export function CuiDocsListRenderer({
                 }, h('span', { className: 'cui-doc-kind-dot', 'data-cat': cat, 'aria-hidden': 'true' }), cuiDocKindLabel(it)),
                 tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
               ),
-              cuiRenderDocQuickRelay(it, onRelay, true),
+              cuiRenderDocRibbonActions(it, { onRelay, onToggleDesktop, isBoundSession, linkStyle: true }),
             ),
             h('div', { className: 'cui-ed-entry-title cui-doc-title' }, it.title || bi('未命名经验档案', 'Untitled Playbook')),
             !isExpanded && preview ? h('div', { className: 'cui-doc-summary' }, preview) : null,
@@ -792,7 +822,7 @@ export function CuiDocsListRenderer({
                 cuiDocKindLabel(it)),
               tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
             ),
-            cuiRenderDocQuickRelay(it, onRelay, false),
+            cuiRenderDocRibbonActions(it, { onRelay, onToggleDesktop, isBoundSession, linkStyle: false }),
           ),
           h(
             'div',
@@ -894,7 +924,7 @@ export function CuiDocsListRenderer({
               }, cuiDocKindLabel(it)),
               tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
             ),
-            cuiRenderDocQuickRelay(it, onRelay, false),
+            cuiRenderDocRibbonActions(it, { onRelay, onToggleDesktop, isBoundSession, linkStyle: false }),
           ),
           h(
             'div',
@@ -992,7 +1022,7 @@ export function CuiDocsListRenderer({
               cuiDocKindLabel(it)),
             tags.map(tg => h('span', { key: tg, className: 'cui-doc-tag' }, `#${tg}`)),
           ),
-          cuiRenderDocQuickRelay(it, onRelay, false),
+          cuiRenderDocRibbonActions(it, { onRelay, onToggleDesktop, isBoundSession, linkStyle: false }),
         ),
         h(
           'div',

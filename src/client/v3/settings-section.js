@@ -1,5 +1,5 @@
 /**
- * src/client/v3/settings-section.js — DSH 原生「设置 -> 参谋长」分页 (`ChiefSettingsSection`)
+ * src/client/v3/settings-section.js — DSH 原生「设置 -> 助手」分页 (`ChiefSettingsSection`)
  *
  * 对齐 agent-crop 原生设置页设计：
  *   - 760px 居中单栏、12px 通透分区卡片、单选按钮卡、简洁阈值输入框与右下角浮动状态胶囊；
@@ -15,6 +15,8 @@ import {
   patch,
   saveUiSkin,
   saveHostGlass,
+  saveFontScale,
+  saveClaudeFont,
   savePlacementPref,
   openChiefInMainPage,
 } from '../store.js'
@@ -49,7 +51,7 @@ function cuiNsFmtTok(n) {
 function cuiNsSection(key, title, hint, children) {
   return h(
     'section',
-    { key, className: 'cui-ns-section' },
+    { key, id: `cui-ns-${key}`, className: 'cui-ns-section' },
     h(
       'div',
       { className: 'cui-ns-sec-head' },
@@ -102,12 +104,15 @@ export function ChiefSettingsSection() {
   const placementPref = (view && view.placementPref) || {
     placement: 'both',
     showComposerEntry: true,
-    showCornerTrigger: true,
+    showCornerTrigger: false,
+    autoOpenRightbar: false,
     hideInSubagent: true,
     subagentOpenMode: 'tab',
   }
   const placementMode = placementPref.placement || 'both'
   const hostGlassOn = Boolean(view.hostGlass)
+  const fontScaleVal = view.fontScale || 'standard'
+  const claudeFontVal = view.claudeFont || 'official'
 
   const perm = meta.permissionMode || 'advisor'
   const rm = meta.runMode || 'off'
@@ -153,7 +158,7 @@ export function ChiefSettingsSection() {
   const runVoiceProbe = async () => {
     setTtsBusy(true)
     setTtsProbeMsg('')
-    const sample = bi('你好，我是你的参谋长。语音与手记系统已就绪。', 'Hello from Chief. Voice playback is ready.')
+    const sample = bi('你好，我是你的助手。语音与手记系统已就绪。', 'Hello from Chief. Voice playback is ready.')
     try {
       if (ttsProv === 'browser') {
         const res = await speakChiefText(sample, {
@@ -196,20 +201,29 @@ export function ChiefSettingsSection() {
         'div',
         { className: 'cui-ns-head' },
         h('h2', null, `${chiefDisplayName(view)} · v${EXPECTED_BACKEND_BUILD}`),
-        h('p', null, bi('常用全局偏好直接收敛在 DSH 原生设置里；修改立即生效，不影响当前对话排版。', 'Global Chief preferences integrated directly into DSH Settings. Changes take effect immediately.')),
+        h('p', null, bi('常用全局偏好直接收敛在 DSH 原生设置里；高级选项已折叠收纳，按需展开。', 'Global Chief preferences integrated directly into DSH Settings. Advanced options stay folded until needed.')),
       ),
 
-      // 1. Identity, Theme & Host Transparency
+      h(
+        'nav',
+        { className: 'cui-ns-sticky-nav', 'aria-label': bi('设置分组导航', 'Settings Sections') },
+        h('a', { href: '#cui-ns-appearance' }, bi('外观与称呼', 'Appearance')),
+        h('a', { href: '#cui-ns-presets' }, bi('情景预设', 'Presets')),
+        h('a', { href: '#cui-ns-placement' }, bi('席位与入口', 'Placement')),
+        h('a', { href: '#cui-ns-alerts-safety' }, bi('语音 · 传呼 · 预算', 'Voice & Caps')),
+      ),
+
+      // 1. Identity, Theme & Host Transparency (Always Open)
       cuiNsSection(
         'appearance',
         bi('身份与视觉质感', 'Identity & Visual Style'),
-        bi('设置参谋长称呼、界面建筑风格，以及是否让全部主题跟随宿主壁纸做毛玻璃透底。', 'Configure Chief name, UI architecture, and optional host wallpaper frosted glass.'),
+        bi('设置助手称呼、界面建筑风格，以及是否让全部主题跟随宿主壁纸做毛玻璃透底。', 'Configure Chief name, UI architecture, and optional host wallpaper frosted glass.'),
         [
           h(
             'div',
             { key: 'name', className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
             h('div', { className: 'cui-ns-row-text' },
-              h('span', { className: 'cui-ns-label' }, bi('参谋长称呼', 'Chief Nickname')),
+              h('span', { className: 'cui-ns-label' }, bi('自定义称呼', 'Nickname')),
               h('span', { className: 'cui-ns-hint' }, bi('全局生效且仅自己可见；特定昵称会自动匹配对应色系。', 'Private across chats; brand nicknames auto-pair matching themes.'))),
             h(
               'div',
@@ -217,7 +231,7 @@ export function ChiefSettingsSection() {
               h('input', {
                 className: 'cui-ns-input',
                 maxLength: 24,
-                placeholder: bi('如：哈基米、小鲸鱼…', 'e.g. Chief, Hakimi…'),
+                placeholder: bi('如：小鲸鱼、贾维斯…', 'e.g. Chief, Jarvis…'),
                 value: nameDraft,
                 onChange: e => setNameDraft(e.target.value),
                 onKeyDown: e => {
@@ -257,6 +271,33 @@ export function ChiefSettingsSection() {
 
           h(
             'div',
+            { key: 'chatter', className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
+            h('div', { className: 'cui-ns-row-text' },
+              h('span', { className: 'cui-ns-label' }, bi('交互频率（摸头切档）', 'Interaction Cadence (Head-Pat)')),
+              h('span', { className: 'cui-ns-hint' }, bi('直接点击面板顶栏助手名字也可摸头循环切换三档发言节奏。', 'You can also click Chief’s name in the panel header to head-pat and cycle modes.'))),
+            h(
+              'div',
+              { className: 'cui-ns-chip-row' },
+              [
+                { key: 'silent', zh: '🤫 沉默', en: '🤫 Silent', tipZh: '已切到沉默模式', tipEn: 'Silent mode enabled' },
+                { key: 'keypoint', zh: '✦ 关键点插话', en: '✦ Keypoint', tipZh: '已切到关键点插话', tipEn: 'Keypoint mode enabled' },
+                { key: 'chatty', zh: '💬 话痨', en: '💬 Chatty', tipZh: '已切到话痨模式', tipEn: 'Chatty mode enabled' },
+              ].map(opt => {
+                const curChatter = ['silent', 'keypoint', 'chatty'].includes(meta.chatterMode) ? meta.chatterMode : 'keypoint'
+                return h('button', {
+                  key: opt.key,
+                  type: 'button',
+                  className: 'cui-ns-chip',
+                  'data-chatter-opt': opt.key,
+                  'data-active': curChatter === opt.key ? '1' : '0',
+                  onClick: () => void saveSec({ chatterMode: opt.key, _quietToast: true }, opt.tipZh, opt.tipEn),
+                }, bi(opt.zh, opt.en))
+              }),
+            ),
+          ),
+
+          h(
+            'div',
             { key: 'theme-grid', style: { display: 'grid', gap: 6 } },
             h('span', { className: 'cui-ns-label' }, bi('界面架构风格', 'Theme Architecture')),
             h(
@@ -280,7 +321,12 @@ export function ChiefSettingsSection() {
                   h(
                     'span',
                     { className: 'cui-ns-opt-body' },
-                    h('b', null, bi(spec.nameZh, spec.nameEn)),
+                    h(
+                      'span',
+                      { className: 'cui-ns-opt-head' },
+                      h('b', null, bi(spec.nameZh, spec.nameEn)),
+                      spec.badgeZh ? h('span', { className: 'cui-style-pill' }, bi(spec.badgeZh, spec.badgeEn)) : null,
+                    ),
                     h('span', null, bi(spec.taglineZh, spec.taglineEn)),
                   ),
                 )
@@ -290,10 +336,67 @@ export function ChiefSettingsSection() {
 
           h(
             'div',
+            { key: 'font-scale', className: 'cui-ns-row' },
+            h('div', { className: 'cui-ns-row-text' },
+              h('span', { className: 'cui-ns-label' }, bi('界面字号', 'Font Size')),
+              h('span', { className: 'cui-ns-hint' }, bi('调整正文字号与行距，不改变 2D/3D 星图画布缩放与命中坐标。', 'Adjust text readability globally without altering 2D/3D starfield canvas coordinates.'))),
+            h(
+              'div',
+              { className: 'cui-ns-chips' },
+              [
+                { key: 'compact', label: bi('紧凑', 'Compact') },
+                { key: 'standard', label: bi('标准', 'Standard') },
+                { key: 'large', label: bi('大字', 'Large') },
+              ].map(opt =>
+                h('button', {
+                  key: opt.key,
+                  type: 'button',
+                  className: 'cui-ns-chip',
+                  'data-ns-scale': opt.key,
+                  'data-active': fontScaleVal === opt.key ? '1' : '0',
+                  onClick: () => {
+                    saveFontScale(opt.key)
+                    flashNote(bi(`已切换字号：${opt.label}`, `Font size: ${opt.label}`))
+                  },
+                }, opt.label),
+              ),
+            ),
+          ),
+
+          h(
+            'div',
+            { key: 'claude-font', className: 'cui-ns-row' },
+            h('div', { className: 'cui-ns-row-text' },
+              h('span', { className: 'cui-ns-label' }, bi('温润纸感字体风格', 'Warm Paper Font Style')),
+              h('span', { className: 'cui-ns-hint' }, bi('仅在「温润纸感」主题下生效：默认采用典雅衬线标题 + 现代无衬线控件混排，也可切换为纯无衬线。', 'Applies in Warm Paper: editorial Serif headings + crisp Sans UI by default, or switch to all-Sans.'))),
+            h(
+              'div',
+              { className: 'cui-ns-chips' },
+              [
+                { key: 'official', label: bi('衬线混排', 'Serif Mix') },
+                { key: 'system', label: bi('纯无衬线', 'All Sans') },
+              ].map(opt =>
+                h('button', {
+                  key: opt.key,
+                  type: 'button',
+                  className: 'cui-ns-chip',
+                  'data-ns-claude-font': opt.key,
+                  'data-active': claudeFontVal === opt.key ? '1' : '0',
+                  onClick: () => {
+                    saveClaudeFont(opt.key)
+                    flashNote(bi(`已切换纸感字体：${opt.label}`, `Paper font: ${opt.label}`))
+                  },
+                }, opt.label),
+              ),
+            ),
+          ),
+
+          h(
+            'div',
             { key: 'host-glass', className: 'cui-ns-row' },
             h('div', { className: 'cui-ns-row-text' },
               h('span', { className: 'cui-ns-label' }, bi('跟随宿主壁纸通透（毛玻璃融合）', 'Match DSH Wallpaper Frosted Glass')),
-              h('span', { className: 'cui-ns-hint' }, bi('默认「晨雾琉璃」已同步皮肤中心透明与模糊参数；打开此项可让其余 3 套主题也透出当前壁纸。', 'Frosted Mist syncs with DSH bubble alpha/blur by default; enable to apply subtle frosted transparency to all themes.'))),
+              h('span', { className: 'cui-ns-hint' }, bi('默认「晨雾琉璃」已同步皮肤中心透明与模糊参数；打开此项可让其余主题也透出当前壁纸。', 'Frosted Mist syncs with DSH bubble alpha/blur by default; enable to apply subtle frosted transparency to all themes.'))),
             h(Switch, {
               checked: v3Theme === 'glass' || hostGlassOn,
               disabled: v3Theme === 'glass',
@@ -329,85 +432,11 @@ export function ChiefSettingsSection() {
         ],
       ),
 
-      // 2. Placement & Entry Surfaces
-      cuiNsSection(
-        'placement',
-        bi('工作区席位与入口', 'Workspace Placement & Entry'),
-        bi('控制参谋长出现在右侧栏还是对话顶栏全屏视图，以及新会话是否静默待命。', 'Choose whether Chief lives in the right sidebar, top conversation tab, or both.'),
-        [
-          h(
-            'div',
-            { key: 'place', className: 'cui-ns-grid-3' },
-            [
-              { key: 'both', title: bi('右侧栏 + 主页面', 'Sidebar + Main'), hint: bi('默认。边聊边看或大屏整理随时切', 'Best of both worlds') },
-              { key: 'topTab', title: bi('仅主页面（不占侧栏）', 'Main Tab Only'), hint: bi('对话顶栏「参谋长」标签页进入', 'Keeps sidebars clean') },
-              { key: 'sidebar', title: bi('仅右侧栏', 'Sidebar Only'), hint: bi('始终作为右侧伴随边栏存在', 'Compact sidekick dock') },
-            ].map(opt =>
-              h(
-                'button',
-                {
-                  key: opt.key,
-                  type: 'button',
-                  className: 'cui-ns-option',
-                  'data-active': placementMode === opt.key ? '1' : '0',
-                  onClick: () => {
-                    savePlacementPref({ placement: opt.key })
-                    flashNote(bi('席位布局已更新', 'Placement saved'))
-                  },
-                },
-                h('span', { className: 'cui-ns-radio', 'aria-hidden': 'true' }),
-                h('span', { className: 'cui-ns-opt-body' },
-                  h('b', null, opt.title),
-                  h('span', null, opt.hint)),
-              ),
-            ),
-          ),
-
-          h(
-            'div',
-            { key: 'composer-btn', className: 'cui-ns-row' },
-            h('span', { className: 'cui-ns-label' }, bi('输入框旁保留快捷按钮', 'Show button next to chat composer')),
-            h(Switch, {
-              checked: placementPref.showComposerEntry !== false,
-              onChange: on => {
-                savePlacementPref({ showComposerEntry: on })
-                flashNote(bi('入口设置已更新', 'Entry updated'))
-              },
-            }),
-          ),
-
-          h(
-            'div',
-            { key: 'corner-btn', className: 'cui-ns-row' },
-            h('span', { className: 'cui-ns-label' }, bi('右下角保留浮动快捷钮', 'Show floating corner button')),
-            h(Switch, {
-              checked: placementPref.showCornerTrigger !== false,
-              onChange: on => {
-                savePlacementPref({ showCornerTrigger: on })
-                flashNote(bi('入口设置已更新', 'Entry updated'))
-              },
-            }),
-          ),
-
-          h(
-            'div',
-            { key: 'auto-enable', className: 'cui-ns-row' },
-            h('div', { className: 'cui-ns-row-text' },
-              h('span', { className: 'cui-ns-label' }, bi('新会话默认自动启用参谋长', 'Auto-enable Chief in new sessions')),
-              h('span', { className: 'cui-ns-hint' }, bi('推荐关闭：普通聊天保持零打扰，按需手动开启。', 'Recommended off: plain chats stay undisturbed.'))),
-            h(Switch, {
-              checked: Boolean(meta.defaultAutoEnableSessions),
-              onChange: on => void saveSec({ defaultAutoEnableSessions: on }, '默认会话开关已更新', 'Default opt-in updated'),
-            }),
-          ),
-        ],
-      ),
-
-      // 3. Scenario Presets
+      // 2. Scenario Presets (Always Open for 1-click daily setup)
       cuiNsSection(
         'presets',
         bi('场景运行节奏', 'Collaboration Presets'),
-        bi('一键调整当前参谋长的话语权重与后台守护强度（随时可在工作台顶栏切换）。', 'Quickly switch permission & background patrol presets.'),
+        bi('一键调整当前助手的话语权重与后台守护强度（随时可在工作台顶栏切换）。', 'Quickly switch permission & background patrol presets.'),
         [
           h(
             'div',
@@ -434,6 +463,92 @@ export function ChiefSettingsSection() {
           ),
         ],
       ),
+
+      // 3-5. Progressive Disclosure Folded Advanced Sections
+      h(
+        'details',
+        { className: 'cui-ns-details', id: 'cui-ns-placement' },
+        h(
+          'summary',
+          { className: 'cui-ns-details-sum' },
+          h('span', null, bi('进阶配置：席位布局、语音引擎 (TTS/VAD)、提醒与托管预算上限', 'Advanced: Placement, Voice (TTS/VAD), Alerts & Managed Caps')),
+          h('span', { className: 'cui-ns-details-tag' }, bi('按需展开', 'Expand')),
+        ),
+        h(
+          'div',
+          { className: 'cui-ns-details-body' },
+          cuiNsSection(
+            'placement',
+            bi('工作区席位与入口', 'Workspace Placement & Entry'),
+            bi('控制助手出现在右侧栏还是对话顶栏全屏视图，以及新会话是否静默待命。', 'Choose whether Chief lives in the right sidebar, top conversation tab, or both.'),
+            [
+              h(
+                'div',
+                { key: 'place', className: 'cui-ns-grid-3' },
+                [
+                  { key: 'both', title: bi('右侧栏 + 主页面', 'Sidebar + Main'), hint: bi('默认。边聊边看或大屏整理随时切', 'Best of both worlds') },
+                  { key: 'topTab', title: bi('仅主页面（不占侧栏）', 'Main Tab Only'), hint: bi('对话顶栏「助手」标签页进入', 'Keeps sidebars clean') },
+                  { key: 'sidebar', title: bi('仅右侧栏', 'Sidebar Only'), hint: bi('始终作为右侧伴随边栏存在', 'Compact sidekick dock') },
+                ].map(opt =>
+                  h(
+                    'button',
+                    {
+                      key: opt.key,
+                      type: 'button',
+                      className: 'cui-ns-option',
+                      'data-active': placementMode === opt.key ? '1' : '0',
+                      onClick: () => {
+                        savePlacementPref({ placement: opt.key })
+                        flashNote(bi('席位布局已更新', 'Placement saved'))
+                      },
+                    },
+                    h('span', { className: 'cui-ns-radio', 'aria-hidden': 'true' }),
+                    h('span', { className: 'cui-ns-opt-body' },
+                      h('b', null, opt.title),
+                      h('span', null, opt.hint)),
+                  ),
+                ),
+              ),
+
+              h(
+                'div',
+                { key: 'composer-btn', className: 'cui-ns-row' },
+                h('span', { className: 'cui-ns-label' }, bi('输入框旁保留快捷按钮', 'Show button next to chat composer')),
+                h(Switch, {
+                  checked: placementPref.showComposerEntry !== false,
+                  onChange: on => {
+                    savePlacementPref({ showComposerEntry: on })
+                    flashNote(bi('入口设置已更新', 'Entry updated'))
+                  },
+                }),
+              ),
+
+              h(
+                'div',
+                { key: 'corner-btn', className: 'cui-ns-row' },
+                h('span', { className: 'cui-ns-label' }, bi('右下角保留浮动快捷钮', 'Show floating corner button')),
+                h(Switch, {
+                  checked: placementPref.showCornerTrigger === true,
+                  onChange: on => {
+                    savePlacementPref({ showCornerTrigger: on })
+                    flashNote(bi('入口设置已更新', 'Entry updated'))
+                  },
+                }),
+              ),
+
+              h(
+                'div',
+                { key: 'auto-enable', className: 'cui-ns-row' },
+                h('div', { className: 'cui-ns-row-text' },
+                  h('span', { className: 'cui-ns-label' }, bi('新会话默认自动启用助手', 'Auto-enable Chief in new sessions')),
+                  h('span', { className: 'cui-ns-hint' }, bi('推荐关闭：普通聊天保持零打扰，按需手动开启。', 'Recommended off: plain chats stay undisturbed.'))),
+                h(Switch, {
+                  checked: Boolean(meta.defaultAutoEnableSessions),
+                  onChange: on => void saveSec({ defaultAutoEnableSessions: on }, '默认会话开关已更新', 'Default opt-in updated'),
+                }),
+              ),
+            ],
+          ),
 
       // 4. Voice & Hands-Free
       cuiNsSection(
@@ -605,7 +720,7 @@ export function ChiefSettingsSection() {
       cuiNsSection(
         'alerts-safety',
         bi('提醒、用量上限与安全护栏', 'Alerts, Budget & Safety'),
-        bi('保持静默保护与可控预算；详细审计日志与远程传呼 Webhook 配置可在参谋长工作台查看。', 'Desktop alerts, managed budget circuit breakers & safety summary.'),
+        bi('保持静默保护与可控预算；详细审计日志与远程传呼 Webhook 配置可在助手工作台查看。', 'Desktop alerts, managed budget circuit breakers & safety summary.'),
         [
           h(
             'div',
@@ -614,7 +729,7 @@ export function ChiefSettingsSection() {
               h('span', { className: 'cui-ns-hint' }, bi('安全拦截总态', 'Safety Guard')),
               h('b', null, effectiveSafetyOn ? bi('保护开启', 'Active') : bi('已关闭', 'Off'))),
             h('div', { className: 'cui-ns-stat-cell' },
-              h('span', { className: 'cui-ns-hint' }, bi('累计参谋调用', 'Total Calls')),
+              h('span', { className: 'cui-ns-hint' }, bi('累计助手调用', 'Total Calls')),
               h('b', null, `${ledger.totalCalls || 0} / ${cuiNsFmtTok(ledger.totalTokens || 0)}`)),
             h('div', { className: 'cui-ns-stat-cell' },
               h('span', { className: 'cui-ns-hint' }, bi('本轮托管计数', 'Managed Run')),
@@ -735,7 +850,7 @@ export function ChiefSettingsSection() {
                 patch({ tab: 'boundaries', settingsOpen: false, themeOpen: false })
                 openChiefInMainPage()
               },
-            }, bi('前往参谋安全边界 →', 'Open Safety Guards →')),
+            }, bi('前往助手安全边界 →', 'Open Safety Guards →')),
             h('button', {
               type: 'button',
               className: 'cui-ns-chip',
@@ -746,6 +861,8 @@ export function ChiefSettingsSection() {
             }, bi('配置手机远程传呼 →', 'Open Remote Pager →')),
           ),
         ],
+      ),
+        ),
       ),
 
       noteMsg ? h('div', { className: 'cui-ns-note' }, noteMsg) : null,

@@ -22,6 +22,7 @@ import {
   runtimeRefs,
 } from './store.js'
 import { refresh } from './api.js'
+import { disposeChiefTtsClient } from './tts.js'
 import {
   Panel,
   SessionProbe,
@@ -44,6 +45,10 @@ export function createClientPlugin() {
       runtimeRefs.navigation = ctx.uiWorkspace || null
       runtimeRefs.layout = ctx.layout || null
 
+      ctx.effect(() => () => {
+        try { disposeChiefTtsClient() } catch {}
+      }, 'dsh-chief: stop tts on dispose')
+
       ctx.effect(() => {
         void refresh()
         const timer = setInterval(() => void refresh(), 4000)
@@ -53,6 +58,7 @@ export function createClientPlugin() {
       ctx.effect(() => {
         const trySeedOnce = () => {
           try {
+            if (!store.placementPref || store.placementPref.autoOpenRightbar !== true) return
             if (runtimeRefs.initialRightbarSeeded || runtimeRefs.userDismissedChief) return
             seedRightbarIfEmpty()
           } catch {}

@@ -1,12 +1,12 @@
 /**
- * src/client/components/modals/intervention.js — 参谋介入授权、无限轮次、托管与离家预设确认弹窗
+ * src/client/components/modals/intervention.js — 助手介入授权、无限轮次、托管与离家预设确认弹窗
  *
  * 【核心职责】
  *   承载 `InterventionConfirmModal`（含 `MODAL_WALL_TYPE_TAG`）、`UnlimitedTurnsConfirmModal`、
- *   `AutoPilotConfirmModal` 与 `AwayPresetConfirmModal`，把控参谋接管深度与托管预算风险确认。
+ *   `AutoPilotConfirmModal` 与 `AwayPresetConfirmModal`，把控助手接管深度与托管预算风险确认。
  *
  * 【边界约定】
- *   - 专注参谋介入级别与托管行为确认弹窗；高危工具操作审批见 `modals/safety.js`。
+ *   - 专注助手介入级别与托管行为确认弹窗；高危工具操作审批见 `modals/safety.js`。
  */
 
 import { React, h } from '../../react-runtime.js'
@@ -184,8 +184,8 @@ export function InterventionConfirmModal({ view, board }) {
               'data-tone': 'blue',
               disabled: suggestBusy || objLocked,
               title: trimmedDraft && !(lastWasAiGuess && trimmedDraft === lastAiText.trim())
-                ? '根据你写的内容，让参谋长帮你改得更清楚'
-                : '让参谋长按当前对话帮你写一个目标，可多点几次换个写法',
+                ? '根据你写的内容，让助手帮你改得更清楚'
+                : '让助手按当前对话帮你写一个目标，可多点几次换个写法',
               onClick: () => void handleSuggestObjective(),
             }, suggestBusy
               ? '生成中…'
@@ -435,8 +435,8 @@ export function InterventionConfirmModal({ view, board }) {
         h('div', { style: { fontWeight: 600, color: 'var(--dnb-text)', marginBottom: 3 } }, '开启后会发生什么（请注意风险）：'),
         h('div', { style: { color: '#60a5fa', marginBottom: 4, fontWeight: 600 } },
           `• 当前权限：${INTERVENTION_TIER_DESC[permMode] || INTERVENTION_TIER_DESC.advisor}`),
-        h('div', null, '• 会多花 Token：主对话每次停下来，参谋长都会检查一遍，还可能继续发消息。'),
-        h('div', null, '• 会主动插话：参谋长会自己插话或安排下一步；点红色「⏹ 急停」能随时停下。'),
+        h('div', null, '• 会多花 Token：主对话每次停下来，助手都会检查一遍，还可能继续发消息。'),
+        h('div', null, '• 会主动插话：助手会自己插话或安排下一步；点红色「⏹ 急停」能随时停下。'),
         h('div', null, `• 卡住会自动停：到 ${normalizeMaxTurnsVal(tm.maxInterventionTurns) === 0 ? '♾️ 不限轮数' : (normalizeMaxTurnsVal(tm.maxInterventionTurns) + ' 轮')} 或连续没进展时，会自动停下来防止死循环。`),
       ),
       // Dual Mandatory Disclaimers
@@ -445,7 +445,7 @@ export function InterventionConfirmModal({ view, board }) {
         { className: 'dnb-disclaimer-box' },
         h('div', { style: { marginBottom: 4 } },
           h('strong', null, '说明 1（效果看模型）：'),
-          '参谋长检查准不准、能不能守住红线，很依赖你选的模型能力。不同模型理解规则的稳定度不一样，效果也会有差别。',
+          '助手检查准不准、能不能守住红线，很依赖你选的模型能力。不同模型理解规则的稳定度不一样，效果也会有差别。',
         ),
         h('div', null,
           h('strong', null, '说明 2（规则冲突）：'),
@@ -552,7 +552,7 @@ export function UnlimitedTurnsConfirmModal({ view }) {
         { className: 'dnb-disclaimer-box' },
         h('div', { style: { marginBottom: 4 } },
           h('strong', null, '会一直往下推：'),
-          '开启后，只要参谋长觉得任务还没做完，就会一直发指令让它继续跑，不再限制轮数。',
+          '开启后，只要助手觉得任务还没做完，就会一直发指令让它继续跑，不再限制轮数。',
         ),
         h('div', null,
           h('strong', null, '费钱且可能反复拉锯：'),
@@ -616,7 +616,7 @@ export function AutoPilotConfirmModal({ view }) {
         h('div', { style: { marginBottom: 4 } },
           h('strong', null, bi('1. 后台盯着进度（不串台）：', '1. Watch progress per chat: ')),
           bi(
-            '参谋长会按你的权限等级（L0–L3）盯着目标和红线，出错或断线时帮忙续上。它不会改全局固定红线，也不会翻看长期冷库资料。',
+            '助手会按你的权限等级（L0–L3）盯着目标和红线，出错或断线时帮忙续上。它不会改全局固定红线，也不会翻看长期冷库资料。',
             'Watches goals and rules under your permission level (L0–L3) and resumes dropped chats. Never edits global pinned rules or cold archives.',
           ),
         ),

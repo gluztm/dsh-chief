@@ -100,6 +100,12 @@ export function Icon({ name, size = 14, style, filled = false }) {
       )
     case 'chevron':
       return h('svg', props, h('path', { d: 'm9 18 6-6-6-6' }))
+    case 'more':
+      return h('svg', props,
+        h('circle', { cx: 5, cy: 12, r: 1.65, fill: 'currentColor', stroke: 'none' }),
+        h('circle', { cx: 12, cy: 12, r: 1.65, fill: 'currentColor', stroke: 'none' }),
+        h('circle', { cx: 19, cy: 12, r: 1.65, fill: 'currentColor', stroke: 'none' }),
+      )
     case 'arrowUp':
       return h('svg', props, h('path', { d: 'M12 19V5' }), h('path', { d: 'm6 11 6-6 6 6' }))
     case 'link':
@@ -460,8 +466,8 @@ export function SearchDrawer({ view }) {
             className: 'dnb-pill dnb-pill-accent',
             style: { height: 30 },
             onClick: askModel,
-            title: bi('直接发给参谋长来回答或安排', 'Send directly to DSH Chief to answer or handle'),
-          }, h(Icon, { name: 'sparkles', size: 12 }), bi('问参谋长', 'Ask Chief'))
+            title: bi('直接发给助手来回答或安排', 'Send directly to DSH Chief to answer or handle'),
+          }, h(Icon, { name: 'sparkles', size: 12 }), bi('问助手', 'Ask Chief'))
         : null,
     ),
     Array.isArray(view.askHits)
@@ -550,7 +556,7 @@ function classifyBulletTagTone(tag, body = '') {
   ) {
     return { tone: isBenignQuietStatusText(body) ? 'muted' : 'coral' }
   }
-  if (/参谋长建议|参谋建议|建议/.test(t)) {
+  if (/助手建议|参谋长建议|参谋建议|建议/.test(t)) {
     return { tone: 'accent' }
   }
   if (/用户需要提供|需用户提供|需你提供|需您提供|需你确认|需您确认/.test(t)) {

@@ -1,5 +1,5 @@
 /**
- * src/client/components/modals/workflow.js — 档案接力、全局蒸馏、参谋建议、沉淀与交接协同弹窗
+ * src/client/components/modals/workflow.js — 档案接力、全局蒸馏、助手建议、沉淀与交接协同弹窗
  *
  * 【核心职责】
  *   承载 `ArchiveRelayModal`、`DistillToGlobalModal`、`ChiefAdviceModal`、`HazardHaltModal`、
@@ -80,13 +80,13 @@ export function ArchiveRelayModal({ view }) {
           value: m.target || 'lead',
           disabled: busy,
           style: {
-            height: 28,
+            height: 30,
             borderRadius: 7,
             border: '1px solid var(--dnb-border-strong)',
             background: 'var(--dnb-card)',
             color: 'var(--dnb-text)',
-            fontSize: 11.5,
-            padding: '0 8px',
+            fontSize: 12,
+            padding: '0 24px 0 10px',
             flex: 1,
             minWidth: 120,
           },
@@ -101,13 +101,13 @@ export function ArchiveRelayModal({ view }) {
           value: m.mode || 'followup',
           disabled: busy,
           style: {
-            height: 28,
+            height: 30,
             borderRadius: 7,
             border: '1px solid var(--dnb-border-strong)',
             background: 'var(--dnb-card)',
             color: 'var(--dnb-text)',
-            fontSize: 11.5,
-            padding: '0 8px',
+            fontSize: 12,
+            padding: '0 24px 0 10px',
           },
           onChange: e => patch({ archiveRelayModal: { ...m, mode: e.target.value } }),
         },
@@ -120,7 +120,7 @@ export function ArchiveRelayModal({ view }) {
         rows: 3,
         disabled: busy,
         style: { fontSize: 12, minHeight: 74, resize: 'vertical' },
-        placeholder: '写一句附带要求，参谋长会连同资料一起发过去（比如：改代码时别动现有测试）…',
+        placeholder: '写一句附带要求，助手会连同资料一起发过去（比如：改代码时别动现有测试）…',
         value: m.instruction || '',
         onChange: e => patch({ archiveRelayModal: { ...m, instruction: e.target.value } }),
       }),
@@ -179,14 +179,14 @@ export function DistillToGlobalModal({ view }) {
       h(
         'div',
         { style: { fontSize: 12, color: 'var(--dnb-text-2)', lineHeight: 1.5 } },
-        `参谋长会从「${countLabel}」里挑出以后还能用的经验，存到「🌐 全局档案柜」。一次性的过程记录会自动过滤，原档案默认保留。`,
+        `助手会从「${countLabel}」里挑出以后还能用的经验，存到「🌐 全局档案柜」。一次性的过程记录会自动过滤，原档案默认保留。`,
       ),
       h('textarea', {
         className: 'dnb-textarea',
         rows: 2,
         disabled: busy,
         style: { fontSize: 12, minHeight: 56, resize: 'vertical' },
-        placeholder: '可选：告诉参谋长重点留哪些内容（比如：打包命令或踩坑记录）…',
+        placeholder: '可选：告诉助手重点留哪些内容（比如：打包命令或踩坑记录）…',
         value: m.instruction || '',
         onChange: e => patch({ distillGlobalModal: { ...m, instruction: e.target.value } }),
       }),
@@ -243,7 +243,7 @@ export function ChiefAdviceModal({ view }) {
       h(
         'div',
         { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
-        h('span', { style: { fontSize: 13.5, fontWeight: 700, color: 'var(--dnb-accent)' } }, '💡 参谋长给你的建议'),
+        h('span', { style: { fontSize: 13.5, fontWeight: 700, color: 'var(--dnb-accent)' } }, '💡 助手给你的建议'),
         h('button', {
           type: 'button',
           className: 'dnb-icon-btn',
@@ -255,7 +255,7 @@ export function ChiefAdviceModal({ view }) {
       h(
         'div',
         { style: { fontSize: 13, fontWeight: 600, color: 'var(--dnb-text)', lineHeight: 1.5 } },
-        m.title || '参谋长有一条新建议',
+        m.title || '助手有一条新建议',
       ),
       m.reason
         ? h('div', { style: { fontSize: 12, color: 'var(--dnb-text-2)', lineHeight: 1.5 } }, m.reason)
@@ -321,7 +321,7 @@ export function ChiefAdviceModal({ view }) {
           onClick: async () => {
             if (m.isSynthetic || !m.id) {
               patch({ chiefAdviceModal: null })
-              await submitChiefBar('请采纳此参谋建议并递交主对话推进：' + draft)
+              await submitChiefBar('请采纳此助手建议并递交主对话推进：' + draft)
             } else {
               await decideSuggestion(m, 'approve')
               patch({ chiefAdviceModal: null })
@@ -419,7 +419,7 @@ export function HazardHaltModal({ view }) {
             wordBreak: 'break-word',
           },
         },
-        m.reason || '继续操作可能会改坏东西或触犯红线，参谋长已经停了下来。',
+        m.reason || '继续操作可能会改坏东西或触犯红线，助手已经停了下来。',
       ),
       m.objective
         ? h(

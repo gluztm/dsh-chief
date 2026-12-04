@@ -6,7 +6,7 @@
  *     `.dnb-voice-inbox-card` / `.dnb-voice-inbox-row` 等既有测试钩子；
  *   - 根据 `themeId` (`slate` | `linen` | `glass` | `prism`) 呈现 4 套差异化结构与光影语言；
  *   - 独立收纳「语音手记箱」：语音口述不再混入「资料」页签，在此一处暂存并经梦境整理
- *     自动分拣入「参谋记忆」或「经验与档案柜」。
+ *     自动分拣入「助手记忆」或「经验与档案柜」。
  */
 
 import { React, h } from '../react-runtime.js'
@@ -70,7 +70,7 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
   const handoffDraft = typeof view.voiceHandoffDraft === 'string' ? view.voiceHandoffDraft.trim() : ''
   const wakeHint = (() => {
     const shortN = chiefShortName(view)
-    return shortN && shortN !== '参谋长' ? `${shortN} / 参谋长` : '参谋长'
+    return shortN && shortN !== '助手' ? `${shortN} / 助手` : '助手'
   })()
 
   const statusTitle = stageState === 'recording'
@@ -219,7 +219,7 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
       type: 'button',
       className: 'dnb-voice-stage-pill-btn',
       'data-active': view.voiceWakeEnabled ? '1' : '0',
-      title: bi('开启后喊参谋长名字会自动回复并进入语音模式', 'Say Chief name to wake and start voice chat'),
+      title: bi('开启后喊助手名字会自动回复并进入语音模式', 'Say Chief name to wake and start voice chat'),
       onClick: () => {
         if (typeof runtimeRefs.toggleWakeWord === 'function') void runtimeRefs.toggleWakeWord()
       },
@@ -337,7 +337,7 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
           { className: 'dnb-voice-handoff-card' },
           h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 650, opacity: 0.9 } },
             h(Icon, { name: 'target', size: 12 }),
-            bi('参谋长整理好的待办（需你点确认再发给主对话）：', 'Task Draft for @lead (confirm to send):')),
+            bi('助手整理好的待办（需你点确认再发给主对话）：', 'Task Draft for @lead (confirm to send):')),
           h('div', { style: { fontSize: 11.5, lineHeight: 1.45, opacity: 0.95, wordBreak: 'break-word' } }, handoffDraft),
           h(
             'div',
