@@ -40,6 +40,34 @@ export function registerPeerDirectoryReader(fn) {
   peerDirectoryReader = typeof fn === 'function' ? fn : null
 }
 
+let harnessLeadWakeHandler = null
+
+/** Register post-settlement Lead wakeup handler from chief-network.js without introducing a circular ESM import. */
+export function registerHarnessLeadWakeHandler(fn) {
+  harnessLeadWakeHandler = typeof fn === 'function' ? fn : null
+}
+
+const DEFAULT_HARNESS_TIMEOUT_MS = 10 * 60_000
+
+function resolveHarnessTimeoutMs(explicitMs) {
+  if (explicitMs !== undefined && explicitMs !== null && explicitMs !== '') {
+    const n = Number(explicitMs)
+    if (Number.isFinite(n)) {
+      if (n <= 0) return 0
+      return Math.max(100, Math.min(60 * 60_000, Math.round(n)))
+    }
+  }
+  const envRaw = process.env.DSH_CHIEF_HARNESS_TIMEOUT_MS
+  if (envRaw !== undefined && envRaw !== null && String(envRaw).trim() !== '') {
+    const n = Number(envRaw)
+    if (Number.isFinite(n)) {
+      if (n <= 0) return 0
+      return Math.max(100, Math.min(60 * 60_000, Math.round(n)))
+    }
+  }
+  return DEFAULT_HARNESS_TIMEOUT_MS
+}
+
 const PROBE_EXTERNAL_PROVIDER_NAMES = [
   'codex',
   'claude-code',
@@ -834,6 +862,7 @@ export async function dispatchBubbleHarness(deps, {
   force = false,
   allowAutoEnroll = true,
   chainNext = null,
+  timeoutMs = undefined,
   _chainDepth = 0,
 } = {}) {
   const rid = String(rootId || 'global').trim() || 'global'
@@ -977,7 +1006,10 @@ export async function dispatchBubbleHarness(deps, {
     })
     if (recentList.length > 16) recentList.splice(0, recentList.length - 16)
   }
+  let settled = false
+  let timedOut = false
   ac.signal.addEventListener('abort', () => {
+    if (timedOut) return
     recordRunHistory('aborted', runEntry.tailText || '已被急停中断')
   }, { once: true })
 
@@ -1071,11 +1103,12 @@ export async function dispatchBubbleHarness(deps, {
   const writeSettlementReceipt = (childIdVal, outText, ok = true) => {
     const rawBodyTxt = String(outText || '').trim() || (ok ? '外部 Harness 任务已完成' : '外部 Harness 执行未返回有效结果')
     const bodyTxt = clamp(scrubExternalMemoryText(rawBodyTxt), 1400)
+    const mailId = nextId('mail')
     mutateChiefState((st) => {
       const ws = ensureWorkspace(st, rid)
       const harnessRoot = `harness:${cleanProvider}`
       ws.mailbox.push({
-        id: nextId('mail'),
+        id: mailId,
         from: `@${cleanProvider}`,
         fromSession: childIdVal || cleanProvider,
         fromRootId: harnessRoot,
@@ -1103,6 +1136,20 @@ export async function dispatchBubbleHarness(deps, {
       })
       if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
     })
+    return { mailId, bodyTxt }
+  }
+
+  const notifyLeadOnHarnessSettlement = (mailId, bodyTxt, ok, isTimedOut = false) => {
+    if (!harnessLeadWakeHandler) return
+    void Promise.resolve(harnessLeadWakeHandler(deps, {
+      rootId: rid,
+      provider: cleanProvider,
+      label: taskLabel,
+      ok,
+      timedOut: isTimedOut,
+      bodyText: bodyTxt,
+      mailId,
+    })).catch(() => {})
   }
 
   let childId = runKey
@@ -1205,9 +1252,35 @@ export async function dispatchBubbleHarness(deps, {
       try { fs.rmSync(tmpOutFile, { force: true }) } catch {}
     }
 
+    const effectiveTimeoutMs = resolveHarnessTimeoutMs(timeoutMs)
+    let timeoutTimer = null
+    if (effectiveTimeoutMs > 0) {
+      timeoutTimer = setTimeout(() => {
+        if (settled || ac.signal.aborted) return
+        settled = true
+        timedOut = true
+        try { ac.abort() } catch {}
+        try { if (handle && typeof handle.terminate === 'function') handle.terminate() } catch {}
+        if (activeRuns) activeRuns.delete(runKey)
+        const timeoutLabel = effectiveTimeoutMs >= 1000
+          ? `${Math.round(effectiveTimeoutMs / 1000)} 秒`
+          : `${effectiveTimeoutMs}ms`
+        const partial = sanitizeStreamTail(runEntry.tailText || rawTailCombined || '', 600)
+        const timeoutMsg = `外部 CLI @${cleanProvider} 执行超过 ${timeoutLabel} 已自动超时终止并释放编队锁${partial ? `；最后输出片段：${partial}` : '（无文本输出）'}`
+        recordRunHistory('timeout', timeoutMsg)
+        const rec = writeSettlementReceipt(childId, timeoutMsg, false)
+        notifyLeadOnHarnessSettlement(rec.mailId, rec.bodyTxt, false, true)
+        cleanTmpOut()
+      }, effectiveTimeoutMs)
+      if (typeof timeoutTimer.unref === 'function') timeoutTimer.unref()
+    }
+
     if (handle && handle.done && typeof handle.done.then === 'function') {
       Promise.resolve(handle.done)
         .then((outcome) => {
+          if (settled || ac.signal.aborted) return
+          settled = true
+          if (timeoutTimer) clearTimeout(timeoutTimer)
           let outText = ''
           if (tmpOutFile) {
             try {
@@ -1217,7 +1290,6 @@ export async function dispatchBubbleHarness(deps, {
           if (!outText) outText = outChunks.join('').trim()
           const errTail = errChunks.join('').trim().slice(-400)
           const exitCode = outcome && typeof outcome.exitCode === 'number' ? outcome.exitCode : 0
-          if (ac.signal.aborted) return
           if (activeRuns) activeRuns.delete(runKey)
           if (exitCode !== 0) {
             const diagParts = [outText, errTail].filter(Boolean)
@@ -1226,26 +1298,36 @@ export async function dispatchBubbleHarness(deps, {
               ? `退出码 ${exitCode}：${clamp(combinedDiag, 1200)}`
               : `外部 CLI 进程以退出码 ${exitCode} 结束`
             recordRunHistory('error', combinedDiag || failMsg)
-            writeSettlementReceipt(childId, failMsg, false)
+            const rec = writeSettlementReceipt(childId, failMsg, false)
+            notifyLeadOnHarnessSettlement(rec.mailId, rec.bodyTxt, false, false)
           } else {
             const doneMsg = outText || '本机 CLI 任务已执行完成'
             recordRunHistory('done', outText || rawTailCombined || doneMsg)
-            writeSettlementReceipt(childId, doneMsg, true)
-            triggerChainNext(doneMsg)
+            const rec = writeSettlementReceipt(childId, doneMsg, true)
+            if (normChainNext) {
+              triggerChainNext(doneMsg)
+            } else {
+              notifyLeadOnHarnessSettlement(rec.mailId, rec.bodyTxt, true, false)
+            }
           }
         })
         .catch((err) => {
-          if (ac.signal.aborted) return
+          if (settled || ac.signal.aborted) return
+          settled = true
+          if (timeoutTimer) clearTimeout(timeoutTimer)
           const errMsg = (err && err.message) || err || 'CLI 调用失败'
           if (activeRuns) activeRuns.delete(runKey)
           recordRunHistory('error', String(errMsg))
-          writeSettlementReceipt(childId, errMsg, false)
+          const rec = writeSettlementReceipt(childId, errMsg, false)
+          notifyLeadOnHarnessSettlement(rec.mailId, rec.bodyTxt, false, false)
         })
         .finally(() => {
+          if (timeoutTimer) clearTimeout(timeoutTimer)
           cleanTmpOut()
           if (activeRuns) activeRuns.delete(runKey)
         })
     } else {
+      if (timeoutTimer) clearTimeout(timeoutTimer)
       cleanTmpOut()
     }
   }

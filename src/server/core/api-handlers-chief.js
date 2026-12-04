@@ -590,6 +590,7 @@ export async function handleChiefLink(ctx, req, res) {
 
     if (op === 'bubble_emergency_stop') {
       const subagents = runtime && typeof runtime.get === 'function' ? runtime.get('subagents') : null
+      const agentsSvc = runtime && typeof runtime.get === 'function' ? runtime.get('agents') : null
       let stoppedCount = 0
       if (deps.hostState.activeBubbleRuns instanceof Map) {
         for (const [rKey, run] of [...deps.hostState.activeBubbleRuns.entries()]) {
@@ -605,14 +606,28 @@ export async function handleChiefLink(ctx, req, res) {
           stoppedCount += 1
         }
       }
-      if (subagents && typeof subagents.interrupt === 'function') {
-        for (const peer of (dirNow.targets || [])) {
-          if (peer && peer.status === 'running' && peer.id && (peer.kind === 'subagent' || peer.kind === 'peer-session')) {
+      for (const peer of (dirNow.targets || [])) {
+        if (!peer || !peer.id) continue
+        if (peer.kind === 'subagent' && peer.status === 'running') {
+          if (subagents && typeof subagents.interrupt === 'function') {
             try {
               subagents.interrupt(peer.id, { kind: 'user' })
               stoppedCount += 1
             } catch {}
           }
+        } else if (peer.kind === 'peer-session' && peer.id !== rootA) {
+          if (peer.status === 'running' && agentsSvc && typeof agentsSvc.get === 'function') {
+            try {
+              const peerAgent = agentsSvc.get(peer.id)
+              if (peerAgent && typeof peerAgent.cancel === 'function') {
+                peerAgent.cancel({ kind: 'user' })
+                stoppedCount += 1
+              }
+            } catch {}
+          }
+          try {
+            deps.hostState.activeAutoContinue?.cancelSession?.(peer.id, 'bubble emergency stop')
+          } catch {}
         }
       }
       try {

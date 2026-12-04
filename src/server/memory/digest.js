@@ -491,10 +491,10 @@ export function renderDigest(board, extras) {
       : ''
 
     const sections = [
+      { key: '协同进度', build: () => linkedPeersLines(extras, 4), hold: 0 },
       { key: '规划', build: () => planLines(board, 6), hold: ANCHOR_RESERVE },
       { key: '断点', build: () => cursorLines(board), hold: ANCHOR_RESERVE },
       { key: '待办', build: () => taskLines(board, 10), hold: ANCHOR_RESERVE },
-      { key: '协同进度', build: () => linkedPeersLines(extras, 4), hold: ANCHOR_RESERVE },
       { key: '团队任务', build: () => teamTaskLines(extras && extras.teamTasks, 8), hold: ANCHOR_RESERVE },
       {
         key: '取出档案',
@@ -514,7 +514,8 @@ export function renderDigest(board, extras) {
     let used = head.join('\n').length
     for (const section of sections) {
       const hold = hasAnchors ? section.hold || 0 : 0
-      const room = DIGEST_BUDGET - used - hold
+      const rawRoom = DIGEST_BUDGET - used - hold
+      const room = (section.key === '协同进度' && rawRoom < 260) ? 260 : rawRoom
       if (room < 80) {
         dropped.push(section.key)
         continue
@@ -537,7 +538,7 @@ export function renderDigest(board, extras) {
     const winPsTip = hostPlatform === 'win32'
       ? '\n  · Windows PowerShell 速查：多条命令用 `;` 勿用 `&&`，删文件用 `Remove-Item -Force` 勿用 `rm -f`，无 `head`，避开 Store `python` stub。'
       : ''
-    head.push(
+    const rulesText =
       '【强制执行铁律 · 严禁只说不调工具】\n'
       + '  1. 逢变必记：定目标、拆任务、切换推进(doing)/受阻(blocked)/完成(done)、产出结论或断点时，必须当轮调用 chief_board（graph.plan / task.update / cursor.set / note.write）或 chief_memory 落盘，纯文字口头宣告无效。\n'
       + '  2. 逢协必传：派发子代理、给子代理/主代理/联动窗口传话同步关键发现时，必须调用 chief_board 的 task.dispatch / team.steer / mail.send（务必写明目标代理名，跨会话子代理须带「会话名/子代理名」）；若调用 wait_agent 或等待跨会话回复，切勿无上限干等，超时后先查 mail.inbox 或主动 mail.send 催促对方 lead。\n'
@@ -546,13 +547,14 @@ export function renderDigest(board, extras) {
       + (extras && extras.smartCompactActive
         ? '\n  5. 智选压缩协同：当前已启用「✦ 智选」无阈值共管（硬阈值不触发）；当完成一个阶段子步、排查收口、或上下文占用接近 35%+ 时，主动调用 chief_board({ action: "context.compact", text: "本阶段关键事实与断点摘要" })，由助手自动抢救归档入本会话档案柜并轻装压缩。'
         : '')
-      + winPsTip,
-    )
+      + winPsTip
     if (dropped.length) {
       head.push('预算不够，这些段没进：' + dropped.join('、') + '。需要就用 chief_board snapshot 取全量。')
     }
-    let text = head.concat(body).join('\n')
-    if (text.length > DIGEST_BUDGET + 450) text = text.slice(0, DIGEST_BUDGET + 450) + '\n…（看板摘要已截断，用 chief_board 取全量）'
+    const coreText = head.concat(body).join('\n')
+    let text = [coreText, rulesText].filter(Boolean).join('\n')
+    const maxLen = DIGEST_BUDGET + rulesText.length + 200
+    if (text.length > maxLen) text = text.slice(0, maxLen) + '\n…（看板摘要已截断，用 chief_board 取全量）'
     return text
   } catch {
     return ''

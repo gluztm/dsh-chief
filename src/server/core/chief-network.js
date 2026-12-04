@@ -37,6 +37,7 @@ import {
   stripCheckpointNoise,
   isInternalCheckpointNoise,
 } from './chief-state.js'
+import { isChiefSessionEnabled } from './state-schema.js'
 import { loadDshLlm } from './chief-models.js'
 
 let chiefDirectRequestHook = null
@@ -1102,6 +1103,17 @@ async function deliverSinglePeer(deps, directory, peer, {
   const runtime = deps.runtime
   const agentsSvc = runtime ? runtime.get('agents') : null
   const subagentsSvc = runtime ? runtime.get('subagents') : null
+  const senderRoot = String(fromRootId || (fromSession && deps.resolveRootSessionId && deps.resolveRootSessionId(fromSession)) || directory.rootId || '').trim()
+  const targetRoot = String(peer.rootId || directory.rootId || '').trim()
+  const participantRoots = [...new Set([senderRoot, targetRoot].filter(Boolean))].sort()
+  const channelType = participantRoots.length >= 2 ? 'pair' : 'internal'
+  const auditRootId = targetRoot || directory.rootId || ''
+
+  const cleanFromLabel = String(fromLabel || '').trim()
+  const isFromChief = !fromSession || /^(?:DSH\s*助手|chief|dsh-chief|助手|参谋长|参谋|系统)/i.test(cleanFromLabel)
+  const isCrossSession = Boolean(senderRoot && targetRoot && senderRoot !== targetRoot)
+  const senderIsChild = Boolean(fromSession && senderRoot && fromSession !== senderRoot)
+
   const safeBlocks = Array.isArray(imageBlocks) ? imageBlocks : []
   const safePaths = Array.isArray(savedImagePaths) ? savedImagePaths : []
   const imgCount = Math.max(safeBlocks.length, safePaths.length)
@@ -1115,9 +1127,23 @@ async function deliverSinglePeer(deps, directory, peer, {
         : (mode === 'steer'
             ? `[DSH 助手插话 · 来自 ${fromLabel}]`
             : `[DSH 助手递话 · 来自 ${fromLabel}]`))
-  const footerGuide = envelopeKind === 'inquiry'
-    ? '（请顺手调用 chief_board({ action: "inquiry.reply", text: "…" }) 原路作答，无需中断手头当前任务！）'
-    : `（如遇到需要助手协调、建议、或提权执行的需求，可调用 chief_board({ action: "chief.request", text: "…" }) 或 mail.send({ target: "chief", text: "…" })）`
+  let footerGuide = `（如遇到需要助手协调、建议、或提权执行的需求，可调用 chief_board({ action: "chief.request", text: "…" }) 或 mail.send({ target: "chief", text: "…" })）`
+  if (envelopeKind === 'inquiry') {
+    footerGuide = '（请顺手调用 chief_board({ action: "inquiry.reply", text: "…" }) 原路作答，无需中断手头当前任务！）'
+  } else if (isCrossSession && !isFromChief) {
+    const replyTarget = senderIsChild ? fromSession : senderRoot
+    const senderTitle = (deps.sessionName && deps.sessionName(runtime, (agentsSvc && agentsSvc.get(senderRoot)) || senderRoot))
+      || ('会话 ' + senderRoot.replace(/^session-/, '').slice(0, 8))
+    const replyDisplay = (cleanFromLabel && !/^(?:agent|lead)$/i.test(cleanFromLabel))
+      ? cleanFromLabel
+      : senderTitle
+    footerGuide = `（处理完毕或需向发件方「${replyDisplay}」回传结果时，请调用 chief_board({ action: "mail.send", target: "${replyTarget}", text: "结果或回复内容" }) 原路回信，切勿只发给 "chief"（那仅通知本窗口助手）；如需本窗口助手协助可另调 chief_board({ action: "chief.request", text: "…" })）`
+  } else if (!isCrossSession && !isFromChief && fromSession && peer.id && fromSession !== peer.id) {
+    const localReplyTarget = fromSession === targetRoot
+      ? 'lead'
+      : ((cleanFromLabel && !/^agent$/i.test(cleanFromLabel)) ? cleanFromLabel : fromSession)
+    footerGuide = `（如需回复发件方「${localReplyTarget}」，请调用 chief_board({ action: "mail.send", target: "${localReplyTarget}", text: "…" })；如需本窗口助手协助可另调 chief_board({ action: "chief.request", text: "…" })）`
+  }
   const formatted = `${headerTag}${subject ? ' ' + subject : ''}\n${textWithImagePaths}\n\n${footerGuide}`
 
   let deliveredPhysical = false
@@ -1130,12 +1156,6 @@ async function deliverSinglePeer(deps, directory, peer, {
   let resolveError = ''
   let hadHardError = false
   let pathBBlocked = false
-
-  const senderRoot = String(fromRootId || (fromSession && deps.resolveRootSessionId && deps.resolveRootSessionId(fromSession)) || directory.rootId || '').trim()
-  const targetRoot = String(peer.rootId || directory.rootId || '').trim()
-  const participantRoots = [...new Set([senderRoot, targetRoot].filter(Boolean))].sort()
-  const channelType = participantRoots.length >= 2 ? 'pair' : 'internal'
-  const auditRootId = targetRoot || directory.rootId || ''
 
   // Gate 0: Refuse unbacked / stale phantom entries outright (no Path A/B, never mark readBy)
   if (peer.kind === 'stale' || peer.routable === false) {
@@ -1211,7 +1231,36 @@ async function deliverSinglePeer(deps, directory, peer, {
   if (mode !== 'silent') {
     // Path A: Subagent delivery via DSH native subagents service
     if (peer.kind === 'subagent' && subagentsSvc) {
-      const caller = (agentsSvc && peer.rootId && agentsSvc.get(peer.rootId)) || deps.findLiveCallerAgent(runtime, peer.rootId, null)
+      let caller = agentsSvc && peer.rootId ? agentsSvc.get(peer.rootId) : null
+      if (!caller && peer.rootId) {
+        const ctrl = runtime && typeof runtime.get === 'function' ? runtime.get('sessionController') : null
+        if (ctrl && typeof ctrl.resolveAgent === 'function') {
+          try {
+            const resRoot = await ctrl.resolveAgent(peer.rootId)
+            if (resRoot && resRoot.agent) {
+              caller = resRoot.agent
+            } else if (resRoot && resRoot.error) {
+              resolveErrorCode = String(resRoot.error.code || '')
+              resolveError = String(resRoot.error.message || resRoot.error)
+              errorNote = formatDeliveryFailureHint(resolveErrorCode, resolveError)
+            }
+          } catch (errRoot) {
+            resolveErrorCode = String((errRoot && errRoot.code) || '')
+            resolveError = String((errRoot && errRoot.message) || errRoot)
+            errorNote = formatDeliveryFailureHint(resolveErrorCode, resolveError)
+          }
+        }
+      }
+      if (!caller && typeof deps.findLiveCallerAgent === 'function') {
+        const candCaller = deps.findLiveCallerAgent(runtime, peer.rootId, null)
+        const candId = candCaller && candCaller.id ? String(candCaller.id) : ''
+        const candRoot = candId && typeof deps.resolveRootSessionId === 'function'
+          ? String(deps.resolveRootSessionId(candId, candCaller) || '')
+          : ''
+        if (candCaller && (!peer.rootId || candRoot === peer.rootId || candId === peer.rootId)) {
+          caller = candCaller
+        }
+      }
       if (caller) {
         try {
           let targetChildId = (peer.id && peer.id !== peer.rootId && (!fromSession || peer.id !== fromSession))
@@ -1430,6 +1479,22 @@ async function deliverSinglePeer(deps, directory, peer, {
       const ws = ensureWorkspace(state, auditRootId || directory.rootId)
       ws.mailbox.push(mailItem)
       if (ws.mailbox.length > MAIL_CAP) ws.mailbox = ws.mailbox.slice(-MAIL_CAP)
+      if (
+        channelType === 'pair'
+        && senderRoot
+        && targetRoot
+        && senderRoot !== targetRoot
+        && !String(senderRoot).startsWith('harness:')
+      ) {
+        const senderWs = ensureWorkspace(state, senderRoot)
+        if (!senderWs.mailbox.some(m => m && m.id === mailItem.id)) {
+          senderWs.mailbox.push({
+            ...mailItem,
+            readBy: Array.isArray(mailItem.readBy) ? [...mailItem.readBy] : [],
+          })
+          if (senderWs.mailbox.length > MAIL_CAP) senderWs.mailbox = senderWs.mailbox.slice(-MAIL_CAP)
+        }
+      }
     })
   }
 
@@ -1555,7 +1620,19 @@ export async function consumePreStepDelta(deps, agent) {
       if (alreadyRead) continue
 
       mail.readBy = [...new Set([...(mail.readBy || []), sessionId, ...(identity?.self ? [identity.self] : [])])]
-      deltaLines.push(`- 📨 来自 **${mail.from}** 的协同来信${mail.subject ? '（' + mail.subject + '）' : ''}：${mail.text}`)
+      const isCrossInbound = Boolean(
+        mail.fromRootId
+        && mail.fromRootId !== rootId
+        && !String(mail.fromRootId).startsWith('harness:')
+        && mail.resolvedVia !== 'peer-drop-sync',
+      )
+      const replyTarget = isCrossInbound
+        ? ((mail.fromSession && mail.fromSession !== mail.fromRootId) ? mail.fromSession : mail.fromRootId)
+        : ''
+      const replyHint = replyTarget
+        ? `（原路回信请调 chief_board({ action: "mail.send", target: "${replyTarget}", text: "…" })）`
+        : ''
+      deltaLines.push(`- 📨 来自 **${mail.from}** 的协同来信${mail.subject ? '（' + mail.subject + '）' : ''}：${mail.text}${replyHint}`)
     }
 
     // 2. Newly added/updated durable facts since this session last checked
@@ -1638,8 +1715,87 @@ export function readMailboxForAgent(deps, { sessionId, callerAgent, unreadOnly =
   })
   return out.slice(-25)
 }
+async function wakeLeadAfterHarnessSettlement(deps, {
+  rootId = '',
+  provider = '',
+  label = '',
+  ok = true,
+  timedOut = false,
+  bodyText = '',
+  mailId = '',
+} = {}) {
+  const rid = String(rootId || '').trim()
+  if (!rid || rid === 'global') return { woken: false, reason: 'missing_root' }
+  try {
+    const st = loadChiefState()
+    if (!isChiefSessionEnabled(st, rid)) return { woken: false, reason: 'session_muted' }
+    const runtime = deps && deps.runtime
+    const agentsSvc = runtime && typeof runtime.get === 'function' ? runtime.get('agents') : null
+    let targetAgent = agentsSvc && typeof agentsSvc.get === 'function' ? agentsSvc.get(rid) : null
+    if (!targetAgent) {
+      const ctrl = runtime && typeof runtime.get === 'function' ? runtime.get('sessionController') : null
+      if (ctrl && typeof ctrl.resolveAgent === 'function') {
+        try {
+          const resolved = await ctrl.resolveAgent(rid)
+          if (resolved && resolved.agent) targetAgent = resolved.agent
+        } catch {}
+      }
+    }
+    if (!targetAgent) return { woken: false, reason: 'no_agent' }
+
+    const cleanProvider = String(provider || '').trim() || 'harness'
+    const stateTag = timedOut ? '超时终止' : (ok ? '完成' : '异常结束')
+    const wakeText = [
+      `[外部 Harness 交卷 · @${cleanProvider}] 任务「${label || cleanProvider}」已${stateTag}`,
+      String(bodyText || '').trim(),
+      '（请基于上述外部工具结果继续推进任务或向用户汇总结论）',
+    ].filter(Boolean).join('\n')
+    const envelope = await buildMessageEnvelope(wakeText, CHIEF_RELAY_SOURCE, {
+      senderName: `@${cleanProvider}`,
+      role: 'harness_receipt',
+      provider: cleanProvider,
+    })
+
+    let usedMethod = ''
+    if (targetAgent.status === 'running' && typeof targetAgent.steer === 'function') {
+      const r = targetAgent.steer(envelope)
+      if (r && typeof r.then === 'function') await r
+      usedMethod = 'agent-steer'
+    } else if (typeof targetAgent.followup === 'function') {
+      const r = targetAgent.followup(envelope)
+      if (r && typeof r.then === 'function') await r
+      usedMethod = 'agent-followup'
+    } else if (typeof targetAgent.inject === 'function') {
+      const r = targetAgent.inject(envelope)
+      if (r && typeof r.then === 'function') await r
+      usedMethod = 'agent-inject'
+    } else {
+      return { woken: false, reason: 'no_delivery_method' }
+    }
+
+    const resolvedId = String(targetAgent.id || rid).trim()
+    if (mailId) {
+      mutateChiefState((state) => {
+        const ws = ensureWorkspace(state, rid)
+        const mail = Array.isArray(ws.mailbox) ? ws.mailbox.find(m => m && m.id === mailId) : null
+        if (mail) {
+          mail.deliveredPhysical = true
+          mail.routedStatus = 'delivered'
+          mail.resolvedAgentId = resolvedId
+          mail.resolvedVia = `harness-wake:${usedMethod}`
+          mail.readBy = [...new Set([...(mail.readBy || []), rid, 'lead'])]
+        }
+      })
+    }
+    return { woken: true, method: usedMethod, resolvedAgentId: resolvedId }
+  } catch (err) {
+    return { woken: false, reason: String((err && err.message) || err || 'wake_failed') }
+  }
+}
+
 import {
   registerPeerDirectoryReader,
+  registerHarnessLeadWakeHandler,
   detectLocalHarnessBinaries,
   discoverHarnessProviders,
   refreshBubbleDiscovery,
@@ -1649,6 +1805,7 @@ import {
 } from './network-harness.js'
 
 registerPeerDirectoryReader(listPeerDirectory)
+registerHarnessLeadWakeHandler(wakeLeadAfterHarnessSettlement)
 
 export {
   detectLocalHarnessBinaries,

@@ -261,6 +261,34 @@ export function touchWorkspaceActivity(sessionId) {
   }
 }
 
+function ensureWorkspaceSessionEnabledInState(state, sessionId) {
+  const sid = String(sessionId || '').trim()
+  if (!sid || sid === 'global' || !state) return false
+  const effBefore = resolveWorkspaceConfig(state, sid)
+  const ws = ensureWorkspace(state, sid)
+  if (!ws.config || typeof ws.config !== 'object') {
+    ws.config = {
+      paceMode: effBefore.paceMode || 'manual',
+      runMode: effBefore.runMode || 'off',
+      thinkingEffort: effBefore.thinkingEffort || 'auto',
+      teamEffortMode: effBefore.teamEffortMode || 'auto',
+      managedIdleTimeoutMs: effBefore.managedIdleTimeoutMs || DEFAULT_MANAGED_IDLE_TIMEOUT_MS,
+      notifyEnabled: effBefore.notifyEnabled !== false,
+      notifySound: Boolean(effBefore.notifySound),
+      uiLang: effBefore.uiLang || 'auto',
+      managedBudgetMaxCalls: effBefore.managedBudgetMaxCalls ?? DEFAULT_MANAGED_BUDGET_MAX_CALLS,
+      managedBudgetMaxTokens: effBefore.managedBudgetMaxTokens ?? DEFAULT_MANAGED_BUDGET_MAX_TOKENS,
+      lockedModelEfforts: { ...(effBefore.lockedModelEfforts || {}) },
+      permissionMode: effBefore.permissionMode || DEFAULT_CHIEF_PERMISSION_MODE,
+      tacticalModes: { ...effBefore.tacticalModes },
+      sessionEnabled: true,
+    }
+  } else {
+    ws.config.sessionEnabled = true
+  }
+  return true
+}
+
 export function activateChiefSession(sessionId, { force = false } = {}) {
   const sid = String(sessionId || '').trim()
   if (!sid || sid === 'global') return false
@@ -272,28 +300,7 @@ export function activateChiefSession(sessionId, { force = false } = {}) {
     if (explicit === true) return true
     if (!force && explicit === false) return false
     mutateChiefState((state) => {
-      const effBefore = resolveWorkspaceConfig(state, sid)
-      const ws = ensureWorkspace(state, sid)
-      if (!ws.config || typeof ws.config !== 'object') {
-        ws.config = {
-          paceMode: effBefore.paceMode || 'manual',
-          runMode: effBefore.runMode || 'off',
-          thinkingEffort: effBefore.thinkingEffort || 'auto',
-          teamEffortMode: effBefore.teamEffortMode || 'auto',
-          managedIdleTimeoutMs: effBefore.managedIdleTimeoutMs || DEFAULT_MANAGED_IDLE_TIMEOUT_MS,
-          notifyEnabled: effBefore.notifyEnabled !== false,
-          notifySound: Boolean(effBefore.notifySound),
-          uiLang: effBefore.uiLang || 'auto',
-          managedBudgetMaxCalls: effBefore.managedBudgetMaxCalls ?? DEFAULT_MANAGED_BUDGET_MAX_CALLS,
-          managedBudgetMaxTokens: effBefore.managedBudgetMaxTokens ?? DEFAULT_MANAGED_BUDGET_MAX_TOKENS,
-          lockedModelEfforts: { ...(effBefore.lockedModelEfforts || {}) },
-          permissionMode: effBefore.permissionMode || DEFAULT_CHIEF_PERMISSION_MODE,
-          tacticalModes: { ...effBefore.tacticalModes },
-          sessionEnabled: true,
-        }
-      } else {
-        ws.config.sessionEnabled = true
-      }
+      ensureWorkspaceSessionEnabledInState(state, sid)
     })
     return true
   } catch {
@@ -921,6 +928,8 @@ export function setPeerLink(rootA, rootB, linked) {
     if (linked) {
       setA.add(b)
       setB.add(a)
+      ensureWorkspaceSessionEnabledInState(state, a)
+      ensureWorkspaceSessionEnabledInState(state, b)
     } else {
       setA.delete(b)
       setB.delete(a)

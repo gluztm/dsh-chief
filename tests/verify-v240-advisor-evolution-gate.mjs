@@ -10,6 +10,8 @@
  *   - E5: Positive `support_request` channel (L0 queued, skips auto-runner, unblock_rule pauses wall + notifies @lead)
  *   - E6: `switch_model` single-session fix, `approval/request` & `user-questions/request` wait tracking, HTTP `?advisorOnly=1` & `/advisor`
  *   - E7: Client UI (`AdvisorTurnTail` 0s/15s/35s/done/aborted/truncated, `conversation.chat.turnTail`, pickers, settings, shell)
+ *   - E8: Cross-Session Collaboration Closure (auto-activate muted peer on link, cross-session reply target hint,
+ *         local-cli settlement wakeup & timeout, emergency peer cancel + digest priority, dormant peer subagent + dual-side mail log)
  */
 
 import assert from 'node:assert/strict'
@@ -785,7 +787,380 @@ try {
   }
   console.log('[E7 PASS] Client AdvisorTurnTail, conversation.chat.turnTail, pickers, settings, shell & 3-tier Star verified')
 
-  console.log('V240_ADVISOR_EVOLUTION_GATE_OK (E1..E7 all passed)')
+  // =========================================================================
+  // E8: Cross-Session Collaboration Closure Gate
+  // =========================================================================
+  const noop = () => {}
+  const netMod = await import(modUrl('src/server/core/chief-network.js'))
+  const boardDigestMod = await import(modUrl('src/server/memory/digest.js'))
+
+  // E8.1 Auto-activate muted peer on setPeerLink(true) without muting on unlink
+  const e8RootA = 'e8-session-alpha'
+  const e8MutedPeer = 'e8-session-muted-beta'
+  const e8DormantPeer = 'e8-session-dormant-gamma'
+  const e8ChildSubId = 'e8-child-worker-1'
+  const e8DormantChildId = 'e8-dormant-worker-x'
+
+  stateMod.activateChiefSession(e8RootA, { force: true })
+  stateMod.mutateChiefState((st) => {
+    const wsB = stateMod.ensureWorkspace(st, e8MutedPeer)
+    wsB.config = { ...stateMod.resolveWorkspaceConfig(st, e8MutedPeer), sessionEnabled: false }
+  })
+  assert.equal(stateMod.isChiefSessionEnabled(stateMod.loadChiefState(), e8MutedPeer), false, 'E8.1 precondition: muted peer starts disabled')
+
+  const linkOn = stateMod.setPeerLink(e8RootA, e8MutedPeer, true)
+  assert.equal(linkOn.ok, true)
+  assert.equal(stateMod.isChiefSessionEnabled(stateMod.loadChiefState(), e8RootA), true)
+  assert.equal(stateMod.isChiefSessionEnabled(stateMod.loadChiefState(), e8MutedPeer), true, 'E8.1 setPeerLink(true) must auto-activate muted peer session')
+
+  const linkOff = stateMod.setPeerLink(e8RootA, e8MutedPeer, false)
+  assert.equal(linkOff.ok, true)
+  assert.equal(stateMod.isChiefSessionEnabled(stateMod.loadChiefState(), e8MutedPeer), true, 'E8.1 setPeerLink(false) preserves sessionEnabled state')
+
+  assert.equal(stateMod.setPeerLink(e8RootA, e8MutedPeer, true).ok, true)
+  assert.equal(stateMod.setPeerLink(e8RootA, e8DormantPeer, true).ok, true)
+
+  // Shared mock host runtime for E8.2..E8.5
+  const e8Followups = new Map()
+  const e8Cancels = []
+  const e8SubInterrupts = []
+  const e8AcCancels = []
+  const e8PathASent = []
+  const e8ResolveCalls = []
+  const e8SpawnedRuns = []
+  let e8PeerStatus = 'idle'
+  let e8ChildStatus = 'inactive'
+
+  const e8Boards = new Map([
+    [e8RootA, { ...schemaMod.emptyBoard(), objective: 'Alpha 主控目标' }],
+    [e8MutedPeer, { ...schemaMod.emptyBoard(), objective: 'Beta 对端协同目标' }],
+    [e8DormantPeer, { ...schemaMod.emptyBoard(), objective: 'Gamma 休眠对端目标' }],
+  ])
+
+  const makeMockAgent = (id, title, getStatus = () => 'idle') => ({
+    id,
+    cwd: wsCwd,
+    get status() { return getStatus() },
+    session: { header: { title } },
+    followup: (msg) => {
+      if (!e8Followups.has(id)) e8Followups.set(id, [])
+      e8Followups.get(id).push(msg)
+    },
+    steer: (msg) => {
+      if (!e8Followups.has(id)) e8Followups.set(id, [])
+      e8Followups.get(id).push(msg)
+    },
+    cancel: (cause) => e8Cancels.push({ id, cause }),
+  })
+
+  const e8AlphaAgent = makeMockAgent(e8RootA, 'Alpha主窗口')
+  const e8BetaAgent = makeMockAgent(e8MutedPeer, 'Beta对端窗口', () => e8PeerStatus)
+  const e8GammaAgent = makeMockAgent(e8DormantPeer, 'Gamma休眠窗口')
+  const e8ChildAgent = makeMockAgent(e8ChildSubId, 'worker1', () => e8ChildStatus)
+
+  const e8Subprocess = {
+    spawn(spec) {
+      const stdout = new EventEmitter()
+      const stderr = new EventEmitter()
+      let resolveDone
+      const done = new Promise(res => { resolveDone = res })
+      const rec = {
+        spec,
+        terminated: false,
+        pushOut: s => stdout.emit('data', Buffer.from(String(s), 'utf8')),
+        pushErr: s => stderr.emit('data', Buffer.from(String(s), 'utf8')),
+        resolveDone: outcome => resolveDone(outcome),
+      }
+      e8SpawnedRuns.push(rec)
+      return {
+        stdout,
+        stderr,
+        done,
+        terminate: () => {
+          rec.terminated = true
+          resolveDone({ exitCode: 130 })
+        },
+      }
+    },
+  }
+
+  const e8HostState = {
+    subagentRootMap: new Map([[e8ChildSubId, e8RootA], [e8DormantChildId, e8DormantPeer]]),
+    subagentTreeCache: new Map(),
+    activeBubbleRuns: new Map(),
+    recentBubbleRuns: [],
+    detectedHarnessProviders: new Map(),
+    activeSubprocess: e8Subprocess,
+    activeAutoContinue: { cancelSession: (sid, reason) => e8AcCancels.push({ sid, reason }) },
+  }
+
+  const e8Runtime = {
+    get(k) {
+      if (k === 'agents') {
+        return {
+          // NOTE: e8DormantPeer is intentionally absent here so resolveAgent() wakes it on demand in E8.5!
+          get: id => (id === e8RootA ? e8AlphaAgent : (id === e8MutedPeer ? e8BetaAgent : (id === e8ChildSubId ? e8ChildAgent : null))),
+          list: () => [e8AlphaAgent, e8BetaAgent, e8ChildAgent],
+        }
+      }
+      if (k === 'sessionController') {
+        return {
+          resolveAgent: async (sid) => {
+            e8ResolveCalls.push(sid)
+            if (sid === e8DormantPeer) return { agent: e8GammaAgent }
+            return { error: { code: 'session/not-found', message: 'not found' } }
+          },
+        }
+      }
+      if (k === 'subagents') {
+        return {
+          listDescendants: async (rootSid) => {
+            if (rootSid === e8RootA) return [{ id: e8ChildSubId, parentId: e8RootA, name: 'worker1', path: 'worker1', mode: 'continuable' }]
+            if (rootSid === e8DormantPeer) return [{ id: e8DormantChildId, parentId: e8DormantPeer, name: 'workerX', path: 'workerX', mode: 'continuable' }]
+            return []
+          },
+          sendMessage: async (caller, targetChildId, content) => {
+            e8PathASent.push({ callerId: caller.id, targetChildId, content })
+            return `msg_${e8PathASent.length}`
+          },
+          interrupt: (id, authority) => e8SubInterrupts.push({ id, authority }),
+        }
+      }
+      if (k === 'subprocess') return e8Subprocess
+      return null
+    },
+  }
+
+  const e8SubRt = subRtMod.createSubagentRuntime({
+    hostState: e8HostState,
+    boardFile: () => path.join(tmpRoot, 'e8-board-global.json'),
+    boardFileFor: sid => path.join(tmpRoot, `e8-board-${sid}.json`),
+    loadBoard: f => e8Boards.get(path.basename(f).replace(/^e8-board-|\.json$/g, '')) || schemaMod.emptyBoard(),
+    saveBoard: noop,
+    withBoardLock: (_f, fn) => fn(),
+    resolveRootSessionId: sid => e8HostState.subagentRootMap.get(sid) || sid,
+    getSessionCwd: () => wsCwd,
+  })
+  const e8Deps = {
+    runtime: e8Runtime,
+    hostState: e8HostState,
+    resolveRootSessionId: (sid) => e8HostState.subagentRootMap.get(sid) || sid,
+    resolveAgentIdentity: e8SubRt.resolveAgentIdentity,
+    boardFileFor: sid => path.join(tmpRoot, `e8-board-${sid}.json`),
+    boardForSession: f => e8Boards.get(path.basename(f).replace(/^e8-board-|\.json$/g, '')) || schemaMod.emptyBoard(),
+    loadBoard: f => e8Boards.get(path.basename(f).replace(/^e8-board-|\.json$/g, '')) || schemaMod.emptyBoard(),
+    refreshSubagentTree: e8SubRt.refreshSubagentTree,
+    sessionName: (_rt, agOrSid) => {
+      if (typeof agOrSid === 'string') {
+        if (agOrSid === e8RootA) return 'Alpha主窗口'
+        if (agOrSid === e8MutedPeer) return 'Beta对端窗口'
+        if (agOrSid === e8DormantPeer) return 'Gamma休眠窗口'
+        return ''
+      }
+      return agOrSid?.session?.header?.title || ''
+    },
+    findLiveCallerAgent: e8SubRt.findLiveCallerAgent,
+    appendBoardLog: noop,
+    getSessionCwd: () => wsCwd,
+  }
+
+  // E8.2 Cross-session envelope & pre-step delta carry exact return target (never chief-only)
+  const crossSend = await netMod.deliverCrossMessage(e8Deps, {
+    fromSession: e8RootA,
+    fromLabel: 'agent',
+    target: 'Beta对端窗口',
+    text: '请核查接口规范后回传结果',
+    mode: 'followup',
+  })
+  assert.equal(crossSend.ok, true)
+  assert.equal(crossSend.deliveredPhysical, true)
+  const betaMsgs = e8Followups.get(e8MutedPeer) || []
+  assert.equal(betaMsgs.length, 1)
+  const betaBody = (betaMsgs[0].content || []).map(c => c.text || '').join('\n')
+  assert.ok(betaBody.includes(`target: "${e8RootA}"`), 'E8.2 cross-session envelope must include exact sender target ID')
+  assert.ok(betaBody.includes('切勿只发给 "chief"'), 'E8.2 cross-session envelope must warn against replying only to local chief')
+
+  // Unread silent incoming peer mail via consumePreStepDelta must also carry reply target
+  const silentPeerMail = await netMod.deliverCrossMessage(e8Deps, {
+    fromSession: e8RootA,
+    fromLabel: 'agent',
+    target: 'Beta对端窗口',
+    text: '补充排队消息检查',
+    mode: 'silent',
+  })
+  assert.equal(silentPeerMail.ok, true)
+  const betaDelta = await netMod.consumePreStepDelta(e8Deps, e8BetaAgent)
+  const betaDeltaTxt = (betaDelta?.content || []).map(c => c.text || '').join('\n')
+  assert.ok(betaDeltaTxt.includes(`target: "${e8RootA}"`), 'E8.2 consumePreStepDelta cross-session mail must include reply target hint')
+
+  // E8.3 local-cli completion wakeup + chain terminal wakeup + timeout auto-abort
+  const fakeCodexBin = path.join(tmpRoot, process.platform === 'win32' ? 'fake-codex-e8.exe' : 'fake-codex-e8')
+  const fakeGeminiBin = path.join(tmpRoot, process.platform === 'win32' ? 'fake-gemini-e8.exe' : 'fake-gemini-e8')
+  fs.writeFileSync(fakeCodexBin, 'dummy')
+  fs.writeFileSync(fakeGeminiBin, 'dummy')
+  const prevBinEnv = {
+    DSH_CHIEF_CODEX_BIN: process.env.DSH_CHIEF_CODEX_BIN,
+    DSH_CHIEF_GEMINI_BIN: process.env.DSH_CHIEF_GEMINI_BIN,
+  }
+  try {
+    process.env.DSH_CHIEF_CODEX_BIN = fakeCodexBin
+    process.env.DSH_CHIEF_GEMINI_BIN = fakeGeminiBin
+    netMod.detectLocalHarnessBinaries({ force: true })
+
+    // Case 1: Single-hop local-cli completion automatically wakes idle lead
+    const hSingle = await netMod.dispatchBubbleHarness(e8Deps, {
+      rootId: e8RootA,
+      provider: 'codex',
+      text: '单棒自检代码',
+      label: 'Codex Single',
+    })
+    assert.equal(hSingle.ok, true)
+    assert.equal(hSingle.transport, 'local-cli')
+    const run1 = e8SpawnedRuns[e8SpawnedRuns.length - 1]
+    run1.pushOut('CODEX_SINGLE_DONE_OK')
+    run1.resolveDone({ exitCode: 0 })
+    await new Promise(r => setTimeout(r, 90))
+
+    const alphaWakes1 = e8Followups.get(e8RootA) || []
+    assert.equal(alphaWakes1.length, 1, 'E8.3 local-cli single-hop completion must wake idle lead once')
+    const wakeTxt1 = (alphaWakes1[0].content || []).map(c => c.text || '').join('\n')
+    assert.ok(wakeTxt1.includes('CODEX_SINGLE_DONE_OK') && wakeTxt1.includes('@codex'))
+    const stAfterWake = stateMod.loadChiefState()
+    const wokenMail = (stAfterWake.workspaces[e8RootA].mailbox || []).find(m => m && String(m.text || '').includes('CODEX_SINGLE_DONE_OK'))
+    assert.ok(wokenMail && wokenMail.deliveredPhysical === true && wokenMail.routedStatus === 'delivered', 'E8.3 woken harness receipt must flip deliveredPhysical & routedStatus')
+    assert.ok(wokenMail.readBy.includes(e8RootA), 'E8.3 woken harness receipt must mark rootId readBy to prevent duplicate pre-step delta')
+
+    // Case 2: 2-hop chain waits until final hop settles before waking lead
+    const hChain = await netMod.dispatchBubbleHarness(e8Deps, {
+      rootId: e8RootA,
+      provider: 'codex',
+      text: '第一棒改造',
+      label: 'Codex Chain Hop 1',
+      chainNext: { provider: 'gemini', instruction: '复核第一棒产出' },
+    })
+    assert.equal(hChain.ok, true)
+    const hop1 = e8SpawnedRuns[e8SpawnedRuns.length - 1]
+    hop1.pushOut('HOP1_OUT')
+    hop1.resolveDone({ exitCode: 0 })
+    await new Promise(r => setTimeout(r, 80))
+    assert.equal((e8Followups.get(e8RootA) || []).length, 1, 'E8.3 chain Hop 1 completion must NOT prematurely wake lead while Hop 2 runs')
+
+    const hop2 = e8SpawnedRuns[e8SpawnedRuns.length - 1]
+    hop2.pushOut('HOP2_FINAL_VERIFIED')
+    hop2.resolveDone({ exitCode: 0 })
+    await new Promise(r => setTimeout(r, 90))
+    assert.equal((e8Followups.get(e8RootA) || []).length, 2, 'E8.3 chain final hop completion must wake lead')
+    const wakeTxt2 = ((e8Followups.get(e8RootA) || [])[1].content || []).map(c => c.text || '').join('\n')
+    assert.ok(wakeTxt2.includes('HOP2_FINAL_VERIFIED') && wakeTxt2.includes('@gemini'))
+
+    // Case 3: Stalled local-cli hits timeoutMs, auto-terminates, releases lock & wakes lead
+    const hHang = await netMod.dispatchBubbleHarness(e8Deps, {
+      rootId: e8RootA,
+      provider: 'codex',
+      text: '模拟挂死进程',
+      label: 'Codex Hang',
+      timeoutMs: 120,
+    })
+    assert.equal(hHang.ok, true)
+    const hangRun = e8SpawnedRuns[e8SpawnedRuns.length - 1]
+    hangRun.pushOut('PARTIAL_BEFORE_HANG')
+    await new Promise(r => setTimeout(r, 260))
+
+    assert.equal(hangRun.terminated, true, 'E8.3 timeout must terminate stalled CLI handle')
+    assert.equal(e8HostState.activeBubbleRuns.size, 0, 'E8.3 timeout must clear activeBubbleRuns so bubble lock releases')
+    assert.equal(e8HostState.recentBubbleRuns[e8HostState.recentBubbleRuns.length - 1].status, 'timeout', 'E8.3 timeout must record status=timeout')
+    assert.equal((e8Followups.get(e8RootA) || []).length, 3, 'E8.3 timeout must wake lead with timeout alert')
+    const wakeTxtTimeout = ((e8Followups.get(e8RootA) || [])[2].content || []).map(c => c.text || '').join('\n')
+    assert.ok(wakeTxtTimeout.includes('超时终止') && wakeTxtTimeout.includes('PARTIAL_BEFORE_HANG'))
+  } finally {
+    if (prevBinEnv.DSH_CHIEF_CODEX_BIN === undefined) delete process.env.DSH_CHIEF_CODEX_BIN
+    else process.env.DSH_CHIEF_CODEX_BIN = prevBinEnv.DSH_CHIEF_CODEX_BIN
+    if (prevBinEnv.DSH_CHIEF_GEMINI_BIN === undefined) delete process.env.DSH_CHIEF_GEMINI_BIN
+    else process.env.DSH_CHIEF_GEMINI_BIN = prevBinEnv.DSH_CHIEF_GEMINI_BIN
+    netMod.detectLocalHarnessBinaries({ force: true })
+  }
+
+  // E8.4 Emergency stop cancels running peer-session + subagent; digest preserves peer list on crowded board
+  e8PeerStatus = 'running'
+  e8ChildStatus = 'running'
+  let stopStatus = 200
+  let stopJson = null
+  const stopReq = new EventEmitter()
+  stopReq.method = 'POST'
+  stopReq.url = '/api/dsh-chief/chief/link'
+  await handlersMod.handleChiefLink({
+    deps: { hostState: e8HostState },
+    runtime: e8Runtime,
+    makeChiefDeps: () => e8Deps,
+    resolveRootSessionId: s => s,
+    markSessionActivated: noop,
+    requirePost: () => true,
+    readBody: async () => ({ op: 'bubble_emergency_stop', session: e8RootA }),
+    sendJson: (_rs, code, payload) => { stopStatus = code; stopJson = payload },
+  }, stopReq, {})
+  assert.equal(stopStatus, 200)
+  assert.equal(stopJson.ok, true)
+  assert.ok(e8Cancels.some(c => c.id === e8MutedPeer && c.cause?.kind === 'user'), 'E8.4 bubble_emergency_stop must call peerAgent.cancel({ kind: user }) on running peer-session')
+  assert.ok(e8SubInterrupts.some(c => c.id === e8ChildSubId && c.authority?.kind === 'user'), 'E8.4 bubble_emergency_stop must call subagents.interrupt on running subagent')
+  assert.ok(e8AcCancels.some(c => c.sid === e8MutedPeer) && e8AcCancels.some(c => c.sid === e8RootA), 'E8.4 bubble_emergency_stop must cancel auto-continue on both root & peers')
+  e8PeerStatus = 'idle'
+  e8ChildStatus = 'inactive'
+
+  const crowdedBoard = {
+    ...schemaMod.emptyBoard(),
+    objective: '大型复杂协同系统端到端集成改造与门禁回归验证',
+    bounds: {
+      forbidden: Array.from({ length: 6 }, (_, i) => `禁止越权操作测试红线第${i + 1}条：严禁在未确认前擅自改动无关模块`),
+      allowed: Array.from({ length: 5 }, (_, i) => `必做交付第${i + 1}条：每次修改后跑通完整单元测试并核查输出`),
+      notes: Array.from({ length: 4 }, (_, i) => `注意事项第${i + 1}条：保持编码格式与跨窗口接口向后兼容`),
+    },
+    plan: Array.from({ length: 6 }, (_, i) => ({ id: `p${i + 1}`, text: `长规划步骤 ${i + 1}：核查并验证上游与下游全部接口契约一致性细节 `.repeat(2), done: false })),
+    tasks: Array.from({ length: 10 }, (_, i) => ({ id: `t${i + 1}`, title: `长任务节点 ${i + 1}：排查并修复跨对话联动状态同步逻辑细节 `.repeat(2), status: i < 3 ? 'doing' : 'todo', owner: 'worker1' })),
+    notes: [{ id: 'n1', title: '硬事实锚点', body: '关键架构锚点正文 '.repeat(30), tags: ['anchor'], pinned: true }],
+  }
+  const crowdedDigest = boardDigestMod.renderDigest(crowdedBoard, {
+    linkedPeersCount: 2,
+    linkedPeersProgress: [
+      { rootId: e8MutedPeer, name: 'Beta对端窗口', objective: '联调接口验证', doneCount: 2, doingCount: 1, blockedCount: 0, cursorStep: '等待回信' },
+      { rootId: e8DormantPeer, name: 'Gamma休眠窗口', objective: '单测补全', doneCount: 1, doingCount: 1, blockedCount: 0, cursorStep: '构建中' },
+    ],
+  })
+  assert.ok(crowdedDigest.includes('🌐 协同网络共享进度'), 'E8.4 digest must keep linkedPeersProgress visible even on full/crowded boards')
+  assert.ok(crowdedDigest.includes(`target="${e8MutedPeer}"`) && crowdedDigest.includes(`target="${e8DormantPeer}"`), 'E8.4 digest must keep all peer target IDs unclipped')
+  assert.ok(crowdedDigest.includes('【强制执行铁律'), 'E8.4 digest must retain rules block after body')
+
+  // E8.5 Dormant peer subagent wakeup via resolveAgent(peer.rootId) + dual-side pair mailbox persistence
+  const dormantSend = await netMod.deliverCrossMessage(e8Deps, {
+    fromSession: e8RootA,
+    fromLabel: 'agent',
+    target: 'Gamma休眠窗口/workerX',
+    text: '跨窗唤醒休眠子代理执行核验',
+    mode: 'steer',
+  })
+  assert.equal(dormantSend.ok, true, 'E8.5 cross-session send to dormant peer subagent must succeed via resolveAgent(peer.rootId)')
+  assert.equal(dormantSend.deliveredPhysical, true)
+  assert.equal(dormantSend.deliveryMode, 'subagent-send')
+  assert.equal(dormantSend.resolvedAgentId, e8DormantChildId)
+  assert.ok(e8ResolveCalls.includes(e8DormantPeer), 'E8.5 must invoke sessionController.resolveAgent on dormant peer rootId')
+  assert.ok(e8PathASent.some(s => s.callerId === e8DormantPeer && s.targetChildId === e8DormantChildId), 'E8.5 subagents.sendMessage must use woken root callerAgent')
+
+  const dualState = stateMod.loadChiefState()
+  const recvMailCopy = (dualState.workspaces[e8DormantPeer]?.mailbox || []).find(m => m && m.id === dormantSend.mail.id)
+  const sendMailCopy = (dualState.workspaces[e8RootA]?.mailbox || []).find(m => m && m.id === dormantSend.mail.id)
+  assert.ok(recvMailCopy && sendMailCopy, 'E8.5 pair cross-session mail must persist on BOTH sender and recipient workspaces')
+  const mergedCluster = stateMod.clusterView(dualState, e8RootA)
+  assert.equal(mergedCluster.mailbox.filter(m => m && m.id === dormantSend.mail.id).length, 1, 'E8.5 clusterView must deduplicate mirrored pair mail by id')
+
+  stateMod.setPeerLink(e8RootA, e8DormantPeer, false)
+  const detachedState = stateMod.loadChiefState()
+  assert.ok((detachedState.workspaces[e8RootA]?.mailbox || []).some(m => m && m.id === dormantSend.mail.id), 'E8.5 sender keeps sent mail log after unlinking peer')
+  const alphaPreAfterSend = await netMod.consumePreStepDelta(e8Deps, e8AlphaAgent)
+  const alphaPreText = (alphaPreAfterSend?.content || []).map(c => c.text || '').join('\n')
+  assert.equal(alphaPreText.includes('跨窗唤醒休眠子代理执行核验'), false, 'E8.5 mirrored outgoing mail must NEVER bounce back into sender pre-step delta')
+
+  console.log('[E8 PASS] Cross-session closure: muted-peer auto-enable, exact reply hints, local-cli wake/timeout, emergency peer cancel, digest priority & dormant subagent')
+
+  console.log('V240_ADVISOR_EVOLUTION_GATE_OK (E1..E8 all passed)')
 } finally {
   if (prevEnv.DSH_HOME === undefined) delete process.env.DSH_HOME
   else process.env.DSH_HOME = prevEnv.DSH_HOME
