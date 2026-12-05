@@ -6,6 +6,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { renderDigest } from '../memory/digest.js'
 import { appendMemory, captureTurn } from '../memory/memory.js'
 import {
@@ -497,20 +498,100 @@ export function createRuntimeHooks(deps) {
       }, 'dsh-chief: model catalog invalidation listeners')
     }
 
+    const DIGEST_SOURCE_KIND = 'runtime-context'
+    const DIGEST_REINJECT_MS = 30 * 60_000
+    const DIGEST_CACHE_MAX = 256
+    const DIGEST_CACHE_TRIM = 192
+    const STABLE_CHIEF_PROMPT_ANCHOR = [
+      '## 参谋看板（DSH 助手指挥看板 · 父子代理与跨对话互通）',
+      '实时看板由 `agent/pre-step` 通道以 `runtime-context` 消息随步骤增量注入；请直接依据最新一条看板上下文执行协同，勿重复索取。',
+    ].join('\n')
+
+    const getDigestSeenMap = () => {
+      if (!deps.hostState.digestSeenByAgent) {
+        deps.hostState.digestSeenByAgent = new Map()
+      }
+      return deps.hostState.digestSeenByAgent
+    }
+
+    const invalidateDigestCacheForSession = (sessionId) => {
+      const sid = String(sessionId || '').trim()
+      if (!sid) return
+      getDigestSeenMap().delete(sid)
+    }
+
+    const renderChiefDigestFor = (curId, liveAgent) => {
+      if (!curId) return ''
+      const rootId = resolveRootSessionId(curId, liveAgent) || curId
+      if (!isSessionActive(rootId, liveAgent)) return ''
+      let teamTasks
+      try {
+        const svc = runtime.get('agentTeams')
+        if (svc && typeof svc.listTasks === 'function' && liveAgent) {
+          teamTasks = svc.listTasks(liveAgent)
+        }
+      } catch {}
+      const board = boardForSession(boardFileFor(rootId))
+      const agentIdentity = resolveAgentIdentity(runtime, curId, liveAgent)
+      const subagents = getSubagentRoster(runtime, rootId, board)
+      const linked = linkedPeersForSession(runtime, rootId || 'global')
+      const archCtx = collectDigestArchiveContext(runtime, rootId, board.activeCabinetId)
+      if (rootId) refreshSubagentTree(runtime, rootId, board).catch(() => {})
+      return renderDigest(board, {
+        teamTasks,
+        agentIdentity,
+        subagents,
+        linkedPeersCount: linked.linkedPeersCount,
+        linkedPeersProgress: linked.linkedPeersProgress,
+        bubbleSquad: linked.bubbleSquad,
+        takenOutArchives: archCtx.takenOutArchives,
+        sessionHookedArchives: archCtx.sessionHookedArchives,
+        desktopUsedTokens: archCtx.desktopUsedTokens,
+        smartCompactActive: archCtx.smartCompactActive,
+        chiefPermissionMode: archCtx.chiefPermissionMode,
+      })
+    }
+
+    const buildDigestMessage = async (agent, curId) => {
+      const text = renderChiefDigestFor(curId, agent)
+      if (!text) return null
+      const hash = createHash('sha1').update(text).digest('hex')
+      const digestSeen = getDigestSeenMap()
+      const prev = digestSeen.get(curId)
+      const now = Date.now()
+      if (prev && prev.hash === hash && now - prev.at < DIGEST_REINJECT_MS) return null
+      digestSeen.set(curId, { hash, at: now })
+      if (digestSeen.size > DIGEST_CACHE_MAX) {
+        for (const key of digestSeen.keys()) {
+          digestSeen.delete(key)
+          if (digestSeen.size <= DIGEST_CACHE_TRIM) break
+        }
+      }
+      return buildMessageEnvelope(text, DIGEST_SOURCE_KIND, {
+        form: 'digest',
+        hash: hash.slice(0, 12),
+      })
+    }
+
     ctx.effect(() => ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
       const decision = await next()
       try {
         if (!decision || decision.kind === 'reject' || signal?.aborted || !Array.isArray(decision.messages)) {
           return decision
         }
-        if (!isSessionActive(agent && agent.id, agent)) return decision
+        const curId = String(agent && agent.id ? agent.id : '').trim()
+        if (!curId) return decision
+        const rootId = resolveRootSessionId(curId, agent) || curId
+        if (!isSessionActive(rootId, agent)) return decision
+        const digestMsg = await buildDigestMessage(agent, curId)
         const deltaMsg = await consumePreStepDelta(makeChiefDeps(runtime), agent)
-        if (!deltaMsg) return decision
-        return { ...decision, messages: [deltaMsg, ...decision.messages] }
+        const injected = [digestMsg, deltaMsg].filter(Boolean)
+        if (!injected.length) return decision
+        return { ...decision, messages: [...decision.messages, ...injected] }
       } catch {
         return decision
       }
-    }), 'dsh-chief: chief pre-step delta')
+    }), 'dsh-chief: chief pre-step digest + delta')
 
     ctx.inject(['systemPrompt'], spCtx => {
       let systemPrompt
@@ -518,13 +599,9 @@ export function createRuntimeHooks(deps) {
         systemPrompt = spCtx && typeof spCtx.get === 'function' ? spCtx.get('systemPrompt') : undefined
       } catch {}
       if (!systemPrompt || typeof systemPrompt.section !== 'function') return
-      // Always on, and always FIRST. A model that only meets the chief after
-      // ten thousand tokens of other context writes for a while and forgets it,
-      // which is exactly the failure the operator kept hitting. The section is
-      // registered unconditionally so the board is in front of the model from the
-      // first turn; -10000 sorts ahead of every built-in section (they use small
-      // positive orders, and equal orders fall back to name order), and the host
-      // only requires the order to be a finite number.
+      // Always on, and always FIRST, with byte-constant text per active session
+      // so board/log/subagent updates delivered via `agent/pre-step` never break
+      // the system-prompt prefix cache.
       const readScopedAgent = (c) => {
         try {
           if (c && typeof c.get === 'function') return c.get('agent') || null
@@ -544,32 +621,7 @@ export function createRuntimeHooks(deps) {
           const curId = (liveAgent && liveAgent.id ? String(liveAgent.id) : '') || promptSessionId || fallbackAgentId
           const rootId = resolveRootSessionId(curId, liveAgent) || curId
           if (!isSessionActive(rootId, liveAgent)) return ''
-          let teamTasks
-          try {
-            const svc = runtime.get('agentTeams')
-            if (svc && typeof svc.listTasks === 'function' && liveAgent) {
-              teamTasks = svc.listTasks(liveAgent)
-            }
-          } catch {}
-          const board = boardForSession(boardFileFor(rootId))
-          const agentIdentity = resolveAgentIdentity(runtime, curId, liveAgent)
-          const subagents = getSubagentRoster(runtime, rootId, board)
-          const linked = linkedPeersForSession(runtime, rootId || 'global')
-          const archCtx = collectDigestArchiveContext(runtime, rootId, board.activeCabinetId)
-          if (rootId) refreshSubagentTree(runtime, rootId, board).catch(() => {})
-          return renderDigest(board, {
-            teamTasks,
-            agentIdentity,
-            subagents,
-            linkedPeersCount: linked.linkedPeersCount,
-            linkedPeersProgress: linked.linkedPeersProgress,
-            bubbleSquad: linked.bubbleSquad,
-            takenOutArchives: archCtx.takenOutArchives,
-            sessionHookedArchives: archCtx.sessionHookedArchives,
-            desktopUsedTokens: archCtx.desktopUsedTokens,
-            smartCompactActive: archCtx.smartCompactActive,
-            chiefPermissionMode: archCtx.chiefPermissionMode,
-          })
+          return STABLE_CHIEF_PROMPT_ANCHOR
         },
       }), 'dsh-chief: prompt digest')
     })
@@ -586,6 +638,8 @@ export function createRuntimeHooks(deps) {
         else if (exec.name === 'create_goal' || exec.name === 'update_goal') syncObjective(exec.name, exec.arguments, rootId)
         else if (exec.name === 'subagent' || exec.name === 'subagent_fork' || exec.name === 'send_message' || exec.name === 'interrupt_agent') {
           syncSubagentToolCall(runtime, exec, result)
+        } else if (exec.name === 'session_compact') {
+          invalidateDigestCacheForSession(sessionId)
         }
       } catch {}
     }), 'dsh-chief: plan & subagent mirror')
@@ -779,6 +833,9 @@ export function createRuntimeHooks(deps) {
           invalidateChiefModelCatalog()
         }
         const id = String(session.id)
+        if (String(event.type || '').toLowerCase().includes('compact')) {
+          invalidateDigestCacheForSession(id)
+        }
         const rootIdForAct = resolveRootSessionId(id) || id
         if (!isSessionActive(rootIdForAct)) return
         if (event.type === 'turn/start' || event.type === 'user/message' || event.type === 'message/user' || event.type === 'tool/call' || event.type === 'turn/end') {
