@@ -498,13 +498,13 @@ export function createRuntimeHooks(deps) {
       }, 'dsh-chief: model catalog invalidation listeners')
     }
 
-    const DIGEST_SOURCE_KIND = 'runtime-context'
+    const DIGEST_SOURCE_KIND = 'dsh-chief-digest'
     const DIGEST_REINJECT_MS = 30 * 60_000
     const DIGEST_CACHE_MAX = 256
     const DIGEST_CACHE_TRIM = 192
     const STABLE_CHIEF_PROMPT_ANCHOR = [
       '## 参谋看板（DSH 助手指挥看板 · 父子代理与跨对话互通）',
-      '实时看板由 `agent/pre-step` 通道以 `runtime-context` 消息随步骤增量注入；请直接依据最新一条看板上下文执行协同，勿重复索取。',
+      '实时看板由 `agent/pre-step` 通道以 `dsh-chief-digest` 消息随步骤增量注入；请直接依据最新一条看板上下文执行协同，勿重复索取。',
     ].join('\n')
 
     const getDigestSeenMap = () => {

@@ -6,8 +6,10 @@
  *   - K1: `systemPrompt.section('dsh-chief')` stays byte-identical across board objective/plan/log mutations
  *         (containing '## 参谋看板' anchor without dynamic board content) and returns '' for plain sessions.
  *   - K2: Active session's first `agent/pre-step` appends the digest at the tail of `decision.messages`
- *         with `source.kind === 'runtime-context'`, `source.form === 'digest'`, and non-empty `source.hash`
- *         while preserving existing `decision.messages[0]` at index 0.
+ *         with plugin-owned `source.kind === 'dsh-chief-digest'` (NOT `'runtime-context'`, which `dsh-agent-loop`
+ *         swallows instead of appending to `session`), `source.form === 'digest'`, non-empty `source.hash`,
+ *         preserves existing `decision.messages[0]` at index 0, lands in `session.append('user/message', ...)`
+ *         through the `dsh-agent-loop` surface gate, and is treated as `ignored-echo` by `auto-continue`.
  *   - K3: Unchanged board on consecutive `agent/pre-step` calls does not re-inject a duplicate digest.
  *   - K4: Mutating board objective or plan triggers a fresh digest injection on the next step with a new hash.
  *   - K5: Compaction (`session/event` compact event and `tools/result` `session_compact`) invalidates the
@@ -74,6 +76,7 @@ try {
   const routesMod = await import(modUrl('src/server/core/api-routes.js'))
   const hooksMod = await import(modUrl('src/server/core/runtime-hooks.js'))
   const stateMod = await import(modUrl('src/server/core/chief-state.js'))
+  const autoContMod = await import(modUrl('src/server/board/auto-continue.js'))
 
   const hostState = {
     activeRuntime: null,
@@ -159,7 +162,26 @@ try {
   assert.equal(chiefSec.text({ agent: { id: sidPlain }, session: { id: sidPlain } }), '', 'K1: plain session section must return empty string')
   console.log('[K1 PASS] Byte-identical systemPrompt anchor & plain 0-byte isolation verified')
 
-  // K2: First active pre-step appends runtime-context digest after existing decision.messages
+  // K2: First active pre-step appends plugin-owned digest (`dsh-chief-digest`) after existing decision.messages
+  // and survives dsh-agent-loop's `runtime-context` filter into session `user/message` persistence.
+  const AGENT_LOOP_SWALLOWED_KINDS = new Set(['runtime-context'])
+  const simulateDshAgentLoopAppend = (decision, hostContext) => {
+    // Mirrors dsh-agent-loop/lib/index.js:873 (DSH 0.2.2-rc.5)
+    const appended = []
+    let contextAdmitted = false
+    for (const message of decision.messages) {
+      if (message?.source?.kind === 'runtime-context') {
+        if (hostContext !== void 0 && !contextAdmitted) {
+          appended.push({ type: 'user/message', surfaceOp: 'append', data: hostContext })
+          contextAdmitted = true
+        }
+      } else {
+        appended.push({ type: 'user/message', surfaceOp: 'append', data: message })
+      }
+    }
+    return appended
+  }
+
   const userMsg = { role: 'user', content: 'USER_PROMPT_FIRST' }
   const res1 = await preStep(
     { agent: { id: sidActive }, signal: new AbortController().signal },
@@ -168,13 +190,34 @@ try {
   assert.equal(res1.messages.length, 2, 'K2: first pre-step must append digest message')
   assert.deepEqual(res1.messages[0], userMsg, 'K2: existing decision.messages[0] must remain at index 0')
   const digest1 = res1.messages[1]
-  assert.equal(digest1.source?.kind, 'runtime-context', 'K2: digest envelope source.kind must be runtime-context')
+  assert.equal(digest1.source?.kind, 'dsh-chief-digest', 'K2: digest envelope source.kind must be dsh-chief-digest')
+  assert.equal(
+    AGENT_LOOP_SWALLOWED_KINDS.has(digest1.source?.kind),
+    false,
+    'K2: digest source.kind must not be intercepted/swallowed by dsh-agent-loop',
+  )
   assert.equal(digest1.source?.form, 'digest', 'K2: digest envelope source.form must be digest')
   assert.ok(typeof digest1.source?.hash === 'string' && digest1.source.hash.length > 0, 'K2: digest envelope must carry non-empty hash')
   const digest1Text = JSON.stringify(digest1.content)
   assert.ok(digest1Text.includes('## 参谋看板'), 'K2: digest content must include board header')
   assert.ok(digest1Text.includes('CHANGED_DYNAMIC_OBJECTIVE_BETA'), 'K2: digest content must include current objective')
-  console.log('[K2 PASS] First active pre-step appends runtime-context digest to decision.messages tail')
+
+  const sessionAppended = simulateDshAgentLoopAppend(res1, { role: 'user', source: { kind: 'runtime-context' }, content: 'HOST_CTX' })
+  assert.equal(sessionAppended.length, 2, 'K2: dsh-agent-loop must append both user message and digest to session surface')
+  assert.equal(sessionAppended[1].data.source?.kind, 'dsh-chief-digest', 'K2: session appended user/message must retain dsh-chief-digest kind')
+  assert.ok(JSON.stringify(sessionAppended[1].data.content).includes('CHANGED_DYNAMIC_OBJECTIVE_BETA'), 'K2: session appended digest must carry live board objective')
+
+  const acProbe = autoContMod.createAutoContinueEngine({
+    createMessage: async (text, kind) => ({ role: 'user', source: { kind }, content: text }),
+    getAgent: async () => null,
+    isChiefStopped: () => false,
+    canAutoContinue: () => ({ allowed: false }),
+    resolveRootSessionId: (sid) => sid,
+    onLog: () => {},
+  })
+  const acRes = acProbe.onSessionEvent({ id: sidActive }, sessionAppended[1])
+  assert.equal(acRes?.action, 'ignored-echo', 'K2: auto-continue must treat appended dsh-chief-digest user/message as ignored-echo')
+  console.log('[K2 PASS] First active pre-step appends dsh-chief-digest, lands in session user/message, and is ignored by auto-continue')
 
   // K3: Unchanged board on consecutive pre-step skips duplicate digest injection
   const res2 = await preStep(
@@ -196,7 +239,7 @@ try {
   )
   assert.equal(res3.messages.length, 2, 'K4: changed board must inject updated digest')
   const digest3 = res3.messages[1]
-  assert.equal(digest3.source?.kind, 'runtime-context')
+  assert.equal(digest3.source?.kind, 'dsh-chief-digest')
   assert.notEqual(digest3.source?.hash, digest1.source?.hash, 'K4: updated digest hash must change')
   assert.ok(JSON.stringify(digest3.content).includes('UPDATED_OBJECTIVE_GAMMA'), 'K4: updated digest must reflect new objective')
   console.log('[K4 PASS] Board mutation triggers fresh digest injection with updated hash')
@@ -237,7 +280,7 @@ try {
     async () => ({ kind: 'continue', messages: [userMsg] }),
   )
   assert.equal(resChild.messages.length, 2, 'K7: child subagent first step must still receive root board digest after lead')
-  assert.equal(resChild.messages[1].source?.kind, 'runtime-context')
+  assert.equal(resChild.messages[1].source?.kind, 'dsh-chief-digest')
   assert.ok(JSON.stringify(resChild.messages[1].content).includes('UPDATED_OBJECTIVE_GAMMA'))
   const resChild2 = await preStep(
     { agent: { id: sidChild }, signal: new AbortController().signal },
