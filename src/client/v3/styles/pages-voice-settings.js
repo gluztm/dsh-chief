@@ -1025,10 +1025,25 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     border-color: var(--cui-accent-border, rgba(56, 189, 248, 0.4));
   }
   .cui-usage-buckets {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    flex-wrap: wrap;
     font-size: 11px;
     color: var(--cui-muted);
     font-variant-numeric: tabular-nums;
-    text-align: right;
+  }
+  .cui-usage-bucket-item {
+    cursor: help;
+    padding: 1px 3px;
+    border-radius: 4px;
+    border-bottom: 1px dotted rgba(148, 163, 184, 0.38);
+    transition: color 0.14s ease, background 0.14s ease;
+  }
+  .cui-usage-bucket-item:hover {
+    color: var(--cui-text, inherit);
+    background: var(--cui-surface-2, rgba(255, 255, 255, 0.06));
   }
   .cui-usage-advisor-row {
     width: 100%;

@@ -672,6 +672,7 @@ try {
   const shellSrc = fs.readFileSync(path.join(PKG, 'src/client/v3/shell.js'), 'utf8')
   assert.ok(shellSrc.includes("bi('顾问已关', 'Adv Off')") && shellSrc.includes("bi('顾问：无', 'No Adv')"), 'E7 shell status pill reflects global off & session none')
   assert.ok(shellSrc.includes("'data-cui-advisor-usage': '1'") && shellSrc.includes('meta.advisorConsults.active'), 'E7 shell status pill popover shows advisor consult usage & links active status')
+  assert.ok(shellSrc.includes('data-cui-usage-bucket') && clientJsRes.includes('顾问把关（独立只读顾问）') && clientJsRes.includes('梦境漫游（空闲整理）'), 'E7 shell usage popover carries CuiTooltipLayer hints for advisor, chat, review & dream buckets')
 
   const chiefTabSrc = fs.readFileSync(path.join(PKG, 'src/client/tabs/chief.js'), 'utf8')
   assert.ok(chiefTabSrc.includes('AdvisorTurnTail') && chiefTabSrc.includes("variant: 'panel'"), 'E7 Chief Home mounts AdvisorTurnTail in compact panel mode')
