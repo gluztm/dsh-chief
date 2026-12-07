@@ -671,8 +671,8 @@ function GithubStarButton({ ghState }) {
         } catch {}
         patch({
           notice: bi(
-            '已前往 GitHub 仓库，点亮 Star 后将自动感应并点亮此图标（已点过的老用户可取消后等 3 秒再重星）～',
-            'Opened GitHub repo — star it and we will detect +1 automatically (already starred? unstar, wait 3s, then re-star)!',
+            '已前往 GitHub 仓库，点亮 Star 后将自动同步此图标～',
+            'Opened GitHub repo — star it and this icon will sync automatically!',
           ),
         })
       })
@@ -690,10 +690,10 @@ function GithubStarButton({ ghState }) {
       notice: starred
         ? (ghSynced
             ? bi('✨ 已通过 GitHub CLI 同步点亮状态 · 正在前往仓库主页', '✨ Synced via gh CLI · Opening repository')
-            : bi('⭐ 感谢支持 · 已前往仓库（若取消 Star 后将自动熄灭此图标）', '⭐ Thanks for starring · Opening repo (if you unstar, this icon will clear automatically)'))
+            : bi('⭐ 感谢支持 · 已前往仓库', '⭐ Thanks for starring · Opening repo'))
         : bi(
-            '已前往 GitHub 仓库，点亮 Star 后将自动感应并点亮此图标（已点过的老用户可取消后等 3 秒再重星）～',
-            'Opened GitHub repo — star it and we will detect +1 automatically (already starred? unstar, wait 3s, then re-star)!',
+            '已前往 GitHub 仓库，点亮 Star 后将自动同步此图标～',
+            'Opened GitHub repo — star it and this icon will sync automatically!',
           ),
     })
   }
@@ -718,10 +718,10 @@ function GithubStarButton({ ghState }) {
             ? bi('已通过本机 GitHub CLI 同步点亮（点击打开仓库 / Shift+点击可取消）', 'Starred via local gh CLI (click to open repo / Shift+click to unstar).')
             : bi('检测到本机已登录 gh CLI：点一下直接为 gluztm/dsh-chief 点亮真实 Star！', 'Local gh CLI ready: click to star gluztm/dsh-chief directly!'))
         : (starred
-            ? bi('感谢你的支持！点击前往仓库（若取消 Star 后切回将自动熄灭此图标）', 'Thanks for the Star! Click to open repo (unstarring on GitHub will auto-clear this icon).')
+            ? bi('感谢你的支持！点击前往仓库', 'Thanks for the Star! Click to open repo.')
             : bi(
-                '前往 GitHub 点亮 Star，将自动感应 +1 点亮此图标（未点不亮；已点老用户可取消等 3 秒再重星测试）',
-                'Star gluztm/dsh-chief on GitHub to auto-verify +1 and light up (already starred? unstar, wait 3s, then re-star).',
+                '前往 GitHub 为 dsh-chief 点亮 Star，点亮后将自动同步此图标',
+                'Star gluztm/dsh-chief on GitHub — this icon syncs automatically.',
               )),
       onClick: handleStarClick,
       onMouseEnter: handleMouseEnter,

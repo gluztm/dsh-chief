@@ -907,7 +907,7 @@ export function CuiWorkbench({
     : ((meta.advisorDisabled === true || meta.modelRef === '__none__')
         ? bi('本对话已关', 'Off Here')
         : (advAct
-            ? bi('会诊中…', 'Consulting…')
+            ? bi('把关中…', 'Reviewing…')
             : (advTotal > 0
                 ? `${advTotal} ${bi('次', 'x')}${advLatestSec > 0 ? ` · ${advLatestSec}s` : ''}${advLatest && advLatest.truncated ? ` · ${bi('截断', 'Trimmed')}` : ''}`
                 : bi('待命 · 0 次', 'Ready · 0'))))

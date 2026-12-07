@@ -27,7 +27,7 @@ import {
 } from './external-memory-connectors.js'
 
 const EMBEDDING_CACHE_CAP = 500
-const PROFILE_SECTION_KEYS = ['salutation', 'communication', 'engineering', 'projects', 'traits']
+export const PROFILE_SECTION_KEYS = ['salutation', 'communication', 'engineering', 'projects', 'traits']
 const PROFILE_SECTION_LABELS = {
   salutation: '称呼与身份',
   communication: '沟通节奏与习惯',

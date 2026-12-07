@@ -28,6 +28,9 @@ import {
   fetchChiefTtsStatusApi,
   probeChiefTtsApi,
   fetchRemotePagerStatusApi,
+  fetchDiagnosticsSnapshotApi,
+  exportChiefBundleApi,
+  copyText,
 } from '../api.js'
 import {
   isTabTitleBadgeEnabled,
@@ -38,6 +41,7 @@ import {
 import { listBrowserSpeechVoices, playChiefAudioBase64, speakChiefText, stopChiefSpeech } from '../tts.js'
 import { Style } from '../styles.js'
 import { Switch } from '../components/common.js'
+import { cuiPortabilityDownloadBase64Zip } from '../components/PortabilityPanel.js'
 import { CuiStyle } from './styles.js'
 import { CUI_THEMES, CUI_THEME_ORDER, cuiThemeFromSkin, cuiSkinFromTheme, cuiSaveTheme } from './themes.js'
 
@@ -211,6 +215,7 @@ export function ChiefSettingsSection() {
         h('a', { href: '#cui-ns-presets' }, bi('情景预设', 'Presets')),
         h('a', { href: '#cui-ns-placement' }, bi('席位与入口', 'Placement')),
         h('a', { href: '#cui-ns-alerts-safety' }, bi('语音 · 传呼 · 预算', 'Voice & Caps')),
+        h('a', { href: '#cui-ns-portability' }, bi('迁移与排障', 'Backup & Export')),
       ),
 
       // 1. Identity, Theme & Host Transparency (Always Open)
@@ -948,6 +953,53 @@ export function ChiefSettingsSection() {
         ],
       ),
         ),
+      ),
+
+      cuiNsSection(
+        'portability',
+        bi('数据迁移与排障导出', 'Data Migration & Diagnostics'),
+        bi('一键复制低耗 AI 体检快照，或导出已脱敏的全量迁移包 / 零隐私排障日志包；完整导入对比与 3 份回滚备份位于设置「数据与迁移」页。', 'Copy AI diagnostics snapshot or export redacted backup / logs. Full import diff & 3-slot rollback live in Settings -> Data.'),
+        [
+          h(
+            'div',
+            { key: 'port-actions', className: 'cui-ns-input-row', style: { flexWrap: 'wrap' } },
+            h('button', {
+              type: 'button',
+              className: 'cui-ns-chip',
+              'data-active': '1',
+              onClick: async () => {
+                const res = await fetchDiagnosticsSnapshotApi({ sessionId: (view && view.sessionId) || '' })
+                if (res && res.ok && res.markdown) {
+                  copyText(res.markdown)
+                  flashNote(bi(`已复制 AI 快照（约 ${res.estimatedTokens || 0}T）`, `Copied (~${res.estimatedTokens || 0}T)`))
+                } else {
+                  flashNote(String((res && res.error) || bi('生成失败', 'Failed')))
+                }
+              },
+            }, bi('📋 一键复制 AI 体检快照', '📋 Copy AI Snapshot')),
+            h('button', {
+              type: 'button',
+              className: 'cui-ns-chip',
+              onClick: async () => {
+                const res = await exportChiefBundleApi({ mode: 'diagnostics', sessionId: (view && view.sessionId) || '' })
+                if (res && res.ok && res.base64) {
+                  cuiPortabilityDownloadBase64Zip(res.base64, res.filename || 'dsh-chief-diagnostics.zip')
+                  flashNote(bi(`已导出 ${res.filename}`, `Exported ${res.filename}`))
+                } else {
+                  flashNote(String((res && res.error) || bi('导出失败', 'Failed')))
+                }
+              },
+            }, bi('🩺 仅导排障日志包', '🩺 Diagnostics Zip')),
+            h('button', {
+              type: 'button',
+              className: 'cui-ns-chip',
+              onClick: () => {
+                patch({ tab: 'settings', settingsOpen: true, settingsSubTab: 'data', themeOpen: false })
+                openChiefInMainPage()
+              },
+            }, bi('打开完整导入与回滚面板 →', 'Open Full Import & Rollback →')),
+          ),
+        ],
       ),
 
       noteMsg ? h('div', { className: 'cui-ns-note' }, noteMsg) : null,

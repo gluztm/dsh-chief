@@ -286,7 +286,7 @@ try {
   }
 
   idxMod.apply(fakeCtx)
-  assert.equal(routes.size, 27, `B1 route count invariant violated: expected 27, got ${routes.size}`)
+  assert.equal(routes.size, 32, `B1 route count invariant violated: expected 32, got ${routes.size}`)
 
   function invokeRoute(routePath, { method = 'GET', query = '', body = null } = {}) {
     return new Promise((resolve, reject) => {

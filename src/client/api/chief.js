@@ -1688,3 +1688,91 @@ export async function cancelAdvisorConsultApi(sessionId = '') {
     return { ok: false, error: String((error && error.message) || error || '停止顾问咨询失败') }
   }
 }
+
+export async function fetchDiagnosticsSnapshotApi({ sessionId = '', scopes, auditLimit = 200 } = {}) {
+  try {
+    return await call('diagnostics/snapshot', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: sessionId || store.sessionId || '',
+        ...(Array.isArray(scopes) ? { scopes } : {}),
+        auditLimit,
+      }),
+    })
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '获取运行态观测失败') }
+  }
+}
+
+export async function exportChiefBundleApi({ mode = 'full', scopes, sessionId = '', auditLimit = 200 } = {}) {
+  try {
+    return await call('bundle/export', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        mode,
+        ...(Array.isArray(scopes) ? { scopes } : {}),
+        session: sessionId || store.sessionId || '',
+        auditLimit,
+      }),
+    })
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '导出迁移包失败') }
+  }
+}
+
+export async function previewChiefBundleImportApi({ base64 = '', configMode = 'overwrite', vaultMode = 'merge', selectedScopes } = {}) {
+  try {
+    return await call('bundle/preview-import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        base64,
+        configMode,
+        vaultMode,
+        ...(Array.isArray(selectedScopes) ? { selectedScopes } : {}),
+      }),
+    })
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '预览导入包失败') }
+  }
+}
+
+export async function importChiefBundleApi({
+  base64 = '',
+  configMode = 'overwrite',
+  vaultMode = 'merge',
+  selectedScopes,
+  confirmSecurityChanges = false,
+  _byUserClick = true,
+} = {}) {
+  try {
+    return await call('bundle/import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        base64,
+        configMode,
+        vaultMode,
+        ...(Array.isArray(selectedScopes) ? { selectedScopes } : {}),
+        confirmSecurityChanges: Boolean(confirmSecurityChanges),
+        _byUserClick: Boolean(_byUserClick),
+      }),
+    })
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '执行安全导入失败') }
+  }
+}
+
+export async function rollbackChiefBundleApi({ rollbackId = '', action = 'restore' } = {}) {
+  try {
+    return await call('bundle/rollback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action, rollbackId }),
+    })
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '执行回滚失败') }
+  }
+}

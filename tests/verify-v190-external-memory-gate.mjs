@@ -341,7 +341,7 @@ try {
   bus.apply(fakeCtx)
   const runtimeLocator = fakeCtx
   registeredRoutes = bus.routeTable(runtimeLocator)
-  assert.equal(registeredRoutes.length, 27, 'M1 api-routes must preserve exact 27 routes')
+  assert.equal(registeredRoutes.length, 32, 'M1 api-routes must preserve exact 32 routes')
   assert.ok(providedChiefMemoryHost && typeof providedChiefMemoryHost.registerProvider === 'function', 'M1 must provide chiefMemoryHost service')
 
   const invokeRoute = async (routePath, { method = 'GET', query = '', body = null } = {}) => {

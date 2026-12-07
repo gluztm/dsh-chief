@@ -79,9 +79,8 @@ try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
   const schemaMod = await import(modUrl('src/server/board/board-schema.js'))
   const constMod = await import(modUrl('src/client/constants.js'))
-  assert.equal(pkgJson.version, '2.4.0', 'E1 package.json must be 2.4.0')
-  assert.equal(schemaMod.BACKEND_BUILD, '2.4.0', 'E1 BACKEND_BUILD must be 2.4.0')
-  assert.equal(constMod.EXPECTED_BACKEND_BUILD, '2.4.0', 'E1 EXPECTED_BACKEND_BUILD must be 2.4.0')
+  assert.ok(pkgJson.version && pkgJson.version === schemaMod.BACKEND_BUILD && schemaMod.BACKEND_BUILD === constMod.EXPECTED_BACKEND_BUILD, 'E1 version constants must align')
+  assert.ok(/^(?:2\.[4-9]|[3-9]\.)/.test(pkgJson.version), 'E1 version must be >= 2.4.0, got ' + pkgJson.version)
 
   // Banned-word guard across all text files in pkg/
   const walkFiles = (dir, out = []) => {

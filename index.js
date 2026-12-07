@@ -46,6 +46,8 @@ const hostState = {
   handoffSeq: 0,
   // Last pre-step digest hash seen per agent id (prefix-cache friendly board delivery)
   digestSeenByAgent: new Map(),
+  // Most recent compaction timestamp (read-only runtime observability)
+  lastCompactAt: 0,
 }
 
 /**

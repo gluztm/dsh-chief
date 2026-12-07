@@ -37,6 +37,7 @@ import {
   stopChiefSpeech,
 } from '../tts.js'
 import { Icon, Switch, AccCard } from '../components/common.js'
+import { PortabilityPanel } from '../components/PortabilityPanel.js'
 import { cuiThemeFromSkin } from '../v3/themes.js'
 import { CuiPageLeadBand, cuiSegClassForTheme } from '../v3/page-chrome.js'
 
@@ -50,7 +51,7 @@ export function HandoffTab({ view, themeId = '' }) {
   const mr = ledger.managedRun || {}
 
   const rawSettingsTab = (view && view.settingsSubTab) || 'basics'
-  const settingsTab = ['basics', 'voice', 'notify', 'safety'].includes(rawSettingsTab) ? rawSettingsTab : 'basics'
+  const settingsTab = ['basics', 'voice', 'notify', 'safety', 'data'].includes(rawSettingsTab) ? rawSettingsTab : 'basics'
   const setSettingsTab = next => patch({ settingsSubTab: next })
 
   const [appearanceOpen, setAppearanceOpen] = React.useState(true)
@@ -162,6 +163,7 @@ export function HandoffTab({ view, themeId = '' }) {
     { key: 'voice', label: bi('语音与朗读', 'Voice') },
     { key: 'notify', label: bi('通知与传呼', 'Alerts') },
     { key: 'safety', label: bi('安全与账本', 'Safety') },
+    { key: 'data', label: bi('数据与迁移', 'Data') },
   ]
 
   return h(
@@ -1699,6 +1701,11 @@ export function HandoffTab({ view, themeId = '' }) {
       ),
     ),
         )
+      : null,
+
+    // ---------------- TAB 5: DATA & PORTABILITY ----------------
+    settingsTab === 'data'
+      ? h(PortabilityPanel, { view, themeId: resolvedTheme })
       : null,
   )
 }

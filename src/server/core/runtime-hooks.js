@@ -741,6 +741,7 @@ export function createRuntimeHooks(deps) {
         else if (exec.name === 'subagent' || exec.name === 'subagent_fork' || exec.name === 'send_message' || exec.name === 'interrupt_agent') {
           syncSubagentToolCall(runtime, exec, result)
         } else if (exec.name === 'session_compact') {
+          if (deps.hostState) deps.hostState.lastCompactAt = Date.now()
           invalidateDigestCacheForSession(sessionId.trim())
         }
       } catch {}
@@ -936,6 +937,7 @@ export function createRuntimeHooks(deps) {
         }
         const id = String(session.id)
         if (String(event.type || '').toLowerCase().includes('compact')) {
+          if (deps.hostState) deps.hostState.lastCompactAt = Date.now()
           invalidateDigestCacheForSession(id.trim())
         }
         const rootIdForAct = resolveRootSessionId(id) || id

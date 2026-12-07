@@ -48,6 +48,13 @@ import {
   handleArchivesHarvest,
   handleArchivesPrecipitate,
 } from './api-handlers-ext.js'
+import {
+  handleDiagnosticsSnapshot,
+  handleBundleExport,
+  handleBundlePreviewImport,
+  handleBundleImport,
+  handleBundleRollback,
+} from './api-handlers-portability.js'
 
 export function createApiRoutes(deps) {
 
@@ -441,6 +448,41 @@ export function createApiRoutes(deps) {
         handler: async (req, res) => {
           if (!guard(req, res)) return
           return handleArchivesPrecipitate(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/diagnostics/snapshot',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleDiagnosticsSnapshot(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/bundle/export',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleBundleExport(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/bundle/preview-import',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleBundlePreviewImport(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/bundle/import',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleBundleImport(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/bundle/rollback',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleBundleRollback(ctx, req, res)
         },
       },
     ]

@@ -115,6 +115,11 @@ import {
   testRemotePagerApi,
   sendRemotePagerDigestApi,
   cancelAdvisorConsultApi,
+  fetchDiagnosticsSnapshotApi,
+  exportChiefBundleApi,
+  previewChiefBundleImportApi,
+  importChiefBundleApi,
+  rollbackChiefBundleApi,
 } from './api/chief.js'
 
 export {
@@ -215,6 +220,11 @@ export {
   testRemotePagerApi,
   sendRemotePagerDigestApi,
   cancelAdvisorConsultApi,
+  fetchDiagnosticsSnapshotApi,
+  exportChiefBundleApi,
+  previewChiefBundleImportApi,
+  importChiefBundleApi,
+  rollbackChiefBundleApi,
 }
 
 function clearBoundSessionToBlank() {

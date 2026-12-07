@@ -8,7 +8,7 @@ import { normalizeMemory } from '../memory/memory.js'
 
 export const API = '/api/dsh-chief'
 
-export const BACKEND_BUILD = '2.4.0'
+export const BACKEND_BUILD = '2.5.0'
 
 export const BOARD_VERSION = 1
 
