@@ -44,6 +44,8 @@ const hostState = {
   activeBubbleRuns: new Map(),
   // Monotonic sequence counter for injected handover message envelopes
   handoffSeq: 0,
+  // Last pre-step digest hash seen per agent id (prefix-cache friendly board delivery)
+  digestSeenByAgent: new Map(),
 }
 
 /**

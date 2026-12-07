@@ -292,8 +292,7 @@ function taskLines(board, limit) {
       + ' —— 用 task.update 把父任务标 done 并汇总 evidence')
   }
   if (staleTodo.length) {
-    const min = Math.floor((Date.now() - new Date(staleTodo[0].at || staleTodo[0].updatedAt || staleTodo[0].createdAt).getTime()) / 60000)
-    lines.push('  ⏰ todo 任务挂了 ' + min + ' 分钟没动：' + staleTodo.slice(0, 3).map(task => '#' + task.id + ' ' + clamp(task.title, 34)).join(' · ')
+    lines.push('  ⏰ 以下 todo 已停留超过 10 分钟未动：' + staleTodo.slice(0, 3).map(task => '#' + task.id + ' ' + clamp(task.title, 34)).join(' · ')
       + ' —— 认领/派发/删除，别让它挂着')
   }
   return lines
@@ -324,7 +323,7 @@ function cursorLines(board) {
   if (blocked) lines.push('  卡在: ' + blocked)
   if (at) {
     const hours = Math.floor((Date.now() - new Date(cursor.at).getTime()) / 3600000)
-    if (hours >= 2) lines.push('  ⚠ 断点已停留 ' + hours + ' 小时，确认一下是不是该更新 cursor.set 了')
+    if (hours >= 2) lines.push('  ⚠ 断点已停留超过 2 小时未更新，确认一下是不是该更新 cursor.set 了')
   }
   return lines
 }
