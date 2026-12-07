@@ -593,11 +593,12 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
       }
     } else {
       for (const sug of rawSuggestions) {
-        if (!sug || sug.kind !== 'support_request') continue
+        if (!sug || (sug.kind !== 'support_request' && sug.kind !== 'advice')) continue
         const dup = ws.suggestions.some(
           existing => existing.status === 'pending'
-            && existing.kind === 'support_request'
-            && existing.title === sug.title,
+            && existing.kind === sug.kind
+            && existing.title === sug.title
+            && (sug.kind !== 'advice' || existing.draftText === sug.draftText),
         )
         if (!dup) {
           const pending = ws.suggestions.filter(item => item.status === 'pending')
@@ -606,13 +607,15 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
             victim.status = 'dismissed'
           }
           ws.suggestions.push(sug)
-          pushAlertEventToWs(ws, {
-            kind: 'pending_approval',
-            level: 'warn',
-            title: `🧰 ${clamp(sug.title, 60)}`,
-            body: clamp(sug.reason || sug.draftText || '主对话请求你补充资源、确认授权或放行规则', 160),
-            dedupeKey: `suprev:${rootId}:${sug.id}`,
-          })
+          if (sug.kind === 'support_request') {
+            pushAlertEventToWs(ws, {
+              kind: 'pending_approval',
+              level: 'warn',
+              title: `🧰 ${clamp(sug.title, 60)}`,
+              body: clamp(sug.reason || sug.draftText || '主对话请求你补充资源、确认授权或放行规则', 160),
+              dedupeKey: `suprev:${rootId}:${sug.id}`,
+            })
+          }
         }
       }
     }

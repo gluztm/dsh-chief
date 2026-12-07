@@ -581,6 +581,15 @@ try {
   // =========================================================================
   const clientJsRes = fs.readFileSync(path.join(PKG, 'client.js'), 'utf8')
   assert.ok(clientJsRes.includes('conversation.chat.turnTail') && clientJsRes.includes('dsh-chief-advisor-tail'), 'E7 client.js bundle registers conversation.chat.turnTail slot')
+  assert.ok(clientJsRes.includes('权限逐级包含') && clientJsRes.includes('包含 L0 全部只读分析与建议'), 'E7 client.js spells out cumulative L0-L3 permission inheritance')
+  for (const uiRel of [
+    'src/client/tabs/chief-composer.js',
+    'src/client/v3/shell.js',
+    'src/client/v3/settings-section.js',
+    'src/client/components/modals/pickers.js',
+  ]) {
+    assert.equal(fs.readFileSync(path.join(PKG, uiRel), 'utf8').includes('顾问会诊'), false, `E7 UI file ${uiRel} must not use 顾问会诊 wording`)
+  }
 
   const tailMod = await import(modUrl('src/client/v3/advisor-turn-tail.js'))
   const nowFixed = 1_700_000_000_000
@@ -1158,7 +1167,65 @@ try {
   const alphaPreText = (alphaPreAfterSend?.content || []).map(c => c.text || '').join('\n')
   assert.equal(alphaPreText.includes('跨窗唤醒休眠子代理执行核验'), false, 'E8.5 mirrored outgoing mail must NEVER bounce back into sender pre-step delta')
 
-  console.log('[E8 PASS] Cross-session closure: muted-peer auto-enable, exact reply hints, local-cli wake/timeout, emergency peer cancel, digest priority & dormant subagent')
+  // E8.6 L0 advisor background review retains `advice` suggestion cards without mutating Chief facts or messaging @lead
+  const reviewMod = await import(modUrl('src/server/core/chief-review.js'))
+  const e8L0Sess = 'e8-l0-advice-retainer'
+  stateMod.activateChiefSession(e8L0Sess, { force: true })
+  let e8L0LeadInjects = 0
+  const e8L0Agent = {
+    id: e8L0Sess,
+    cwd: wsCwd,
+    status: 'idle',
+    session: {
+      deriveMessages: () => [
+        { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '帮忙看下配置' }] },
+        { role: 'assistant', content: [{ type: 'text', text: '已完成检查，准备汇报建议。' }] },
+      ],
+    },
+    followup: () => { e8L0LeadInjects += 1 },
+    steer: () => { e8L0LeadInjects += 1 },
+  }
+  const e8L0Res = await reviewMod.runTurnReview({
+    runtime: { get: () => null },
+    hostState: e8HostState,
+    resolveRootSessionId: s => s,
+    resolveAgentIdentity: () => ({ self: 'lead', isChild: false }),
+    getSubagentRoster: () => [],
+    refreshSubagentTree: async () => [],
+    boardFileFor: sid => path.join(tmpRoot, `e8-l0-board-${sid}.json`),
+    sharedBoardFile: () => path.join(tmpRoot, 'e8-l0-board-global.json'),
+    boardForSession: () => ({ ...schemaMod.emptyBoard(), objective: '验证 L0 建议卡保留' }),
+    loadBoard: () => ({ ...schemaMod.emptyBoard(), objective: '验证 L0 建议卡保留' }),
+    getSessionCwd: () => wsCwd,
+    sessionName: () => 'L0测试窗口',
+    appendBoardLog: noop,
+    runAction: () => ({ ok: true }),
+    answerMemory: () => [],
+    callLlmOverride: async () => ({
+      ok: true,
+      text: JSON.stringify({
+        summary: '发现可优化边界配置',
+        shouldIntervene: false,
+        goalStatus: 'in_progress',
+        suggestions: [
+          { kind: 'advice', title: 'L0后台建议', reason: '提醒核对边界配置', target: 'lead', draftText: '建议检查配置' },
+        ],
+        memoryChanges: [
+          { op: 'add', text: '不应写入的事实', category: 'risk' },
+        ],
+      }),
+    }),
+  }, { agent: e8L0Agent, sessionId: e8L0Sess, turn: { index: 1 }, force: true })
+  assert.equal(e8L0Res.ok, true, 'E8.6 L0 background review must succeed')
+  const e8L0Ws = stateMod.loadChiefState({ forceDisk: true }).workspaces[e8L0Sess]
+  assert.ok(
+    (e8L0Ws.suggestions || []).some(s => s && s.kind === 'advice' && s.status === 'pending' && s.title === 'L0后台建议'),
+    'E8.6 L0 background review must retain advice suggestions in workspace',
+  )
+  assert.equal((e8L0Ws.facts || []).length, 0, 'E8.6 L0 background review must NOT write Chief facts')
+  assert.equal(e8L0LeadInjects, 0, 'E8.6 L0 background review must NOT message @lead')
+
+  console.log('[E8 PASS] Cross-session closure & L0 advice: muted-peer auto-enable, exact reply hints, local-cli wake/timeout, emergency peer cancel, digest priority, dormant subagent & L0 advice retention')
 
   console.log('V240_ADVISOR_EVOLUTION_GATE_OK (E1..E8 all passed)')
 } finally {

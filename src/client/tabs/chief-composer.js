@@ -71,10 +71,10 @@ export function ChiefComposerBar({ view, barRef }) {
       badgeText: '默认模式',
       badgeTone: 'green',
       bullets: [
-        '只看任务和项目进展，随时给你分析和建议',
-        '不会修改你的文件、看板，也不打断主对话',
+        '只看任务、看板和项目进展，随时给你分析与建议',
+        '绝不修改你的代码、看板或档案，也不打断主对话',
       ],
-      footer: '只看不改，只在你问时给建议。',
+      footer: '纯只读起点：只看不改，给建议不插手。',
     },
     {
       key: 'assistant',
@@ -85,10 +85,10 @@ export function ChiefComposerBar({ view, barRef }) {
       badgeText: '',
       badgeTone: '',
       bullets: [
-        '可帮你整理任务看板、档案和记忆笔记',
-        '绝不修改你的项目代码，也不打断主对话',
+        '包含 L0 全部只读分析与建议，另可整理看板、档案与记忆',
+        '绝不修改你的项目代码，也不打断主对话或自动压缩',
       ],
-      footer: '只整理笔记和看板，不碰你的项目代码。',
+      footer: '含 L0 全部能力 + 管好自己的笔记和看板，不碰项目代码。',
     },
     {
       key: 'strategist',
@@ -99,10 +99,10 @@ export function ChiefComposerBar({ view, barRef }) {
       badgeText: '逐项问你',
       badgeTone: 'blue',
       bullets: [
-        '需要改文件或调动主对话前，每次都会先弹窗请示你',
+        '包含 L0–L1 全部能力；改文件、跑命令、插话或压缩前都会弹窗问你',
         '只有你点同意后才会执行，全程可控',
       ],
-      footer: '先提出修改方案，等你点头同意再动手。',
+      footer: '含 L1 全部能力 + 动手前先请示，点头再执行。',
     },
     {
       key: 'chief',
@@ -113,10 +113,10 @@ export function ChiefComposerBar({ view, barRef }) {
       badgeText: '需确认风险',
       badgeTone: 'amber',
       bullets: [
-        '可自主推进任务、切换模型与协调子代理',
-        '权限很高，开启前请先确认风险提示',
+        '包含 L0–L2 全部能力，可自主改文件、推任务、压缩与协调子代理',
+        '权限很高，开启前请先确认风险提示（仍受安全硬红线约束）',
       ],
-      footer: '权限很高，开启前请确认你了解风险。',
+      footer: '含 L2 全部能力 + 放手自主推进，开启前需确认风险。',
     },
   ]
   const activePermObj = PERM_OPTIONS.find(p => p.key === permMode) || PERM_OPTIONS[0]
@@ -457,6 +457,14 @@ export function ChiefComposerBar({ view, barRef }) {
                 onClick: () => patch({ secPermMenuOpen: false, auditLogModalOpen: true }),
               }, h(Icon, { name: 'fileText', size: 11 }), `安全记录 (${auditCount})`),
             ),
+            h(
+              'div',
+              {
+                'data-cui-perm-overview': '1',
+                style: { fontSize: 11, lineHeight: 1.45, color: 'var(--dnb-text-3)', padding: '0 2px 2px' },
+              },
+              '权限逐级包含（高档位自动带有低档位全部能力）；请顾问把关、提建议与只读查代码在四档都可用。',
+            ),
             PERM_OPTIONS.map(opt => {
               const active = permMode === opt.key
               return h(
@@ -504,6 +512,32 @@ export function ChiefComposerBar({ view, barRef }) {
                 h('div', { className: 'dnb-perm-foot' }, opt.footer),
               )
             }),
+            (() => {
+              let mismatchTip = ''
+              if (permMode === 'advisor' && (meta.runMode === 'managed' || tm.intervention)) {
+                mismatchTip = '提示：当前处于 L0 纯只读档，托管或强介入只会在面板给建议，不会改看板或催促主对话（理档案选 L1，自动推进选 L2/L3）。'
+              } else if (permMode === 'assistant' && (tm.autoCompact || tm.smartCompact)) {
+                mismatchTip = '提示：当前处于 L1 助手档，不会主动触发主对话自动压缩（如需自动/智选压缩，请切至 L2 或 L3）。'
+              }
+              return mismatchTip
+                ? h(
+                    'div',
+                    {
+                      'data-cui-perm-mismatch': '1',
+                      style: {
+                        fontSize: 10.5,
+                        lineHeight: 1.45,
+                        color: 'var(--dnb-amber)',
+                        padding: '6px 8px',
+                        borderRadius: 8,
+                        background: 'rgba(245, 158, 11, 0.10)',
+                        border: '1px solid rgba(245, 158, 11, 0.25)',
+                      },
+                    },
+                    mismatchTip,
+                  )
+                : null
+            })(),
             h(
               'details',
               { className: 'dnb-pipe-details', onClick: e => e.stopPropagation() },

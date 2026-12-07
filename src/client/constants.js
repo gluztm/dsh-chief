@@ -20,10 +20,10 @@ export const CHIEF_PERMISSION_LABELS = {
 }
 
 export const INTERVENTION_TIER_DESC = {
-  advisor: 'L0 顾问档：只看并给建议。不改项目文件，也不打断主对话或子代理。',
-  assistant: 'L1 助手档：会自动整理记忆、档案和看板。不改项目文件，也不插话主对话。',
-  strategist: 'L2 参谋档：会起草改文件、递话和压缩操作，每项都弹窗问你同意后再执行。',
-  chief: 'L3 参谋长档：直接带主对话和子代理干活、纠偏、压缩并续跑，带防死循环保护。',
+  advisor: 'L0 顾问档：只看并给建议。不改项目文件、看板或档案，也不打断主对话。',
+  assistant: 'L1 助手档：含 L0 全部只读分析与建议，另会自动整理记忆、档案和看板；不改代码也不插话或压缩。',
+  strategist: 'L2 参谋档：含 L1 全部能力；改文件、递话和压缩前都会弹窗问你同意后再执行。',
+  chief: 'L3 参谋长档：含 L2 全部能力；直接带主对话和子代理干活、纠偏、压缩并续跑，带防死循环保护。',
 }
 
 export const RUN_MODE_OPTIONS = [

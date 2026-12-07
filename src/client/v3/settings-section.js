@@ -304,7 +304,7 @@ export function ChiefSettingsSection() {
               { className: 'cui-ns-row' },
               h('div', { className: 'cui-ns-row-text' },
                 h('span', { className: 'cui-ns-label' }, bi('🩺 顾问模式全局总开关', '🩺 Global Advisor Master Switch')),
-                h('span', { className: 'cui-ns-hint' }, bi('关闭会全局暂停 `chief_advisor` / `chief.consult` 顾问会诊，但完整保留各对话原先选好的顾问模型。', 'Pauses advisor consultations globally while preserving all saved per-chat model selections.'))),
+                h('span', { className: 'cui-ns-hint' }, bi('关闭会全局暂停 `chief_advisor` / `chief.consult` 顾问把关，但完整保留各对话原先选好的顾问模型。', 'Pauses advisor consultations globally while preserving all saved per-chat model selections.'))),
               h(Switch, {
                 checked: meta.advisorEnabled !== false,
                 onChange: nextVal => void saveSec(

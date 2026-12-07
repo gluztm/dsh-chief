@@ -234,7 +234,7 @@ export function ModelPickerPopover({ view }) {
           },
         },
         (Boolean(currentRef) && !advisorDisabled && (!followRef || currentRef !== followRef))
-          ? bi('复盘与顾问会诊会将当前会话摘要与关键工具结果发送至所选服务商，涉密项目请确认提供方。', 'Reviews & advisor consults send session summaries and key tool outputs to the selected provider.')
+          ? bi('复盘与顾问把关会将当前会话摘要与关键工具结果发送至所选服务商，涉密项目请确认提供方。', 'Reviews & advisor consults send session summaries and key tool outputs to the selected provider.')
           : bi('当前与主对话使用同一模型；选择更强或不同家族的模型作为顾问，把关互补效果更好。', 'Same model as main chat; pairing a stronger or different-family model improves review coverage.'),
       ),
       h(

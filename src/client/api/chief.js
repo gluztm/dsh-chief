@@ -303,9 +303,9 @@ export async function updateSecConfig(nextCfg) {
       }
       const permMap = {
         advisor: '已切到 L0 · 顾问模式：只看不改，只在需要时提建议',
-        assistant: '已切到 L1 · 助手模式：可整理记忆和档案，不改你的项目文件',
-        strategist: '已切到 L2 · 参谋模式：改文件或发消息前都会先弹窗问你',
-        chief: '已开启 L3 · 参谋长模式：可自主调度和改文件，仍受安全规则限制',
+        assistant: '已切到 L1 · 助手模式：含 L0 全部观察分析能力，并可整理记忆、档案和看板（不改项目文件）',
+        strategist: '已切到 L2 · 参谋模式：含 L1 全部能力，改文件或发消息前都会先弹窗问你',
+        chief: '已开启 L3 · 参谋长模式：含 L2 全部能力，可自主调度和改文件，仍受安全规则限制',
       }
       patch({ notice: permMap[nextCfg.permissionMode] || '已更新权限设置' })
     } else if (nextCfg.tacticalModes && typeof nextCfg.tacticalModes === 'object') {

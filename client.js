@@ -37,10 +37,10 @@ window.__ModuleLoader__.load({
     }
 
     const INTERVENTION_TIER_DESC = {
-      advisor: 'L0 顾问档：只看并给建议。不改项目文件，也不打断主对话或子代理。',
-      assistant: 'L1 助手档：会自动整理记忆、档案和看板。不改项目文件，也不插话主对话。',
-      strategist: 'L2 参谋档：会起草改文件、递话和压缩操作，每项都弹窗问你同意后再执行。',
-      chief: 'L3 参谋长档：直接带主对话和子代理干活、纠偏、压缩并续跑，带防死循环保护。',
+      advisor: 'L0 顾问档：只看并给建议。不改项目文件、看板或档案，也不打断主对话。',
+      assistant: 'L1 助手档：含 L0 全部只读分析与建议，另会自动整理记忆、档案和看板；不改代码也不插话或压缩。',
+      strategist: 'L2 参谋档：含 L1 全部能力；改文件、递话和压缩前都会弹窗问你同意后再执行。',
+      chief: 'L3 参谋长档：含 L2 全部能力；直接带主对话和子代理干活、纠偏、压缩并续跑，带防死循环保护。',
     }
 
     const RUN_MODE_OPTIONS = [
@@ -6696,9 +6696,9 @@ window.__ModuleLoader__.load({
           }
           const permMap = {
             advisor: '已切到 L0 · 顾问模式：只看不改，只在需要时提建议',
-            assistant: '已切到 L1 · 助手模式：可整理记忆和档案，不改你的项目文件',
-            strategist: '已切到 L2 · 参谋模式：改文件或发消息前都会先弹窗问你',
-            chief: '已开启 L3 · 参谋长模式：可自主调度和改文件，仍受安全规则限制',
+            assistant: '已切到 L1 · 助手模式：含 L0 全部观察分析能力，并可整理记忆、档案和看板（不改项目文件）',
+            strategist: '已切到 L2 · 参谋模式：含 L1 全部能力，改文件或发消息前都会先弹窗问你',
+            chief: '已开启 L3 · 参谋长模式：含 L2 全部能力，可自主调度和改文件，仍受安全规则限制',
           }
           patch({ notice: permMap[nextCfg.permissionMode] || '已更新权限设置' })
         } else if (nextCfg.tacticalModes && typeof nextCfg.tacticalModes === 'object') {
@@ -31408,7 +31408,7 @@ window.__ModuleLoader__.load({
               },
             },
             (Boolean(currentRef) && !advisorDisabled && (!followRef || currentRef !== followRef))
-              ? bi('复盘与顾问会诊会将当前会话摘要与关键工具结果发送至所选服务商，涉密项目请确认提供方。', 'Reviews & advisor consults send session summaries and key tool outputs to the selected provider.')
+              ? bi('复盘与顾问把关会将当前会话摘要与关键工具结果发送至所选服务商，涉密项目请确认提供方。', 'Reviews & advisor consults send session summaries and key tool outputs to the selected provider.')
               : bi('当前与主对话使用同一模型；选择更强或不同家族的模型作为顾问，把关互补效果更好。', 'Same model as main chat; pairing a stronger or different-family model improves review coverage.'),
           ),
           h(
@@ -45199,10 +45199,10 @@ window.__ModuleLoader__.load({
           badgeText: '默认模式',
           badgeTone: 'green',
           bullets: [
-            '只看任务和项目进展，随时给你分析和建议',
-            '不会修改你的文件、看板，也不打断主对话',
+            '只看任务、看板和项目进展，随时给你分析与建议',
+            '绝不修改你的代码、看板或档案，也不打断主对话',
           ],
-          footer: '只看不改，只在你问时给建议。',
+          footer: '纯只读起点：只看不改，给建议不插手。',
         },
         {
           key: 'assistant',
@@ -45213,10 +45213,10 @@ window.__ModuleLoader__.load({
           badgeText: '',
           badgeTone: '',
           bullets: [
-            '可帮你整理任务看板、档案和记忆笔记',
-            '绝不修改你的项目代码，也不打断主对话',
+            '包含 L0 全部只读分析与建议，另可整理看板、档案与记忆',
+            '绝不修改你的项目代码，也不打断主对话或自动压缩',
           ],
-          footer: '只整理笔记和看板，不碰你的项目代码。',
+          footer: '含 L0 全部能力 + 管好自己的笔记和看板，不碰项目代码。',
         },
         {
           key: 'strategist',
@@ -45227,10 +45227,10 @@ window.__ModuleLoader__.load({
           badgeText: '逐项问你',
           badgeTone: 'blue',
           bullets: [
-            '需要改文件或调动主对话前，每次都会先弹窗请示你',
+            '包含 L0–L1 全部能力；改文件、跑命令、插话或压缩前都会弹窗问你',
             '只有你点同意后才会执行，全程可控',
           ],
-          footer: '先提出修改方案，等你点头同意再动手。',
+          footer: '含 L1 全部能力 + 动手前先请示，点头再执行。',
         },
         {
           key: 'chief',
@@ -45241,10 +45241,10 @@ window.__ModuleLoader__.load({
           badgeText: '需确认风险',
           badgeTone: 'amber',
           bullets: [
-            '可自主推进任务、切换模型与协调子代理',
-            '权限很高，开启前请先确认风险提示',
+            '包含 L0–L2 全部能力，可自主改文件、推任务、压缩与协调子代理',
+            '权限很高，开启前请先确认风险提示（仍受安全硬红线约束）',
           ],
-          footer: '权限很高，开启前请确认你了解风险。',
+          footer: '含 L2 全部能力 + 放手自主推进，开启前需确认风险。',
         },
       ]
       const activePermObj = PERM_OPTIONS.find(p => p.key === permMode) || PERM_OPTIONS[0]
@@ -45585,6 +45585,14 @@ window.__ModuleLoader__.load({
                     onClick: () => patch({ secPermMenuOpen: false, auditLogModalOpen: true }),
                   }, h(Icon, { name: 'fileText', size: 11 }), `安全记录 (${auditCount})`),
                 ),
+                h(
+                  'div',
+                  {
+                    'data-cui-perm-overview': '1',
+                    style: { fontSize: 11, lineHeight: 1.45, color: 'var(--dnb-text-3)', padding: '0 2px 2px' },
+                  },
+                  '权限逐级包含（高档位自动带有低档位全部能力）；请顾问把关、提建议与只读查代码在四档都可用。',
+                ),
                 PERM_OPTIONS.map(opt => {
                   const active = permMode === opt.key
                   return h(
@@ -45632,6 +45640,32 @@ window.__ModuleLoader__.load({
                     h('div', { className: 'dnb-perm-foot' }, opt.footer),
                   )
                 }),
+                (() => {
+                  let mismatchTip = ''
+                  if (permMode === 'advisor' && (meta.runMode === 'managed' || tm.intervention)) {
+                    mismatchTip = '提示：当前处于 L0 纯只读档，托管或强介入只会在面板给建议，不会改看板或催促主对话（理档案选 L1，自动推进选 L2/L3）。'
+                  } else if (permMode === 'assistant' && (tm.autoCompact || tm.smartCompact)) {
+                    mismatchTip = '提示：当前处于 L1 助手档，不会主动触发主对话自动压缩（如需自动/智选压缩，请切至 L2 或 L3）。'
+                  }
+                  return mismatchTip
+                    ? h(
+                        'div',
+                        {
+                          'data-cui-perm-mismatch': '1',
+                          style: {
+                            fontSize: 10.5,
+                            lineHeight: 1.45,
+                            color: 'var(--dnb-amber)',
+                            padding: '6px 8px',
+                            borderRadius: 8,
+                            background: 'rgba(245, 158, 11, 0.10)',
+                            border: '1px solid rgba(245, 158, 11, 0.25)',
+                          },
+                        },
+                        mismatchTip,
+                      )
+                    : null
+                })(),
                 h(
                   'details',
                   { className: 'dnb-pipe-details', onClick: e => e.stopPropagation() },
@@ -63012,7 +63046,7 @@ window.__ModuleLoader__.load({
                   else navigateTab('chief')
                 },
               },
-              h('span', null, `🩺 ${bi('顾问会诊', 'Advisor Consults')}`),
+              h('span', null, `🩺 ${bi('顾问把关', 'Advisor Consults')}`),
               h('b', { className: 'cui-usage-advisor-val' }, advSummary)),
               h('div', { className: 'cui-usage-buckets' },
                 `${bi('对话', 'Chat')} ${(ledgerBuckets.chat && ledgerBuckets.chat.calls) || 0} · ${bi('巡检', 'Review')} ${(ledgerBuckets.review && ledgerBuckets.review.calls) || 0} · ${bi('梦境', 'Dream')} ${(ledgerBuckets.dream && ledgerBuckets.dream.calls) || 0}`),
@@ -65602,7 +65636,7 @@ window.__ModuleLoader__.load({
                   { className: 'cui-ns-row' },
                   h('div', { className: 'cui-ns-row-text' },
                     h('span', { className: 'cui-ns-label' }, bi('🩺 顾问模式全局总开关', '🩺 Global Advisor Master Switch')),
-                    h('span', { className: 'cui-ns-hint' }, bi('关闭会全局暂停 `chief_advisor` / `chief.consult` 顾问会诊，但完整保留各对话原先选好的顾问模型。', 'Pauses advisor consultations globally while preserving all saved per-chat model selections.'))),
+                    h('span', { className: 'cui-ns-hint' }, bi('关闭会全局暂停 `chief_advisor` / `chief.consult` 顾问把关，但完整保留各对话原先选好的顾问模型。', 'Pauses advisor consultations globally while preserving all saved per-chat model selections.'))),
                   h(Switch, {
                     checked: meta.advisorEnabled !== false,
                     onChange: nextVal => void saveSec(

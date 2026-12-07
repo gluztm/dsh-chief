@@ -1041,7 +1041,7 @@ export function CuiWorkbench({
               else navigateTab('chief')
             },
           },
-          h('span', null, `🩺 ${bi('顾问会诊', 'Advisor Consults')}`),
+          h('span', null, `🩺 ${bi('顾问把关', 'Advisor Consults')}`),
           h('b', { className: 'cui-usage-advisor-val' }, advSummary)),
           h('div', { className: 'cui-usage-buckets' },
             `${bi('对话', 'Chat')} ${(ledgerBuckets.chat && ledgerBuckets.chat.calls) || 0} · ${bi('巡检', 'Review')} ${(ledgerBuckets.review && ledgerBuckets.review.calls) || 0} · ${bi('梦境', 'Dream')} ${(ledgerBuckets.dream && ledgerBuckets.dream.calls) || 0}`),
