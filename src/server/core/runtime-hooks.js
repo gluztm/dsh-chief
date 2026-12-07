@@ -515,10 +515,14 @@ export function createRuntimeHooks(deps) {
     }
 
     const invalidateDigestCacheForSession = (sessionId) => {
-      const sid = String(sessionId || '').trim()
-      if (!sid) return
-      getDigestSeenMap().delete(sid)
+      const digestSeen = getDigestSeenMap()
+      for (const [agentId, seen] of digestSeen) {
+        if ((seen.sessionId || agentId) === sessionId) digestSeen.delete(agentId)
+      }
     }
+
+    const hasFreshDigest = (seen, sessionId, hash, now) =>
+      seen?.sessionId === sessionId && seen.hash === hash && now - seen.at < DIGEST_REINJECT_MS
 
     const renderChiefDigestFor = (curId, liveAgent) => {
       if (!curId) return ''
@@ -556,21 +560,13 @@ export function createRuntimeHooks(deps) {
       const text = renderChiefDigestFor(curId, agent)
       if (!text) return null
       const hash = createHash('sha1').update(text).digest('hex')
-      const digestSeen = getDigestSeenMap()
-      const prev = digestSeen.get(curId)
-      const now = Date.now()
-      if (prev && prev.hash === hash && now - prev.at < DIGEST_REINJECT_MS) return null
-      digestSeen.set(curId, { hash, at: now })
-      if (digestSeen.size > DIGEST_CACHE_MAX) {
-        for (const key of digestSeen.keys()) {
-          digestSeen.delete(key)
-          if (digestSeen.size <= DIGEST_CACHE_TRIM) break
-        }
-      }
-      return buildMessageEnvelope(text, DIGEST_SOURCE_KIND, {
+      const sessionId = String(agent.session?.id ?? '').trim() || curId
+      if (hasFreshDigest(getDigestSeenMap().get(curId), sessionId, hash, Date.now())) return null
+      const message = await buildMessageEnvelope(text, DIGEST_SOURCE_KIND, {
         form: 'digest',
         hash: hash.slice(0, 12),
       })
+      return { message, sessionId, hash }
     }
 
     ctx.effect(() => ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
@@ -583,11 +579,25 @@ export function createRuntimeHooks(deps) {
         if (!curId) return decision
         const rootId = resolveRootSessionId(curId, agent) || curId
         if (!isSessionActive(rootId, agent)) return decision
-        const digestMsg = await buildDigestMessage(agent, curId)
+        const digest = await buildDigestMessage(agent, curId)
         const deltaMsg = await consumePreStepDelta(makeChiefDeps(runtime), agent)
-        const injected = [digestMsg, deltaMsg].filter(Boolean)
+        const digestSeen = getDigestSeenMap()
+        const now = Date.now()
+        // Recheck after the awaits in case another pre-step already appended this digest.
+        const appendDigest = digest && !hasFreshDigest(digestSeen.get(curId), digest.sessionId, digest.hash, now)
+        const injected = [appendDigest && digest.message, deltaMsg].filter(Boolean)
         if (!injected.length) return decision
-        return { ...decision, messages: [...decision.messages, ...injected] }
+        const updatedDecision = { ...decision, messages: [...decision.messages, ...injected] }
+        if (appendDigest) {
+          digestSeen.set(curId, { sessionId: digest.sessionId, hash: digest.hash, at: now })
+          if (digestSeen.size > DIGEST_CACHE_MAX) {
+            for (const key of digestSeen.keys()) {
+              digestSeen.delete(key)
+              if (digestSeen.size <= DIGEST_CACHE_TRIM) break
+            }
+          }
+        }
+        return updatedDecision
       } catch {
         return decision
       }
@@ -639,7 +649,7 @@ export function createRuntimeHooks(deps) {
         else if (exec.name === 'subagent' || exec.name === 'subagent_fork' || exec.name === 'send_message' || exec.name === 'interrupt_agent') {
           syncSubagentToolCall(runtime, exec, result)
         } else if (exec.name === 'session_compact') {
-          invalidateDigestCacheForSession(sessionId)
+          getDigestSeenMap().delete(sessionId.trim())
         }
       } catch {}
     }), 'dsh-chief: plan & subagent mirror')
@@ -834,7 +844,7 @@ export function createRuntimeHooks(deps) {
         }
         const id = String(session.id)
         if (String(event.type || '').toLowerCase().includes('compact')) {
-          invalidateDigestCacheForSession(id)
+          invalidateDigestCacheForSession(id.trim())
         }
         const rootIdForAct = resolveRootSessionId(id) || id
         if (!isSessionActive(rootIdForAct)) return

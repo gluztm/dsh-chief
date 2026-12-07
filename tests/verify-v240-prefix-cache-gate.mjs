@@ -112,7 +112,12 @@ try {
     subprocess: { spawn: () => {} },
     tools: { register: () => () => {} },
     webServer: { register: () => () => {} },
-    subagents: { providers: new Map() },
+    subagents: {
+      providers: new Map(),
+      rootOf: (agent) => agent.parentId ? { id: agent.parentId } : agent,
+      namesOf: (agent) => agent.parentId ? { self: 'worker', parent: 'lead' } : { self: 'lead' },
+      resolveName: () => null,
+    },
   }
 
   bus.apply(makeMockCtx(services, eventHandlers))
@@ -159,6 +164,15 @@ try {
   })
   const secPrompt2 = chiefSec.text({ agent: { id: sidActive }, session: { id: sidActive } })
   assert.equal(secPrompt2, secPrompt1, 'K1: systemPrompt.section must remain byte-identical across board mutations')
+  const realNow = Date.now
+  try {
+    const now = realNow()
+    Date.now = () => now + 60 * 60_000
+    assert.equal(chiefSec.text({ agent: { id: sidActive }, session: { id: sidActive } }), secPrompt1,
+      'K1: systemPrompt.section must remain byte-identical as time advances')
+  } finally {
+    Date.now = realNow
+  }
   assert.equal(chiefSec.text({ agent: { id: sidPlain }, session: { id: sidPlain } }), '', 'K1: plain session section must return empty string')
   console.log('[K1 PASS] Byte-identical systemPrompt anchor & plain 0-byte isolation verified')
 
@@ -275,19 +289,36 @@ try {
 
   // K7: Subagent tracks digest deduplication independently of lead
   hostState.subagentRootMap.set(sidChild, sidActive)
+  const childSession = { id: 'sess-k-child-surface' }
+  const childAgent = { id: sidChild, parentId: sidActive, session: childSession }
   const resChild = await preStep(
-    { agent: { id: sidChild }, signal: new AbortController().signal },
+    { agent: childAgent, signal: new AbortController().signal },
     async () => ({ kind: 'continue', messages: [userMsg] }),
   )
   assert.equal(resChild.messages.length, 2, 'K7: child subagent first step must still receive root board digest after lead')
   assert.equal(resChild.messages[1].source?.kind, 'dsh-chief-digest')
   assert.ok(JSON.stringify(resChild.messages[1].content).includes('UPDATED_OBJECTIVE_GAMMA'))
   const resChild2 = await preStep(
-    { agent: { id: sidChild }, signal: new AbortController().signal },
+    { agent: childAgent, signal: new AbortController().signal },
     async () => ({ kind: 'continue', messages: [userMsg] }),
   )
   assert.equal(resChild2.messages.length, 1, 'K7: child subagent second unchanged step suppresses duplicate digest')
-  console.log('[K7 PASS] Subagent independent digest deduplication verified')
+  for (const fn of sessionEventHandlers) {
+    fn({ id: 'sess-k-unrelated' }, { type: 'session/compacted', data: {} })
+  }
+  const stepFor = (agent) => preStep({ agent }, async () => ({ kind: 'continue', messages: [userMsg] }))
+  assert.equal((await stepFor(childAgent)).messages.length, 1, 'K7: unrelated compaction must preserve the child digest cache')
+
+  for (const fn of sessionEventHandlers) {
+    fn(childSession, { type: 'session/compacted', data: {} })
+  }
+  assert.equal((await stepFor(childAgent)).messages.length, 2, 'K7: compact event with a different session ID must re-inject the child digest')
+  assert.equal((await stepFor({ id: sidActive })).messages.length, 1, 'K7: child compaction must preserve the lead digest cache')
+  for (const fn of toolsResultHandlers) {
+    fn({ name: 'session_compact', agent: childAgent, arguments: {} }, { isError: false, content: 'ok' })
+  }
+  assert.equal((await stepFor(childAgent)).messages.length, 2, 'K7: compact tool result must re-inject the child digest')
+  console.log('[K7 PASS] Subagent deduplication and targeted compaction with distinct IDs verified')
 
   // K8: Reject / aborted / non-array messages guardrails
   const rejectDec = { kind: 'reject', messages: [userMsg] }
