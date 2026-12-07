@@ -12,6 +12,7 @@
  *         guard-wall secondary confirmation enforcement, locked USER_PROFILE protection, lossless vault merge, runtime non-write)
  *   - P6: Automatic rolling 3-slot rollback points, mid-write error auto-rollback, and manual full restoration
  *   - P7: HTTP 32-route guard (401/403/405 + live portability endpoints + hostState.lastCompactAt tracking)
+ *   - P8: 5-theme x Dark/Light button/border tokens, tactile micro-interactions, zero hardcoded indigo & native settings theme parity
  */
 
 import assert from 'node:assert/strict'
@@ -503,8 +504,48 @@ try {
   assert.ok(Array.isArray(httpSnap.data.rollbacks))
   console.log('[P7 PASS] All 32 HTTP routes guard-verified (401/403/405 & live endpoints)')
 
+  // -------------------------------------------------------------------------
+  // P8: 5-Theme x Dark/Light Button/Border Tokens & Tactile Interactions Gate
+  // -------------------------------------------------------------------------
+  const p8PortPanelSrc = fs.readFileSync(path.join(PKG, 'src', 'client', 'components', 'PortabilityPanel.js'), 'utf8')
+  const p8VoiceSettingsCssSrc = fs.readFileSync(path.join(PKG, 'src', 'client', 'v3', 'styles', 'pages-voice-settings.js'), 'utf8')
+  const p8PagesStylesSrc = fs.readFileSync(path.join(PKG, 'src', 'client', 'v3', 'pages-styles.js'), 'utf8')
+  const p8TactileCssPath = path.join(PKG, 'src', 'client', 'v3', 'styles', 'tactile-themes.js')
+  const p8SettingsSecSrc = fs.readFileSync(path.join(PKG, 'src', 'client', 'v3', 'settings-section.js'), 'utf8')
+  const p8ThemeUtilMod = await import(modUrl('src/client/styles/theme.js'))
+  const p8TactileMod = await import(modUrl('src/client/v3/styles/tactile-themes.js'))
+
+  const bannedIndigoRe = /#4666e5|#3f60e0|#3554d1|#3352cc|79,\s*109,\s*232/i
+  assert.equal(bannedIndigoRe.test(p8PortPanelSrc), false, 'P8 PortabilityPanel.js must contain zero hardcoded indigo hexes')
+  assert.equal(bannedIndigoRe.test(p8VoiceSettingsCssSrc), false, 'P8 pages-voice-settings.js must contain zero hardcoded indigo hexes')
+  assert.equal(fs.existsSync(p8TactileCssPath), true, 'P8 tactile-themes.js must exist')
+  assert.ok(p8PagesStylesSrc.includes('CSS_CUI_TACTILE_THEMES'), 'P8 pages-styles.js must import and append CSS_CUI_TACTILE_THEMES')
+  assert.ok(p8SettingsSecSrc.includes("'data-cui-theme': v3Theme"), 'P8 settings-section.js must bind data-cui-theme on .cui-host-settings')
+
+  const tactileCss = p8TactileMod.CSS_CUI_TACTILE_THEMES
+  for (const tid of ['class', 'slate', 'linen', 'glass', 'prism']) {
+    assert.ok(tactileCss.includes(`.dnb-panel.cui-v3-host[data-cui-theme="${tid}"]`), `P8 missing dark host rule for theme ${tid}`)
+    assert.ok(tactileCss.includes(`.cui-host-settings[data-cui-theme="${tid}"]`), `P8 missing dark native-settings rule for theme ${tid}`)
+    assert.ok(tactileCss.includes(`html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="${tid}"]`), `P8 missing light host rule for theme ${tid}`)
+    assert.ok(tactileCss.includes(`html[data-ds-theme-source="light"] .cui-host-settings[data-cui-theme="${tid}"]`), `P8 missing light native-settings rule for theme ${tid}`)
+  }
+  assert.ok(tactileCss.includes('@keyframes cui-tactile-pop'), 'P8 missing checkbox pop animation')
+  assert.ok(tactileCss.includes(':focus-visible'), 'P8 missing :focus-visible focus ring rules')
+  assert.ok(tactileCss.includes(':active'), 'P8 missing :active tactile press rules')
+  assert.ok(tactileCss.includes('@media (prefers-reduced-motion: reduce)'), 'P8 missing prefers-reduced-motion accessibility guard')
+
+  // Verify NO light selector line contains a comma (matching v211 T4 hygiene gate)
+  for (const line of tactileCss.split(/\r?\n/)) {
+    if (/^\s*html\[data-ds-theme-source="light"\]/.test(line)) {
+      assert.equal(line.includes(','), false, `P8 light selector line must not contain comma: ${line.trim()}`)
+    }
+  }
+  const expanded = p8ThemeUtilMod.expandLightThemeSelectors(tactileCss)
+  assert.ok(expanded.includes('html[data-dnb-theme="light"] .cui-host-settings[data-cui-theme="prism"]'), 'P8 expandLightThemeSelectors must expand native settings light selectors')
+  console.log('[P8 PASS] 5-theme x Dark/Light tactile tokens, native settings parity & selector expansion verified')
+
   fs.rmSync(targetHome, { recursive: true, force: true })
-  console.log('\nV250_PORTABILITY_GATE_OK (checks=P1-P7)')
+  console.log('\nV250_PORTABILITY_GATE_OK (checks=P1-P8)')
 } finally {
   for (const fn of hooksCleanups) {
     try { fn() } catch {}

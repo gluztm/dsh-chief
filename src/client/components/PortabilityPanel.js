@@ -442,7 +442,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
     // Layer 0: Compact 1-Line Overview Strip (Three-Domain Grid collapsed by default)
     h(
       'div',
-      { className: 'cui-port-card' },
+      { className: 'cui-port-card', 'data-open': overviewOpen ? '1' : '0' },
       h(
         'div',
         { className: 'cui-port-overview-bar' },
@@ -461,7 +461,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
               disabled: Boolean(busyAction),
               onClick: () => void refreshDiag(),
             },
-            h(Icon, { name: 'refresh', size: 12 }),
+            h(Icon, { name: 'refresh', size: 12, className: 'cui-port-refresh-ico' }),
           ),
           h(
             'button',
@@ -536,7 +536,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
     // Layer 1: Clean Export Card (1-row 3 compact checkboxes, collapsible help, high-contrast button, aux snapshot bar)
     h(
       'div',
-      { className: 'cui-port-card' },
+      { className: 'cui-port-card', 'data-open': exportOpen ? '1' : '0' },
       h(
         'div',
         {
@@ -550,7 +550,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
           h(Icon, { name: 'chevron', size: 12.5, className: 'cui-port-chevron cui-port-card-chevron' }),
           h('span', { className: 'cui-port-card-title' }, bi('导出备份', 'Export Backup')),
           !exportOpen
-            ? h('span', { className: 'cui-port-card-sub' }, exportPlan.label)
+            ? h('span', { className: 'cui-port-card-sub' }, `· ${exportPlan.label}`)
             : null,
         ),
         exportOpen
@@ -619,16 +619,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
             exportHelpOpen
               ? h(
                   'div',
-                  {
-                    style: {
-                      fontSize: 11,
-                      lineHeight: 1.5,
-                      color: 'var(--cui-muted, var(--dnb-text-3))',
-                      padding: '6px 8px',
-                      borderRadius: 7,
-                      background: 'var(--cui-well, rgba(127, 127, 127, 0.05))',
-                    },
-                  },
+                  { className: 'cui-port-help-box' },
                   CUI_PORTABILITY_SCOPE_OPTIONS.map(opt =>
                     h('div', { key: opt.key }, `• ${bi(opt.zhShort, opt.enShort)}：${bi(opt.zhHint, opt.enHint)}`),
                   ),
@@ -690,19 +681,8 @@ export function PortabilityPanel({ view, themeId = '' }) {
               ? h(
                   'pre',
                   {
+                    className: 'cui-port-snapshot-pre',
                     'data-cui-snapshot-preview': '1',
-                    style: {
-                      margin: 0,
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      fontSize: 10.5,
-                      lineHeight: 1.45,
-                      maxHeight: 180,
-                      overflow: 'auto',
-                      background: 'var(--cui-well, rgba(0, 0, 0, 0.08))',
-                      border: '1px solid var(--cui-border)',
-                      whiteSpace: 'pre-wrap',
-                    },
                   },
                   diagInfo.markdown,
                 )
@@ -714,7 +694,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
     // Layer 2: Progressive Import & Restore Card (Clean Dropzone -> Auto-Focused Preview -> Strategy on Demand -> 3-Slot Rollback Footer)
     h(
       'div',
-      { className: 'cui-port-card' },
+      { className: 'cui-port-card', 'data-open': importOpen ? '1' : '0' },
       h(
         'div',
         {
@@ -754,7 +734,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
                     },
                   },
                   hiddenFileInput,
-                  h(Icon, { name: 'trayIn', size: 18, style: { color: '#4666e5' } }),
+                  h(Icon, { name: 'trayIn', size: 18, className: 'cui-port-drop-icon' }),
                   h('div', { style: { fontSize: 12, fontWeight: 500, color: 'var(--cui-text, var(--dnb-text))' } },
                     bi('点击选择或拖入 .chief-bundle.zip 备份包', 'Click or drop a .chief-bundle.zip bundle here')),
                   h('div', { style: { fontSize: 10.5, color: 'var(--cui-muted, var(--dnb-text-3))' } },
@@ -766,7 +746,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
                   h(
                     'div',
                     { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
-                    h(Icon, { name: 'archive', size: 13.5, style: { color: '#4666e5' } }),
+                    h(Icon, { name: 'archive', size: 13.5, className: 'cui-port-file-icon' }),
                     h('span', {
                       style: { fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
                       title: importFileName,
@@ -911,18 +891,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
                   previewData.requiresSecurityConfirm
                     ? h(
                         'label',
-                        {
-                          style: {
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            gap: 6,
-                            padding: '6px 8px',
-                            borderRadius: 8,
-                            background: 'color-mix(in srgb, var(--cui-coral, #ef4444) 11%, transparent)',
-                            border: '1px solid color-mix(in srgb, var(--cui-coral, #ef4444) 36%, transparent)',
-                            cursor: 'pointer',
-                          },
-                        },
+                        { className: 'cui-port-sec-confirm' },
                         h('input', {
                           type: 'checkbox',
                           'data-cui-import-sec-confirm': '1',
@@ -986,16 +955,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
                             'div',
                             {
                               key: rb.id,
-                              style: {
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 6,
-                                padding: '5px 8px',
-                                borderRadius: 8,
-                                border: '1px solid var(--cui-border, var(--dnb-border))',
-                                fontSize: 10.5,
-                              },
+                              className: 'cui-port-rb-row',
                             },
                             h('span', { style: { color: 'var(--cui-text-2, var(--dnb-text-2))' } },
                               `${rb.id} · ${cuiPortabilityFormatTime(rb.createdAt)} · ${cuiPortabilityFormatBytes(rb.bytes)}`),

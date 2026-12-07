@@ -211,7 +211,12 @@ export function ChiefSettingsSection() {
     h(CuiStyle, null),
     h(
       'div',
-      { className: 'cui-host-settings', 'data-cui-host-settings': '1' },
+      {
+        className: 'cui-host-settings',
+        'data-cui-host-settings': '1',
+        'data-cui-theme': v3Theme,
+        'data-dnb-skin': activeSkin,
+      },
       h(
         'div',
         { className: 'cui-ns-head' },
@@ -1018,10 +1023,9 @@ export function ChiefSettingsSection() {
               'button',
               {
                 type: 'button',
-                className: 'cui-port-primary-btn',
+                className: 'cui-port-primary-btn cui-port-primary-btn-inline',
                 'data-cui-ns-export-selected': '1',
                 disabled: Boolean(nsExportBusy) || nsExportPlan.disabled,
-                style: { width: 'auto', padding: '6px 14px' },
                 onClick: async () => {
                   if (nsExportPlan.disabled) return
                   setNsExportBusy('export')

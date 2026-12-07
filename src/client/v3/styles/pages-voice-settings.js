@@ -1460,22 +1460,22 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
   }
   .cui-port-scope-chip:hover {
-    border-color: var(--cui-accent-border, rgba(79, 109, 232, 0.55));
+    border-color: var(--cui-t-btn-border-hover, var(--cui-accent-border));
   }
   .cui-port-scope-chip[data-checked="1"] {
-    background: rgba(79, 109, 232, 0.14);
-    border-color: rgba(79, 109, 232, 0.58);
-    color: var(--cui-text, var(--dnb-text));
+    background: var(--cui-t-active-bg, var(--cui-accent-soft));
+    border-color: var(--cui-t-active-border, var(--cui-accent-border));
+    color: var(--cui-t-accent-fg, var(--cui-text));
     font-weight: 600;
   }
   html[data-ds-theme-source="light"] .cui-port-scope-chip[data-checked="1"] {
-    background: rgba(63, 95, 224, 0.11);
-    border-color: rgba(63, 95, 224, 0.52);
-    color: #1e2d6b;
+    background: var(--cui-t-active-bg, var(--cui-accent-soft));
+    border-color: var(--cui-t-active-border, var(--cui-accent-border));
+    color: var(--cui-t-accent-fg, var(--cui-accent));
   }
   .cui-port-scope-chip:has(input:focus-visible) {
-    outline: 2px solid rgba(79, 109, 232, 0.65);
-    outline-offset: 1px;
+    outline: none;
+    box-shadow: var(--cui-t-focus-ring, 0 0 0 2px var(--cui-accent-border));
   }
   .cui-port-chk {
     width: 14px;
@@ -1487,22 +1487,22 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     justify-content: center;
     flex-shrink: 0;
     background: transparent;
-    color: #ffffff;
+    color: var(--cui-t-chk-fg, #ffffff);
     transition: background 140ms ease, border-color 140ms ease;
   }
   .cui-port-scope-chip[data-checked="1"] .cui-port-chk {
-    background: #4666e5;
-    border-color: #4666e5;
+    background: var(--cui-t-chk-bg, var(--cui-accent));
+    border-color: var(--cui-t-chk-border, var(--cui-accent));
   }
 
   .cui-port-primary-btn {
     appearance: none;
     width: 100%;
-    border: 1px solid #3554d1;
-    border-radius: 8px;
+    border: 1px solid var(--cui-t-pri-border, var(--cui-accent));
+    border-radius: var(--cui-t-radius-btn, 8px);
     padding: 8px 14px;
-    background: #3f60e0;
-    color: #ffffff;
+    background: var(--cui-t-pri-bg, var(--cui-accent));
+    color: var(--cui-t-pri-fg, #ffffff);
     font: inherit;
     font-size: 12px;
     font-weight: 600;
@@ -1512,11 +1512,11 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     align-items: center;
     justify-content: center;
     gap: 6px;
-    box-shadow: 0 1px 4px rgba(34, 54, 150, 0.22);
+    box-shadow: var(--cui-t-pri-shadow, none);
     transition: background 140ms ease, transform 100ms ease, opacity 140ms ease;
   }
   .cui-port-primary-btn:hover:not(:disabled) {
-    background: #3352cc;
+    background: var(--cui-t-pri-bg-hover, var(--cui-accent-hi));
   }
   .cui-port-primary-btn:active:not(:disabled) {
     transform: translateY(0.5px);
@@ -1582,8 +1582,8 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
   }
   .cui-port-dropzone:hover,
   .cui-port-dropzone[data-drag="1"] {
-    border-color: #4666e5;
-    background: rgba(79, 109, 232, 0.08);
+    border-color: var(--cui-t-accent, var(--cui-accent));
+    background: var(--cui-t-drop-bg-hover, var(--cui-accent-soft));
   }
   .cui-port-file-bar {
     position: relative;
@@ -1620,14 +1620,14 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
   }
   .cui-port-seg-btn[data-active="1"] {
-    background: rgba(79, 109, 232, 0.18);
-    color: #eef2ff;
+    background: var(--cui-t-active-bg, var(--cui-accent-soft));
+    color: var(--cui-t-accent-fg, var(--cui-text));
     font-weight: 600;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+    box-shadow: var(--cui-t-active-shadow, 0 1px 2px rgba(0, 0, 0, 0.14));
   }
   html[data-ds-theme-source="light"] .cui-port-seg-btn[data-active="1"] {
-    background: #ffffff;
-    color: #1e2d6b;
+    background: var(--cui-t-card-bg, #ffffff);
+    color: var(--cui-t-accent-fg, var(--cui-accent));
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
   }
   .cui-port-seg-btn[data-danger="1"][data-active="1"] {
