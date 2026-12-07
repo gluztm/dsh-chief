@@ -41,7 +41,11 @@ import {
 import { listBrowserSpeechVoices, playChiefAudioBase64, speakChiefText, stopChiefSpeech } from '../tts.js'
 import { Style } from '../styles.js'
 import { Switch } from '../components/common.js'
-import { cuiPortabilityDownloadBase64Zip } from '../components/PortabilityPanel.js'
+import {
+  CUI_PORTABILITY_SCOPE_OPTIONS,
+  cuiPortabilityDownloadBase64Zip,
+  cuiPortabilityPlanExport,
+} from '../components/PortabilityPanel.js'
 import { CuiStyle } from './styles.js'
 import { CUI_THEMES, CUI_THEME_ORDER, cuiThemeFromSkin, cuiSkinFromTheme, cuiSaveTheme } from './themes.js'
 
@@ -83,7 +87,14 @@ export function ChiefSettingsSection() {
   const [browserVoices, setBrowserVoices] = React.useState(() => listBrowserSpeechVoices())
   const [tabBadgeOn, setTabBadgeOn] = React.useState(() => isTabTitleBadgeEnabled())
   const [notifPerm, setNotifPerm] = React.useState(() => getNotificationPermissionState())
+  const [nsExportScopes, setNsExportScopes] = React.useState({
+    config: true,
+    vault: true,
+    runtime: false,
+  })
+  const [nsExportBusy, setNsExportBusy] = React.useState('')
   const noteTimerRef = React.useRef(null)
+  const nsExportPlan = cuiPortabilityPlanExport(nsExportScopes)
 
   const flashNote = text => {
     setNoteMsg(text)
@@ -957,39 +968,88 @@ export function ChiefSettingsSection() {
 
       cuiNsSection(
         'portability',
-        bi('数据迁移与排障导出', 'Data Migration & Diagnostics'),
-        bi('一键复制低耗 AI 体检快照，或导出已脱敏的全量迁移包 / 零隐私排障日志包；完整导入对比与 3 份回滚备份位于设置「数据与迁移」页。', 'Copy AI diagnostics snapshot or export redacted backup / logs. Full import diff & 3-slot rollback live in Settings -> Data.'),
+        bi('一键勾选导出与 AI 快照', 'One-Click Selective Export & Snapshot'),
+        bi('自由勾选要带走的内容范围后点击统一导出（仅勾日志自动导出零隐私排障包）；导入差异对比与 3 份回滚备份位于参谋长「偏好设置 → 数据与迁移」。', 'Pick any domains to export with one click (logs-only auto-creates a zero-privacy diagnostics zip). Full import diff & 3-slot rollback live in Chief Settings -> Data.'),
         [
+          h(
+            'div',
+            { key: 'port-options', style: { display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 } },
+            CUI_PORTABILITY_SCOPE_OPTIONS.map(opt =>
+              h(
+                'label',
+                {
+                  key: opt.key,
+                  className: 'cui-ns-row',
+                  style: { justifyContent: 'flex-start', alignItems: 'flex-start', gap: 8, cursor: 'pointer' },
+                },
+                h('input', {
+                  type: 'checkbox',
+                  'data-cui-ns-export-opt': opt.key,
+                  checked: Boolean(nsExportScopes[opt.key]),
+                  onChange: e => {
+                    const checked = Boolean(e && e.target && e.target.checked)
+                    setNsExportScopes(prev => ({ ...prev, [opt.key]: checked }))
+                  },
+                  style: { marginTop: 3 },
+                }),
+                h(
+                  'div',
+                  { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+                  h('span', { className: 'cui-ns-label' }, bi(opt.zhTitle, opt.enTitle)),
+                  h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-text-muted, var(--dnb-text-3))' } }, bi(opt.zhHint, opt.enHint)),
+                ),
+              ),
+            ),
+          ),
           h(
             'div',
             { key: 'port-actions', className: 'cui-ns-input-row', style: { flexWrap: 'wrap' } },
             h('button', {
               type: 'button',
               className: 'cui-ns-chip',
-              'data-active': '1',
+              'data-cui-ns-export-selected': '1',
+              'data-active': nsExportPlan.disabled ? '0' : '1',
+              disabled: Boolean(nsExportBusy) || nsExportPlan.disabled,
               onClick: async () => {
-                const res = await fetchDiagnosticsSnapshotApi({ sessionId: (view && view.sessionId) || '' })
-                if (res && res.ok && res.markdown) {
-                  copyText(res.markdown)
-                  flashNote(bi(`已复制 AI 快照（约 ${res.estimatedTokens || 0}T）`, `Copied (~${res.estimatedTokens || 0}T)`))
-                } else {
-                  flashNote(String((res && res.error) || bi('生成失败', 'Failed')))
+                if (nsExportPlan.disabled) return
+                setNsExportBusy('export')
+                try {
+                  const res = await exportChiefBundleApi({
+                    mode: nsExportPlan.mode,
+                    scopes: nsExportPlan.selected,
+                    sessionId: (view && view.sessionId) || '',
+                  })
+                  if (res && res.ok && res.base64) {
+                    cuiPortabilityDownloadBase64Zip(res.base64, res.filename || 'dsh-chief-export.chief-bundle.zip')
+                    flashNote(bi(`已导出 ${res.filename}`, `Exported ${res.filename}`))
+                  } else {
+                    flashNote(String((res && res.error) || bi('导出失败', 'Export failed')))
+                  }
+                } finally {
+                  setNsExportBusy('')
                 }
               },
-            }, bi('📋 一键复制 AI 体检快照', '📋 Copy AI Snapshot')),
+            }, nsExportPlan.label),
             h('button', {
               type: 'button',
               className: 'cui-ns-chip',
+              'data-cui-ns-copy-snapshot': '1',
+              disabled: Boolean(nsExportBusy),
               onClick: async () => {
-                const res = await exportChiefBundleApi({ mode: 'diagnostics', sessionId: (view && view.sessionId) || '' })
-                if (res && res.ok && res.base64) {
-                  cuiPortabilityDownloadBase64Zip(res.base64, res.filename || 'dsh-chief-diagnostics.zip')
-                  flashNote(bi(`已导出 ${res.filename}`, `Exported ${res.filename}`))
-                } else {
-                  flashNote(String((res && res.error) || bi('导出失败', 'Failed')))
+                setNsExportBusy('snap')
+                try {
+                  const res = await fetchDiagnosticsSnapshotApi({ sessionId: (view && view.sessionId) || '' })
+                  if (res && res.ok && res.markdown) {
+                    copyText(res.markdown)
+                    flashNote(bi(`已复制 AI 快照（约 ${res.estimatedTokens || 0}T）`, `Copied (~${res.estimatedTokens || 0}T)`))
+                  } else {
+                    flashNote(String((res && res.error) || bi('生成失败', 'Failed')))
+                  }
+                } finally {
+                  setNsExportBusy('')
                 }
               },
-            }, bi('🩺 仅导排障日志包', '🩺 Diagnostics Zip')),
+            }, bi('📋 复制 AI 体检快照', '📋 Copy AI Snapshot')),
             h('button', {
               type: 'button',
               className: 'cui-ns-chip',

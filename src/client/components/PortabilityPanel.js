@@ -16,7 +16,66 @@ import {
   rollbackChiefBundleApi,
   copyText,
 } from '../api.js'
-import { AccCard, Switch } from './common.js'
+import { AccCard } from './common.js'
+
+export const CUI_PORTABILITY_SCOPE_OPTIONS = [
+  {
+    key: 'config',
+    zhTitle: '全局配置与安全防线',
+    enTitle: 'Config & Guardrails',
+    zhHint: '偏好设置、主题、共享红线、物理驻墙、自定义提示词（敏感凭据自动脱敏）',
+    enHint: 'Global settings, themes, pinned bounds, guard walls & prompts (secrets redacted)',
+  },
+  {
+    key: 'vault',
+    zhTitle: '记忆与知识资产库',
+    enTitle: 'Memory & Archives Vault',
+    zhHint: '长期记忆、个人画像、日记、语音手记、全局工程档案柜与沉淀冷库',
+    enHint: 'Long-term memory, profile, diary, voice inbox, global archives & cold vault',
+  },
+  {
+    key: 'runtime',
+    zhTitle: '运行态与排障日志（只读脱敏）',
+    enTitle: 'Runtime & Diagnostics Logs (Sanitized)',
+    zhHint: '仅勾此项时自动导出零隐私排障日志包；导入时自动忽略，绝不覆盖本地环境',
+    enHint: 'Selecting only this exports a zero-privacy diagnostics zip; ignored on import',
+  },
+]
+
+export function cuiPortabilityPlanExport(scopesMap) {
+  const m = scopesMap && typeof scopesMap === 'object' ? scopesMap : {}
+  const selected = ['config', 'vault', 'runtime'].filter(k => Boolean(m[k]))
+  const mode = selected.length === 1 && selected[0] === 'runtime' ? 'diagnostics' : 'full'
+  let labelZh = '📦 一键导出所选（自定义组合 .chief-bundle.zip）'
+  let labelEn = '📦 Export Selected (Custom Bundle .zip)'
+  if (selected.length === 0) {
+    labelZh = '请至少勾选一项导出内容'
+    labelEn = 'Select at least 1 item to export'
+  } else if (mode === 'diagnostics') {
+    labelZh = '📦 一键导出所选（零隐私排障日志包 .zip）'
+    labelEn = '📦 Export Selected (Diagnostics Zip)'
+  } else if (selected.length === 1 && selected[0] === 'config') {
+    labelZh = '📦 一键导出所选（仅配置与防线 .zip）'
+    labelEn = '📦 Export Selected (Config Only .zip)'
+  } else if (selected.length === 1 && selected[0] === 'vault') {
+    labelZh = '📦 一键导出所选（仅记忆与知识库 .zip）'
+    labelEn = '📦 Export Selected (Vault Only .zip)'
+  } else if (selected.length === 2 && !m.runtime) {
+    labelZh = '📦 一键导出所选（换机迁移包 .chief-bundle.zip）'
+    labelEn = '📦 Export Selected (Migration Bundle .zip)'
+  } else if (selected.length === 3) {
+    labelZh = '📦 一键导出所选（全量迁移 + 日志 .chief-bundle.zip）'
+    labelEn = '📦 Export Selected (Full + Logs .zip)'
+  }
+  return {
+    selected,
+    mode,
+    disabled: selected.length === 0,
+    labelZh,
+    labelEn,
+    label: bi(labelZh, labelEn),
+  }
+}
 
 function cuiPortabilityFormatBytes(bytes) {
   const n = Math.max(0, Number(bytes) || 0)
@@ -70,7 +129,11 @@ async function cuiPortabilityFileToBase64(file) {
 export function PortabilityPanel({ view, themeId = '' }) {
   const [diagInfo, setDiagInfo] = React.useState(null)
   const [busyAction, setBusyAction] = React.useState('')
-  const [includeRuntimeInFull, setIncludeRuntimeInFull] = React.useState(false)
+  const [exportScopes, setExportScopes] = React.useState({
+    config: true,
+    vault: true,
+    runtime: false,
+  })
   const [snapshotOpen, setSnapshotOpen] = React.useState(false)
   const [importB64, setImportB64] = React.useState('')
   const [importFileName, setImportFileName] = React.useState('')
@@ -140,14 +203,13 @@ export function PortabilityPanel({ view, themeId = '' }) {
     }
   }
 
-  const handleExport = async mode => {
-    setBusyAction(mode)
+  const handleExportSelected = async () => {
+    const plan = cuiPortabilityPlanExport(exportScopes)
+    if (plan.disabled) return
+    setBusyAction(plan.mode)
     setErrorMsg('')
     try {
-      const scopes = mode === 'diagnostics'
-        ? ['runtime']
-        : (includeRuntimeInFull ? ['config', 'vault', 'runtime'] : ['config', 'vault'])
-      const res = await exportChiefBundleApi({ mode, scopes, sessionId })
+      const res = await exportChiefBundleApi({ mode: plan.mode, scopes: plan.selected, sessionId })
       if (!res || !res.ok || !res.base64) {
         setErrorMsg((res && res.error) || bi('导出失败', 'Export failed'))
         return
@@ -243,6 +305,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
   const rs = (diagInfo && diagInfo.runtimeStatus) || {}
   const cnt = (diagInfo && diagInfo.counts) || {}
   const rollbacks = (diagInfo && Array.isArray(diagInfo.rollbacks)) ? diagInfo.rollbacks : []
+  const exportPlan = cuiPortabilityPlanExport(exportScopes)
 
   return h(
     'div',
@@ -360,28 +423,70 @@ export function PortabilityPanel({ view, themeId = '' }) {
       ),
     ),
 
-    // 2. Three One-Click Exports
+    // 2. Selective One-Click Export + AI Snapshot
     h(
       AccCard,
       {
         open: exportOpen,
         onToggle: () => setExportOpen(v => !v),
         tone: 'emerald',
-        title: bi('三种一键出口（换机迁移 · AI 体检 · 零隐私排障）', 'Three One-Click Exports'),
-        preview: bi('已强制 SecretRedactor 打码脱敏', 'SecretRedactor enabled'),
+        title: bi('一键导出（自由勾选导出范围 · 换机迁移 / 排障日志）', 'One-Click Export (Select What to Export)'),
+        preview: bi(`已选 ${exportPlan.selected.length}/3 项 · 强制脱敏`, `${exportPlan.selected.length}/3 selected · SecretRedactor`),
         bodyStyle: { padding: '8px 11px 10px', display: 'flex', flexDirection: 'column', gap: 8 },
       },
+      h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', gap: 5 } },
+        CUI_PORTABILITY_SCOPE_OPTIONS.map(opt =>
+          h(
+            'label',
+            {
+              key: opt.key,
+              style: {
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 7,
+                padding: '6px 8px',
+                borderRadius: 8,
+                border: exportScopes[opt.key]
+                  ? '1px solid color-mix(in srgb, var(--dnb-accent, #4c8df6) 45%, transparent)'
+                  : '1px solid var(--dnb-border)',
+                background: exportScopes[opt.key]
+                  ? 'color-mix(in srgb, var(--dnb-accent, #4c8df6) 8%, transparent)'
+                  : 'transparent',
+                cursor: 'pointer',
+              },
+            },
+            h('input', {
+              type: 'checkbox',
+              'data-cui-export-opt': opt.key,
+              checked: Boolean(exportScopes[opt.key]),
+              onChange: e => {
+                const checked = Boolean(e && e.target && e.target.checked)
+                setExportScopes(prev => ({ ...prev, [opt.key]: checked }))
+              },
+              style: { marginTop: 2 },
+            }),
+            h(
+              'div',
+              { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+              h('span', { style: { fontSize: 11.5, fontWeight: 600, color: 'var(--dnb-text)' } }, bi(opt.zhTitle, opt.enTitle)),
+              h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi(opt.zhHint, opt.enHint)),
+            ),
+          ),
+        ),
+      ),
       h(
         'div',
         { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
         h('button', {
           type: 'button',
           className: 'dnb-primary-btn',
-          'data-cui-export-full': '1',
-          disabled: Boolean(busyAction),
-          onClick: () => void handleExport('full'),
-          style: { fontSize: 11.5, padding: '6px 10px' },
-        }, bi('📦 导出完整迁移包 (.chief-bundle.zip)', '📦 Export Full Bundle (.zip)')),
+          'data-cui-export-selected': '1',
+          disabled: Boolean(busyAction) || exportPlan.disabled,
+          onClick: () => void handleExportSelected(),
+          style: { fontSize: 11.5, padding: '6px 12px' },
+        }, exportPlan.label),
         h('button', {
           type: 'button',
           className: 'dnb-pill',
@@ -390,24 +495,6 @@ export function PortabilityPanel({ view, themeId = '' }) {
           onClick: () => void handleCopySnapshot(),
           style: { fontSize: 11.5, padding: '6px 10px' },
         }, bi('📋 复制 AI 体检快照', '📋 Copy AI Snapshot')),
-        h('button', {
-          type: 'button',
-          className: 'dnb-pill',
-          'data-cui-export-diag': '1',
-          disabled: Boolean(busyAction),
-          onClick: () => void handleExport('diagnostics'),
-          style: { fontSize: 11.5, padding: '6px 10px' },
-        }, bi('🩺 仅导排障日志包（零隐私）', '🩺 Export Diagnostics Only')),
-      ),
-      h(
-        'div',
-        { className: 'dnb-cell', style: { justifyContent: 'space-between', padding: '4px 2px' } },
-        h('span', { style: { fontSize: 11, color: 'var(--dnb-text-2)' } },
-          bi('导出完整迁移包时，一并附带脱敏运行状态日志 (runtime/)', 'Include sanitized runtime/ logs inside full bundle')),
-        h(Switch, {
-          checked: includeRuntimeInFull,
-          onChange: on => setIncludeRuntimeInFull(Boolean(on)),
-        }),
       ),
       diagInfo && diagInfo.markdown
         ? h(

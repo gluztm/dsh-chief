@@ -80,12 +80,43 @@ try {
   assert.equal(shellSrc.includes('会诊中…'), false, 'P1 shell removed legacy 会诊中…')
 
   const portPanelSrc = fs.readFileSync(path.join(PKG, 'src/client/components/PortabilityPanel.js'), 'utf8')
-  assert.ok(portPanelSrc.includes('data-cui-portability'), 'P1 PortabilityPanel marker present')
+  assert.ok(
+    portPanelSrc.includes('data-cui-portability') &&
+      portPanelSrc.includes('data-cui-export-opt') &&
+      portPanelSrc.includes('data-cui-export-selected'),
+    'P1 PortabilityPanel selective export markers present',
+  )
   const tabsSettingsSrc = fs.readFileSync(path.join(PKG, 'src/client/tabs/settings.js'), 'utf8')
   assert.ok(tabsSettingsSrc.includes("key: 'data'") && tabsSettingsSrc.includes('PortabilityPanel'), 'P1 settings data subtab mounts PortabilityPanel')
   const nsSrc = fs.readFileSync(path.join(PKG, 'src/client/v3/settings-section.js'), 'utf8')
-  assert.ok(nsSrc.includes('#cui-ns-portability'), 'P1 native settings includes portability anchor')
-  console.log('[P1 PASS] v2.5.0 alignment, Star/shell copy polish, and client portability markers verified')
+  assert.ok(
+    nsSrc.includes('#cui-ns-portability') &&
+      nsSrc.includes('data-cui-ns-export-opt') &&
+      nsSrc.includes('data-cui-ns-export-selected'),
+    'P1 native settings includes selective portability markers',
+  )
+
+  for (const nick of ['极其猫', '故障极其猫', '小笨猫']) {
+    assert.ok(constMod.CHIEF_BRAND_EASTER_EGGS?.gemini?.nicknames?.includes(nick), `P1 Gemini nickname pool missing ${nick}`)
+  }
+  const prevWin = globalThis.window
+  const prevDoc = globalThis.document
+  globalThis.window = { location: { href: 'http://127.0.0.1:8498/', search: '' } }
+  globalThis.document = { documentElement: {} }
+  try {
+    const utilsMod = await import(modUrl('src/client/utils.js'))
+    for (const nick of ['极其猫', '故障极其猫', '小笨猫']) {
+      const hit = utilsMod.detectChiefBrandFromName(nick)
+      assert.equal(hit?.key, 'gemini', `P1 detectChiefBrandFromName("${nick}") should match gemini`)
+      assert.equal(hit?.skin, 'starlight', `P1 detectChiefBrandFromName("${nick}") should match starlight`)
+    }
+  } finally {
+    if (prevWin === undefined) delete globalThis.window
+    else globalThis.window = prevWin
+    if (prevDoc === undefined) delete globalThis.document
+    else globalThis.document = prevDoc
+  }
+  console.log('[P1 PASS] v2.5.0 alignment, Gemini nicknames, Star/shell polish & selective portability markers verified')
 
   // -------------------------------------------------------------------------
   // P2: Zero-Dependency ZIP Codec & Attack Defenses
@@ -262,6 +293,11 @@ try {
   }
   const expPrec = JSON.parse(fullParsed.get('vault/precipitated.json').toString('utf8'))
   assert.deepEqual(expPrec.items[0].flippedOutSessions, [], 'P4 exported precipitated items must maintain 0-byte isolation')
+
+  const cfgOnlyExport = portMod.exportChiefBundle(depsStub, { mode: 'full', scopes: ['config'], auditLimit: 600 })
+  assert.ok(cfgOnlyExport.counts.configFiles > 0 && cfgOnlyExport.counts.vaultFiles === 0 && cfgOnlyExport.counts.runtimeFiles === 0, 'P4 config-only scope isolates strictly')
+  const vaultOnlyExport = portMod.exportChiefBundle(depsStub, { mode: 'full', scopes: ['vault'], auditLimit: 600 })
+  assert.ok(vaultOnlyExport.counts.configFiles === 0 && vaultOnlyExport.counts.vaultFiles > 0 && vaultOnlyExport.counts.runtimeFiles === 0, 'P4 vault-only scope isolates strictly')
 
   const diagExport = portMod.exportChiefBundle(depsStub, { mode: 'diagnostics', auditLimit: 600 })
   const diagParsed = zipMod.parseZipBuffer(Buffer.from(diagExport.base64, 'base64'))

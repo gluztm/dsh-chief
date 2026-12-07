@@ -273,7 +273,7 @@ export const CHIEF_BRAND_EASTER_EGGS = {
     skin: 'starlight',
     skinLabelZh: '星夜幻想',
     skinLabelEn: 'Starlight',
-    nicknames: ['哈基米', '芥末泥', '双子星', '小Gem', '谷歌娘', '小基米', '星米', '杰米尼', 'Gemini'],
+    nicknames: ['哈基米', '极其猫', '故障极其猫', '小笨猫', '芥末泥', '双子星', '小Gem', '谷歌娘', '小基米', '星米', '杰米尼', 'Gemini'],
   },
   deepseek: {
     key: 'deepseek',

@@ -472,7 +472,7 @@ const CHIEF_BRAND_NAME_RULES = [
   {
     key: 'gemini',
     asciiRe: /(?:^|[^a-z])(?:gemini|gem|google|deepmind|antigravity)(?:$|[^a-z])/i,
-    zhRe: /(?:哈基米|小基米|基米|芥末泥|小Gem(?![a-zA-Z])|杰米尼|双子星|双子座|双子|谷歌娘|鸡米尼|米宝|阿米|星米|哈气猫|北美大豆包)/i,
+    zhRe: /(?:哈基米|故障极其猫|极其猫|小笨猫|小基米|基米|芥末泥|小Gem(?![a-zA-Z])|杰米尼|双子星|双子座|双子|谷歌娘|鸡米尼|米宝|阿米|星米|哈气猫|北美大豆包)/i,
   },
   {
     key: 'deepseek',
