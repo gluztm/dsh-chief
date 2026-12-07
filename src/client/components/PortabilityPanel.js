@@ -1,9 +1,9 @@
 /**
  * PortabilityPanel.js
  *
- * Three-domain observability (runtime / config / vault), 3 one-click exports
- * (`.chief-bundle.zip`, AI markdown snapshot, diagnostics-only log zip), and
- * 4-step rollback-guarded import UI for DSH Chief v2.5.0.
+ * Progressive-disclosure UI for Three-Domain Observability, single-click selective
+ * export (`.chief-bundle.zip`, zero-privacy diagnostics `.zip`, AI snapshot), and
+ * focused 2-step safe import + 3-slot rolling rollback for DSH Chief v2.5.0.
  */
 
 import { React, h } from '../react-runtime.js'
@@ -16,29 +16,35 @@ import {
   rollbackChiefBundleApi,
   copyText,
 } from '../api.js'
-import { AccCard } from './common.js'
+import { Icon } from './common.js'
 
 export const CUI_PORTABILITY_SCOPE_OPTIONS = [
   {
     key: 'config',
+    zhShort: '配置与防线',
+    enShort: 'Config & Guards',
     zhTitle: '全局配置与安全防线',
     enTitle: 'Config & Guardrails',
-    zhHint: '偏好设置、主题、共享红线、物理驻墙、自定义提示词（敏感凭据自动脱敏）',
-    enHint: 'Global settings, themes, pinned bounds, guard walls & prompts (secrets redacted)',
+    zhHint: '包含偏好、主题、共享红线、物理防线与提示词，导前自动脱敏全部密钥。',
+    enHint: 'Settings, themes, pinned bounds, guard walls & prompts (secrets redacted).',
   },
   {
     key: 'vault',
+    zhShort: '记忆与档案',
+    enShort: 'Memory & Vault',
     zhTitle: '记忆与知识资产库',
     enTitle: 'Memory & Archives Vault',
-    zhHint: '长期记忆、个人画像、日记、语音手记、全局工程档案柜与沉淀冷库',
-    enHint: 'Long-term memory, profile, diary, voice inbox, global archives & cold vault',
+    zhHint: '包含长期记忆、画像、日记、语音手记、档案柜与冷库；保持 0 字节隔离。',
+    enHint: 'Memory, profile, diary, voice inbox, archives & cold vault (0-byte isolated).',
   },
   {
     key: 'runtime',
+    zhShort: '运行日志',
+    enShort: 'Runtime Logs',
     zhTitle: '运行态与排障日志（只读脱敏）',
-    enTitle: 'Runtime & Diagnostics Logs (Sanitized)',
-    zhHint: '仅勾此项时自动导出零隐私排障日志包；导入时自动忽略，绝不覆盖本地环境',
-    enHint: 'Selecting only this exports a zero-privacy diagnostics zip; ignored on import',
+    enTitle: 'Runtime & Diagnostics Logs',
+    zhHint: '只勾此项时自动导出零隐私排障日志；导入时严格忽略，不改本地配置。',
+    enHint: 'Selecting only this exports a zero-privacy diagnostics zip; ignored on import.',
   },
 ]
 
@@ -46,26 +52,26 @@ export function cuiPortabilityPlanExport(scopesMap) {
   const m = scopesMap && typeof scopesMap === 'object' ? scopesMap : {}
   const selected = ['config', 'vault', 'runtime'].filter(k => Boolean(m[k]))
   const mode = selected.length === 1 && selected[0] === 'runtime' ? 'diagnostics' : 'full'
-  let labelZh = '📦 一键导出所选（自定义组合 .chief-bundle.zip）'
-  let labelEn = '📦 Export Selected (Custom Bundle .zip)'
+  let labelZh = '导出所选备份 (.zip)'
+  let labelEn = 'Export Selected (.zip)'
   if (selected.length === 0) {
     labelZh = '请至少勾选一项导出内容'
-    labelEn = 'Select at least 1 item to export'
+    labelEn = 'Select at least 1 item'
   } else if (mode === 'diagnostics') {
-    labelZh = '📦 一键导出所选（零隐私排障日志包 .zip）'
-    labelEn = '📦 Export Selected (Diagnostics Zip)'
+    labelZh = '导出排障日志 (.zip)'
+    labelEn = 'Export Diagnostics (.zip)'
   } else if (selected.length === 1 && selected[0] === 'config') {
-    labelZh = '📦 一键导出所选（仅配置与防线 .zip）'
-    labelEn = '📦 Export Selected (Config Only .zip)'
+    labelZh = '导出仅配置 (.zip)'
+    labelEn = 'Export Config Only (.zip)'
   } else if (selected.length === 1 && selected[0] === 'vault') {
-    labelZh = '📦 一键导出所选（仅记忆与知识库 .zip）'
-    labelEn = '📦 Export Selected (Vault Only .zip)'
+    labelZh = '导出仅记忆库 (.zip)'
+    labelEn = 'Export Vault Only (.zip)'
   } else if (selected.length === 2 && !m.runtime) {
-    labelZh = '📦 一键导出所选（换机迁移包 .chief-bundle.zip）'
-    labelEn = '📦 Export Selected (Migration Bundle .zip)'
+    labelZh = '导出换机备份 (.zip)'
+    labelEn = 'Export Backup (.zip)'
   } else if (selected.length === 3) {
-    labelZh = '📦 一键导出所选（全量迁移 + 日志 .chief-bundle.zip）'
-    labelEn = '📦 Export Selected (Full + Logs .zip)'
+    labelZh = '导出全量备份 (.zip)'
+    labelEn = 'Export Full Backup (.zip)'
   }
   return {
     selected,
@@ -92,6 +98,19 @@ function cuiPortabilityFormatTime(ts) {
   } catch {
     return String(n)
   }
+}
+
+function cuiPortabilityRunModeLabel(rm) {
+  if (rm === 'managed') return bi('托管', 'Managed')
+  if (rm === 'patrol') return bi('巡检', 'Patrol')
+  return bi('待命', 'Standby')
+}
+
+function cuiPortabilityPermLabel(perm) {
+  if (perm === 'chief') return bi('L3 参谋长', 'L3 Chief')
+  if (perm === 'strategist') return bi('L2 参谋', 'L2 Strategist')
+  if (perm === 'assistant') return bi('L1 助手', 'L1 Assistant')
+  return bi('L0 顾问', 'L0 Advisor')
 }
 
 export function cuiPortabilityDownloadBase64Zip(base64, filename) {
@@ -129,23 +148,29 @@ async function cuiPortabilityFileToBase64(file) {
 export function PortabilityPanel({ view, themeId = '' }) {
   const [diagInfo, setDiagInfo] = React.useState(null)
   const [busyAction, setBusyAction] = React.useState('')
+  const [overviewOpen, setOverviewOpen] = React.useState(false)
+  const [exportOpen, setExportOpen] = React.useState(true)
+  const [exportHelpOpen, setExportHelpOpen] = React.useState(false)
+  const [importOpen, setImportOpen] = React.useState(true)
+  const [strategyOpen, setStrategyOpen] = React.useState(false)
+  const [rollbackOpen, setRollbackOpen] = React.useState(false)
   const [exportScopes, setExportScopes] = React.useState({
     config: true,
     vault: true,
     runtime: false,
   })
   const [snapshotOpen, setSnapshotOpen] = React.useState(false)
+  const [isDragging, setIsDragging] = React.useState(false)
   const [importB64, setImportB64] = React.useState('')
   const [importFileName, setImportFileName] = React.useState('')
+  const [importFileBytes, setImportFileBytes] = React.useState(0)
   const [configMode, setConfigMode] = React.useState('overwrite')
   const [vaultMode, setVaultMode] = React.useState('merge')
   const [previewData, setPreviewData] = React.useState(null)
   const [secConfirmChecked, setSecConfirmChecked] = React.useState(false)
   const [statusBanner, setStatusBanner] = React.useState('')
+  const [statusBannerDetail, setStatusBannerDetail] = React.useState('')
   const [errorMsg, setErrorMsg] = React.useState('')
-  const [domainsOpen, setDomainsOpen] = React.useState(true)
-  const [exportOpen, setExportOpen] = React.useState(true)
-  const [importOpen, setImportOpen] = React.useState(true)
 
   const sessionId = (view && view.sessionId) || ''
 
@@ -157,7 +182,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
         setDiagInfo(res)
         setErrorMsg('')
       } else {
-        setErrorMsg((res && res.error) || bi('加载运行态观测失败', 'Failed to load diagnostics'))
+        setErrorMsg((res && res.error) || bi('加载数据概览失败', 'Failed to load overview'))
       }
     } finally {
       setBusyAction('')
@@ -181,19 +206,23 @@ export function PortabilityPanel({ view, themeId = '' }) {
       })
       if (res && res.ok) {
         setPreviewData(res)
+        setExportOpen(false)
+        setImportOpen(true)
+        setStatusBanner('')
+        setStatusBannerDetail('')
       } else {
         setPreviewData(null)
-        setErrorMsg((res && res.error) || bi('校验迁移包失败', 'Invalid bundle'))
+        setErrorMsg((res && res.error) || bi('校验备份包失败', 'Invalid bundle'))
       }
     } finally {
       setBusyAction('')
     }
   }
 
-  const handleFileChange = async event => {
-    const file = event && event.target && event.target.files && event.target.files[0]
+  const processSelectedFile = async file => {
     if (!file) return
     setImportFileName(file.name)
+    setImportFileBytes(Number(file.size) || 0)
     try {
       const b64 = await cuiPortabilityFileToBase64(file)
       setImportB64(b64)
@@ -201,6 +230,21 @@ export function PortabilityPanel({ view, themeId = '' }) {
     } catch (err) {
       setErrorMsg(String((err && err.message) || err || '读取文件失败'))
     }
+  }
+
+  const handleFileChange = async event => {
+    const file = event && event.target && event.target.files && event.target.files[0]
+    await processSelectedFile(file)
+  }
+
+  const clearSelectedFile = () => {
+    setImportB64('')
+    setImportFileName('')
+    setImportFileBytes(0)
+    setPreviewData(null)
+    setStrategyOpen(false)
+    setSecConfirmChecked(false)
+    setExportOpen(true)
   }
 
   const handleExportSelected = async () => {
@@ -215,10 +259,11 @@ export function PortabilityPanel({ view, themeId = '' }) {
         return
       }
       cuiPortabilityDownloadBase64Zip(res.base64, res.filename)
+      setStatusBannerDetail(res.sha256 ? `SHA-256 ${res.sha256}` : '')
       setStatusBanner(
         bi(
-          `已导出 ${res.filename}（${cuiPortabilityFormatBytes(res.bytes)} · 已完成密钥脱敏 · SHA-256 ${String(res.sha256 || '').slice(0, 12)}…）`,
-          `Exported ${res.filename} (${cuiPortabilityFormatBytes(res.bytes)} · sanitized · SHA-256 ${String(res.sha256 || '').slice(0, 12)}…)`,
+          `已导出 ${res.filename}（${cuiPortabilityFormatBytes(res.bytes)} · 已脱敏）`,
+          `Exported ${res.filename} (${cuiPortabilityFormatBytes(res.bytes)} · sanitized)`,
         ),
       )
     } finally {
@@ -237,10 +282,11 @@ export function PortabilityPanel({ view, themeId = '' }) {
       }
       setDiagInfo(res)
       copyText(res.markdown)
+      setStatusBannerDetail('')
       setStatusBanner(
         bi(
-          `已复制 AI 体检快照到剪贴板（约 ${res.estimatedTokens || 0} tokens，已脱敏零泄露）`,
-          `Copied AI diagnostics snapshot (~${res.estimatedTokens || 0} tokens, sanitized)`,
+          `已复制 AI 体检快照（约 ${res.estimatedTokens || 0} tokens · 已脱敏）`,
+          `Copied AI snapshot (~${res.estimatedTokens || 0} tokens · sanitized)`,
         ),
       )
     } finally {
@@ -265,16 +311,20 @@ export function PortabilityPanel({ view, themeId = '' }) {
         setErrorMsg((res && res.error) || bi('导入失败', 'Import failed'))
         return
       }
+      setStatusBannerDetail('')
       setStatusBanner(
         bi(
-          `导入完成！已生成导入前自动回滚点 ${res.rollbackId || ''}（可随时一键撤销）`,
-          `Imported cleanly! Auto-saved rollback point ${res.rollbackId || ''}`,
+          `导入完成！已留存导入前备份 ${res.rollbackId || ''}，随时可一键撤销`,
+          `Imported cleanly! Saved pre-import rollback ${res.rollbackId || ''}`,
         ),
       )
       setPreviewData(null)
       setImportB64('')
       setImportFileName('')
+      setImportFileBytes(0)
+      setStrategyOpen(false)
       setSecConfirmChecked(false)
+      setRollbackOpen(true)
       await refreshDiag()
     } finally {
       setBusyAction('')
@@ -290,9 +340,10 @@ export function PortabilityPanel({ view, themeId = '' }) {
         setErrorMsg((res && res.error) || bi('回滚失败', 'Rollback failed'))
         return
       }
+      setStatusBannerDetail('')
       setStatusBanner(
         bi(
-          `已回滚至 ${res.restoredId}（原有本地配置、真密钥与档案已完整还原）`,
+          `已回滚至 ${res.restoredId}（本机原有配置、密钥与档案已还原）`,
           `Restored rollback ${res.restoredId}`,
         ),
       )
@@ -306,410 +357,662 @@ export function PortabilityPanel({ view, themeId = '' }) {
   const cnt = (diagInfo && diagInfo.counts) || {}
   const rollbacks = (diagInfo && Array.isArray(diagInfo.rollbacks)) ? diagInfo.rollbacks : []
   const exportPlan = cuiPortabilityPlanExport(exportScopes)
+  const modeLabel = cuiPortabilityRunModeLabel(rs.runMode)
+  const permLabel = cuiPortabilityPermLabel(rs.permissionCeiling)
+  const summaryLine = diagInfo
+    ? bi(
+        `当前数据 · 防线 ${cnt.guardWalls || 0} · 记忆 ${cnt.memoryItems || 0} · 档案 ${cnt.globalArchives || 0} · 运行态 ${modeLabel}`,
+        `Data · Guards ${cnt.guardWalls || 0} · Memory ${cnt.memoryItems || 0} · Archives ${cnt.globalArchives || 0} · ${modeLabel}`,
+      )
+    : bi('正在读取当前数据概览…', 'Loading data overview…')
+
+  const hiddenFileInput = h('input', {
+    type: 'file',
+    accept: '.zip,.chief-bundle.zip',
+    'data-cui-import-file': '1',
+    onChange: handleFileChange,
+    style: {
+      position: 'absolute',
+      inset: 0,
+      width: '100%',
+      height: '100%',
+      opacity: 0,
+      cursor: 'pointer',
+      margin: 0,
+    },
+  })
 
   return h(
     'div',
     {
+      className: 'cui-port-root',
       'data-cui-portability': '1',
       'data-cui-theme': themeId,
-      style: { display: 'flex', flexDirection: 'column', gap: 9 },
     },
+
+    // Dismissible Toast Notice (never locks screen space permanently)
     statusBanner
       ? h(
           'div',
           {
+            className: 'cui-port-toast',
             'data-cui-portability-banner': '1',
-            style: {
-              padding: '7px 10px',
-              borderRadius: 10,
-              fontSize: 11.5,
-              background: 'color-mix(in srgb, var(--dnb-sage) 14%, transparent)',
-              border: '1px solid color-mix(in srgb, var(--dnb-sage) 35%, transparent)',
-              color: 'var(--dnb-text)',
-            },
+            title: statusBannerDetail || undefined,
+            'data-cui-tip': statusBannerDetail || undefined,
           },
-          statusBanner,
+          h('span', { style: { minWidth: 0, wordBreak: 'break-word' } }, statusBanner),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'cui-port-toast-close',
+              'aria-label': bi('关闭提示', 'Dismiss notice'),
+              onClick: () => {
+                setStatusBanner('')
+                setStatusBannerDetail('')
+              },
+            },
+            h(Icon, { name: 'x', size: 12 }),
+          ),
         )
       : null,
+
     errorMsg
       ? h(
           'div',
           {
+            className: 'cui-port-toast',
+            'data-tone': 'error',
             'data-cui-portability-error': '1',
-            style: {
-              padding: '7px 10px',
-              borderRadius: 10,
-              fontSize: 11.5,
-              background: 'color-mix(in srgb, var(--dnb-coral) 14%, transparent)',
-              border: '1px solid color-mix(in srgb, var(--dnb-coral) 38%, transparent)',
-              color: 'var(--dnb-coral)',
-            },
           },
-          errorMsg,
+          h('span', { style: { minWidth: 0, wordBreak: 'break-word' } }, errorMsg),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'cui-port-toast-close',
+              'aria-label': bi('关闭错误提示', 'Dismiss error'),
+              onClick: () => setErrorMsg(''),
+            },
+            h(Icon, { name: 'x', size: 12 }),
+          ),
         )
       : null,
 
-    // 1. Three-Domain Observability
+    // Layer 0: Compact 1-Line Overview Strip (Three-Domain Grid collapsed by default)
     h(
-      AccCard,
-      {
-        open: domainsOpen,
-        onToggle: () => setDomainsOpen(v => !v),
-        tone: 'accent',
-        title: bi('三域实时观测（运行态 / 配置与防线 / 知识库）', 'Three-Domain Observability'),
-        badges: h('span', { className: 'dnb-acc-badge' }, diagInfo ? `~${diagInfo.estimatedTokens || 0}T` : '…'),
-        preview: `${bi('审计', 'Audit')} ${cnt.auditLines || 0} · ${bi('记忆', 'Mem')} ${cnt.memoryItems || 0} · ${bi('回滚点', 'Rollbacks')} ${rollbacks.length}/3`,
-        actions: h('button', {
-          type: 'button',
-          className: 'dnb-pill',
-          'data-cui-portability-refresh': '1',
-          style: { height: 21, padding: '0 8px', fontSize: 10.5 },
-          disabled: Boolean(busyAction),
-          onClick: e => {
-            e.stopPropagation()
-            void refreshDiag()
-          },
-        }, bi('刷新观测', 'Refresh')),
-        bodyStyle: { padding: '8px 11px 10px', display: 'flex', flexDirection: 'column', gap: 7 },
-      },
+      'div',
+      { className: 'cui-port-card' },
+      h(
+        'div',
+        { className: 'cui-port-overview-bar' },
+        h('span', { className: 'cui-port-overview-text', title: summaryLine }, summaryLine),
+        h(
+          'div',
+          { className: 'cui-port-overview-actions' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'cui-port-ghost-btn',
+              'data-cui-portability-refresh': '1',
+              'aria-label': bi('刷新当前数据概览', 'Refresh data overview'),
+              'data-cui-tip': bi('刷新统计与快照摘要', 'Refresh counts & snapshot'),
+              disabled: Boolean(busyAction),
+              onClick: () => void refreshDiag(),
+            },
+            h(Icon, { name: 'refresh', size: 12 }),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'cui-port-ghost-btn',
+              'data-cui-overview-toggle': '1',
+              'data-open': overviewOpen ? '1' : '0',
+              onClick: () => setOverviewOpen(v => !v),
+            },
+            h('span', null, bi('详情', 'Details')),
+            h(Icon, { name: 'chevron', size: 11.5, className: 'cui-port-chevron' }),
+          ),
+        ),
+      ),
+      overviewOpen
+        ? h(
+            'div',
+            { className: 'cui-port-domain-grid' },
+            h(
+              'div',
+              {
+                className: 'cui-port-domain-cell',
+                'data-cui-domain-card': 'runtime',
+                'data-cui-tip': bi('仅用于体检或排障，导入时严格忽略、永不覆盖本地状态。', 'Read-only status & redacted audit logs; never written on import.'),
+              },
+              h(
+                'div',
+                { className: 'cui-port-domain-head' },
+                h('span', null, bi('运行态', 'Runtime')),
+                h('span', { className: 'cui-port-domain-tag' }, 'Runtime'),
+              ),
+              h('div', { style: { fontSize: 10.5, color: 'var(--cui-text-2, var(--dnb-text-2))' } }, `${modeLabel} · ${permLabel}`),
+              h('div', { style: { fontSize: 10.5, color: 'var(--cui-faint, var(--dnb-text-3))' } }, bi(`审计 ${cnt.auditLines || 0} · 拦截 ${cnt.blockedAuditCount || 0}`, `Audit ${cnt.auditLines || 0} · Blocked ${cnt.blockedAuditCount || 0}`)),
+            ),
+            h(
+              'div',
+              {
+                className: 'cui-port-domain-cell',
+                'data-cui-domain-card': 'config',
+                'data-cui-tip': bi('偏好、主题、红线与物理防线，不含对话记录且凭据自动脱敏。', 'Settings, bounds & walls; excludes chat history and redacts secrets.'),
+              },
+              h(
+                'div',
+                { className: 'cui-port-domain-head' },
+                h('span', null, bi('全局配置', 'Config')),
+                h('span', { className: 'cui-port-domain-tag' }, 'Config'),
+              ),
+              h('div', { style: { fontSize: 10.5, color: 'var(--cui-text-2, var(--dnb-text-2))' } }, bi(`防线 ${cnt.guardWalls || 0} 条 · 红线 ${cnt.pinnedBounds || 0} 条`, `Walls ${cnt.guardWalls || 0} · Bounds ${cnt.pinnedBounds || 0}`)),
+              h('div', { style: { fontSize: 10.5, color: 'var(--cui-faint, var(--dnb-text-3))' } }, bi('凭据自动脱敏 · 无会话上下文', 'Redacted · Zero chat leak')),
+            ),
+            h(
+              'div',
+              {
+                className: 'cui-port-domain-cell',
+                'data-cui-domain-card': 'vault',
+                'data-cui-tip': bi('记忆、锁定画像、日记、手记、档案柜与冷库（0 字节隔离，约 ' + (diagInfo?.estimatedTokens || 0) + ' tokens）。', 'Memory, profile, diary, archives & cold vault (~' + (diagInfo?.estimatedTokens || 0) + ' tokens snapshot).'),
+              },
+              h(
+                'div',
+                { className: 'cui-port-domain-head' },
+                h('span', null, bi('知识资产库', 'Vault')),
+                h('span', { className: 'cui-port-domain-tag' }, 'Vault'),
+              ),
+              h('div', { style: { fontSize: 10.5, color: 'var(--cui-text-2, var(--dnb-text-2))' } }, bi(`记忆 ${cnt.memoryItems || 0} · 档案 ${cnt.globalArchives || 0} · 冷库 ${cnt.precipitatedEntries || 0}`, `Mem ${cnt.memoryItems || 0} · Arch ${cnt.globalArchives || 0} · Cold ${cnt.precipitatedEntries || 0}`)),
+              h('div', { style: { fontSize: 10.5, color: 'var(--cui-faint, var(--dnb-text-3))' } }, bi(`锁栏 ${cnt.lockedProfileSections || 0} · 快照约 ${diagInfo?.estimatedTokens || 0} T`, `Locked ${cnt.lockedProfileSections || 0} · ~${diagInfo?.estimatedTokens || 0} tok`)),
+            ),
+          )
+        : null,
+    ),
+
+    // Layer 1: Clean Export Card (1-row 3 compact checkboxes, collapsible help, high-contrast button, aux snapshot bar)
+    h(
+      'div',
+      { className: 'cui-port-card' },
       h(
         'div',
         {
-          style: {
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-            gap: 6,
-          },
+          className: 'cui-port-card-head',
+          'data-open': exportOpen ? '1' : '0',
+          onClick: () => setExportOpen(v => !v),
         },
         h(
           'div',
-          {
-            className: 'dnb-cell',
-            'data-cui-domain-card': 'runtime',
-            'data-cui-tip-title': bi('运行态 Runtime（严格只读）', 'Runtime (Read-Only)'),
-            'data-cui-tip': bi('采集当前模式、KV 缓存尾插与脱敏审计账本/告警流水；仅用于体检或提 Issue，导入时严格忽略永不回写。', 'Read-only status, KV prefix digest state & redacted logs. Never overwritten on import.'),
-            style: { flexDirection: 'column', alignItems: 'flex-start', padding: '7px 9px', borderRadius: 9, border: '1px solid var(--dnb-border)', gap: 3 },
-          },
-          h('div', { style: { fontSize: 11, fontWeight: 600 } }, bi('🟢 Runtime（只读运行态）', '🟢 Runtime (Read-Only)')),
-          h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-2)' } }, `${rs.runMode || 'off'} · ${rs.permissionCeiling || 'advisor'}`),
-          h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi(`审计 ${cnt.auditLines || 0} 条 · 拦截 ${cnt.blockedAuditCount || 0} 次`, `Audit ${cnt.auditLines || 0} · Blocked ${cnt.blockedAuditCount || 0}`)),
+          { className: 'cui-port-card-title-row' },
+          h(Icon, { name: 'chevron', size: 12.5, className: 'cui-port-chevron cui-port-card-chevron' }),
+          h('span', { className: 'cui-port-card-title' }, bi('导出备份', 'Export Backup')),
+          !exportOpen
+            ? h('span', { className: 'cui-port-card-sub' }, exportPlan.label)
+            : null,
         ),
-        h(
-          'div',
-          {
-            className: 'dnb-cell',
-            'data-cui-domain-card': 'config',
-            'data-cui-tip-title': bi('配置与防线 Config（全局剥离瞬态）', 'Config & Guardrails'),
-            'data-cui-tip': bi('包含全局偏好、共享红线、物理驻墙与自定义提示词，已严格剥离各对话瞬态并在导出时对全部密钥打码。', 'Global settings, pinned bounds, guard walls & prompts with secrets redacted.'),
-            style: { flexDirection: 'column', alignItems: 'flex-start', padding: '7px 9px', borderRadius: 9, border: '1px solid var(--dnb-border)', gap: 3 },
-          },
-          h('div', { style: { fontSize: 11, fontWeight: 600 } }, bi('🛡️ Config（全局配置与防线）', '🛡️ Config & Guardrails')),
-          h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-2)' } }, bi(`物理驻墙 ${cnt.guardWalls || 0} 条 · 红线 ${cnt.pinnedBounds || 0} 条`, `Walls ${cnt.guardWalls || 0} · Bounds ${cnt.pinnedBounds || 0}`)),
-          h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi('密钥自动脱敏 · 绝不打包会话垃圾', 'Redacted · Zero session leak')),
-        ),
-        h(
-          'div',
-          {
-            className: 'dnb-cell',
-            'data-cui-domain-card': 'vault',
-            'data-cui-tip-title': bi('知识库 Vault（0 字节隔离）', 'Vault (0-Byte Isolated)'),
-            'data-cui-tip': bi('包含助手记忆、5 维画像（尊重已锁定栏）、日记、语音手记、全局工程档案柜与沉淀冷库。', 'Chief memory, profile, diary, voice inbox, global vault & cold precipitated vault.'),
-            style: { flexDirection: 'column', alignItems: 'flex-start', padding: '7px 9px', borderRadius: 9, border: '1px solid var(--dnb-border)', gap: 3 },
-          },
-          h('div', { style: { fontSize: 11, fontWeight: 600 } }, bi('🗄️ Vault（记忆与档案资产库）', '🗄️ Vault (Memory & Archives)')),
-          h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-2)' } }, bi(`记忆 ${cnt.memoryItems || 0} · 档案 ${cnt.globalArchives || 0} · 冷库 ${cnt.precipitatedEntries || 0}`, `Mem ${cnt.memoryItems || 0} · Arch ${cnt.globalArchives || 0} · Cold ${cnt.precipitatedEntries || 0}`)),
-          h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi(`锁定画像 ${cnt.lockedProfileSections || 0} 栏 · 日记 ${cnt.diaryEntries || 0}`, `Locked ${cnt.lockedProfileSections || 0} · Diary ${cnt.diaryEntries || 0}`)),
-        ),
+        exportOpen
+          ? h(
+              'button',
+              {
+                type: 'button',
+                className: 'cui-port-ghost-btn',
+                'data-cui-export-help-toggle': '1',
+                'data-open': exportHelpOpen ? '1' : '0',
+                onClick: e => {
+                  e.stopPropagation()
+                  setExportHelpOpen(v => !v)
+                },
+              },
+              h('span', null, bi('说明', 'Info')),
+              h(Icon, { name: 'chevron', size: 11, className: 'cui-port-chevron' }),
+            )
+          : h('span', { className: 'cui-port-card-sub' }, bi(`已选 ${exportPlan.selected.length}/3 项`, `${exportPlan.selected.length}/3 selected`)),
       ),
-    ),
-
-    // 2. Selective One-Click Export + AI Snapshot
-    h(
-      AccCard,
-      {
-        open: exportOpen,
-        onToggle: () => setExportOpen(v => !v),
-        tone: 'emerald',
-        title: bi('一键导出（自由勾选导出范围 · 换机迁移 / 排障日志）', 'One-Click Export (Select What to Export)'),
-        preview: bi(`已选 ${exportPlan.selected.length}/3 项 · 强制脱敏`, `${exportPlan.selected.length}/3 selected · SecretRedactor`),
-        bodyStyle: { padding: '8px 11px 10px', display: 'flex', flexDirection: 'column', gap: 8 },
-      },
-      h(
-        'div',
-        { style: { display: 'flex', flexDirection: 'column', gap: 5 } },
-        CUI_PORTABILITY_SCOPE_OPTIONS.map(opt =>
-          h(
-            'label',
-            {
-              key: opt.key,
-              style: {
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 7,
-                padding: '6px 8px',
-                borderRadius: 8,
-                border: exportScopes[opt.key]
-                  ? '1px solid color-mix(in srgb, var(--dnb-accent, #4c8df6) 45%, transparent)'
-                  : '1px solid var(--dnb-border)',
-                background: exportScopes[opt.key]
-                  ? 'color-mix(in srgb, var(--dnb-accent, #4c8df6) 8%, transparent)'
-                  : 'transparent',
-                cursor: 'pointer',
-              },
-            },
-            h('input', {
-              type: 'checkbox',
-              'data-cui-export-opt': opt.key,
-              checked: Boolean(exportScopes[opt.key]),
-              onChange: e => {
-                const checked = Boolean(e && e.target && e.target.checked)
-                setExportScopes(prev => ({ ...prev, [opt.key]: checked }))
-              },
-              style: { marginTop: 2 },
-            }),
+      exportOpen
+        ? h(
+            'div',
+            { className: 'cui-port-card-body' },
             h(
               'div',
-              { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
-              h('span', { style: { fontSize: 11.5, fontWeight: 600, color: 'var(--dnb-text)' } }, bi(opt.zhTitle, opt.enTitle)),
-              h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi(opt.zhHint, opt.enHint)),
-            ),
-          ),
-        ),
-      ),
-      h(
-        'div',
-        { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-        h('button', {
-          type: 'button',
-          className: 'dnb-primary-btn',
-          'data-cui-export-selected': '1',
-          disabled: Boolean(busyAction) || exportPlan.disabled,
-          onClick: () => void handleExportSelected(),
-          style: { fontSize: 11.5, padding: '6px 12px' },
-        }, exportPlan.label),
-        h('button', {
-          type: 'button',
-          className: 'dnb-pill',
-          'data-cui-copy-snapshot': '1',
-          disabled: Boolean(busyAction),
-          onClick: () => void handleCopySnapshot(),
-          style: { fontSize: 11.5, padding: '6px 10px' },
-        }, bi('📋 复制 AI 体检快照', '📋 Copy AI Snapshot')),
-      ),
-      diagInfo && diagInfo.markdown
-        ? h(
-            'div',
-            { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              style: { alignSelf: 'flex-start' },
-              onClick: () => setSnapshotOpen(v => !v),
-            }, snapshotOpen ? bi('收起 AI 体检快照预览', 'Hide Snapshot') : bi('展开查看 AI 体检快照 Markdown', 'Preview AI Snapshot Markdown')),
-            snapshotOpen
-              ? h('pre', {
-                  'data-cui-snapshot-preview': '1',
-                  style: {
-                    margin: 0,
-                    padding: '8px 10px',
-                    borderRadius: 8,
-                    fontSize: 10.5,
-                    lineHeight: 1.45,
-                    maxHeight: 200,
-                    overflow: 'auto',
-                    background: 'var(--dnb-surface-2, rgba(0,0,0,0.08))',
-                    border: '1px solid var(--dnb-border)',
-                    whiteSpace: 'pre-wrap',
-                  },
-                }, diagInfo.markdown)
-              : null,
-          )
-        : null,
-    ),
-
-    // 3. Safe Import 4-Step Wizard + Rollbacks
-    h(
-      AccCard,
-      {
-        open: importOpen,
-        onToggle: () => setImportOpen(v => !v),
-        tone: 'amber',
-        title: bi('安全导入与自动回滚（四步门禁 · 滚存 3 份备份）', 'Safe Import & 3-Slot Rollback'),
-        preview: importFileName || bi('选择 .chief-bundle.zip 预览差异', 'Pick .zip bundle to diff'),
-        bodyStyle: { padding: '8px 11px 10px', display: 'flex', flexDirection: 'column', gap: 8 },
-      },
-      h(
-        'div',
-        { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
-        h('input', {
-          type: 'file',
-          accept: '.zip,.chief-bundle.zip',
-          'data-cui-import-file': '1',
-          onChange: handleFileChange,
-          style: { fontSize: 11.5 },
-        }),
-        h(
-          'div',
-          { style: { display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', fontSize: 11 } },
-          h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 4 } },
-            h('span', { style: { color: 'var(--dnb-text-2)' } }, bi('配置：', 'Config:')),
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-tone': configMode === 'overwrite' ? 'accent' : undefined,
-              onClick: () => {
-                setConfigMode('overwrite')
-                if (importB64) void runPreview(importB64, 'overwrite', vaultMode)
-              },
-            }, bi('覆盖更新', 'Overwrite')),
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-tone': configMode === 'fill_missing' ? 'accent' : undefined,
-              onClick: () => {
-                setConfigMode('fill_missing')
-                if (importB64) void runPreview(importB64, 'fill_missing', vaultMode)
-              },
-            }, bi('仅补缺项', 'Fill Missing')),
-          ),
-          h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 4 } },
-            h('span', { style: { color: 'var(--dnb-text-2)' } }, bi('知识库：', 'Vault:')),
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-tone': vaultMode === 'merge' ? 'accent' : undefined,
-              onClick: () => {
-                setVaultMode('merge')
-                if (importB64) void runPreview(importB64, configMode, 'merge')
-              },
-            }, bi('无损去重合', 'Merge')),
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-tone': vaultMode === 'replace' ? 'accent' : undefined,
-              onClick: () => {
-                setVaultMode('replace')
-                if (importB64) void runPreview(importB64, configMode, 'replace')
-              },
-            }, bi('清空替换', 'Replace')),
-          ),
-        ),
-      ),
-
-      previewData
-        ? h(
-            'div',
-            {
-              'data-cui-import-preview': '1',
-              style: {
-                padding: '8px 10px',
-                borderRadius: 9,
-                border: '1px solid var(--dnb-border)',
-                background: 'var(--dnb-surface-2, rgba(0,0,0,0.06))',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 5,
-                fontSize: 11,
-              },
-            },
-            h('div', { style: { fontWeight: 600 } },
-              bi(`差异预览 · 来源 v${(previewData.manifest && previewData.manifest.coreVersion) || '?'}`, `Dry-Run Diff · From v${(previewData.manifest && previewData.manifest.coreVersion) || '?'}`)),
-            h('div', { style: { color: 'var(--dnb-text-2)' } },
-              bi(
-                `配置更新 ${(previewData.config && previewData.config.updatedConfigKeys ? previewData.config.updatedConfigKeys.length : 0)} 项；已保护 ${(previewData.config && previewData.config.preservedSecretKeys ? previewData.config.preservedSecretKeys.length : 0)} 项本机真密钥不被占位符覆盖。`,
-                `Config keys: ${(previewData.config && previewData.config.updatedConfigKeys ? previewData.config.updatedConfigKeys.length : 0)}; preserved ${(previewData.config && previewData.config.preservedSecretKeys ? previewData.config.preservedSecretKeys.length : 0)} local secrets.`,
-              )),
-            h('div', { style: { color: 'var(--dnb-text-2)' } },
-              bi(
-                `知识库：记忆 +${previewData.vault.memoryAdded}（去重跳过 ${previewData.vault.memorySkipped}），全局档案 +${previewData.vault.globalArchiveAdded}，冷库 +${previewData.vault.precipitatedAdded}；已保护锁定画像 ${previewData.vault.protectedProfileSections.length} 栏。`,
-                `Vault: +${previewData.vault.memoryAdded} mem, +${previewData.vault.globalArchiveAdded} archives, +${previewData.vault.precipitatedAdded} cold; ${previewData.vault.protectedProfileSections.length} locked profile sections untouched.`,
-              )),
-            h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } },
-              (previewData.runtime && previewData.runtime.note) || bi('运行态日志已自动忽略。', 'Runtime logs ignored.')),
-            previewData.requiresSecurityConfirm
-              ? h(
+              { className: 'cui-port-scope-row' },
+              CUI_PORTABILITY_SCOPE_OPTIONS.map(opt => {
+                const checked = Boolean(exportScopes[opt.key])
+                return h(
                   'label',
                   {
-                    style: {
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 6,
-                      padding: '6px 8px',
-                      borderRadius: 8,
-                      background: 'color-mix(in srgb, var(--dnb-coral) 12%, transparent)',
-                      border: '1px solid color-mix(in srgb, var(--dnb-coral) 35%, transparent)',
-                      cursor: 'pointer',
-                    },
+                    key: opt.key,
+                    className: 'cui-port-scope-chip',
+                    'data-checked': checked ? '1' : '0',
+                    'data-cui-tip': bi(opt.zhHint, opt.enHint),
+                    title: bi(opt.zhHint, opt.enHint),
                   },
                   h('input', {
                     type: 'checkbox',
-                    'data-cui-import-sec-confirm': '1',
-                    checked: secConfirmChecked,
-                    onChange: e => setSecConfirmChecked(Boolean(e && e.target && e.target.checked)),
+                    'data-cui-export-opt': opt.key,
+                    checked,
+                    onChange: e => {
+                      const on = Boolean(e && e.target && e.target.checked)
+                      setExportScopes(prev => ({ ...prev, [opt.key]: on }))
+                    },
+                    style: {
+                      position: 'absolute',
+                      inset: 0,
+                      width: '100%',
+                      height: '100%',
+                      opacity: 0,
+                      cursor: 'pointer',
+                      margin: 0,
+                    },
                   }),
-                  h('span', { style: { fontSize: 11, color: 'var(--dnb-text)' } },
-                    bi(
-                      `二次安全确认：${(previewData.securityConfirmReasons || []).join('；')}。勾选同意后才允许写入安全防线。`,
-                      `Security confirmation required: ${(previewData.securityConfirmReasons || []).join('; ')}.`,
-                    )),
+                  h(
+                    'span',
+                    { className: 'cui-port-chk', 'aria-hidden': true },
+                    checked ? h(Icon, { name: 'check', size: 10, style: { strokeWidth: 2.5 } }) : null,
+                  ),
+                  h('span', null, bi(opt.zhShort, opt.enShort)),
+                )
+              }),
+            ),
+            exportHelpOpen
+              ? h(
+                  'div',
+                  {
+                    style: {
+                      fontSize: 11,
+                      lineHeight: 1.5,
+                      color: 'var(--cui-muted, var(--dnb-text-3))',
+                      padding: '6px 8px',
+                      borderRadius: 7,
+                      background: 'var(--cui-well, rgba(127, 127, 127, 0.05))',
+                    },
+                  },
+                  CUI_PORTABILITY_SCOPE_OPTIONS.map(opt =>
+                    h('div', { key: opt.key }, `• ${bi(opt.zhShort, opt.enShort)}：${bi(opt.zhHint, opt.enHint)}`),
+                  ),
                 )
               : null,
             h(
-              'div',
-              { style: { display: 'flex', gap: 6, marginTop: 2 } },
-              h('button', {
+              'button',
+              {
                 type: 'button',
-                className: 'dnb-primary-btn',
-                'data-cui-import-apply': '1',
-                disabled: Boolean(busyAction) || !previewData.hasImportableData || (previewData.requiresSecurityConfirm && !secConfirmChecked),
-                onClick: () => void handleApplyImport(),
-                style: { fontSize: 11.5, padding: '5px 12px' },
-              }, bi('确认安全导入（自动备份当前状态）', 'Confirm Import (Auto-Backup)')),
+                className: 'cui-port-primary-btn',
+                'data-cui-export-selected': '1',
+                disabled: Boolean(busyAction) || exportPlan.disabled,
+                onClick: () => void handleExportSelected(),
+              },
+              h(Icon, { name: 'trayOut', size: 13.5 }),
+              h('span', null, exportPlan.label),
+            ),
+            h(
+              'div',
+              { className: 'cui-port-aux-bar' },
+              h('span', null, bi('排障辅助（零隐私脱敏）', 'Diagnostics Helper')),
+              h(
+                'div',
+                { className: 'cui-port-aux-links' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'cui-port-aux-link',
+                    'data-cui-copy-snapshot': '1',
+                    disabled: Boolean(busyAction),
+                    onClick: () => void handleCopySnapshot(),
+                  },
+                  h(Icon, { name: 'copy', size: 11.5 }),
+                  h('span', null, bi('复制 AI 体检快照', 'Copy AI Snapshot')),
+                ),
+                diagInfo && diagInfo.markdown
+                  ? h(
+                      React.Fragment,
+                      null,
+                      h('span', { 'aria-hidden': true }, '·'),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'cui-port-aux-link',
+                          'data-cui-snapshot-toggle': '1',
+                          'data-open': snapshotOpen ? '1' : '0',
+                          onClick: () => setSnapshotOpen(v => !v),
+                        },
+                        h('span', null, snapshotOpen ? bi('收起文本', 'Hide Text') : bi('预览文本', 'Preview Text')),
+                        h(Icon, { name: 'chevron', size: 11, className: 'cui-port-chevron' }),
+                      ),
+                    )
+                  : null,
+              ),
+            ),
+            snapshotOpen && diagInfo && diagInfo.markdown
+              ? h(
+                  'pre',
+                  {
+                    'data-cui-snapshot-preview': '1',
+                    style: {
+                      margin: 0,
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      fontSize: 10.5,
+                      lineHeight: 1.45,
+                      maxHeight: 180,
+                      overflow: 'auto',
+                      background: 'var(--cui-well, rgba(0, 0, 0, 0.08))',
+                      border: '1px solid var(--cui-border)',
+                      whiteSpace: 'pre-wrap',
+                    },
+                  },
+                  diagInfo.markdown,
+                )
+              : null,
+          )
+        : null,
+    ),
+
+    // Layer 2: Progressive Import & Restore Card (Clean Dropzone -> Auto-Focused Preview -> Strategy on Demand -> 3-Slot Rollback Footer)
+    h(
+      'div',
+      { className: 'cui-port-card' },
+      h(
+        'div',
+        {
+          className: 'cui-port-card-head',
+          'data-open': importOpen ? '1' : '0',
+          onClick: () => setImportOpen(v => !v),
+        },
+        h(
+          'div',
+          { className: 'cui-port-card-title-row' },
+          h(Icon, { name: 'chevron', size: 12.5, className: 'cui-port-chevron cui-port-card-chevron' }),
+          h('span', { className: 'cui-port-card-title' }, bi('导入与恢复', 'Import & Restore')),
+        ),
+        h('span', { className: 'cui-port-card-sub' }, importFileName || bi('导前自动留存快照，最多 3 份', 'Up to 3 auto rollback points')),
+      ),
+      importOpen
+        ? h(
+            'div',
+            { className: 'cui-port-card-body' },
+            !importFileName && !previewData
+              ? h(
+                  'div',
+                  {
+                    className: 'cui-port-dropzone',
+                    'data-cui-dropzone': '1',
+                    'data-drag': isDragging ? '1' : '0',
+                    onDragOver: e => {
+                      e.preventDefault()
+                      if (!isDragging) setIsDragging(true)
+                    },
+                    onDragLeave: () => setIsDragging(false),
+                    onDrop: e => {
+                      e.preventDefault()
+                      setIsDragging(false)
+                      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]
+                      if (f) void processSelectedFile(f)
+                    },
+                  },
+                  hiddenFileInput,
+                  h(Icon, { name: 'trayIn', size: 18, style: { color: '#4666e5' } }),
+                  h('div', { style: { fontSize: 12, fontWeight: 500, color: 'var(--cui-text, var(--dnb-text))' } },
+                    bi('点击选择或拖入 .chief-bundle.zip 备份包', 'Click or drop a .chief-bundle.zip bundle here')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--cui-muted, var(--dnb-text-3))' } },
+                    bi('导入前会展示变更差异，并自动保留本机原有配置回滚点', 'Shows full diff first & auto-saves a local rollback snapshot')),
+                )
+              : h(
+                  'div',
+                  { className: 'cui-port-file-bar' },
+                  h(
+                    'div',
+                    { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
+                    h(Icon, { name: 'archive', size: 13.5, style: { color: '#4666e5' } }),
+                    h('span', {
+                      style: { fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+                      title: importFileName,
+                    }, importFileName),
+                    importFileBytes > 0
+                      ? h('span', { style: { fontSize: 10.5, color: 'var(--cui-muted, var(--dnb-text-3))', flexShrink: 0 } }, cuiPortabilityFormatBytes(importFileBytes))
+                      : null,
+                  ),
+                  h(
+                    'div',
+                    { style: { display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 } },
+                    h(
+                      'label',
+                      { className: 'cui-port-ghost-btn', style: { position: 'relative', overflow: 'hidden' } },
+                      hiddenFileInput,
+                      h('span', null, bi('更换', 'Replace')),
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'cui-port-ghost-btn',
+                        'aria-label': bi('移除所选文件', 'Clear file'),
+                        onClick: clearSelectedFile,
+                      },
+                      h(Icon, { name: 'x', size: 12 }),
+                    ),
+                  ),
+                ),
+
+            previewData
+              ? h(
+                  'div',
+                  { className: 'cui-port-preview-box', 'data-cui-import-preview': '1' },
+                  h(
+                    'div',
+                    { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+                    h('span', { style: { fontWeight: 600, color: 'var(--cui-text, var(--dnb-text))' } },
+                      bi(`差异预览 · 来源 v${(previewData.manifest && previewData.manifest.coreVersion) || '?'}`, `Diff Preview · From v${(previewData.manifest && previewData.manifest.coreVersion) || '?'}`)),
+                    h('span', { style: { fontSize: 10.5, color: 'var(--cui-muted, var(--dnb-text-3))' } },
+                      bi('运行日志已忽略', 'Logs ignored')),
+                  ),
+                  h('div', { style: { color: 'var(--cui-text-2, var(--dnb-text-2))', lineHeight: 1.45 } },
+                    bi(
+                      `配置将更新 ${(previewData.config && previewData.config.updatedConfigKeys ? previewData.config.updatedConfigKeys.length : 0)} 项；已保护 ${(previewData.config && previewData.config.preservedSecretKeys ? previewData.config.preservedSecretKeys.length : 0)} 项本机真密钥不被占位符覆盖。`,
+                      `Config keys: ${(previewData.config && previewData.config.updatedConfigKeys ? previewData.config.updatedConfigKeys.length : 0)}; preserved ${(previewData.config && previewData.config.preservedSecretKeys ? previewData.config.preservedSecretKeys.length : 0)} local secrets.`,
+                    )),
+                  h('div', { style: { color: 'var(--cui-text-2, var(--dnb-text-2))', lineHeight: 1.45 } },
+                    bi(
+                      `记忆 +${previewData.vault.memoryAdded}（去重跳过 ${previewData.vault.memorySkipped}），档案 +${previewData.vault.globalArchiveAdded}，冷库 +${previewData.vault.precipitatedAdded}；已保护锁定画像 ${previewData.vault.protectedProfileSections.length} 栏。`,
+                      `Vault: +${previewData.vault.memoryAdded} mem, +${previewData.vault.globalArchiveAdded} archives, +${previewData.vault.precipitatedAdded} cold; ${previewData.vault.protectedProfileSections.length} locked profile sections untouched.`,
+                    )),
+
+                  // Strategy Foldout (Hidden cleanly behind 1-line summary until clicked)
+                  h(
+                    'div',
+                    { style: { display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 2 } },
+                    h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+                      h('span', { style: { fontSize: 11, color: 'var(--cui-muted, var(--dnb-text-3))' } },
+                        bi(
+                          `导入策略：${configMode === 'fill_missing' ? '仅补缺项' : '覆盖更新'} · ${vaultMode === 'replace' ? '清空替换' : '智能合并'}`,
+                          `Strategy: ${configMode === 'fill_missing' ? 'Fill Missing' : 'Overwrite'} · ${vaultMode === 'replace' ? 'Replace' : 'Merge'}`,
+                        )),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'cui-port-ghost-btn',
+                          'data-cui-import-strategy-toggle': '1',
+                          'data-open': strategyOpen ? '1' : '0',
+                          onClick: () => setStrategyOpen(v => !v),
+                        },
+                        h('span', null, bi('修改', 'Change')),
+                        h(Icon, { name: 'chevron', size: 11, className: 'cui-port-chevron' }),
+                      ),
+                    ),
+                    strategyOpen
+                      ? h(
+                          'div',
+                          { style: { display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' } },
+                          h(
+                            'div',
+                            { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+                            h('span', { style: { fontSize: 11, color: 'var(--cui-muted, var(--dnb-text-3))' } }, bi('配置：', 'Config:')),
+                            h(
+                              'div',
+                              { className: 'cui-port-seg' },
+                              h('button', {
+                                type: 'button',
+                                className: 'cui-port-seg-btn',
+                                'data-active': configMode === 'overwrite' ? '1' : '0',
+                                onClick: () => {
+                                  setConfigMode('overwrite')
+                                  if (importB64) void runPreview(importB64, 'overwrite', vaultMode)
+                                },
+                              }, bi('覆盖更新', 'Overwrite')),
+                              h('button', {
+                                type: 'button',
+                                className: 'cui-port-seg-btn',
+                                'data-active': configMode === 'fill_missing' ? '1' : '0',
+                                onClick: () => {
+                                  setConfigMode('fill_missing')
+                                  if (importB64) void runPreview(importB64, 'fill_missing', vaultMode)
+                                },
+                              }, bi('仅补缺项', 'Fill Missing')),
+                            ),
+                          ),
+                          h(
+                            'div',
+                            { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+                            h('span', { style: { fontSize: 11, color: 'var(--cui-muted, var(--dnb-text-3))' } }, bi('知识库：', 'Vault:')),
+                            h(
+                              'div',
+                              { className: 'cui-port-seg' },
+                              h('button', {
+                                type: 'button',
+                                className: 'cui-port-seg-btn',
+                                'data-active': vaultMode === 'merge' ? '1' : '0',
+                                onClick: () => {
+                                  setVaultMode('merge')
+                                  if (importB64) void runPreview(importB64, configMode, 'merge')
+                                },
+                              }, bi('智能合并', 'Smart Merge')),
+                              h('button', {
+                                type: 'button',
+                                className: 'cui-port-seg-btn',
+                                'data-danger': '1',
+                                'data-active': vaultMode === 'replace' ? '1' : '0',
+                                onClick: () => {
+                                  setVaultMode('replace')
+                                  if (importB64) void runPreview(importB64, configMode, 'replace')
+                                },
+                              }, bi('清空替换', 'Replace')),
+                            ),
+                          ),
+                        )
+                      : null,
+                  ),
+
+                  previewData.requiresSecurityConfirm
+                    ? h(
+                        'label',
+                        {
+                          style: {
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: 6,
+                            padding: '6px 8px',
+                            borderRadius: 8,
+                            background: 'color-mix(in srgb, var(--cui-coral, #ef4444) 11%, transparent)',
+                            border: '1px solid color-mix(in srgb, var(--cui-coral, #ef4444) 36%, transparent)',
+                            cursor: 'pointer',
+                          },
+                        },
+                        h('input', {
+                          type: 'checkbox',
+                          'data-cui-import-sec-confirm': '1',
+                          checked: secConfirmChecked,
+                          onChange: e => setSecConfirmChecked(Boolean(e && e.target && e.target.checked)),
+                          style: { marginTop: 2 },
+                        }),
+                        h('span', { style: { fontSize: 11, color: 'var(--cui-text, var(--dnb-text))' } },
+                          bi(
+                            `安全防线变更确认：${(previewData.securityConfirmReasons || []).join('；')}。勾选同意后允许写入。`,
+                            `Security confirmation required: ${(previewData.securityConfirmReasons || []).join('; ')}.`,
+                          )),
+                      )
+                    : null,
+
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'cui-port-primary-btn',
+                      'data-cui-import-apply': '1',
+                      disabled: Boolean(busyAction) || !previewData.hasImportableData || (previewData.requiresSecurityConfirm && !secConfirmChecked),
+                      onClick: () => void handleApplyImport(),
+                    },
+                    h('span', null, bi('确认安全导入（自动备份当前状态）', 'Confirm Import (Auto-Backup)')),
+                  ),
+                )
+              : null,
+
+            // Progressive Rollback Footer
+            h(
+              'div',
+              { className: 'cui-port-rb-foot', 'data-cui-rollback-list': '1' },
+              rollbacks.length === 0
+                ? h('div', { style: { fontSize: 11, color: 'var(--cui-muted, var(--dnb-text-3))' } },
+                    bi('自动回滚点 0/3 · 首次安全导入前自动创建', 'Auto-rollbacks 0/3 · Created before first import'))
+                : h(
+                    React.Fragment,
+                    null,
+                    h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+                      h('span', { style: { fontSize: 11, fontWeight: 500, color: 'var(--cui-text-2, var(--dnb-text-2))' } },
+                        bi(`自动回滚点（${rollbacks.length}/3）· 最新 ${cuiPortabilityFormatTime(rollbacks[0]?.createdAt)}`, `Auto-rollbacks (${rollbacks.length}/3) · Latest ${cuiPortabilityFormatTime(rollbacks[0]?.createdAt)}`)),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'cui-port-ghost-btn',
+                          'data-cui-rollback-toggle': '1',
+                          'data-open': rollbackOpen ? '1' : '0',
+                          onClick: () => setRollbackOpen(v => !v),
+                        },
+                        h('span', null, rollbackOpen ? bi('收起', 'Hide') : bi('管理', 'Manage')),
+                        h(Icon, { name: 'chevron', size: 11, className: 'cui-port-chevron' }),
+                      ),
+                    ),
+                    rollbackOpen
+                      ? rollbacks.map(rb =>
+                          h(
+                            'div',
+                            {
+                              key: rb.id,
+                              style: {
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 6,
+                                padding: '5px 8px',
+                                borderRadius: 8,
+                                border: '1px solid var(--cui-border, var(--dnb-border))',
+                                fontSize: 10.5,
+                              },
+                            },
+                            h('span', { style: { color: 'var(--cui-text-2, var(--dnb-text-2))' } },
+                              `${rb.id} · ${cuiPortabilityFormatTime(rb.createdAt)} · ${cuiPortabilityFormatBytes(rb.bytes)}`),
+                            h('button', {
+                              type: 'button',
+                              className: 'dnb-mini-btn',
+                              'data-cui-rollback-btn': rb.id,
+                              disabled: Boolean(busyAction),
+                              onClick: () => void handleRollback(rb.id),
+                            }, bi('一键还原', 'Restore')),
+                          ),
+                        )
+                      : null,
+                  ),
             ),
           )
         : null,
-
-      // Rollback 3-slot list
-      h(
-        'div',
-        { 'data-cui-rollback-list': '1', style: { display: 'flex', flexDirection: 'column', gap: 4, marginTop: 2 } },
-        h('div', { style: { fontSize: 11, fontWeight: 600, color: 'var(--dnb-text-2)' } },
-          bi(`最近导入前自动回滚备份（${rollbacks.length}/3）`, `Pre-Import Auto Rollbacks (${rollbacks.length}/3)`)),
-        rollbacks.length === 0
-          ? h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } },
-              bi('暂无回滚点；首次执行安全导入前会自动生成。', 'No rollback snapshots yet; auto-created before any import.'))
-          : rollbacks.map(rb =>
-              h(
-                'div',
-                {
-                  key: rb.id,
-                  style: {
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 6,
-                    padding: '5px 8px',
-                    borderRadius: 8,
-                    border: '1px solid var(--dnb-border)',
-                    fontSize: 10.5,
-                  },
-                },
-                h('span', { style: { color: 'var(--dnb-text-2)' } },
-                  `${rb.id} · ${cuiPortabilityFormatTime(rb.createdAt)} · ${cuiPortabilityFormatBytes(rb.bytes)}`),
-                h('button', {
-                  type: 'button',
-                  className: 'dnb-mini-btn',
-                  'data-cui-rollback-btn': rb.id,
-                  disabled: Boolean(busyAction),
-                  onClick: () => void handleRollback(rb.id),
-                }, bi('撤销至此备份', 'Restore')),
-              ),
-            ),
-      ),
     ),
   )
 }

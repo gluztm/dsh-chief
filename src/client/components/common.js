@@ -17,8 +17,9 @@ import {
   searchBoard,
 } from '../api.js'
 
-export function Icon({ name, size = 14, style, filled = false }) {
+export function Icon({ name, size = 14, style, className = '', filled = false }) {
   const props = {
+    ...(className ? { className } : {}),
     width: size,
     height: size,
     viewBox: '0 0 24 24',

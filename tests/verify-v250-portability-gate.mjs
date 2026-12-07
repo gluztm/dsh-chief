@@ -79,15 +79,29 @@ try {
   assert.ok(shellSrc.includes('把关中…'), 'P1 shell uses 把关中…')
   assert.equal(shellSrc.includes('会诊中…'), false, 'P1 shell removed legacy 会诊中…')
 
+  const commonSrc = fs.readFileSync(path.join(PKG, 'src/client/components/common.js'), 'utf8')
+  assert.ok(
+    commonSrc.includes("export function Icon({ name, size = 14, style, className = '', filled = false })") &&
+      commonSrc.includes('...(className ? { className } : {})'),
+    'P1 Icon forwards className so accordion chevrons rotate cleanly',
+  )
   const portPanelSrc = fs.readFileSync(path.join(PKG, 'src/client/components/PortabilityPanel.js'), 'utf8')
   assert.ok(
     portPanelSrc.includes('data-cui-portability') &&
       portPanelSrc.includes('data-cui-export-opt') &&
-      portPanelSrc.includes('data-cui-export-selected'),
-    'P1 PortabilityPanel selective export markers present',
+      portPanelSrc.includes('data-cui-export-selected') &&
+      portPanelSrc.includes('data-cui-overview-toggle') &&
+      portPanelSrc.includes('data-cui-dropzone') &&
+      portPanelSrc.includes('data-cui-import-strategy-toggle'),
+    'P1 PortabilityPanel progressive-disclosure & selective export markers present',
   )
   const tabsSettingsSrc = fs.readFileSync(path.join(PKG, 'src/client/tabs/settings.js'), 'utf8')
-  assert.ok(tabsSettingsSrc.includes("key: 'data'") && tabsSettingsSrc.includes('PortabilityPanel'), 'P1 settings data subtab mounts PortabilityPanel')
+  assert.ok(
+    tabsSettingsSrc.includes("key: 'data'") &&
+      tabsSettingsSrc.includes('PortabilityPanel') &&
+      tabsSettingsSrc.includes('data-settings-tab'),
+    'P1 settings single-row short tabs & PortabilityPanel mount verified',
+  )
   const nsSrc = fs.readFileSync(path.join(PKG, 'src/client/v3/settings-section.js'), 'utf8')
   assert.ok(
     nsSrc.includes('#cui-ns-portability') &&

@@ -296,7 +296,7 @@ export const CSS_CUI_PAGES_CORE = `
   /* Settings Segmented Control Harmonization */
   .dnb-panel.cui-v3-host .dnb-seg.cui-settings-seg {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 3px;
   }
   .dnb-panel.cui-v3-host .dnb-seg.cui-settings-seg .dnb-seg-btn::after {

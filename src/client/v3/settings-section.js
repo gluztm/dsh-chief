@@ -40,7 +40,7 @@ import {
 } from '../notify.js'
 import { listBrowserSpeechVoices, playChiefAudioBase64, speakChiefText, stopChiefSpeech } from '../tts.js'
 import { Style } from '../styles.js'
-import { Switch } from '../components/common.js'
+import { Icon, Switch } from '../components/common.js'
 import {
   CUI_PORTABILITY_SCOPE_OPTIONS,
   cuiPortabilityDownloadBase64Zip,
@@ -968,68 +968,83 @@ export function ChiefSettingsSection() {
 
       cuiNsSection(
         'portability',
-        bi('一键勾选导出与 AI 快照', 'One-Click Selective Export & Snapshot'),
-        bi('自由勾选要带走的内容范围后点击统一导出（仅勾日志自动导出零隐私排障包）；导入差异对比与 3 份回滚备份位于参谋长「偏好设置 → 数据与迁移」。', 'Pick any domains to export with one click (logs-only auto-creates a zero-privacy diagnostics zip). Full import diff & 3-slot rollback live in Chief Settings -> Data.'),
+        bi('备份导出与 AI 快照', 'Backup Export & Snapshot'),
+        bi('勾选要导出的数据范围后一键下载（仅勾日志自动导出零隐私排障日志）；导入预览与 3 份回滚位于参谋长「偏好设置 → 迁移」。', 'Pick any domains to export with one click (logs-only auto-creates a zero-privacy diagnostics zip). Import & 3-slot rollback live in Chief Settings -> Data.'),
         [
           h(
             'div',
-            { key: 'port-options', style: { display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 } },
-            CUI_PORTABILITY_SCOPE_OPTIONS.map(opt =>
-              h(
+            { key: 'port-options', className: 'cui-port-scope-row', style: { marginBottom: 8 } },
+            CUI_PORTABILITY_SCOPE_OPTIONS.map(opt => {
+              const checked = Boolean(nsExportScopes[opt.key])
+              return h(
                 'label',
                 {
                   key: opt.key,
-                  className: 'cui-ns-row',
-                  style: { justifyContent: 'flex-start', alignItems: 'flex-start', gap: 8, cursor: 'pointer' },
+                  className: 'cui-port-scope-chip',
+                  'data-checked': checked ? '1' : '0',
+                  title: bi(opt.zhHint, opt.enHint),
                 },
                 h('input', {
                   type: 'checkbox',
                   'data-cui-ns-export-opt': opt.key,
-                  checked: Boolean(nsExportScopes[opt.key]),
+                  checked,
                   onChange: e => {
-                    const checked = Boolean(e && e.target && e.target.checked)
-                    setNsExportScopes(prev => ({ ...prev, [opt.key]: checked }))
+                    const on = Boolean(e && e.target && e.target.checked)
+                    setNsExportScopes(prev => ({ ...prev, [opt.key]: on }))
                   },
-                  style: { marginTop: 3 },
+                  style: {
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    opacity: 0,
+                    cursor: 'pointer',
+                    margin: 0,
+                  },
                 }),
                 h(
-                  'div',
-                  { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
-                  h('span', { className: 'cui-ns-label' }, bi(opt.zhTitle, opt.enTitle)),
-                  h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-text-muted, var(--dnb-text-3))' } }, bi(opt.zhHint, opt.enHint)),
+                  'span',
+                  { className: 'cui-port-chk', 'aria-hidden': true },
+                  checked ? h(Icon, { name: 'check', size: 10, style: { strokeWidth: 2.5 } }) : null,
                 ),
-              ),
-            ),
+                h('span', null, bi(opt.zhShort, opt.enShort)),
+              )
+            }),
           ),
           h(
             'div',
-            { key: 'port-actions', className: 'cui-ns-input-row', style: { flexWrap: 'wrap' } },
-            h('button', {
-              type: 'button',
-              className: 'cui-ns-chip',
-              'data-cui-ns-export-selected': '1',
-              'data-active': nsExportPlan.disabled ? '0' : '1',
-              disabled: Boolean(nsExportBusy) || nsExportPlan.disabled,
-              onClick: async () => {
-                if (nsExportPlan.disabled) return
-                setNsExportBusy('export')
-                try {
-                  const res = await exportChiefBundleApi({
-                    mode: nsExportPlan.mode,
-                    scopes: nsExportPlan.selected,
-                    sessionId: (view && view.sessionId) || '',
-                  })
-                  if (res && res.ok && res.base64) {
-                    cuiPortabilityDownloadBase64Zip(res.base64, res.filename || 'dsh-chief-export.chief-bundle.zip')
-                    flashNote(bi(`已导出 ${res.filename}`, `Exported ${res.filename}`))
-                  } else {
-                    flashNote(String((res && res.error) || bi('导出失败', 'Export failed')))
+            { key: 'port-actions', className: 'cui-ns-input-row', style: { flexWrap: 'wrap', gap: 8, alignItems: 'center' } },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'cui-port-primary-btn',
+                'data-cui-ns-export-selected': '1',
+                disabled: Boolean(nsExportBusy) || nsExportPlan.disabled,
+                style: { width: 'auto', padding: '6px 14px' },
+                onClick: async () => {
+                  if (nsExportPlan.disabled) return
+                  setNsExportBusy('export')
+                  try {
+                    const res = await exportChiefBundleApi({
+                      mode: nsExportPlan.mode,
+                      scopes: nsExportPlan.selected,
+                      sessionId: (view && view.sessionId) || '',
+                    })
+                    if (res && res.ok && res.base64) {
+                      cuiPortabilityDownloadBase64Zip(res.base64, res.filename || 'dsh-chief-export.chief-bundle.zip')
+                      flashNote(bi(`已导出 ${res.filename}`, `Exported ${res.filename}`))
+                    } else {
+                      flashNote(String((res && res.error) || bi('导出失败', 'Export failed')))
+                    }
+                  } finally {
+                    setNsExportBusy('')
                   }
-                } finally {
-                  setNsExportBusy('')
-                }
+                },
               },
-            }, nsExportPlan.label),
+              h(Icon, { name: 'trayOut', size: 13 }),
+              h('span', null, nsExportPlan.label),
+            ),
             h('button', {
               type: 'button',
               className: 'cui-ns-chip',
@@ -1049,7 +1064,7 @@ export function ChiefSettingsSection() {
                   setNsExportBusy('')
                 }
               },
-            }, bi('📋 复制 AI 体检快照', '📋 Copy AI Snapshot')),
+            }, bi('复制 AI 体检快照', 'Copy AI Snapshot')),
             h('button', {
               type: 'button',
               className: 'cui-ns-chip',
@@ -1057,7 +1072,19 @@ export function ChiefSettingsSection() {
                 patch({ tab: 'settings', settingsOpen: true, settingsSubTab: 'data', themeOpen: false })
                 openChiefInMainPage()
               },
-            }, bi('打开完整导入与回滚面板 →', 'Open Full Import & Rollback →')),
+            }, bi('导入与回滚 →', 'Import & Rollback →')),
+          ),
+          h(
+            'details',
+            { key: 'port-help', className: 'dnb-pipe-details', style: { marginTop: 8 } },
+            h('summary', null, bi('查看各项导出范围说明（密钥均自动脱敏）', 'View scope details (secrets always redacted)')),
+            h(
+              'div',
+              { style: { paddingTop: 4, display: 'flex', flexDirection: 'column', gap: 3, lineHeight: 1.5 } },
+              CUI_PORTABILITY_SCOPE_OPTIONS.map(opt =>
+                h('div', { key: opt.key }, `• ${bi(opt.zhShort, opt.enShort)}：${bi(opt.zhHint, opt.enHint)}`),
+              ),
+            ),
           ),
         ],
       ),

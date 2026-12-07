@@ -39,7 +39,7 @@ import {
 import { Icon, Switch, AccCard } from '../components/common.js'
 import { PortabilityPanel } from '../components/PortabilityPanel.js'
 import { cuiThemeFromSkin } from '../v3/themes.js'
-import { CuiPageLeadBand, cuiSegClassForTheme } from '../v3/page-chrome.js'
+import { cuiSegClassForTheme } from '../v3/page-chrome.js'
 
 /* -------------------------------------- Settings & Configuration Tab (设置页) */
 
@@ -159,11 +159,11 @@ export function HandoffTab({ view, themeId = '' }) {
     : (placementMode === 'sidebar' ? bi('仅右侧栏', 'Sidebar Only') : bi('右侧栏 + 主页面', 'Sidebar + Main Tab'))
 
   const settingsTabs = [
-    { key: 'basics', label: bi('常规与布局', 'General') },
-    { key: 'voice', label: bi('语音与朗读', 'Voice') },
-    { key: 'notify', label: bi('通知与传呼', 'Alerts') },
-    { key: 'safety', label: bi('安全与账本', 'Safety') },
-    { key: 'data', label: bi('数据与迁移', 'Data') },
+    { key: 'basics', label: bi('常规', 'Basics'), tip: bi('称呼、外观主题与面板布局', 'Name, theme & placement') },
+    { key: 'voice', label: bi('语音', 'Voice'), tip: bi('语音播报与连聊唤醒设置', 'TTS playback & VAD') },
+    { key: 'notify', label: bi('通知', 'Alerts'), tip: bi('桌面提醒与手机远程传呼', 'Alerts & remote pager') },
+    { key: 'safety', label: bi('安全', 'Safety'), tip: bi('拦截总开关、预算与防线阈值', 'Guards, budget & thresholds') },
+    { key: 'data', label: bi('迁移', 'Data'), tip: bi('备份导出、换机导入与回滚快照', 'Backup export, import & rollbacks') },
   ]
 
   return h(
@@ -174,25 +174,20 @@ export function HandoffTab({ view, themeId = '' }) {
       'data-cui-theme': resolvedTheme,
       style: { display: 'flex', flexDirection: 'column', gap: 9 },
     },
-    h(CuiPageLeadBand, {
-      themeId: resolvedTheme,
-      code: '05 PREFS',
-      titleZh: '偏好设置与账本',
-      titleEn: 'Preferences & Ledger',
-      subZh: `${chiefDisplayName(view)} · ${langSummary} · 已同步接入 DSH 设置页`,
-      subEn: `${chiefDisplayName(view)} · ${langSummary} · Synced with DSH Settings`,
-      metaText: `v${EXPECTED_BACKEND_BUILD}`,
-      tone: 'accent',
-    }),
     h(
       'div',
-      { className: `dnb-seg ${cuiSegClassForTheme(resolvedTheme)} cui-settings-seg`, style: { padding: 3 } },
+      {
+        className: `dnb-seg ${cuiSegClassForTheme(resolvedTheme)} cui-settings-seg`,
+        style: { padding: 3 },
+      },
       settingsTabs.map(t =>
         h('button', {
           key: t.key,
           type: 'button',
           className: 'dnb-seg-btn cui-seg-btn',
-          style: { padding: '5px 8px', fontSize: 11.5 },
+          'data-settings-tab': t.key,
+          'data-cui-tip': t.tip,
+          style: { padding: '5px 4px', fontSize: 11.5, whiteSpace: 'nowrap', minWidth: 0 },
           'data-active': settingsTab === t.key ? '1' : '0',
           onClick: () => setSettingsTab(t.key),
         }, t.label),
