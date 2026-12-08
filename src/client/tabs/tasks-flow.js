@@ -8,7 +8,7 @@
 import { React, h } from '../react-runtime.js'
 import { STATUSES, STATUS_LABEL, GENERIC_OWNERS } from '../constants.js'
 import { bi } from '../i18n.js'
-import { store, patch, focusObjectiveInPyramid, openSubagentChat } from '../store.js'
+import { store, patch, focusObjectiveInPyramid, openSubagentChat, quoteTaskForSteer } from '../store.js'
 import { clampTitle, shortAgentName, isInternalProbeName } from '../utils.js'
 import { act } from '../api.js'
 import { Icon } from '../components/common.js'
@@ -760,6 +760,13 @@ function FlowMiniTaskItem({ task, board, stageById, onExplainTask, onOpenEditor,
       h(
         'div',
         { className: 'dnb-flow-task-actions', onClick: e => e.stopPropagation() },
+        h('button', {
+          type: 'button',
+          className: 'dnb-flow-mini-btn',
+          'data-cui-quote-task': task.id,
+          title: bi('引用此任务到输入框纠偏', 'Quote task in composer to steer'),
+          onClick: () => quoteTaskForSteer(task),
+        }, h(Icon, { name: 'reply', size: 10.5 })),
         onExplainTask
           ? h('button', {
               type: 'button',

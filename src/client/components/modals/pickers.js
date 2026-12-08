@@ -306,8 +306,8 @@ function describeSuggestionMeta(sug) {
       typeLabel: '🧠 调整思考深度',
       impact: `会调整 ${sug.targetLabel || '@主对话'} 的思考深度`,
       expect: '确认后下一轮会按新深度思考',
-      tone: '#a5b4fc',
-      bg: 'rgba(99, 102, 241, 0.16)',
+      tone: 'var(--cui-accent-hi, var(--dnb-accent, #a5b4fc))',
+      bg: 'var(--cui-accent-soft, rgba(99, 102, 241, 0.16))',
     }
   }
   if (sug.kind === 'goal_approval') {

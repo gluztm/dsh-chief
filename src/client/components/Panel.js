@@ -25,6 +25,8 @@ import {
   toggleChief,
   reserveCornerSpace,
   saveUiSkin,
+  focusSecInput,
+  clearQuotedTask,
   runtimeRefs,
 } from '../store.js'
 import { sessionIdFromUrl } from '../utils.js'
@@ -856,13 +858,63 @@ function PanelInner(props) {
   React.useEffect(() => {
     if (!isDock && !isPage && !view.open) return undefined
     const onShortcut = e => {
-      if (e && e.altKey && !e.ctrlKey && !e.metaKey && String(e.key || '').toLowerCase() === 'v') {
-        e.preventDefault()
-        if (typeof runtimeRefs.toggleVoiceMode === 'function') {
-          void runtimeRefs.toggleVoiceMode()
-        } else {
-          patch({ voiceModeActive: !store.voiceModeActive, voiceStageMinimized: false })
+      if (!e) return
+      const key = String(e.key || '')
+      const low = key.toLowerCase()
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (low === 'v') {
+          e.preventDefault()
+          if (typeof runtimeRefs.toggleVoiceMode === 'function') {
+            void runtimeRefs.toggleVoiceMode()
+          } else {
+            patch({ voiceModeActive: !store.voiceModeActive, voiceStageMinimized: false })
+          }
+          return
         }
+        if (low === 'k') {
+          e.preventDefault()
+          patch({
+            searchOpen: !store.searchOpen,
+            askHits: null,
+            secPermMenuOpen: false,
+            secPaceMenuOpen: false,
+            secModelMenuOpen: false,
+            tacticalMenuOpen: false,
+            boundMoreMenuOpen: false,
+          })
+          return
+        }
+        if (key === '/' || e.code === 'Slash') {
+          e.preventDefault()
+          setComposerExpanded(true)
+          patch({ settingsOpen: false, themeOpen: false, searchOpen: false })
+          focusSecInput()
+          return
+        }
+        if (/^[1-5]$/.test(key)) {
+          const tabByDigit = ['chief', 'tasks', 'peers', 'archive', 'extmem']
+          const targetTab = tabByDigit[Number(key) - 1]
+          if (targetTab) {
+            e.preventDefault()
+            patch({ tab: targetTab, settingsOpen: false, themeOpen: false })
+          }
+          return
+        }
+      }
+      if (
+        key === 'Escape'
+        && store.secQuoteTask
+        && !store.searchOpen
+        && !store.secPermMenuOpen
+        && !store.secPaceMenuOpen
+        && !store.secModelMenuOpen
+        && !store.tacticalMenuOpen
+        && !store.boundMoreMenuOpen
+        && typeof document !== 'undefined'
+        && document.activeElement === runtimeRefs.secInputEl
+      ) {
+        e.preventDefault()
+        clearQuotedTask()
       }
     }
     document.addEventListener('keydown', onShortcut)

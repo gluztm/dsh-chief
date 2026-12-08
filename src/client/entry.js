@@ -13,28 +13,13 @@
 
 import { SIDE_ID, BRAND_NAME } from './constants.js'
 import { bi } from './i18n.js'
-import {
-  store,
-  patch,
-  subscribe,
-  service,
-  seedRightbarIfEmpty,
-  runtimeRefs,
-} from './store.js'
+import { store, patch, subscribe, service, seedRightbarIfEmpty, runtimeRefs } from './store.js'
 import { refresh } from './api.js'
 import { disposeChiefTtsClient } from './tts.js'
-import {
-  Panel,
-  SessionProbe,
-  ChiefIcon,
-  ComposerEntry,
-  CornerTrigger,
-  MainPanel,
-  ConversationChiefView,
-  SidebarChiefTab,
-} from './components/Panel.js'
+import { Panel, SessionProbe, ChiefIcon, ComposerEntry, CornerTrigger, MainPanel, ConversationChiefView, SidebarChiefTab } from './components/Panel.js'
 import { ChiefSettingsSection } from './v3/settings-section.js'
 import { AdvisorTurnTail } from './v3/advisor-turn-tail.js'
+import { HostBlockerDock } from './v3/blocker-bar.js'
 
 /* ---------------------------------------------------------- Plugin Init */
 
@@ -157,6 +142,12 @@ export function createClientPlugin() {
         const onKey = event => {
           if (String(event.key) !== 'Escape') return
           if (
+            store.secQuoteTask
+            && !store.searchOpen && !store.secPermMenuOpen && !store.secPaceMenuOpen
+            && !store.secModelMenuOpen && !store.tacticalMenuOpen && !store.boundMoreMenuOpen
+            && typeof document !== 'undefined' && document.activeElement === runtimeRefs.secInputEl
+          ) return
+          if (
             store.open
             || store.secPermMenuOpen
             || store.secPaceMenuOpen
@@ -238,18 +229,17 @@ export function createClientPlugin() {
       )
 
       ctx.effect(
-        () =>
-          ctx.slots.inject('conversation.chat.turnTail', () =>
-            ctx.slots.register(
-              {
-                name: 'conversation.chat.turnTail',
-                id: 'dsh-chief-advisor-tail',
-                order: 10,
-              },
-              AdvisorTurnTail,
-            ),
-          ),
+        () => ctx.slots.inject('conversation.chat.turnTail', () =>
+          ctx.slots.register({ name: 'conversation.chat.turnTail', id: 'dsh-chief-advisor-tail', order: 10 }, AdvisorTurnTail),
+        ),
         'dsh-chief: advisor turn tail',
+      )
+
+      ctx.effect(
+        () => ctx.slots.inject('conversation.input.dock', () =>
+          ctx.slots.register({ name: 'conversation.input.dock', id: 'dsh-chief-blocker-dock', order: 15 }, HostBlockerDock),
+        ),
+        'dsh-chief: host input blocker dock',
       )
     },
   }

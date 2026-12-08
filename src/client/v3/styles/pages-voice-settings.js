@@ -1338,8 +1338,9 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     color: var(--cui-text, var(--dnb-text));
   }
   .cui-port-ghost-btn[data-active="1"] {
-    background: rgba(99, 102, 241, 0.12);
-    color: var(--cui-text, var(--dnb-text));
+    background: var(--cui-t-active-bg, var(--cui-accent-soft));
+    color: var(--cui-t-accent-fg, var(--cui-text, var(--dnb-text)));
+    border-color: var(--cui-t-active-border, var(--cui-accent-border));
   }
   .cui-port-ghost-btn:disabled {
     opacity: 0.45;

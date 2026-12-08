@@ -11,7 +11,7 @@
 
 import { React, h } from '../react-runtime.js'
 import { STATUSES, STATUS_LABEL, STATUS_HEX, STATUS_BG } from '../constants.js'
-import { store, patch, openSubagentChat } from '../store.js'
+import { store, patch, openSubagentChat, quoteTaskForSteer } from '../store.js'
 import { clampTitle, shortAgentName, buildAgentHierarchy } from '../utils.js'
 import { act, askLeadModel, openTaskEditor } from '../api.js'
 import { Icon } from '../components/common.js'
@@ -117,6 +117,13 @@ export function TaskInspectorDrawer({ board, task }) {
       h(
         'div',
         { style: { display: 'flex', gap: 4 } },
+        h('button', {
+          type: 'button',
+          className: 'dnb-icon-btn',
+          'data-cui-quote-task': task.id,
+          title: '引用纠偏到输入框',
+          onClick: () => quoteTaskForSteer(task),
+        }, h(Icon, { name: 'reply', size: 13 })),
         h('button', {
           className: 'dnb-icon-btn',
           title: editing ? '取消修改' : '修改任务详情',

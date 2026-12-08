@@ -10,6 +10,7 @@ import {
   timeLabel,
   relativeTimeLabel,
   shortModelName,
+  isInternalProbeName,
 } from '../utils.js'
 import {
   loadChiefView,
@@ -80,7 +81,13 @@ export function ChiefTab({ board, view, themeId = '' }) {
     (board && String(board.objective || '').trim())
     || (board && Array.isArray(board.tasks) && board.tasks.length > 0)
     || (board && Array.isArray(board.plan) && board.plan.length > 0)
-    || (Array.isArray(view.subagents) && view.subagents.length > 0)
+    || (Array.isArray(view.subagents) && view.subagents.some(a => (
+      a
+      && !a.isLead
+      && a.name
+      && a.name !== 'lead'
+      && (view.showInternalProbes || a.status === 'running' || !isInternalProbeName(a.name))
+    )))
     || (Array.isArray(sec.suggestions) && sec.suggestions.some(s => s && s.status === 'pending')),
   )
   const isZeroTokenEmptyPlaceholder = Boolean(
@@ -589,6 +596,28 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   }, ex.label),
                 ),
               ),
+              (() => {
+                const onbMeta = view.chiefMeta || {}
+                const permKey = onbMeta.permissionMode || 'advisor'
+                const permBadge = permKey === 'chief'
+                  ? bi('L3 参谋长', 'L3 Chief')
+                  : (permKey === 'strategist'
+                      ? bi('L2 参谋', 'L2 Strategist')
+                      : (permKey === 'assistant' ? bi('L1 助手', 'L1 Assistant') : bi('L0 顾问 · 默认只读', 'L0 Read-Only')))
+                const modeKey = onbMeta.stopped
+                  ? 'off'
+                  : (onbMeta.runMode || (onbMeta.paceMode === 'auto' ? 'managed' : (onbMeta.paceMode === 'smart' ? 'patrol' : 'off')))
+                const modeBadge = modeKey === 'managed'
+                  ? bi('托管值守', 'Managed')
+                  : (modeKey === 'patrol' ? bi('智能巡检', 'Patrol') : bi('手动响应', 'Manual'))
+                return h(
+                  'div',
+                  { className: 'cui-chief-onb-meta', 'data-cui-onb-meta': '1' },
+                  h('span', { className: 'cui-chief-onb-badge' }, permBadge),
+                  h('span', { className: 'cui-chief-onb-badge' }, modeBadge),
+                  h('span', { className: 'cui-chief-onb-kbd' }, bi('Alt+K 命令面板 · Alt+V 语音', 'Alt+K Palette · Alt+V Voice')),
+                )
+              })(),
             ),
       ),
     ),
@@ -698,6 +727,20 @@ export function ChiefTab({ board, view, themeId = '' }) {
             }))
             const ttsState = view.ttsPlayer || {}
             const ttsItemId = 'chat:' + item.id
+            const canCopyReply = Boolean(String(item.text || '').trim())
+            const copyBtn = canCopyReply
+              ? h('button', {
+                  type: 'button',
+                  className: 'dnb-tts-btn cui-copy-reply-btn',
+                  'data-cui-copy-reply': '1',
+                  'aria-label': bi('复制这条回复', 'Copy reply'),
+                  title: bi('一键复制完整内容', 'Copy full reply'),
+                  onClick: e => {
+                    e.stopPropagation()
+                    copyText(String(item.text || ''), bi('📋 已复制助手回复', '📋 Reply copied'))
+                  },
+                }, h(Icon, { name: 'copy', size: 11 }))
+              : null
             const canSpeakReply = item.role === 'chief' && Boolean(String(item.text || '').trim())
             const isThisSpeaking = ttsState.itemId === ttsItemId && (ttsState.status === 'playing' || ttsState.status === 'loading')
             const ttsBtn = canSpeakReply
@@ -734,6 +777,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   h(
                     'div',
                     { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
+                    copyBtn,
                     ttsBtn,
                     h(
                       'span',
@@ -779,6 +823,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                     h('span', { className: 'dnb-reply-time' }, timeLabel(item.at)),
                   ),
                 ),
+                copyBtn,
                 ttsBtn,
               ),
               isReplyOpen

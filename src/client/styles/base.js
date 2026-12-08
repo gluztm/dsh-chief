@@ -1071,6 +1071,13 @@ export const CSS_BASE = `
   .dnb-panel:has(.dnb-sec-bar) .dnb-toast {
     bottom: 158px;
   }
+  .dnb-panel:has(.dnb-sec-bar):has(.cui-blocker-bar) .dnb-toast,
+  .dnb-panel:has(.dnb-sec-bar):has(.cui-quote-pill) .dnb-toast {
+    bottom: 224px;
+  }
+  .dnb-panel:has(.dnb-sec-bar):has(.cui-blocker-bar):has(.cui-quote-pill) .dnb-toast {
+    bottom: 268px;
+  }
 
   /* Header Compact Pills (Model Picker & Auto-Pilot) */
   .dnb-head-pill {

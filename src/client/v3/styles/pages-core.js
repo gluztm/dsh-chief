@@ -413,8 +413,29 @@ export const CSS_CUI_PAGES_CORE = `
     border-color: var(--cui-border-strong);
     color: var(--cui-text);
   }
+  .dnb-panel.cui-v3-host:has(.cui-blocker-bar) .dnb-toast {
+    bottom: 214px;
+  }
+  .dnb-panel.cui-v3-host:has(.cui-quote-pill) .dnb-toast {
+    bottom: 224px;
+  }
+  .dnb-panel.cui-v3-host:has(.cui-blocker-bar):has(.cui-quote-pill) .dnb-toast {
+    bottom: 268px;
+  }
   .dnb-panel.cui-v3-host:has(.dnb-extmem-float-controls) .dnb-toast {
     bottom: 228px;
+  }
+  .dnb-panel.cui-v3-host[data-cui-theme="prism"]:has(.dnb-sec-bar) .dnb-toast {
+    bottom: 184px;
+  }
+  .dnb-panel.cui-v3-host[data-cui-theme="prism"]:has(.cui-blocker-bar) .dnb-toast {
+    bottom: 242px;
+  }
+  .dnb-panel.cui-v3-host[data-cui-theme="prism"]:has(.cui-quote-pill) .dnb-toast {
+    bottom: 250px;
+  }
+  .dnb-panel.cui-v3-host[data-cui-theme="prism"]:has(.cui-blocker-bar):has(.cui-quote-pill) .dnb-toast {
+    bottom: 294px;
   }
   .dnb-panel.cui-v3-host[data-cui-theme="prism"]:has(.dnb-extmem-float-controls) .dnb-toast {
     bottom: 244px;

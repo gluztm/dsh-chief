@@ -2,9 +2,9 @@
  * ChiefComposerBar component extracted from tabs/chief.js.
  */
 import { React, h } from '../react-runtime.js'
-import { CHIEF_PERMISSION_LABELS, RELAY_MODES, SEC_MAX_IMAGES } from '../constants.js'
+import { RELAY_MODES, SEC_MAX_IMAGES, STATUS_HEX } from '../constants.js'
 import { bi, chiefDisplayName, chiefShortName } from '../i18n.js'
-import { store, patch, runtimeRefs } from '../store.js'
+import { store, patch, runtimeRefs, clearQuotedTask, focusSecInput } from '../store.js'
 import { normalizeMaxTurnsVal, clampTitle, shortAgentName } from '../utils.js'
 import {
   updateSecConfig,
@@ -16,8 +16,9 @@ import { stopChiefSpeech } from '../tts.js'
 import { matchChiefWakeCall } from '../voice-recorder.js'
 import { Icon, renderStructuredText } from '../components/common.js'
 import { ChiefTacticalMenu } from './chief-tactical-menu.js'
+import { ChiefBlockerBar } from '../v3/blocker-bar.js'
 
-export function ChiefComposerBar({ view, barRef }) {
+export function ChiefComposerBar({ view, barRef, board = null }) {
   const fileInputRef = React.useRef(null)
   const [composerFocused, setComposerFocused] = React.useState(false)
   const [voiceMenuOpen, setVoiceMenuOpen] = React.useState(false)
@@ -120,11 +121,6 @@ export function ChiefComposerBar({ view, barRef }) {
     },
   ]
   const activePermObj = PERM_OPTIONS.find(p => p.key === permMode) || PERM_OPTIONS[0]
-  const pendingApprovalsList = (Array.isArray(meta.pendingApprovals) ? meta.pendingApprovals : [])
-    .filter(item => item && item.status === 'pending')
-  const pendingElevationObj = (meta.pendingElevation && meta.pendingElevation.status === 'pending')
-    ? meta.pendingElevation
-    : null
   const auditCount = Array.isArray(meta.auditLog) ? meta.auditLog.length : 0
   const maxTurns = normalizeMaxTurnsVal(tm.maxInterventionTurns)
   const isUnlimitedTurns = maxTurns === 0
@@ -560,53 +556,8 @@ export function ChiefComposerBar({ view, barRef }) {
         )
       : null,
 
-    // Pending Model Elevation & Pending L2 Operation Approval Banners
-    pendingElevationObj
-      ? h(
-          'div',
-          {
-            className: 'dnb-pending-banner',
-            style: {
-              background: 'var(--dnb-accent-soft)',
-              border: '1px solid var(--dnb-border-strong)',
-              color: 'var(--dnb-accent)',
-            },
-            onClick: () => {
-              const nextDismissed = { ...(view.dismissedElevationIds || {}) }
-              delete nextDismissed[pendingElevationObj.id]
-              patch({ dismissedElevationIds: nextDismissed, elevationAgreed: false, elevationChosenMode: pendingElevationObj.targetMode || 'strategist' })
-            },
-          },
-          h('span', { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 } },
-            h(Icon, { name: 'arrowUp', size: 11.5 }),
-            `助手申请升权限：${CHIEF_PERMISSION_LABELS[pendingElevationObj.fromMode] || pendingElevationObj.fromMode} → ${CHIEF_PERMISSION_LABELS[pendingElevationObj.targetMode] || pendingElevationObj.targetMode}`),
-          h('span', { style: { flexShrink: 0, textDecoration: 'underline' } }, '去确认 →'),
-        )
-      : null,
-
-    pendingApprovalsList.length > 0
-      ? h(
-          'div',
-          {
-            className: 'dnb-pending-banner',
-            style: {
-              background: 'var(--dnb-amber-soft)',
-              border: '1px solid var(--dnb-amber)',
-              color: 'var(--dnb-amber)',
-            },
-            onClick: () => {
-              const first = pendingApprovalsList[0]
-              const nextDismissed = { ...(view.dismissedApprovalIds || {}) }
-              if (first && first.id) delete nextDismissed[first.id]
-              patch({ dismissedApprovalIds: nextDismissed, openApprovalModalId: (first && first.id) || '' })
-            },
-          },
-          h('span', { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 } },
-            h(Icon, { name: 'shieldCheck', size: 11.5 }),
-            `${pendingApprovalsList[0].operationLabel || '敏感操作'}（还有 ${pendingApprovalsList.length} 项等你确认）`),
-          h('span', { style: { flexShrink: 0, textDecoration: 'underline' } }, '点此确认 →'),
-        )
-      : null,
+    // Unified Blocker Queue Strip (circuit break, pending approval, elevation, blocked tasks)
+    h(ChiefBlockerBar, { view, board: board || store.board }),
 
     // Active TTS Speech Mini Now-Playing Bar (only when loading or playing)
     (view.ttsPlayer && view.ttsPlayer.status !== 'idle')
@@ -859,6 +810,58 @@ export function ChiefComposerBar({ view, barRef }) {
               `🎙️ Wake listening ("${chiefShortName(view)}") · Heard "${view.voiceWakeLastHeard}"`,
             )),
         )
+      : null,
+
+    // Quote-to-Steer Active Task Capsule
+    view.secQuoteTask && view.secQuoteTask.id
+      ? (() => {
+          const qt = view.secQuoteTask
+          const qtStatusColor = STATUS_HEX[qt.status] || STATUS_HEX.todo
+          const hasDraftText = Boolean(String(view.secInput || '').trim())
+          const steerChips = [
+            { label: bi('改方向', 'Redirect'), prefill: bi('请调整方向：', 'Please redirect: ') },
+            { label: bi('先暂停', 'Pause'), prefill: bi('请先暂停此任务，', 'Please pause this task: ') },
+            { label: bi('查卡点', 'Diagnose'), prefill: bi('请排查当前卡点并给出恢复方案：', 'Diagnose blocker and propose next step: ') },
+          ]
+          return h(
+            'div',
+            { className: 'cui-quote-pill', 'data-cui-quote-pill': '1', 'data-status': qt.status || 'todo' },
+            h(
+              'div',
+              { className: 'cui-quote-pill-main' },
+              h(Icon, { name: 'reply', size: 12, style: { color: 'var(--cui-accent, var(--dnb-accent))', flexShrink: 0 } }),
+              h('span', { className: 'cui-quote-dot', style: { background: qtStatusColor } }),
+              h('span', { className: 'cui-quote-kicker' }, bi('引用任务', 'Quoted')),
+              h('span', { className: 'cui-quote-title', title: qt.title }, clampTitle(qt.title, 34)),
+              qt.agent
+                ? h('span', { className: 'cui-quote-agent' }, '@' + shortAgentName(qt.agent, true))
+                : null,
+            ),
+            h(
+              'div',
+              { className: 'cui-quote-pill-actions' },
+              !hasDraftText
+                ? steerChips.map(ch =>
+                    h('button', {
+                      key: ch.label,
+                      type: 'button',
+                      className: 'cui-quote-chip',
+                      onClick: () => {
+                        patch({ secInput: ch.prefill })
+                        focusSecInput()
+                      },
+                    }, ch.label),
+                  )
+                : null,
+              h('button', {
+                type: 'button',
+                className: 'dnb-icon-btn cui-quote-close',
+                title: bi('取消引用任务 (Esc)', 'Clear quoted task (Esc)'),
+                onClick: () => clearQuotedTask(),
+              }, h(Icon, { name: 'x', size: 11 })),
+            ),
+          )
+        })()
       : null,
 
     // DS-Bot Style Rounded Pill Input + Centered `+` Tactical Button + Attach Image + Voice Input + Voice Mode + Up-Arrow Send Button

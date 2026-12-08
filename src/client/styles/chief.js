@@ -715,26 +715,26 @@ export const CSS_CHIEF = `
     transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
   }
   .dnb-fan-hub:hover {
-    border-color: rgba(129, 140, 248, 0.65);
+    border-color: var(--cui-accent-border, rgba(129, 140, 248, 0.65));
     transform: translateX(-50%) scale(1.04);
   }
   .dnb-fan-hub:active {
     transform: translateX(-50%) scale(0.95);
   }
   .dnb-fan-hub[data-active="1"] {
-    border-color: rgba(129, 140, 248, 0.72);
-    background-color: #292c46;
-    background-image: linear-gradient(rgba(99, 102, 241, 0.22), rgba(99, 102, 241, 0.22));
-    color: #c7d2fe;
-    box-shadow: 0 0 12px rgba(99, 102, 241, 0.24);
+    border-color: var(--cui-accent-border, rgba(129, 140, 248, 0.72));
+    background-color: var(--cui-card, #292c46);
+    background-image: linear-gradient(var(--cui-accent-soft, rgba(99, 102, 241, 0.22)), var(--cui-accent-soft, rgba(99, 102, 241, 0.22)));
+    color: var(--cui-accent-hi, #c7d2fe);
+    box-shadow: 0 0 12px var(--cui-accent-soft, rgba(99, 102, 241, 0.24));
   }
   html[data-ds-theme-source="light"] .dnb-fan-hub[data-active="1"],
   html[data-ds-theme="light"] .dnb-fan-hub[data-active="1"],
   [data-ds-theme-source="light"] .dnb-fan-hub[data-active="1"] {
-    background-color: #eef2ff;
+    background-color: var(--cui-accent-soft, #eef2ff);
     background-image: none;
-    border-color: rgba(79, 70, 229, 0.48);
-    color: #4338ca;
+    border-color: var(--cui-accent-border, rgba(79, 70, 229, 0.48));
+    color: var(--cui-accent, #4338ca);
   }
   .dnb-fan-hub-main {
     font-size: 11px;

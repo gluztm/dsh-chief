@@ -959,9 +959,18 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
   const opts = extraOpts && typeof extraOpts === 'object' ? extraOpts : {}
   const voiceChat = Boolean(opts.voiceChat)
   const voiceTranscriptId = typeof opts.voiceTranscriptId === 'string' ? opts.voiceTranscriptId : ''
-  const text = String(overrideText || store.secInput || '').trim()
+  const rawInput = String(overrideText || store.secInput || '').trim()
   const imgs = overrideText ? [] : (Array.isArray(store.secImages) ? store.secImages : [])
-  if ((!text && !imgs.length) || store.secBusy) return
+  if ((!rawInput && !imgs.length) || store.secBusy) return
+  const quoted = !overrideText && store.secQuoteTask && typeof store.secQuoteTask === 'object'
+    ? store.secQuoteTask
+    : null
+  const quoteHeader = quoted
+    ? `[引用任务「${clampTitle(quoted.title || quoted.id, 48)}」(${quoted.status || 'todo'}${quoted.agent ? `, @${quoted.agent}` : ''})]`
+    : ''
+  const text = quoteHeader
+    ? (rawInput ? `${quoteHeader}\n${rawInput}` : quoteHeader)
+    : rawInput
   const target = (overrideText || voiceChat) ? 'auto' : (store.secTarget || 'auto')
   const mode = store.secMode || 'steer'
   const fxSpec = classifyChiefWorkFx(text, quickTag)
@@ -973,7 +982,7 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
     patch({
       secBusy: true,
       chiefQuickAction: quickTag || '',
-      ...(overrideText ? {} : { secInput: '', secImages: [] }),
+      ...(overrideText ? {} : { secInput: '', secImages: [], secQuoteTask: null }),
       ...(voiceChat ? { voiceHandsFreeStandby: false } : {}),
       error: '',
     })
@@ -1108,7 +1117,7 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
       }
     } catch (error) {
       patch({
-        ...(overrideText ? {} : { secInput: text, secImages: imgs }),
+        ...(overrideText ? {} : { secInput: rawInput, secImages: imgs, ...(quoted ? { secQuoteTask: quoted } : {}) }),
         error: String((error && error.message) || error),
       })
     } finally {

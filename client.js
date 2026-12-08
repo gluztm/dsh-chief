@@ -2056,6 +2056,8 @@ window.__ModuleLoader__.load({
       secRegenerating: false,
       secInput: '',
       secImages: [],
+      secQuoteTask: null,
+      blockerDockDismissKey: '',
       secDragOver: false,
       secTarget: 'auto',
       secMode: 'steer',
@@ -2292,6 +2294,54 @@ window.__ModuleLoader__.load({
           if (runtimeRefs.secInputEl && typeof runtimeRefs.secInputEl.focus === 'function') runtimeRefs.secInputEl.focus()
         } catch {}
       }, 30)
+    }
+
+    function quoteTaskForSteer(task, opts = {}) {
+      if (!task || !task.id) return false
+      const rawAgent = String(task.subagent || task.owner || '').trim().replace(/^@+/, '')
+      const agent = rawAgent && !['agent', 'operator', 'user'].includes(rawAgent.toLowerCase()) ? rawAgent : ''
+      const secQuoteTask = {
+        id: String(task.id),
+        title: String(task.title || task.id),
+        status: String(task.status || 'todo'),
+        agent,
+        intent: String(task.intent || ''),
+        evidence: String(task.evidence || ''),
+      }
+      const targetPatch = {}
+      if (opts.keepTarget !== true) {
+        if (agent) {
+          targetPatch.secTarget = agent
+          targetPatch.secMode = secQuoteTask.status === 'doing' ? 'steer' : 'followup'
+        } else if (opts.targetLead) {
+          targetPatch.secTarget = 'lead'
+          targetPatch.secMode = 'steer'
+        }
+      }
+      const prefillPatch = typeof opts.prefill === 'string' ? { secInput: opts.prefill } : {}
+      patch({
+        secQuoteTask,
+        settingsOpen: false,
+        themeOpen: false,
+        ...targetPatch,
+        ...prefillPatch,
+      })
+      focusSecInput()
+      return true
+    }
+
+    function clearQuotedTask() {
+      patch({ secQuoteTask: null })
+    }
+
+    function ensureChiefVisibleForAction() {
+      const dockShown = !!(store.dock && rightbarExpanded())
+      if (store.open || store.convView || store.panel === SIDE_ID || dockShown) {
+        return true
+      }
+      const placement = (store.placementPref && store.placementPref.placement) || DEFAULT_PLACEMENT_PREF.placement
+      if (placement === 'topTab') return openChiefInMainPage()
+      return openChief()
     }
 
     function scrollWorkspaceSection(sectionKey) {
@@ -7352,9 +7402,18 @@ window.__ModuleLoader__.load({
       const opts = extraOpts && typeof extraOpts === 'object' ? extraOpts : {}
       const voiceChat = Boolean(opts.voiceChat)
       const voiceTranscriptId = typeof opts.voiceTranscriptId === 'string' ? opts.voiceTranscriptId : ''
-      const text = String(overrideText || store.secInput || '').trim()
+      const rawInput = String(overrideText || store.secInput || '').trim()
       const imgs = overrideText ? [] : (Array.isArray(store.secImages) ? store.secImages : [])
-      if ((!text && !imgs.length) || store.secBusy) return
+      if ((!rawInput && !imgs.length) || store.secBusy) return
+      const quoted = !overrideText && store.secQuoteTask && typeof store.secQuoteTask === 'object'
+        ? store.secQuoteTask
+        : null
+      const quoteHeader = quoted
+        ? `[引用任务「${clampTitle(quoted.title || quoted.id, 48)}」(${quoted.status || 'todo'}${quoted.agent ? `, @${quoted.agent}` : ''})]`
+        : ''
+      const text = quoteHeader
+        ? (rawInput ? `${quoteHeader}\n${rawInput}` : quoteHeader)
+        : rawInput
       const target = (overrideText || voiceChat) ? 'auto' : (store.secTarget || 'auto')
       const mode = store.secMode || 'steer'
       const fxSpec = classifyChiefWorkFx(text, quickTag)
@@ -7366,7 +7425,7 @@ window.__ModuleLoader__.load({
         patch({
           secBusy: true,
           chiefQuickAction: quickTag || '',
-          ...(overrideText ? {} : { secInput: '', secImages: [] }),
+          ...(overrideText ? {} : { secInput: '', secImages: [], secQuoteTask: null }),
           ...(voiceChat ? { voiceHandsFreeStandby: false } : {}),
           error: '',
         })
@@ -7501,7 +7560,7 @@ window.__ModuleLoader__.load({
           }
         } catch (error) {
           patch({
-            ...(overrideText ? {} : { secInput: text, secImages: imgs }),
+            ...(overrideText ? {} : { secInput: rawInput, secImages: imgs, ...(quoted ? { secQuoteTask: quoted } : {}) }),
             error: String((error && error.message) || error),
           })
         } finally {
@@ -8202,6 +8261,8 @@ window.__ModuleLoader__.load({
         board: null,
         secView: null,
         secLatestReply: null,
+        secQuoteTask: null,
+        blockerDockDismissKey: '',
         secTarget: 'auto',
         selectedTaskId: '',
         focusTaskId: '',
@@ -8321,6 +8382,8 @@ window.__ModuleLoader__.load({
               board: null,
               secView: null,
               secLatestReply: null,
+              secQuoteTask: null,
+              blockerDockDismissKey: '',
               secTarget: 'auto',
               selectedTaskId: '',
               focusTaskId: '',
@@ -9486,6 +9549,13 @@ window.__ModuleLoader__.load({
       .dnb-panel:has(.dnb-composer) .dnb-toast,
       .dnb-panel:has(.dnb-sec-bar) .dnb-toast {
         bottom: 158px;
+      }
+      .dnb-panel:has(.dnb-sec-bar):has(.cui-blocker-bar) .dnb-toast,
+      .dnb-panel:has(.dnb-sec-bar):has(.cui-quote-pill) .dnb-toast {
+        bottom: 224px;
+      }
+      .dnb-panel:has(.dnb-sec-bar):has(.cui-blocker-bar):has(.cui-quote-pill) .dnb-toast {
+        bottom: 268px;
       }
 
       /* Header Compact Pills (Model Picker & Auto-Pilot) */
@@ -11621,10 +11691,13 @@ window.__ModuleLoader__.load({
         transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
       }
       .dnb-effort-btn[data-active="1"] {
-        background: rgba(99, 102, 241, 0.16);
-        color: #a5b4fc;
-        border-color: rgba(129, 140, 248, 0.45);
+        background: var(--cui-accent-soft, rgba(99, 102, 241, 0.16));
+        color: var(--cui-accent-hi, #a5b4fc);
+        border-color: var(--cui-accent-border, rgba(129, 140, 248, 0.45));
         font-weight: 600;
+      }
+      html[data-ds-theme-source="light"] .dnb-effort-btn[data-active="1"] {
+        color: var(--cui-accent, #4f46e5);
       }
       .dnb-chat-effort-badge {
         display: inline-flex;
@@ -11634,8 +11707,11 @@ window.__ModuleLoader__.load({
         border-radius: 999px;
         font-size: 9.5px;
         font-weight: 600;
-        background: rgba(99, 102, 241, 0.12);
-        color: #a5b4fc;
+        background: var(--cui-accent-soft, rgba(99, 102, 241, 0.12));
+        color: var(--cui-accent-hi, #a5b4fc);
+      }
+      html[data-ds-theme-source="light"] .dnb-chat-effort-badge {
+        color: var(--cui-accent, #4f46e5);
       }
       @keyframes dnb-obj-flash-red {
         0%, 100% {
@@ -12567,26 +12643,26 @@ window.__ModuleLoader__.load({
         transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
       }
       .dnb-fan-hub:hover {
-        border-color: rgba(129, 140, 248, 0.65);
+        border-color: var(--cui-accent-border, rgba(129, 140, 248, 0.65));
         transform: translateX(-50%) scale(1.04);
       }
       .dnb-fan-hub:active {
         transform: translateX(-50%) scale(0.95);
       }
       .dnb-fan-hub[data-active="1"] {
-        border-color: rgba(129, 140, 248, 0.72);
-        background-color: #292c46;
-        background-image: linear-gradient(rgba(99, 102, 241, 0.22), rgba(99, 102, 241, 0.22));
-        color: #c7d2fe;
-        box-shadow: 0 0 12px rgba(99, 102, 241, 0.24);
+        border-color: var(--cui-accent-border, rgba(129, 140, 248, 0.72));
+        background-color: var(--cui-card, #292c46);
+        background-image: linear-gradient(var(--cui-accent-soft, rgba(99, 102, 241, 0.22)), var(--cui-accent-soft, rgba(99, 102, 241, 0.22)));
+        color: var(--cui-accent-hi, #c7d2fe);
+        box-shadow: 0 0 12px var(--cui-accent-soft, rgba(99, 102, 241, 0.24));
       }
       html[data-ds-theme-source="light"] .dnb-fan-hub[data-active="1"],
       html[data-ds-theme="light"] .dnb-fan-hub[data-active="1"],
       [data-ds-theme-source="light"] .dnb-fan-hub[data-active="1"] {
-        background-color: #eef2ff;
+        background-color: var(--cui-accent-soft, #eef2ff);
         background-image: none;
-        border-color: rgba(79, 70, 229, 0.48);
-        color: #4338ca;
+        border-color: var(--cui-accent-border, rgba(79, 70, 229, 0.48));
+        color: var(--cui-accent, #4338ca);
       }
       .dnb-fan-hub-main {
         font-size: 11px;
@@ -14819,8 +14895,8 @@ window.__ModuleLoader__.load({
         border: none;
       }
       html[data-ds-theme-source="light"] .dnb-mail-thread[data-open="1"] > .dnb-mail-thread-head {
-        background: linear-gradient(90deg, rgba(79, 70, 229, 0.07), #f8fafc 60%);
-        border-bottom-color: rgba(15, 23, 42, 0.08);
+        background: color-mix(in srgb, var(--cui-accent, #4f46e5) 8%, var(--cui-card, #f8fafc));
+        border-bottom-color: var(--cui-border, rgba(15, 23, 42, 0.08));
       }
       html[data-ds-theme-source="light"] .dnb-mail-channel-pill[data-kind="broadcast"] {
         color: #0284c7;
@@ -26469,8 +26545,29 @@ window.__ModuleLoader__.load({
         border-color: var(--cui-border-strong);
         color: var(--cui-text);
       }
+      .dnb-panel.cui-v3-host:has(.cui-blocker-bar) .dnb-toast {
+        bottom: 214px;
+      }
+      .dnb-panel.cui-v3-host:has(.cui-quote-pill) .dnb-toast {
+        bottom: 224px;
+      }
+      .dnb-panel.cui-v3-host:has(.cui-blocker-bar):has(.cui-quote-pill) .dnb-toast {
+        bottom: 268px;
+      }
       .dnb-panel.cui-v3-host:has(.dnb-extmem-float-controls) .dnb-toast {
         bottom: 228px;
+      }
+      .dnb-panel.cui-v3-host[data-cui-theme="prism"]:has(.dnb-sec-bar) .dnb-toast {
+        bottom: 184px;
+      }
+      .dnb-panel.cui-v3-host[data-cui-theme="prism"]:has(.cui-blocker-bar) .dnb-toast {
+        bottom: 242px;
+      }
+      .dnb-panel.cui-v3-host[data-cui-theme="prism"]:has(.cui-quote-pill) .dnb-toast {
+        bottom: 250px;
+      }
+      .dnb-panel.cui-v3-host[data-cui-theme="prism"]:has(.cui-blocker-bar):has(.cui-quote-pill) .dnb-toast {
+        bottom: 294px;
       }
       .dnb-panel.cui-v3-host[data-cui-theme="prism"]:has(.dnb-extmem-float-controls) .dnb-toast {
         bottom: 244px;
@@ -30098,8 +30195,9 @@ window.__ModuleLoader__.load({
         color: var(--cui-text, var(--dnb-text));
       }
       .cui-port-ghost-btn[data-active="1"] {
-        background: rgba(99, 102, 241, 0.12);
-        color: var(--cui-text, var(--dnb-text));
+        background: var(--cui-t-active-bg, var(--cui-accent-soft));
+        color: var(--cui-t-accent-fg, var(--cui-text, var(--dnb-text)));
+        border-color: var(--cui-t-active-border, var(--cui-accent-border));
       }
       .cui-port-ghost-btn:disabled {
         opacity: 0.45;
@@ -32067,6 +32165,398 @@ window.__ModuleLoader__.load({
         box-shadow: var(--cui-t-focus-ring) !important;
       }
 
+      /* 5.6 生产力组件（阻塞队列、引用纠偏胶囊、命令面板、空态徽标、微控件）五套主题统一 */
+      .dnb-panel.cui-v3-host .cui-blocker-bar {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 6px 9px;
+        margin-bottom: 6px;
+        border-radius: var(--cui-t-radius-card, 10px);
+        border: 1px solid var(--cui-t-card-border, var(--cui-border));
+        background: var(--cui-t-card-bg, var(--cui-card));
+        box-shadow: var(--cui-t-card-shadow, none);
+        backdrop-filter: var(--cui-t-card-backdrop, none);
+        -webkit-backdrop-filter: var(--cui-t-card-backdrop, none);
+        color: var(--cui-text);
+        font-size: 12px;
+        flex-shrink: 0;
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-bar[data-cui-blocker-bar="compact"] {
+        margin: 0 10px 4px;
+        padding: 5px 9px;
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-bar[data-severity="critical"] {
+        border-color: var(--cui-t-danger-border, rgba(239, 68, 68, 0.44));
+        background: color-mix(in srgb, var(--cui-red, #ef4444) 8%, var(--cui-t-card-bg, var(--cui-card)));
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-bar[data-severity="warn"] {
+        border-color: color-mix(in srgb, var(--cui-amber, #f59e0b) 42%, var(--cui-t-card-border, var(--cui-border)));
+        background: color-mix(in srgb, var(--cui-amber, #f59e0b) 7%, var(--cui-t-card-bg, var(--cui-card)));
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-bar[data-severity="accent"] {
+        border-color: var(--cui-t-active-border, var(--cui-accent-border));
+      }
+    ${cuiTacLightRules([
+      '.dnb-panel.cui-v3-host .cui-blocker-bar',
+    ], `    background: var(--cui-t-card-bg, var(--cui-card));
+        border-color: var(--cui-t-card-border, var(--cui-border));
+        color: var(--cui-text);`)}
+    ${cuiTacLightRules([
+      '.dnb-panel.cui-v3-host .cui-blocker-bar[data-severity="critical"]',
+    ], `    border-color: var(--cui-t-danger-border, rgba(220, 38, 38, 0.38));
+        background: color-mix(in srgb, var(--cui-red, #dc2626) 7%, var(--cui-t-card-bg, var(--cui-card)));`)}
+    ${cuiTacLightRules([
+      '.dnb-panel.cui-v3-host .cui-blocker-bar[data-severity="warn"]',
+    ], `    border-color: color-mix(in srgb, var(--cui-amber, #d97706) 40%, var(--cui-t-card-border, var(--cui-border)));
+        background: color-mix(in srgb, var(--cui-amber, #d97706) 8%, var(--cui-t-card-bg, var(--cui-card)));`)}
+      .dnb-panel.cui-v3-host .cui-blocker-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 22px;
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-main {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        flex: 1;
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-dot {
+        width: 6.5px;
+        height: 6.5px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        background: var(--cui-t-accent, var(--cui-accent));
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-dot[data-severity="critical"] {
+        background: var(--cui-red, #ef4444);
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-dot[data-severity="warn"] {
+        background: var(--cui-amber, #f59e0b);
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-badge {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: var(--cui-t-radius-chip, 999px);
+        flex-shrink: 0;
+        border: 1px solid var(--cui-t-btn-border, var(--cui-border));
+        background: var(--cui-t-well-bg, var(--cui-well));
+        color: var(--cui-text);
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-badge[data-severity="critical"] {
+        color: var(--cui-t-danger-fg, var(--cui-red));
+        border-color: var(--cui-t-danger-border, var(--cui-red));
+        background: var(--cui-t-danger-bg, var(--cui-red-soft));
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-badge[data-severity="warn"] {
+        color: var(--cui-amber, #f59e0b);
+        border-color: color-mix(in srgb, var(--cui-amber, #f59e0b) 38%, transparent);
+        background: color-mix(in srgb, var(--cui-amber, #f59e0b) 12%, transparent);
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 500;
+        color: var(--cui-text);
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+      .dnb-panel.cui-v3-host .cui-blocker-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-top: 4px;
+        border-top: 1px dashed var(--cui-t-card-border, var(--cui-border));
+      }
+
+      /* Quote-to-Steer Active Task Capsule */
+      .dnb-panel.cui-v3-host .cui-quote-pill {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 5px 8px;
+        margin-bottom: 5px;
+        border-radius: var(--cui-t-radius-chip, 10px);
+        border: 1px solid var(--cui-t-active-border, var(--cui-accent-border));
+        background: var(--cui-t-active-bg, var(--cui-accent-soft));
+        color: var(--cui-text);
+        font-size: 11.5px;
+      }
+    ${cuiTacLightRules([
+      '.dnb-panel.cui-v3-host .cui-quote-pill',
+    ], `    background: var(--cui-t-active-bg, var(--cui-accent-soft));
+        border-color: var(--cui-t-active-border, var(--cui-accent-border));
+        color: var(--cui-text);`)}
+      .dnb-panel.cui-v3-host .cui-quote-pill-main {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        flex: 1;
+      }
+      .dnb-panel.cui-v3-host .cui-quote-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .dnb-panel.cui-v3-host .cui-quote-kicker {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: var(--cui-t-accent-fg, var(--cui-accent-hi));
+        flex-shrink: 0;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .cui-quote-kicker {
+        color: var(--cui-t-accent, var(--cui-accent));
+      }
+      .dnb-panel.cui-v3-host .cui-quote-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+      }
+      .dnb-panel.cui-v3-host .cui-quote-agent {
+        font-size: 10.5px;
+        padding: 0 5px;
+        border-radius: 999px;
+        border: 1px solid var(--cui-t-btn-border, var(--cui-border));
+        background: var(--cui-t-card-bg, var(--cui-card));
+        color: var(--cui-muted);
+        flex-shrink: 0;
+      }
+      .dnb-panel.cui-v3-host .cui-quote-pill-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+      .dnb-panel.cui-v3-host .cui-quote-chip {
+        appearance: none;
+        height: 21px;
+        padding: 0 7px;
+        border-radius: var(--cui-t-radius-chip, 999px);
+        border: 1px solid var(--cui-t-btn-border, var(--cui-border));
+        background: var(--cui-t-btn-bg, var(--cui-card));
+        color: var(--cui-t-btn-fg, var(--cui-text));
+        font-size: 10.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 140ms ease, border-color 140ms ease, transform 90ms ease;
+      }
+      .dnb-panel.cui-v3-host .cui-quote-chip:hover {
+        background: var(--cui-t-btn-bg-hover, var(--cui-card-hover));
+        border-color: var(--cui-t-btn-border-hover, var(--cui-accent-border));
+        transform: translateY(var(--cui-t-hover-y, -1px));
+      }
+      .dnb-panel.cui-v3-host .cui-quote-chip:active {
+        transform: scale(0.96);
+      }
+      .dnb-panel.cui-v3-host .cui-quote-close {
+        width: 20px;
+        height: 20px;
+      }
+
+      /* Command Palette & Search Drawer */
+      .dnb-panel.cui-v3-host .cui-cmd-palette {
+        margin: 4px 12px 8px;
+        padding: 8px;
+        border-radius: var(--cui-t-radius-card, 12px);
+        border: 1px solid var(--cui-t-card-border-hover, var(--cui-border-strong));
+        background: var(--cui-t-card-bg, var(--cui-card));
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.44), var(--cui-t-card-shadow, none);
+        flex-shrink: 0;
+        animation: none;
+        opacity: 1;
+        position: relative;
+        z-index: 35;
+      }
+      .dnb-panel.cui-v3-host[data-cui-theme="glass"] .cui-cmd-palette {
+        background: rgba(20, 28, 42, 0.92);
+        backdrop-filter: blur(22px) saturate(140%);
+        -webkit-backdrop-filter: blur(22px) saturate(140%);
+      }
+    ${cuiTacLightRules([
+      '.dnb-panel.cui-v3-host .cui-cmd-palette',
+    ], `    background: var(--cui-t-card-bg, var(--cui-card));
+        border-color: var(--cui-t-card-border-hover, var(--cui-border-strong));
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), var(--cui-t-card-shadow, none);`)}
+    ${cuiTacLightRules([
+      '.dnb-panel.cui-v3-host[data-cui-theme="glass"] .cui-cmd-palette',
+    ], `    background: rgba(251, 253, 255, 0.94);`)}
+      .dnb-panel.cui-v3-host .cui-cmd-palette .dnb-input {
+        color: var(--cui-text);
+        background: var(--cui-t-well-bg, var(--cui-well));
+        border-color: var(--cui-t-card-border-hover, var(--cui-border-strong));
+      }
+      .dnb-panel.cui-v3-host .cui-cmd-palette .dnb-input::placeholder {
+        color: var(--cui-muted);
+        opacity: 0.88;
+      }
+      .dnb-panel.cui-v3-host .cui-cmd-list {
+        margin-top: 6px;
+        border-radius: var(--cui-t-radius-card, 9px);
+        border: 1px solid var(--cui-t-well-border, var(--cui-border));
+        background: var(--cui-t-well-bg, var(--cui-well));
+        box-shadow: var(--cui-t-well-shadow, none);
+        max-height: 212px;
+        overflow-y: auto;
+        padding: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+    ${cuiTacLightRules([
+      '.dnb-panel.cui-v3-host .cui-cmd-list',
+    ], `    background: var(--cui-t-well-bg, var(--cui-well));
+        border-color: var(--cui-t-well-border, var(--cui-border));`)}
+      .dnb-panel.cui-v3-host .cui-cmd-item {
+        appearance: none;
+        width: 100%;
+        text-align: left;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 8px;
+        border-radius: var(--cui-t-radius-chip, 7px);
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--cui-text);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 120ms ease, border-color 120ms ease;
+      }
+      .dnb-panel.cui-v3-host .cui-cmd-item[data-active="1"],
+      .dnb-panel.cui-v3-host .cui-cmd-item:hover,
+      .dnb-panel.cui-v3-host .cui-cmd-hit[data-active="1"] {
+        background: var(--cui-t-active-bg, var(--cui-accent-soft));
+        border-color: var(--cui-t-active-border, var(--cui-accent-border));
+        color: var(--cui-text);
+      }
+      .dnb-panel.cui-v3-host .cui-cmd-badge {
+        font-size: 10px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: var(--cui-t-radius-chip, 6px);
+        border: 1px solid var(--cui-t-btn-border, var(--cui-border));
+        background: var(--cui-t-card-bg, var(--cui-card));
+        color: var(--cui-t-accent-fg, var(--cui-accent-hi));
+        flex-shrink: 0;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .cui-cmd-badge {
+        color: var(--cui-t-accent, var(--cui-accent));
+      }
+      .dnb-panel.cui-v3-host .cui-cmd-title {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--cui-text);
+      }
+      .dnb-panel.cui-v3-host .cui-cmd-hint {
+        font-family: var(--cui-font-mono);
+        font-size: 10px;
+        color: var(--cui-muted);
+        flex-shrink: 0;
+      }
+      .dnb-panel.cui-v3-host .cui-cmd-foot {
+        padding: 5px 4px 1px;
+        margin-top: 6px;
+        border-top: 1px solid var(--cui-t-well-border, var(--cui-border));
+        font-size: 10.5px;
+        color: var(--cui-muted);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      /* Onboarding Meta Strip */
+      .dnb-panel.cui-v3-host .cui-chief-onb-meta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 4px;
+        padding-top: 7px;
+        border-top: 1px dashed var(--cui-t-card-border, var(--cui-border));
+        font-size: 10.5px;
+        color: var(--cui-muted);
+      }
+      .dnb-panel.cui-v3-host .cui-chief-onb-badge {
+        padding: 1px 7px;
+        border-radius: var(--cui-t-radius-chip, 999px);
+        border: 1px solid var(--cui-t-btn-border, var(--cui-border));
+        background: var(--cui-t-well-bg, var(--cui-well));
+        color: var(--cui-text);
+        font-weight: 500;
+      }
+      .dnb-panel.cui-v3-host .cui-chief-onb-kbd {
+        color: var(--cui-faint);
+        font-family: var(--cui-font-mono);
+        font-size: 10px;
+      }
+
+      /* High-frequency micro controls harmonized across 5 themes x Dark/Light */
+      .dnb-panel.cui-v3-host .dnb-flow-mini-btn,
+      .dnb-panel.cui-v3-host .dnb-icon-btn,
+      .dnb-panel.cui-v3-host .dnb-ghost-btn,
+      .dnb-panel.cui-v3-host .dnb-sec-chip,
+      .dnb-panel.cui-v3-host .dnb-text-filter-btn,
+      .dnb-panel.cui-v3-host .cui-chief-desk-chip {
+        border-radius: var(--cui-t-radius-chip, 6px);
+        transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 90ms ease;
+      }
+      .dnb-panel.cui-v3-host .dnb-flow-mini-btn:hover:not(:disabled),
+      .dnb-panel.cui-v3-host .dnb-icon-btn:hover:not(:disabled),
+      .dnb-panel.cui-v3-host .dnb-ghost-btn:hover:not(:disabled),
+      .dnb-panel.cui-v3-host .dnb-sec-chip:hover:not(:disabled),
+      .dnb-panel.cui-v3-host .dnb-text-filter-btn:hover:not(:disabled) {
+        background: var(--cui-t-btn-bg-hover, var(--cui-card-hover));
+        border-color: var(--cui-t-btn-border-hover, var(--cui-accent-border));
+        color: var(--cui-text);
+      }
+      .dnb-panel.cui-v3-host .dnb-flow-mini-btn[data-active="1"],
+      .dnb-panel.cui-v3-host .dnb-icon-btn[data-active="1"],
+      .dnb-panel.cui-v3-host .dnb-sec-chip[data-active="1"],
+      .dnb-panel.cui-v3-host .dnb-text-filter-btn[data-active="1"] {
+        background: var(--cui-t-active-bg, var(--cui-accent-soft));
+        border-color: var(--cui-t-active-border, var(--cui-accent-border));
+        color: var(--cui-t-accent-fg, var(--cui-accent-hi));
+      }
+    ${cuiTacLightRules([
+      '.dnb-panel.cui-v3-host .dnb-flow-mini-btn[data-active="1"]',
+      '.dnb-panel.cui-v3-host .dnb-icon-btn[data-active="1"]',
+      '.dnb-panel.cui-v3-host .dnb-sec-chip[data-active="1"]',
+      '.dnb-panel.cui-v3-host .dnb-text-filter-btn[data-active="1"]',
+    ], `    background: var(--cui-t-active-bg, var(--cui-accent-soft));
+        border-color: var(--cui-t-active-border, var(--cui-accent-border));
+        color: var(--cui-t-accent, var(--cui-accent));`)}
+      .dnb-panel.cui-v3-host .dnb-flow-mini-btn:focus-visible,
+      .dnb-panel.cui-v3-host .dnb-icon-btn:focus-visible,
+      .dnb-panel.cui-v3-host .dnb-ghost-btn:focus-visible,
+      .dnb-panel.cui-v3-host .dnb-sec-chip:focus-visible,
+      .dnb-panel.cui-v3-host .dnb-text-filter-btn:focus-visible,
+      .dnb-panel.cui-v3-host .cui-cmd-item:focus-visible,
+      .dnb-panel.cui-v3-host .cui-quote-chip:focus-visible {
+        outline: none;
+        box-shadow: var(--cui-t-focus-ring);
+      }
+
       /* ============================================================================
        * 6. 微交互关键帧与无障碍减少动态效果兜底
        * ============================================================================ */
@@ -32115,7 +32605,11 @@ window.__ModuleLoader__.load({
         .dnb-panel.cui-v3-host .dnb-mini-btn:active,
         .dnb-panel.cui-v3-host .dnb-seg-btn:active,
         .dnb-panel.cui-v3-host .cui-chip:active,
-        .dnb-panel.cui-v3-host .cui-sq-btn:active {
+        .dnb-panel.cui-v3-host .cui-sq-btn:active,
+        .dnb-panel.cui-v3-host .cui-quote-chip:hover,
+        .dnb-panel.cui-v3-host .cui-quote-chip:active,
+        .dnb-panel.cui-v3-host .dnb-flow-mini-btn:active,
+        .dnb-panel.cui-v3-host .dnb-sec-chip:active {
           transform: none !important;
           transition: background 120ms ease, border-color 120ms ease, color 120ms ease !important;
         }
@@ -32155,6 +32649,210 @@ window.__ModuleLoader__.load({
 
     function CuiStyle() {
       return h('style', { 'data-cui': '3' }, CUI_RESOLVED_CSS)
+    }
+
+    // === [module: src/client/report.js] ===
+    /**
+     * src/client/report.js
+     *
+     * Clean Markdown session retrospective & debrief report builder with secret redaction
+     * and browser `.md` download helper.
+     */
+
+
+    const REPORT_SECRET_RE = /(?:sk-[a-zA-Z0-9_-]{16,}|ghp_[a-zA-Z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|Bearer\s+[A-Za-z0-9._~+/=-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|-----BEGIN [A-Z ]*PRIVATE KEY-----)/g
+
+    /** Redact credential-like tokens before exporting or copying Markdown reports. */
+    function redactReportSecrets(text) {
+      return String(text == null ? '' : text).replace(REPORT_SECRET_RE, '[REDACTED]')
+    }
+
+    function fmtTokenCount(n) {
+      const num = Math.max(0, Math.round(Number(n) || 0))
+      if (num >= 1_000_000) return (num / 1_000_000).toFixed(2).replace(/\.00$/, '') + 'M'
+      if (num >= 1_000) return (num / 1_000).toFixed(1).replace(/\.0$/, '') + 'K'
+      return String(num)
+    }
+
+    /** Build a structured Markdown retrospective report from current board, Chief digest, bounds & LLM ledger. */
+    function buildSessionReportMarkdown({
+      board = null,
+      secView = null,
+      chiefMeta = null,
+      subagents = [],
+      guardWalls = [],
+      sessionId = '',
+      lang = '',
+    } = {}) {
+      const useEn = (lang ? lang === 'en' : getUiLang() === 'en')
+      const L = (zh, en) => (useEn ? en : zh)
+      const b = board && typeof board === 'object' ? board : {}
+      const sec = secView && typeof secView === 'object' ? secView : {}
+      const meta = chiefMeta && typeof chiefMeta === 'object' ? chiefMeta : {}
+
+      const steps = Array.isArray(b.plan) ? b.plan.filter(s => s && s.text) : []
+      const tasks = Array.isArray(b.tasks) ? b.tasks.filter(Boolean) : []
+      const bounds = (b.bounds && typeof b.bounds === 'object') ? b.bounds : {}
+      const facts = Array.isArray(sec.facts) ? sec.facts : []
+      const narText = (sec.narrative && typeof sec.narrative.text === 'string') ? sec.narrative.text.trim() : ''
+      const ledger = (sec.llmLedger || meta.llmLedgerSummary || {})
+      const byCat = ledger.byCategory || {}
+      const mr = ledger.managedRun || {}
+      const activeWalls = (Array.isArray(guardWalls) ? guardWalls : []).filter(w => w && w.activeNow)
+      const workers = (Array.isArray(subagents) ? subagents : []).filter(a => a && a.name && a.name !== 'lead')
+
+      const doneSteps = steps.filter(s => s.done).length
+      const doneTasks = tasks.filter(t => t.status === 'done')
+      const doingTasks = tasks.filter(t => t.status === 'doing')
+      const blockedTasks = tasks.filter(t => t.status === 'blocked')
+      const todoTasks = tasks.filter(t => t.status === 'todo')
+
+      const nowStr = new Date().toLocaleString(useEn ? 'en-US' : 'zh-CN', { hour12: false })
+      const permStr = permLabel(meta.permissionMode || 'advisor')
+      const runStr = runModeMeta(meta.runMode || 'off').label
+      const sessLabel = sessionId ? shortSession(sessionId) : L('未绑定会话', 'Unbound')
+
+      const lines = []
+      lines.push(`# ${L('DSH 参谋长 · 任务复盘战报', 'DSH Chief · Session Retrospective Report')}`)
+      lines.push('')
+      lines.push(`- **${L('当前会话', 'Session')}**: \`${sessLabel}\``)
+      lines.push(`- **${L('导出时间', 'Generated')}**: ${nowStr}`)
+      lines.push(`- **${L('模式与权限', 'Mode & Tier')}**: ${runStr} · ${permStr}`)
+      lines.push(`- **${L('总目标', 'Main Goal')}**: ${b.objective ? String(b.objective).trim() : L('（还没定总目标）', '(Not set)')}`)
+      if (b.goalApproval && b.goalApproval.status === 'approved') {
+        lines.push(`- **${L('结项状态', 'Goal Status')}**: ✅ ${L('已批准结项', 'Approved')}`)
+      } else if (b.mode === 'goal') {
+        lines.push(`- **${L('结项状态', 'Goal Status')}**: 🎯 ${L('正在按目标推进', 'Working toward goal')}`)
+      }
+      lines.push('')
+
+      // Section 1: Planning Pipeline Progress
+      lines.push(`## ${L('一、推进步骤', '1. Plan Steps')} (${doneSteps}/${steps.length})`)
+      if (steps.length > 0) {
+        steps.forEach((s, idx) => {
+          const icon = s.done ? '✅' : (b.cursor && b.cursor.step && s.text.includes(b.cursor.step) ? '🔵' : '⬜')
+          lines.push(`- ${icon} **${L(`步骤 ${idx + 1}`, `Step ${idx + 1}`)}**: ${s.text}${s.summary ? ` — *${s.summary}*` : ''}`)
+        })
+      } else {
+        lines.push(`- ${L('还没有列出计划步骤。', 'No plan steps yet.')}`)
+      }
+      lines.push('')
+
+      // Section 2: Tasks & Verified Evidence
+      lines.push(`## ${L('二、任务进度和结果', '2. Tasks & Results')} (${doneTasks.length}/${tasks.length} ${L('已完成', 'Done')})`)
+      const pushTaskGroup = (title, list) => {
+        if (!list.length) return
+        lines.push(`### ${title} (${list.length})`)
+        for (const t of list) {
+          const owner = t.subagent || t.owner
+          const ownerTag = owner ? ` (@${shortAgentName(owner)})` : ''
+          lines.push(`- **${t.title}**${ownerTag} [${statusLabel(t.status)}]`)
+          if (t.evidence) lines.push(`  - ${L('结果说明', 'Evidence')}: ${t.evidence}`)
+          if (t.note && t.status !== 'done') lines.push(`  - ${L('备注/卡点', 'Note')}: ${t.note}`)
+        }
+        lines.push('')
+      }
+      if (tasks.length > 0) {
+        pushTaskGroup(L('受阻任务', 'Blocked'), blockedTasks)
+        pushTaskGroup(L('推进中', 'In Progress'), doingTasks)
+        pushTaskGroup(L('已完成', 'Completed'), doneTasks)
+        pushTaskGroup(L('待推进', 'To Do'), todoTasks)
+      } else {
+        lines.push(`- ${L('任务列表是空的。', 'No tasks yet.')}`, '')
+      }
+
+      // Section 3: Subagents snapshot
+      if (workers.length > 0) {
+        lines.push(`## ${L('三、协作成员情况', '3. Subagents')} (${workers.length})`)
+        for (const w of workers.slice(0, 16)) {
+          const stateIcon = w.status === 'running' ? '🔵' : (w.status === 'error' ? '🔴' : '🟢')
+          lines.push(`- ${stateIcon} \`@${shortAgentName(w.name)}\` — ${w.status || 'idle'}${w.updatedAt ? ` (${timeLabel(w.updatedAt)})` : ''}`)
+        }
+        lines.push('')
+      }
+
+      // Section 4: Chief Situation Digest
+      if (narText) {
+        lines.push(`## ${L('四、当前进度摘要', '4. Progress Summary')}`)
+        lines.push(narText)
+        lines.push('')
+      }
+
+      // Section 5: Disciplines, Facts & Boundaries
+      const allowed = Array.isArray(bounds.allowed) ? bounds.allowed : []
+      const forbidden = Array.isArray(bounds.forbidden) ? bounds.forbidden : []
+      const notes = Array.isArray(bounds.notes) ? bounds.notes : []
+      if (facts.length > 0 || allowed.length > 0 || forbidden.length > 0 || notes.length > 0 || activeWalls.length > 0) {
+        lines.push(`## ${L('五、重要记事和规则', '5. Notes & Rules')}`)
+        for (const f of facts.slice(0, 15)) {
+          lines.push(`- **[${f.category || 'fact'}]** ${f.text}`)
+        }
+        for (const item of forbidden) lines.push(`- 🚫 **${L('不要做', 'Don\'t Do')}**: ${item}`)
+        for (const item of allowed) lines.push(`- ✅ **${L('必须做', 'Must Do')}**: ${item}`)
+        for (const item of notes) lines.push(`- 💡 **${L('注意', 'Watchout')}**: ${item}`)
+        for (const w of activeWalls.slice(0, 12)) {
+          lines.push(`- 🚧 **${L('自定义拦截规则', 'Custom Block Rule')}** [${w.ruleType}]: ${w.title}`)
+        }
+        lines.push('')
+      }
+
+      // Section 6: Chief LLM Ledger & Budget Status
+      lines.push(`## ${L('六、模型用量与托管上限', '6. Model Usage & Budget')}`)
+      lines.push(`- **${L('累计用量', 'Total used')}**: ${ledger.totalCalls || 0} ${L('次', 'calls')} · ${fmtTokenCount(ledger.totalTokens || 0)} tokens (${L('输入', 'in')} ${fmtTokenCount(ledger.totalInputTokens || 0)} / ${L('输出', 'out')} ${fmtTokenCount(ledger.totalOutputTokens || 0)})`)
+      lines.push(`- **${L('分类明细', 'Breakdown')}**: ${L('问答', 'Q&A')} ${byCat.chat?.calls || 0} (${fmtTokenCount(byCat.chat?.tokens || 0)}) · ${L('巡检', 'Patrol')} ${byCat.review?.calls || 0} (${fmtTokenCount(byCat.review?.tokens || 0)}) · ${L('梦境漫游', 'Dream Roam')} ${byCat.dream?.calls || 0} (${fmtTokenCount(byCat.dream?.tokens || 0)})`)
+      const maxCalls = ledger.budget?.maxCalls ?? meta.managedBudgetMaxCalls ?? 30
+      const maxTokens = ledger.budget?.maxTokens ?? meta.managedBudgetMaxTokens ?? 300_000
+      lines.push(`- **${L('本次托管用量', 'This Managed Run')}**: ${mr.calls || 0}/${maxCalls || '∞'} ${L('次', 'calls')} · ${fmtTokenCount(mr.tokens || 0)}/${maxTokens ? fmtTokenCount(maxTokens) : '∞'} tokens${mr.tripped ? ` (**🛑 ${L('已达上限并自动停下', 'Budget limit reached')}: ${mr.trippedReason || ''}**)` : ''}`)
+      lines.push('')
+
+      return redactReportSecrets(lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n')
+    }
+
+    /** Trigger browser file download of a clean `.md` retrospective report. */
+    function downloadSessionReportMarkdown(mdText, sessionId = '') {
+      const safeText = redactReportSecrets(mdText || '')
+      const d = new Date()
+      const stamp = [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0'),
+      ].join('') + '-' + [
+        String(d.getHours()).padStart(2, '0'),
+        String(d.getMinutes()).padStart(2, '0'),
+      ].join('')
+      const sidPart = sessionId ? ('-' + shortSession(sessionId).replace(/[^a-zA-Z0-9_-]/g, '')) : ''
+      const filename = `dsh-chief-report${sidPart}-${stamp}.md`
+
+      try {
+        if (
+          typeof document === 'undefined'
+          || !document.body
+          || typeof document.createElement !== 'function'
+          || typeof Blob === 'undefined'
+          || typeof URL === 'undefined'
+          || typeof URL.createObjectURL !== 'function'
+        ) {
+          return { ok: false, fallbackCopy: true, filename }
+        }
+        const blob = new Blob([safeText], { type: 'text/markdown;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = filename
+        a.style.display = 'none'
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        if (typeof setTimeout === 'function' && typeof URL.revokeObjectURL === 'function') {
+          const tid = setTimeout(() => {
+            try { URL.revokeObjectURL(url) } catch {}
+          }, 1500)
+          if (tid && typeof tid.unref === 'function') tid.unref()
+        }
+        return { ok: true, filename }
+      } catch {
+        return { ok: false, fallbackCopy: true, filename }
+      }
     }
 
     // === [module: src/client/components/common.js] ===
@@ -32500,6 +33198,15 @@ window.__ModuleLoader__.load({
             h('path', { d: 'M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z' }),
             h('circle', { cx: 12, cy: 12, r: 2.8 }),
           )
+        case 'reply':
+          return h('svg', props,
+            h('polyline', { points: '9 17 4 12 9 7' }),
+            h('path', { d: 'M20 18v-2a4 4 0 0 0-4-4H4' }),
+          )
+        case 'command':
+          return h('svg', props,
+            h('path', { d: 'M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3z' }),
+          )
         default:
           return null
       }
@@ -32566,51 +33273,178 @@ window.__ModuleLoader__.load({
     }
 
     function SearchDrawer({ view }) {
+      const [activeIdx, setActiveIdx] = React.useState(0)
       if (!view.searchOpen) return null
+      const rawQuery = String(view.askText || '')
+      const trimmedQuery = rawQuery.trim()
+      const isCmdPrefix = trimmedQuery.startsWith('>') || trimmedQuery.startsWith('/')
+      const showCommands = trimmedQuery === '' || isCmdPrefix
+      const cmdFilter = isCmdPrefix ? trimmedQuery.slice(1).trim().toLowerCase() : ''
+
+      const allCommands = [
+        { cmdId: 'nav-chief', badge: bi('导航', 'Nav'), title: bi('切到 主页 (汇报与建议)', 'Go to Home (Brief & Q&A)'), hint: 'Alt+1', keywords: 'zhuye huibao home chief 1', run: () => patch({ tab: 'chief', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+        { cmdId: 'nav-tasks', badge: bi('导航', 'Nav'), title: bi('切到 任务 (目标与流光图)', 'Go to Tasks (Goal & Flow)'), hint: 'Alt+2', keywords: 'renwu tasks flow plan 2', run: () => patch({ tab: 'tasks', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+        { cmdId: 'nav-peers', badge: bi('导航', 'Nav'), title: bi('切到 协同 (子代理与编队)', 'Go to Peers (Squad & Windows)'), hint: 'Alt+3', keywords: 'xietong peers squad subagent 3', run: () => patch({ tab: 'peers', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+        { cmdId: 'nav-archive', badge: bi('导航', 'Nav'), title: bi('切到 资料 (档案柜与桌面)', 'Go to Docs (Archives & Desk)'), hint: 'Alt+4', keywords: 'ziliao docs archives desk 4', run: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+        { cmdId: 'nav-extmem', badge: bi('导航', 'Nav'), title: bi('切到 记忆 (私密记忆与星图)', 'Go to Memory (Private Vault)'), hint: 'Alt+5', keywords: 'jiyi memory starfield 5', run: () => patch({ tab: 'extmem', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+        { cmdId: 'nav-boundaries', badge: bi('安全', 'Guard'), title: bi('打开 安全边界与物理拦截墙', 'Open Safety Guards & Walls'), hint: '', keywords: 'anquan guard walls boundaries', run: () => patch({ tab: 'boundaries', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+        { cmdId: 'nav-settings', badge: bi('设置', 'Pref'), title: bi('打开 偏好设置', 'Open Preferences'), hint: '', keywords: 'shezhi settings pref', run: () => patch({ settingsOpen: true, themeOpen: false, searchOpen: false }) },
+        { cmdId: 'nav-portability', badge: bi('迁移', 'Backup'), title: bi('打开 导入导出与体检快照', 'Open Export / Import & Snapshot'), hint: '', keywords: 'qianyi daoru daochu export import backup', run: () => { patch({ settingsOpen: true, settingsSubTab: 'data', themeOpen: false, searchOpen: false }); scrollWorkspaceSection('settings-portability') } },
+        { cmdId: 'act-inspect', badge: bi('巡检', 'Inspect'), title: bi('立即巡检并更新最新摘要', 'Inspect & Refresh Live Summary'), hint: '', keywords: 'xunjian zhaiyao inspect refresh digest', run: () => { patch({ searchOpen: false }); void loadChiefView(true) } },
+        {
+          cmdId: 'act-copy-report',
+          badge: bi('导出', 'Report'),
+          title: bi('复制当前复盘报告 (Markdown)', 'Copy Session Retrospective (Markdown)'),
+          hint: '',
+          keywords: 'fupan baogao report copy markdown',
+          run: () => {
+            const md = buildSessionReportMarkdown({
+              board: store.board,
+              secView: store.secView,
+              chiefMeta: store.chiefMeta,
+              subagents: store.subagents,
+              guardWalls: store.guardWalls,
+              sessionId: store.sessionId,
+            })
+            copyText(md, bi('📋 复盘报告已复制到剪贴板', '📋 Report copied to clipboard'))
+            patch({ searchOpen: false })
+          },
+        },
+        {
+          cmdId: 'act-layout-toggle',
+          badge: bi('视口', 'View'),
+          title: (store.panel === 'dsh-chief' || store.convView) ? bi('切回右侧栏布局', 'Switch to Right Sidebar') : bi('在主页面全屏打开', 'Open Full Page View'),
+          hint: '',
+          keywords: 'quanping cebianlan layout page sidebar',
+          run: () => {
+            patch({ searchOpen: false })
+            if (store.panel === 'dsh-chief' || store.convView) openChiefInRightbar()
+            else openChiefInMainPage()
+          },
+        },
+        ...CUI_THEME_ORDER.map(tid => {
+          const spec = CUI_THEMES[tid]
+          return {
+            cmdId: `theme-${tid}`,
+            badge: bi('主题', 'Theme'),
+            title: bi(`切换外观：${spec.nameZh}`, `Theme: ${spec.nameEn}`),
+            hint: bi(spec.shortZh, spec.shortEn),
+            keywords: `zhuti theme ${tid} ${spec.nameZh} ${spec.nameEn} ${spec.shortZh}`,
+            run: () => {
+              cuiSaveTheme(tid)
+              saveUiSkin(cuiSkinFromTheme(tid))
+              patch({ searchOpen: false, notice: bi(`已切换：${spec.nameZh}`, `Theme: ${spec.nameEn}`) })
+            },
+          }
+        }),
+        ...[
+          { key: 'compact', zh: '紧凑 (S)', en: 'Compact (S)', hint: 'S' },
+          { key: 'standard', zh: '标准 (M)', en: 'Standard (M)', hint: 'M' },
+          { key: 'large', zh: '大字 (L)', en: 'Large (L)', hint: 'L' },
+        ].map(sc => ({
+          cmdId: `scale-${sc.key}`,
+          badge: bi('字号', 'Font'),
+          title: bi(`字号：${sc.zh}`, `Font Size: ${sc.en}`),
+          hint: sc.hint,
+          keywords: `zihao font ${sc.key} ${sc.zh}`,
+          run: () => {
+            saveFontScale(sc.key)
+            patch({ searchOpen: false })
+          },
+        })),
+      ]
+
+      const visibleCommands = cmdFilter
+        ? allCommands.filter(c => `${c.title} ${c.badge} ${c.keywords}`.toLowerCase().includes(cmdFilter))
+        : allCommands
+      const searchHits = Array.isArray(view.askHits) ? view.askHits : []
+      const navLen = showCommands ? visibleCommands.length : searchHits.length
+      const clampedIdx = navLen > 0 ? Math.max(0, Math.min(activeIdx, navLen - 1)) : 0
+
+      const openHit = (item) => {
+        if (!item) return
+        const nextPatch = { tab: item.tab || 'chief', searchOpen: false, settingsOpen: false, themeOpen: false }
+        if (item.tab === 'tasks') nextPatch.selectedTaskId = item.id
+        if (item.tab === 'archive' && item.archiveId) {
+          nextPatch.archiveOpenFolders = { ...(store.archiveOpenFolders || {}), ...(item.folderId ? { [item.folderId]: true } : {}) }
+          nextPatch.archiveOpenFiles = { ...(store.archiveOpenFiles || {}), [item.archiveId]: true }
+          patch(nextPatch)
+          void loadArchives(false)
+          void loadArchiveDetail(item.archiveId, false)
+          return
+        }
+        patch(nextPatch)
+      }
+
       const run = () => {
-        const text = (view.askText || '').trim()
+        const text = trimmedQuery
         if (!text) return
         const hits = searchBoard(text)
         patch({ askHits: hits, askNote: '' })
       }
       const askModel = () => {
-        const text = (view.askText || '').trim()
-        if (!text) return
+        const text = trimmedQuery
+        if (!text || isCmdPrefix) return
         patch({ secInput: text, secTarget: 'auto', searchOpen: false, askHits: null })
         void submitChiefBar()
       }
 
       return h(
         'div',
-        { style: { padding: '0 12px 8px', flexShrink: 0 }, className: 'dnb-view' },
+        { className: 'cui-cmd-palette', 'data-cui-command-palette': '1' },
         h(
           'div',
           { style: { display: 'flex', gap: 6, alignItems: 'center' } },
           h('input', {
             className: 'dnb-input',
             style: { borderRadius: 99, paddingLeft: 12, height: 30 },
-            placeholder: bi('搜记忆、任务或协同消息…', 'Search memory, tasks, or messages…'),
+            placeholder: bi('搜记忆/任务，或输入 > 执行快捷命令…', 'Search board, or type > for commands…'),
             autoFocus: true,
-            value: view.askText || '',
+            value: rawQuery,
             onChange: e => {
               const val = e.target.value
-              patch({ askText: val, askHits: val.trim() ? searchBoard(val) : null })
+              const clean = val.trim()
+              const isCmd = clean.startsWith('>') || clean.startsWith('/')
+              setActiveIdx(0)
+              patch({ askText: val, askHits: clean && !isCmd ? searchBoard(val) : null })
             },
             onKeyDown: e => {
-              if (e.key === 'Enter') run()
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                if (navLen > 0) setActiveIdx((clampedIdx + 1) % navLen)
+                return
+              }
+              if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                if (navLen > 0) setActiveIdx((clampedIdx - 1 + navLen) % navLen)
+                return
+              }
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                if (showCommands && visibleCommands[clampedIdx]) {
+                  visibleCommands[clampedIdx].run()
+                  return
+                }
+                if (!showCommands && searchHits[clampedIdx]) {
+                  openHit(searchHits[clampedIdx])
+                  return
+                }
+                run()
+                return
+              }
               if (e.key === 'Escape') patch({ searchOpen: false, askHits: null })
             },
           }),
-          (view.askText || '').trim()
+          trimmedQuery && !isCmdPrefix
             ? h('button', {
                 className: 'dnb-pill',
                 style: { height: 30 },
                 disabled: view.archiveSearchBusy,
-                onClick: () => void searchColdArchives(view.askText),
+                onClick: () => void searchColdArchives(rawQuery),
                 title: bi('搜一搜收起来的长期历史档案', 'Search archived history files on demand'),
               }, h(Icon, { name: 'archive', size: 12 }), view.archiveSearchBusy ? bi('搜索中…', 'Searching…') : bi('搜旧档案', 'Archives'))
             : null,
-          (view.askText || '').trim()
+          trimmedQuery && !isCmdPrefix
             ? h('button', {
                 className: 'dnb-pill dnb-pill-accent',
                 style: { height: 30 },
@@ -32619,42 +33453,62 @@ window.__ModuleLoader__.load({
               }, h(Icon, { name: 'sparkles', size: 12 }), bi('问助手', 'Ask Chief'))
             : null,
         ),
-        Array.isArray(view.askHits)
+        showCommands
           ? h(
-              'div',
-              { className: 'dnb-group', style: { marginTop: 6, marginBottom: 0, maxHeight: 180, overflow: 'auto' } },
-              view.askHits.length
-                ? view.askHits.map((item, idx) =>
-                    h(
-                      'div',
-                      {
-                        key: item.id + '-' + idx,
-                        className: 'dnb-cell dnb-cell-hover',
-                        style: { cursor: 'pointer', padding: '7px 12px' },
-                        onClick: () => {
-                          const nextPatch = { tab: item.tab || 'chief', searchOpen: false }
-                          if (item.tab === 'tasks') nextPatch.selectedTaskId = item.id
-                          if (item.tab === 'archive' && item.archiveId) {
-                            nextPatch.archiveOpenFolders = { ...(store.archiveOpenFolders || {}), ...(item.folderId ? { [item.folderId]: true } : {}) }
-                            nextPatch.archiveOpenFiles = { ...(store.archiveOpenFiles || {}), [item.archiveId]: true }
-                            patch(nextPatch)
-                            void loadArchives(false)
-                            void loadArchiveDetail(item.archiveId, false)
-                            return
-                          }
-                          patch(nextPatch)
+              React.Fragment,
+              null,
+              h(
+                'div',
+                { className: 'cui-cmd-list', 'data-cui-cmd-list': '1' },
+                visibleCommands.length
+                  ? visibleCommands.map((cmd, idx) =>
+                      h(
+                        'button',
+                        {
+                          key: cmd.cmdId,
+                          type: 'button',
+                          className: 'cui-cmd-item',
+                          'data-cmd-id': cmd.cmdId,
+                          'data-active': idx === clampedIdx ? '1' : '0',
+                          onMouseEnter: () => setActiveIdx(idx),
+                          onClick: () => cmd.run(),
                         },
-                      },
-                      h('span', { className: 'dnb-tag', style: { color: 'var(--dnb-accent)' } }, item.kind),
-                      h('div', { style: { flex: 1, minWidth: 0 } },
-                        h('div', { style: { fontWeight: 500, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title),
-                        item.snippet ? h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.snippet) : null,
+                        h('span', { className: 'cui-cmd-badge' }, cmd.badge),
+                        h('span', { className: 'cui-cmd-title' }, cmd.title),
+                        cmd.hint ? h('span', { className: 'cui-cmd-hint' }, cmd.hint) : null,
                       ),
-                    ),
-                  )
-                : h('div', { style: { padding: '10px 12px', fontSize: 11.5, color: 'var(--dnb-text-3)', textAlign: 'center' } }, bi('没找到相关内容', 'No matches found')),
+                    )
+                  : h('div', { style: { padding: '10px 12px', fontSize: 11.5, color: 'var(--cui-muted)', textAlign: 'center' } }, bi('没有匹配的快捷命令', 'No matching commands')),
+              ),
+              h('div', { className: 'cui-cmd-foot', 'data-cui-cmd-foot': '1' },
+                bi('Alt+K 命令面板 · Alt+/ 聚焦提问 · Alt+1–5 切页 · ↑↓ 回车执行', 'Alt+K Palette · Alt+/ Focus · Alt+1–5 Tabs · ↑↓ Enter')),
             )
-          : null,
+          : (Array.isArray(view.askHits)
+              ? h(
+                  'div',
+                  { className: 'dnb-group', style: { marginTop: 6, marginBottom: 0, maxHeight: 200, overflow: 'auto' } },
+                  view.askHits.length
+                    ? view.askHits.map((item, idx) =>
+                        h(
+                          'div',
+                          {
+                            key: item.id + '-' + idx,
+                            className: 'dnb-cell dnb-cell-hover cui-cmd-hit',
+                            'data-active': idx === clampedIdx ? '1' : '0',
+                            style: { cursor: 'pointer', padding: '7px 12px' },
+                            onMouseEnter: () => setActiveIdx(idx),
+                            onClick: () => openHit(item),
+                          },
+                          h('span', { className: 'dnb-tag', style: { color: 'var(--dnb-accent)' } }, item.kind),
+                          h('div', { style: { flex: 1, minWidth: 0 } },
+                            h('div', { style: { fontWeight: 500, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title),
+                            item.snippet ? h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.snippet) : null,
+                          ),
+                        ),
+                      )
+                    : h('div', { style: { padding: '10px 12px', fontSize: 11.5, color: 'var(--dnb-text-3)', textAlign: 'center' } }, bi('没找到相关内容', 'No matches found')),
+                )
+              : null),
       )
     }
 
@@ -33707,8 +34561,8 @@ window.__ModuleLoader__.load({
           typeLabel: '🧠 调整思考深度',
           impact: `会调整 ${sug.targetLabel || '@主对话'} 的思考深度`,
           expect: '确认后下一轮会按新深度思考',
-          tone: '#a5b4fc',
-          bg: 'rgba(99, 102, 241, 0.16)',
+          tone: 'var(--cui-accent-hi, var(--dnb-accent, #a5b4fc))',
+          bg: 'var(--cui-accent-soft, rgba(99, 102, 241, 0.16))',
         }
       }
       if (sug.kind === 'goal_approval') {
@@ -37805,6 +38659,13 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dnb-flow-task-actions', onClick: e => e.stopPropagation() },
+            h('button', {
+              type: 'button',
+              className: 'dnb-flow-mini-btn',
+              'data-cui-quote-task': task.id,
+              title: bi('引用此任务到输入框纠偏', 'Quote task in composer to steer'),
+              onClick: () => quoteTaskForSteer(task),
+            }, h(Icon, { name: 'reply', size: 10.5 })),
             onExplainTask
               ? h('button', {
                   type: 'button',
@@ -39043,210 +39904,6 @@ window.__ModuleLoader__.load({
           ? h('div', { style: { marginTop: 8 } }, renderInspector(selectedTask))
           : null,
       )
-    }
-
-    // === [module: src/client/report.js] ===
-    /**
-     * src/client/report.js
-     *
-     * Clean Markdown session retrospective & debrief report builder with secret redaction
-     * and browser `.md` download helper.
-     */
-
-
-    const REPORT_SECRET_RE = /(?:sk-[a-zA-Z0-9_-]{16,}|ghp_[a-zA-Z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|Bearer\s+[A-Za-z0-9._~+/=-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|-----BEGIN [A-Z ]*PRIVATE KEY-----)/g
-
-    /** Redact credential-like tokens before exporting or copying Markdown reports. */
-    function redactReportSecrets(text) {
-      return String(text == null ? '' : text).replace(REPORT_SECRET_RE, '[REDACTED]')
-    }
-
-    function fmtTokenCount(n) {
-      const num = Math.max(0, Math.round(Number(n) || 0))
-      if (num >= 1_000_000) return (num / 1_000_000).toFixed(2).replace(/\.00$/, '') + 'M'
-      if (num >= 1_000) return (num / 1_000).toFixed(1).replace(/\.0$/, '') + 'K'
-      return String(num)
-    }
-
-    /** Build a structured Markdown retrospective report from current board, Chief digest, bounds & LLM ledger. */
-    function buildSessionReportMarkdown({
-      board = null,
-      secView = null,
-      chiefMeta = null,
-      subagents = [],
-      guardWalls = [],
-      sessionId = '',
-      lang = '',
-    } = {}) {
-      const useEn = (lang ? lang === 'en' : getUiLang() === 'en')
-      const L = (zh, en) => (useEn ? en : zh)
-      const b = board && typeof board === 'object' ? board : {}
-      const sec = secView && typeof secView === 'object' ? secView : {}
-      const meta = chiefMeta && typeof chiefMeta === 'object' ? chiefMeta : {}
-
-      const steps = Array.isArray(b.plan) ? b.plan.filter(s => s && s.text) : []
-      const tasks = Array.isArray(b.tasks) ? b.tasks.filter(Boolean) : []
-      const bounds = (b.bounds && typeof b.bounds === 'object') ? b.bounds : {}
-      const facts = Array.isArray(sec.facts) ? sec.facts : []
-      const narText = (sec.narrative && typeof sec.narrative.text === 'string') ? sec.narrative.text.trim() : ''
-      const ledger = (sec.llmLedger || meta.llmLedgerSummary || {})
-      const byCat = ledger.byCategory || {}
-      const mr = ledger.managedRun || {}
-      const activeWalls = (Array.isArray(guardWalls) ? guardWalls : []).filter(w => w && w.activeNow)
-      const workers = (Array.isArray(subagents) ? subagents : []).filter(a => a && a.name && a.name !== 'lead')
-
-      const doneSteps = steps.filter(s => s.done).length
-      const doneTasks = tasks.filter(t => t.status === 'done')
-      const doingTasks = tasks.filter(t => t.status === 'doing')
-      const blockedTasks = tasks.filter(t => t.status === 'blocked')
-      const todoTasks = tasks.filter(t => t.status === 'todo')
-
-      const nowStr = new Date().toLocaleString(useEn ? 'en-US' : 'zh-CN', { hour12: false })
-      const permStr = permLabel(meta.permissionMode || 'advisor')
-      const runStr = runModeMeta(meta.runMode || 'off').label
-      const sessLabel = sessionId ? shortSession(sessionId) : L('未绑定会话', 'Unbound')
-
-      const lines = []
-      lines.push(`# ${L('DSH 参谋长 · 任务复盘战报', 'DSH Chief · Session Retrospective Report')}`)
-      lines.push('')
-      lines.push(`- **${L('当前会话', 'Session')}**: \`${sessLabel}\``)
-      lines.push(`- **${L('导出时间', 'Generated')}**: ${nowStr}`)
-      lines.push(`- **${L('模式与权限', 'Mode & Tier')}**: ${runStr} · ${permStr}`)
-      lines.push(`- **${L('总目标', 'Main Goal')}**: ${b.objective ? String(b.objective).trim() : L('（还没定总目标）', '(Not set)')}`)
-      if (b.goalApproval && b.goalApproval.status === 'approved') {
-        lines.push(`- **${L('结项状态', 'Goal Status')}**: ✅ ${L('已批准结项', 'Approved')}`)
-      } else if (b.mode === 'goal') {
-        lines.push(`- **${L('结项状态', 'Goal Status')}**: 🎯 ${L('正在按目标推进', 'Working toward goal')}`)
-      }
-      lines.push('')
-
-      // Section 1: Planning Pipeline Progress
-      lines.push(`## ${L('一、推进步骤', '1. Plan Steps')} (${doneSteps}/${steps.length})`)
-      if (steps.length > 0) {
-        steps.forEach((s, idx) => {
-          const icon = s.done ? '✅' : (b.cursor && b.cursor.step && s.text.includes(b.cursor.step) ? '🔵' : '⬜')
-          lines.push(`- ${icon} **${L(`步骤 ${idx + 1}`, `Step ${idx + 1}`)}**: ${s.text}${s.summary ? ` — *${s.summary}*` : ''}`)
-        })
-      } else {
-        lines.push(`- ${L('还没有列出计划步骤。', 'No plan steps yet.')}`)
-      }
-      lines.push('')
-
-      // Section 2: Tasks & Verified Evidence
-      lines.push(`## ${L('二、任务进度和结果', '2. Tasks & Results')} (${doneTasks.length}/${tasks.length} ${L('已完成', 'Done')})`)
-      const pushTaskGroup = (title, list) => {
-        if (!list.length) return
-        lines.push(`### ${title} (${list.length})`)
-        for (const t of list) {
-          const owner = t.subagent || t.owner
-          const ownerTag = owner ? ` (@${shortAgentName(owner)})` : ''
-          lines.push(`- **${t.title}**${ownerTag} [${statusLabel(t.status)}]`)
-          if (t.evidence) lines.push(`  - ${L('结果说明', 'Evidence')}: ${t.evidence}`)
-          if (t.note && t.status !== 'done') lines.push(`  - ${L('备注/卡点', 'Note')}: ${t.note}`)
-        }
-        lines.push('')
-      }
-      if (tasks.length > 0) {
-        pushTaskGroup(L('受阻任务', 'Blocked'), blockedTasks)
-        pushTaskGroup(L('推进中', 'In Progress'), doingTasks)
-        pushTaskGroup(L('已完成', 'Completed'), doneTasks)
-        pushTaskGroup(L('待推进', 'To Do'), todoTasks)
-      } else {
-        lines.push(`- ${L('任务列表是空的。', 'No tasks yet.')}`, '')
-      }
-
-      // Section 3: Subagents snapshot
-      if (workers.length > 0) {
-        lines.push(`## ${L('三、协作成员情况', '3. Subagents')} (${workers.length})`)
-        for (const w of workers.slice(0, 16)) {
-          const stateIcon = w.status === 'running' ? '🔵' : (w.status === 'error' ? '🔴' : '🟢')
-          lines.push(`- ${stateIcon} \`@${shortAgentName(w.name)}\` — ${w.status || 'idle'}${w.updatedAt ? ` (${timeLabel(w.updatedAt)})` : ''}`)
-        }
-        lines.push('')
-      }
-
-      // Section 4: Chief Situation Digest
-      if (narText) {
-        lines.push(`## ${L('四、当前进度摘要', '4. Progress Summary')}`)
-        lines.push(narText)
-        lines.push('')
-      }
-
-      // Section 5: Disciplines, Facts & Boundaries
-      const allowed = Array.isArray(bounds.allowed) ? bounds.allowed : []
-      const forbidden = Array.isArray(bounds.forbidden) ? bounds.forbidden : []
-      const notes = Array.isArray(bounds.notes) ? bounds.notes : []
-      if (facts.length > 0 || allowed.length > 0 || forbidden.length > 0 || notes.length > 0 || activeWalls.length > 0) {
-        lines.push(`## ${L('五、重要记事和规则', '5. Notes & Rules')}`)
-        for (const f of facts.slice(0, 15)) {
-          lines.push(`- **[${f.category || 'fact'}]** ${f.text}`)
-        }
-        for (const item of forbidden) lines.push(`- 🚫 **${L('不要做', 'Don\'t Do')}**: ${item}`)
-        for (const item of allowed) lines.push(`- ✅ **${L('必须做', 'Must Do')}**: ${item}`)
-        for (const item of notes) lines.push(`- 💡 **${L('注意', 'Watchout')}**: ${item}`)
-        for (const w of activeWalls.slice(0, 12)) {
-          lines.push(`- 🚧 **${L('自定义拦截规则', 'Custom Block Rule')}** [${w.ruleType}]: ${w.title}`)
-        }
-        lines.push('')
-      }
-
-      // Section 6: Chief LLM Ledger & Budget Status
-      lines.push(`## ${L('六、模型用量与托管上限', '6. Model Usage & Budget')}`)
-      lines.push(`- **${L('累计用量', 'Total used')}**: ${ledger.totalCalls || 0} ${L('次', 'calls')} · ${fmtTokenCount(ledger.totalTokens || 0)} tokens (${L('输入', 'in')} ${fmtTokenCount(ledger.totalInputTokens || 0)} / ${L('输出', 'out')} ${fmtTokenCount(ledger.totalOutputTokens || 0)})`)
-      lines.push(`- **${L('分类明细', 'Breakdown')}**: ${L('问答', 'Q&A')} ${byCat.chat?.calls || 0} (${fmtTokenCount(byCat.chat?.tokens || 0)}) · ${L('巡检', 'Patrol')} ${byCat.review?.calls || 0} (${fmtTokenCount(byCat.review?.tokens || 0)}) · ${L('梦境漫游', 'Dream Roam')} ${byCat.dream?.calls || 0} (${fmtTokenCount(byCat.dream?.tokens || 0)})`)
-      const maxCalls = ledger.budget?.maxCalls ?? meta.managedBudgetMaxCalls ?? 30
-      const maxTokens = ledger.budget?.maxTokens ?? meta.managedBudgetMaxTokens ?? 300_000
-      lines.push(`- **${L('本次托管用量', 'This Managed Run')}**: ${mr.calls || 0}/${maxCalls || '∞'} ${L('次', 'calls')} · ${fmtTokenCount(mr.tokens || 0)}/${maxTokens ? fmtTokenCount(maxTokens) : '∞'} tokens${mr.tripped ? ` (**🛑 ${L('已达上限并自动停下', 'Budget limit reached')}: ${mr.trippedReason || ''}**)` : ''}`)
-      lines.push('')
-
-      return redactReportSecrets(lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n')
-    }
-
-    /** Trigger browser file download of a clean `.md` retrospective report. */
-    function downloadSessionReportMarkdown(mdText, sessionId = '') {
-      const safeText = redactReportSecrets(mdText || '')
-      const d = new Date()
-      const stamp = [
-        d.getFullYear(),
-        String(d.getMonth() + 1).padStart(2, '0'),
-        String(d.getDate()).padStart(2, '0'),
-      ].join('') + '-' + [
-        String(d.getHours()).padStart(2, '0'),
-        String(d.getMinutes()).padStart(2, '0'),
-      ].join('')
-      const sidPart = sessionId ? ('-' + shortSession(sessionId).replace(/[^a-zA-Z0-9_-]/g, '')) : ''
-      const filename = `dsh-chief-report${sidPart}-${stamp}.md`
-
-      try {
-        if (
-          typeof document === 'undefined'
-          || !document.body
-          || typeof document.createElement !== 'function'
-          || typeof Blob === 'undefined'
-          || typeof URL === 'undefined'
-          || typeof URL.createObjectURL !== 'function'
-        ) {
-          return { ok: false, fallbackCopy: true, filename }
-        }
-        const blob = new Blob([safeText], { type: 'text/markdown;charset=utf-8' })
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = filename
-        a.style.display = 'none'
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
-        if (typeof setTimeout === 'function' && typeof URL.revokeObjectURL === 'function') {
-          const tid = setTimeout(() => {
-            try { URL.revokeObjectURL(url) } catch {}
-          }, 1500)
-          if (tid && typeof tid.unref === 'function') tid.unref()
-        }
-        return { ok: true, filename }
-      } catch {
-        return { ok: false, fallbackCopy: true, filename }
-      }
     }
 
     // === [module: src/client/components/PortabilityPanel.js] ===
@@ -43419,6 +44076,13 @@ window.__ModuleLoader__.load({
             'div',
             { style: { display: 'flex', gap: 4 } },
             h('button', {
+              type: 'button',
+              className: 'dnb-icon-btn',
+              'data-cui-quote-task': task.id,
+              title: '引用纠偏到输入框',
+              onClick: () => quoteTaskForSteer(task),
+            }, h(Icon, { name: 'reply', size: 13 })),
+            h('button', {
               className: 'dnb-icon-btn',
               title: editing ? '取消修改' : '修改任务详情',
               'data-active': editing ? '1' : '0',
@@ -44174,6 +44838,14 @@ window.__ModuleLoader__.load({
                   top: Math.min(contextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 600) - 240),
                 },
               },
+              h('div', {
+                className: 'dnb-menu-item',
+                onClick: () => {
+                  const t = contextMenu.task
+                  setContextMenu(null)
+                  quoteTaskForSteer(t)
+                },
+              }, h(Icon, { name: 'reply', size: 13 }), '引用到输入框纠偏'),
               h('div', {
                 className: 'dnb-menu-item',
                 onClick: () => {
@@ -48337,12 +49009,625 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // === [module: src/client/v3/blocker-bar.js] ===
+    /**
+     * src/client/v3/blocker-bar.js — 双端统一极简阻塞队列条 (`HostBlockerDock` & `ChiefBlockerBar`)
+     *
+     * 职责：
+     *   1. 纯函数 `buildUnifiedBlockerQueue(view, board)` 按高危/审批/升权/目标验收/卡住任务/一般建议聚合排队；
+     *   2. `HostBlockerDock` 挂载于宿主 `conversation.input.dock`（普通/禁用/子代理会话严格返回 null）；
+     *   3. `ChiefBlockerBar` 挂载于参谋长工作台内部（替换分散横幅并在折叠底栏上方保持轻提醒）。
+     */
+
+
+    const CUI_BLOCKER_DOCK_STYLE_ID = 'dsh-chief-blocker-dock-style'
+
+    function ensureBlockerDockStyle() {
+      if (typeof document === 'undefined' || !document.head) return
+      if (document.getElementById(CUI_BLOCKER_DOCK_STYLE_ID)) return
+      const style = document.createElement('style')
+      style.id = CUI_BLOCKER_DOCK_STYLE_ID
+      style.textContent = `
+    .cui-host-blocker-dock {
+      margin: 0 0 6px;
+      padding: 5px 9px;
+      border-radius: 10px;
+      border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.24));
+      background: var(--dsw-alias-bg-elevated, rgba(28, 32, 42, 0.88));
+      color: var(--dsw-alias-label-primary, inherit);
+      font-size: 12px;
+      line-height: 1.35;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .cui-host-blocker-dock[data-severity="critical"] {
+      border-color: rgba(239, 68, 68, 0.44);
+      background: color-mix(in srgb, #ef4444 9%, var(--dsw-alias-bg-elevated, rgba(28, 32, 42, 0.92)));
+    }
+    .cui-host-blocker-dock[data-severity="warn"] {
+      border-color: rgba(245, 158, 11, 0.42);
+      background: color-mix(in srgb, #f59e0b 8%, var(--dsw-alias-bg-elevated, rgba(28, 32, 42, 0.90)));
+    }
+    .cui-host-blocker-dock[data-severity="accent"] {
+      border-color: rgba(56, 189, 248, 0.38);
+    }
+    html[data-ds-theme-source="light"] .cui-host-blocker-dock {
+      background: var(--dsw-alias-bg-elevated, rgba(250, 251, 253, 0.94));
+      border-color: var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.14));
+      color: var(--dsw-alias-label-primary, #111827);
+    }
+    html[data-ds-theme-source="light"] .cui-host-blocker-dock[data-severity="critical"] {
+      border-color: rgba(220, 38, 38, 0.36);
+      background: color-mix(in srgb, #ef4444 7%, #ffffff);
+    }
+    html[data-ds-theme-source="light"] .cui-host-blocker-dock[data-severity="warn"] {
+      border-color: rgba(217, 119, 6, 0.36);
+      background: color-mix(in srgb, #f59e0b 8%, #ffffff);
+    }
+    .cui-host-blocker-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 22px;
+    }
+    .cui-host-blocker-main {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+    .cui-host-blocker-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: #38bdf8;
+    }
+    .cui-host-blocker-dot[data-severity="critical"] {
+      background: #ef4444;
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22);
+    }
+    .cui-host-blocker-dot[data-severity="warn"] {
+      background: #f59e0b;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.20);
+    }
+    .cui-host-blocker-dot[data-severity="accent"] {
+      background: #38bdf8;
+    }
+    .cui-host-blocker-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(148, 163, 184, 0.12);
+    }
+    .cui-host-blocker-badge[data-severity="critical"] {
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.36);
+      background: rgba(239, 68, 68, 0.12);
+    }
+    .cui-host-blocker-badge[data-severity="warn"] {
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.36);
+      background: rgba(245, 158, 11, 0.12);
+    }
+    html[data-ds-theme-source="light"] .cui-host-blocker-badge[data-severity="critical"] {
+      color: #dc2626;
+    }
+    html[data-ds-theme-source="light"] .cui-host-blocker-badge[data-severity="warn"] {
+      color: #b45309;
+    }
+    .cui-host-blocker-title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .cui-host-blocker-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .cui-host-blocker-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.30);
+      background: rgba(148, 163, 184, 0.10);
+      color: inherit;
+      border-radius: 7px;
+      height: 22px;
+      padding: 0 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 140ms ease, border-color 140ms ease, transform 90ms ease;
+    }
+    .cui-host-blocker-btn:hover {
+      border-color: rgba(56, 189, 248, 0.52);
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .cui-host-blocker-btn[data-tone="primary"] {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .cui-host-blocker-dock[data-severity="critical"] .cui-host-blocker-btn[data-tone="primary"] {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.48);
+    }
+    .cui-host-blocker-dock[data-severity="warn"] .cui-host-blocker-btn[data-tone="primary"] {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: rgba(245, 158, 11, 0.46);
+    }
+    .cui-host-blocker-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 4px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.22);
+    }
+    `
+      document.head.appendChild(style)
+    }
+
+    /**
+     * Pure selector building the unified prioritized blocker queue for both host dock and Chief panel.
+     */
+    function buildUnifiedBlockerQueue(view, board) {
+      const v = view && typeof view === 'object' ? view : {}
+      const meta = v.chiefMeta && typeof v.chiefMeta === 'object' ? v.chiefMeta : {}
+      if (!v.sessionId || meta.sessionEnabled === false) return []
+
+      const b = board && typeof board === 'object'
+        ? board
+        : (v.board && typeof v.board === 'object' ? v.board : {})
+      const guard = meta.runtimeGuard && typeof meta.runtimeGuard === 'object' ? meta.runtimeGuard : {}
+      const items = []
+
+      if (guard.circuitBroken === true) {
+        items.push({
+          id: 'circuit-broken',
+          kind: 'circuit_broken',
+          severity: 'critical',
+          badge: bi('已停机', 'Halted'),
+          title: clampTitle(guard.circuitReason || bi('连续异常触发保护，已暂停自动推进', 'Auto-run halted after repeated errors'), 46),
+          detail: String(guard.circuitReason || ''),
+          actionLabel: bi('打开控制', 'Controls'),
+        })
+      }
+
+      const pendingApprovals = (Array.isArray(meta.pendingApprovals) ? meta.pendingApprovals : [])
+        .filter(item => item && item.status === 'pending')
+      if (pendingApprovals.length > 0) {
+        const first = pendingApprovals[0]
+        items.push({
+          id: `approval:${first.id || pendingApprovals.length}`,
+          kind: 'approval',
+          severity: 'critical',
+          badge: pendingApprovals.length > 1
+            ? bi(`待确认 ×${pendingApprovals.length}`, `Approve ×${pendingApprovals.length}`)
+            : bi('待你确认', 'Approval'),
+          title: clampTitle(first.operationLabel || first.summary || bi('敏感操作等待你的确认', 'Sensitive operation needs approval'), 44),
+          detail: pendingApprovals.length > 1
+            ? bi(`还有 ${pendingApprovals.length} 项等你拍板`, `${pendingApprovals.length} pending approvals`)
+            : '',
+          actionLabel: bi('立即确认', 'Review'),
+          approval: first,
+          approvalCount: pendingApprovals.length,
+        })
+      }
+
+      const pendingElevation = meta.pendingElevation && meta.pendingElevation.status === 'pending'
+        ? meta.pendingElevation
+        : null
+      if (pendingElevation) {
+        const fromLabel = CHIEF_PERMISSION_LABELS[pendingElevation.fromMode] || pendingElevation.fromMode || 'L0'
+        const toLabel = CHIEF_PERMISSION_LABELS[pendingElevation.targetMode] || pendingElevation.targetMode || 'L2'
+        items.push({
+          id: `elevation:${pendingElevation.id || 'pending'}`,
+          kind: 'elevation',
+          severity: 'accent',
+          badge: bi('申请升权', 'Elevate'),
+          title: `${fromLabel} → ${toLabel}`,
+          detail: pendingElevation.reason ? clampTitle(pendingElevation.reason, 48) : '',
+          actionLabel: bi('去确认', 'Review'),
+          elevation: pendingElevation,
+        })
+      }
+
+      const rawSugs = (v.secView && Array.isArray(v.secView.suggestions))
+        ? v.secView.suggestions.filter(s => s && s.status === 'pending')
+        : []
+      const urgentSugs = rawSugs.filter(s =>
+        s.kind === 'goal_approval' || s.kind === 'wall_removal' || s.kind === 'support_request',
+      )
+      const pendingGoalApproval = b && b.goalApproval && b.goalApproval.status === 'pending'
+        ? b.goalApproval
+        : null
+      if (pendingGoalApproval || urgentSugs.length > 0) {
+        const firstUrgent = urgentSugs[0] || null
+        const badge = (pendingGoalApproval || (firstUrgent && firstUrgent.kind === 'goal_approval'))
+          ? bi('目标验收', 'Sign-off')
+          : (firstUrgent && firstUrgent.kind === 'wall_removal' ? bi('规矩变更', 'Wall Req') : bi('请求协助', 'Support'))
+        const title = pendingGoalApproval
+          ? clampTitle(pendingGoalApproval.summary || b.objective || bi('当前总目标待你拍板验收', 'Goal completion awaiting sign-off'), 44)
+          : clampTitle((firstUrgent && firstUrgent.title) || bi('关键建议待你拍板', 'High-priority suggestion awaiting decision'), 44)
+        items.push({
+          id: `goal:${(firstUrgent && firstUrgent.id) || (pendingGoalApproval && pendingGoalApproval.requestedAt) || 'pending'}`,
+          kind: 'goal_approval',
+          severity: 'warn',
+          badge,
+          title,
+          detail: urgentSugs.length > 1 ? bi(`共 ${urgentSugs.length} 项重点决策`, `${urgentSugs.length} key items`) : '',
+          actionLabel: bi('去拍板', 'Decide'),
+          suggestion: firstUrgent,
+          goalApproval: pendingGoalApproval,
+          urgentCount: urgentSugs.length,
+        })
+      }
+
+      const blockedTasks = (Array.isArray(b.tasks) ? b.tasks : []).filter(t => t && t.status === 'blocked')
+      if (blockedTasks.length > 0) {
+        const firstTask = blockedTasks[0]
+        const agent = String(firstTask.subagent || firstTask.owner || '').trim().replace(/^@+/, '')
+        items.push({
+          id: `blocked:${firstTask.id || blockedTasks.length}`,
+          kind: 'blocked_task',
+          severity: 'warn',
+          badge: blockedTasks.length > 1
+            ? bi(`卡住 ×${blockedTasks.length}`, `Blocked ×${blockedTasks.length}`)
+            : bi('任务卡住', 'Blocked'),
+          title: clampTitle(firstTask.title || firstTask.id || bi('任务遇到阻塞', 'Task blocked'), 38)
+            + (agent ? ` · @${shortAgentName(agent, true)}` : ''),
+          detail: firstTask.note ? clampTitle(firstTask.note, 48) : '',
+          actionLabel: bi('定位任务', 'Locate'),
+          task: firstTask,
+          blockedCount: blockedTasks.length,
+        })
+      }
+
+      const otherSugs = rawSugs.filter(s =>
+        s.kind !== 'goal_approval' && s.kind !== 'wall_removal' && s.kind !== 'support_request',
+      )
+      const remainingSugCount = rawSugs.length > 0
+        ? otherSugs.length
+        : (pendingGoalApproval ? 0 : Math.max(0, Number(meta.pendingSuggestions) || 0))
+      if (remainingSugCount > 0) {
+        const firstOther = otherSugs[0] || null
+        items.push({
+          id: `suggestion:${remainingSugCount}:${(firstOther && firstOther.id) || 'queue'}`,
+          kind: 'suggestion',
+          severity: 'info',
+          badge: bi(`待采纳 ×${remainingSugCount}`, `Tips ×${remainingSugCount}`),
+          title: firstOther
+            ? clampTitle(firstOther.title || bi('有待确认建议', 'Pending suggestion'), 42)
+            : bi(`有 ${remainingSugCount} 条助手建议待查看`, `${remainingSugCount} pending Chief suggestion(s)`),
+          detail: '',
+          actionLabel: bi('查看建议', 'View'),
+          suggestionCount: remainingSugCount,
+        })
+      }
+
+      return items
+    }
+
+    function cuiBlockerScrollTop() {
+      try {
+        const root = runtimeRefs.panelEl
+        if (!root || typeof root.querySelector !== 'function') return
+        const scroller = root.querySelector('.cui-main') || root.querySelector('.dnb-body')
+        if (scroller && typeof scroller.scrollTo === 'function') {
+          scroller.scrollTo({ top: 0, behavior: 'smooth' })
+        }
+      } catch {}
+    }
+
+    function cuiBlockerRunPrimary(item, opts = {}) {
+      if (!item) return
+      if (opts.fromHostDock) {
+        ensureChiefVisibleForAction()
+      }
+      if (item.kind === 'circuit_broken') {
+        patch({ settingsOpen: false, themeOpen: false, tab: 'chief', tacticalMenuOpen: true })
+        return
+      }
+      if (item.kind === 'approval') {
+        const first = item.approval
+        const nextDismissed = { ...(store.dismissedApprovalIds || {}) }
+        if (first && first.id) delete nextDismissed[first.id]
+        patch({
+          settingsOpen: false,
+          themeOpen: false,
+          dismissedApprovalIds: nextDismissed,
+          openApprovalModalId: (first && first.id) || '',
+        })
+        return
+      }
+      if (item.kind === 'elevation') {
+        const elev = item.elevation
+        const nextDismissed = { ...(store.dismissedElevationIds || {}) }
+        if (elev && elev.id) delete nextDismissed[elev.id]
+        patch({
+          settingsOpen: false,
+          themeOpen: false,
+          dismissedElevationIds: nextDismissed,
+          elevationAgreed: false,
+          elevationChosenMode: (elev && elev.targetMode) || 'strategist',
+        })
+        return
+      }
+      if (item.kind === 'goal_approval') {
+        if (item.goalApproval && !item.suggestion) {
+          patch({ settingsOpen: false, themeOpen: false, tab: 'tasks' })
+        } else {
+          patch({ settingsOpen: false, themeOpen: false })
+          cuiBlockerScrollTop()
+        }
+        return
+      }
+      if (item.kind === 'blocked_task') {
+        if (item.task && item.task.id) {
+          focusObjectiveInPyramid(item.task.id, { openInspector: true })
+        } else {
+          patch({ settingsOpen: false, themeOpen: false, tab: 'tasks' })
+        }
+        return
+      }
+      if (item.kind === 'suggestion') {
+        patch({ settingsOpen: false, themeOpen: false })
+        cuiBlockerScrollTop()
+      }
+    }
+
+    function cuiBlockerRunQuote(item, opts = {}) {
+      if (!item || !item.task) return
+      if (opts.fromHostDock) {
+        ensureChiefVisibleForAction()
+      }
+      quoteTaskForSteer(item.task, {
+        targetLead: !item.task.subagent && !item.task.owner,
+      })
+    }
+
+    /**
+     * Host composer dock (`conversation.input.dock`) — zero intrusion when muted/idle/subagent.
+     */
+    function HostBlockerDock(props) {
+      const view = useStore()
+      const [expanded, setExpanded] = React.useState(false)
+
+      React.useEffect(() => {
+        ensureBlockerDockStyle()
+      }, [])
+
+      if (props && props.session && props.session.subagent) return null
+
+      const propSid = String(
+        (props && props.session && (props.session.sessionId || props.session.id))
+        || (props && props.sessionId)
+        || '',
+      ).trim()
+      const effectiveSid = propSid || String(view.sessionId || '').trim()
+      if (!effectiveSid || isSubagentSessionId(effectiveSid)) return null
+      if (propSid && view.sessionId && propSid !== view.sessionId) return null
+
+      const queue = buildUnifiedBlockerQueue(
+        { ...view, sessionId: effectiveSid },
+        view.board,
+      )
+      if (!queue.length) return null
+
+      const onlyLowInfo = queue.length === 1 && queue[0].severity === 'info'
+      const dismissKey = onlyLowInfo ? queue[0].id : ''
+      if (onlyLowInfo && view.blockerDockDismissKey && view.blockerDockDismissKey === dismissKey) {
+        return null
+      }
+
+      const head = queue[0]
+      const rest = queue.slice(1)
+
+      return h(
+        'div',
+        {
+          className: 'cui-host-blocker-dock',
+          'data-cui-host-blocker-dock': '1',
+          'data-severity': head.severity,
+          role: 'region',
+          'aria-label': bi('参谋阻塞队列', 'Chief Blocker Queue'),
+        },
+        h(
+          'div',
+          { className: 'cui-host-blocker-row' },
+          h(
+            'div',
+            { className: 'cui-host-blocker-main' },
+            h('span', { className: 'cui-host-blocker-dot', 'data-severity': head.severity, 'aria-hidden': true }),
+            h('span', { className: 'cui-host-blocker-badge', 'data-severity': head.severity }, head.badge),
+            h('span', { className: 'cui-host-blocker-title', title: head.detail || head.title }, head.title),
+          ),
+          h(
+            'div',
+            { className: 'cui-host-blocker-actions' },
+            head.kind === 'blocked_task' && head.task
+              ? h('button', {
+                  type: 'button',
+                  className: 'cui-host-blocker-btn',
+                  onClick: () => cuiBlockerRunQuote(head, { fromHostDock: true }),
+                }, h(Icon, { name: 'reply', size: 10.5 }), bi('引用纠偏', 'Quote'))
+              : null,
+            h('button', {
+              type: 'button',
+              className: 'cui-host-blocker-btn',
+              'data-tone': 'primary',
+              onClick: () => cuiBlockerRunPrimary(head, { fromHostDock: true }),
+            }, head.actionLabel),
+            rest.length > 0
+              ? h('button', {
+                  type: 'button',
+                  className: 'cui-host-blocker-btn',
+                  onClick: () => setExpanded(v => !v),
+                }, expanded ? bi('收起', 'Hide') : `+${rest.length}`)
+              : null,
+            onlyLowInfo
+              ? h('button', {
+                  type: 'button',
+                  className: 'cui-host-blocker-btn',
+                  title: bi('本批暂不提示', 'Dismiss for now'),
+                  onClick: () => patch({ blockerDockDismissKey: dismissKey }),
+                }, '×')
+              : null,
+          ),
+        ),
+        expanded && rest.length > 0
+          ? h(
+              'div',
+              { className: 'cui-host-blocker-list' },
+              rest.map(item =>
+                h(
+                  'div',
+                  { key: item.id, className: 'cui-host-blocker-row' },
+                  h(
+                    'div',
+                    { className: 'cui-host-blocker-main' },
+                    h('span', { className: 'cui-host-blocker-dot', 'data-severity': item.severity, 'aria-hidden': true }),
+                    h('span', { className: 'cui-host-blocker-badge', 'data-severity': item.severity }, item.badge),
+                    h('span', { className: 'cui-host-blocker-title', title: item.detail || item.title }, item.title),
+                  ),
+                  h(
+                    'div',
+                    { className: 'cui-host-blocker-actions' },
+                    item.kind === 'blocked_task' && item.task
+                      ? h('button', {
+                          type: 'button',
+                          className: 'cui-host-blocker-btn',
+                          onClick: () => cuiBlockerRunQuote(item, { fromHostDock: true }),
+                        }, h(Icon, { name: 'reply', size: 10.5 }), bi('纠偏', 'Steer'))
+                      : null,
+                    h('button', {
+                      type: 'button',
+                      className: 'cui-host-blocker-btn',
+                      onClick: () => cuiBlockerRunPrimary(item, { fromHostDock: true }),
+                    }, item.actionLabel),
+                  ),
+                ),
+              ),
+            )
+          : null,
+      )
+    }
+
+    /**
+     * In-panel unified blocker bar (used inside ChiefComposerBar and above collapsed footer).
+     */
+    function ChiefBlockerBar({ view, board, compact = false }) {
+      const [expanded, setExpanded] = React.useState(false)
+      const rawQueue = buildUnifiedBlockerQueue(view, board)
+      const items = compact
+        ? rawQueue.filter(it => it.severity !== 'info')
+        : rawQueue.filter(it => it.kind !== 'suggestion' && (it.kind !== 'goal_approval' || Boolean(it.goalApproval && !it.suggestion)))
+      if (!items.length) return null
+
+      const head = items[0]
+      const rest = items.slice(1)
+
+      return h(
+        'div',
+        {
+          className: 'cui-blocker-bar',
+          'data-cui-blocker-bar': compact ? 'compact' : 'full',
+          'data-severity': head.severity,
+        },
+        h(
+          'div',
+          { className: 'cui-blocker-row' },
+          h(
+            'div',
+            { className: 'cui-blocker-main' },
+            h('span', { className: 'cui-blocker-dot', 'data-severity': head.severity, 'aria-hidden': true }),
+            h('span', { className: 'cui-blocker-badge', 'data-severity': head.severity }, head.badge),
+            h('span', { className: 'cui-blocker-title', title: head.detail || head.title }, head.title),
+          ),
+          h(
+            'div',
+            { className: 'cui-blocker-actions' },
+            head.kind === 'blocked_task' && head.task
+              ? h('button', {
+                  type: 'button',
+                  className: 'dnb-mini-btn',
+                  title: bi('引用此卡住任务到输入框纠偏', 'Quote blocked task to steer'),
+                  onClick: () => cuiBlockerRunQuote(head),
+                }, h(Icon, { name: 'reply', size: 10.5 }), bi('纠偏', 'Quote'))
+              : null,
+            h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              'data-tone': head.severity === 'critical' ? 'danger' : 'accent',
+              onClick: () => cuiBlockerRunPrimary(head),
+            }, head.actionLabel),
+            rest.length > 0
+              ? h('button', {
+                  type: 'button',
+                  className: 'dnb-mini-btn',
+                  title: expanded ? bi('收起队列', 'Collapse queue') : bi(`展开其余 ${rest.length} 项`, `Show ${rest.length} more`),
+                  onClick: () => setExpanded(v => !v),
+                }, expanded ? '▾' : `+${rest.length}`)
+              : null,
+          ),
+        ),
+        expanded && rest.length > 0
+          ? h(
+              'div',
+              { className: 'cui-blocker-list' },
+              rest.map(item =>
+                h(
+                  'div',
+                  { key: item.id, className: 'cui-blocker-row' },
+                  h(
+                    'div',
+                    { className: 'cui-blocker-main' },
+                    h('span', { className: 'cui-blocker-dot', 'data-severity': item.severity, 'aria-hidden': true }),
+                    h('span', { className: 'cui-blocker-badge', 'data-severity': item.severity }, item.badge),
+                    h('span', { className: 'cui-blocker-title', title: item.detail || item.title }, item.title),
+                  ),
+                  h(
+                    'div',
+                    { className: 'cui-blocker-actions' },
+                    item.kind === 'blocked_task' && item.task
+                      ? h('button', {
+                          type: 'button',
+                          className: 'dnb-mini-btn',
+                          onClick: () => cuiBlockerRunQuote(item),
+                        }, h(Icon, { name: 'reply', size: 10.5 }), bi('纠偏', 'Quote'))
+                      : null,
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-mini-btn',
+                      onClick: () => cuiBlockerRunPrimary(item),
+                    }, item.actionLabel),
+                  ),
+                ),
+              ),
+            )
+          : null,
+      )
+    }
+
     // === [module: src/client/tabs/chief-composer.js] ===
     /**
      * ChiefComposerBar component extracted from tabs/chief.js.
      */
 
-    function ChiefComposerBar({ view, barRef }) {
+    function ChiefComposerBar({ view, barRef, board = null }) {
       const fileInputRef = React.useRef(null)
       const [composerFocused, setComposerFocused] = React.useState(false)
       const [voiceMenuOpen, setVoiceMenuOpen] = React.useState(false)
@@ -48445,11 +49730,6 @@ window.__ModuleLoader__.load({
         },
       ]
       const activePermObj = PERM_OPTIONS.find(p => p.key === permMode) || PERM_OPTIONS[0]
-      const pendingApprovalsList = (Array.isArray(meta.pendingApprovals) ? meta.pendingApprovals : [])
-        .filter(item => item && item.status === 'pending')
-      const pendingElevationObj = (meta.pendingElevation && meta.pendingElevation.status === 'pending')
-        ? meta.pendingElevation
-        : null
       const auditCount = Array.isArray(meta.auditLog) ? meta.auditLog.length : 0
       const maxTurns = normalizeMaxTurnsVal(tm.maxInterventionTurns)
       const isUnlimitedTurns = maxTurns === 0
@@ -48885,53 +50165,8 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        // Pending Model Elevation & Pending L2 Operation Approval Banners
-        pendingElevationObj
-          ? h(
-              'div',
-              {
-                className: 'dnb-pending-banner',
-                style: {
-                  background: 'var(--dnb-accent-soft)',
-                  border: '1px solid var(--dnb-border-strong)',
-                  color: 'var(--dnb-accent)',
-                },
-                onClick: () => {
-                  const nextDismissed = { ...(view.dismissedElevationIds || {}) }
-                  delete nextDismissed[pendingElevationObj.id]
-                  patch({ dismissedElevationIds: nextDismissed, elevationAgreed: false, elevationChosenMode: pendingElevationObj.targetMode || 'strategist' })
-                },
-              },
-              h('span', { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 } },
-                h(Icon, { name: 'arrowUp', size: 11.5 }),
-                `助手申请升权限：${CHIEF_PERMISSION_LABELS[pendingElevationObj.fromMode] || pendingElevationObj.fromMode} → ${CHIEF_PERMISSION_LABELS[pendingElevationObj.targetMode] || pendingElevationObj.targetMode}`),
-              h('span', { style: { flexShrink: 0, textDecoration: 'underline' } }, '去确认 →'),
-            )
-          : null,
-
-        pendingApprovalsList.length > 0
-          ? h(
-              'div',
-              {
-                className: 'dnb-pending-banner',
-                style: {
-                  background: 'var(--dnb-amber-soft)',
-                  border: '1px solid var(--dnb-amber)',
-                  color: 'var(--dnb-amber)',
-                },
-                onClick: () => {
-                  const first = pendingApprovalsList[0]
-                  const nextDismissed = { ...(view.dismissedApprovalIds || {}) }
-                  if (first && first.id) delete nextDismissed[first.id]
-                  patch({ dismissedApprovalIds: nextDismissed, openApprovalModalId: (first && first.id) || '' })
-                },
-              },
-              h('span', { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 } },
-                h(Icon, { name: 'shieldCheck', size: 11.5 }),
-                `${pendingApprovalsList[0].operationLabel || '敏感操作'}（还有 ${pendingApprovalsList.length} 项等你确认）`),
-              h('span', { style: { flexShrink: 0, textDecoration: 'underline' } }, '点此确认 →'),
-            )
-          : null,
+        // Unified Blocker Queue Strip (circuit break, pending approval, elevation, blocked tasks)
+        h(ChiefBlockerBar, { view, board: board || store.board }),
 
         // Active TTS Speech Mini Now-Playing Bar (only when loading or playing)
         (view.ttsPlayer && view.ttsPlayer.status !== 'idle')
@@ -49186,6 +50421,58 @@ window.__ModuleLoader__.load({
             )
           : null,
 
+        // Quote-to-Steer Active Task Capsule
+        view.secQuoteTask && view.secQuoteTask.id
+          ? (() => {
+              const qt = view.secQuoteTask
+              const qtStatusColor = STATUS_HEX[qt.status] || STATUS_HEX.todo
+              const hasDraftText = Boolean(String(view.secInput || '').trim())
+              const steerChips = [
+                { label: bi('改方向', 'Redirect'), prefill: bi('请调整方向：', 'Please redirect: ') },
+                { label: bi('先暂停', 'Pause'), prefill: bi('请先暂停此任务，', 'Please pause this task: ') },
+                { label: bi('查卡点', 'Diagnose'), prefill: bi('请排查当前卡点并给出恢复方案：', 'Diagnose blocker and propose next step: ') },
+              ]
+              return h(
+                'div',
+                { className: 'cui-quote-pill', 'data-cui-quote-pill': '1', 'data-status': qt.status || 'todo' },
+                h(
+                  'div',
+                  { className: 'cui-quote-pill-main' },
+                  h(Icon, { name: 'reply', size: 12, style: { color: 'var(--cui-accent, var(--dnb-accent))', flexShrink: 0 } }),
+                  h('span', { className: 'cui-quote-dot', style: { background: qtStatusColor } }),
+                  h('span', { className: 'cui-quote-kicker' }, bi('引用任务', 'Quoted')),
+                  h('span', { className: 'cui-quote-title', title: qt.title }, clampTitle(qt.title, 34)),
+                  qt.agent
+                    ? h('span', { className: 'cui-quote-agent' }, '@' + shortAgentName(qt.agent, true))
+                    : null,
+                ),
+                h(
+                  'div',
+                  { className: 'cui-quote-pill-actions' },
+                  !hasDraftText
+                    ? steerChips.map(ch =>
+                        h('button', {
+                          key: ch.label,
+                          type: 'button',
+                          className: 'cui-quote-chip',
+                          onClick: () => {
+                            patch({ secInput: ch.prefill })
+                            focusSecInput()
+                          },
+                        }, ch.label),
+                      )
+                    : null,
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-icon-btn cui-quote-close',
+                    title: bi('取消引用任务 (Esc)', 'Clear quoted task (Esc)'),
+                    onClick: () => clearQuotedTask(),
+                  }, h(Icon, { name: 'x', size: 11 })),
+                ),
+              )
+            })()
+          : null,
+
         // DS-Bot Style Rounded Pill Input + Centered `+` Tactical Button + Attach Image + Voice Input + Voice Mode + Up-Arrow Send Button
         h(
           'div',
@@ -49378,7 +50665,13 @@ window.__ModuleLoader__.load({
         (board && String(board.objective || '').trim())
         || (board && Array.isArray(board.tasks) && board.tasks.length > 0)
         || (board && Array.isArray(board.plan) && board.plan.length > 0)
-        || (Array.isArray(view.subagents) && view.subagents.length > 0)
+        || (Array.isArray(view.subagents) && view.subagents.some(a => (
+          a
+          && !a.isLead
+          && a.name
+          && a.name !== 'lead'
+          && (view.showInternalProbes || a.status === 'running' || !isInternalProbeName(a.name))
+        )))
         || (Array.isArray(sec.suggestions) && sec.suggestions.some(s => s && s.status === 'pending')),
       )
       const isZeroTokenEmptyPlaceholder = Boolean(
@@ -49887,6 +51180,28 @@ window.__ModuleLoader__.load({
                       }, ex.label),
                     ),
                   ),
+                  (() => {
+                    const onbMeta = view.chiefMeta || {}
+                    const permKey = onbMeta.permissionMode || 'advisor'
+                    const permBadge = permKey === 'chief'
+                      ? bi('L3 参谋长', 'L3 Chief')
+                      : (permKey === 'strategist'
+                          ? bi('L2 参谋', 'L2 Strategist')
+                          : (permKey === 'assistant' ? bi('L1 助手', 'L1 Assistant') : bi('L0 顾问 · 默认只读', 'L0 Read-Only')))
+                    const modeKey = onbMeta.stopped
+                      ? 'off'
+                      : (onbMeta.runMode || (onbMeta.paceMode === 'auto' ? 'managed' : (onbMeta.paceMode === 'smart' ? 'patrol' : 'off')))
+                    const modeBadge = modeKey === 'managed'
+                      ? bi('托管值守', 'Managed')
+                      : (modeKey === 'patrol' ? bi('智能巡检', 'Patrol') : bi('手动响应', 'Manual'))
+                    return h(
+                      'div',
+                      { className: 'cui-chief-onb-meta', 'data-cui-onb-meta': '1' },
+                      h('span', { className: 'cui-chief-onb-badge' }, permBadge),
+                      h('span', { className: 'cui-chief-onb-badge' }, modeBadge),
+                      h('span', { className: 'cui-chief-onb-kbd' }, bi('Alt+K 命令面板 · Alt+V 语音', 'Alt+K Palette · Alt+V Voice')),
+                    )
+                  })(),
                 ),
           ),
         ),
@@ -49996,6 +51311,20 @@ window.__ModuleLoader__.load({
                 }))
                 const ttsState = view.ttsPlayer || {}
                 const ttsItemId = 'chat:' + item.id
+                const canCopyReply = Boolean(String(item.text || '').trim())
+                const copyBtn = canCopyReply
+                  ? h('button', {
+                      type: 'button',
+                      className: 'dnb-tts-btn cui-copy-reply-btn',
+                      'data-cui-copy-reply': '1',
+                      'aria-label': bi('复制这条回复', 'Copy reply'),
+                      title: bi('一键复制完整内容', 'Copy full reply'),
+                      onClick: e => {
+                        e.stopPropagation()
+                        copyText(String(item.text || ''), bi('📋 已复制助手回复', '📋 Reply copied'))
+                      },
+                    }, h(Icon, { name: 'copy', size: 11 }))
+                  : null
                 const canSpeakReply = item.role === 'chief' && Boolean(String(item.text || '').trim())
                 const isThisSpeaking = ttsState.itemId === ttsItemId && (ttsState.status === 'playing' || ttsState.status === 'loading')
                 const ttsBtn = canSpeakReply
@@ -50032,6 +51361,7 @@ window.__ModuleLoader__.load({
                       h(
                         'div',
                         { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
+                        copyBtn,
                         ttsBtn,
                         h(
                           'span',
@@ -50077,6 +51407,7 @@ window.__ModuleLoader__.load({
                         h('span', { className: 'dnb-reply-time' }, timeLabel(item.at)),
                       ),
                     ),
+                    copyBtn,
                     ttsBtn,
                   ),
                   isReplyOpen
@@ -65814,9 +67145,13 @@ window.__ModuleLoader__.load({
         (!view.settingsOpen && !view.themeOpen && (curTabKey === 'chief' || !curTabKey))
         || composerExpanded
         || view.secBusy
+        || Boolean(view.secQuoteTask && view.secQuoteTask.id)
         || (view.secInput && view.secInput.trim())
         || view.voiceModeActive,
       )
+      const collapsedBlockerDock = !showFullComposer
+        ? h(ChiefBlockerBar, { view, board, compact: true })
+        : null
 
       const toggleVoiceAction = () => {
         if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
@@ -66487,41 +67822,46 @@ window.__ModuleLoader__.load({
             stageNode,
           ),
           showFullComposer
-            ? h('div', { className: 'cui-ed-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef }))
+            ? h('div', { className: 'cui-ed-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
             : h(
-                'div',
-                { ref: secBarRef, className: 'cui-ed-composer-wrap' },
+                React.Fragment,
+                null,
+                collapsedBlockerDock,
                 h(
                   'div',
-                  { className: 'cui-ed-composer-card' },
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'cui-ed-composer-prompt',
-                      onClick: () => setComposerExpanded(true),
-                    },
-                    h(Icon, { name: 'plus', size: 13.5, style: { color: 'var(--cui-faint)' } }),
-                    h('span', null, bi('给当前对话助手发消息…', 'Message Chief for this chat…')),
-                  ),
+                  { ref: secBarRef, className: 'cui-ed-composer-wrap' },
                   h(
                     'div',
-                    { className: 'cui-ed-composer-actions' },
-                    h('button', {
-                      type: 'button',
-                      className: 'cui-ed-icon-btn',
-                      title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                      onClick: () => {
-                        if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                        else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                    { className: 'cui-ed-composer-card' },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'cui-ed-composer-prompt',
+                        onClick: () => setComposerExpanded(true),
                       },
-                    }, h(Icon, { name: 'mic', size: 13.5 })),
-                    h('button', {
-                      type: 'button',
-                      className: 'cui-ed-send-circle',
-                      title: bi('展开对话输入', 'Open Composer'),
-                      onClick: () => setComposerExpanded(true),
-                    }, '↑'),
+                      h(Icon, { name: 'plus', size: 13.5, style: { color: 'var(--cui-faint)' } }),
+                      h('span', null, bi('给当前对话助手发消息…', 'Message Chief for this chat…')),
+                    ),
+                    h(
+                      'div',
+                      { className: 'cui-ed-composer-actions' },
+                      h('button', {
+                        type: 'button',
+                        className: 'cui-ed-icon-btn',
+                        title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+                        onClick: () => {
+                          if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                          else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                        },
+                      }, h(Icon, { name: 'mic', size: 13.5 })),
+                      h('button', {
+                        type: 'button',
+                        className: 'cui-ed-send-circle',
+                        title: bi('展开对话输入', 'Open Composer'),
+                        onClick: () => setComposerExpanded(true),
+                      }, '↑'),
+                    ),
                   ),
                 ),
               ),
@@ -66574,38 +67914,43 @@ window.__ModuleLoader__.load({
             ),
           ),
           showFullComposer
-            ? h(ChiefComposerBar, { view, barRef: secBarRef })
+            ? h(ChiefComposerBar, { view, barRef: secBarRef, board })
             : h(
-                'div',
-                { ref: secBarRef, className: 'cui-cdx-composer-dock' },
+                React.Fragment,
+                null,
+                collapsedBlockerDock,
                 h(
                   'div',
-                  { className: 'cui-cdx-composer-pill' },
+                  { ref: secBarRef, className: 'cui-cdx-composer-dock' },
                   h(
-                    'button',
-                    {
+                    'div',
+                    { className: 'cui-cdx-composer-pill' },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'cui-cdx-composer-prompt',
+                        onClick: () => setComposerExpanded(true),
+                      },
+                      h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
+                      h('span', null, bi('向助手发送指令…', 'Message Chief…')),
+                    ),
+                    h('button', {
                       type: 'button',
-                      className: 'cui-cdx-composer-prompt',
+                      className: 'cui-sq-btn',
+                      title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+                      onClick: () => {
+                        if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                        else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                      },
+                    }, h(Icon, { name: 'mic', size: 13 })),
+                    h('button', {
+                      type: 'button',
+                      className: 'cui-cdx-send-circle',
+                      title: bi('展开对话输入', 'Open Composer'),
                       onClick: () => setComposerExpanded(true),
-                    },
-                    h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
-                    h('span', null, bi('向助手发送指令…', 'Message Chief…')),
+                    }, '↑'),
                   ),
-                  h('button', {
-                    type: 'button',
-                    className: 'cui-sq-btn',
-                    title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                    onClick: () => {
-                      if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                      else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                    },
-                  }, h(Icon, { name: 'mic', size: 13 })),
-                  h('button', {
-                    type: 'button',
-                    className: 'cui-cdx-send-circle',
-                    title: bi('展开对话输入', 'Open Composer'),
-                    onClick: () => setComposerExpanded(true),
-                  }, '↑'),
                 ),
               ),
           renderPatOverlay(),
@@ -66654,33 +67999,38 @@ window.__ModuleLoader__.load({
                 bannersNode,
                 stageNode,
                 showFullComposer
-                  ? h('div', { className: 'cui-prm-rim cui-prm-composer-wrap' }, h(ChiefComposerBar, { view, barRef: secBarRef }))
+                  ? h('div', { className: 'cui-prm-rim cui-prm-composer-wrap' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
                   : h(
-                      'div',
-                      { ref: secBarRef, className: 'cui-prm-slim-wrap' },
+                      React.Fragment,
+                      null,
+                      collapsedBlockerDock,
                       h(
                         'div',
-                        { className: 'cui-prm-rim cui-prm-slim-box' },
+                        { ref: secBarRef, className: 'cui-prm-slim-wrap' },
                         h(
-                          'button',
-                          {
+                          'div',
+                          { className: 'cui-prm-rim cui-prm-slim-box' },
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'cui-prm-slim-prompt',
+                              onClick: () => setComposerExpanded(true),
+                            },
+                            h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-accent-hi)' } }),
+                            h('span', null, bi('向助手提问…', 'Ask Chief…')),
+                          ),
+                          h('button', {
                             type: 'button',
-                            className: 'cui-prm-slim-prompt',
-                            onClick: () => setComposerExpanded(true),
-                          },
-                          h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-accent-hi)' } }),
-                          h('span', null, bi('向助手提问…', 'Ask Chief…')),
+                            className: 'cui-sq-btn',
+                            style: { width: 26, height: 26 },
+                            title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+                            onClick: () => {
+                              if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                              else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                            },
+                          }, h(Icon, { name: 'mic', size: 12.5 })),
                         ),
-                        h('button', {
-                          type: 'button',
-                          className: 'cui-sq-btn',
-                          style: { width: 26, height: 26 },
-                          title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                          onClick: () => {
-                            if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                            else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                          },
-                        }, h(Icon, { name: 'mic', size: 12.5 })),
                       ),
                     ),
               ),
@@ -66855,35 +68205,40 @@ window.__ModuleLoader__.load({
             stageNode,
           ),
           showFullComposer
-            ? h('div', { className: 'cui-cls-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef }))
+            ? h('div', { className: 'cui-cls-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
             : h(
-                'div',
-                { ref: secBarRef, className: 'cui-cls-composer-bar' },
+                React.Fragment,
+                null,
+                collapsedBlockerDock,
                 h(
-                  'button',
-                  {
+                  'div',
+                  { ref: secBarRef, className: 'cui-cls-composer-bar' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'cui-cls-composer-prompt',
+                      onClick: () => setComposerExpanded(true),
+                    },
+                    h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
+                    h('span', null, bi('向当前对话助手发消息…', 'Message Chief for this chat…')),
+                  ),
+                  h('button', {
                     type: 'button',
-                    className: 'cui-cls-composer-prompt',
+                    className: 'cui-cls-icon-btn',
+                    title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+                    onClick: () => {
+                      if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                      else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                    },
+                  }, h(Icon, { name: 'mic', size: 13 })),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-cls-send-btn',
+                    title: bi('展开对话输入', 'Open Composer'),
                     onClick: () => setComposerExpanded(true),
-                  },
-                  h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
-                  h('span', null, bi('向当前对话助手发消息…', 'Message Chief for this chat…')),
+                  }, bi('发送', 'Send')),
                 ),
-                h('button', {
-                  type: 'button',
-                  className: 'cui-cls-icon-btn',
-                  title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                  onClick: () => {
-                    if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                    else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                  },
-                }, h(Icon, { name: 'mic', size: 13 })),
-                h('button', {
-                  type: 'button',
-                  className: 'cui-cls-send-btn',
-                  title: bi('展开对话输入', 'Open Composer'),
-                  onClick: () => setComposerExpanded(true),
-                }, bi('发送', 'Send')),
               ),
           renderPatOverlay(),
         h(CuiTooltipLayer, null),
@@ -66929,30 +68284,35 @@ window.__ModuleLoader__.load({
           ),
         ),
         showFullComposer
-          ? h(ChiefComposerBar, { view, barRef: secBarRef })
+          ? h(ChiefComposerBar, { view, barRef: secBarRef, board })
           : h(
-              'div',
-              { ref: secBarRef, className: 'cui-slim-bar' },
+              React.Fragment,
+              null,
+              collapsedBlockerDock,
               h(
-                'button',
-                {
+                'div',
+                { ref: secBarRef, className: 'cui-slim-bar' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'cui-slim-trigger',
+                    onClick: () => setComposerExpanded(true),
+                  },
+                  h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-cyan)' } }),
+                  h('span', null, bi('问问助手…', 'Ask Chief…')),
+                ),
+                h('button', {
                   type: 'button',
-                  className: 'cui-slim-trigger',
-                  onClick: () => setComposerExpanded(true),
-                },
-                h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-cyan)' } }),
-                h('span', null, bi('问问助手…', 'Ask Chief…')),
+                  className: 'cui-sq-btn',
+                  style: { width: 30, height: 30 },
+                  title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+                  onClick: () => {
+                    if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                    else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                  },
+                }, h(Icon, { name: 'mic', size: 13 })),
               ),
-              h('button', {
-                type: 'button',
-                className: 'cui-sq-btn',
-                style: { width: 30, height: 30 },
-                title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                onClick: () => {
-                  if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                  else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                },
-              }, h(Icon, { name: 'mic', size: 13 })),
             ),
         renderPatOverlay(),
         h(CuiTooltipLayer, null),
@@ -68203,13 +69563,63 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (!isDock && !isPage && !view.open) return undefined
         const onShortcut = e => {
-          if (e && e.altKey && !e.ctrlKey && !e.metaKey && String(e.key || '').toLowerCase() === 'v') {
-            e.preventDefault()
-            if (typeof runtimeRefs.toggleVoiceMode === 'function') {
-              void runtimeRefs.toggleVoiceMode()
-            } else {
-              patch({ voiceModeActive: !store.voiceModeActive, voiceStageMinimized: false })
+          if (!e) return
+          const key = String(e.key || '')
+          const low = key.toLowerCase()
+          if (e.altKey && !e.ctrlKey && !e.metaKey) {
+            if (low === 'v') {
+              e.preventDefault()
+              if (typeof runtimeRefs.toggleVoiceMode === 'function') {
+                void runtimeRefs.toggleVoiceMode()
+              } else {
+                patch({ voiceModeActive: !store.voiceModeActive, voiceStageMinimized: false })
+              }
+              return
             }
+            if (low === 'k') {
+              e.preventDefault()
+              patch({
+                searchOpen: !store.searchOpen,
+                askHits: null,
+                secPermMenuOpen: false,
+                secPaceMenuOpen: false,
+                secModelMenuOpen: false,
+                tacticalMenuOpen: false,
+                boundMoreMenuOpen: false,
+              })
+              return
+            }
+            if (key === '/' || e.code === 'Slash') {
+              e.preventDefault()
+              setComposerExpanded(true)
+              patch({ settingsOpen: false, themeOpen: false, searchOpen: false })
+              focusSecInput()
+              return
+            }
+            if (/^[1-5]$/.test(key)) {
+              const tabByDigit = ['chief', 'tasks', 'peers', 'archive', 'extmem']
+              const targetTab = tabByDigit[Number(key) - 1]
+              if (targetTab) {
+                e.preventDefault()
+                patch({ tab: targetTab, settingsOpen: false, themeOpen: false })
+              }
+              return
+            }
+          }
+          if (
+            key === 'Escape'
+            && store.secQuoteTask
+            && !store.searchOpen
+            && !store.secPermMenuOpen
+            && !store.secPaceMenuOpen
+            && !store.secModelMenuOpen
+            && !store.tacticalMenuOpen
+            && !store.boundMoreMenuOpen
+            && typeof document !== 'undefined'
+            && document.activeElement === runtimeRefs.secInputEl
+          ) {
+            e.preventDefault()
+            clearQuotedTask()
           }
         }
         document.addEventListener('keydown', onShortcut)
@@ -69805,6 +71215,12 @@ window.__ModuleLoader__.load({
             const onKey = event => {
               if (String(event.key) !== 'Escape') return
               if (
+                store.secQuoteTask
+                && !store.searchOpen && !store.secPermMenuOpen && !store.secPaceMenuOpen
+                && !store.secModelMenuOpen && !store.tacticalMenuOpen && !store.boundMoreMenuOpen
+                && typeof document !== 'undefined' && document.activeElement === runtimeRefs.secInputEl
+              ) return
+              if (
                 store.open
                 || store.secPermMenuOpen
                 || store.secPaceMenuOpen
@@ -69886,18 +71302,17 @@ window.__ModuleLoader__.load({
           )
 
           ctx.effect(
-            () =>
-              ctx.slots.inject('conversation.chat.turnTail', () =>
-                ctx.slots.register(
-                  {
-                    name: 'conversation.chat.turnTail',
-                    id: 'dsh-chief-advisor-tail',
-                    order: 10,
-                  },
-                  AdvisorTurnTail,
-                ),
-              ),
+            () => ctx.slots.inject('conversation.chat.turnTail', () =>
+              ctx.slots.register({ name: 'conversation.chat.turnTail', id: 'dsh-chief-advisor-tail', order: 10 }, AdvisorTurnTail),
+            ),
             'dsh-chief: advisor turn tail',
+          )
+
+          ctx.effect(
+            () => ctx.slots.inject('conversation.input.dock', () =>
+              ctx.slots.register({ name: 'conversation.input.dock', id: 'dsh-chief-blocker-dock', order: 15 }, HostBlockerDock),
+            ),
+            'dsh-chief: host input blocker dock',
           )
         },
       }

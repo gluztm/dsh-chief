@@ -1097,8 +1097,8 @@ export const CSS_BUBBLE = `
     border: none;
   }
   html[data-ds-theme-source="light"] .dnb-mail-thread[data-open="1"] > .dnb-mail-thread-head {
-    background: linear-gradient(90deg, rgba(79, 70, 229, 0.07), #f8fafc 60%);
-    border-bottom-color: rgba(15, 23, 42, 0.08);
+    background: color-mix(in srgb, var(--cui-accent, #4f46e5) 8%, var(--cui-card, #f8fafc));
+    border-bottom-color: var(--cui-border, rgba(15, 23, 42, 0.08));
   }
   html[data-ds-theme-source="light"] .dnb-mail-channel-pill[data-kind="broadcast"] {
     color: #0284c7;

@@ -56,6 +56,7 @@ import { CuiPageLeadBand, CuiTooltipLayer, cuiSegClassForTheme } from './page-ch
 import { CuiMemoryView } from './memory-view.js'
 import { CuiDocsView } from './docs-view.js'
 import { CuiThemePickerGallery } from './theme-pickers.js'
+import { ChiefBlockerBar } from './blocker-bar.js'
 
 const CUI_CHATTER_CYCLE = ['silent', 'keypoint', 'chatty']
 
@@ -612,9 +613,13 @@ export function CuiWorkbench({
     (!view.settingsOpen && !view.themeOpen && (curTabKey === 'chief' || !curTabKey))
     || composerExpanded
     || view.secBusy
+    || Boolean(view.secQuoteTask && view.secQuoteTask.id)
     || (view.secInput && view.secInput.trim())
     || view.voiceModeActive,
   )
+  const collapsedBlockerDock = !showFullComposer
+    ? h(ChiefBlockerBar, { view, board, compact: true })
+    : null
 
   const toggleVoiceAction = () => {
     if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
@@ -1285,41 +1290,46 @@ export function CuiWorkbench({
         stageNode,
       ),
       showFullComposer
-        ? h('div', { className: 'cui-ed-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef }))
+        ? h('div', { className: 'cui-ed-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
         : h(
-            'div',
-            { ref: secBarRef, className: 'cui-ed-composer-wrap' },
+            React.Fragment,
+            null,
+            collapsedBlockerDock,
             h(
               'div',
-              { className: 'cui-ed-composer-card' },
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'cui-ed-composer-prompt',
-                  onClick: () => setComposerExpanded(true),
-                },
-                h(Icon, { name: 'plus', size: 13.5, style: { color: 'var(--cui-faint)' } }),
-                h('span', null, bi('给当前对话助手发消息…', 'Message Chief for this chat…')),
-              ),
+              { ref: secBarRef, className: 'cui-ed-composer-wrap' },
               h(
                 'div',
-                { className: 'cui-ed-composer-actions' },
-                h('button', {
-                  type: 'button',
-                  className: 'cui-ed-icon-btn',
-                  title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                  onClick: () => {
-                    if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                    else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                { className: 'cui-ed-composer-card' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'cui-ed-composer-prompt',
+                    onClick: () => setComposerExpanded(true),
                   },
-                }, h(Icon, { name: 'mic', size: 13.5 })),
-                h('button', {
-                  type: 'button',
-                  className: 'cui-ed-send-circle',
-                  title: bi('展开对话输入', 'Open Composer'),
-                  onClick: () => setComposerExpanded(true),
-                }, '↑'),
+                  h(Icon, { name: 'plus', size: 13.5, style: { color: 'var(--cui-faint)' } }),
+                  h('span', null, bi('给当前对话助手发消息…', 'Message Chief for this chat…')),
+                ),
+                h(
+                  'div',
+                  { className: 'cui-ed-composer-actions' },
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-ed-icon-btn',
+                    title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+                    onClick: () => {
+                      if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                      else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                    },
+                  }, h(Icon, { name: 'mic', size: 13.5 })),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-ed-send-circle',
+                    title: bi('展开对话输入', 'Open Composer'),
+                    onClick: () => setComposerExpanded(true),
+                  }, '↑'),
+                ),
               ),
             ),
           ),
@@ -1372,38 +1382,43 @@ export function CuiWorkbench({
         ),
       ),
       showFullComposer
-        ? h(ChiefComposerBar, { view, barRef: secBarRef })
+        ? h(ChiefComposerBar, { view, barRef: secBarRef, board })
         : h(
-            'div',
-            { ref: secBarRef, className: 'cui-cdx-composer-dock' },
+            React.Fragment,
+            null,
+            collapsedBlockerDock,
             h(
               'div',
-              { className: 'cui-cdx-composer-pill' },
+              { ref: secBarRef, className: 'cui-cdx-composer-dock' },
               h(
-                'button',
-                {
+                'div',
+                { className: 'cui-cdx-composer-pill' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'cui-cdx-composer-prompt',
+                    onClick: () => setComposerExpanded(true),
+                  },
+                  h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
+                  h('span', null, bi('向助手发送指令…', 'Message Chief…')),
+                ),
+                h('button', {
                   type: 'button',
-                  className: 'cui-cdx-composer-prompt',
+                  className: 'cui-sq-btn',
+                  title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+                  onClick: () => {
+                    if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                    else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                  },
+                }, h(Icon, { name: 'mic', size: 13 })),
+                h('button', {
+                  type: 'button',
+                  className: 'cui-cdx-send-circle',
+                  title: bi('展开对话输入', 'Open Composer'),
                   onClick: () => setComposerExpanded(true),
-                },
-                h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
-                h('span', null, bi('向助手发送指令…', 'Message Chief…')),
+                }, '↑'),
               ),
-              h('button', {
-                type: 'button',
-                className: 'cui-sq-btn',
-                title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                onClick: () => {
-                  if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                  else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                },
-              }, h(Icon, { name: 'mic', size: 13 })),
-              h('button', {
-                type: 'button',
-                className: 'cui-cdx-send-circle',
-                title: bi('展开对话输入', 'Open Composer'),
-                onClick: () => setComposerExpanded(true),
-              }, '↑'),
             ),
           ),
       renderPatOverlay(),
@@ -1452,33 +1467,38 @@ export function CuiWorkbench({
             bannersNode,
             stageNode,
             showFullComposer
-              ? h('div', { className: 'cui-prm-rim cui-prm-composer-wrap' }, h(ChiefComposerBar, { view, barRef: secBarRef }))
+              ? h('div', { className: 'cui-prm-rim cui-prm-composer-wrap' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
               : h(
-                  'div',
-                  { ref: secBarRef, className: 'cui-prm-slim-wrap' },
+                  React.Fragment,
+                  null,
+                  collapsedBlockerDock,
                   h(
                     'div',
-                    { className: 'cui-prm-rim cui-prm-slim-box' },
+                    { ref: secBarRef, className: 'cui-prm-slim-wrap' },
                     h(
-                      'button',
-                      {
+                      'div',
+                      { className: 'cui-prm-rim cui-prm-slim-box' },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'cui-prm-slim-prompt',
+                          onClick: () => setComposerExpanded(true),
+                        },
+                        h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-accent-hi)' } }),
+                        h('span', null, bi('向助手提问…', 'Ask Chief…')),
+                      ),
+                      h('button', {
                         type: 'button',
-                        className: 'cui-prm-slim-prompt',
-                        onClick: () => setComposerExpanded(true),
-                      },
-                      h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-accent-hi)' } }),
-                      h('span', null, bi('向助手提问…', 'Ask Chief…')),
+                        className: 'cui-sq-btn',
+                        style: { width: 26, height: 26 },
+                        title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+                        onClick: () => {
+                          if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                          else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                        },
+                      }, h(Icon, { name: 'mic', size: 12.5 })),
                     ),
-                    h('button', {
-                      type: 'button',
-                      className: 'cui-sq-btn',
-                      style: { width: 26, height: 26 },
-                      title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                      onClick: () => {
-                        if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                        else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                      },
-                    }, h(Icon, { name: 'mic', size: 12.5 })),
                   ),
                 ),
           ),
@@ -1653,35 +1673,40 @@ export function CuiWorkbench({
         stageNode,
       ),
       showFullComposer
-        ? h('div', { className: 'cui-cls-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef }))
+        ? h('div', { className: 'cui-cls-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
         : h(
-            'div',
-            { ref: secBarRef, className: 'cui-cls-composer-bar' },
+            React.Fragment,
+            null,
+            collapsedBlockerDock,
             h(
-              'button',
-              {
+              'div',
+              { ref: secBarRef, className: 'cui-cls-composer-bar' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'cui-cls-composer-prompt',
+                  onClick: () => setComposerExpanded(true),
+                },
+                h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
+                h('span', null, bi('向当前对话助手发消息…', 'Message Chief for this chat…')),
+              ),
+              h('button', {
                 type: 'button',
-                className: 'cui-cls-composer-prompt',
+                className: 'cui-cls-icon-btn',
+                title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+                onClick: () => {
+                  if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                  else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                },
+              }, h(Icon, { name: 'mic', size: 13 })),
+              h('button', {
+                type: 'button',
+                className: 'cui-cls-send-btn',
+                title: bi('展开对话输入', 'Open Composer'),
                 onClick: () => setComposerExpanded(true),
-              },
-              h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
-              h('span', null, bi('向当前对话助手发消息…', 'Message Chief for this chat…')),
+              }, bi('发送', 'Send')),
             ),
-            h('button', {
-              type: 'button',
-              className: 'cui-cls-icon-btn',
-              title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-              onClick: () => {
-                if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                else patch({ voiceModeActive: true, voiceStageMinimized: false })
-              },
-            }, h(Icon, { name: 'mic', size: 13 })),
-            h('button', {
-              type: 'button',
-              className: 'cui-cls-send-btn',
-              title: bi('展开对话输入', 'Open Composer'),
-              onClick: () => setComposerExpanded(true),
-            }, bi('发送', 'Send')),
           ),
       renderPatOverlay(),
     h(CuiTooltipLayer, null),
@@ -1727,30 +1752,35 @@ export function CuiWorkbench({
       ),
     ),
     showFullComposer
-      ? h(ChiefComposerBar, { view, barRef: secBarRef })
+      ? h(ChiefComposerBar, { view, barRef: secBarRef, board })
       : h(
-          'div',
-          { ref: secBarRef, className: 'cui-slim-bar' },
+          React.Fragment,
+          null,
+          collapsedBlockerDock,
           h(
-            'button',
-            {
+            'div',
+            { ref: secBarRef, className: 'cui-slim-bar' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'cui-slim-trigger',
+                onClick: () => setComposerExpanded(true),
+              },
+              h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-cyan)' } }),
+              h('span', null, bi('问问助手…', 'Ask Chief…')),
+            ),
+            h('button', {
               type: 'button',
-              className: 'cui-slim-trigger',
-              onClick: () => setComposerExpanded(true),
-            },
-            h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-cyan)' } }),
-            h('span', null, bi('问问助手…', 'Ask Chief…')),
+              className: 'cui-sq-btn',
+              style: { width: 30, height: 30 },
+              title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+              onClick: () => {
+                if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                else patch({ voiceModeActive: true, voiceStageMinimized: false })
+              },
+            }, h(Icon, { name: 'mic', size: 13 })),
           ),
-          h('button', {
-            type: 'button',
-            className: 'cui-sq-btn',
-            style: { width: 30, height: 30 },
-            title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-            onClick: () => {
-              if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-              else patch({ voiceModeActive: true, voiceStageMinimized: false })
-            },
-          }, h(Icon, { name: 'mic', size: 13 })),
         ),
     renderPatOverlay(),
     h(CuiTooltipLayer, null),

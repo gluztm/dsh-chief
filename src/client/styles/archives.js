@@ -702,10 +702,13 @@ export const CSS_ARCHIVES = `
     transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
   }
   .dnb-effort-btn[data-active="1"] {
-    background: rgba(99, 102, 241, 0.16);
-    color: #a5b4fc;
-    border-color: rgba(129, 140, 248, 0.45);
+    background: var(--cui-accent-soft, rgba(99, 102, 241, 0.16));
+    color: var(--cui-accent-hi, #a5b4fc);
+    border-color: var(--cui-accent-border, rgba(129, 140, 248, 0.45));
     font-weight: 600;
+  }
+  html[data-ds-theme-source="light"] .dnb-effort-btn[data-active="1"] {
+    color: var(--cui-accent, #4f46e5);
   }
   .dnb-chat-effort-badge {
     display: inline-flex;
@@ -715,8 +718,11 @@ export const CSS_ARCHIVES = `
     border-radius: 999px;
     font-size: 9.5px;
     font-weight: 600;
-    background: rgba(99, 102, 241, 0.12);
-    color: #a5b4fc;
+    background: var(--cui-accent-soft, rgba(99, 102, 241, 0.12));
+    color: var(--cui-accent-hi, #a5b4fc);
+  }
+  html[data-ds-theme-source="light"] .dnb-chat-effort-badge {
+    color: var(--cui-accent, #4f46e5);
   }
   @keyframes dnb-obj-flash-red {
     0%, 100% {

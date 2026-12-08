@@ -7,15 +7,19 @@
 import { React, h } from '../react-runtime.js'
 import { STATUSES, STATUS_LABEL, STATUS_BADGE, SIX_GOAL_ROWS_META, THINKING_EFFORT_OPTIONS, DEFAULT_UI_SKIN } from '../constants.js'
 import { bi, statusBadge, effortMeta } from '../i18n.js'
-import { store, patch } from '../store.js'
+import { store, patch, saveUiSkin, saveFontScale, openChiefInMainPage, openChiefInRightbar, scrollWorkspaceSection } from '../store.js'
 import {
   submitChiefBar,
+  loadChiefView,
   loadArchives,
   loadArchiveDetail,
   searchColdArchives,
   refresh,
   searchBoard,
+  copyText,
 } from '../api.js'
+import { buildSessionReportMarkdown } from '../report.js'
+import { CUI_THEMES, CUI_THEME_ORDER, cuiSkinFromTheme, cuiSaveTheme } from '../v3/themes.js'
 
 export function Icon({ name, size = 14, style, className = '', filled = false }) {
   const props = {
@@ -352,6 +356,15 @@ export function Icon({ name, size = 14, style, className = '', filled = false })
         h('path', { d: 'M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z' }),
         h('circle', { cx: 12, cy: 12, r: 2.8 }),
       )
+    case 'reply':
+      return h('svg', props,
+        h('polyline', { points: '9 17 4 12 9 7' }),
+        h('path', { d: 'M20 18v-2a4 4 0 0 0-4-4H4' }),
+      )
+    case 'command':
+      return h('svg', props,
+        h('path', { d: 'M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3z' }),
+      )
     default:
       return null
   }
@@ -418,51 +431,178 @@ export function Switch({ checked, onChange, disabled = false, title = '', small 
 }
 
 export function SearchDrawer({ view }) {
+  const [activeIdx, setActiveIdx] = React.useState(0)
   if (!view.searchOpen) return null
+  const rawQuery = String(view.askText || '')
+  const trimmedQuery = rawQuery.trim()
+  const isCmdPrefix = trimmedQuery.startsWith('>') || trimmedQuery.startsWith('/')
+  const showCommands = trimmedQuery === '' || isCmdPrefix
+  const cmdFilter = isCmdPrefix ? trimmedQuery.slice(1).trim().toLowerCase() : ''
+
+  const allCommands = [
+    { cmdId: 'nav-chief', badge: bi('导航', 'Nav'), title: bi('切到 主页 (汇报与建议)', 'Go to Home (Brief & Q&A)'), hint: 'Alt+1', keywords: 'zhuye huibao home chief 1', run: () => patch({ tab: 'chief', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-tasks', badge: bi('导航', 'Nav'), title: bi('切到 任务 (目标与流光图)', 'Go to Tasks (Goal & Flow)'), hint: 'Alt+2', keywords: 'renwu tasks flow plan 2', run: () => patch({ tab: 'tasks', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-peers', badge: bi('导航', 'Nav'), title: bi('切到 协同 (子代理与编队)', 'Go to Peers (Squad & Windows)'), hint: 'Alt+3', keywords: 'xietong peers squad subagent 3', run: () => patch({ tab: 'peers', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-archive', badge: bi('导航', 'Nav'), title: bi('切到 资料 (档案柜与桌面)', 'Go to Docs (Archives & Desk)'), hint: 'Alt+4', keywords: 'ziliao docs archives desk 4', run: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-extmem', badge: bi('导航', 'Nav'), title: bi('切到 记忆 (私密记忆与星图)', 'Go to Memory (Private Vault)'), hint: 'Alt+5', keywords: 'jiyi memory starfield 5', run: () => patch({ tab: 'extmem', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-boundaries', badge: bi('安全', 'Guard'), title: bi('打开 安全边界与物理拦截墙', 'Open Safety Guards & Walls'), hint: '', keywords: 'anquan guard walls boundaries', run: () => patch({ tab: 'boundaries', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-settings', badge: bi('设置', 'Pref'), title: bi('打开 偏好设置', 'Open Preferences'), hint: '', keywords: 'shezhi settings pref', run: () => patch({ settingsOpen: true, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-portability', badge: bi('迁移', 'Backup'), title: bi('打开 导入导出与体检快照', 'Open Export / Import & Snapshot'), hint: '', keywords: 'qianyi daoru daochu export import backup', run: () => { patch({ settingsOpen: true, settingsSubTab: 'data', themeOpen: false, searchOpen: false }); scrollWorkspaceSection('settings-portability') } },
+    { cmdId: 'act-inspect', badge: bi('巡检', 'Inspect'), title: bi('立即巡检并更新最新摘要', 'Inspect & Refresh Live Summary'), hint: '', keywords: 'xunjian zhaiyao inspect refresh digest', run: () => { patch({ searchOpen: false }); void loadChiefView(true) } },
+    {
+      cmdId: 'act-copy-report',
+      badge: bi('导出', 'Report'),
+      title: bi('复制当前复盘报告 (Markdown)', 'Copy Session Retrospective (Markdown)'),
+      hint: '',
+      keywords: 'fupan baogao report copy markdown',
+      run: () => {
+        const md = buildSessionReportMarkdown({
+          board: store.board,
+          secView: store.secView,
+          chiefMeta: store.chiefMeta,
+          subagents: store.subagents,
+          guardWalls: store.guardWalls,
+          sessionId: store.sessionId,
+        })
+        copyText(md, bi('📋 复盘报告已复制到剪贴板', '📋 Report copied to clipboard'))
+        patch({ searchOpen: false })
+      },
+    },
+    {
+      cmdId: 'act-layout-toggle',
+      badge: bi('视口', 'View'),
+      title: (store.panel === 'dsh-chief' || store.convView) ? bi('切回右侧栏布局', 'Switch to Right Sidebar') : bi('在主页面全屏打开', 'Open Full Page View'),
+      hint: '',
+      keywords: 'quanping cebianlan layout page sidebar',
+      run: () => {
+        patch({ searchOpen: false })
+        if (store.panel === 'dsh-chief' || store.convView) openChiefInRightbar()
+        else openChiefInMainPage()
+      },
+    },
+    ...CUI_THEME_ORDER.map(tid => {
+      const spec = CUI_THEMES[tid]
+      return {
+        cmdId: `theme-${tid}`,
+        badge: bi('主题', 'Theme'),
+        title: bi(`切换外观：${spec.nameZh}`, `Theme: ${spec.nameEn}`),
+        hint: bi(spec.shortZh, spec.shortEn),
+        keywords: `zhuti theme ${tid} ${spec.nameZh} ${spec.nameEn} ${spec.shortZh}`,
+        run: () => {
+          cuiSaveTheme(tid)
+          saveUiSkin(cuiSkinFromTheme(tid))
+          patch({ searchOpen: false, notice: bi(`已切换：${spec.nameZh}`, `Theme: ${spec.nameEn}`) })
+        },
+      }
+    }),
+    ...[
+      { key: 'compact', zh: '紧凑 (S)', en: 'Compact (S)', hint: 'S' },
+      { key: 'standard', zh: '标准 (M)', en: 'Standard (M)', hint: 'M' },
+      { key: 'large', zh: '大字 (L)', en: 'Large (L)', hint: 'L' },
+    ].map(sc => ({
+      cmdId: `scale-${sc.key}`,
+      badge: bi('字号', 'Font'),
+      title: bi(`字号：${sc.zh}`, `Font Size: ${sc.en}`),
+      hint: sc.hint,
+      keywords: `zihao font ${sc.key} ${sc.zh}`,
+      run: () => {
+        saveFontScale(sc.key)
+        patch({ searchOpen: false })
+      },
+    })),
+  ]
+
+  const visibleCommands = cmdFilter
+    ? allCommands.filter(c => `${c.title} ${c.badge} ${c.keywords}`.toLowerCase().includes(cmdFilter))
+    : allCommands
+  const searchHits = Array.isArray(view.askHits) ? view.askHits : []
+  const navLen = showCommands ? visibleCommands.length : searchHits.length
+  const clampedIdx = navLen > 0 ? Math.max(0, Math.min(activeIdx, navLen - 1)) : 0
+
+  const openHit = (item) => {
+    if (!item) return
+    const nextPatch = { tab: item.tab || 'chief', searchOpen: false, settingsOpen: false, themeOpen: false }
+    if (item.tab === 'tasks') nextPatch.selectedTaskId = item.id
+    if (item.tab === 'archive' && item.archiveId) {
+      nextPatch.archiveOpenFolders = { ...(store.archiveOpenFolders || {}), ...(item.folderId ? { [item.folderId]: true } : {}) }
+      nextPatch.archiveOpenFiles = { ...(store.archiveOpenFiles || {}), [item.archiveId]: true }
+      patch(nextPatch)
+      void loadArchives(false)
+      void loadArchiveDetail(item.archiveId, false)
+      return
+    }
+    patch(nextPatch)
+  }
+
   const run = () => {
-    const text = (view.askText || '').trim()
+    const text = trimmedQuery
     if (!text) return
     const hits = searchBoard(text)
     patch({ askHits: hits, askNote: '' })
   }
   const askModel = () => {
-    const text = (view.askText || '').trim()
-    if (!text) return
+    const text = trimmedQuery
+    if (!text || isCmdPrefix) return
     patch({ secInput: text, secTarget: 'auto', searchOpen: false, askHits: null })
     void submitChiefBar()
   }
 
   return h(
     'div',
-    { style: { padding: '0 12px 8px', flexShrink: 0 }, className: 'dnb-view' },
+    { className: 'cui-cmd-palette', 'data-cui-command-palette': '1' },
     h(
       'div',
       { style: { display: 'flex', gap: 6, alignItems: 'center' } },
       h('input', {
         className: 'dnb-input',
         style: { borderRadius: 99, paddingLeft: 12, height: 30 },
-        placeholder: bi('搜记忆、任务或协同消息…', 'Search memory, tasks, or messages…'),
+        placeholder: bi('搜记忆/任务，或输入 > 执行快捷命令…', 'Search board, or type > for commands…'),
         autoFocus: true,
-        value: view.askText || '',
+        value: rawQuery,
         onChange: e => {
           const val = e.target.value
-          patch({ askText: val, askHits: val.trim() ? searchBoard(val) : null })
+          const clean = val.trim()
+          const isCmd = clean.startsWith('>') || clean.startsWith('/')
+          setActiveIdx(0)
+          patch({ askText: val, askHits: clean && !isCmd ? searchBoard(val) : null })
         },
         onKeyDown: e => {
-          if (e.key === 'Enter') run()
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            if (navLen > 0) setActiveIdx((clampedIdx + 1) % navLen)
+            return
+          }
+          if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            if (navLen > 0) setActiveIdx((clampedIdx - 1 + navLen) % navLen)
+            return
+          }
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            if (showCommands && visibleCommands[clampedIdx]) {
+              visibleCommands[clampedIdx].run()
+              return
+            }
+            if (!showCommands && searchHits[clampedIdx]) {
+              openHit(searchHits[clampedIdx])
+              return
+            }
+            run()
+            return
+          }
           if (e.key === 'Escape') patch({ searchOpen: false, askHits: null })
         },
       }),
-      (view.askText || '').trim()
+      trimmedQuery && !isCmdPrefix
         ? h('button', {
             className: 'dnb-pill',
             style: { height: 30 },
             disabled: view.archiveSearchBusy,
-            onClick: () => void searchColdArchives(view.askText),
+            onClick: () => void searchColdArchives(rawQuery),
             title: bi('搜一搜收起来的长期历史档案', 'Search archived history files on demand'),
           }, h(Icon, { name: 'archive', size: 12 }), view.archiveSearchBusy ? bi('搜索中…', 'Searching…') : bi('搜旧档案', 'Archives'))
         : null,
-      (view.askText || '').trim()
+      trimmedQuery && !isCmdPrefix
         ? h('button', {
             className: 'dnb-pill dnb-pill-accent',
             style: { height: 30 },
@@ -471,42 +611,62 @@ export function SearchDrawer({ view }) {
           }, h(Icon, { name: 'sparkles', size: 12 }), bi('问助手', 'Ask Chief'))
         : null,
     ),
-    Array.isArray(view.askHits)
+    showCommands
       ? h(
-          'div',
-          { className: 'dnb-group', style: { marginTop: 6, marginBottom: 0, maxHeight: 180, overflow: 'auto' } },
-          view.askHits.length
-            ? view.askHits.map((item, idx) =>
-                h(
-                  'div',
-                  {
-                    key: item.id + '-' + idx,
-                    className: 'dnb-cell dnb-cell-hover',
-                    style: { cursor: 'pointer', padding: '7px 12px' },
-                    onClick: () => {
-                      const nextPatch = { tab: item.tab || 'chief', searchOpen: false }
-                      if (item.tab === 'tasks') nextPatch.selectedTaskId = item.id
-                      if (item.tab === 'archive' && item.archiveId) {
-                        nextPatch.archiveOpenFolders = { ...(store.archiveOpenFolders || {}), ...(item.folderId ? { [item.folderId]: true } : {}) }
-                        nextPatch.archiveOpenFiles = { ...(store.archiveOpenFiles || {}), [item.archiveId]: true }
-                        patch(nextPatch)
-                        void loadArchives(false)
-                        void loadArchiveDetail(item.archiveId, false)
-                        return
-                      }
-                      patch(nextPatch)
+          React.Fragment,
+          null,
+          h(
+            'div',
+            { className: 'cui-cmd-list', 'data-cui-cmd-list': '1' },
+            visibleCommands.length
+              ? visibleCommands.map((cmd, idx) =>
+                  h(
+                    'button',
+                    {
+                      key: cmd.cmdId,
+                      type: 'button',
+                      className: 'cui-cmd-item',
+                      'data-cmd-id': cmd.cmdId,
+                      'data-active': idx === clampedIdx ? '1' : '0',
+                      onMouseEnter: () => setActiveIdx(idx),
+                      onClick: () => cmd.run(),
                     },
-                  },
-                  h('span', { className: 'dnb-tag', style: { color: 'var(--dnb-accent)' } }, item.kind),
-                  h('div', { style: { flex: 1, minWidth: 0 } },
-                    h('div', { style: { fontWeight: 500, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title),
-                    item.snippet ? h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.snippet) : null,
+                    h('span', { className: 'cui-cmd-badge' }, cmd.badge),
+                    h('span', { className: 'cui-cmd-title' }, cmd.title),
+                    cmd.hint ? h('span', { className: 'cui-cmd-hint' }, cmd.hint) : null,
                   ),
-                ),
-              )
-            : h('div', { style: { padding: '10px 12px', fontSize: 11.5, color: 'var(--dnb-text-3)', textAlign: 'center' } }, bi('没找到相关内容', 'No matches found')),
+                )
+              : h('div', { style: { padding: '10px 12px', fontSize: 11.5, color: 'var(--cui-muted)', textAlign: 'center' } }, bi('没有匹配的快捷命令', 'No matching commands')),
+          ),
+          h('div', { className: 'cui-cmd-foot', 'data-cui-cmd-foot': '1' },
+            bi('Alt+K 命令面板 · Alt+/ 聚焦提问 · Alt+1–5 切页 · ↑↓ 回车执行', 'Alt+K Palette · Alt+/ Focus · Alt+1–5 Tabs · ↑↓ Enter')),
         )
-      : null,
+      : (Array.isArray(view.askHits)
+          ? h(
+              'div',
+              { className: 'dnb-group', style: { marginTop: 6, marginBottom: 0, maxHeight: 200, overflow: 'auto' } },
+              view.askHits.length
+                ? view.askHits.map((item, idx) =>
+                    h(
+                      'div',
+                      {
+                        key: item.id + '-' + idx,
+                        className: 'dnb-cell dnb-cell-hover cui-cmd-hit',
+                        'data-active': idx === clampedIdx ? '1' : '0',
+                        style: { cursor: 'pointer', padding: '7px 12px' },
+                        onMouseEnter: () => setActiveIdx(idx),
+                        onClick: () => openHit(item),
+                      },
+                      h('span', { className: 'dnb-tag', style: { color: 'var(--dnb-accent)' } }, item.kind),
+                      h('div', { style: { flex: 1, minWidth: 0 } },
+                        h('div', { style: { fontWeight: 500, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title),
+                        item.snippet ? h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.snippet) : null,
+                      ),
+                    ),
+                  )
+                : h('div', { style: { padding: '10px 12px', fontSize: 11.5, color: 'var(--dnb-text-3)', textAlign: 'center' } }, bi('没找到相关内容', 'No matches found')),
+            )
+          : null),
   )
 }
 

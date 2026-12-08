@@ -7,7 +7,7 @@
  */
 
 import { React, h } from '../react-runtime.js'
-import { store, patch, focusObjectiveInPyramid } from '../store.js'
+import { store, patch, focusObjectiveInPyramid, quoteTaskForSteer } from '../store.js'
 import { shortAgentName, buildAgentHierarchy, resolveTaskAgents } from '../utils.js'
 import { bi, statusLabel } from '../i18n.js'
 import { act, sendToComposer, askLeadModel, openTaskEditor } from '../api.js'
@@ -346,6 +346,14 @@ export function TasksTab({ board, view = null, themeId = '' }) {
               top: Math.min(contextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 600) - 240),
             },
           },
+          h('div', {
+            className: 'dnb-menu-item',
+            onClick: () => {
+              const t = contextMenu.task
+              setContextMenu(null)
+              quoteTaskForSteer(t)
+            },
+          }, h(Icon, { name: 'reply', size: 13 }), '引用到输入框纠偏'),
           h('div', {
             className: 'dnb-menu-item',
             onClick: () => {

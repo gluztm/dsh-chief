@@ -383,6 +383,8 @@ export const store = {
   secRegenerating: false,
   secInput: '',
   secImages: [],
+  secQuoteTask: null,
+  blockerDockDismissKey: '',
   secDragOver: false,
   secTarget: 'auto',
   secMode: 'steer',
@@ -619,6 +621,54 @@ export function focusSecInput() {
       if (runtimeRefs.secInputEl && typeof runtimeRefs.secInputEl.focus === 'function') runtimeRefs.secInputEl.focus()
     } catch {}
   }, 30)
+}
+
+export function quoteTaskForSteer(task, opts = {}) {
+  if (!task || !task.id) return false
+  const rawAgent = String(task.subagent || task.owner || '').trim().replace(/^@+/, '')
+  const agent = rawAgent && !['agent', 'operator', 'user'].includes(rawAgent.toLowerCase()) ? rawAgent : ''
+  const secQuoteTask = {
+    id: String(task.id),
+    title: String(task.title || task.id),
+    status: String(task.status || 'todo'),
+    agent,
+    intent: String(task.intent || ''),
+    evidence: String(task.evidence || ''),
+  }
+  const targetPatch = {}
+  if (opts.keepTarget !== true) {
+    if (agent) {
+      targetPatch.secTarget = agent
+      targetPatch.secMode = secQuoteTask.status === 'doing' ? 'steer' : 'followup'
+    } else if (opts.targetLead) {
+      targetPatch.secTarget = 'lead'
+      targetPatch.secMode = 'steer'
+    }
+  }
+  const prefillPatch = typeof opts.prefill === 'string' ? { secInput: opts.prefill } : {}
+  patch({
+    secQuoteTask,
+    settingsOpen: false,
+    themeOpen: false,
+    ...targetPatch,
+    ...prefillPatch,
+  })
+  focusSecInput()
+  return true
+}
+
+export function clearQuotedTask() {
+  patch({ secQuoteTask: null })
+}
+
+export function ensureChiefVisibleForAction() {
+  const dockShown = !!(store.dock && rightbarExpanded())
+  if (store.open || store.convView || store.panel === SIDE_ID || dockShown) {
+    return true
+  }
+  const placement = (store.placementPref && store.placementPref.placement) || DEFAULT_PLACEMENT_PREF.placement
+  if (placement === 'topTab') return openChiefInMainPage()
+  return openChief()
 }
 
 export function scrollWorkspaceSection(sectionKey) {
