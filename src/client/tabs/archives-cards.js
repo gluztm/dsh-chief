@@ -24,6 +24,7 @@ import {
   copyText,
 } from '../api.js'
 import { Icon } from '../components/common.js'
+import { CuiMarkdownBody } from '../v3/markdown.js'
 
 function PaperclipPin({ paperclip = 'silver', onClick }) {
   const meta = PAPERCLIP_META[paperclip] || PAPERCLIP_META.silver
@@ -1161,7 +1162,11 @@ export function ArchiveColdCard({ p, idx, view, flippedSet, isBoundSession, open
                 { style: { padding: '6px 8px', borderRadius: 7, background: 'var(--dnb-card)', fontSize: 11.5, color: 'var(--dnb-text-2)', lineHeight: 1.5, display: 'flex', flexDirection: 'column', gap: 4 } },
                 Array.isArray(detail.points) && detail.points.length
                   ? detail.points.map((pt, pidx) => h('div', { key: pidx }, h('strong', { style: { color: 'var(--dnb-text)' } }, `• ${pt.title}：`), pt.detail || pt.cue || ''))
-                  : h('div', { style: { whiteSpace: 'pre-wrap' } }, detail.body || detail.summary || ''),
+                  : h(CuiMarkdownBody, {
+                      text: detail.body || detail.summary || '',
+                      dedupeTitle: p.title || '',
+                      allowRawToggle: true,
+                    }),
               )
             : null,
           h(

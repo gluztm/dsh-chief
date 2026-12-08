@@ -8,6 +8,7 @@
  *   - Q3: Command palette (SearchDrawer), Panel Alt shortcuts (Alt+K / Alt+/ / Alt+1..5), copy reply button & onboarding meta
  *   - Q4: 5-theme x Dark/Light CSS hygiene (T4 light selector comma-free, zero un-wrapped hardcoded indigo, 5-theme render)
  *   - Q5: Safety kernel MD5 lock (10 files), client.js bundle markers, zero banned words, ARCHITECTURE.md parity
+ *   - Q6: Zero-dependency native Markdown rendering (Wiki/Docs/Memory/Diary, H1 dedupe, XSS-safe links, 4-theme renderers)
  */
 
 import assert from 'node:assert/strict'
@@ -73,6 +74,8 @@ try {
   const tasksWidgetsMod = await import(modUrl('src/client/tabs/tasks-widgets.js'))
   const shellMod = await import(modUrl('src/client/v3/shell.js'))
   const pagesStylesMod = await import(modUrl('src/client/v3/pages-styles.js'))
+  const markdownMod = await import(modUrl('src/client/v3/markdown.js'))
+  const itemRenderersMod = await import(modUrl('src/client/v3/item-renderers.js'))
 
   i18nMod.setRuntimeUiLang('zh')
 
@@ -353,21 +356,121 @@ try {
     'data-cui-command-palette',
     'data-cui-copy-reply',
     'cui-chief-onb-meta',
+    'CuiMarkdownBody',
+    'data-cui-md',
   ]) {
     assert.ok(clientBundle.includes(marker), `Q5 client.js missing required marker: ${marker}`)
   }
 
   const archDoc = fs.readFileSync(path.join(PKG, 'docs/ARCHITECTURE.md'), 'utf8')
-  for (const expectedText of ['70 个后端模块', '32 条', '84 模块', '2.5.0', 'blocker-bar']) {
+  for (const expectedText of ['70 个后端模块', '32 条', '85 模块', '2.5.0', 'blocker-bar', 'markdown']) {
     assert.ok(archDoc.includes(expectedText), `Q5 docs/ARCHITECTURE.md missing synced fact: ${expectedText}`)
   }
 
   const banned = '\u505a\u68a6'
   assert.equal(archDoc.includes(banned), false, 'Q5 docs/ARCHITECTURE.md must contain zero banned words')
   assert.equal(blockerSrc.includes(banned), false, 'Q5 blocker-bar.js must contain zero banned words')
+  const mdSrc = fs.readFileSync(path.join(PKG, 'src/client/v3/markdown.js'), 'utf8')
+  assert.equal(mdSrc.includes('dangerouslySetInnerHTML'), false, 'Q5 markdown.js must strictly forbid dangerouslySetInnerHTML')
+  assert.equal(mdSrc.includes(banned), false, 'Q5 markdown.js must contain zero banned words')
 
   console.log('[Q5 PASS] Safety MD5 lock, client.js markers & ARCHITECTURE.md sync verified')
-  console.log('V250_PRODUCTIVITY_POLISH_GATE OK (checks=Q1-Q5)')
+
+  // =========================================================================
+  // Q6: Zero-Dependency Native Markdown Rendering Gate
+  // =========================================================================
+  const collectNodes = (node, pred, acc = [], depth = 0) => {
+    if (!node || typeof node !== 'object' || depth > 45) return acc
+    if (Array.isArray(node)) {
+      for (const c of node) collectNodes(c, pred, acc, depth)
+      return acc
+    }
+    if (pred(node)) acc.push(node)
+    if (typeof node.type === 'function' && (!node.type.prototype || !node.type.prototype.isReactComponent)) {
+      try {
+        collectNodes(node.type(node.props || {}), pred, acc, depth + 1)
+      } catch {}
+    }
+    if (node.props && node.props.children !== undefined) {
+      collectNodes(node.props.children, pred, acc, depth + 1)
+    }
+    return acc
+  }
+
+  const sampleWikiMd = [
+    '# AstrBot 云机运维入口与全栈网关拓扑',
+    '',
+    '本卷宗从 `~/.mnemon` 与 `~/.dsh/MEMORY.md` 抢救（参考 [文档](https://example.com/wiki) 与 [XSS](javascript:alert(1))）。',
+    '',
+    '## 1. SSH 入口与网关端口',
+    '- `6185`: `devin-proxy` -> `8791`/`8790` ``devin-api` 走 `/opt/astrbot-stack`。',
+    '- **主对话模型**: `claude-opus-4-6` ~~已废弃~~ *生效中*',
+    '',
+    '```bash',
+    'ssh astrbot "docker exec -i astrbot python3 -"',
+    '```',
+    '',
+    '| 服务 | 端口 | 说明 |',
+    '| --- | :---: | --- |',
+    '| gateway | `8787` | 反向代理 |',
+    '',
+    '> 禁止跳过 **健康检查**',
+    '',
+    '- [x] 验证通过',
+  ].join('\n')
+
+  const strippedPreview = markdownMod.cuiStripMarkdownPreview(sampleWikiMd)
+  assert.equal(strippedPreview.includes('##'), false, 'Q6 cuiStripMarkdownPreview removes heading hashes')
+  assert.equal(strippedPreview.includes('`'), false, 'Q6 cuiStripMarkdownPreview removes backticks')
+  assert.ok(strippedPreview.includes('AstrBot'), 'Q6 cuiStripMarkdownPreview preserves readable text')
+
+  const mdTree = markdownMod.CuiMarkdownBody({
+    text: sampleWikiMd,
+    dedupeTitle: 'AstrBot 云机运维入口与全栈网关拓扑',
+    allowRawToggle: true,
+  })
+  assert.ok(mdTree && mdTree.props && mdTree.props['data-cui-md'] === '1', 'Q6 CuiMarkdownBody renders [data-cui-md="1"]')
+  assert.equal(findNode(mdTree, n => String(n.props?.className || '').includes('cui-md-h1')), null, 'Q6 dedupes matching first H1 title')
+  assert.ok(findNode(mdTree, n => String(n.props?.className || '').includes('cui-md-h2')), 'Q6 renders H2 heading')
+  const codeNodes = collectNodes(mdTree, n => n.type === 'code' && String(n.props?.className || '').includes('cui-md-code'))
+  const codeTexts = codeNodes.map(n => nodeText(n))
+  assert.ok(codeTexts.includes('6185') && codeTexts.includes('devin-proxy') && codeTexts.includes('devin-api'), 'Q6 handles adjacent & malformed double-backtick code spans: ' + JSON.stringify(codeTexts))
+  assert.ok(findNode(mdTree, n => String(n.props?.className || '').includes('cui-md-codeblock')), 'Q6 renders fenced codeblock')
+  assert.ok(findNode(mdTree, n => String(n.props?.className || '').includes('cui-md-table')), 'Q6 renders markdown table')
+  assert.ok(findNode(mdTree, n => String(n.props?.className || '').includes('cui-md-quote')), 'Q6 renders blockquote')
+  assert.ok(findNode(mdTree, n => n.props && n.props['data-cui-md-raw-toggle'] === '1'), 'Q6 exposes raw source toggle when markdown syntax exists')
+
+  const safeLinks = collectNodes(mdTree, n => n.type === 'a')
+  assert.equal(safeLinks.length, 1, 'Q6 renders only http/https/mailto links and strips javascript: link')
+  assert.equal(safeLinks[0].props.href, 'https://example.com/wiki', 'Q6 preserves safe https href')
+
+  // Verify all 4 CuiDocsListRenderer theme structures render native Markdown body
+  for (const themeKey of ['linen', 'glass', 'prism', 'slate']) {
+    const docsTree = itemRenderersMod.CuiDocsListRenderer({
+      themeId: themeKey,
+      docs: [{
+        id: 'wiki-q6',
+        _scope: 'global',
+        dossierKind: 'wiki',
+        title: 'AstrBot 云机运维入口与全栈网关拓扑',
+        summary: '## 1. SSH 入口',
+        tags: ['AstrBot', 'SSH'],
+      }],
+      detailsMap: {
+        'wiki-q6': { body: sampleWikiMd },
+      },
+      expandedId: 'global:wiki-q6',
+      isBoundSession: true,
+      onToggleExpand: () => {},
+      onRelay: () => {},
+      onToggleDesktop: () => {},
+      onEdit: () => {},
+      onArchive: () => {},
+    })
+    assert.ok(findNode(docsTree, n => n.props && n.props['data-cui-md'] === '1'), `Q6 CuiDocsListRenderer (${themeKey}) renders CuiMarkdownBody`)
+  }
+  console.log('[Q6 PASS] Native Markdown parser, H1 dedupe, XSS guard, code tolerance & 4-theme doc render verified')
+  console.log('V250_PRODUCTIVITY_POLISH_GATE OK (checks=Q1-Q6)')
 } catch (err) {
   console.error('V250_PRODUCTIVITY_POLISH_GATE FAILED:', err)
   process.exit(1)

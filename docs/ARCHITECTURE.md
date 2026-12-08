@@ -75,12 +75,12 @@
 
 ---
 
-## 五、客户端 ES Module 结构（`src/client/` 84 模块 → `client.js`）
+## 五、客户端 ES Module 结构（`src/client/` 85 模块 → `client.js`）
 
 由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)，`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `2.5.0`：
 
 - **基础与语音引擎**：`react-runtime.js`、`constants.js`、`i18n.js`（`zh/en` 切换）、`store.js`（唯一客户端可变状态，含 `archiveInFlightScopes` 按作用域并发刷新锁与宿主毛玻璃持久化）、`utils.js`、`notify.js`、`report.js`、`custom-theme.js`（WCAG 双模派生 + 社区配色 + JSON 导入导出 + 服务端同步）、`tts.js`（跨热重载/标签页全局音频互斥协调器）与 `voice-recorder.js`（去直流/增益归一化、600ms 自适应预录 VAD 与三层唤醒匹配）。
 - **通信与样式**：`api.js` + `api/{archives,board,chief,transport}.js`；`styles.js` + `styles/{archives,base,bubble,chief,extmem,modals,skins,tasks-flow,theme,tts,v180}.js` 及 `styles/skins/{cards,components,palettes,surfaces}.js`。
 - **组件与弹窗**：`components/{common,modals,Panel,PortabilityPanel}.js` + `components/modals/{intervention,pickers,safety,theme-diy,workflow}.js`（含模型选择器互补与隐私提示、顶栏昵称摸头/版本号/极简星星及合一主状态胶囊、三域迁移与排障导出/Dry-Run 预览/3 槽回滚面板，以及 `Alt+K` 极速搜索与命令面板）。
-- **V3 五套主题与样式层（`v3/` 24 模块）**：`v3/{advisor-turn-tail,blocker-bar,themes,shell,styles,pages-styles,theme-pickers,page-chrome,docs-view,memory-view,item-renderers,settings-section,voice-stage}.js` + `v3/styles/{class-theme,interactions,shell-base,glass,linen,prism,slate,switcher-base,pages-core,pages-vault,pages-voice-settings,tactile-themes}.js` — 承接「经典纯粹置顶 + 精密蓝图 / 温润纸感 / 晨雾琉璃 / 星夜幻想」5 套主题 × 黑白模式全量按钮与边框触感统一体系、对话流 `conversation.chat.turnTail` 实时轻量顾问状态胶囊、宿主 `conversation.input.dock` 统一阻塞队列条与任务 Quote-to-Steer 引用纠偏胶囊、常驻认知桌面舞台与原地调容抽屉、单段合并 5 维画像、全局不裁切 `CuiTooltipLayer` 悬停提示层与宿主原生设置集成。
+- **V3 五套主题与样式层（`v3/` 25 模块）**：`v3/{advisor-turn-tail,blocker-bar,markdown,themes,shell,styles,pages-styles,theme-pickers,page-chrome,docs-view,memory-view,item-renderers,settings-section,voice-stage}.js` + `v3/styles/{class-theme,interactions,shell-base,glass,linen,prism,slate,switcher-base,pages-core,pages-vault,pages-voice-settings,tactile-themes}.js` — 承接「经典纯粹置顶 + 精密蓝图 / 温润纸感 / 晨雾琉璃 / 星夜幻想」5 套主题 × 黑白模式全量按钮与边框触感统一体系、对话流 `conversation.chat.turnTail` 实时轻量顾问状态胶囊、宿主 `conversation.input.dock` 统一阻塞队列条与任务 Quote-to-Steer 引用纠偏胶囊、零依赖纯 React 原生 Markdown 渲染器（资料/Wiki/冷库/记忆/日记）、常驻认知桌面舞台与原地调容抽屉、单段合并 5 维画像、全局不裁切 `CuiTooltipLayer` 悬停提示层与宿主原生设置集成。
 - **页签视图**：`tabs/{chief,chief-composer,chief-tactical-menu,chief-voice-controller,tasks,tasks-flow,tasks-widgets,peers,archives,archives-cards,extmem,extmem-starfield,extmem-starfield-shared,extmem-starfield-2d,extmem-starfield-3d,extmem-starfield-engine,extmem-studio,boundaries,plan,settings}.js`（`主页 / 任务 / 协同 / 资料 / 记忆` + `边界 / 设置`、语音舞台、2D/3D 记忆星图与档案 `🎙️ 手记` 子页签）。

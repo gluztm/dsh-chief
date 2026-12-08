@@ -18,6 +18,7 @@ import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
 import { clampTitle, timeLabel } from '../utils.js'
 import { cuiSplitMemoryText, CUI_DEFAULT_THEME } from './themes.js'
+import { CuiMarkdownBody, cuiStripMarkdownPreview } from './markdown.js'
 import { Icon } from '../components/common.js'
 
 const CUI_MEM_BUCKET_META = {
@@ -130,11 +131,12 @@ function cuiDocTagsList(it) {
 }
 
 function cuiExtractDocContent(it, detail) {
-  const preview = String(it.summary || it.hookCue || (Array.isArray(it.pointPreviews) && it.pointPreviews[0]) || '').replace(/\s+/g, ' ').trim()
+  const rawPreview = String(it.summary || it.hookCue || (Array.isArray(it.pointPreviews) && it.pointPreviews[0]) || '').trim()
+  const preview = cuiStripMarkdownPreview(rawPreview)
   const pts = Array.isArray(detail && detail.points) ? detail.points : []
   const fullText = (detail && detail.body)
     || (pts.length > 0 ? pts.map((p, idx) => `${idx + 1}. ${p.title || ''}${p.detail ? `\n   ${p.detail}` : (p.cue ? `\n   ${p.cue}` : '')}`).join('\n') : '')
-    || preview
+    || rawPreview
     || bi('暂无正文内容，点击下方编辑补全。', 'No body text yet.')
   const ptsCount = pts.length || Number(it.pointCount || 0) || (Array.isArray(it.pointPreviews) ? it.pointPreviews.length : 0)
   return { preview, fullText, ptsCount }
@@ -301,7 +303,7 @@ export function CuiMemoryListRenderer({
             ),
             h('div', { className: 'cui-ed-entry-title cui-mem-note-title' }, parsed.title),
             !isExpanded && parsed.preview
-              ? h('div', { className: 'cui-ed-entry-preview' }, parsed.preview)
+              ? h('div', { className: 'cui-ed-entry-preview' }, cuiStripMarkdownPreview(parsed.preview))
               : null,
           ),
           isExpanded
@@ -313,7 +315,11 @@ export function CuiMemoryListRenderer({
                   : h(
                       React.Fragment,
                       null,
-                      h('div', { className: 'cui-ed-quote-body' }, parsed.full),
+                      h(CuiMarkdownBody, {
+                        text: parsed.full,
+                        className: 'cui-ed-quote-body',
+                        dedupeTitle: parsed.title,
+                      }),
                       h(
                         'div',
                         { className: 'cui-ed-quote-foot' },
@@ -407,7 +413,7 @@ export function CuiMemoryListRenderer({
                 ),
               ),
               !isExpanded && parsed.preview
-                ? h('div', { className: 'cui-cdx-card-preview' }, parsed.preview)
+                ? h('div', { className: 'cui-cdx-card-preview' }, cuiStripMarkdownPreview(parsed.preview))
                 : null,
             ),
           ),
@@ -426,7 +432,12 @@ export function CuiMemoryListRenderer({
                   { className: 'cui-cdx-pane-body' },
                   isEditing
                     ? cuiRenderMemoryEditor({ editDraft, savingEdit, onChangeDraft, onCancelEdit, onSaveEdit, it })
-                    : h('div', { className: 'cui-well-body', style: { fontFamily: 'var(--cui-font-sans)' } }, parsed.full),
+                    : h(CuiMarkdownBody, {
+                        text: parsed.full,
+                        className: 'cui-well-body',
+                        style: { fontFamily: 'var(--cui-font-sans)' },
+                        dedupeTitle: parsed.title,
+                      }),
                 ),
                 !isEditing
                   ? h(
@@ -500,7 +511,7 @@ export function CuiMemoryListRenderer({
               { className: 'cui-prm-row-main' },
               h('div', { className: 'cui-prm-row-title' }, parsed.title),
               !isExpanded && parsed.preview
-                ? h('div', { className: 'cui-prm-row-preview' }, parsed.preview)
+                ? h('div', { className: 'cui-prm-row-preview' }, cuiStripMarkdownPreview(parsed.preview))
                 : null,
             ),
             h(
@@ -521,7 +532,11 @@ export function CuiMemoryListRenderer({
                   : h(
                       React.Fragment,
                       null,
-                      h('div', { className: 'cui-well-body' }, parsed.full),
+                      h(CuiMarkdownBody, {
+                        text: parsed.full,
+                        className: 'cui-well-body',
+                        dedupeTitle: parsed.title,
+                      }),
                       h(
                         'div',
                         { className: 'cui-prm-kv-row' },
@@ -617,7 +632,7 @@ export function CuiMemoryListRenderer({
               ),
             ),
             !isExpanded && parsed.preview
-              ? h('div', { className: 'cui-card-preview' }, parsed.preview)
+              ? h('div', { className: 'cui-card-preview' }, cuiStripMarkdownPreview(parsed.preview))
               : null,
           ),
         ),
@@ -630,7 +645,11 @@ export function CuiMemoryListRenderer({
                 : h(
                     React.Fragment,
                     null,
-                    h('div', { className: 'cui-well-body' }, parsed.full),
+                    h(CuiMarkdownBody, {
+                      text: parsed.full,
+                      className: 'cui-well-body',
+                      dedupeTitle: parsed.title,
+                    }),
                     h(
                       'div',
                       { className: 'cui-well-actions' },
@@ -749,7 +768,12 @@ export function CuiDocsListRenderer({
                 { className: 'cui-ed-quote-drawer', onClick: e => e.stopPropagation() },
                 !detail && !preview
                   ? h('div', { style: { fontSize: 11.5, color: 'var(--cui-faint)' } }, bi('正在读取完整经验卷宗…', 'Loading playbook…'))
-                  : h('div', { className: 'cui-ed-quote-body' }, fullText),
+                  : h(CuiMarkdownBody, {
+                      text: fullText,
+                      className: 'cui-ed-quote-body',
+                      dedupeTitle: it.title || '',
+                      allowRawToggle: true,
+                    }),
                 h(
                   'div',
                   { className: 'cui-ed-quote-foot' },
@@ -850,7 +874,13 @@ export function CuiDocsListRenderer({
                   { className: 'cui-cdx-pane-body' },
                   !detail && !preview
                     ? h('div', { style: { fontSize: 11.5, color: 'var(--cui-faint)' } }, bi('正在读取完整经验卷宗…', 'Loading playbook…'))
-                    : h('div', { className: 'cui-well-body', style: { fontFamily: 'var(--cui-font-sans)' } }, fullText),
+                    : h(CuiMarkdownBody, {
+                        text: fullText,
+                        className: 'cui-well-body',
+                        style: { fontFamily: 'var(--cui-font-sans)' },
+                        dedupeTitle: it.title || '',
+                        allowRawToggle: true,
+                      }),
                 ),
                 h(
                   'div',
@@ -948,7 +978,12 @@ export function CuiDocsListRenderer({
                 h('div', { className: 'cui-prm-spectrum-line', 'aria-hidden': 'true' }),
                 !detail && !preview
                   ? h('div', { style: { fontSize: 11.5, color: 'var(--cui-faint)' } }, bi('正在读取完整经验卷宗…', 'Loading playbook…'))
-                  : h('div', { className: 'cui-well-body' }, fullText),
+                  : h(CuiMarkdownBody, {
+                      text: fullText,
+                      className: 'cui-well-body',
+                      dedupeTitle: it.title || '',
+                      allowRawToggle: true,
+                    }),
                 h(
                   'div',
                   { className: 'cui-prm-kv-row' },
@@ -1041,7 +1076,12 @@ export function CuiDocsListRenderer({
               { className: 'cui-well-box', onClick: e => e.stopPropagation() },
               !detail && !preview
                 ? h('div', { style: { fontSize: 11.5, color: 'var(--cui-faint)' } }, bi('正在读取完整经验卷宗…', 'Loading playbook…'))
-                : h('div', { className: 'cui-well-body' }, fullText),
+                : h(CuiMarkdownBody, {
+                    text: fullText,
+                    className: 'cui-well-body',
+                    dedupeTitle: it.title || '',
+                    allowRawToggle: true,
+                  }),
               h(
                 'div',
                 { className: 'cui-well-actions' },

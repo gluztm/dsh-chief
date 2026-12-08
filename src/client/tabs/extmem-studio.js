@@ -10,6 +10,7 @@ import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
 import { patch } from '../store.js'
 import { Icon } from '../components/common.js'
+import { CuiMarkdownBody } from '../v3/markdown.js'
 
 const EXTMEM_PROFILE_MAX_CHARS = 650
 
@@ -321,8 +322,11 @@ export function ExtMemDiaryView({
                       }, bi('保存修改', 'Save')),
                     ),
                   )
-                : h('div', { style: { fontSize: 12.2, lineHeight: 1.6, color: 'var(--dnb-text-2)', whiteSpace: 'pre-wrap' } },
-                    entry.summary),
+                : h(CuiMarkdownBody, {
+                    text: entry.summary || '',
+                    dedupeTitle: entry.title || '',
+                    style: { fontSize: 12.2, lineHeight: 1.6, color: 'var(--dnb-text-2)' },
+                  }),
               Array.isArray(entry.highlights) && entry.highlights.length > 0 && !isEdit
                 ? h(
                     'div',
