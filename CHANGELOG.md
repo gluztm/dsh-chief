@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **冷缓存唤醒瘦身（Cold-Resume Compact）**：严格保护热 KV 前缀缓存（热窗口内自动跳过绝不硬压）；仅在闲置超过 `coldCacheTtlMin` 且上下文达到 `coldResumeMinTokens` 且处于非运行态时，依次执行「宿主机 `toolResultPruner.pruneSession` 剪枝旧大块工具输出 → 抢救关键工程细节入本会话档案柜 → 宿主合规 `/compact`」。L0/L1 在阻塞队列条呈递轻提示 `cold_resume` 一键触发；L2/L3 可勾选在 `watchdogTimer` 中静默自动执行。
 - **已完成子代理自动沉淀收纳（零破坏宿主日志）**：在「协同」页签与后台 `watchdogTimer` 中，对已完工并超出等待窗口的子代理提炼交付摘要与避坑经验写入本会话档案柜，将其从主活跃区收纳进可折叠的 `[已沉淀归档子代理]` 抽屉（支持跳档与一键还原），并清理参谋侧临时缓存；**绝不修改、移动或删除 `%DSH_HOME%/sessions/` 下任何 DSH 原生 JSONL 日志**。
 - **三域轻量体积体检**：在迁移概览条实时汇报参谋存储字节、可归档/已归档子代理数及前缀缓存冷热状态，配备「📦 沉淀子代理」「🧊 冷瘦身」快捷按钮，并在设置「安全」页新增折叠配置卡。
+- **进展摘要本局隔离与实时对话流感知（`v6-live-session-scoped`）**：在无环叶子模块 `turn-digest.js` 中补全 `collectLiveConversationsDigest` 对初始任务指令与最近推进工具/回复的完整采集并接入 `buildNarrativeInput`；摘要生成与离线兜底严格隔离当前会话专属目标/边界/锚点与本局/已上桌档案，禁止无关跨会话全局钩子 `globalHookIndex`、全局共享 `pinnedBounds` 与全局继承目标污染新会话摘要；同时修复极简战报误把反引号短词和短文件名替换成「对应能力」「相关模块」的问题，新增永久回归门禁 `H8`。
+- **冷瘦身 / 沉淀 / 冷藏全链路交互反馈修复**：修复 `PortabilityPanel.js` 调用未定义 `flashStatus` 导致的静默无反馈吞错，以及 `docs-view.js` `precipitateConfirm` 键名拼写错误导致资料卡片点击「🧊 冷藏」无响应（同步支持本局档案一键引导至全局提炼）；为迁移面板、主对话/助手阻塞条及协同子代理抽屉统一补齐按钮忙碌态、内联结构化回执、热缓存跳过时的「仍要立即强压」入口及还原反馈，新增静态/集成门禁 `H9`。
 
 ### 🔌 二、Phase 2 Core 扩展总线（`dsh-chief.extension/v1`）
 - **后端服务契约（`ctx.provide('dshChief', busApi)`，Core 扩展增量总计 40,070 B ≤ 40 KB）**：

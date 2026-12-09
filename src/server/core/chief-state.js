@@ -959,7 +959,7 @@ export function setPeerLink(rootA, rootB, linked) {
       const nextCluster = getLinkedCluster(state, sid)
       const nextSig = computeClusterSig(nextCluster)
       if (!ws.narrative || ws.narrative.clusterSig !== nextSig) {
-        ws.narrative = { hash: '', text: '', at: 0, byModel: '', clusterSig: nextSig }
+        ws.narrative = { hash: '', text: '', at: 0, byModel: '', clusterSig: nextSig, formatRev: '', conciseBrief: false }
       }
       if (!linked) {
         ws.seenFactsAt = { [sid]: now }

@@ -5,6 +5,8 @@
  *   1. `stripUndefinedDeep(value)`：递归剥离 `undefined` 字段，满足 DSH `lossless JSON` 工具输出契约。
  *   2. `extractLatestTurnDigest(agent, turn, opts)`：提取首条原始任务（初心基线）、最新诉求、
  *      可调窗口对话文本摘要、工具痕迹、当前回合序号与多模态图片块。
+ *   3. `collectLiveConversationsDigest(deps, rootId, directory)`：采集 `@lead` 与活跃子代理的
+ *      初始任务指令、最近用户指令、近期工具动作与最新进展快照。
  *
  * 【边界约定】
  *   - 仅依赖 `node:crypto` 与 `./chief-state.js`，供 `advisor-consult.js`、`command-helpers.js`、
@@ -14,6 +16,7 @@
 import crypto from 'node:crypto'
 import {
   clamp,
+  secretLike,
   stripCheckpointNoise,
   isInternalCheckpointNoise,
 } from './chief-state.js'
@@ -297,4 +300,151 @@ export function extractLatestTurnDigest(agent, turn, opts = {}) {
     }
   } catch {}
   return null
+}
+
+/**
+ * Inspect live in-memory conversation streams (`agent.session.deriveMessages()`)
+ * across `@lead` and active/recent `@subagents` so DSH Chief has real-time
+ * situational awareness (including the opening user instruction across long tool runs)
+ * even before a turn settles into `board.tasks` or `board.memory`.
+ */
+export function collectLiveConversationsDigest(deps, rootId, directory) {
+  const entries = []
+  const runtime = deps && deps.runtime
+  const agentsSvc = runtime ? runtime.get('agents') : null
+  if (!agentsSvc || typeof agentsSvc.get !== 'function') {
+    return { entries, summaryLines: [] }
+  }
+
+  const allTargets = Array.isArray(directory && directory.targets) ? directory.targets : []
+  const meaningfulTargets = allTargets.filter(t => {
+    if (!t || !t.id) return false
+    if (t.kind === 'lead') return true
+    if (t.status === 'running') return true
+    return !/^mnemon-review/i.test(String(t.name || t.handle || ''))
+  })
+
+  const ordered = [
+    ...meaningfulTargets.filter(t => t.kind === 'lead'),
+    ...meaningfulTargets.filter(t => t.kind !== 'lead' && t.status === 'running'),
+    ...meaningfulTargets.filter(t => t.kind !== 'lead' && t.status !== 'running'),
+  ].slice(0, 6)
+
+  if (!ordered.length && rootId) {
+    ordered.push({ key: 'lead', id: rootId, handle: 'lead', name: '主对话', kind: 'lead', status: 'idle', taskTitle: '' })
+  }
+
+  const extractCleanText = (m) => {
+    const blocks = Array.isArray(m && m.content)
+      ? m.content
+      : (typeof (m && m.content) === 'string' ? [{ type: 'text', text: m.content }] : [])
+    const textParts = []
+    for (const b of blocks) {
+      if (b && typeof b === 'object' && b.type === 'text' && typeof b.text === 'string') {
+        textParts.push(b.text)
+      }
+    }
+    const txt = stripCheckpointNoise(textParts.join('\n').trim())
+    if (!txt || isInternalCheckpointNoise(txt) || secretLike(txt)) return ''
+    return txt
+  }
+
+  for (const peer of ordered) {
+    let agent = null
+    try {
+      agent = agentsSvc.get(peer.id)
+    } catch {}
+    if (!agent || !agent.session || typeof agent.session.deriveMessages !== 'function') continue
+
+    let msgs = []
+    try {
+      msgs = agent.session.deriveMessages() || []
+    } catch {
+      continue
+    }
+    if (!Array.isArray(msgs) || !msgs.length) continue
+
+    const liveStatus = agent.status === 'running' ? 'running' : (peer.status || 'idle')
+    let openingUser = ''
+    let lastUser = ''
+    for (let i = 0; i < msgs.length; i += 1) {
+      const m = msgs[i]
+      if (!m || m.role !== 'user') continue
+      if (m.source && m.source.kind && m.source.kind !== 'user') continue
+      const txt = extractCleanText(m)
+      if (txt) {
+        openingUser = clamp(txt, 240)
+        break
+      }
+    }
+    for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      const m = msgs[i]
+      if (!m || m.role !== 'user') continue
+      if (m.source && m.source.kind && m.source.kind !== 'user') continue
+      const txt = extractCleanText(m)
+      if (txt) {
+        lastUser = clamp(txt, 260)
+        break
+      }
+    }
+
+    const recentAssistant = []
+    const recentTools = []
+    const tail = msgs.slice(-12)
+    for (const m of tail) {
+      if (!m || !m.role) continue
+      const blocks = Array.isArray(m.content)
+        ? m.content
+        : (typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : [])
+
+      for (const b of blocks) {
+        if (b && typeof b === 'object' && (b.type === 'tool_use' || b.type === 'tool-call' || b.type === 'toolCall') && (b.name || b.toolName)) {
+          const tName = String(b.name || b.toolName)
+          let argHint = ''
+          try {
+            const rawArgs = b.input || b.arguments || b.args
+            const obj = typeof rawArgs === 'string' ? JSON.parse(rawArgs) : rawArgs
+            if (obj && typeof obj === 'object') {
+              const keyVal = obj.command || obj.cmd || obj.action || obj.path || obj.file_path || obj.query || obj.url || obj.agent || obj.title || ''
+              if (keyVal && !secretLike(String(keyVal))) argHint = clamp(String(keyVal), 48)
+            }
+          } catch {}
+          recentTools.push(argHint ? `${tName}(${argHint})` : tName)
+        }
+      }
+
+      if (m.role === 'assistant') {
+        const txt = extractCleanText(m)
+        if (txt) recentAssistant.push(clamp(txt, 380))
+      }
+    }
+
+    if (!openingUser && !lastUser && !recentAssistant.length && !recentTools.length) continue
+    entries.push({
+      key: peer.key,
+      handle: peer.handle || peer.name || peer.key,
+      kind: peer.kind,
+      status: liveStatus,
+      taskTitle: peer.taskTitle || '',
+      openingUser,
+      lastUser: lastUser || openingUser,
+      lastAssistant: recentAssistant.length ? recentAssistant[recentAssistant.length - 1] : '',
+      recentAssistants: recentAssistant.slice(-2),
+      recentTools: recentTools.slice(-6),
+    })
+  }
+
+  const summaryLines = entries.map((e) => {
+    const parts = [`- **@${e.handle}** [${e.status === 'running' ? '🟢运行中' : '⚪空闲'}]${e.taskTitle ? '（负责：' + clamp(e.taskTitle, 48) + '）' : ''}`]
+    if (e.openingUser && e.openingUser !== e.lastUser) parts.push(`  · 初始任务指令：${e.openingUser}`)
+    if (e.lastUser) parts.push(`  · 最近用户指令：${e.lastUser}`)
+    if (e.recentTools.length) parts.push(`  · 近期工具动作：${e.recentTools.join(' → ')}`)
+    if (e.recentAssistants && e.recentAssistants.length > 1) {
+      parts.push(`  · 前序回复要点：${clamp(e.recentAssistants[e.recentAssistants.length - 2], 180)}`)
+    }
+    if (e.lastAssistant) parts.push(`  · 最新回复/进展：${e.lastAssistant}`)
+    return parts.join('\n')
+  })
+
+  return { entries, summaryLines }
 }

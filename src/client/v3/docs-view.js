@@ -840,14 +840,31 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
           ),
           onEdit: it => void handleOpenEdit(it),
           onArchive: it => {
+            if (!it) return
+            const label = `《${clampTitle(it.title, 24)}》`
+            if (it._scope === 'global') {
+              patch({
+                precipitateModal: {
+                  op: 'items',
+                  vaultScope: 'global',
+                  cabinetId: '',
+                  ids: [it.id],
+                  label,
+                  clearSource: false,
+                },
+              })
+              return
+            }
             patch({
-              precipitateConfirm: {
-                vaultScope: it._scope,
-                cabinetId: '',
+              distillGlobalModal: {
                 ids: [it.id],
-                label: `《${clampTitle(it.title, 24)}》`,
                 clearSource: false,
+                instruction: '',
               },
+              notice: bi(
+                `${label} 属于本局档案：需先存到全局档案柜，才能进一步转入长期冷藏库`,
+                `${label} is a session doc: save to Global Vault first before moving to Cold Vault`,
+              ),
             })
           },
         }),

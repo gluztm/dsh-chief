@@ -733,7 +733,7 @@ export function emptyWorkspace() {
     resumeTasks: sharedLedger,
     auditLog: [],
     facts: [],
-    narrative: { hash: '', text: '', at: 0, byModel: '', clusterSig: '' },
+    narrative: { hash: '', text: '', at: 0, byModel: '', clusterSig: '', formatRev: '', conciseBrief: false },
     suggestions: [],
     advisorConsults: [],
     inquiries: [],
@@ -1016,6 +1016,8 @@ export function normalizeWorkspace(raw) {
       at: Number(src.narrative.at) || 0,
       byModel: String(src.narrative.byModel || ''),
       clusterSig: String(src.narrative.clusterSig || ''),
+      formatRev: String(src.narrative.formatRev || ''),
+      conciseBrief: Boolean(src.narrative.conciseBrief),
     }
   }
   base.suggestions = (Array.isArray(src.suggestions) ? src.suggestions : [])

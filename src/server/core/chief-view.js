@@ -38,6 +38,7 @@ import { getAdvisorConsultState } from './advisor-consult.js'
 import { collectClusterPeerProgress, listPeerDirectory, computeBubbleState } from './chief-network.js'
 import { evaluateColdResumeStateSync } from '../extensions/hygiene-cold-compact.js'
 import { computeSubagentRetirementStatus } from '../extensions/hygiene-subagent-retire.js'
+import { collectLiveConversationsDigest } from './turn-digest.js'
 
 let idleAutoPilotHook = null
 
@@ -45,37 +46,62 @@ export function registerIdleAutoPilotHook(fn) {
   idleAutoPilotHook = typeof fn === 'function' ? fn : null
 }
 
-const SUMMARY_FORMAT_REV = 'v5-six-goal-lines'
+const SUMMARY_FORMAT_REV = 'v6-live-session-scoped'
 
 const NARRATIVE_SYSTEM = [
   '你是「DSH 助手」，负责把当前工作区和协同团队的目标、进展、纪律与红线边界，提炼成用户一眼扫完就能掌握全局的「摘要」。',
   '严格遵守以下【简明结构化 · 分点作答】规范：',
   '1. 使用简体中文，语气精炼干脆、直击要害，严禁寒暄套话与冗长铺垫。',
-  '2. 全文分为 2 到 4 个模块，每个模块以一行 `## 模块短标题` 开头（如 `## 核心目标与态势`、`## 关键结论与进展`、`## 协作纪律与红线`、`## 协作纪律与边界`）。',
-  '3. **每个模块下方必须全部使用 `- ` 分点列表作答（严禁写成挤在一起的长段落散文！）**。每一点控制在 1 行（最多不超过 2 行），推荐在要点开头用方括号短标签提亮，如 `- 【总目标】…`、`- 【推进中】…`、`- 【已完】…`、`- 【已验证】…`、`- 【结论】…`、`- 【待办】…`、`- 【待收尾】…`、`- 【注意】…`、`- 【归因纪律】…`、`- 【收尾纪律】…`、`- 【并列直接原因】…`、`- 【受阻】…`、`- 【禁止红线】…`、`- 【必做事项】…`。',
+  '2. 全文分为 2 到 4 个模块，每个模块以一行 `## 模块短标题` 开头（如 `## 核心目标与态势`、`## 关键结论与进展`、`## 协作纪律与边界`）。',
+  '3. **每个模块下方必须全部使用 `- ` 分点列表作答（严禁写成挤在一起的长段落散文！）**。每一点控制在 1 行（最多不超过 2 行），推荐在要点开头用方括号短标签提亮，如 `- 【总目标】…`、`- 【推进中】…`、`- 【已完】…`、`- 【已验证】…`、`- 【结论】…`、`- 【待办】…`、`- 【注意】…`、`- 【受阻】…`、`- 【禁止红线】…`、`- 【必做事项】…`。',
   '4. **去噪与聚合铁律**：遇到大量同前缀或已结束的后台巡检子代理（如 `mnemon-review-*`），**严禁逐一报菜名罗列**，必须合并成一句话统计；自动忽略 `[dsh-mnemon:...]` 等系统内部检查点噪音。',
   '5. 具体路径、端口、版本号、命令原样保留，同一事实绝不重复，只陈述真实输入，第一个 `## ` 之前不要输出任何多余字符。',
+  '6. **严格本局隔离铁律**：本摘要**只总结当前对话及已明确联动协同任务的真实进展**；严禁把与本对话无关的历史项目结论、全局知识库背景或通用全局红线冒充为本任务的『当前定案』『纪律与红线』或『下一步建议』；若当前对话刚起步或尚无足够结论，请直接基于已有实时指令与动作如实简述，绝不套用无关旧事或胡编凑数。',
 ].join('\n')
 
 const CONCISE_BRIEF_NARRATIVE_EXTRA = [
   '',
   '⚡ 【极简战报模式已开启 — 分结构分点大白话（最高优先级覆盖细节规则！）】：',
-  '- **不套死板模板，只讲重点大白话**：跳过本地长路径、函数名、代码行号、端口号、字节/Token/耗时、版本号或终端命令等琐碎流水账。',
+  '- **不套死板模板，只讲重点大白话**：跳过超长盘符路径、代码行号、端口号、字节/Token/耗时等琐碎流水账。',
   '- **按当前真实情况自由分 2~3 个小节（以 `## 小节标题` 开头），每节下用 `- ` 分点（总共 3~6 条短句，每条 15~50 字）讲清重点**：',
   '  - 例如按「## 核心进展」「## 风险与需拍板（真有再写）」「## 下一步建议」等结构灵活展开；',
   '  - **有什么说什么，绝不凑数**：当前顺畅无阻塞就不必写“暂无受阻”；不需要用户提供或拍板就不必硬凑“暂无需您提供”；把做了什么结果、还差什么、该怎么走说透就行。',
 ].join('\n')
 
-/** Remove noisy technical trivia (paths, code filenames, ports, byte/ms counts) when Concise Brief Mode (`极简战报模式`) is enabled. */
+function resolveEffectiveSessionObjective(board) {
+  if (!board || !board.objective) return ''
+  if (board.inherited && board.inherited.objective) return ''
+  return String(board.objective).trim()
+}
+
+function resolveSessionLocalBounds(board) {
+  const raw = (board && board.bounds) || { allowed: [], forbidden: [], notes: [] }
+  if (board && board.localBounds && typeof board.localBounds === 'object') {
+    return {
+      allowed: Array.isArray(board.localBounds.allowed) ? board.localBounds.allowed : [],
+      forbidden: Array.isArray(board.localBounds.forbidden) ? board.localBounds.forbidden : [],
+      notes: Array.isArray(board.localBounds.notes) ? board.localBounds.notes : [],
+    }
+  }
+  const pinned = (board && board.pinnedBounds) || { allowed: [], forbidden: [], notes: [] }
+  const pinAllowed = new Set(pinned.allowed || [])
+  const pinForbidden = new Set(pinned.forbidden || [])
+  const pinNotes = new Set(pinned.notes || [])
+  return {
+    allowed: (raw.allowed || []).filter(x => !pinAllowed.has(x)),
+    forbidden: (raw.forbidden || []).filter(x => !pinForbidden.has(x)),
+    notes: (raw.notes || []).filter(x => !pinNotes.has(x)),
+  }
+}
+
+/** Remove noisy technical trivia (long paths, line ranges, ports, byte/ms counts) when Concise Brief Mode (`极简战报模式`) is enabled. */
 export function sanitizeConciseBriefText(text) {
   const src = String(text || '')
   if (!src.trim()) return ''
   return src
     .replace(/[A-Za-z]:\\[^\s"'`）)】]+/g, '本地相关目录')
     .replace(/(?:^|\s)\/(?:[\w.-]+\/)+[\w.-]*/g, ' 相关路径')
-    .replace(/\b[\w.-]+\.(?:m?[jt]sx?|py|json|ya?ml|md|css|html|sh|ps1)\b/gi, '相关模块')
-    .replace(/`[^`]{2,64}`/g, '对应能力')
-    .replace(/\bv?\d+\.\d+\.\d+(?:-[a-z0-9.]+)?\b/gi, '当前版本')
+    .replace(/`([^`\n]{1,96})`/g, '$1')
     .replace(/\bL\d+(?:\s*[-~–]\s*L?\d+)?\b/g, '相关位置')
     .replace(/(?:端口|port)\s*\d{2,5}/gi, '对应端口')
     .replace(/\b\d+(?:\.\d+)?\s*(?:ms|毫秒|KB|MB|GB|bytes?)(?![a-z0-9_])/gi, '相应规模')
@@ -85,12 +111,19 @@ export function sanitizeConciseBriefText(text) {
 }
 
 /** Synthesize structured, plain-language bullet brief when Concise Brief Mode (`极简战报模式`) falls back offline. */
-export function buildConciseSixLineReport({ board, blocked = [], doing = [], todo = [], done = [], workers = [], suggestions = [], needFromUserHint = '' }) {
+export function buildConciseSixLineReport({ board, blocked = [], doing = [], todo = [], done = [], workers = [], suggestions = [], needFromUserHint = '', liveDigest = null }) {
   const clean = (s, max = 56) => sanitizeConciseBriefText(clamp(String(s || '').replace(/\s+/g, ' ').trim(), max))
   const planSteps = Array.isArray(board && board.plan) ? board.plan.filter(Boolean) : []
   const openPlan = planSteps.filter(s => !s.done)
   const donePlan = planSteps.filter(s => s.done)
-  const objText = (board && board.objective) ? clean(board.objective, 58) : '按你的当前指令推进任务'
+  const leadLive = Array.isArray(liveDigest && liveDigest.entries)
+    ? (liveDigest.entries.find(e => e && e.kind === 'lead') || liveDigest.entries[0] || null)
+    : null
+  const effectiveObjective = resolveEffectiveSessionObjective(board)
+  const liveGoalFallback = leadLive ? (leadLive.openingUser || leadLive.lastUser || '') : ''
+  const objText = effectiveObjective
+    ? clean(effectiveObjective, 58)
+    : (liveGoalFallback ? clean(liveGoalFallback, 58) : '按你的当前指令推进任务')
   const progressPoints = [`- 【总目标】${objText}`]
 
   if (doing.length > 0) {
@@ -101,6 +134,11 @@ export function buildConciseSixLineReport({ board, blocked = [], doing = [], tod
     progressPoints.push(`- 【接下来】准备推进：${clean(todo[0].title, 52)}`)
   } else if (openPlan.length > 0) {
     progressPoints.push(`- 【当前阶段】${clean(openPlan[0].text, 54)}`)
+  } else if (leadLive && (leadLive.lastAssistant || (leadLive.recentTools && leadLive.recentTools.length > 0))) {
+    const liveStatusText = leadLive.lastAssistant
+      ? clean(leadLive.lastAssistant, 56)
+      : `正在调用 ${clean(leadLive.recentTools.slice(-2).join('、'), 42)}`
+    progressPoints.push(`- 【${leadLive.status === 'running' ? '正在做' : '最新推进'}】${liveStatusText}`)
   } else if (done.length > 0 || (donePlan.length > 0 && !openPlan.length)) {
     progressPoints.push('- 【当前进展】主要阶段事项已基本收尾，等最终核对后即可交卷')
   } else {
@@ -176,18 +214,33 @@ export function summarizeSubagentsCompact(workers) {
   return `共 ${workers.length} 名子代理（${parts.join('；')}）`
 }
 
-function buildNarrativeInput({ board, facts, cluster, targets, peerProgress = [], archiveDigest = null }) {
-  const bounds = (board && board.bounds) || { allowed: [], forbidden: [], notes: [] }
+function buildNarrativeInput({ board, facts, cluster, targets, peerProgress = [], archiveDigest = null, liveDigest = null }) {
+  const effectiveObjective = resolveEffectiveSessionObjective(board)
+  const bounds = resolveSessionLocalBounds(board)
+  const cursor = (board && board.cursor) || {}
+  const planSteps = Array.isArray(board && board.plan) ? board.plan.filter(Boolean) : []
   const tasks = Array.isArray(board && board.tasks) ? board.tasks : []
   const memory = (Array.isArray(board && board.memory) ? board.memory : [])
     .filter(m => m && !isInternalCheckpointNoise(m.title || m.text))
-  const anchors = (Array.isArray(board && board.notes) ? board.notes : []).filter(n => (n.tags || []).includes('anchor'))
+  const anchors = (Array.isArray(board && board.notes) ? board.notes : [])
+    .filter(n => n && !n.shared && (n.tags || []).includes('anchor'))
+  const liveLines = Array.isArray(liveDigest && liveDigest.summaryLines) ? liveDigest.summaryLines : []
 
   const lines = []
-  if (board && board.objective) lines.push(`当前总目标：${board.objective}`)
-  if ((bounds.forbidden || []).length) lines.push(`禁止红线：${bounds.forbidden.join('；')}`)
-  if ((bounds.allowed || []).length) lines.push(`必做事项：${bounds.allowed.join('；')}`)
-  if ((bounds.notes || []).length) lines.push(`边界注意：${bounds.notes.join('；')}`)
+  if (effectiveObjective) lines.push(`当前总目标：${effectiveObjective}`)
+  if (cursor.step || cursor.next || cursor.blocked) {
+    lines.push(`实时断点游标：当前="${cursor.step || '无'}"${cursor.next ? ` | 下一步="${cursor.next}"` : ''}${cursor.blocked ? ` | 受阻="${cursor.blocked}"` : ''}`)
+  }
+  if (planSteps.length > 0) {
+    lines.push(`计划步骤：${planSteps.slice(0, 8).map(s => `${s.done ? '[✓]' : '[ ]'} ${clamp(s.text, 64)}`).join('；')}`)
+  }
+  if ((bounds.forbidden || []).length) lines.push(`本任务禁止红线：${bounds.forbidden.join('；')}`)
+  if ((bounds.allowed || []).length) lines.push(`本任务必做事项：${bounds.allowed.join('；')}`)
+  if ((bounds.notes || []).length) lines.push(`本任务边界注意：${bounds.notes.join('；')}`)
+
+  if (liveLines.length > 0) {
+    lines.push('', '【当前主对话与子代理实时对话现场（最高优先级依据）】', ...liveLines)
+  }
 
   if (cluster.length > 1) {
     lines.push(`跨窗口协同频道：当前已串联 ${cluster.length} 个主对话窗口协同作业（网络内自动共享进度）。`)
@@ -210,14 +263,14 @@ function buildNarrativeInput({ board, facts, cluster, targets, peerProgress = []
   }
 
   if (facts.length > 0) {
-    lines.push('', '【持久记忆与纪律条目】')
+    lines.push('', '【本局持久记忆与纪律条目】')
     for (const f of facts) {
       lines.push(`- [${f.category}] ${f.text}`)
     }
   }
 
   if (anchors.length > 0) {
-    lines.push('', '【关键锚点笔记】')
+    lines.push('', '【本局关键锚点笔记】')
     for (const a of anchors.slice(0, 8)) {
       lines.push(`- ${a.title}：${clamp(a.body, 220)}`)
     }
@@ -249,8 +302,6 @@ function buildNarrativeInput({ board, facts, cluster, targets, peerProgress = []
     const dFlip = Array.isArray(archiveDigest.deskFlippedItems) ? archiveDigest.deskFlippedItems : []
     const mGlob = Array.isArray(archiveDigest.mountedGlobalItems) ? archiveDigest.mountedGlobalItems : []
     const sAll = Array.isArray(archiveDigest.sessionItems) ? archiveDigest.sessionItems : []
-    const gHooks = Array.isArray(archiveDigest.globalHookIndex) ? archiveDigest.globalHookIndex : []
-    const recentWatch = Array.isArray(archiveDigest.recentlyUnpinnedWatch) ? archiveDigest.recentlyUnpinnedWatch : []
     const deskAll = [
       ...dSess.map(it => `[桌面·本局(主可见)] 《${clamp(it.title, 40)}》：${clamp(it.summary || it.body, 140)}`),
       ...dGlob.map(it => `[桌面·全局(主可见)] 《${clamp(it.title, 40)}》：${clamp(it.summary || it.body, 140)}`),
@@ -260,18 +311,16 @@ function buildNarrativeInput({ board, facts, cluster, targets, peerProgress = []
       lines.push('', '【当前认知桌面置顶（主对话与助手共同可见）】', ...deskAll.slice(0, 6).map(x => '- ' + x))
     }
     if (mGlob.length > 0) {
-      lines.push('', '【助手已拉阅的全局档案（主对话不可见）】')
+      lines.push('', '【本局主动拉阅的全局档案】')
       for (const it of mGlob.slice(0, 5)) {
         lines.push(`- [全局参阅] 《${clamp(it.title, 40)}》：${clamp(it.summary || it.body, 120)}`)
       }
     }
-    const vaultIndexLines = [
-      ...sAll.filter(it => !it.takenOut).slice(0, 6).map(it => `- [本局档案·助手随时可读] 《${clamp(it.title, 36)}》${it.hasHook ? '🪝[' + (it.hookKeywords || []).slice(0, 3).join('·') + ']' : '(待织钩)'}：${clamp(it.summary, 90)}`),
-      ...gHooks.slice(0, 5).map(it => `- [全局钩子·助手见钩可拉] 《${clamp(it.title, 36)}》🪝[${(it.hookKeywords || []).slice(0, 3).join('·')}] ${clamp(it.hookCue, 60)}`),
-      ...recentWatch.slice(0, 3).map(w => `- [近期撤下桌面·待观察] 《${clamp(w.title, 36)}》`),
-    ]
-    if (vaultIndexLines.length > 0) {
-      lines.push('', '【助手后台档案柜与钩子索引（未置顶桌面，主对话不注入）】', ...vaultIndexLines)
+    const localUnpinned = sAll.filter(it => !it.takenOut).slice(0, 4).map(it =>
+      `- [本局档案] 《${clamp(it.title, 36)}》${it.hasHook ? '🪝[' + (it.hookKeywords || []).slice(0, 3).join('·') + ']' : ''}：${clamp(it.summary, 90)}`,
+    )
+    if (localUnpinned.length > 0) {
+      lines.push('', '【本局已沉淀工程档案（仅作本局背景参考）】', ...localUnpinned)
     }
   }
 
@@ -279,22 +328,33 @@ function buildNarrativeInput({ board, facts, cluster, targets, peerProgress = []
 }
 
 /** Deterministic structured bullet summary when no LLM key is configured or while first summary is warming up. */
-function buildFallbackNarrative({ board, facts, targets, peerProgress = [], conciseBrief = false, suggestions = [] }) {
+function buildFallbackNarrative({ board, facts, targets, peerProgress = [], conciseBrief = false, suggestions = [], liveDigest = null }) {
   const sections = []
+  const effectiveObjective = resolveEffectiveSessionObjective(board)
+  const localBounds = resolveSessionLocalBounds(board)
+  const cursor = (board && board.cursor) || {}
   const tasks = Array.isArray(board && board.tasks) ? board.tasks : []
   const blocked = tasks.filter(t => t.status === 'blocked')
   const doing = tasks.filter(t => t.status === 'doing')
   const todo = tasks.filter(t => t.status === 'todo')
   const done = tasks.filter(t => t.status === 'done')
   const workers = targets.filter(t => t.kind === 'subagent' && !/^mnemon-(?:review|run)/i.test(String(t.name || t.key || '')))
+  const leadLive = Array.isArray(liveDigest && liveDigest.entries)
+    ? (liveDigest.entries.find(e => e && e.kind === 'lead') || liveDigest.entries[0] || null)
+    : null
 
   if (conciseBrief) {
-    return buildConciseSixLineReport({ board, blocked, doing, todo, done, workers, suggestions })
+    return buildConciseSixLineReport({ board, blocked, doing, todo, done, workers, suggestions, liveDigest })
   }
 
   const statusBullets = []
-  if (board && board.objective) {
-    statusBullets.push(`- 【总目标】${clamp(board.objective, 150)}`)
+  if (effectiveObjective) {
+    statusBullets.push(`- 【总目标】${clamp(effectiveObjective, 150)}`)
+  } else if (leadLive && (leadLive.openingUser || leadLive.lastUser)) {
+    statusBullets.push(`- 【当前主对话任务】${clamp(leadLive.openingUser || leadLive.lastUser, 150)}`)
+  }
+  if (cursor.step) {
+    statusBullets.push(`- 【当前断点】${clamp(cursor.step, 120)}${cursor.next ? ' → 下一步：' + clamp(cursor.next, 70) : ''}`)
   }
   for (const b of blocked.slice(0, 4)) {
     statusBullets.push(`- 【受阻】${clamp(b.title, 70)}${b.note ? ' — ' + clamp(b.note, 70) : ''}`)
@@ -305,6 +365,13 @@ function buildFallbackNarrative({ board, facts, targets, peerProgress = [], conc
   }
   if (tasks.length > 0) {
     statusBullets.push(`- 【任务进度】已完成 ${done.length} 项 / 推进中 ${doing.length} 项 / 受阻 ${blocked.length} 项 / 待推进 ${todo.length} 项`)
+  } else if (leadLive) {
+    if (leadLive.recentTools && leadLive.recentTools.length > 0) {
+      statusBullets.push(`- 【近期动作】${clamp(leadLive.recentTools.slice(-4).join(' → '), 140)}`)
+    }
+    if (leadLive.lastAssistant) {
+      statusBullets.push(`- 【最新进展】${clamp(leadLive.lastAssistant, 140)}`)
+    }
   }
   if (workers.length > 0) {
     statusBullets.push(`- 【子代理团队】${summarizeSubagentsCompact(workers)}`)
@@ -330,19 +397,18 @@ function buildFallbackNarrative({ board, facts, targets, peerProgress = [], conc
     sections.push('## 关键结论与进展\n' + progressBullets.join('\n'))
   }
 
-  const bounds = (board && board.bounds) || { allowed: [], forbidden: [], notes: [] }
   const disciplines = facts.filter(f => f.category === 'discipline' || f.category === 'preference')
   const ruleBullets = []
-  for (const f of (bounds.forbidden || []).slice(0, 6)) ruleBullets.push(`- 【禁止红线】${clamp(f, 110)}`)
-  for (const a of (bounds.allowed || []).slice(0, 4)) ruleBullets.push(`- 【必做事项】${clamp(a, 110)}`)
-  for (const n of (bounds.notes || []).slice(0, 3)) ruleBullets.push(`- 【注意事项】${clamp(n, 110)}`)
+  for (const f of (localBounds.forbidden || []).slice(0, 6)) ruleBullets.push(`- 【禁止红线】${clamp(f, 110)}`)
+  for (const a of (localBounds.allowed || []).slice(0, 4)) ruleBullets.push(`- 【必做事项】${clamp(a, 110)}`)
+  for (const n of (localBounds.notes || []).slice(0, 3)) ruleBullets.push(`- 【注意事项】${clamp(n, 110)}`)
   for (const d of disciplines.slice(-5)) ruleBullets.push(`- 【协作纪律】${clamp(d.text, 120)}`)
   if (ruleBullets.length > 0) {
     sections.push('## 协作纪律与边界\n' + ruleBullets.join('\n'))
   }
 
   if (sections.length === 0) {
-    return '## 尚无沉淀摘要\n- 【状态】当前会话刚启动，暂未沉淀阶段结论或红线纪律\n- 【用法】可在下方助手栏直接立规矩、查进展，或用一句话拆话调度主对话与各子代理'
+    return '## 尚无沉淀摘要\n- 【状态】当前会话刚启动，暂未沉淀阶段结论或本局推进记录\n- 【用法】主对话推进或下方与助手交流后，可随时点「更新摘要」汇总本局态势'
   }
   return sections.join('\n\n')
 }
@@ -364,6 +430,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     ? collectClusterPeerProgress(deps, directory.cluster, rootId)
     : []
   const archiveDigest = collectChiefVisibleArchives(deps, rootId, state)
+  const liveDigest = collectLiveConversationsDigest(deps, rootId, directory)
 
   const rawInput = buildNarrativeInput({
     board,
@@ -372,6 +439,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     targets: directory.targets,
     peerProgress,
     archiveDigest,
+    liveDigest,
   })
   const inputHash = rawInput
     ? crypto.createHash('sha256').update(SUMMARY_FORMAT_REV + '\n' + (isConciseBrief ? 'concise:1' : 'concise:0') + '\n' + currentSig + '\n' + rawInput).digest('hex').slice(0, 24)
@@ -379,6 +447,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
 
   const isClusterSigValid = (nar) => {
     if (!nar || !nar.text) return false
+    if (nar.formatRev !== SUMMARY_FORMAT_REV) return false
     if (nar.clusterSig && nar.clusterSig !== currentSig) return false
     if (!nar.clusterSig && directory.cluster.length > 1) return false
     return true
@@ -409,8 +478,8 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
         reasonKind: chatTriggered ? 'chat_summary' : 'auto_summary',
         system: sysPrompt,
         prompt: rawInput + (isConciseBrief
-          ? '\n\n请开启【极简战报模式】：自由分 2~3 个小节并用简短大白话列表讲清重点，跳过琐碎参数，不硬套模板凑空话：'
-          : '\n\n请按上述规范输出简体中文摘要：'),
+          ? '\n\n请开启【极简战报模式】：仅围绕当前本局真实进展与协同任务，自由分 2~3 个小节并用简短大白话列表讲清重点，跳过琐碎参数，严禁硬套无关旧事凑空话：'
+          : '\n\n请按上述规范输出简体中文摘要（严格聚焦当前对话本局及明确联动协同任务的真实进展）：'),
         maxTokens: SUMMARY_MAX_TOKENS,
       })
       if (res.ok && res.text) {
@@ -423,6 +492,8 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
             at: Date.now(),
             byModel: res.modelRef || '',
             clusterSig: currentSig,
+            formatRev: SUMMARY_FORMAT_REV,
+            conciseBrief: isConciseBrief,
           }
         })
       }
@@ -440,9 +511,10 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
   const latestView = clusterView(latestState, rootId)
   const hasLatestSaved = isClusterSigValid(latestView.narrative)
   const latestFresh = !rawInput || (hasLatestSaved && latestView.narrative.hash === inputHash)
-  const narrativeText = (hasLatestSaved && (!isConciseBrief || latestFresh))
+  const canUseSavedNarrative = Boolean(rawInput && hasLatestSaved && Boolean(latestView.narrative.conciseBrief) === isConciseBrief)
+  const narrativeText = canUseSavedNarrative
     ? (isConciseBrief ? sanitizeConciseBriefText(latestView.narrative.text) : latestView.narrative.text)
-    : buildFallbackNarrative({ board, facts: latestView.facts, targets: directory.targets, peerProgress, conciseBrief: isConciseBrief, suggestions: latestView.suggestions })
+    : buildFallbackNarrative({ board, facts: latestView.facts, targets: directory.targets, peerProgress, conciseBrief: isConciseBrief, suggestions: latestView.suggestions, liveDigest })
 
   // Optional 1-click Handoff Packet Sync on Digest regeneration or explicit sync request (strictly blocked if pinned by human!)
   let handoffSyncResult = null
@@ -519,7 +591,8 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
   const narrativeAt = hasLatestSaved
     ? (latestView.narrative.at || 0)
     : (ownWs.narrative && ownWs.narrative.at ? ownWs.narrative.at : (board.updatedAt || 0))
-  const finalNarrativeText = ownWs.narrative && ownWs.narrative.text && (!isConciseBrief || latestFresh)
+  const canUseFinalNarrative = Boolean(rawInput && ownWs.narrative && ownWs.narrative.text && isClusterSigValid(ownWs.narrative) && Boolean(ownWs.narrative.conciseBrief) === isConciseBrief)
+  const finalNarrativeText = canUseFinalNarrative
     ? (isConciseBrief ? sanitizeConciseBriefText(ownWs.narrative.text) : ownWs.narrative.text)
     : narrativeText
   const coldResume = rootId && rootId !== 'global'

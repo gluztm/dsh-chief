@@ -8,6 +8,7 @@
 
 import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
+import { patch } from '../store.js'
 import {
   fetchDiagnosticsSnapshotApi,
   exportChiefBundleApi,
@@ -16,6 +17,8 @@ import {
   rollbackChiefBundleApi,
   retireSubagentsApi,
   runColdCompactApi,
+  cuiFormatColdCompactFeedback,
+  cuiFormatRetireSubagentsFeedback,
   copyText,
 } from '../api.js'
 import { Icon } from './common.js'
@@ -173,7 +176,45 @@ export function PortabilityPanel({ view, themeId = '' }) {
   const [secConfirmChecked, setSecConfirmChecked] = React.useState(false)
   const [statusBanner, setStatusBanner] = React.useState('')
   const [statusBannerDetail, setStatusBannerDetail] = React.useState('')
+  const [hygieneFeedback, setHygieneFeedback] = React.useState(null)
   const [errorMsg, setErrorMsg] = React.useState('')
+
+  const reportHygieneResult = (tone, text, opts = {}) => {
+    const cleanText = String(text || '').trim()
+    setHygieneFeedback({
+      tone: tone || 'ok',
+      text: cleanText,
+      detail: opts.detail || '',
+      canForceColdCompact: Boolean(opts.canForceColdCompact),
+    })
+    if (tone === 'err') {
+      setStatusBanner('')
+      setStatusBannerDetail('')
+      setErrorMsg(cleanText)
+    } else {
+      setErrorMsg('')
+      setStatusBanner(cleanText)
+      setStatusBannerDetail(opts.detail || '')
+    }
+    if (cleanText) patch({ notice: cleanText })
+  }
+
+  const executePortabilityColdCompact = async (forceFlag = false) => {
+    setBusyAction(forceFlag ? 'cold-compact-force' : 'cold-compact')
+    setErrorMsg('')
+    try {
+      const res = await runColdCompactApi({
+        sessionId,
+        force: Boolean(forceFlag),
+        trigger: forceFlag ? 'portability_force_btn' : 'portability_btn',
+      })
+      await refreshDiag()
+      const fb = cuiFormatColdCompactFeedback(res)
+      reportHygieneResult(fb.tone, fb.text, { canForceColdCompact: fb.canForce })
+    } finally {
+      setBusyAction('')
+    }
+  }
 
   const sessionId = (view && view.sessionId) || ''
 
@@ -542,43 +583,75 @@ export function PortabilityPanel({ view, themeId = '' }) {
         const fpArchived = fp?.agents?.archivedCount ?? (Array.isArray(view?.chiefMeta?.archivedSubagents) ? view.chiefMeta.archivedSubagents.length : 0)
         const fpCacheState = fp?.cache?.cacheState || coldMeta.cacheState || 'unknown'
         return h(
-          'div',
-          { className: 'cui-port-footprint-strip', 'data-cui-footprint-strip': '1' },
-          h('span', { className: 'cui-port-fp-metrics' },
-            bi(
-              `体积体检：助手存储 ${cuiPortabilityFormatBytes(fpBytes)} · 子代理待沉淀 ${fpRetirable}/已归档 ${fpArchived} · 前缀缓存 ${fpCacheState}`,
-              `Footprint: ${cuiPortabilityFormatBytes(fpBytes)} · Subagents ${fpRetirable} retirable/${fpArchived} archived · Cache ${fpCacheState}`,
-            )),
-          h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-cui-action-retire-subagents': '1',
-              disabled: Boolean(busyAction),
-              onClick: async () => {
-                setBusyAction('retire')
-                try {
-                  const res = await retireSubagentsApi({ sessionId })
-                  await refreshDiag()
-                  flashStatus('ok', res?.ok ? bi(`已沉淀归档 ${res.retiredCount || 0} 个子代理`, `Archived ${res.retiredCount || 0} subagent(s)`) : (res?.error || bi('沉淀失败', 'Failed')))
-                } finally { setBusyAction('') }
-              },
-            }, bi('📦 沉淀子代理', '📦 Archive Subagents')),
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-cui-action-cold-compact': '1',
-              disabled: Boolean(busyAction),
-              onClick: async () => {
-                setBusyAction('cold-compact')
-                try {
-                  const res = await runColdCompactApi({ sessionId, force: false, trigger: 'portability_btn' })
-                  await refreshDiag()
-                  flashStatus(res?.ok ? 'ok' : 'err', res?.ok ? bi('已完成冷缓存唤醒瘦身', 'Cold-Resume Compact done') : (res?.error || bi('当前暂不可压缩', 'Skipped')))
-                } finally { setBusyAction('') }
-              },
-            }, bi('🧊 冷瘦身', '🧊 Cold Compact')),
+          React.Fragment,
+          null,
+          h(
+            'div',
+            { className: 'cui-port-footprint-strip', 'data-cui-footprint-strip': '1' },
+            h('span', { className: 'cui-port-fp-metrics' },
+              bi(
+                `体积体检：助手存储 ${cuiPortabilityFormatBytes(fpBytes)} · 子代理待沉淀 ${fpRetirable}/已归档 ${fpArchived} · 前缀缓存 ${fpCacheState}`,
+                `Footprint: ${cuiPortabilityFormatBytes(fpBytes)} · Subagents ${fpRetirable} retirable/${fpArchived} archived · Cache ${fpCacheState}`,
+              )),
+            h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+              h('button', {
+                type: 'button',
+                className: 'dnb-mini-btn',
+                'data-cui-action-retire-subagents': '1',
+                disabled: Boolean(busyAction),
+                onClick: async () => {
+                  setBusyAction('retire')
+                  setErrorMsg('')
+                  try {
+                    const res = await retireSubagentsApi({ sessionId })
+                    await refreshDiag()
+                    const fb = cuiFormatRetireSubagentsFeedback(res)
+                    reportHygieneResult(fb.tone, fb.text)
+                  } finally { setBusyAction('') }
+                },
+              }, busyAction === 'retire' ? bi('沉淀中…', 'Archiving…') : bi('📦 沉淀子代理', '📦 Archive Subagents')),
+              h('button', {
+                type: 'button',
+                className: 'dnb-mini-btn',
+                'data-cui-action-cold-compact': '1',
+                disabled: Boolean(busyAction),
+                onClick: () => void executePortabilityColdCompact(false),
+              }, (busyAction === 'cold-compact' || busyAction === 'cold-compact-force')
+                ? bi('瘦身中…', 'Compacting…')
+                : bi('🧊 冷瘦身', '🧊 Cold Compact')),
+            ),
           ),
+          hygieneFeedback && hygieneFeedback.text
+            ? h(
+                'div',
+                {
+                  className: 'cui-port-hygiene-feedback',
+                  'data-cui-hygiene-feedback': '1',
+                  'data-tone': hygieneFeedback.tone || 'ok',
+                },
+                h('span', { className: 'cui-port-hygiene-feedback-text' }, hygieneFeedback.text),
+                h(
+                  'div',
+                  { className: 'cui-port-hygiene-feedback-actions' },
+                  hygieneFeedback.canForceColdCompact
+                    ? h('button', {
+                        type: 'button',
+                        className: 'dnb-mini-btn',
+                        'data-tone': 'accent',
+                        'data-cui-action-cold-compact-force': '1',
+                        disabled: Boolean(busyAction),
+                        onClick: () => void executePortabilityColdCompact(true),
+                      }, busyAction === 'cold-compact-force' ? bi('强压中…', 'Compacting…') : bi('仍要立即强压', 'Force Now'))
+                    : null,
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-port-toast-close',
+                    'aria-label': bi('关闭操作反馈', 'Dismiss feedback'),
+                    onClick: () => setHygieneFeedback(null),
+                  }, h(Icon, { name: 'x', size: 11.5 })),
+                ),
+              )
+            : null,
         )
       })(),
     ),

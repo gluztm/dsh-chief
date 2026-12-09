@@ -1786,6 +1786,92 @@ export async function rollbackChiefBundleApi({ rollbackId = '', action = 'restor
   }
 }
 
+export function cuiFormatColdCompactFeedback(res) {
+  if (res && res.ok) {
+    const prunedCount = Math.max(0, Number(res.prunedCount) || 0)
+    const charsRemoved = Math.max(0, Number(res.charsRemoved) || 0)
+    const harvestId = String(res.harvestId || '').trim()
+    const stepsZh = []
+    const stepsEn = []
+    if (prunedCount > 0) {
+      stepsZh.push(`已剪枝 ${prunedCount} 条旧工具输出（释放 ${charsRemoved} 字符）`)
+      stepsEn.push(`pruned ${prunedCount} old tool output(s) (${charsRemoved} chars)`)
+    } else {
+      stepsZh.push('无需剪枝旧输出')
+      stepsEn.push('no old tool output needed pruning')
+    }
+    if (harvestId) {
+      stepsZh.push(`已抢救关键细节至本局档案柜 #${harvestId}`)
+      stepsEn.push(`archived highlights to #${harvestId}`)
+    }
+    if (res.noop) {
+      stepsZh.push('当前上下文较短暂无需压缩')
+      stepsEn.push('host history short (compact skipped)')
+    } else {
+      stepsZh.push('已完成宿主合规压缩')
+      stepsEn.push('host compaction completed')
+    }
+    return {
+      tone: 'ok',
+      canForce: false,
+      text: bi(`🧊 冷瘦身完成：${stepsZh.join(' → ')}`, `🧊 Cold Compact: ${stepsEn.join(' -> ')}`),
+    }
+  }
+  if (res && res.skipped === 'cache-still-warm') {
+    const st = (res && res.state) || {}
+    const reason = String(res.error || '').trim() || bi(
+      `前缀缓存仍在热窗口内（已闲置 ${st.idleMin ?? '?'}m < ${st.ttlMin ?? '?'}m），已自动跳过以保护 KV 缓存命中`,
+      `KV prefix cache is still warm (${st.idleMin ?? '?'}m < ${st.ttlMin ?? '?'}m); skipped to protect hit rate`,
+    )
+    return {
+      tone: 'warn',
+      canForce: true,
+      text: bi(`⏸ 已跳过冷瘦身：${reason}`, `⏸ Cold Compact skipped: ${reason}`),
+    }
+  }
+  if (res && res.skipped) {
+    const reason = String(res.error || res.skipped).trim()
+    return {
+      tone: 'warn',
+      canForce: false,
+      text: bi(`⏸ 暂不可冷瘦身：${reason}`, `⏸ Cold Compact skipped: ${reason}`),
+    }
+  }
+  const errMsg = String((res && res.error) || bi('执行失败，请稍后重试', 'Failed to compact'))
+  return {
+    tone: 'err',
+    canForce: false,
+    text: bi(`⚠️ 冷瘦身失败：${errMsg}`, `⚠️ Cold Compact failed: ${errMsg}`),
+  }
+}
+
+export function cuiFormatRetireSubagentsFeedback(res) {
+  if (res && res.ok) {
+    const count = Math.max(0, Number(res.retiredCount) || 0)
+    if (count > 0) {
+      return {
+        tone: 'ok',
+        text: bi(
+          `📦 已沉淀归档 ${count} 个已完成子代理，结论已写入本局档案柜（未改动原 DSH 日志）`,
+          `📦 Archived ${count} completed subagent(s) into Session Cabinet (host JSONL untouched)`,
+        ),
+      }
+    }
+    return {
+      tone: 'warn',
+      text: bi(
+        '📦 暂无可沉淀的已完成子代理（运行中或已归档条目已自动跳过）',
+        '📦 No completed subagents ready to archive (running/already-archived skipped)',
+      ),
+    }
+  }
+  const errMsg = String((res && res.error) || bi('执行失败，请稍后重试', 'Failed to archive subagents'))
+  return {
+    tone: 'err',
+    text: bi(`⚠️ 子代理沉淀失败：${errMsg}`, `⚠️ Subagent archiving failed: ${errMsg}`),
+  }
+}
+
 export async function runColdCompactApi({ sessionId = '', force = false, inspectOnly = false, trigger = 'manual' } = {}) {
   try {
     const out = await call('hygiene/cold-compact', {
@@ -1801,7 +1887,12 @@ export async function runColdCompactApi({ sessionId = '', force = false, inspect
     if (!inspectOnly && out && out.ok) void loadChiefView(false)
     return out
   } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '执行冷缓存瘦身失败') }
+    const payload = error && error.payload && typeof error.payload === 'object' ? error.payload : {}
+    return {
+      ...payload,
+      ok: false,
+      error: String((error && error.message) || payload.error || error || '执行冷缓存瘦身失败'),
+    }
   }
 }
 
@@ -1820,7 +1911,12 @@ export async function retireSubagentsApi({ sessionId = '', target = '', autoOnly
     if (out && out.ok) void loadChiefView(false)
     return out
   } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '子代理沉淀收纳失败') }
+    const payload = error && error.payload && typeof error.payload === 'object' ? error.payload : {}
+    return {
+      ...payload,
+      ok: false,
+      error: String((error && error.message) || payload.error || error || '子代理沉淀收纳失败'),
+    }
   }
 }
 
@@ -1838,7 +1934,12 @@ export async function restoreArchivedSubagentApi({ sessionId = '', target = '' }
     if (out && out.ok) void loadChiefView(false)
     return out
   } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '还原归档子代理失败') }
+    const payload = error && error.payload && typeof error.payload === 'object' ? error.payload : {}
+    return {
+      ...payload,
+      ok: false,
+      error: String((error && error.message) || payload.error || error || '还原归档子代理失败'),
+    }
   }
 }
 

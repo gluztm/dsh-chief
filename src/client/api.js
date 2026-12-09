@@ -123,6 +123,8 @@ import {
   runColdCompactApi,
   retireSubagentsApi,
   restoreArchivedSubagentApi,
+  cuiFormatColdCompactFeedback,
+  cuiFormatRetireSubagentsFeedback,
   fetchExtensionsStatusApi,
   controlExtensionsApi,
 } from './api/chief.js'
@@ -233,6 +235,8 @@ export {
   runColdCompactApi,
   retireSubagentsApi,
   restoreArchivedSubagentApi,
+  cuiFormatColdCompactFeedback,
+  cuiFormatRetireSubagentsFeedback,
   fetchExtensionsStatusApi,
   controlExtensionsApi,
 }

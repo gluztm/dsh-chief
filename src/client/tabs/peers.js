@@ -29,6 +29,7 @@ import {
   refreshBubbleDiscovery,
   retireSubagentsApi,
   restoreArchivedSubagentApi,
+  cuiFormatRetireSubagentsFeedback,
   copyText,
 } from '../api.js'
 import { Icon, AccCard } from '../components/common.js'
@@ -1396,9 +1397,9 @@ export function PeersTab({ view, themeId = '' }) {
                 setRetireBusyKey('retire')
                 try {
                   const res = await retireSubagentsApi({ sessionId: selfRootId })
-                  if (res && res.ok) {
-                    patch({ notice: res.retiredCount > 0 ? bi(`📦 已沉淀收纳 ${res.retiredCount} 个已完成子代理`, `Archived ${res.retiredCount} completed subagent(s)`) : bi('暂无满足沉淀条件的已完成子代理', 'No completed subagents ready to archive') })
-                  }
+                  const fb = cuiFormatRetireSubagentsFeedback(res)
+                  patch({ notice: fb.text })
+                  if (res && res.ok && (res.retiredCount || 0) > 0) setArchivedDrawerOpen(true)
                 } finally { setRetireBusyKey('') }
               },
             }, retireBusyKey === 'retire' ? bi('沉淀中…', 'Archiving…') : bi('📦 沉淀已完成', '📦 Archive Completed')),
@@ -1428,7 +1429,14 @@ export function PeersTab({ view, themeId = '' }) {
                         onClick: async () => {
                           const k = item.id || item.name
                           setRetireBusyKey(k)
-                          try { await restoreArchivedSubagentApi({ sessionId: selfRootId, target: k }) } finally { setRetireBusyKey('') }
+                          try {
+                            const res = await restoreArchivedSubagentApi({ sessionId: selfRootId, target: k })
+                            if (res && res.ok) {
+                              patch({ notice: bi(`↩ 已还原 @${item.name || k} 显示到活跃队列`, `↩ Restored @${item.name || k}`) })
+                            } else {
+                              patch({ notice: `⚠️ ${(res && res.error) || bi('还原归档子代理失败', 'Failed to restore subagent')}` })
+                            }
+                          } finally { setRetireBusyKey('') }
                         },
                       }, bi('还原显示', 'Restore')),
                     ))))

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * verify-v260-hygiene-gate.mjs — DSH Chief v2.6.0 Long-Horizon Bloat Prevention & Render Hygiene Gate (H1-H7)
+ * verify-v260-hygiene-gate.mjs — DSH Chief v2.6.0 Long-Horizon Bloat Prevention & Render Hygiene Gate (H1-H9)
  */
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
@@ -351,7 +351,171 @@ async function run() {
       else globalThis.document = prevDoc
     }
     console.log('[H7 PASS] Single-pass backdrop hygiene, compositor isolation & singleton head style verified')
-    console.log('V260_HYGIENE_GATE OK (H1-H7=7/7)')
+
+    // H8: Session-scoped progress narrative isolation, live transcript awareness & concise readability
+    const chiefViewMod = await import(modUrl('src/server/core/chief-view.js'))
+    const archivesMod = await import(modUrl('src/server/memory/archives.js'))
+    const actionsMod = await import(modUrl('src/server/board/board-actions.js'))
+    const h8Dir = path.join(tmpHome, 'h8-boards')
+    const h8WsDir = path.join(tmpHome, 'h8-workspace')
+    fs.mkdirSync(h8Dir, { recursive: true })
+    fs.mkdirSync(h8WsDir, { recursive: true })
+
+    const sidBlank = 'sess-v260-h8-blank'
+    const sidLive = 'sess-v260-h8-live'
+    const h8Agents = new Map()
+    const h8LlmCalls = []
+    const h8LlmMock = {
+      listProviders: () => [{ id: 'mock', name: 'MockProvider' }],
+      listModels: async () => [{ id: 'fast', name: 'MockFast' }],
+    }
+    const h8Runtime = {
+      get(name) {
+        if (name === 'agents') return h8Agents
+        if (name === 'llm') return h8LlmMock
+        return null
+      },
+    }
+    const h8HostState = {
+      activeRuntime: h8Runtime,
+      activeLlm: h8LlmMock,
+      digestSeenByAgent: new Map(),
+      lastModelTurnAt: new Map(),
+      coldCompactInFlight: new Set(),
+      extensionBus: null,
+    }
+    const h8Deps = {
+      hostState: h8HostState,
+      runtime: h8Runtime,
+      getLlm: () => h8LlmMock,
+      callLlmOverride: async ({ system, prompt }) => {
+        h8LlmCalls.push({ system, prompt })
+        return {
+          ok: true,
+          modelRef: 'mock/fast',
+          text: '## 核心进展\n- 【总目标】完成大文件断点续传任务\n- 【推进中】已重构分片上传校验，继续补充断线重连与 `server.js` 处理',
+        }
+      },
+      resolveRootSessionId: (s) => String(s || '').trim() || 'global',
+      resolveBoundRootSid: (s) => String(s || '').trim() || 'global',
+      resolveWorkspaceIdForSession: () => 'ws-h8',
+      getSessionCwd: () => h8WsDir,
+      isInternalProfileCwd: () => false,
+      sessionName: (s) => String(s || ''),
+      agentOf: (_rt, s) => h8Agents.get(s) || null,
+      fetchTeamTasks: () => [],
+      getSubagentRoster: () => [],
+      listSubagents: () => [],
+      refreshSubagentTree: async (_rt, rid) => [{ id: rid || 'global', name: 'lead', status: 'idle' }],
+      linkedPeersForSession: () => [],
+      makeChiefDeps: () => h8Deps,
+    }
+    Object.assign(h8Deps, boardStoreMod.createBoardStore(h8Deps))
+    h8Deps.boardFile = () => path.join(h8Dir, 'board.json')
+    h8Deps.sharedBoardFile = () => path.join(h8Dir, 'board.json')
+    h8Deps.boardFileFor = (s) => path.join(h8Dir, `${String(s || 'global').replace(/[^\w-]/g, '')}.json`)
+    Object.assign(h8Deps, actionsMod.createBoardActions(h8Deps))
+
+    const shared汚染Board = boardSchemaMod.emptyBoard()
+    shared汚染Board.objective = 'SHARED_OLD_NAPCAT_CLASH_OBJECTIVE'
+    shared汚染Board.bounds = {
+      allowed: ['GLOBAL_PINNED_ALLOWED_NAPCAT_BLACKBOX'],
+      forbidden: ['GLOBAL_PINNED_FORBIDDEN_CLASH_YUNJI'],
+      notes: ['GLOBAL_PINNED_NOTE_CLEANUP'],
+    }
+    shared汚染Board.notes = [{
+      id: 'shared-anchor-1',
+      title: 'GLOBAL_SHARED_ANCHOR_ELECTRON_RUN_AS_NODE',
+      body: 'Old historical Claudia/NapCat/Clash investigation unrelated to current resume task.',
+      tags: ['anchor'],
+    }]
+    h8Deps.saveBoard(shared汚染Board, h8Deps.boardFile())
+
+    const h8GlobalOpt = h8Deps.archiveTarget(h8Runtime, sidBlank, { vaultScope: 'global' })
+    const gSaveRes = archivesMod.mutateArchive({
+      op: 'save',
+      vaultScope: 'global',
+      rootSessionId: sidBlank,
+      folder: 'pitfalls',
+      title: 'GLOBAL_HOOK_CLAUDIA_NAPCAT_FAILURE',
+      summary: 'NapCat QQ login expired; Clash fallback Hong Kong node rejected.',
+      organizedBy: 'chief',
+      hasHook: true,
+      hookKeywords: ['NapCat', 'Clash'],
+      hookCue: 'Claudia NapCat Clash QQ',
+    }, h8GlobalOpt)
+    assert.equal(gSaveRes.ok, true, 'H8 should seed unrelated global hook item')
+    assert.ok(
+      stateMod.collectChiefVisibleArchives(h8Deps, sidBlank, stateMod.loadChiefState()).globalHookIndex.length >= 1,
+      'H8 seeded global hook must appear in globalHookIndex',
+    )
+
+    stateMod.activateChiefSession(sidBlank, 'test-h8-blank')
+    const blankView = await chiefViewMod.getChiefView(h8Deps, sidBlank, { regenerate: true, _skipAutoPilotCheck: true })
+    assert.equal(h8LlmCalls.length, 0, 'H8 empty session with zero local signals must NOT burn LLM summarizing global hooks/bounds')
+    for (const leaked of ['NAPCAT', 'CLASH', 'ELECTRON_RUN_AS_NODE', 'SHARED_OLD_NAPCAT', 'GLOBAL_PINNED']) {
+      assert.equal(blankView.narrative.text.toUpperCase().includes(leaked), false, `H8 blank summary must NOT leak global noise: ${leaked}`)
+    }
+
+    stateMod.activateChiefSession(sidLive, 'test-h8-live')
+    stateMod.updateChiefConfig({ session: sidLive, tacticalModes: { conciseBrief: true } })
+    const longLiveMsgs = [
+      { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '请帮我实现大文件断点续传任务' }] },
+      { role: 'assistant', content: [{ type: 'text', text: '我先查看现有的上传模块和分片校验逻辑。' }, { type: 'tool_use', name: 'read_file', input: { path: 'src/upload/chunker.js' } }] },
+      { role: 'assistant', content: [{ type: 'tool_use', name: 'read_file', input: { path: 'src/upload/resume-store.js' } }] },
+      { role: 'assistant', content: [{ type: 'tool_use', name: 'edit_file', input: { path: 'src/upload/chunker.js' } }] },
+      { role: 'assistant', content: [{ type: 'tool_use', name: 'edit_file', input: { path: 'src/upload/resume-store.js' } }] },
+      { role: 'assistant', content: [{ type: 'tool_use', name: 'run_command', input: { command: 'node tests/resume-e2e.mjs' } }] },
+      { role: 'assistant', content: [{ type: 'tool_use', name: 'read_file', input: { path: 'src/upload/manifest.js' } }] },
+      { role: 'assistant', content: [{ type: 'tool_use', name: 'edit_file', input: { path: 'src/upload/manifest.js' } }] },
+      { role: 'assistant', content: [{ type: 'tool_use', name: 'run_command', input: { command: 'node tests/resume-retry.mjs' } }] },
+      { role: 'assistant', content: [{ type: 'text', text: '已完成分片 SHA-256 校验与 manifest 落盘，正在补断点重连边界单测。' }] },
+    ]
+    h8Agents.set(sidLive, {
+      id: sidLive,
+      status: 'running',
+      session: {
+        id: sidLive,
+        deriveMessages: () => longLiveMsgs,
+      },
+    })
+
+    const liveView = await chiefViewMod.getChiefView(h8Deps, sidLive, { regenerate: true, _skipAutoPilotCheck: true })
+    assert.equal(h8LlmCalls.length, 1, 'H8 live session with active @lead transcript must synthesize summary even before board actions')
+    const sentPrompt = h8LlmCalls[0].prompt
+    assert.ok(sentPrompt.includes('实现大文件断点续传任务'), 'H8 summary prompt must retain opening user goal across >8 tool messages')
+    assert.ok(sentPrompt.includes('已完成分片 SHA-256 校验'), 'H8 summary prompt must include latest @lead progress')
+    for (const leaked of ['NAPCAT', 'CLASH', 'ELECTRON_RUN_AS_NODE', 'SHARED_OLD_NAPCAT', 'GLOBAL_PINNED']) {
+      assert.equal(sentPrompt.toUpperCase().includes(leaked), false, `H8 live summary prompt must NOT include unrelated global noise: ${leaked}`)
+    }
+    assert.ok(liveView.narrative.text.includes('大文件断点续传任务'), 'H8 concise view retains task summary')
+    assert.ok(liveView.narrative.text.includes('server.js'), 'H8 sanitizeConciseBriefText preserves short readable code tokens instead of replacing with 相关模块/对应能力')
+    const sanitizedCheck = chiefViewMod.sanitizeConciseBriefText('保留 `^` 符号、`引号拆分` 与 `server.js` 语义')
+    assert.equal(sanitizedCheck.includes('对应能力'), false, 'H8 sanitizeConciseBriefText must NOT produce 对应能力')
+    assert.equal(sanitizedCheck.includes('相关模块'), false, 'H8 sanitizeConciseBriefText must NOT produce 相关模块')
+    console.log('[H8 PASS] Session-scoped narrative isolation, live @lead awareness & concise readability verified')
+
+    // H9: UI action feedback contracts for Cold Compact, Subagent Retire & Cold Vault Move
+    const portabilitySrc = readClient('components/PortabilityPanel.js')
+    const docsViewSrc = readClient('v3/docs-view.js')
+    const blockerBarSrc = readClient('v3/blocker-bar.js')
+    const peersTabSrc = readClient('tabs/peers.js')
+    const apiArchivesSrc = readClient('api/archives.js')
+    const apiChiefSrc = readClient('api/chief.js')
+
+    assert.equal(portabilitySrc.includes('flashStatus('), false, 'H9 PortabilityPanel must NOT reference undefined flashStatus()')
+    for (const marker of ['data-cui-hygiene-feedback', 'cuiFormatColdCompactFeedback', 'cuiFormatRetireSubagentsFeedback', 'data-cui-action-cold-compact-force', 'patch({ notice']) {
+      assert.ok(portabilitySrc.includes(marker), `H9 PortabilityPanel missing feedback contract: ${marker}`)
+    }
+    assert.equal(docsViewSrc.includes('precipitateConfirm'), false, 'H9 docs-view must NOT contain dead typo precipitateConfirm')
+    assert.ok(docsViewSrc.includes('precipitateModal:'), 'H9 docs-view must open precipitateModal for global items')
+    assert.ok(docsViewSrc.includes('distillGlobalModal:'), 'H9 docs-view must guide session items to distillGlobalModal first')
+    assert.ok(apiArchivesSrc.includes('冷藏归档失败'), 'H9 precipitateArchivesApi must emit user-visible failure notice')
+    assert.ok(apiChiefSrc.includes('error.payload'), 'H9 chief hygiene APIs must preserve structured skip payload on catch')
+    assert.ok(blockerBarSrc.includes('coldBusy') && blockerBarSrc.includes('cui-host-blocker-feedback'), 'H9 blocker-bar must show busy state and inline dock feedback for cold compact')
+    assert.ok(peersTabSrc.includes('cuiFormatRetireSubagentsFeedback') && peersTabSrc.includes('已还原 @'), 'H9 peers tab must show feedback for both retire and restore actions')
+    console.log('[H9 PASS] Cold Compact, Subagent Retire & Cold Vault UI feedback contracts verified')
+    console.log('V260_HYGIENE_GATE OK (H1-H9=9/9)')
   } finally {
     try { unsub(); bus.dispose() } catch {}
     for (const [k, v] of Object.entries(prevEnv)) {

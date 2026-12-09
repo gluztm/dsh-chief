@@ -6256,10 +6256,14 @@ window.__ModuleLoader__.load({
                   : '⏬ 暂时没有可以存进冷库的经验',
               })
               void loadArchives(true, '', vaultScope)
+            } else {
+              const errMsg = (value && value.error) || '未能保存进长期冷库'
+              patch({ error: errMsg, notice: `⚠️ ${errMsg}` })
             }
             return value
           } catch (error) {
-            patch({ error: String((error && error.message) || error) })
+            const msg = String((error && error.message) || error || '保存进长期冷库失败')
+            patch({ error: msg, notice: `⚠️ 冷藏归档失败：${msg}` })
             return null
           } finally {
             patch({ archivePrecipitating: false })
@@ -8265,6 +8269,92 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function cuiFormatColdCompactFeedback(res) {
+      if (res && res.ok) {
+        const prunedCount = Math.max(0, Number(res.prunedCount) || 0)
+        const charsRemoved = Math.max(0, Number(res.charsRemoved) || 0)
+        const harvestId = String(res.harvestId || '').trim()
+        const stepsZh = []
+        const stepsEn = []
+        if (prunedCount > 0) {
+          stepsZh.push(`已剪枝 ${prunedCount} 条旧工具输出（释放 ${charsRemoved} 字符）`)
+          stepsEn.push(`pruned ${prunedCount} old tool output(s) (${charsRemoved} chars)`)
+        } else {
+          stepsZh.push('无需剪枝旧输出')
+          stepsEn.push('no old tool output needed pruning')
+        }
+        if (harvestId) {
+          stepsZh.push(`已抢救关键细节至本局档案柜 #${harvestId}`)
+          stepsEn.push(`archived highlights to #${harvestId}`)
+        }
+        if (res.noop) {
+          stepsZh.push('当前上下文较短暂无需压缩')
+          stepsEn.push('host history short (compact skipped)')
+        } else {
+          stepsZh.push('已完成宿主合规压缩')
+          stepsEn.push('host compaction completed')
+        }
+        return {
+          tone: 'ok',
+          canForce: false,
+          text: bi(`🧊 冷瘦身完成：${stepsZh.join(' → ')}`, `🧊 Cold Compact: ${stepsEn.join(' -> ')}`),
+        }
+      }
+      if (res && res.skipped === 'cache-still-warm') {
+        const st = (res && res.state) || {}
+        const reason = String(res.error || '').trim() || bi(
+          `前缀缓存仍在热窗口内（已闲置 ${st.idleMin ?? '?'}m < ${st.ttlMin ?? '?'}m），已自动跳过以保护 KV 缓存命中`,
+          `KV prefix cache is still warm (${st.idleMin ?? '?'}m < ${st.ttlMin ?? '?'}m); skipped to protect hit rate`,
+        )
+        return {
+          tone: 'warn',
+          canForce: true,
+          text: bi(`⏸ 已跳过冷瘦身：${reason}`, `⏸ Cold Compact skipped: ${reason}`),
+        }
+      }
+      if (res && res.skipped) {
+        const reason = String(res.error || res.skipped).trim()
+        return {
+          tone: 'warn',
+          canForce: false,
+          text: bi(`⏸ 暂不可冷瘦身：${reason}`, `⏸ Cold Compact skipped: ${reason}`),
+        }
+      }
+      const errMsg = String((res && res.error) || bi('执行失败，请稍后重试', 'Failed to compact'))
+      return {
+        tone: 'err',
+        canForce: false,
+        text: bi(`⚠️ 冷瘦身失败：${errMsg}`, `⚠️ Cold Compact failed: ${errMsg}`),
+      }
+    }
+
+    function cuiFormatRetireSubagentsFeedback(res) {
+      if (res && res.ok) {
+        const count = Math.max(0, Number(res.retiredCount) || 0)
+        if (count > 0) {
+          return {
+            tone: 'ok',
+            text: bi(
+              `📦 已沉淀归档 ${count} 个已完成子代理，结论已写入本局档案柜（未改动原 DSH 日志）`,
+              `📦 Archived ${count} completed subagent(s) into Session Cabinet (host JSONL untouched)`,
+            ),
+          }
+        }
+        return {
+          tone: 'warn',
+          text: bi(
+            '📦 暂无可沉淀的已完成子代理（运行中或已归档条目已自动跳过）',
+            '📦 No completed subagents ready to archive (running/already-archived skipped)',
+          ),
+        }
+      }
+      const errMsg = String((res && res.error) || bi('执行失败，请稍后重试', 'Failed to archive subagents'))
+      return {
+        tone: 'err',
+        text: bi(`⚠️ 子代理沉淀失败：${errMsg}`, `⚠️ Subagent archiving failed: ${errMsg}`),
+      }
+    }
+
     async function runColdCompactApi({ sessionId = '', force = false, inspectOnly = false, trigger = 'manual' } = {}) {
       try {
         const out = await call('hygiene/cold-compact', {
@@ -8280,7 +8370,12 @@ window.__ModuleLoader__.load({
         if (!inspectOnly && out && out.ok) void loadChiefView(false)
         return out
       } catch (error) {
-        return { ok: false, error: String((error && error.message) || error || '执行冷缓存瘦身失败') }
+        const payload = error && error.payload && typeof error.payload === 'object' ? error.payload : {}
+        return {
+          ...payload,
+          ok: false,
+          error: String((error && error.message) || payload.error || error || '执行冷缓存瘦身失败'),
+        }
       }
     }
 
@@ -8299,7 +8394,12 @@ window.__ModuleLoader__.load({
         if (out && out.ok) void loadChiefView(false)
         return out
       } catch (error) {
-        return { ok: false, error: String((error && error.message) || error || '子代理沉淀收纳失败') }
+        const payload = error && error.payload && typeof error.payload === 'object' ? error.payload : {}
+        return {
+          ...payload,
+          ok: false,
+          error: String((error && error.message) || payload.error || error || '子代理沉淀收纳失败'),
+        }
       }
     }
 
@@ -8317,7 +8417,12 @@ window.__ModuleLoader__.load({
         if (out && out.ok) void loadChiefView(false)
         return out
       } catch (error) {
-        return { ok: false, error: String((error && error.message) || error || '还原归档子代理失败') }
+        const payload = error && error.payload && typeof error.payload === 'object' ? error.payload : {}
+        return {
+          ...payload,
+          ok: false,
+          error: String((error && error.message) || payload.error || error || '还原归档子代理失败'),
+        }
       }
     }
 
@@ -30746,6 +30851,44 @@ window.__ModuleLoader__.load({
         color: var(--cui-text-2, var(--dnb-text-2));
         line-height: 1.4;
       }
+      .cui-port-hygiene-feedback {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 7px 10px;
+        border-top: 1px solid color-mix(in srgb, var(--cui-border, rgba(148, 163, 184, 0.16)) 65%, transparent);
+        background: color-mix(in srgb, var(--dnb-sage, #34d399) 8%, transparent);
+        font-size: 11px;
+        line-height: 1.45;
+        color: var(--cui-text, var(--dnb-text));
+      }
+      .cui-port-hygiene-feedback[data-tone="warn"] {
+        background: color-mix(in srgb, var(--dnb-amber, #f59e0b) 10%, transparent);
+        color: var(--dnb-amber, #fbbf24);
+      }
+      .cui-port-hygiene-feedback[data-tone="err"] {
+        background: color-mix(in srgb, #ef4444 10%, transparent);
+        color: #fca5a5;
+      }
+      html[data-ds-theme-source="light"] .cui-port-hygiene-feedback[data-tone="warn"] {
+        color: #b45309;
+      }
+      html[data-ds-theme-source="light"] .cui-port-hygiene-feedback[data-tone="err"] {
+        color: #dc2626;
+      }
+      .cui-port-hygiene-feedback-text {
+        flex: 1;
+        min-width: 160px;
+        word-break: break-word;
+      }
+      .cui-port-hygiene-feedback-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
 
       .cui-ext-card {
         display: flex;
@@ -40882,7 +41025,45 @@ window.__ModuleLoader__.load({
       const [secConfirmChecked, setSecConfirmChecked] = React.useState(false)
       const [statusBanner, setStatusBanner] = React.useState('')
       const [statusBannerDetail, setStatusBannerDetail] = React.useState('')
+      const [hygieneFeedback, setHygieneFeedback] = React.useState(null)
       const [errorMsg, setErrorMsg] = React.useState('')
+
+      const reportHygieneResult = (tone, text, opts = {}) => {
+        const cleanText = String(text || '').trim()
+        setHygieneFeedback({
+          tone: tone || 'ok',
+          text: cleanText,
+          detail: opts.detail || '',
+          canForceColdCompact: Boolean(opts.canForceColdCompact),
+        })
+        if (tone === 'err') {
+          setStatusBanner('')
+          setStatusBannerDetail('')
+          setErrorMsg(cleanText)
+        } else {
+          setErrorMsg('')
+          setStatusBanner(cleanText)
+          setStatusBannerDetail(opts.detail || '')
+        }
+        if (cleanText) patch({ notice: cleanText })
+      }
+
+      const executePortabilityColdCompact = async (forceFlag = false) => {
+        setBusyAction(forceFlag ? 'cold-compact-force' : 'cold-compact')
+        setErrorMsg('')
+        try {
+          const res = await runColdCompactApi({
+            sessionId,
+            force: Boolean(forceFlag),
+            trigger: forceFlag ? 'portability_force_btn' : 'portability_btn',
+          })
+          await refreshDiag()
+          const fb = cuiFormatColdCompactFeedback(res)
+          reportHygieneResult(fb.tone, fb.text, { canForceColdCompact: fb.canForce })
+        } finally {
+          setBusyAction('')
+        }
+      }
 
       const sessionId = (view && view.sessionId) || ''
 
@@ -41251,43 +41432,75 @@ window.__ModuleLoader__.load({
             const fpArchived = fp?.agents?.archivedCount ?? (Array.isArray(view?.chiefMeta?.archivedSubagents) ? view.chiefMeta.archivedSubagents.length : 0)
             const fpCacheState = fp?.cache?.cacheState || coldMeta.cacheState || 'unknown'
             return h(
-              'div',
-              { className: 'cui-port-footprint-strip', 'data-cui-footprint-strip': '1' },
-              h('span', { className: 'cui-port-fp-metrics' },
-                bi(
-                  `体积体检：助手存储 ${cuiPortabilityFormatBytes(fpBytes)} · 子代理待沉淀 ${fpRetirable}/已归档 ${fpArchived} · 前缀缓存 ${fpCacheState}`,
-                  `Footprint: ${cuiPortabilityFormatBytes(fpBytes)} · Subagents ${fpRetirable} retirable/${fpArchived} archived · Cache ${fpCacheState}`,
-                )),
-              h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                h('button', {
-                  type: 'button',
-                  className: 'dnb-mini-btn',
-                  'data-cui-action-retire-subagents': '1',
-                  disabled: Boolean(busyAction),
-                  onClick: async () => {
-                    setBusyAction('retire')
-                    try {
-                      const res = await retireSubagentsApi({ sessionId })
-                      await refreshDiag()
-                      flashStatus('ok', res?.ok ? bi(`已沉淀归档 ${res.retiredCount || 0} 个子代理`, `Archived ${res.retiredCount || 0} subagent(s)`) : (res?.error || bi('沉淀失败', 'Failed')))
-                    } finally { setBusyAction('') }
-                  },
-                }, bi('📦 沉淀子代理', '📦 Archive Subagents')),
-                h('button', {
-                  type: 'button',
-                  className: 'dnb-mini-btn',
-                  'data-cui-action-cold-compact': '1',
-                  disabled: Boolean(busyAction),
-                  onClick: async () => {
-                    setBusyAction('cold-compact')
-                    try {
-                      const res = await runColdCompactApi({ sessionId, force: false, trigger: 'portability_btn' })
-                      await refreshDiag()
-                      flashStatus(res?.ok ? 'ok' : 'err', res?.ok ? bi('已完成冷缓存唤醒瘦身', 'Cold-Resume Compact done') : (res?.error || bi('当前暂不可压缩', 'Skipped')))
-                    } finally { setBusyAction('') }
-                  },
-                }, bi('🧊 冷瘦身', '🧊 Cold Compact')),
+              React.Fragment,
+              null,
+              h(
+                'div',
+                { className: 'cui-port-footprint-strip', 'data-cui-footprint-strip': '1' },
+                h('span', { className: 'cui-port-fp-metrics' },
+                  bi(
+                    `体积体检：助手存储 ${cuiPortabilityFormatBytes(fpBytes)} · 子代理待沉淀 ${fpRetirable}/已归档 ${fpArchived} · 前缀缓存 ${fpCacheState}`,
+                    `Footprint: ${cuiPortabilityFormatBytes(fpBytes)} · Subagents ${fpRetirable} retirable/${fpArchived} archived · Cache ${fpCacheState}`,
+                  )),
+                h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    'data-cui-action-retire-subagents': '1',
+                    disabled: Boolean(busyAction),
+                    onClick: async () => {
+                      setBusyAction('retire')
+                      setErrorMsg('')
+                      try {
+                        const res = await retireSubagentsApi({ sessionId })
+                        await refreshDiag()
+                        const fb = cuiFormatRetireSubagentsFeedback(res)
+                        reportHygieneResult(fb.tone, fb.text)
+                      } finally { setBusyAction('') }
+                    },
+                  }, busyAction === 'retire' ? bi('沉淀中…', 'Archiving…') : bi('📦 沉淀子代理', '📦 Archive Subagents')),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    'data-cui-action-cold-compact': '1',
+                    disabled: Boolean(busyAction),
+                    onClick: () => void executePortabilityColdCompact(false),
+                  }, (busyAction === 'cold-compact' || busyAction === 'cold-compact-force')
+                    ? bi('瘦身中…', 'Compacting…')
+                    : bi('🧊 冷瘦身', '🧊 Cold Compact')),
+                ),
               ),
+              hygieneFeedback && hygieneFeedback.text
+                ? h(
+                    'div',
+                    {
+                      className: 'cui-port-hygiene-feedback',
+                      'data-cui-hygiene-feedback': '1',
+                      'data-tone': hygieneFeedback.tone || 'ok',
+                    },
+                    h('span', { className: 'cui-port-hygiene-feedback-text' }, hygieneFeedback.text),
+                    h(
+                      'div',
+                      { className: 'cui-port-hygiene-feedback-actions' },
+                      hygieneFeedback.canForceColdCompact
+                        ? h('button', {
+                            type: 'button',
+                            className: 'dnb-mini-btn',
+                            'data-tone': 'accent',
+                            'data-cui-action-cold-compact-force': '1',
+                            disabled: Boolean(busyAction),
+                            onClick: () => void executePortabilityColdCompact(true),
+                          }, busyAction === 'cold-compact-force' ? bi('强压中…', 'Compacting…') : bi('仍要立即强压', 'Force Now'))
+                        : null,
+                      h('button', {
+                        type: 'button',
+                        className: 'cui-port-toast-close',
+                        'aria-label': bi('关闭操作反馈', 'Dismiss feedback'),
+                        onClick: () => setHygieneFeedback(null),
+                      }, h(Icon, { name: 'x', size: 11.5 })),
+                    ),
+                  )
+                : null,
             )
           })(),
         ),
@@ -50129,6 +50342,27 @@ window.__ModuleLoader__.load({
       padding-top: 4px;
       border-top: 1px dashed rgba(148, 163, 184, 0.22);
     }
+    .cui-host-blocker-feedback {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 4px;
+      font-size: 11px;
+      color: var(--dsw-alias-label-primary, inherit);
+    }
+    .cui-host-blocker-feedback[data-tone="warn"] {
+      color: #fbbf24;
+    }
+    .cui-host-blocker-feedback[data-tone="err"] {
+      color: #f87171;
+    }
+    html[data-ds-theme-source="light"] .cui-host-blocker-feedback[data-tone="warn"] {
+      color: #b45309;
+    }
+    html[data-ds-theme-source="light"] .cui-host-blocker-feedback[data-tone="err"] {
+      color: #dc2626;
+    }
     `
       document.head.appendChild(style)
     }
@@ -50306,8 +50540,25 @@ window.__ModuleLoader__.load({
       } catch {}
     }
 
+    async function cuiBlockerRunColdResume({ fromHostDock = false, onBusy, onFeedback } = {}) {
+      if (fromHostDock) ensureChiefVisibleForAction()
+      if (onBusy) onBusy(true)
+      try {
+        const res = await runColdCompactApi({ sessionId: store.sessionId || '', force: false, trigger: 'blocker_bar' })
+        const fb = cuiFormatColdCompactFeedback(res)
+        patch({ notice: fb.text })
+        if (onFeedback) onFeedback(fb)
+      } finally {
+        if (onBusy) onBusy(false)
+      }
+    }
+
     function cuiBlockerRunPrimary(item, opts = {}) {
       if (!item) return
+      if (item.kind === 'cold_resume') {
+        void cuiBlockerRunColdResume(opts)
+        return
+      }
       if (opts.fromHostDock) {
         ensureChiefVisibleForAction()
       }
@@ -50362,15 +50613,6 @@ window.__ModuleLoader__.load({
         cuiBlockerScrollTop()
         return
       }
-      if (item.kind === 'cold_resume') {
-        void runColdCompactApi({ sessionId: store.sessionId || '', force: false, trigger: 'blocker_bar' }).then(res => {
-          if (res && res.ok) {
-            patch({ notice: bi('🧊 冷缓存唤醒瘦身完成，已剪枝并沉淀关键细节', '🧊 Cold-Resume Compact completed') })
-          } else if (res && res.error) {
-            patch({ notice: String(res.error) })
-          }
-        })
-      }
     }
 
     function cuiBlockerRunQuote(item, opts = {}) {
@@ -50389,10 +50631,23 @@ window.__ModuleLoader__.load({
     function HostBlockerDock(props) {
       const view = useStore()
       const [expanded, setExpanded] = React.useState(false)
+      const [coldBusy, setColdBusy] = React.useState(false)
+      const [dockFeedback, setDockFeedback] = React.useState(null)
+      const feedbackTimerRef = React.useRef(null)
 
       React.useEffect(() => {
         ensureBlockerDockStyle()
+        return () => {
+          if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current)
+        }
       }, [])
+
+      const showDockFeedback = fb => {
+        if (!fb || !fb.text) return
+        setDockFeedback(fb)
+        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current)
+        feedbackTimerRef.current = setTimeout(() => setDockFeedback(null), 5000)
+      }
 
       if (props && props.session && props.session.subagent) return null
 
@@ -50409,12 +50664,30 @@ window.__ModuleLoader__.load({
         { ...view, sessionId: effectiveSid },
         view.board,
       )
-      if (!queue.length) return null
-
       const onlyLowInfo = queue.length === 1 && queue[0].severity === 'info'
       const dismissKey = onlyLowInfo ? queue[0].id : ''
-      if (onlyLowInfo && view.blockerDockDismissKey && view.blockerDockDismissKey === dismissKey) {
-        return null
+      const queueHidden = !queue.length || (onlyLowInfo && view.blockerDockDismissKey && view.blockerDockDismissKey === dismissKey)
+      if (queueHidden && !dockFeedback) return null
+
+      if (queueHidden && dockFeedback) {
+        return h(
+          'div',
+          {
+            className: 'cui-host-blocker-dock',
+            'data-cui-host-blocker-dock': '1',
+            'data-severity': dockFeedback.tone === 'err' ? 'critical' : (dockFeedback.tone === 'warn' ? 'warn' : 'accent'),
+          },
+          h(
+            'div',
+            { className: 'cui-host-blocker-feedback', 'data-tone': dockFeedback.tone || 'ok' },
+            h('span', { style: { minWidth: 0, wordBreak: 'break-word' } }, dockFeedback.text),
+            h('button', {
+              type: 'button',
+              className: 'cui-host-blocker-btn',
+              onClick: () => setDockFeedback(null),
+            }, '×'),
+          ),
+        )
       }
 
       const head = queue[0]
@@ -50453,8 +50726,13 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: 'cui-host-blocker-btn',
               'data-tone': 'primary',
-              onClick: () => cuiBlockerRunPrimary(head, { fromHostDock: true }),
-            }, head.actionLabel),
+              disabled: head.kind === 'cold_resume' && coldBusy,
+              onClick: () => cuiBlockerRunPrimary(head, {
+                fromHostDock: true,
+                onBusy: setColdBusy,
+                onFeedback: showDockFeedback,
+              }),
+            }, head.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : head.actionLabel),
             rest.length > 0
               ? h('button', {
                   type: 'button',
@@ -50472,6 +50750,18 @@ window.__ModuleLoader__.load({
               : null,
           ),
         ),
+        dockFeedback && dockFeedback.text
+          ? h(
+              'div',
+              { className: 'cui-host-blocker-feedback', 'data-tone': dockFeedback.tone || 'ok' },
+              h('span', { style: { minWidth: 0, wordBreak: 'break-word' } }, dockFeedback.text),
+              h('button', {
+                type: 'button',
+                className: 'cui-host-blocker-btn',
+                onClick: () => setDockFeedback(null),
+              }, '×'),
+            )
+          : null,
         expanded && rest.length > 0
           ? h(
               'div',
@@ -50500,8 +50790,13 @@ window.__ModuleLoader__.load({
                     h('button', {
                       type: 'button',
                       className: 'cui-host-blocker-btn',
-                      onClick: () => cuiBlockerRunPrimary(item, { fromHostDock: true }),
-                    }, item.actionLabel),
+                      disabled: item.kind === 'cold_resume' && coldBusy,
+                      onClick: () => cuiBlockerRunPrimary(item, {
+                        fromHostDock: true,
+                        onBusy: setColdBusy,
+                        onFeedback: showDockFeedback,
+                      }),
+                    }, item.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : item.actionLabel),
                   ),
                 ),
               ),
@@ -50515,6 +50810,7 @@ window.__ModuleLoader__.load({
      */
     function ChiefBlockerBar({ view, board, compact = false }) {
       const [expanded, setExpanded] = React.useState(false)
+      const [coldBusy, setColdBusy] = React.useState(false)
       const rawQueue = buildUnifiedBlockerQueue(view, board)
       const items = compact
         ? rawQueue.filter(it => it.severity !== 'info')
@@ -50556,8 +50852,9 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: 'dnb-mini-btn',
               'data-tone': head.severity === 'critical' ? 'danger' : 'accent',
-              onClick: () => cuiBlockerRunPrimary(head),
-            }, head.actionLabel),
+              disabled: head.kind === 'cold_resume' && coldBusy,
+              onClick: () => cuiBlockerRunPrimary(head, { onBusy: setColdBusy }),
+            }, head.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : head.actionLabel),
             rest.length > 0
               ? h('button', {
                   type: 'button',
@@ -50596,8 +50893,9 @@ window.__ModuleLoader__.load({
                     h('button', {
                       type: 'button',
                       className: 'dnb-mini-btn',
-                      onClick: () => cuiBlockerRunPrimary(item),
-                    }, item.actionLabel),
+                      disabled: item.kind === 'cold_resume' && coldBusy,
+                      onClick: () => cuiBlockerRunPrimary(item, { onBusy: setColdBusy }),
+                    }, item.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : item.actionLabel),
                   ),
                 ),
               ),
@@ -53992,9 +54290,9 @@ window.__ModuleLoader__.load({
                     setRetireBusyKey('retire')
                     try {
                       const res = await retireSubagentsApi({ sessionId: selfRootId })
-                      if (res && res.ok) {
-                        patch({ notice: res.retiredCount > 0 ? bi(`📦 已沉淀收纳 ${res.retiredCount} 个已完成子代理`, `Archived ${res.retiredCount} completed subagent(s)`) : bi('暂无满足沉淀条件的已完成子代理', 'No completed subagents ready to archive') })
-                      }
+                      const fb = cuiFormatRetireSubagentsFeedback(res)
+                      patch({ notice: fb.text })
+                      if (res && res.ok && (res.retiredCount || 0) > 0) setArchivedDrawerOpen(true)
                     } finally { setRetireBusyKey('') }
                   },
                 }, retireBusyKey === 'retire' ? bi('沉淀中…', 'Archiving…') : bi('📦 沉淀已完成', '📦 Archive Completed')),
@@ -54024,7 +54322,14 @@ window.__ModuleLoader__.load({
                             onClick: async () => {
                               const k = item.id || item.name
                               setRetireBusyKey(k)
-                              try { await restoreArchivedSubagentApi({ sessionId: selfRootId, target: k }) } finally { setRetireBusyKey('') }
+                              try {
+                                const res = await restoreArchivedSubagentApi({ sessionId: selfRootId, target: k })
+                                if (res && res.ok) {
+                                  patch({ notice: bi(`↩ 已还原 @${item.name || k} 显示到活跃队列`, `↩ Restored @${item.name || k}`) })
+                                } else {
+                                  patch({ notice: `⚠️ ${(res && res.error) || bi('还原归档子代理失败', 'Failed to restore subagent')}` })
+                                }
+                              } finally { setRetireBusyKey('') }
                             },
                           }, bi('还原显示', 'Restore')),
                         ))))
@@ -67837,14 +68142,31 @@ window.__ModuleLoader__.load({
               ),
               onEdit: it => void handleOpenEdit(it),
               onArchive: it => {
+                if (!it) return
+                const label = `《${clampTitle(it.title, 24)}》`
+                if (it._scope === 'global') {
+                  patch({
+                    precipitateModal: {
+                      op: 'items',
+                      vaultScope: 'global',
+                      cabinetId: '',
+                      ids: [it.id],
+                      label,
+                      clearSource: false,
+                    },
+                  })
+                  return
+                }
                 patch({
-                  precipitateConfirm: {
-                    vaultScope: it._scope,
-                    cabinetId: '',
+                  distillGlobalModal: {
                     ids: [it.id],
-                    label: `《${clampTitle(it.title, 24)}》`,
                     clearSource: false,
+                    instruction: '',
                   },
+                  notice: bi(
+                    `${label} 属于本局档案：需先存到全局档案柜，才能进一步转入长期冷藏库`,
+                    `${label} is a session doc: save to Global Vault first before moving to Cold Vault`,
+                  ),
                 })
               },
             }),

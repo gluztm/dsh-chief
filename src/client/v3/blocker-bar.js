@@ -21,7 +21,7 @@ import {
   runtimeRefs,
 } from '../store.js'
 import { clampTitle, shortAgentName } from '../utils.js'
-import { runColdCompactApi } from '../api.js'
+import { runColdCompactApi, cuiFormatColdCompactFeedback } from '../api.js'
 import { Icon } from '../components/common.js'
 
 const CUI_BLOCKER_DOCK_STYLE_ID = 'dsh-chief-blocker-dock-style'
@@ -179,6 +179,27 @@ html[data-ds-theme-source="light"] .cui-host-blocker-badge[data-severity="warn"]
   gap: 4px;
   padding-top: 4px;
   border-top: 1px dashed rgba(148, 163, 184, 0.22);
+}
+.cui-host-blocker-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+.cui-host-blocker-feedback[data-tone="warn"] {
+  color: #fbbf24;
+}
+.cui-host-blocker-feedback[data-tone="err"] {
+  color: #f87171;
+}
+html[data-ds-theme-source="light"] .cui-host-blocker-feedback[data-tone="warn"] {
+  color: #b45309;
+}
+html[data-ds-theme-source="light"] .cui-host-blocker-feedback[data-tone="err"] {
+  color: #dc2626;
 }
 `
   document.head.appendChild(style)
@@ -357,8 +378,25 @@ function cuiBlockerScrollTop() {
   } catch {}
 }
 
+async function cuiBlockerRunColdResume({ fromHostDock = false, onBusy, onFeedback } = {}) {
+  if (fromHostDock) ensureChiefVisibleForAction()
+  if (onBusy) onBusy(true)
+  try {
+    const res = await runColdCompactApi({ sessionId: store.sessionId || '', force: false, trigger: 'blocker_bar' })
+    const fb = cuiFormatColdCompactFeedback(res)
+    patch({ notice: fb.text })
+    if (onFeedback) onFeedback(fb)
+  } finally {
+    if (onBusy) onBusy(false)
+  }
+}
+
 function cuiBlockerRunPrimary(item, opts = {}) {
   if (!item) return
+  if (item.kind === 'cold_resume') {
+    void cuiBlockerRunColdResume(opts)
+    return
+  }
   if (opts.fromHostDock) {
     ensureChiefVisibleForAction()
   }
@@ -413,15 +451,6 @@ function cuiBlockerRunPrimary(item, opts = {}) {
     cuiBlockerScrollTop()
     return
   }
-  if (item.kind === 'cold_resume') {
-    void runColdCompactApi({ sessionId: store.sessionId || '', force: false, trigger: 'blocker_bar' }).then(res => {
-      if (res && res.ok) {
-        patch({ notice: bi('🧊 冷缓存唤醒瘦身完成，已剪枝并沉淀关键细节', '🧊 Cold-Resume Compact completed') })
-      } else if (res && res.error) {
-        patch({ notice: String(res.error) })
-      }
-    })
-  }
 }
 
 function cuiBlockerRunQuote(item, opts = {}) {
@@ -440,10 +469,23 @@ function cuiBlockerRunQuote(item, opts = {}) {
 export function HostBlockerDock(props) {
   const view = useStore()
   const [expanded, setExpanded] = React.useState(false)
+  const [coldBusy, setColdBusy] = React.useState(false)
+  const [dockFeedback, setDockFeedback] = React.useState(null)
+  const feedbackTimerRef = React.useRef(null)
 
   React.useEffect(() => {
     ensureBlockerDockStyle()
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current)
+    }
   }, [])
+
+  const showDockFeedback = fb => {
+    if (!fb || !fb.text) return
+    setDockFeedback(fb)
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current)
+    feedbackTimerRef.current = setTimeout(() => setDockFeedback(null), 5000)
+  }
 
   if (props && props.session && props.session.subagent) return null
 
@@ -460,12 +502,30 @@ export function HostBlockerDock(props) {
     { ...view, sessionId: effectiveSid },
     view.board,
   )
-  if (!queue.length) return null
-
   const onlyLowInfo = queue.length === 1 && queue[0].severity === 'info'
   const dismissKey = onlyLowInfo ? queue[0].id : ''
-  if (onlyLowInfo && view.blockerDockDismissKey && view.blockerDockDismissKey === dismissKey) {
-    return null
+  const queueHidden = !queue.length || (onlyLowInfo && view.blockerDockDismissKey && view.blockerDockDismissKey === dismissKey)
+  if (queueHidden && !dockFeedback) return null
+
+  if (queueHidden && dockFeedback) {
+    return h(
+      'div',
+      {
+        className: 'cui-host-blocker-dock',
+        'data-cui-host-blocker-dock': '1',
+        'data-severity': dockFeedback.tone === 'err' ? 'critical' : (dockFeedback.tone === 'warn' ? 'warn' : 'accent'),
+      },
+      h(
+        'div',
+        { className: 'cui-host-blocker-feedback', 'data-tone': dockFeedback.tone || 'ok' },
+        h('span', { style: { minWidth: 0, wordBreak: 'break-word' } }, dockFeedback.text),
+        h('button', {
+          type: 'button',
+          className: 'cui-host-blocker-btn',
+          onClick: () => setDockFeedback(null),
+        }, '×'),
+      ),
+    )
   }
 
   const head = queue[0]
@@ -504,8 +564,13 @@ export function HostBlockerDock(props) {
           type: 'button',
           className: 'cui-host-blocker-btn',
           'data-tone': 'primary',
-          onClick: () => cuiBlockerRunPrimary(head, { fromHostDock: true }),
-        }, head.actionLabel),
+          disabled: head.kind === 'cold_resume' && coldBusy,
+          onClick: () => cuiBlockerRunPrimary(head, {
+            fromHostDock: true,
+            onBusy: setColdBusy,
+            onFeedback: showDockFeedback,
+          }),
+        }, head.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : head.actionLabel),
         rest.length > 0
           ? h('button', {
               type: 'button',
@@ -523,6 +588,18 @@ export function HostBlockerDock(props) {
           : null,
       ),
     ),
+    dockFeedback && dockFeedback.text
+      ? h(
+          'div',
+          { className: 'cui-host-blocker-feedback', 'data-tone': dockFeedback.tone || 'ok' },
+          h('span', { style: { minWidth: 0, wordBreak: 'break-word' } }, dockFeedback.text),
+          h('button', {
+            type: 'button',
+            className: 'cui-host-blocker-btn',
+            onClick: () => setDockFeedback(null),
+          }, '×'),
+        )
+      : null,
     expanded && rest.length > 0
       ? h(
           'div',
@@ -551,8 +628,13 @@ export function HostBlockerDock(props) {
                 h('button', {
                   type: 'button',
                   className: 'cui-host-blocker-btn',
-                  onClick: () => cuiBlockerRunPrimary(item, { fromHostDock: true }),
-                }, item.actionLabel),
+                  disabled: item.kind === 'cold_resume' && coldBusy,
+                  onClick: () => cuiBlockerRunPrimary(item, {
+                    fromHostDock: true,
+                    onBusy: setColdBusy,
+                    onFeedback: showDockFeedback,
+                  }),
+                }, item.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : item.actionLabel),
               ),
             ),
           ),
@@ -566,6 +648,7 @@ export function HostBlockerDock(props) {
  */
 export function ChiefBlockerBar({ view, board, compact = false }) {
   const [expanded, setExpanded] = React.useState(false)
+  const [coldBusy, setColdBusy] = React.useState(false)
   const rawQueue = buildUnifiedBlockerQueue(view, board)
   const items = compact
     ? rawQueue.filter(it => it.severity !== 'info')
@@ -607,8 +690,9 @@ export function ChiefBlockerBar({ view, board, compact = false }) {
           type: 'button',
           className: 'dnb-mini-btn',
           'data-tone': head.severity === 'critical' ? 'danger' : 'accent',
-          onClick: () => cuiBlockerRunPrimary(head),
-        }, head.actionLabel),
+          disabled: head.kind === 'cold_resume' && coldBusy,
+          onClick: () => cuiBlockerRunPrimary(head, { onBusy: setColdBusy }),
+        }, head.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : head.actionLabel),
         rest.length > 0
           ? h('button', {
               type: 'button',
@@ -647,8 +731,9 @@ export function ChiefBlockerBar({ view, board, compact = false }) {
                 h('button', {
                   type: 'button',
                   className: 'dnb-mini-btn',
-                  onClick: () => cuiBlockerRunPrimary(item),
-                }, item.actionLabel),
+                  disabled: item.kind === 'cold_resume' && coldBusy,
+                  onClick: () => cuiBlockerRunPrimary(item, { onBusy: setColdBusy }),
+                }, item.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : item.actionLabel),
               ),
             ),
           ),

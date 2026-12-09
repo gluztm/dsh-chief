@@ -498,10 +498,14 @@ export async function precipitateArchivesApi(opts = {}) {
               : '⏬ 暂时没有可以存进冷库的经验',
           })
           void loadArchives(true, '', vaultScope)
+        } else {
+          const errMsg = (value && value.error) || '未能保存进长期冷库'
+          patch({ error: errMsg, notice: `⚠️ ${errMsg}` })
         }
         return value
       } catch (error) {
-        patch({ error: String((error && error.message) || error) })
+        const msg = String((error && error.message) || error || '保存进长期冷库失败')
+        patch({ error: msg, notice: `⚠️ 冷藏归档失败：${msg}` })
         return null
       } finally {
         patch({ archivePrecipitating: false })

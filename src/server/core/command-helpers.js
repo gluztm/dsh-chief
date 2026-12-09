@@ -20,10 +20,14 @@ import {
   stripCheckpointNoise,
   isInternalCheckpointNoise,
 } from './chief-state.js'
-import { extractLatestTurnDigest, stripUndefinedDeep } from './turn-digest.js'
+import {
+  extractLatestTurnDigest,
+  stripUndefinedDeep,
+  collectLiveConversationsDigest,
+} from './turn-digest.js'
 import { buildConciseSixLineReport, summarizeSubagentsCompact } from './chief-view.js'
 
-export { extractLatestTurnDigest, stripUndefinedDeep }
+export { extractLatestTurnDigest, stripUndefinedDeep, collectLiveConversationsDigest }
 
 export const ASK_CHIEF_SYSTEM = [
   '你是「DSH 助手」（DSH Chief）——遵循四级权限安全架构（`L0 顾问 advisor` / `L1 助手 assistant` / `L2 参谋 strategist` / `L3 参谋长 chief`）的协同助手中枢，新对话默认位于最低只读档 `L0 顾问模式`。',
@@ -226,122 +230,6 @@ export const CONSOLIDATE_BOUNDS_SYSTEM = [
   '  "reason": "简述合并了哪几类零散约束（≤70字）"',
   '}',
 ].join('\n')
-
-/**
- * Inspect live in-memory conversation streams (`agent.session.deriveMessages()`)
- * across `@lead` and active/recent `@subagents` so DSH Chief has real-time
- * situational awareness even before a turn settles into `board.tasks` or `board.memory`.
- */
-export function collectLiveConversationsDigest(deps, rootId, directory) {
-  const entries = []
-  const runtime = deps && deps.runtime
-  const agentsSvc = runtime ? runtime.get('agents') : null
-  if (!agentsSvc || typeof agentsSvc.get !== 'function') {
-    return { entries, summaryLines: [] }
-  }
-
-  const allTargets = Array.isArray(directory && directory.targets) ? directory.targets : []
-  // Filter out idle internal checkpoint probes (`mnemon-review-*`) so real workers stand out
-  const meaningfulTargets = allTargets.filter(t => {
-    if (!t || !t.id) return false
-    if (t.kind === 'lead') return true
-    if (t.status === 'running') return true
-    return !/^mnemon-review/i.test(String(t.name || t.handle || ''))
-  })
-
-  // Prioritize: lead first, then running subagents/peers, then up to 4 recent workers
-  const ordered = [
-    ...meaningfulTargets.filter(t => t.kind === 'lead'),
-    ...meaningfulTargets.filter(t => t.kind !== 'lead' && t.status === 'running'),
-    ...meaningfulTargets.filter(t => t.kind !== 'lead' && t.status !== 'running'),
-  ].slice(0, 6)
-
-  if (!ordered.length && rootId) {
-    ordered.push({ key: 'lead', id: rootId, handle: 'lead', name: '主对话', kind: 'lead', status: 'idle', taskTitle: '' })
-  }
-
-  for (const peer of ordered) {
-    let agent = null
-    try {
-      agent = agentsSvc.get(peer.id)
-    } catch {}
-    if (!agent || !agent.session || typeof agent.session.deriveMessages !== 'function') continue
-
-    let msgs = []
-    try {
-      msgs = agent.session.deriveMessages() || []
-    } catch {
-      continue
-    }
-    if (!Array.isArray(msgs) || !msgs.length) continue
-
-    const liveStatus = agent.status === 'running' ? 'running' : (peer.status || 'idle')
-    let lastUser = ''
-    const recentAssistant = []
-    const recentTools = []
-
-    const tail = msgs.slice(-8)
-    for (const m of tail) {
-      if (!m || !m.role) continue
-      const isInjected = m.source && m.source.kind && m.source.kind !== 'user'
-      const blocks = Array.isArray(m.content)
-        ? m.content
-        : (typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : [])
-
-      const textParts = []
-      for (const b of blocks) {
-        if (!b || typeof b !== 'object') continue
-        if (b.type === 'text' && typeof b.text === 'string') {
-          textParts.push(b.text)
-        } else if ((b.type === 'tool_use' || b.type === 'tool-call' || b.type === 'toolCall') && (b.name || b.toolName)) {
-          const tName = String(b.name || b.toolName)
-          let argHint = ''
-          try {
-            const rawArgs = b.input || b.arguments || b.args
-            const obj = typeof rawArgs === 'string' ? JSON.parse(rawArgs) : rawArgs
-            if (obj && typeof obj === 'object') {
-              const keyVal = obj.command || obj.cmd || obj.action || obj.path || obj.file_path || obj.query || obj.url || obj.agent || obj.title || ''
-              if (keyVal && !secretLike(String(keyVal))) argHint = clamp(String(keyVal), 48)
-            }
-          } catch {}
-          recentTools.push(argHint ? `${tName}(${argHint})` : tName)
-        }
-      }
-
-      const txt = stripCheckpointNoise(textParts.join('\n').trim())
-      if (!txt || isInternalCheckpointNoise(txt) || secretLike(txt)) continue
-
-      if (m.role === 'user' && !isInjected) {
-        lastUser = clamp(txt, 260)
-      } else if (m.role === 'assistant') {
-        recentAssistant.push(clamp(txt, 380))
-      }
-    }
-
-    if (!lastUser && !recentAssistant.length && !recentTools.length) continue
-    entries.push({
-      key: peer.key,
-      handle: peer.handle || peer.name || peer.key,
-      kind: peer.kind,
-      status: liveStatus,
-      taskTitle: peer.taskTitle || '',
-      lastUser,
-      lastAssistant: recentAssistant.length ? recentAssistant[recentAssistant.length - 1] : '',
-      recentTools: recentTools.slice(-4),
-    })
-  }
-
-  const summaryLines = entries.map((e) => {
-    const parts = [`- **@${e.handle}** [${e.status === 'running' ? '🟢运行中' : '⚪空闲'}]${e.taskTitle ? '（负责：' + clamp(e.taskTitle, 48) + '）' : ''}`]
-    if (e.lastUser) parts.push(`  · 最近用户指令：${e.lastUser}`)
-    if (e.recentTools.length) parts.push(`  · 近期工具动作：${e.recentTools.join(' → ')}`)
-    if (e.lastAssistant) parts.push(`  · 最新回复/进展：${e.lastAssistant}`)
-    return parts.join('\n')
-  })
-
-  return { entries, summaryLines }
-}
-
 
 export function isPureStatusInquiry(rawText) {
   const q = String(rawText || '').trim()
