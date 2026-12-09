@@ -95,21 +95,21 @@ function cuiDocKindTip(it) {
     return {
       title: bi('Wiki 专题手册', 'Compiled Topic Wiki'),
       meta: bi('专题合集', 'Synthesized'),
-      text: bi('由多份同类经验自动综合而成的全局手册，适合一次性看懂整体架构与规则全貌。', 'Synthesized from multiple dossiers into one cohesive topic handbook.'),
+      text: bi('同类经验自动汇总的专题手册。', 'Synthesized from multiple dossiers into one topic handbook.'),
     }
   }
   if (it && it.takenOut) {
     return {
       title: bi('桌面在用资料', 'Pinned to Active Desk'),
       meta: bi('主对话自动可读', 'In @lead Prompt'),
-      text: bi('当前已放到桌面热存，主对话每轮都能直接看见；任务完成后可撤回省出上下文空间。', 'Pinned on Desk so @lead sees it automatically every turn. Unpin when finished.'),
+      text: bi('已置顶桌面，主对话每轮可见，用完可撤回。', 'Pinned on Desk so @lead sees it every turn. Unpin when done.'),
     }
   }
   if (it && it._scope === 'global') {
     return {
       title: bi('全局工程经验', 'Global Engineering Archive'),
       meta: bi('跨项目通用', 'Cross-Repo'),
-      text: bi('跨所有项目长期复用的排障经验、环境事实与避坑清单；默认占 0 字节，按需放桌或递给主对话。', 'Reusable across all repos; 0-byte until pinned or relayed.'),
+      text: bi('跨项目复用的排障经验与避坑清单，平时占 0 字节。', 'Reusable across all repos; 0-byte until pinned or relayed.'),
     }
   }
   return {
@@ -158,7 +158,7 @@ function cuiRenderVitalMeter(it, cat) {
       'data-level': level,
       'data-cui-tip-title': bi(`艾宾浩斯活力度 ${pct}% · ${cuiVitalityLevelLabel(level)}`, `Ebbinghaus Vitality ${pct}% · ${cuiVitalityLevelLabel(level)}`),
       'data-cui-tip-meta': it && it.pinned ? bi('已常驻锁定', 'Pinned 100%') : bi('随时间自然衰减', 'Natural Decay'),
-      'data-cui-tip': bi('越常提起或强化就越鲜活，久不提及会温和淡出；展开点「设为常驻」可永久锁定不遗忘。', 'Reinforces with reuse and gently fades over time; pin to keep at 100%.'),
+      'data-cui-tip': bi('按近期使用频率衰减，点「设为常驻」可永久锁定。', 'Reinforces with reuse and gently fades over time; pin to keep at 100%.'),
     },
     h('span', {
       className: 'cui-mem-vital-fill',
@@ -175,7 +175,7 @@ function cuiRenderDocQuickRelay(it, onRelay, linkStyle = false) {
     className: linkStyle ? 'cui-ed-link-btn cui-doc-relay-mini' : 'cui-doc-relay-mini',
     'data-cui-tip-title': bi('立即递给主对话', 'Relay Playbook to @lead'),
     'data-cui-tip-meta': bi('按需单次注入', 'On-Demand'),
-    'data-cui-tip': bi('把这份经验作为本轮背景精准递给主对话照着做，不长期占桌面预算。', 'Send this dossier to @lead for the current task without taking Desk quota.'),
+    'data-cui-tip': bi('单次发给主对话参考，不占桌面名额。', 'Send to @lead for the current task without taking Desk quota.'),
     onClick: e => {
       e.stopPropagation()
       onRelay(it)
@@ -341,7 +341,7 @@ export function CuiMemoryListRenderer({
                                 className: 'cui-ed-link-btn',
                                 'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
                                 'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
-                                'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
+                                'data-cui-tip': bi('复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                                 onClick: () => void onPromoteToArchive(it),
                               }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                             : null,
@@ -459,7 +459,7 @@ export function CuiMemoryListRenderer({
                             'data-tone': 'cyan',
                             'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
                             'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
-                            'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
+                            'data-cui-tip': bi('复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                             onClick: () => void onPromoteToArchive(it),
                           }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                         : null,
@@ -563,7 +563,7 @@ export function CuiMemoryListRenderer({
                               'data-tone': 'cyan',
                               'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
                               'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
-                              'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
+                              'data-cui-tip': bi('复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                               onClick: () => void onPromoteToArchive(it),
                             }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                           : null,
@@ -672,7 +672,7 @@ export function CuiMemoryListRenderer({
                               'data-tone': 'cyan',
                               'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
                               'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
-                              'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
+                              'data-cui-tip': bi('复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                               onClick: () => void onPromoteToArchive(it),
                             }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                           : null,
@@ -785,7 +785,7 @@ export function CuiDocsListRenderer({
                       className: 'cui-ed-link-btn',
                       'data-active': '1',
                       'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
-                      'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                      'data-cui-tip': bi('单次递给主对话，不占常驻桌面名额。', 'Send to @lead once without taking Desk quota.'),
                       onClick: () => onRelay(it),
                     }, bi('递给主对话', 'Relay')),
                     h('button', {
@@ -793,7 +793,7 @@ export function CuiDocsListRenderer({
                       className: 'cui-ed-link-btn',
                       disabled: !it.takenOut && !isBoundSession,
                       'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
-                      'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                      'data-cui-tip': bi('置顶到桌面，主对话每轮自动可见（上限 6 份）。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
                       onClick: () => onToggleDesktop(it),
                     }, it.takenOut ? bi('撤出桌面', 'Unpin') : bi('放上桌面', 'Pin Desk')),
                     h('button', {
@@ -806,7 +806,7 @@ export function CuiDocsListRenderer({
                       type: 'button',
                       className: 'cui-ed-link-btn',
                       'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
-                      'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                      'data-cui-tip': bi('移入冷藏不占视图，随时可搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
                       onClick: () => onArchive(it),
                     }, bi('冷藏', 'Vault')),
                   ),
@@ -890,7 +890,7 @@ export function CuiDocsListRenderer({
                     className: 'cui-btn',
                     'data-tone': 'primary',
                     'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
-                    'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                    'data-cui-tip': bi('单次递给主对话，不占常驻桌面名额。', 'Send to @lead once without taking Desk quota.'),
                     onClick: () => onRelay(it),
                   }, bi('递给主对话', 'Relay')),
                   h('button', {
@@ -899,7 +899,7 @@ export function CuiDocsListRenderer({
                     'data-tone': it.takenOut ? 'success' : 'cyan',
                     disabled: !it.takenOut && !isBoundSession,
                     'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
-                    'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                    'data-cui-tip': bi('置顶到桌面，主对话每轮自动可见（上限 6 份）。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
                     onClick: () => onToggleDesktop(it),
                   }, it.takenOut ? bi('撤出桌面', 'Unpin Desk') : bi('放上桌面', 'Pin Desk')),
                   h('button', {
@@ -912,7 +912,7 @@ export function CuiDocsListRenderer({
                     type: 'button',
                     className: 'cui-btn',
                     'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
-                    'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                    'data-cui-tip': bi('移入冷藏不占视图，随时可搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
                     onClick: () => onArchive(it),
                   }, bi('冷藏', 'Vault')),
                 ),
@@ -998,7 +998,7 @@ export function CuiDocsListRenderer({
                     className: 'cui-btn',
                     'data-tone': 'primary',
                     'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
-                    'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                    'data-cui-tip': bi('单次递给主对话，不占常驻桌面名额。', 'Send to @lead once without taking Desk quota.'),
                     onClick: () => onRelay(it),
                   }, bi('递给主对话', 'Relay')),
                   h('button', {
@@ -1007,7 +1007,7 @@ export function CuiDocsListRenderer({
                     'data-tone': it.takenOut ? 'success' : 'cyan',
                     disabled: !it.takenOut && !isBoundSession,
                     'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
-                    'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                    'data-cui-tip': bi('置顶到桌面，主对话每轮自动可见（上限 6 份）。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
                     onClick: () => onToggleDesktop(it),
                   }, it.takenOut ? bi('撤出桌面', 'Unpin Desk') : bi('放上桌面', 'Pin Desk')),
                   h('button', {
@@ -1020,7 +1020,7 @@ export function CuiDocsListRenderer({
                     type: 'button',
                     className: 'cui-btn',
                     'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
-                    'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                    'data-cui-tip': bi('移入冷藏不占视图，随时可搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
                     onClick: () => onArchive(it),
                   }, bi('冷藏', 'Vault')),
                 ),
@@ -1093,7 +1093,7 @@ export function CuiDocsListRenderer({
                     className: 'cui-btn',
                     'data-tone': 'primary',
                     'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
-                    'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                    'data-cui-tip': bi('单次递给主对话，不占常驻桌面名额。', 'Send to @lead once without taking Desk quota.'),
                     onClick: () => onRelay(it),
                   }, bi('递给主对话', 'Relay')),
                   h('button', {
@@ -1102,7 +1102,7 @@ export function CuiDocsListRenderer({
                     'data-tone': it.takenOut ? 'success' : 'cyan',
                     disabled: !it.takenOut && !isBoundSession,
                     'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
-                    'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                    'data-cui-tip': bi('置顶到桌面，主对话每轮自动可见（上限 6 份）。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
                     onClick: () => onToggleDesktop(it),
                   }, it.takenOut ? bi('撤出桌面', 'Unpin Desk') : bi('放上桌面', 'Pin Desk')),
                   h('button', {
@@ -1115,7 +1115,7 @@ export function CuiDocsListRenderer({
                     type: 'button',
                     className: 'cui-btn',
                     'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
-                    'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                    'data-cui-tip': bi('移入冷藏不占视图，随时可搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
                     onClick: () => onArchive(it),
                   }, bi('冷藏', 'Vault')),
                 ),

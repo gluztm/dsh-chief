@@ -1214,7 +1214,7 @@ export function ArchiveTab({ board, view }) {
         'div',
         { className: 'dnb-group', style: { padding: '20px 14px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' } },
         h('div', { style: { fontSize: 12.5, fontWeight: 600, color: 'var(--dnb-text)' } }, bi('新对话还没开始，本局档案暂未建立', 'New chat: session vault not created yet')),
-        h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', maxWidth: 320 } }, bi('发第一条消息后会自动建一个独立档案柜，不会和旧对话混在一起。', 'Starts an isolated vault on your first message so chats stay separate.')),
+        h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', maxWidth: 320 } }, bi('发送首条消息后自动建立本局独立档案柜，与旧对话隔离。', 'Starts an isolated vault on your first message so chats stay separate.')),
         h(
           'div',
           { style: { display: 'flex', gap: 6, marginTop: 4 } },
@@ -1622,7 +1622,7 @@ export function ArchiveTab({ board, view }) {
               }, h(Icon, { name: 'trash', size: 11 })),
             ))
         : h('div', { style: { padding: '6px 10px 8px', fontSize: 11, color: 'var(--dnb-text-3)', borderTop: '1px solid var(--dnb-border)' } },
-            bi('当前暂无待整理的语音转写；语音输入或语音唠嗑内容会先落入此处，梦境整理后归档到下方文稿。',
+            bi('暂无待整理语音；语音对话或听写内容暂存此处，经梦境整理归入下方文稿。',
               'No pending voice transcripts. Voice dictation/chat queues here until digested into manuscripts below.')),
     ),
 
@@ -1640,7 +1640,7 @@ export function ArchiveTab({ board, view }) {
       : filteredNoteArchives.length === 0
         ? h('div', { className: 'dnb-empty' },
             allNoteArchiveItems.length === 0
-              ? bi('还没有已归档的语音手记文稿。使用语音聊天/输入并经梦境整理，或点上方「+ 写手记」即可沉淀到这里。',
+              ? bi('暂无已归档语音手记；可通过语音对话后梦境整理，或点「+ 写手记」新增。',
                   'No archived voice manuscripts yet. Use Voice Mode or click "+ Write Note" above.')
               : bi('没有找到匹配的手记文稿', 'No matching voice notes'))
         : h(

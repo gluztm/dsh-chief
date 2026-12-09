@@ -557,7 +557,7 @@ async function run() {
 
     assert.ok(constantsSrc.includes('export const COMPACT_MODES_META'), 'H10 constants.js exports COMPACT_MODES_META')
     assert.ok(constantsSrc.includes('✦ 智选压缩') && constantsSrc.includes('📏 定额自动压缩') && constantsSrc.includes('🧊 裁剪冷缓存'), 'H10 COMPACT_MODES_META defines all 3 distinct labels')
-    assert.ok(constantsSrc.includes('tipWhyZh') && constantsSrc.includes('前缀热缓存'), 'H10 COMPACT_MODES_META.cold explains why Trim Cold Cache exists')
+    assert.ok(constantsSrc.includes('tipWhyZh') && constantsSrc.includes('重啃一遍'), 'H10 COMPACT_MODES_META.cold concisely explains cold-cache re-read cost')
     assert.ok(composerSrc.includes('data-cui-quick-smart-compact') && composerSrc.includes('data-cui-tip-title'), 'H10 composer exposes accessible quick Smart Compact chip with hover tooltip')
     assert.ok(
       tacticalSrc.includes('data-cui-tactical-smart-compact')
@@ -742,6 +742,22 @@ async function run() {
     const coldDockTxt = textH10(coldDockTree)
     assert.ok(coldDockTxt.includes('🧊 裁剪冷缓存') && coldDockTxt.includes('6 天 12 小时') && coldDockTxt.includes('⏱ 60分') && coldDockTxt.includes('立即裁剪'), 'H11 HostBlockerDock displays Trim Cold Cache label, humanized duration and timer config')
     assert.equal(coldDockTxt.includes('9366 分钟'), false)
+
+    // Verify Blueprint Craft theme label and cross-brand nickname rolling
+    const constMod11 = await import(modUrl('src/client/constants.js'))
+    const utilsMod11 = await import(modUrl('src/client/utils.js'))
+    const settingsSectionSrc = readClient('v3/settings-section.js')
+    assert.equal(constMod11.CHIEF_BRAND_EASTER_EGGS.deepseek.skinLabelZh, '精密蓝图', 'H11 deepseek easter egg reflects 精密蓝图 theme name')
+    assert.equal(constantsSrc.includes('原生简约'), false, 'H11 constants.js must not contain stale 原生简约 label')
+    assert.ok(settingsSrc.includes("rollChiefBrandNickname('',") && settingsSectionSrc.includes("rollChiefBrandNickname('',"), 'H11 both Roll nickname buttons use full cross-brand pool')
+    const rolledBrands = new Set()
+    for (let i = 0; i < 40; i += 1) {
+      const n = utilsMod11.rollChiefBrandNickname('', '')
+      for (const [bk, egg] of Object.entries(constMod11.CHIEF_BRAND_EASTER_EGGS)) {
+        if (egg.nicknames.includes(n)) rolledBrands.add(bk)
+      }
+    }
+    assert.ok(rolledBrands.size >= 2, `H11 rollChiefBrandNickname('') draws across multiple brand pools (got ${[...rolledBrands].join(',')})`)
 
     console.log('[H11 PASS] Voice Inbox session count, themed Cold Dock hover/timer & L3 auto-trim guard verified')
     console.log('V260_HYGIENE_GATE OK (H1-H11=11/11)')

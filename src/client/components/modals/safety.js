@@ -206,7 +206,7 @@ export function SafetyGuardConfirmModal({ view }) {
         ),
         activeCustomWalls.length === 0
           ? h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)' } },
-              bi('当前没有生效中的「自定义拦截规则」，关闭后不会再被安全检查拦住。随时可在控制面板一键恢复。', 'No active Custom Block Rules right now. You can turn Safety Block back on anytime.'))
+              bi('当前无生效中的自定义拦截规则，关闭后不拦截危险操作，随时可重开。', 'No active Custom Block Rules right now. You can turn Safety Block back on anytime.'))
           : null,
       ),
       activeCustomWalls.length > 0
@@ -523,7 +523,7 @@ export function ElevationRequestModal({ view }) {
               { className: 'dnb-risk-box' },
               h('div', { style: { fontSize: 13, fontWeight: 700, color: '#f59e0b' } }, '⚠️ 升级到 L3 高权限的风险'),
               h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-2)' } },
-                '进入 L3 · 参谋长模式后，AI 可以直接改项目文件、跑命令，也能调度其他助手。就算有安全规则保护，也不能保证不出意外。'),
+                '进入 L3 · 参谋长模式后，助手可直接改文件、跑命令与调度子代理（仍受红线约束，但仍有意外风险）。'),
             ),
             h(
               'label',
@@ -616,7 +616,7 @@ export function AuditLogModal({ view }) {
       ),
       logs.length === 0
         ? h('div', { style: { padding: '18px 8px', textAlign: 'center', fontSize: 12, color: 'var(--dnb-text-3)' } },
-            bi('目前还没有操作记录。以后切换权限、拦截违规操作或你点同意时，都会记在这里。', 'No records yet. Permission changes, blocked actions, and your approvals will appear here.'))
+            bi('暂无记录；权限切换、规则拦截与审批都会记录在此。', 'No records yet. Permission changes, blocked actions, and your approvals will appear here.'))
         : h(
             'div',
             { style: { display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 340, overflowY: 'auto' } },

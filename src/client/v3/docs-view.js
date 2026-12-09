@@ -32,23 +32,23 @@ import { CuiDocsListRenderer } from './item-renderers.js'
 
 const CUI_DOC_SCOPE_TIPS = {
   all: {
-    zh: '一屏汇总本局与全局的全部有效资料（由近及远排序；桌面在用已固定显示在顶部）。',
+    zh: '汇总本局与全局全部有效资料（置顶桌面固定在最前）。',
     en: 'All active playbooks ordered near to far (Pinned Desk docs appear at top).',
   },
   session: {
-    zh: '只看当前对话或仓库的阶段资料、端口坐标与临时契约，不污染其他项目。',
+    zh: '仅当前会话或仓库的坐标、契约与阶段资料。',
     en: 'Scoped to this conversation/repo; keeps other workspaces clean.',
   },
   global: {
-    zh: '所有项目通用的可复现经验、环境基线与硬避坑清单，随时可放上桌面或递给主对话。',
+    zh: '跨项目通用的可复现经验与避坑清单，可随时置顶桌面。',
     en: 'Cross-repo reusable playbooks, environment facts & pitfall checklists.',
   },
   wiki: {
-    zh: '正交筛选开关：只看多份同类经验自动汇总而成的专题 Wiki 手册（可与本局/全局自由组合）。',
+    zh: '只看由同类经验自动汇总的专题 Wiki 手册。',
     en: 'Orthogonal filter: show only synthesized topic Wiki handbooks.',
   },
   cold: {
-    zh: '已沉淀封存的老项目与历史档案，平时 0 干扰隐藏，需要翻旧账时点此打开。',
+    zh: '已封存的老项目历史档案，平时隐藏不占视图。',
     en: 'Zero-clutter cold archive for completed projects; toggle anytime.',
   },
 }
@@ -378,7 +378,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       className: 'cui-sq-btn',
       'aria-label': bi('新建项目资料', 'New Archive'),
       'data-cui-tip-title': bi('新建可复现经验 / 避坑档案', 'New Playbook / Archive'),
-      'data-cui-tip': bi('手动记录一套验证过的工程步骤、环境坐标或避坑清单；默认写入当前作用域，可随时放到桌面或递给主对话。', 'Create a verified playbook, coordinate anchor, or pitfall note.'),
+      'data-cui-tip': bi('手动记录可复现步骤、环境坐标或避坑清单。', 'Create a verified playbook, coordinate anchor, or pitfall note.'),
       onClick: () => {
         setMoreOpen(false)
         setShowCold(false)
@@ -403,7 +403,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       'data-active': moreOpen ? '1' : '0',
       'aria-label': bi('更多资料操作', 'More Archive Actions'),
       'data-cui-tip-title': bi('档案整理与提炼工具', 'Organize & Harvest Tools'),
-      'data-cui-tip': bi('让助手把杂乱笔记重拆为结构化要点、从本局对话自动收割经验，或强制刷新档案柜。', 'Let Chief split messy notes into crisp points, harvest this chat, or refresh.'),
+      'data-cui-tip': bi('AI 重拆整理、从本局收割经验或刷新列表。', 'Let Chief split messy notes into crisp points, harvest this chat, or refresh.'),
       onClick: () => setMoreOpen(v => !v),
     }, '⋯'),
     moreOpen
@@ -414,7 +414,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
             type: 'button',
             className: 'cui-pop-item',
             'data-cui-tip-title': bi('AI 重拆整理档案', 'Organize Current Docs'),
-            'data-cui-tip': bi('由助手重新归类抽屉、生成亮金/银/暗铜重要度，并把长文本拆成可折叠要点。', 'Re-classify drawers, paperclips & structured points via Chief LLM.'),
+            'data-cui-tip': bi('重新归类抽屉、评定重要度并拆分为结构化要点。', 'Re-classify drawers, paperclips & structured points via Chief LLM.'),
             onClick: () => {
               setMoreOpen(false)
               void requestOrganizeArchives({ scope: 'all', vaultScope: scopeFilter === 'global' ? 'global' : 'session' })
@@ -425,7 +425,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
                 type: 'button',
                 className: 'cui-pop-item',
                 'data-cui-tip-title': bi('从本局对话收割经验', 'Harvest From Session'),
-                'data-cui-tip': bi('自动扫描当前对话里验证过的命令、路径与踩坑教训，一键提炼写入本局档案。', 'Extract verified commands, paths & pitfalls from the active conversation.'),
+                'data-cui-tip': bi('从当前对话提炼验证过的命令、路径与踩坑写入本局档案。', 'Extract verified commands, paths & pitfalls from the active conversation.'),
                 onClick: () => {
                   setMoreOpen(false)
                   void harvestArchivesApi()
@@ -436,7 +436,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
             type: 'button',
             className: 'cui-pop-item',
             'data-cui-tip-title': bi('重新同步档案柜', 'Refresh Archive Vaults'),
-            'data-cui-tip': bi('从本地磁盘重新读取本局、全局与后台梦境漫游刚生成的最新卷宗。', 'Reload session & global dossiers from disk.'),
+            'data-cui-tip': bi('从磁盘重载最新本局与全局卷宗。', 'Reload session & global dossiers from disk.'),
             onClick: () => {
               setMoreOpen(false)
               void loadArchives(true, '', 'global')
@@ -517,7 +517,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
         subEn: 'Archived & superseded dossiers · 0-clutter unless opened',
         metaText: bi(`${scopeCounts.precipitated} 卷冷藏`, `${scopeCounts.precipitated} cold`),
         metaTipTitle: bi('冷藏库容量', 'Cold Storage'),
-        metaTip: bi('封存在此的历史资料完全不占主对话上下文，随时可搜索翻出或恢复启用。', 'Cold storage consumes 0 prompt tokens; search or restore anytime.'),
+        metaTip: bi('不占主对话上下文，随时可搜回或恢复。', 'Cold storage consumes 0 prompt tokens; search or restore anytime.'),
         tone: 'accent',
       }),
       topToolbar,
@@ -537,7 +537,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       subEn: 'Shared playbooks, pitfalls & Wikis (orthogonal to Memory)',
       metaText: bi(`${activeDocsTotal} 卷 · ${desktopDocs.length} 桌面`, `${activeDocsTotal} docs · ${desktopDocs.length} desk`),
       metaTipTitle: bi('档案体量与桌面热存', 'Vault & Active Desk'),
-      metaTip: bi(`当前有效共 ${activeDocsTotal} 卷（未上桌部分对主对话占 0 字节）；其中 ${desktopDocs.length} 卷已「放上桌面」，主对话每轮自动可见。`, `${activeDocsTotal} active dossiers (0 bytes injected until pinned); ${desktopDocs.length} currently pinned on Desk.`),
+      metaTip: bi(`有效共 ${activeDocsTotal} 卷（未上桌占 0 字节），桌面已挂 ${desktopDocs.length} 卷。`, `${activeDocsTotal} active dossiers (0 bytes injected until pinned); ${desktopDocs.length} currently pinned on Desk.`),
       tone: 'accent',
     }),
     h(
@@ -556,7 +556,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
           h('span', {
             className: 'cui-desk-label cui-desk-stage-title',
             'data-cui-tip-title': bi('认知桌面（Core RAM 热存）', 'Cognitive Desk (Shared Hot Context)'),
-            'data-cui-tip': bi(`摆在桌面上的资料主对话每轮都能直接看见（当前上限 ${deskMaxItems} 份 / ${deskTokenBudget}T）；不用时点右上角 × 撤回即可省回上下文。`, `Pinned docs stay visible to @lead every turn (up to ${deskMaxItems} docs / ${deskTokenBudget}T). Unpin anytime to free context.`),
+            'data-cui-tip': bi(`主对话每轮自动可见桌面资料（上限 ${deskMaxItems} 份 / ${deskTokenBudget}T），点 × 即可撤回。`, `Pinned docs stay visible to @lead every turn (up to ${deskMaxItems} docs / ${deskTokenBudget}T). Unpin anytime to free context.`),
           },
             h(Icon, { name: 'pinStamp', size: 13 }),
             bi('认知桌面', 'Cognitive Desk')),
@@ -589,7 +589,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
             'aria-expanded': deskSettingsOpen ? 'true' : 'false',
             'aria-label': bi('认知桌面设置', 'Cognitive Desk Settings'),
             'data-cui-tip-title': bi('认知桌面容量与批量操作', 'Desk Capacity & Quick Actions'),
-            'data-cui-tip': bi('在此直接切换容量预设（6–24 份）、步进调节槽位与 Token 上限，或批量递交 / 清空桌面。', 'Adjust slot presets (6–24), tune slot/token caps, relay all, or clear Desk.'),
+            'data-cui-tip': bi('切换桌面容量预设（6–24 份）、调整预算或批量递交。', 'Adjust slot presets (6–24), tune slot/token caps, relay all, or clear Desk.'),
             onClick: () => setDeskSettingsOpen(v => !v),
           },
             h(Icon, { name: 'sliders', size: 11.5 }),
@@ -800,8 +800,8 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
               h('span', { className: 'cui-desk-empty-dot' })),
             h('span', { className: 'cui-desk-empty-hint' },
               isBoundSession
-                ? bi('点下方任意卷宗右上角的「上桌」，即可摊开到这里让主对话每轮自动看见。', 'Click "Pin" on any playbook below to keep it visible to @lead every turn.')
-                : bi('绑定到具体会话后，可将全局经验固定到这里供主对话每轮自动读取。', 'Bind to a session first to pin global playbooks onto the active Desk.')),
+                ? bi('点下方卷宗「放上桌面」，主对话每轮自动可见。', 'Click "Pin" on any playbook below to keep it visible to @lead every turn.')
+                : bi('绑定具体会话后，可将全局经验放上桌面供主对话读取。', 'Bind to a session first to pin global playbooks onto the active Desk.')),
           ),
     ),
 
@@ -824,7 +824,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
           h('div', { style: { fontSize: 12, color: 'var(--cui-muted)' } },
             query
               ? bi('没有找到匹配的可复现经验或 Wiki', 'No matching playbooks or documents')
-              : bi('暂无经验档案。有价值的可复现步骤、踩坑教训与专题 Wiki 会沉淀在此，供主对话随时查阅。', 'No playbooks yet. Reusable workflows, pitfalls & Wikis shared with @lead live here.')),
+              : bi('暂无经验档案；可复现步骤、避坑清单与专题 Wiki 会沉淀在此。', 'No playbooks yet. Reusable workflows, pitfalls & Wikis shared with @lead live here.')),
         )
       : h(CuiDocsListRenderer, {
           themeId,
@@ -877,7 +877,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
             type: 'button',
             className: 'cui-fold-link',
             'data-cui-tip-title': bi('已替代的过时档案', 'Superseded Documents'),
-            'data-cui-tip': bi('这些旧卷宗已被更新结论覆盖或标为暗铜失效，默认折叠不占视野，搜索时也会温和降权避免误导主对话。', 'Outdated dossiers replaced by newer findings; hidden & demoted by default.'),
+            'data-cui-tip': bi('已被更新结论覆盖或标铜失效的旧档，搜索时自动降权。', 'Outdated dossiers replaced by newer findings; hidden & demoted by default.'),
             onClick: () => setShowOld(v => !v),
           }, showOld ? `▾ ${bi('收起旧版资料', 'Hide superseded')} (${oldDocs.length})` : `▸ ${bi('已替代或旧版资料', 'Superseded docs')} (${oldDocs.length})`),
           showOld

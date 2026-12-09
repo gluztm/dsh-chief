@@ -975,7 +975,7 @@ export function ExternalMemoryTab({ view }) {
                             summaryLines.map((line, i) => h('li', { key: i }, line)),
                           )
                         : h('div', { style: { fontSize: 12.5, color: 'var(--dnb-text-3)', lineHeight: 1.55 } },
-                            bi('聊几句后会自动记住你的习惯与偏好，也可点右上角「编辑」主动告诉助手。',
+                            bi('对话中会自动记住你的偏好，也可点右上角「编辑」补充。',
                               'Preferences distill here as you chat, or click Edit to customize.')),
                     )
                   })(),
@@ -1033,7 +1033,7 @@ export function ExternalMemoryTab({ view }) {
 
               !writable
                 ? h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)', padding: '8px 11px', borderRadius: 9, border: '1px solid var(--dnb-border)', background: 'var(--dnb-surface-sub)' } },
-                    bi('当前为只读共享笔记目录，助手不修改原文件。如需直接增改，请在「接入设置」切换回「自带记事本」。',
+                    bi('当前为只读共享目录，如需直接增改请切回「自带记事本」。',
                       'Read-only vault. Switch to Built-in Notebook under Setup to edit directly.'))
                 : null,
 
@@ -1208,7 +1208,7 @@ export function ExternalMemoryTab({ view }) {
                     h(Icon, { name: 'heart', size: 13, style: { color: '#e990ab' } }),
                     bi('情感与陪伴记忆（已分栏）', 'Emotion & Companion Memory')),
                   h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-                    bi('此处独立存放人物称呼、相处分寸与情感插件记录，不混入工程技术记忆；干正事时心境槽自动静默。',
+                    bi('独立存放称呼与相处分寸，干正事时心境槽自动静默。',
                       'Dedicated space for relational tone and emotion plugins, cleanly separated from engineering notes.')),
                 ),
                 h('button', {
@@ -1292,7 +1292,7 @@ export function ExternalMemoryTab({ view }) {
                         : null,
                     ))
                 : h('div', { className: 'dnb-extmem-card', style: { padding: 18, textAlign: 'center', fontSize: 12, color: 'var(--dnb-text-3)' } },
-                    bi('暂无单独的情感记忆条，可从上方输入或去「接入设置」一键导入本地情感插件数据。',
+                    bi('暂无情感记忆，可上方录入或去「接入设置」导入。',
                       'No emotion notes yet. Add one above or import from a local plugin under Setup.')),
             )
           : null,
@@ -1424,7 +1424,7 @@ export function ExternalMemoryTab({ view }) {
                     h('div', { style: { fontSize: 12, fontWeight: 600, color: 'var(--dnb-text)' } },
                       bi('向量增强（可选 · OpenAI 兼容 / 本地 Ollama / Gemini）', 'Optional Embedding (OpenAI / Ollama / Gemini)')),
                     h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-                      bi('不配完全不影响使用；可连接本机 Ollama 免费运行，或使用云端 OpenAI / Gemini Embedding 进行语义近义词重排。',
+                      bi('可选配置：支持本机 Ollama 或云端 OpenAI / Gemini 语义重排。',
                         'Optional: boosts semantic recall via local Ollama, Google Gemini, or any OpenAI-compatible /embeddings API.')),
                   ),
                   h(Switch, {
@@ -1779,7 +1779,7 @@ export function ExternalMemoryTab({ view }) {
                   tone: 'cyan',
                   icon: h(Icon, { name: 'sliders', size: 13.5, style: { color: 'var(--dnb-accent)' } }),
                   title: bi('高级调试与远程参数（召回测试 / 提示词 / 遗忘曲线 / 远程端口）', 'Advanced (Recall Probe / Prompts / Decay / Custom Endpoints)'),
-                  preview: bi('平时无需展开 · 含召回模拟测试、提示词定制、遗忘半衰期与远程连接参数', 'Optional · X-Ray recall probe, prompts, decay curve & custom endpoints'),
+                  preview: bi('平时无需展开 · 含召回测试、提示词定制、遗忘曲线与远程参数', 'Optional · X-Ray recall probe, prompts, decay curve & custom endpoints'),
                   bodyStyle: { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 },
                 },
                 h(
@@ -1841,7 +1841,7 @@ export function ExternalMemoryTab({ view }) {
                                 ? h('pre', { className: 'dnb-extmem-xray-pre' },
                                     `## 10.5 专属外部记忆召回（仅助手可见 · 对主对话 @lead 0 字节隔离）\n${probeResult.formattedLines.join('\n')}`)
                                 : h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)' } },
-                                    bi('当前没有命中的外部记忆条目；助手本轮将保持零注入并严格按现场代码作答。',
+                                    bi('未命中外部记忆，助手将按当前会话与现场代码作答。',
                                       'No external hits matched; Chief will stay clean without hallucination.')),
                             )
                           : h('div', { style: { fontSize: 11.5, color: 'var(--dnb-coral, #f28b88)' } },

@@ -234,8 +234,8 @@ export function ModelPickerPopover({ view }) {
           },
         },
         (Boolean(currentRef) && !advisorDisabled && (!followRef || currentRef !== followRef))
-          ? bi('复盘与顾问把关会将当前会话摘要与关键工具结果发送至所选服务商，涉密项目请确认提供方。', 'Reviews & advisor consults send session summaries and key tool outputs to the selected provider.')
-          : bi('当前与主对话使用同一模型；选择更强或不同家族的模型作为顾问，把关互补效果更好。', 'Same model as main chat; pairing a stronger or different-family model improves review coverage.'),
+          ? bi('复盘与顾问把关会将当前摘要与工具结果发至所选服务商，涉密请确认。', 'Reviews & advisor consults send session summaries and key tool outputs to the selected provider.')
+          : bi('当前与主对话同模型；配不同家族或更强模型把关互补性更好。', 'Same model as main chat; pairing a stronger or different-family model improves review coverage.'),
       ),
       h(
         'div',
@@ -444,8 +444,8 @@ export function SuggestionBanner({ view }) {
           style: { height: 26, padding: '0 12px', fontSize: 11.5, fontWeight: 700 },
           disabled: Boolean(view.secBusy) || canExecuteCount === 0,
           title: selectedGoalCount > 0 && selectedNonGoalCount > 0
-            ? '按当前权限和红线执行选中的建议（包括完成确认），并给你汇报结果'
-            : '按当前权限和红线执行选中的建议，并给你汇报结果',
+            ? '按当前权限与红线执行选中建议（含完成确认）'
+            : '按当前权限与红线执行选中建议',
           onClick: () => void executePendingSuggestions({
             ids: selectedList.map(s => s.id),
             includeGoalApproval: selectedGoalCount > 0,

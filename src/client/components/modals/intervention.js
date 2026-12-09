@@ -246,7 +246,7 @@ export function InterventionConfirmModal({ view, board }) {
             ? h('span', { style: { color: '#ff6961', fontWeight: 600 } }, objGuardHint || '⚠ 请先写好目标（也可以点「✦ 帮我写」），然后点「锁定目标」。')
             : (!objLocked
                 ? h('span', { style: { color: '#ff6961', fontWeight: 600 } }, objGuardHint || '⚠ 还差一步：点右上角「🔓 锁定目标」，才能开启强介入。')
-                : '✓ 目标已锁定。点下方按钮就会马上按这个目标往下跑，不用再发“继续”。')),
+                : '✓ 目标已锁定，点击下方按钮即可按此目标推进。')),
       ),
       // Live Boundaries & Guard Walls Readback (Physical Guard Walls + Forbidden Redlines)
       h(
@@ -271,7 +271,7 @@ export function InterventionConfirmModal({ view, board }) {
             { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', minWidth: 0 } },
             h('strong', null, '🛡️ 安全规则检查：'),
             noDefenseRules
-              ? h('span', { style: { color: '#ff453a', fontWeight: 600 } }, '还没设自定义拦截规则，也没给 AI 写「不要做」的规矩（直接自动跑风险较高）')
+              ? h('span', { style: { color: '#ff453a', fontWeight: 600 } }, '尚未配置自定义拦截规则与「不要做」规矩，自动推进风险较高')
               : h(
                   React.Fragment,
                   null,
@@ -436,7 +436,7 @@ export function InterventionConfirmModal({ view, board }) {
         h('div', { style: { color: '#60a5fa', marginBottom: 4, fontWeight: 600 } },
           `• 当前权限：${INTERVENTION_TIER_DESC[permMode] || INTERVENTION_TIER_DESC.advisor}`),
         h('div', null, '• 会多花 Token：主对话每次停下来，助手都会检查一遍，还可能继续发消息。'),
-        h('div', null, '• 会主动插话：助手会自己插话或安排下一步；点红色「⏹ 急停」能随时停下。'),
+        h('div', null, '• 会主动插话：助手可主动催办或纠偏，点「⏹ 急停」随时中止。'),
         h('div', null, `• 卡住会自动停：到 ${normalizeMaxTurnsVal(tm.maxInterventionTurns) === 0 ? '♾️ 不限轮数' : (normalizeMaxTurnsVal(tm.maxInterventionTurns) + ' 轮')} 或连续没进展时，会自动停下来防止死循环。`),
       ),
       // Dual Mandatory Disclaimers
@@ -444,12 +444,12 @@ export function InterventionConfirmModal({ view, board }) {
         'div',
         { className: 'dnb-disclaimer-box' },
         h('div', { style: { marginBottom: 4 } },
-          h('strong', null, '说明 1（效果看模型）：'),
-          '助手检查准不准、能不能守住红线，很依赖你选的模型能力。不同模型理解规则的稳定度不一样，效果也会有差别。',
+          h('strong', null, '模型能力：'),
+          '规则理解与红线把控因模型而异，选强模型更稳。',
         ),
         h('div', null,
-          h('strong', null, '说明 2（规则冲突）：'),
-          '如果主对话或项目里设了太多系统规则，可能会和这里的自动提示打架，导致提前停机或跑偏。',
+          h('strong', null, '规则冲突：'),
+          '项目若另有大量自定义 Rules，可能与插件指令冲突导致提前停机。',
         ),
       ),
       // Explicit Checkbox Agreement
@@ -462,7 +462,7 @@ export function InterventionConfirmModal({ view, board }) {
           style: { marginTop: 2 },
           onChange: e => patch({ interventionAgreed: Boolean(e.target.checked) }),
         }),
-        '我已核对好目标和安全规则，了解模型和规则可能带来的影响，确认开启强介入。',
+        '我已核对目标与安全规则，确认开启强介入。',
       ),
       h(
         'div',
@@ -551,12 +551,12 @@ export function UnlimitedTurnsConfirmModal({ view }) {
         'div',
         { className: 'dnb-disclaimer-box' },
         h('div', { style: { marginBottom: 4 } },
-          h('strong', null, '会一直往下推：'),
-          '开启后，只要助手觉得任务还没做完，就会一直发指令让它继续跑，不再限制轮数。',
+          h('strong', null, '不限轮数：'),
+          '任务未完成前将持续自动推进，不再设轮数上限。',
         ),
         h('div', null,
-          h('strong', null, '费钱且可能反复拉锯：'),
-          '遇到难题时，两边模型可能来回讨论很久，花掉大量 Token。只有连续 8 轮没新进展才会自动停，你随时可以点「⏹ 急停」或把模式切回「⏸ 关停」。',
+          h('strong', null, '预算风险：'),
+          '遇卡点可能反复交互消耗 Token，连续 8 轮无进展自动停，可随时点「⏹ 急停」。',
         ),
       ),
       h(
@@ -614,23 +614,23 @@ export function AutoPilotConfirmModal({ view }) {
         'div',
         { className: 'dnb-disclaimer-box' },
         h('div', { style: { marginBottom: 4 } },
-          h('strong', null, bi('1. 后台盯着进度（不串台）：', '1. Watch progress per chat: ')),
+          h('strong', null, bi('1. 后台巡检：', '1. Watch progress per chat: ')),
           bi(
-            '助手会按你的权限等级（L0–L3）盯着目标和红线，出错或断线时帮忙续上。它不会改全局固定红线，也不会翻看长期冷库资料。',
+            '按当前权限（L0–L3）盯进度与红线并续接异常，不改全局红线也不读冷库。',
             'Watches goals and rules under your permission level (L0–L3) and resumes dropped chats. Never edits global pinned rules or cold archives.',
           ),
         ),
         h('div', { style: { marginBottom: 4 } },
-          h('strong', null, bi('2. 🌙 后台「梦境漫游」轻拢卷宗：', '2. 🌙 Background Dream Roam: ')),
+          h('strong', null, bi('2. 🌙 梦境漫游：', '2. 🌙 Background Dream Roam: ')),
           bi(
-            'L1+ 权限时，后台会自动将未织钩子草稿与刚撤下桌面的卷宗分拣入抽屉并织就轻量钩子（只做收纳梳理，不改代码，不擅自回推桌面）。',
+            'L1+ 权限时在空闲整理草稿与撤下桌面的卷宗入柜，不改代码不擅自上桌。',
             'At L1+, sorts unhooked drafts into archive folders and weaves keyword hooks without modifying code.',
           ),
         ),
         h('div', null,
-          h('strong', null, bi('3. 闲置自动停机与费用上限：', '3. Auto-pause & spending cap: ')),
+          h('strong', null, bi('3. 自动休眠：', '3. Auto-pause & spending cap: ')),
           bi(
-            '闲置满 15 分钟（或目标完成且没待办）会自动切回「⏸ 关停」。达到费用上限时也会立刻停下，帮你省钱。',
+            '闲置 15 分钟、任务全部完结或触发费用上限时，自动切回「⏸ 关停」。',
             'Switches back to ⏸ Off after 15m idle with no open tasks, or right away if the budget cap is reached.',
           ),
         ),

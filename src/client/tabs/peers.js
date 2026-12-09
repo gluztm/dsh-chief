@@ -705,8 +705,8 @@ export function PeersTab({ view, themeId = '' }) {
     setLockShake(true)
     patch({
       notice: reasonHint || bi(
-        '🔒 协同系统工作中已锁定编队，禁止拆解成员；请等待全员收工或点击「⏹ 急停解体」',
-        '🔒 Collaboration locked while working; wait until settled or click Emergency Stop',
+        '🔒 协同工作中已锁定编队；请等待收工或点「⏹ 急停解体」',
+        '🔒 Squad locked while active; finish or Emergency Stop first',
       ),
     })
   }
@@ -839,8 +839,8 @@ export function PeersTab({ view, themeId = '' }) {
         icon: h(Icon, { name: 'network', size: 12.5, style: { color: 'var(--dnb-text-2)' } }),
         title: bi('协同系统', 'Collaboration System'),
         headTitle: bubbleLocked
-          ? bi('编队已锁定：运行期间禁止拆散会话或外部 Harness，仅可通过急停安全解体', 'Locked during work: structural edits blocked until settled or emergency stop')
-          : bi('清晰展示团队成员层级与实时协作连线，支持拖拽或点选编队', 'Shows squad hierarchy and live collaboration links; drag or click to enroll'),
+          ? bi('运行中已锁定编队，仅可通过急停解体', 'Locked during work: finish or Emergency Stop first')
+          : bi('展示成员层级与协作连线，支持拖拽编队', 'Shows squad hierarchy & live links; drag or click to enroll'),
         count: counts.total ? String(counts.total) : '',
         preview: bubbleLocked
           ? `🔒 ${bubbleLockReason || bi('工作中已锁死', 'Locked while active')}`
@@ -1091,7 +1091,7 @@ export function PeersTab({ view, themeId = '' }) {
                   className: 'dnb-liquid-hub',
                   'data-locked': bubbleLocked ? '1' : '0',
                   'data-working': isWorking ? '1' : '0',
-                  title: bi('DSH 助手作为统一总调度枢纽，串联主对话、下属子代理、联动主窗与外部 Harness', 'DSH Chief orchestrates Primary Lead, Subagents, Linked Windows & Harnesses'),
+                  title: bi('DSH 助手总调度枢纽，串联主对话、子代理、联动窗与外部 Harness', 'DSH Chief orchestrates Primary Lead, Subagents, Linked Windows & Harnesses'),
                 },
                 h('span', { className: 'dnb-liquid-hub-star' }, '✦'),
                 h('span', { className: 'dnb-liquid-hub-name' }, bi('DSH 助手', 'DSH Chief')),
@@ -1406,7 +1406,7 @@ export function PeersTab({ view, themeId = '' }) {
           ),
           archivedDrawerOpen
             ? (archivedSubagents.length === 0
-                ? h('div', { className: 'cui-arch-sub-empty' }, bi('暂未归档任何子代理。当子代理完工并超出闲置窗口后将自动沉淀结论至档案柜并从主队列收纳至此。', 'No archived subagents yet. Completed subagents will auto-precipitate to the Cabinet and retire here.'))
+                ? h('div', { className: 'cui-arch-sub-empty' }, bi('暂未归档子代理；完工并闲置后自动沉淀结论并收纳至此。', 'No archived subagents yet. Completed subagents will auto-precipitate to the Cabinet and retire here.'))
                 : h('div', { className: 'cui-arch-sub-list' },
                     archivedSubagents.map(item => h('div', { key: item.id || item.name, className: 'cui-arch-sub-row', 'data-cui-archived-row': item.id || item.name },
                       h('div', { style: { minWidth: 0, flex: 1 } },
@@ -1619,7 +1619,7 @@ export function PeersTab({ view, themeId = '' }) {
                   className: 'dnb-dock-refresh-btn',
                   disabled: refreshingDock,
                   title: bi(
-                    '重新扫描本机外部 Agent（Codex / Claude Code / DSH 插件）与未切出激活的历史会话，无需逐一点击会话',
+                    '重新扫描本机外部 Agent 与未切出历史会话',
                     'Rescan local external Agents & dormant conversations without switching tabs',
                   ),
                   onClick: handleRefreshDock,

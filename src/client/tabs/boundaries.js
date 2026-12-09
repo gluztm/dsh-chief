@@ -55,7 +55,7 @@ const GUARD_WALL_PRESET_PACKS = [
     ruleType: 'forbid_cmd',
     defaultEnabled: true,
     patterns: ['git\\s+push.*--force', 'git\\s+push\\s+-f\\b', 'git\\s+reset\\s+--hard', 'git\\s+clean\\s+-f', 'git\\s+branch\\s+-D'],
-    reason: '预设包：防止误运行不可逆 Git 破坏性命令导致本地改动或远端历史丢失',
+    reason: '预设包：拦截 git push -f / reset --hard / clean -f / branch -D 等不可逆破坏性命令',
   },
   {
     id: 'preset-readonly-audit',
@@ -524,7 +524,7 @@ function GuardWallsCard({ view }) {
             'div',
             { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', paddingTop: 2 } },
             bi(
-              '需要发版审批、CI 或更细的目录/命令限制？老手可直接点右上角「+ 加规则」手搓，或让助手帮你写。',
+              '需要发版审批、CI 或细粒度路径规则时，可点右上角「+ 加规则」自定义。',
               'Need finer publish, CI, or path rules? Click "+ Add Rule" above to craft your own.',
             ),
           ),
@@ -667,7 +667,7 @@ function GuardWallsCard({ view }) {
           'div',
           { style: { padding: '10px 12px', fontSize: 11, color: 'var(--dnb-text-3)' } },
           bi(
-            '暂无其他手写自定义规则。上方预设包已提供常见事前拦截；如需针对本项目的专属拦截，可点右上角「+ 加规则」。',
+            '暂无手写规则（上方预设已覆盖常见拦截，也可点右上角「+ 加规则」添加）。',
             'No extra custom rules yet. Built-in presets above already cover common pre-execute guards.',
           ),
         ),
@@ -774,7 +774,7 @@ function BoundCard({ field, label, dot, items, pinnedItems, pausedItems, pausedP
             borderBottom: '1px solid var(--dnb-border)',
           },
         }, bi(
-          '说明：开着「安全拦截」时，这里写的高危命令也会顺带拦下；勾选「暂挂」可随时停用或取消，也可点右侧 × 直接撤回。',
+          '启用「安全拦截」时会强制执行下列规矩；点「暂挂」停用或 × 删除。',
           'Note: Active rules here are enforced; check "Pause" to suspend temporarily or click × to remove anytime.',
         ))
       : null,

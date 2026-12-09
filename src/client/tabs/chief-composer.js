@@ -202,14 +202,14 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
       if (nextSmart && (permMode === 'advisor' || permMode === 'assistant')) {
         patch({
           notice: bi(
-            '已开启「✦ 智选压缩」偏好（当前为只读/助手档，切至 L2 参谋或 L3 参谋长后会自动执行）',
-            'Saved "✦ Smart Compact" preference (switch to L2/L3 for automatic execution)',
+            '已开「✦ 智选压缩」，需切到 L2/L3 才会自动执行',
+            'Saved "✦ Smart Compact" (active in L2/L3)',
           ),
         })
       } else {
         patch({
           notice: nextSmart
-            ? bi('已开启「✦ 智选压缩」：每段任务收口时将先存档再自动压缩', 'Enabled "✦ Smart Compact": auto-save & compact on phase wrap-up')
+            ? bi('已开「✦ 智选压缩」：任务收口时先存档再压缩', 'Enabled "✦ Smart Compact": saves & compacts on wrap-up')
             : bi('已关闭「✦ 智选压缩」', 'Disabled "✦ Smart Compact"'),
         })
       }
@@ -540,9 +540,9 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
             (() => {
               let mismatchTip = ''
               if (permMode === 'advisor' && (meta.runMode === 'managed' || tm.intervention)) {
-                mismatchTip = '提示：当前处于 L0 纯只读档，托管或强介入只会在面板给建议，不会改看板或催促主对话（理档案选 L1，自动推进选 L2/L3）。'
+                mismatchTip = 'L0 仅给建议不改文件也不督促主对话（理档案选 L1，自动推进选 L2/L3）。'
               } else if (permMode === 'assistant' && (tm.autoCompact || tm.smartCompact)) {
-                mismatchTip = '提示：当前处于 L1 助手档，不会主动触发主对话自动压缩（如需自动/智选压缩，请切至 L2 或 L3）。'
+                mismatchTip = 'L1 不触发自动压缩（切 L2/L3 后生效）。'
               }
               return mismatchTip
                 ? h(
@@ -656,11 +656,11 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
           const quotaMeta = COMPACT_MODES_META.threshold
           const smartStatusTip = smartActive
             ? (smartWaitingTier
-                ? bi('当前状态：已开启偏好，但因当前为 L0/L1，切至 L2/L3 后才会自动触发。', 'Status: enabled (waiting for L2/L3 permission tier).')
-                : bi('当前状态：已开启，正在活跃期按任务收口时机自动先存档再压缩。点击可关闭。', 'Status: ON. Will archive & compact on phase wrap-up. Click to turn off.'))
+                ? bi('已开偏好，切至 L2/L3 后生效。', 'Saved; active in L2/L3.')
+                : bi('已开启，点此关闭。', 'ON. Click to turn off.'))
             : (quotaActive
-                ? bi(`当前使用的是「📏 定额自动压缩（${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}）」。点击一键切至「✦ 智选压缩」。`, 'Currently using Quota Auto-Compact. Click to switch to Smart Compact.')
-                : bi('当前状态：未开启。点击一键开启，也可在「+ 控制面板」切换定额压缩或裁剪冷缓存。', 'Status: OFF. Click to enable Smart Compact.'))
+                ? bi(`当前为定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}，点此切智选。`, 'Using Quota mode. Click to switch to Smart.')
+                : bi('未开启，点此一键开启。', 'OFF. Click to enable.'))
           return h(
             React.Fragment,
             null,
@@ -696,7 +696,7 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
                   'data-active': '1',
                   'data-cui-tip-title': bi(quotaMeta.tipTitleZh, quotaMeta.tipTitleEn),
                   'data-cui-tip-meta': bi(quotaMeta.tipMetaZh, quotaMeta.tipMetaEn),
-                  'data-cui-tip': `${bi(quotaMeta.tipZh, quotaMeta.tipEn)} ${bi('点击打开控制面板调整阈值，或点左侧「✦ 智选压缩」改按任务收口触发。', 'Click to adjust quota or switch to Smart Compact.')}`,
+                  'data-cui-tip': `${bi(quotaMeta.tipZh, quotaMeta.tipEn)} ${bi('点此调阈值。', 'Click to adjust.')}`,
                   onClick: () => patch({ tacticalMenuOpen: true, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
                 }, bi(`📏 定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`, `📏 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`))
               : null,

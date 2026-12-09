@@ -246,7 +246,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
               type: 'button',
               className: 'cui-chief-desk-head',
               'data-cui-tip-title': bi('认知桌面（主对话热存）', 'Cognitive Desk (Hot Context)'),
-              'data-cui-tip': bi(`当前有 ${rawItems.length} 份资料正摊在主对话桌面上自动生效；点击跳转到「资料」工作台管理。`, `${rawItems.length} pinned dossier(s) currently active in @lead prompt. Click to manage in Playbooks.`),
+              'data-cui-tip': bi(`${rawItems.length} 份资料已在桌面置顶生效，点此去「资料」页管理。`, `${rawItems.length} pinned dossier(s) currently active in @lead prompt. Click to manage in Playbooks.`),
               onClick: () => patch({ tab: 'archive' }),
             },
             h(Icon, { name: 'pinStamp', size: 12 }),

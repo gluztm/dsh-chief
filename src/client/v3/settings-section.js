@@ -20,7 +20,7 @@ import {
   savePlacementPref,
   openChiefInMainPage,
 } from '../store.js'
-import { detectChiefBrandFromModelRef, rollChiefBrandNickname } from '../utils.js'
+import { rollChiefBrandNickname } from '../utils.js'
 import {
   act,
   updateSecConfig,
@@ -222,7 +222,7 @@ export function ChiefSettingsSection(props = {}) {
         'div',
         { className: 'cui-ns-head' },
         h('h2', null, `${chiefDisplayName(view)} · v${EXPECTED_BACKEND_BUILD}`),
-        h('p', null, bi('常用全局偏好直接收敛在 DSH 原生设置里；高级选项已折叠收纳，按需展开。', 'Global Chief preferences integrated directly into DSH Settings. Advanced options stay folded until needed.')),
+        h('p', null, bi('全局偏好已并入 DSH 原生设置，进阶选项按需展开。', 'Global Chief preferences integrated directly into DSH Settings.')),
       ),
 
       h(
@@ -239,14 +239,14 @@ export function ChiefSettingsSection(props = {}) {
       cuiNsSection(
         'appearance',
         bi('身份与视觉质感', 'Identity & Visual Style'),
-        bi('设置助手称呼、界面建筑风格，以及是否让全部主题跟随宿主壁纸做毛玻璃透底。', 'Configure Chief name, UI architecture, and optional host wallpaper frosted glass.'),
+        bi('设置助手称呼、界面风格及宿主壁纸通透效果。', 'Configure Chief name, UI architecture, and frosted glass.'),
         [
           h(
             'div',
             { key: 'name', className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
             h('div', { className: 'cui-ns-row-text' },
               h('span', { className: 'cui-ns-label' }, bi('自定义称呼', 'Nickname')),
-              h('span', { className: 'cui-ns-hint' }, bi('全局生效且仅自己可见；特定昵称会自动匹配对应色系。', 'Private across chats; brand nicknames auto-pair matching themes.'))),
+              h('span', { className: 'cui-ns-hint' }, bi('全局生效且仅自己可见；特定品牌昵称会联动对应主题。', 'Private across chats; brand nicknames auto-pair matching themes.'))),
             h(
               'div',
               { className: 'cui-ns-input-row' },
@@ -263,11 +263,9 @@ export function ChiefSettingsSection(props = {}) {
               h('button', {
                 type: 'button',
                 className: 'cui-ns-chip',
+                title: bi('跨全部品牌随机抽一个昵称并切对应主题', 'Roll a nickname across all brands & sync theme'),
                 onClick: () => {
-                  const catNow = view.secModelsCatalog || (view.secView && view.secView.models) || null
-                  const curRef = meta.modelRef || meta.resolvedModelRef || meta.followModelRef || ''
-                  const curBrand = detectChiefBrandFromModelRef(curRef, catNow)
-                  const rolled = rollChiefBrandNickname(curBrand ? curBrand.key : '', nameDraft)
+                  const rolled = rollChiefBrandNickname('', nameDraft)
                   setNameDraft(rolled)
                   void saveSec({ chiefName: rolled }, `已切换称呼：${rolled}`, `Name: ${rolled}`)
                 },
@@ -365,7 +363,7 @@ export function ChiefSettingsSection(props = {}) {
               { className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
               h('div', { className: 'cui-ns-row-text' },
                 h('span', { className: 'cui-ns-label' }, bi('顾问上下文窗口档位', 'Advisor Context Window')),
-                h('span', { className: 'cui-ns-hint' }, bi('控制发给顾问的最近对话与工具摘要深度（精简省额 / 标准均衡 / 宽窗深度排障）。', 'Controls conversation digest depth sent to the advisor.'))),
+                h('span', { className: 'cui-ns-hint' }, bi('控制发给顾问的上下文深度（精简 / 标准 / 宽窗）。', 'Controls conversation digest depth sent to the advisor.'))),
               h(
                 'div',
                 { className: 'cui-ns-chip-row' },
@@ -391,7 +389,7 @@ export function ChiefSettingsSection(props = {}) {
               { className: 'cui-ns-row' },
               h('div', { className: 'cui-ns-row-text' },
                 h('span', { className: 'cui-ns-label' }, bi('顾问视觉看图开关', 'Advisor Vision Screenshots')),
-                h('span', { className: 'cui-ns-hint' }, bi('开启后会诊时附带最近报错或界面截图；纯文本/不支持看图模型会自动降级，绝不报错中断。', 'Attaches recent images during consultations; safely degrades to text-only if unsupported.'))),
+                h('span', { className: 'cui-ns-hint' }, bi('把关时附带报错或界面截图；纯文本模型自动降级不报错。', 'Attaches recent images during advisor review; safely degrades to text-only if unsupported.'))),
               h(Switch, {
                 checked: meta.advisorVision !== false,
                 onChange: nextVal => void saveSec(
@@ -475,7 +473,7 @@ export function ChiefSettingsSection(props = {}) {
             { key: 'claude-font', className: 'cui-ns-row' },
             h('div', { className: 'cui-ns-row-text' },
               h('span', { className: 'cui-ns-label' }, bi('温润纸感字体风格', 'Warm Paper Font Style')),
-              h('span', { className: 'cui-ns-hint' }, bi('仅在「温润纸感」主题下生效：默认采用典雅衬线标题 + 现代无衬线控件混排，也可切换为纯无衬线。', 'Applies in Warm Paper: editorial Serif headings + crisp Sans UI by default, or switch to all-Sans.'))),
+              h('span', { className: 'cui-ns-hint' }, bi('仅在「温润纸感」生效：默认衬线标题 + 无衬线控件，可切纯无衬线。', 'Applies in Warm Paper: editorial Serif headings + Sans UI by default, or all-Sans.'))),
             h(
               'div',
               { className: 'cui-ns-chips' },
@@ -503,7 +501,7 @@ export function ChiefSettingsSection(props = {}) {
             { key: 'host-glass', className: 'cui-ns-row' },
             h('div', { className: 'cui-ns-row-text' },
               h('span', { className: 'cui-ns-label' }, bi('跟随宿主壁纸通透（毛玻璃融合）', 'Match DSH Wallpaper Frosted Glass')),
-              h('span', { className: 'cui-ns-hint' }, bi('默认「晨雾琉璃」已同步皮肤中心透明与模糊参数；打开此项可让其余主题也透出当前壁纸。', 'Frosted Mist syncs with DSH bubble alpha/blur by default; enable to apply subtle frosted transparency to all themes.'))),
+              h('span', { className: 'cui-ns-hint' }, bi('「晨雾琉璃」默认透底，开启后其余主题也同步透出壁纸。', 'Frosted Mist syncs blur by default; enable to apply subtle frosted transparency to all themes.'))),
             h(Switch, {
               checked: v3Theme === 'glass' || hostGlassOn,
               disabled: v3Theme === 'glass',
@@ -543,7 +541,7 @@ export function ChiefSettingsSection(props = {}) {
       cuiNsSection(
         'presets',
         bi('场景运行节奏', 'Collaboration Presets'),
-        bi('一键调整当前助手的话语权重与后台守护强度（随时可在工作台顶栏切换）。', 'Quickly switch permission & background patrol presets.'),
+        bi('快速调整权限档位与后台巡检强度（随时可在工作台切换）。', 'Quickly switch permission & background patrol presets.'),
         [
           h(
             'div',
@@ -587,7 +585,7 @@ export function ChiefSettingsSection(props = {}) {
           cuiNsSection(
             'placement',
             bi('工作区席位与入口', 'Workspace Placement & Entry'),
-            bi('控制助手出现在右侧栏还是对话顶栏全屏视图，以及新会话是否静默待命。', 'Choose whether Chief lives in the right sidebar, top conversation tab, or both.'),
+            bi('设置助手显示在右侧栏还是顶栏主页面，以及新会话是否自动启用。', 'Choose whether Chief lives in the right sidebar, top tab, or both.'),
             [
               h(
                 'div',
@@ -661,7 +659,7 @@ export function ChiefSettingsSection(props = {}) {
       cuiNsSection(
         'voice',
         bi('语音面聊与播报', 'Voice Stage & TTS'),
-        bi('口述手记自动存入独立手记箱，与「资料」页签分离；支持免提 VAD 自动收发。', 'Spoken notes queue in Voice Inbox; supports hands-free auto-VAD.'),
+        bi('口述暂存独立手记箱，与「资料」隔离，支持免提 VAD 自动收发。', 'Spoken notes queue in Voice Inbox; supports hands-free auto-VAD.'),
         [
           h(
             'div',
@@ -827,7 +825,7 @@ export function ChiefSettingsSection(props = {}) {
       cuiNsSection(
         'alerts-safety',
         bi('提醒、用量上限与安全护栏', 'Alerts, Budget & Safety'),
-        bi('保持静默保护与可控预算；详细审计日志与远程传呼 Webhook 配置可在助手工作台查看。', 'Desktop alerts, managed budget circuit breakers & safety summary.'),
+        bi('配置通知、预算上限与安全总览；审计日志与远程传呼可在工作台查看。', 'Desktop alerts, managed budget circuit breakers & safety summary.'),
         [
           h(
             'div',
@@ -975,7 +973,7 @@ export function ChiefSettingsSection(props = {}) {
       cuiNsSection(
         'portability',
         bi('备份导出与 AI 快照', 'Backup Export & Snapshot'),
-        bi('勾选要导出的数据范围后一键下载（仅勾日志自动导出零隐私排障日志）；导入预览与 3 份回滚位于参谋长「偏好设置 → 迁移」。', 'Pick any domains to export with one click (logs-only auto-creates a zero-privacy diagnostics zip). Import & 3-slot rollback live in Chief Settings -> Data.'),
+        bi('选择导出范围一键下载（仅日志则导出无隐私排障包）；导入与回滚在「偏好设置 → 迁移」。', 'Pick domains to export (logs-only exports a zero-privacy zip). Import & rollback live in Chief Settings -> Data.'),
         [
           h(
             'div',

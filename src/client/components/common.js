@@ -1313,8 +1313,8 @@ export function EffortFanGauge({ value = 'auto', onChange, compact = false, skin
         className: 'dnb-fan-hub',
         'data-active': isAuto && !dragging ? '1' : '0',
         title: isAuto
-          ? '已开启自动调档：难的问题多想一会，简单的快答；拖动外圈可手动改档'
-          : '点这里切回自动调档，或拖动外圈手动选择',
+          ? '自动调档：按难度自选思考深度，拖动外圈可手动改'
+          : '点击切回自动调档，或拖动外圈手选',
         onPointerDown: e => e.stopPropagation(),
         onMouseEnter: () => setHoverKey('auto'),
         onMouseLeave: () => setHoverKey(prev => (prev === 'auto' ? '' : prev)),

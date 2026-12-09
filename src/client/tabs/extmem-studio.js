@@ -179,7 +179,7 @@ export function ExtMemDiaryView({
         h('div', { style: { fontSize: 13, fontWeight: 600, color: 'var(--dnb-text)' } },
           bi('日记本（并肩协作编年史）', 'Chronicle Diary')),
         h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-          bi('后台聊天会自动总结并记下共同经历与关键收获，也支持随时补记或删改。',
+          bi('对话后自动记录共同经历与收获，也可随时补记删改。',
             'Auto-generated from meaningful conversations, with full manual editing.')),
       ),
       h(
@@ -342,7 +342,7 @@ export function ExtMemDiaryView({
             h('div', { style: { fontSize: 12.5, fontWeight: 550, color: 'var(--dnb-text)' } },
               bi('日记本还是空的', 'No diary entries yet')),
             h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)', maxWidth: 420 } },
-              bi('和助手聊几句后后台会自动生成共同经历日记；你也可以点上方「✦ 立即从对话写日记」或「手写一篇」。',
+              bi('聊天后自动生成日记，也可点「✦ 立即写日记」或手写。',
                 'Diary entries grow automatically as you chat, or click Auto-Write / New Entry above.')),
           ),
 
@@ -464,7 +464,7 @@ export function ExtMemProfileView({
         h('div', { style: { fontSize: 13, fontWeight: 600, color: 'var(--dnb-text)' } },
           bi(`用户画像档案（已点亮 ${filledCount} / ${EXTMEM_PROFILE_SECTIONS.length} 维）`, `User Profile (${filledCount}/${EXTMEM_PROFILE_SECTIONS.length})`)),
         h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-          bi('五个维度各自融合成一整段连贯画像，不再一条条累加；点击任意卡片即可整段编辑，锁定后后台不会覆盖。',
+          bi('5 个维度各汇总成一段画像，点卡片可编辑，锁定后后台不覆盖。',
             'Each dimension merges into one coherent paragraph instead of stacked bullets. Click any card to edit or lock.')),
       ),
       h(
@@ -660,7 +660,7 @@ export function ExtMemPromptsView({
         h('div', { style: { fontSize: 13, fontWeight: 600, color: 'var(--dnb-text)' } },
           bi('记录提示词工坊（教模型怎么记）', 'Prompt Studio')),
         h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-          bi('完全透明地调教助手记录记忆、写作日记和注入回忆的规则，随时可一键恢复默认。',
+          bi('可透明定制记忆提取、日记与回忆注入规则，随时一键恢复默认。',
             'Customize how Chief extracts memories, writes diary entries, and injects context.')),
       ),
       prompts.some(p => p.customized)

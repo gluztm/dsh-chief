@@ -167,7 +167,7 @@ function CuiThemePickerClassic({ v3Theme, view, onSelectV3Theme }) {
         h('span', { style: { display: 'inline-flex', gap: 4, flexShrink: 0 } },
           diy.customSwatches.map((hex, i) => h('span', { key: `${hex}-${i}`, style: { width: 8, height: 8, borderRadius: '50%', background: hex } })))),
       h('div', { style: { fontSize: 11, color: 'var(--cui-muted)', lineHeight: 1.48 } },
-        bi('支持潮汐蓝等社区配色、壁纸提色、AI 调色与 JSON 备份，仅替换色调并保留当前主题架构。', 'Community palettes (e.g. Tide Blue), wallpaper & AI DIY recolor without changing layout.')),
+        bi('支持社区配色、壁纸提色、AI 调色与 JSON 备份，只换色调保留当前架构。', 'Community palettes, wallpaper & AI DIY recolor without changing layout.')),
       h('div', { className: 'cui-btn-group', style: { justifyContent: 'flex-end' } },
         diy.hasToneOverlay
           ? h('button', { type: 'button', className: 'cui-btn', onClick: () => { if (onSelectV3Theme) onSelectV3Theme(v3Theme) } }, bi('还原主题原色', 'Restore Base Colors'))
@@ -510,7 +510,7 @@ function CuiThemePickerPrism({ v3Theme, view, onSelectV3Theme }) {
             h('span', { className: 'cui-prm-micro' }, diy.isTideActive ? 'TIDE ACTIVE' : (diy.isCustomActive ? 'DIY ACTIVE' : 'DIY LAB')),
             h('span', { style: { fontSize: 13, fontWeight: 500, color: 'var(--cui-text)' } }, diy.customDisplayName)),
           h('div', { style: { fontSize: 11, color: 'var(--cui-muted)' } },
-            bi('支持潮汐蓝等社区配色、壁纸提色与 AI 调色，仅换色调不切走当前架构', 'Community palettes, wallpaper & AI DIY recoloring (keeps layout)'))),
+            bi('支持社区配色、壁纸提色与 AI 调色，仅换色调保留当前架构。', 'Community palettes, wallpaper & AI DIY recoloring (keeps layout)'))),
         h('div', { className: 'cui-btn-group' },
           diy.hasToneOverlay
             ? h('button', { type: 'button', className: 'cui-btn', onClick: () => { if (onSelectV3Theme) onSelectV3Theme(v3Theme) } }, bi('还原原色', 'Restore'))

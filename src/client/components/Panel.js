@@ -1262,7 +1262,7 @@ export function ConversationChiefView(props) {
         h('div', { style: { fontSize: 13.5, fontWeight: 600, color: 'var(--dnb-text)' } },
           bi('当前处于子代理会话窗口', 'This is a subagent chat window')),
         h('div', { style: { fontSize: 12, color: 'var(--dnb-text-2)', lineHeight: 1.55 } },
-          bi('为避免混淆各子代理进度，DSH 助手主页面默认只在主对话窗口绑定展示。', 'To keep main-session state clean, DSH Chief binds to your primary conversation by default.')),
+          bi('为避免混淆子代理进度，DSH 助手主页面仅绑定展示在主对话窗口。', 'To keep main-session state clean, DSH Chief binds to your primary conversation by default.')),
         h(
           'div',
           { style: { display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 } },

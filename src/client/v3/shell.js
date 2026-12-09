@@ -163,7 +163,7 @@ const CUI_PRIMARY_NAV = [
     tipTitleEn: 'Playbooks & Archives',
     tipMetaZh: '可递主对话',
     tipMetaEn: 'Shared Vault',
-    tipZh: '存放可复现的排障步骤、避坑清单与专题 Wiki；平时 0 字节不打扰，按需放上桌面或递给主对话。',
+    tipZh: '存放可复现步骤、避坑清单与专题 Wiki，平时 0 字节不打扰。',
     tipEn: 'Stores reusable playbooks, pitfalls & Wikis. 0-byte until pinned to Desk or relayed.',
   },
   {
@@ -177,7 +177,7 @@ const CUI_PRIMARY_NAV = [
     tipTitleEn: 'Private Memory',
     tipMetaZh: '仅助手私密',
     tipMetaEn: '0-Byte Isolated',
-    tipZh: '只记你的习惯偏好、沟通节奏与轻量线索；对主对话物理隔离 0 字节，有复用价值可一键沉淀为资料。',
+    tipZh: '仅记习惯偏好与轻量线索，对主对话 0 字节隔离，可一键沉淀为资料。',
     tipEn: 'Remembers habits & light clues privately (0-byte isolated from @lead). Promote lessons to Docs anytime.',
   },
 ]
@@ -527,7 +527,7 @@ export function CuiWorkbench({
       'aria-pressed': isChiefMuted ? 'true' : 'false',
       'data-cui-tip-title': `${mutePillLabel} · ${bi('模式与用量控制', 'Mode & Usage Controls')}`,
       'data-cui-tip-meta': isChiefMuted ? bi('已静音', 'Muted') : bi('点击展开', 'Open Menu'),
-      'data-cui-tip': bi('点击切换后台模式（手动 / 巡检 / 托管）、一键静音当前对话，或查看今日用量与快捷跳转。', 'Click to switch run mode (Manual / Patrol / Managed), mute this chat, or inspect usage.'),
+      'data-cui-tip': bi('切换运行模式（关停 / 巡检 / 托管）、一键静音或查看今日用量。', 'Switch run mode, mute this chat, or inspect usage.'),
       onClick: e => {
         if (e && e.stopPropagation) e.stopPropagation()
         setMoreOpen(false)
@@ -695,7 +695,7 @@ export function CuiWorkbench({
                 : (voiceOtherPendingCount > 0
                     ? bi(`本对话 0 条 · 另有 ${voiceOtherPendingCount} 条在历史对话 · Alt+V`, `0 here · ${voiceOtherPendingCount} in other chats · Alt+V`)
                     : 'Alt+V')),
-          'data-cui-tip': bi('打开语音对话舞台；默认只统计与显示当前对话的口述手记（打开手记箱后也可一键查看全部对话），经梦境整理分拣入记忆或资料。', 'Open Voice Stage; badge matches active session notes (switch to All in Inbox drawer to view older sessions).'),
+          'data-cui-tip': bi('打开语音舞台与口述手记箱；默认仅显示当前对话手记（可切全部），经梦境整理入库。', 'Open Voice Stage; defaults to active session notes (switch to All in Inbox drawer).'),
           onClick: toggleVoiceAction,
         },
         h(Icon, { name: 'voiceSpark', size: 13 }),
@@ -706,7 +706,7 @@ export function CuiWorkbench({
       'data-active': moreOpen ? '1' : '0',
       'aria-label': bi('工作台控制', 'Workbench Controls'),
       'data-cui-tip-title': bi('工作台与模型控制', 'Model & Workbench Controls'),
-      'data-cui-tip': bi('切换助手模型、后台守护模式、外观速切、刷新状态或切换全屏视图。', 'Switch model, run mode, quick theme, refresh or full-page view.'),
+      'data-cui-tip': bi('切模型、改后台模式、换主题或切全屏视图。', 'Switch model, run mode, quick theme, refresh or full-page view.'),
       onClick: () => setMoreOpen(v => !v),
     }, h(Icon, { name: 'more', size: 14 })),
   )
@@ -1053,7 +1053,7 @@ export function CuiWorkbench({
               type: 'button',
               className: 'cui-usage-cell',
               'data-cui-tip-title': bi('待办任务（当前进度）', 'Open & Total Tasks'),
-              'data-cui-tip': bi('当前窗口任务图进度（未完成 / 总数）；点按直接切到「任务」页签查看明细。', 'Progress of the task board (open / total). Click to jump to the Tasks tab.'),
+              'data-cui-tip': bi('任务板进度（未完成 / 总数），点此切到「任务」页。', 'Progress of the task board (open / total). Click to jump to the Tasks tab.'),
               onClick: () => { setUsageOpen(false); navigateTab('tasks') },
             },
             h('span', null, bi('待办任务', 'Tasks')),
@@ -1062,7 +1062,7 @@ export function CuiWorkbench({
               type: 'button',
               className: 'cui-usage-cell',
               'data-cui-tip-title': bi('认知桌面（在读资料）', 'Cognitive Desk'),
-              'data-cui-tip': bi('当前置顶放到桌面、主对话与助手同看共享的正文资料份数（最多 6 份）；点按切到「资料」页签调换。', 'Pinned playbooks/dossiers shared live with the main agent (up to 6). Click to open Docs.'),
+              'data-cui-tip': bi('当前置顶桌面的共享资料数（上限 6 份），点此切到「资料」页调整。', 'Pinned playbooks shared live with @lead (up to 6). Click to open Docs.'),
               onClick: () => { setUsageOpen(false); navigateTab('archive') },
             },
             h('span', null, bi('认知桌面', 'Desk')),
@@ -1071,7 +1071,7 @@ export function CuiWorkbench({
               type: 'button',
               className: 'cui-usage-cell',
               'data-cui-tip-title': bi('私密记忆（外接连接器）', 'Private Memory Connectors'),
-              'data-cui-tip': bi('助手独立记忆库与外接笔记连接器开关状态（对主对话严格 0 字节隔离）；点按切到「记忆」页签管理。', 'Status of Chief private memory & external connectors (0-byte isolated from @lead). Click to open Memory.'),
+              'data-cui-tip': bi('助手独立记忆与外接连接器状态（0 字节隔离），点此去「记忆」页管理。', 'Status of Chief private memory & connectors (0-byte isolated). Click to open Memory.'),
               onClick: () => { setUsageOpen(false); navigateTab('extmem') },
             },
             h('span', null, bi('私密记忆', 'Memory')),
@@ -1080,7 +1080,7 @@ export function CuiWorkbench({
               type: 'button',
               className: 'cui-usage-cell',
               'data-cui-tip-title': bi('费用账本（本对话用量）', 'Usage & Budget Ledger'),
-              'data-cui-tip': bi('助手在本对话的累计 Token 消耗（含侧栏对话、后台巡检与梦境整理，不含主模型自身用量）；点按进设置调节上限。', 'Cumulative Chief LLM tokens in this chat across Chat, Review & Dream (excludes main chat). Click to open Settings.'),
+              'data-cui-tip': bi('助手本对话累计 Token（含对话、巡检与梦境，不含主模型），点此调上限。', 'Cumulative Chief LLM tokens in this chat (excludes main chat). Click to open Settings.'),
               onClick: () => { setUsageOpen(false); patch({ settingsOpen: true, themeOpen: false }) },
             },
             h('span', null, bi('费用账本', 'Budget')),
@@ -1093,7 +1093,7 @@ export function CuiWorkbench({
             'data-tone': advTone,
             'data-cui-tip-title': bi('🩺 顾问把关（独立只读顾问）', '🩺 Advisor Review (Read-Only)'),
             'data-cui-tip-meta': bi('四档权限通用', 'All Tiers L0–L3'),
-            'data-cui-tip': bi('主对话在动手大改前、卡住、换方案或完工终检时，主动向独立顾问模型请教第二意见；纯只读不改代码，在 L0–L3 权限下都可用（可全局暂停或按单对话关闭）。', 'Main chat asks a read-only advisor model for a second opinion before major edits, when stuck, pivoting, or finishing. Read-only, works across L0–L3, and can be toggled globally or per chat.'),
+            'data-cui-tip': bi('主对话遇关键节点向独立只读顾问请求第二意见，L0–L3 通用，不改代码。', 'Main chat asks a read-only advisor model for a second opinion at key points (all tiers L0–L3).'),
             onClick: () => {
               setUsageOpen(false)
               if (meta.advisorEnabled === false) patch({ settingsOpen: true, themeOpen: false })
@@ -1108,7 +1108,7 @@ export function CuiWorkbench({
               'data-cui-usage-bucket': 'chat',
               'data-cui-tip-title': bi('对话次数', 'Chat Calls'),
               'data-cui-tip-meta': bi('人工交互', 'Direct'),
-              'data-cui-tip': bi('你在助手侧栏直接向助手提问、下达指令或语音对话所产生的模型调用次数。', 'Model calls triggered when you directly ask, instruct, or voice-chat with Chief.'),
+              'data-cui-tip': bi('你在侧栏提问、下指令或语音聊天的调用次数。', 'Model calls triggered when you directly ask or voice-chat with Chief.'),
             }, `${bi('对话', 'Chat')} ${(ledgerBuckets.chat && ledgerBuckets.chat.calls) || 0}`),
             h('span', { 'aria-hidden': 'true' }, '·'),
             h('span', {
@@ -1116,7 +1116,7 @@ export function CuiWorkbench({
               'data-cui-usage-bucket': 'review',
               'data-cui-tip-title': bi('后台巡检次数', 'Background Review Calls'),
               'data-cui-tip-meta': bi('巡检 / 托管', 'Patrol / Managed'),
-              'data-cui-tip': bi('助手在后台自动复盘主对话进展、排查报错卡点、核验边界或进行强介入督导产生的调用次数（手动模式下为 0）。', 'Background review calls for checking progress, errors, boundaries, or active supervision (0 in Manual mode).'),
+              'data-cui-tip': bi('后台自动复盘、排障核验与督导的调用次数（手动模式为 0）。', 'Background review calls for progress, errors & guardrails (0 in Manual mode).'),
             }, `${bi('巡检', 'Review')} ${(ledgerBuckets.review && ledgerBuckets.review.calls) || 0}`),
             h('span', { 'aria-hidden': 'true' }, '·'),
             h('span', {
@@ -1124,7 +1124,7 @@ export function CuiWorkbench({
               'data-cui-usage-bucket': 'dream',
               'data-cui-tip-title': bi('梦境漫游（空闲整理）', 'Dream Roam (Idle Tidying)'),
               'data-cui-tip-meta': bi('托管空闲整理', 'Idle Consolidation'),
-              'data-cui-tip': bi('托管模式下空闲时在后台自动整理的次数：把零散语音手记、本局工程结论和线索沉淀归纳进记忆与主题资料，不会打扰主对话。', 'Idle-time background consolidation in Managed mode: tidies voice notes, findings, and clues into Memory & Wiki docs without interrupting main chat.'),
+              'data-cui-tip': bi('托管空闲时后台把语音手记与工程结论整理进记忆或资料的次数。', 'Idle-time consolidation in Managed mode into Memory & Wiki docs.'),
             }, `${bi('梦境', 'Dream')} ${(ledgerBuckets.dream && ledgerBuckets.dream.calls) || 0}`),
           ),
         ),
@@ -1182,7 +1182,7 @@ export function CuiWorkbench({
         'aria-label': bi('安全边界', 'Guards & Permissions'),
         'data-cui-tip-title': bi('安全边界与拦截墙', 'Safety Guards & Boundaries'),
         'data-cui-tip-meta': bi('执行前门禁', 'Pre-Execute'),
-        'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和助手的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
+        'data-cui-tip': bi('配置 4 档权限与执行前拦截规则。', 'Configure 4 permission levels and pre-execute guard walls.'),
         onClick: () => navigateTab('boundaries'),
       },
       withZenGlide && !view.settingsOpen && !view.themeOpen && curTabKey === 'boundaries' ? h('span', { className: 'cui-prm-glide', 'aria-hidden': 'true' }) : null,
@@ -1196,7 +1196,7 @@ export function CuiWorkbench({
         'data-active': view.themeOpen ? '1' : '0',
         'aria-label': bi('外观样式', 'Appearance'),
         'data-cui-tip-title': bi('外观样式与主题工坊', 'Appearance & Theme Studio'),
-        'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。`, `Switch among ${CUI_THEME_ORDER.length} distinct UI architectures or open DIY wallpaper studio.`),
+        'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套界面风格，或进 DIY 工坊调配色与壁纸。`, `Switch among ${CUI_THEME_ORDER.length} UI themes or open DIY studio.`),
         onClick: () => {
           if (view.themeOpen) patch({ themeOpen: false })
           else openThemeStudio()
@@ -1258,7 +1258,7 @@ export function CuiWorkbench({
                 'aria-label': bi('安全边界', 'Guards & Permissions'),
                 'data-cui-tip-title': bi('安全边界与拦截墙', 'Safety Guards & Boundaries'),
                 'data-cui-tip-meta': bi('执行前门禁', 'Pre-Execute'),
-                'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和助手的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
+                'data-cui-tip': bi('配置 4 档权限与执行前拦截规则。', 'Configure 4 permission levels and pre-execute guard walls.'),
                 onClick: () => navigateTab('boundaries'),
               }, h(Icon, { name: 'shield', size: 13.5 })),
               h('button', {
@@ -1267,7 +1267,7 @@ export function CuiWorkbench({
                 'data-active': view.themeOpen ? '1' : '0',
                 'aria-label': bi('外观样式', 'Appearance'),
                 'data-cui-tip-title': bi('外观样式与主题工坊', 'Appearance & Theme Studio'),
-                'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。`, `Switch among ${CUI_THEME_ORDER.length} distinct UI architectures or open DIY wallpaper studio.`),
+                'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套界面风格，或进 DIY 工坊调配色与壁纸。`, `Switch among ${CUI_THEME_ORDER.length} UI themes or open DIY studio.`),
                 onClick: () => {
                   if (view.themeOpen) patch({ themeOpen: false })
                   else openThemeStudio()
@@ -1642,7 +1642,7 @@ export function CuiWorkbench({
                 'aria-label': bi('安全边界', 'Guards & Permissions'),
                 'data-cui-tip-title': bi('安全边界与拦截墙', 'Safety Guards & Boundaries'),
                 'data-cui-tip-meta': bi('执行前门禁', 'Pre-Execute'),
-                'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和助手的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
+                'data-cui-tip': bi('配置 4 档权限与执行前拦截规则。', 'Configure 4 permission levels and pre-execute guard walls.'),
                 onClick: () => navigateTab('boundaries'),
               }, h(Icon, { name: 'shield', size: 13.5 })),
               h('button', {
@@ -1651,7 +1651,7 @@ export function CuiWorkbench({
                 'data-active': view.themeOpen ? '1' : '0',
                 'aria-label': bi('外观样式', 'Appearance'),
                 'data-cui-tip-title': bi('外观样式与主题工坊', 'Appearance & Theme Studio'),
-                'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。`, `Switch among ${CUI_THEME_ORDER.length} distinct UI architectures or open DIY wallpaper studio.`),
+                'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套界面风格，或进 DIY 工坊调配色与壁纸。`, `Switch among ${CUI_THEME_ORDER.length} UI themes or open DIY studio.`),
                 onClick: () => {
                   if (view.themeOpen) patch({ themeOpen: false })
                   else openThemeStudio()

@@ -37,25 +37,25 @@ window.__ModuleLoader__.load({
     }
 
     const INTERVENTION_TIER_DESC = {
-      advisor: 'L0 顾问档：只看并给建议。不改项目文件、看板或档案，也不打断主对话。',
-      assistant: 'L1 助手档：含 L0 全部只读分析与建议，另会自动整理记忆、档案和看板；不改代码也不插话或压缩。',
-      strategist: 'L2 参谋档：含 L1 全部能力；改文件、递话和压缩前都会弹窗问你同意后再执行。',
-      chief: 'L3 参谋长档：含 L2 全部能力；直接带主对话和子代理干活、纠偏、压缩并续跑，带防死循环保护。',
+      advisor: 'L0 顾问档：只读分析并给建议，不改项目文件、看板或档案。',
+      assistant: 'L1 助手档：含 L0 能力，可整理记忆、档案与看板，不改代码不插话。',
+      strategist: 'L2 参谋档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
+      chief: 'L3 参谋长档：含 L2 能力，可自主推进、纠偏、压缩与续跑，带防死循环保护。',
     }
 
     const RUN_MODE_OPTIONS = [
-      { key: 'off', label: '关停', shortLabel: '关停', hint: '平时完全不动不花钱，只有你主动问它或点按钮时才干活。' },
-      { key: 'patrol', label: '巡检', shortLabel: '巡检', hint: '平时不动不花钱，只有在出错、断线或被安全拦截时才出来帮忙。' },
-      { key: 'managed', label: '托管', shortLabel: '托管', hint: '一直在后台盯着把事做完，有空时顺手整理资料；闲置 15 分钟自动停，带费用上限。' },
+      { key: 'off', label: '关停', shortLabel: '关停', hint: '静默待命，仅在你主动提问或操作时响应。' },
+      { key: 'patrol', label: '巡检', shortLabel: '巡检', hint: '平时静默不花额度，仅在报错、断线或拦截时介入。' },
+      { key: 'managed', label: '托管', shortLabel: '托管', hint: '后台持续盯进度并空闲整理档案，闲置 15 分钟或达上限自动停。' },
     ]
 
     const THINKING_EFFORT_OPTIONS = [
-      { key: 'auto', label: '自适应', shortLabel: '自动', badge: '自动换挡', hint: '按任务难易自动调思考深度。写摘要或梦境漫游时关闭，排查或设拦截规则时调高。' },
-      { key: 'off', label: '关闭思考', shortLabel: '关', badge: '关闭思考', hint: '直接输出回答，不做深度思考，速度最快。' },
-      { key: 'low', label: '低强度', shortLabel: '低', badge: '低思考', hint: '简单检查和日常问答。' },
-      { key: 'medium', label: '中强度', shortLabel: '中', badge: '中思考', hint: '日常推理、写代码和复盘。' },
-      { key: 'high', label: '高强度', shortLabel: '高', badge: '高思考', hint: '处理复杂问题、设拦截规则、强介入和总结经验。' },
-      { key: 'xhigh', label: '极高强度', shortLabel: '极高', badge: '极高思考', hint: '处理多条规则冲突、严重故障和复杂分析。' },
+      { key: 'auto', label: '自适应', shortLabel: '自动', badge: '自动换挡', hint: '按任务难度自动调节思考深度。' },
+      { key: 'off', label: '关闭思考', shortLabel: '关', badge: '关闭思考', hint: '不做深度思考，直出结果最快。' },
+      { key: 'low', label: '低强度', shortLabel: '低', badge: '低思考', hint: '常规检查与简单问答。' },
+      { key: 'medium', label: '中强度', shortLabel: '中', badge: '中思考', hint: '日常编码、推理与复盘。' },
+      { key: 'high', label: '高强度', shortLabel: '高', badge: '高思考', hint: '复杂排障、设拦截规则与强介入。' },
+      { key: 'xhigh', label: '极高强度', shortLabel: '极高', badge: '极高思考', hint: '多规则冲突、重大故障与深度分析。' },
     ]
 
     const STATUSES = ['todo', 'doing', 'blocked', 'done']
@@ -289,15 +289,15 @@ window.__ModuleLoader__.load({
         label: 'Gemini',
         skin: 'starlight',
         skinLabelZh: '星夜幻想',
-        skinLabelEn: 'Starlight',
+        skinLabelEn: 'Starlight Prism',
         nicknames: ['哈基米', '极其猫', '故障极其猫', '小笨猫', '芥末泥', '双子星', '小Gem', '谷歌娘', '小基米', '星米', '杰米尼', 'Gemini'],
       },
       deepseek: {
         key: 'deepseek',
         label: 'DeepSeek',
         skin: 'classic',
-        skinLabelZh: '原生简约',
-        skinLabelEn: 'Classic Clean',
+        skinLabelZh: '精密蓝图',
+        skinLabelEn: 'Blueprint Craft',
         nicknames: ['鲸鱼娘', '小鲸鱼', '小肥鲸', '大肥鱼', '哦鲸鲸', '小蓝鲸', 'D老师', '鲸宝', '深度君', 'DeepSeek'],
       },
     }
@@ -307,44 +307,44 @@ window.__ModuleLoader__.load({
         key: 'smart',
         labelZh: '✦ 智选压缩',
         labelEn: '✦ Smart Compact',
-        shortDescZh: '活跃期按任务收口时机先存档再压缩',
-        shortDescEn: 'Save key notes & compact when a phase wraps up',
-        tipTitleZh: '✦ 智选压缩 · 活跃期任务收口自动压',
-        tipTitleEn: '✦ Smart Compact · Phase Wrap-Up',
-        tipMetaZh: '活跃期 · 需 L2/L3 生效',
-        tipMetaEn: 'Active Phase · L2/L3',
-        tipZh: '对话进行中每轮自动盯紧节奏：等当前一小段任务做完、时机合适时，先帮你抢救存档再自动压缩，无需手调固定百分比。适合连续推进长任务。（区别于「🧊 裁剪冷缓存」：后者只在闲置超时、KV 缓存自然过期后触发。）',
-        tipEn: 'Checks each active turn and compacts automatically after key notes are archived at phase wrap-up without fixed limits (unlike Trim Cold Cache, which waits for idle cache expiry).',
+        shortDescZh: '任务收口时先存档再压',
+        shortDescEn: 'Save & compact on wrap-up',
+        tipTitleZh: '✦ 智选压缩',
+        tipTitleEn: '✦ Smart Compact',
+        tipMetaZh: '活跃期 · L2/L3',
+        tipMetaEn: 'Active · L2/L3',
+        tipZh: '任务收口时自动存档要点并压缩，免调阈值。',
+        tipEn: 'Saves key notes & compacts when a phase wraps up. No threshold needed.',
       },
       threshold: {
         key: 'threshold',
         labelZh: '📏 定额自动压缩',
         labelEn: '📏 Quota Auto-Compact',
-        shortDescZh: '活跃期达到固定百分比或 Token 水位线触发',
-        shortDescEn: 'Compact at fixed usage % or token threshold',
-        tipTitleZh: '📏 定额自动压缩 · 按固定水位线触发',
-        tipTitleEn: '📏 Quota Auto-Compact · Fixed Threshold',
-        tipMetaZh: '活跃期 · 百分比 / Token',
-        tipMetaEn: 'Active Phase · Pct / Tokens',
-        tipZh: '每轮检查主对话占用：一旦达到你设定的百分比（如 80%）或 Token 上限，先抢救存档再自动压缩。适合有固定预算红线的场景；若想按任务收口时机智能判断，请切换为「✦ 智选压缩」。',
-        tipEn: 'Monitors active turns and archives + compacts as soon as conversation reaches your configured % or token cap. Switch to Smart Compact for phase-aware timing.',
+        shortDescZh: '到设定比例或 Token 就压',
+        shortDescEn: 'Compact at fixed % or tokens',
+        tipTitleZh: '📏 定额自动压缩',
+        tipTitleEn: '📏 Quota Auto-Compact',
+        tipMetaZh: '活跃期 · 固定阈值',
+        tipMetaEn: 'Active · Fixed Cap',
+        tipZh: '达到设定的比例或 Token 上限时，先存档再压缩。',
+        tipEn: 'Archives & compacts once usage hits your % or token cap.',
       },
       cold: {
         key: 'cold',
         labelZh: '🧊 裁剪冷缓存',
         labelEn: '🧊 Trim Cold Cache',
-        shortDescZh: '闲置过期后零缓存损耗剪枝并压缩',
-        shortDescEn: 'Prune, archive & compact after idle cache expiry',
-        tipTitleZh: '🧊 裁剪冷缓存 · 为什么要等“冷”了再剪？',
-        tipTitleEn: '🧊 Trim Cold Cache · Why Wait Until Cold?',
-        tipMetaZh: '省钱保脑 · L3 可自动 / L0–L2 仅建议',
-        tipMetaEn: 'KV Cache Safe · Auto in L3 Only',
-        tipWhyZh: '为什么需要它：刚聊完几分钟内，历史对话还在便宜的「前缀热缓存」里，此时强行压缩反而会打碎缓存、触发全量重算更花钱。当你离开一段时间（默认 ≥60 分钟）后，热缓存本就自然过期，回来续聊势必要重算——趁这会儿先裁掉旧工具的冗长输出、留住精华再压缩，零额外缓存损耗，既省 Token 又让模型更清醒。',
-        tipWhyEn: 'Why it exists: while actively chatting, history sits in cheap warm KV cache, so compacting mid-burst wastes money. Once idle past TTL (default 60m), the warm cache has already expired — trimming bloated old tool outputs and archiving before resuming avoids extra cache misses and lowers cost.',
-        tipHowZh: '操作步骤：① 剪枝过时工具长输出 → ② 抢救关键进展写入本局档案 → ③ 合规压缩（上方完整记录仍可上翻，不删原日志）。严格按四级权限：仅「L3 参谋长 + 到点自动裁剪」会静默执行，L0–L2 仅给建议。',
-        tipHowEn: 'Steps: 1) prune stale tool outputs, 2) archive key details locally, 3) run compliant compact (full scrollback stays readable). Strict 4-tier rule: L3 Chief + Auto ON only.',
-        tipZh: '为什么需要它：刚聊完几分钟内，历史对话还在便宜的「前缀热缓存」里，此时强行压缩反而会打碎缓存、触发全量重算更花钱。当你离开一段时间（默认 ≥60 分钟）后，热缓存本就自然过期，回来续聊势必要重算——趁这会儿先裁掉旧工具的冗长输出、留住精华再压缩，零额外缓存损耗，既省 Token 又让模型更清醒。 操作步骤：① 剪枝过时工具长输出 → ② 抢救关键进展写入本局档案 → ③ 合规压缩（上方完整记录仍可上翻，不删原日志）。严格按四级权限：仅「L3 参谋长 + 到点自动裁剪」会静默执行，L0–L2 仅给建议。',
-        tipEn: 'Why it exists: while actively chatting, history sits in cheap warm KV cache, so compacting mid-burst wastes money. Once idle past TTL (default 60m), the warm cache has already expired — trimming stale tool outputs and archiving highlights first lowers cost with zero extra cache loss. Auto-run only in L3 Chief mode with Auto ON; L0-L2 suggest only.',
+        shortDescZh: '冷缓存续跑前先裁再压',
+        shortDescEn: 'Trim & compact before cold resume',
+        tipTitleZh: '🧊 裁剪冷缓存',
+        tipTitleEn: '🧊 Trim Cold Cache',
+        tipMetaZh: 'L3 可自动 · L0–L2 仅建议',
+        tipMetaEn: 'Auto in L3 · Suggest in L0–L2',
+        tipWhyZh: '续跑冷缓存会把全部上下文重啃一遍，又贵又慢；先裁掉旧输出留精华再压，省钱。',
+        tipWhyEn: 'Resuming a cold cache re-reads the entire context from scratch (slow & costly). Trim stale outputs first to save cost.',
+        tipHowZh: '剪旧输出 → 存要点 → 压缩（原历史可上翻）；仅 L3+自动裁剪静默执行，L0–L2 仅建议。',
+        tipHowEn: 'Prune old outputs → save highlights → compact (history stays readable). Auto-runs in L3 Chief only; L0–L2 suggest only.',
+        tipZh: '续跑冷缓存会把全部上下文重啃一遍，又贵又慢；先裁旧输出、存要点再压缩，原历史可上翻（仅 L3+自动裁剪静默执行，L0–L2 仅建议）。',
+        tipEn: 'Resuming a cold cache re-reads all context (slow & costly). Prunes stale outputs, saves highlights & compacts (history stays readable). Auto in L3 only; L0–L2 suggest only.',
       },
     }
 
@@ -499,23 +499,23 @@ window.__ModuleLoader__.load({
       switch (key) {
         case 'advisor':
           return bi(
-            'L0 顾问档：只看并给建议。不改项目文件，也不打断主对话或子代理。',
-            'L0 Advisor: reads only and gives advice. Never edits files or interrupts main or subagent chats.',
+            'L0 顾问档：只读分析并给建议，不改项目文件、看板或档案。',
+            'L0 Advisor: reads only and gives advice. Never edits files or interrupts chats.',
           )
         case 'assistant':
           return bi(
-            'L1 助手档：会自动整理记忆、档案和看板。不改项目文件，也不插话主对话。',
+            'L1 助手档：含 L0 能力，可整理记忆、档案和看板，不改代码不插话。',
             'L1 Assistant: organizes memory, archives, and tasks. Never edits files or interrupts the main chat.',
           )
         case 'strategist':
           return bi(
-            'L2 参谋档：会起草改文件、递话和压缩操作，每项都弹窗问你同意后再执行。',
-            'L2 Strategist: drafts file edits, relays, and compaction, then asks you to approve each item.',
+            'L2 参谋档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
+            'L2 Strategist: drafts edits, relays, and compaction, asking you before executing.',
           )
         case 'chief':
           return bi(
-            'L3 参谋长档：直接带主对话和子代理干活、纠偏、压缩并续跑，带防死循环保护。',
-            'L3 Chief: guides main and subagent chats, fixes course, compacts, and resumes, with loop protection.',
+            'L3 参谋长档：含 L2 能力，可自主推进、纠偏、压缩与续跑，带防死循环保护。',
+            'L3 Chief: guides chats, fixes course, compacts, and resumes, with loop protection.',
           )
         default:
           return ''
@@ -530,8 +530,8 @@ window.__ModuleLoader__.load({
             label: bi('关停', 'Off'),
             shortLabel: bi('关停', 'Off'),
             hint: bi(
-              '平时完全不动不花钱，只有你主动问它或点按钮时才干活。',
-              'Completely quiet while idle; responds only when you ask or click.',
+              '静默待命，仅在你主动提问或操作时响应。',
+              'Quiet while idle; responds only when asked.',
             ),
           }
         case 'patrol':
@@ -540,8 +540,8 @@ window.__ModuleLoader__.load({
             label: bi('巡检', 'Patrol'),
             shortLabel: bi('巡检', 'Patrol'),
             hint: bi(
-              '平时不动不花钱，只有在出错、断线或被安全拦截时才出来帮忙。',
-              'No background calls while idle; wakes only on errors, drops, or safety blocks.',
+              '平时静默不花额度，仅在报错、断线或拦截时介入。',
+              'Zero idle calls; wakes only on errors, drops, or blocks.',
             ),
           }
         case 'managed':
@@ -550,8 +550,8 @@ window.__ModuleLoader__.load({
             label: bi('托管', 'Managed'),
             shortLabel: bi('托管', 'Managed'),
             hint: bi(
-              '一直在后台盯着把事做完，有空时顺手整理资料；闲置 15 分钟自动停，带费用上限。',
-              'Keeps watching progress and tidies archives in idle time. Auto-sleeps after 15m idle, with a usage cap.',
+              '后台持续盯进度并空闲整理档案，闲置 15 分钟或达上限自动停。',
+              'Watches progress & tidies archives cleanly; sleeps after 15m idle or budget cap.',
             ),
           }
         default:
@@ -568,8 +568,8 @@ window.__ModuleLoader__.load({
             shortLabel: bi('自动', 'Auto'),
             badge: bi('自动换挡', 'Auto Effort'),
             hint: bi(
-              '按任务难易自动调思考深度。写摘要或梦境漫游时关闭，排查或设拦截规则时调高。',
-              'Adjusts thinking depth by task: off for summaries or Dream Roam, higher for debugging or guard rules.',
+              '按任务难度自动调节思考深度。',
+              'Auto-scales thinking depth by task complexity.',
             ),
           }
         case 'off':
@@ -578,7 +578,7 @@ window.__ModuleLoader__.load({
             label: bi('关闭思考', 'Off'),
             shortLabel: bi('关', 'Off'),
             badge: bi('关闭思考', 'No Thinking'),
-            hint: bi('直接输出回答，不做深度思考，速度最快。', 'Replies directly without deep thinking for the fastest output.'),
+            hint: bi('不做深度思考，直出结果最快。', 'Skips deep thinking for fastest output.'),
           }
         case 'low':
           return {
@@ -586,7 +586,7 @@ window.__ModuleLoader__.load({
             label: bi('低强度', 'Low'),
             shortLabel: bi('低', 'Low'),
             badge: bi('低思考', 'Low'),
-            hint: bi('简单检查和日常问答。', 'Quick checks and everyday Q&A.'),
+            hint: bi('常规检查与简单问答。', 'Quick checks and everyday Q&A.'),
           }
         case 'medium':
           return {
@@ -594,7 +594,7 @@ window.__ModuleLoader__.load({
             label: bi('中强度', 'Medium'),
             shortLabel: bi('中', 'Med'),
             badge: bi('中思考', 'Medium'),
-            hint: bi('日常推理、写代码和复盘。', 'Balanced thinking for coding, reviews, and daily work.'),
+            hint: bi('日常编码、推理与复盘。', 'Balanced thinking for coding and reviews.'),
           }
         case 'high':
           return {
@@ -602,7 +602,7 @@ window.__ModuleLoader__.load({
             label: bi('高强度', 'High'),
             shortLabel: bi('高', 'High'),
             badge: bi('高思考', 'High'),
-            hint: bi('处理复杂问题、设拦截规则、强介入和总结经验。', 'Complex debugging, guard rules, strong intervention, and takeaways.'),
+            hint: bi('复杂排障、设拦截规则与强介入。', 'Complex debugging, guard rules, and intervention.'),
           }
         case 'xhigh':
           return {
@@ -610,7 +610,7 @@ window.__ModuleLoader__.load({
             label: bi('极高强度', 'XHigh'),
             shortLabel: bi('极高', 'XHigh'),
             badge: bi('极高思考', 'XHigh'),
-            hint: bi('处理多条规则冲突、严重故障和复杂分析。', 'Resolving rule conflicts, critical issues, and deep analysis.'),
+            hint: bi('多规则冲突、重大故障与深度分析。', 'Rule conflicts, critical issues, and deep analysis.'),
           }
         default:
           return { key: String(key || 'auto'), label: String(key || ''), shortLabel: String(key || ''), badge: String(key || ''), hint: '' }
@@ -639,15 +639,15 @@ window.__ModuleLoader__.load({
           id: 'collab',
           icon: '',
           title: bi('日常协作', 'Co-Pilot'),
-          tag: bi('L2 · 巡检 · 改前先问你', 'L2 · Patrol · Ask First'),
-          desc: bi('平时不动不花钱，出错或被拦时才出来帮忙；重要改动会先弹窗问你。', 'No background calls while idle; steps in on errors or blocks and asks before important edits.'),
+          tag: bi('L2 · 巡检 · 改前确认', 'L2 · Patrol · Ask First'),
+          desc: bi('平时静默，仅出错或拦截时介入，改文件前先确认。', 'Silent until errors or blocks; confirms before edits.'),
         },
         {
           id: 'away',
           icon: '',
           title: bi('离桌托管', 'Away Mode'),
           tag: bi('L3 · 托管 · 30次/300K 熔断', 'L3 · Managed · Budget Cap'),
-          desc: bi('持续盯进度，上下文到 80% 自动压缩，30 次调用或 300K Token 后自动停，关键节点发通知。', 'Keeps watching progress, auto-compacts at 80%, stops after 30 calls or 300K tokens, and sends alerts at key points.'),
+          desc: bi('全程盯进度，80% 自动压缩，满 30 次或 300K Token 自动停并通知。', 'Monitors continuously, compacts at 80%, stops after 30 calls/300K tokens.'),
         },
       ]
     }
@@ -3613,14 +3613,21 @@ window.__ModuleLoader__.load({
     }
 
     function rollChiefBrandNickname(brandKey, excludeName = '') {
-      const egg = brandKey && CHIEF_BRAND_EASTER_EGGS[brandKey] ? CHIEF_BRAND_EASTER_EGGS[brandKey] : null
-      const pool = egg
-        ? egg.nicknames
-        : Object.values(CHIEF_BRAND_EASTER_EGGS).flatMap(item => item.nicknames)
       const exclude = String(excludeName || '').trim()
-      const candidates = pool.filter(name => name !== exclude)
-      const pickFrom = candidates.length > 0 ? candidates : pool
-      return pickFrom[Math.floor(Math.random() * pickFrom.length)] || '小鲸鱼'
+      const egg = brandKey && CHIEF_BRAND_EASTER_EGGS[brandKey] ? CHIEF_BRAND_EASTER_EGGS[brandKey] : null
+      if (egg) {
+        const candidates = egg.nicknames.filter(name => name !== exclude)
+        const pickFrom = candidates.length > 0 ? candidates : egg.nicknames
+        return pickFrom[Math.floor(Math.random() * pickFrom.length)] || '小鲸鱼'
+      }
+      const brands = Object.values(CHIEF_BRAND_EASTER_EGGS).filter(b => Array.isArray(b.nicknames) && b.nicknames.length > 0)
+      const pickedBrand = brands[Math.floor(Math.random() * brands.length)]
+      const brandCandidates = pickedBrand ? pickedBrand.nicknames.filter(name => name !== exclude) : []
+      if (brandCandidates.length > 0) {
+        return brandCandidates[Math.floor(Math.random() * brandCandidates.length)]
+      }
+      const allPool = brands.flatMap(item => item.nicknames).filter(name => name !== exclude)
+      return allPool[Math.floor(Math.random() * allPool.length)] || '小鲸鱼'
     }
 
     /* ---------------------------------------------------- Spotlight Search */
@@ -35016,8 +35023,8 @@ window.__ModuleLoader__.load({
             className: 'dnb-fan-hub',
             'data-active': isAuto && !dragging ? '1' : '0',
             title: isAuto
-              ? '已开启自动调档：难的问题多想一会，简单的快答；拖动外圈可手动改档'
-              : '点这里切回自动调档，或拖动外圈手动选择',
+              ? '自动调档：按难度自选思考深度，拖动外圈可手动改'
+              : '点击切回自动调档，或拖动外圈手选',
             onPointerDown: e => e.stopPropagation(),
             onMouseEnter: () => setHoverKey('auto'),
             onMouseLeave: () => setHoverKey(prev => (prev === 'auto' ? '' : prev)),
@@ -35350,8 +35357,8 @@ window.__ModuleLoader__.load({
               },
             },
             (Boolean(currentRef) && !advisorDisabled && (!followRef || currentRef !== followRef))
-              ? bi('复盘与顾问把关会将当前会话摘要与关键工具结果发送至所选服务商，涉密项目请确认提供方。', 'Reviews & advisor consults send session summaries and key tool outputs to the selected provider.')
-              : bi('当前与主对话使用同一模型；选择更强或不同家族的模型作为顾问，把关互补效果更好。', 'Same model as main chat; pairing a stronger or different-family model improves review coverage.'),
+              ? bi('复盘与顾问把关会将当前摘要与工具结果发至所选服务商，涉密请确认。', 'Reviews & advisor consults send session summaries and key tool outputs to the selected provider.')
+              : bi('当前与主对话同模型；配不同家族或更强模型把关互补性更好。', 'Same model as main chat; pairing a stronger or different-family model improves review coverage.'),
           ),
           h(
             'div',
@@ -35560,8 +35567,8 @@ window.__ModuleLoader__.load({
               style: { height: 26, padding: '0 12px', fontSize: 11.5, fontWeight: 700 },
               disabled: Boolean(view.secBusy) || canExecuteCount === 0,
               title: selectedGoalCount > 0 && selectedNonGoalCount > 0
-                ? '按当前权限和红线执行选中的建议（包括完成确认），并给你汇报结果'
-                : '按当前权限和红线执行选中的建议，并给你汇报结果',
+                ? '按当前权限与红线执行选中建议（含完成确认）'
+                : '按当前权限与红线执行选中建议',
               onClick: () => void executePendingSuggestions({
                 ids: selectedList.map(s => s.id),
                 includeGoalApproval: selectedGoalCount > 0,
@@ -35916,7 +35923,7 @@ window.__ModuleLoader__.load({
                 ? h('span', { style: { color: '#ff6961', fontWeight: 600 } }, objGuardHint || '⚠ 请先写好目标（也可以点「✦ 帮我写」），然后点「锁定目标」。')
                 : (!objLocked
                     ? h('span', { style: { color: '#ff6961', fontWeight: 600 } }, objGuardHint || '⚠ 还差一步：点右上角「🔓 锁定目标」，才能开启强介入。')
-                    : '✓ 目标已锁定。点下方按钮就会马上按这个目标往下跑，不用再发“继续”。')),
+                    : '✓ 目标已锁定，点击下方按钮即可按此目标推进。')),
           ),
           // Live Boundaries & Guard Walls Readback (Physical Guard Walls + Forbidden Redlines)
           h(
@@ -35941,7 +35948,7 @@ window.__ModuleLoader__.load({
                 { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', minWidth: 0 } },
                 h('strong', null, '🛡️ 安全规则检查：'),
                 noDefenseRules
-                  ? h('span', { style: { color: '#ff453a', fontWeight: 600 } }, '还没设自定义拦截规则，也没给 AI 写「不要做」的规矩（直接自动跑风险较高）')
+                  ? h('span', { style: { color: '#ff453a', fontWeight: 600 } }, '尚未配置自定义拦截规则与「不要做」规矩，自动推进风险较高')
                   : h(
                       React.Fragment,
                       null,
@@ -36106,7 +36113,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { color: '#60a5fa', marginBottom: 4, fontWeight: 600 } },
               `• 当前权限：${INTERVENTION_TIER_DESC[permMode] || INTERVENTION_TIER_DESC.advisor}`),
             h('div', null, '• 会多花 Token：主对话每次停下来，助手都会检查一遍，还可能继续发消息。'),
-            h('div', null, '• 会主动插话：助手会自己插话或安排下一步；点红色「⏹ 急停」能随时停下。'),
+            h('div', null, '• 会主动插话：助手可主动催办或纠偏，点「⏹ 急停」随时中止。'),
             h('div', null, `• 卡住会自动停：到 ${normalizeMaxTurnsVal(tm.maxInterventionTurns) === 0 ? '♾️ 不限轮数' : (normalizeMaxTurnsVal(tm.maxInterventionTurns) + ' 轮')} 或连续没进展时，会自动停下来防止死循环。`),
           ),
           // Dual Mandatory Disclaimers
@@ -36114,12 +36121,12 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'dnb-disclaimer-box' },
             h('div', { style: { marginBottom: 4 } },
-              h('strong', null, '说明 1（效果看模型）：'),
-              '助手检查准不准、能不能守住红线，很依赖你选的模型能力。不同模型理解规则的稳定度不一样，效果也会有差别。',
+              h('strong', null, '模型能力：'),
+              '规则理解与红线把控因模型而异，选强模型更稳。',
             ),
             h('div', null,
-              h('strong', null, '说明 2（规则冲突）：'),
-              '如果主对话或项目里设了太多系统规则，可能会和这里的自动提示打架，导致提前停机或跑偏。',
+              h('strong', null, '规则冲突：'),
+              '项目若另有大量自定义 Rules，可能与插件指令冲突导致提前停机。',
             ),
           ),
           // Explicit Checkbox Agreement
@@ -36132,7 +36139,7 @@ window.__ModuleLoader__.load({
               style: { marginTop: 2 },
               onChange: e => patch({ interventionAgreed: Boolean(e.target.checked) }),
             }),
-            '我已核对好目标和安全规则，了解模型和规则可能带来的影响，确认开启强介入。',
+            '我已核对目标与安全规则，确认开启强介入。',
           ),
           h(
             'div',
@@ -36221,12 +36228,12 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'dnb-disclaimer-box' },
             h('div', { style: { marginBottom: 4 } },
-              h('strong', null, '会一直往下推：'),
-              '开启后，只要助手觉得任务还没做完，就会一直发指令让它继续跑，不再限制轮数。',
+              h('strong', null, '不限轮数：'),
+              '任务未完成前将持续自动推进，不再设轮数上限。',
             ),
             h('div', null,
-              h('strong', null, '费钱且可能反复拉锯：'),
-              '遇到难题时，两边模型可能来回讨论很久，花掉大量 Token。只有连续 8 轮没新进展才会自动停，你随时可以点「⏹ 急停」或把模式切回「⏸ 关停」。',
+              h('strong', null, '预算风险：'),
+              '遇卡点可能反复交互消耗 Token，连续 8 轮无进展自动停，可随时点「⏹ 急停」。',
             ),
           ),
           h(
@@ -36284,23 +36291,23 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'dnb-disclaimer-box' },
             h('div', { style: { marginBottom: 4 } },
-              h('strong', null, bi('1. 后台盯着进度（不串台）：', '1. Watch progress per chat: ')),
+              h('strong', null, bi('1. 后台巡检：', '1. Watch progress per chat: ')),
               bi(
-                '助手会按你的权限等级（L0–L3）盯着目标和红线，出错或断线时帮忙续上。它不会改全局固定红线，也不会翻看长期冷库资料。',
+                '按当前权限（L0–L3）盯进度与红线并续接异常，不改全局红线也不读冷库。',
                 'Watches goals and rules under your permission level (L0–L3) and resumes dropped chats. Never edits global pinned rules or cold archives.',
               ),
             ),
             h('div', { style: { marginBottom: 4 } },
-              h('strong', null, bi('2. 🌙 后台「梦境漫游」轻拢卷宗：', '2. 🌙 Background Dream Roam: ')),
+              h('strong', null, bi('2. 🌙 梦境漫游：', '2. 🌙 Background Dream Roam: ')),
               bi(
-                'L1+ 权限时，后台会自动将未织钩子草稿与刚撤下桌面的卷宗分拣入抽屉并织就轻量钩子（只做收纳梳理，不改代码，不擅自回推桌面）。',
+                'L1+ 权限时在空闲整理草稿与撤下桌面的卷宗入柜，不改代码不擅自上桌。',
                 'At L1+, sorts unhooked drafts into archive folders and weaves keyword hooks without modifying code.',
               ),
             ),
             h('div', null,
-              h('strong', null, bi('3. 闲置自动停机与费用上限：', '3. Auto-pause & spending cap: ')),
+              h('strong', null, bi('3. 自动休眠：', '3. Auto-pause & spending cap: ')),
               bi(
-                '闲置满 15 分钟（或目标完成且没待办）会自动切回「⏸ 关停」。达到费用上限时也会立刻停下，帮你省钱。',
+                '闲置 15 分钟、任务全部完结或触发费用上限时，自动切回「⏸ 关停」。',
                 'Switches back to ⏸ Off after 15m idle with no open tasks, or right away if the budget cap is reached.',
               ),
             ),
@@ -36537,7 +36544,7 @@ window.__ModuleLoader__.load({
             rows: 3,
             disabled: busy,
             style: { fontSize: 12, minHeight: 74, resize: 'vertical' },
-            placeholder: '写一句附带要求，助手会连同资料一起发过去（比如：改代码时别动现有测试）…',
+            placeholder: '附加一句指令，随资料一并发送（如：改代码时勿动现有测试）…',
             value: m.instruction || '',
             onChange: e => patch({ archiveRelayModal: { ...m, instruction: e.target.value } }),
           }),
@@ -36596,7 +36603,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: { fontSize: 12, color: 'var(--dnb-text-2)', lineHeight: 1.5 } },
-            `助手会从「${countLabel}」里挑出以后还能用的经验，存到「🌐 全局档案柜」。一次性的过程记录会自动过滤，原档案默认保留。`,
+            `从「${countLabel}」提取可复用经验存入「🌐 全局档案柜」，自动过滤一次性过程记录（原档保留）。`,
           ),
           h('textarea', {
             className: 'dnb-textarea',
@@ -36849,7 +36856,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: { fontSize: 11.5, color: 'var(--dnb-text-2)', lineHeight: 1.45 } },
-            '已经帮你关掉「⚡ 强介入」和自动续跑，避免继续操作出错。请先检查一下情况，确认没问题后再决定要不要重启。',
+            '已自动关闭「⚡ 强介入」与自动续跑，请排查后再决定是否重启。',
           ),
           h(
             'div',
@@ -36994,9 +37001,9 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dnb-disclaimer-box' },
-            '连上之后，两个窗口会共享进度和消息。\n',
-            h('strong', null, '如果它们做的不是同一件事，连在一起会把两边的资料和摘要弄混。'),
-            '\n请确认这两个对话有关联再连接。以后随时断开，资料也会立刻分开。',
+            '连接后两边共享进度与消息，',
+            h('strong', null, '若两对话任务无关会造成资料与摘要串台。'),
+            '确认有关联再连，随时可断开。',
           ),
           h(
             'div',
@@ -37051,7 +37058,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dnb-disclaimer-box' },
-            m.reason || '交接单是给新对话看的前情提要。现在还没写最新进展，直接交接会让新对话接不上，建议先更新一下再交接。',
+            m.reason || '交接单尚未包含最新进展，建议先更新再交给新窗口。',
           ),
           h(
             'div',
@@ -37294,7 +37301,7 @@ window.__ModuleLoader__.load({
             ),
             activeCustomWalls.length === 0
               ? h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)' } },
-                  bi('当前没有生效中的「自定义拦截规则」，关闭后不会再被安全检查拦住。随时可在控制面板一键恢复。', 'No active Custom Block Rules right now. You can turn Safety Block back on anytime.'))
+                  bi('当前无生效中的自定义拦截规则，关闭后不拦截危险操作，随时可重开。', 'No active Custom Block Rules right now. You can turn Safety Block back on anytime.'))
               : null,
           ),
           activeCustomWalls.length > 0
@@ -37611,7 +37618,7 @@ window.__ModuleLoader__.load({
                   { className: 'dnb-risk-box' },
                   h('div', { style: { fontSize: 13, fontWeight: 700, color: '#f59e0b' } }, '⚠️ 升级到 L3 高权限的风险'),
                   h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-2)' } },
-                    '进入 L3 · 参谋长模式后，AI 可以直接改项目文件、跑命令，也能调度其他助手。就算有安全规则保护，也不能保证不出意外。'),
+                    '进入 L3 · 参谋长模式后，助手可直接改文件、跑命令与调度子代理（仍受红线约束，但仍有意外风险）。'),
                 ),
                 h(
                   'label',
@@ -37704,7 +37711,7 @@ window.__ModuleLoader__.load({
           ),
           logs.length === 0
             ? h('div', { style: { padding: '18px 8px', textAlign: 'center', fontSize: 12, color: 'var(--dnb-text-3)' } },
-                bi('目前还没有操作记录。以后切换权限、拦截违规操作或你点同意时，都会记在这里。', 'No records yet. Permission changes, blocked actions, and your approvals will appear here.'))
+                bi('暂无记录；权限切换、规则拦截与审批都会记录在此。', 'No records yet. Permission changes, blocked actions, and your approvals will appear here.'))
             : h(
                 'div',
                 { style: { display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 340, overflowY: 'auto' } },
@@ -40886,7 +40893,7 @@ window.__ModuleLoader__.load({
           ),
         ),
         sats.length === 0
-          ? h('div', { className: 'cui-ext-empty' }, bi('当前未接入外部伴侣插件。安装遵循 dsh-chief.extension/v1 契约的卫星包后将自动在此列出并支持热插拔启停。', 'No companion plugins connected yet. Any satellite implementing dsh-chief.extension/v1 will appear here automatically.'))
+          ? h('div', { className: 'cui-ext-empty' }, bi('未接入外部伴侣插件；安装 dsh-chief.extension/v1 扩展包后自动显示。', 'No companion plugins connected yet. Any satellite implementing dsh-chief.extension/v1 will appear here automatically.'))
           : h(
               'div',
               { className: 'cui-ext-list' },
@@ -40933,7 +40940,7 @@ window.__ModuleLoader__.load({
         enShort: 'Config & Guards',
         zhTitle: '全局配置与安全防线',
         enTitle: 'Config & Guardrails',
-        zhHint: '包含偏好、主题、共享红线、物理防线与提示词，导前自动脱敏全部密钥。',
+        zhHint: '偏好、主题、共享红线与拦截规则（自动脱敏密钥）。',
         enHint: 'Settings, themes, pinned bounds, guard walls & prompts (secrets redacted).',
       },
       {
@@ -40951,7 +40958,7 @@ window.__ModuleLoader__.load({
         enShort: 'Runtime Logs',
         zhTitle: '运行态与排障日志（只读脱敏）',
         enTitle: 'Runtime & Diagnostics Logs',
-        zhHint: '只勾此项时自动导出零隐私排障日志；导入时严格忽略，不改本地配置。',
+        zhHint: '仅勾此项时导出无隐私排障日志；导入时严格忽略。',
         enHint: 'Selecting only this exports a zero-privacy diagnostics zip; ignored on import.',
       },
     ]
@@ -41432,7 +41439,7 @@ window.__ModuleLoader__.load({
                   {
                     className: 'cui-port-domain-cell',
                     'data-cui-domain-card': 'runtime',
-                    'data-cui-tip': bi('仅用于体检或排障，导入时严格忽略、永不覆盖本地状态。', 'Read-only status & redacted audit logs; never written on import.'),
+                    'data-cui-tip': bi('仅用于排障诊断，导入时严格忽略。', 'Read-only status & redacted logs; ignored on import.'),
                   },
                   h(
                     'div',
@@ -41448,7 +41455,7 @@ window.__ModuleLoader__.load({
                   {
                     className: 'cui-port-domain-cell',
                     'data-cui-domain-card': 'config',
-                    'data-cui-tip': bi('偏好、主题、红线与物理防线，不含对话记录且凭据自动脱敏。', 'Settings, bounds & walls; excludes chat history and redacts secrets.'),
+                    'data-cui-tip': bi('偏好、主题与规则，不含会话内容且自动脱敏密钥。', 'Settings, bounds & walls; excludes chat history and redacts secrets.'),
                   },
                   h(
                     'div',
@@ -41464,7 +41471,7 @@ window.__ModuleLoader__.load({
                   {
                     className: 'cui-port-domain-cell',
                     'data-cui-domain-card': 'vault',
-                    'data-cui-tip': bi('记忆、锁定画像、日记、手记、档案柜与冷库（0 字节隔离，约 ' + (diagInfo?.estimatedTokens || 0) + ' tokens）。', 'Memory, profile, diary, archives & cold vault (~' + (diagInfo?.estimatedTokens || 0) + ' tokens snapshot).'),
+                    'data-cui-tip': bi('记忆、画像、日记、手记、档案与冷库（0 字节隔离，约 ' + (diagInfo?.estimatedTokens || 0) + 'T）。', 'Memory, profile, diary, archives & cold vault (~' + (diagInfo?.estimatedTokens || 0) + ' tokens).'),
                   },
                   h(
                     'div',
@@ -41504,7 +41511,7 @@ window.__ModuleLoader__.load({
                     className: 'dnb-mini-btn',
                     'data-cui-action-retire-subagents': '1',
                     'data-cui-tip-title': bi('📦 沉淀已完成子代理', '📦 Archive Completed Subagents'),
-                    'data-cui-tip': bi('把已完工子代理的关键结论提炼存入本局档案柜并从主队列收纳，绝不改写 DSH 原生 JSONL 日志。', 'Distills completed subagents into Session Cabinet cleanly without touching host JSONL logs.'),
+                    'data-cui-tip': bi('提炼完工子代理结论写入本局档案并收纳，不改原生日志。', 'Distills completed subagents into Cabinet without touching host JSONL.'),
                     disabled: Boolean(busyAction),
                     onClick: async () => {
                       setBusyAction('retire')
@@ -41537,7 +41544,7 @@ window.__ModuleLoader__.load({
                       reportHygieneResult(
                         'ok',
                         nextSmart
-                          ? bi('✦ 已开启「智选压缩」：活跃期任务收口将自动先存档再压缩', '✦ Smart Compact enabled for active turns')
+                          ? bi('✦ 已开「智选压缩」：任务收口时先存档再压', '✦ Smart Compact enabled')
                           : bi('已关闭「智选压缩」偏好', 'Smart Compact disabled'),
                       )
                     },
@@ -41552,7 +41559,7 @@ window.__ModuleLoader__.load({
                     disabled: Boolean(busyAction),
                     onClick: () => void executePortabilityColdCompact(false),
                   }, (busyAction === 'cold-compact' || busyAction === 'cold-compact-force')
-                    ? bi('瘦身中…', 'Compacting…')
+                    ? bi('裁剪中…', 'Trimming…')
                     : bi(portColdMeta.labelZh, portColdMeta.labelEn)),
                 ),
               ),
@@ -42554,12 +42561,9 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'dnb-pill',
                 style: { height: 28, padding: '0 9px', fontSize: 11 },
-                title: bi('随机抽一个昵称并同步对应主题', 'Roll a nickname & matching theme'),
+                title: bi('跨全部品牌随机抽一个昵称并切对应主题', 'Roll a nickname across all brands & sync theme'),
                 onClick: () => {
-                  const catNow = view.secModelsCatalog || (view.secView && view.secView.models) || null
-                  const curRef = meta.modelRef || meta.resolvedModelRef || meta.followModelRef || ''
-                  const curBrand = detectChiefBrandFromModelRef(curRef, catNow)
-                  const rolled = rollChiefBrandNickname(curBrand ? curBrand.key : '', chiefNameDraft)
+                  const rolled = rollChiefBrandNickname('', chiefNameDraft)
                   setChiefNameDraft(rolled)
                   void updateSecConfig({ chiefName: rolled })
                 },
@@ -42779,7 +42783,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { minWidth: 0 } },
               h('div', { style: { fontSize: 12 } }, bi('新会话默认自动启用助手', 'Auto-enable Chief in new sessions')),
               h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                bi('默认关闭：只有你点过开启或用过助手功能的对话，才会启用助手和安全拦截', 'Off by default: Chief and Safety Block only turn on when you enable or use them')),
+                bi('默认关闭，仅在启用或使用过助手的会话生效', 'Off by default: applies only to enabled sessions')),
             ),
             h(Switch, {
               checked: Boolean(meta.defaultAutoEnableSessions),
@@ -42789,7 +42793,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', lineHeight: 1.45, marginTop: 4 } },
-            bi('切到主页面后可在对话顶部直接大屏切换，修改立即生效无需重启。', 'Switching placement updates the conversation top tab and sidebar immediately without restart.'),
+            bi('修改后立即同步顶部入口与侧栏，无需重启。', 'Updates top tab and sidebar immediately.'),
           ),
         ),
             )
@@ -43368,7 +43372,7 @@ window.__ModuleLoader__.load({
                   h('div', { style: { minWidth: 0 } },
                     h('div', { style: { fontSize: 12.5 } }, bi('重要节点弹出电脑桌面通知', 'Desktop alerts at key moments')),
                     h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                      bi('需要你批准、被安全拦截或自定义规则挡住、断线重连或到上限时通知', 'On approvals, safety or custom rule blocks, retries, or limits')),
+                      bi('审批、规则拦截、重连或超限时推送通知', 'On approvals, rule blocks, retries, or caps')),
                   ),
                   h(Switch, {
                     checked: meta.notifyEnabled !== false,
@@ -43401,7 +43405,7 @@ window.__ModuleLoader__.load({
                   h('div', { style: { minWidth: 0 } },
                     h('div', { style: { fontSize: 12.5 } }, bi('切走页面时闪烁网页标题角标（🔔 需要你）', 'Flash browser tab badge when away (🔔)')),
                     h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                      bi('你切去别的标签页时在标题栏闪烁提示，回来查看会自动恢复原标题', 'Alerts in tab bar when page is hidden and clears on focus')),
+                      bi('不在当前标签页时闪烁浏览器标题提示', 'Flashes tab title while page is hidden')),
                   ),
                   h(Switch, {
                     checked: tabBadgeOn,
@@ -43771,7 +43775,7 @@ window.__ModuleLoader__.load({
                   h('div', { style: { minWidth: 0 } },
                     h('div', { style: { fontSize: 12 } }, bi('全部对话安全拦截总开关（默认开）', 'Safety Block for all chats (master switch)')),
                     h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                      bi('关闭后所有对话都不会再触发自动拦截（边界页里自己加的拦截规则仍独立生效）', 'Turns off built-in blocking across all chats (your Custom Block Rules stay active)')),
+                      bi('关闭后停用内置安全拦截（自定义拦截规则仍独立生效）', 'Disables built-in blocking globally (custom rules stay active)')),
                   ),
                   h(Switch, {
                     checked: globalSafetyOn,
@@ -43827,8 +43831,8 @@ window.__ModuleLoader__.load({
                     'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
                   },
                     h('div', { style: { minWidth: 0 } },
-                      h('div', { style: { fontSize: 12 } }, bi('✦ 智选压缩（活跃期任务收口自动压）', '✦ Smart Compact (Active Phase Wrap-Up)')),
-                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('对话进行中趁阶段性收口先存档再自动压缩（需 L2/L3），区别于下方闲置期裁剪冷缓存', 'Archives notes & compacts on active phase wrap-up (L2/L3), distinct from idle cold trim below'))),
+                      h('div', { style: { fontSize: 12 } }, bi('✦ 智选压缩', '✦ Smart Compact')),
+                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('任务收口时先存档再压缩（需 L2/L3）', 'Save & compact on phase wrap-up (L2/L3)'))),
                     h(Switch, { checked: smartOn, onChange: on => void updateSecConfig({ tacticalModes: { smartCompact: on, ...(on ? { autoCompact: true } : {}) } }) })),
                   h('div', {
                     className: 'dnb-cell',
@@ -43839,23 +43843,23 @@ window.__ModuleLoader__.load({
                     'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
                   },
                     h('div', { style: { minWidth: 0 } },
-                      h('div', { style: { fontSize: 12 } }, bi('🧊 裁剪冷缓存（闲置过期省钱裁剪）', '🧊 Trim Cold Cache (KV Cache Safe)')),
-                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('绝不在热缓存窗口内硬压；仅当闲置超时且达门槛后才先剪枝、再归档、再合规压缩', 'Never disrupts warm prefix cache; prunes, archives & compacts only after idle TTL + token threshold'))),
+                      h('div', { style: { fontSize: 12 } }, bi('🧊 裁剪冷缓存', '🧊 Trim Cold Cache')),
+                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('续跑冷缓存会把全部上下文重啃一遍；先裁旧输出再压省钱', 'Resuming cold cache re-reads all context; trim stale outputs first'))),
                     h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) })),
                   h('div', {
                     className: 'dnb-cell',
                     style: { justifyContent: 'space-between', gap: 8 },
                     'data-cui-settings-cold-auto-trim': '1',
-                    'data-cui-tip-title': bi('到点自动裁剪冷缓存（严格 L3 参谋长专属）', 'Idle Auto-Trim Cold Cache (Strict L3 Chief Only)'),
-                    'data-cui-tip-meta': bi('四级权限隔离 · 默认关闭', 'Tier Guarded'),
-                    'data-cui-tip': bi('严格遵循四级分类权限：只有当本对话开启「L3 · 参谋长模式」且打开此开关后，才会在闲置满设定分钟数后自动裁剪冷缓存；L0 顾问 / L1 助手 / L2 参谋最多仅给建议，绝不自动裁剪。', 'Strict 4-tier guard: auto-trim executes ONLY when permissionMode is L3 Chief AND this switch is enabled; L0-L2 suggest only.'),
+                    'data-cui-tip-title': bi('到点自动裁剪（仅 L3 生效）', 'Auto-Trim on Idle (L3 Only)'),
+                    'data-cui-tip-meta': bi('仅 L3 自动 · 默认关', 'L3 Guarded'),
+                    'data-cui-tip': bi('仅 L3 参谋长 + 本开关开启时才自动裁剪；L0–L2 只给建议。', 'Auto-trims ONLY in L3 Chief mode with this toggle; L0–L2 suggest only.'),
                   },
                     h('div', { style: { minWidth: 0 } },
-                      h('div', { style: { fontSize: 12 } }, bi('到点自动裁剪冷缓存（仅 L3 参谋长模式生效）', 'Auto-Trim Cold Cache (L3 Chief Mode Only)')),
-                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('严格按四级权限：开启「L3 参谋长模式」且打开此开关才自动裁剪；L0 / L1 / L2 最多给建议', 'Requires L3 Chief mode + this toggle; L0/L1/L2 only show suggestions'))),
+                      h('div', { style: { fontSize: 12 } }, bi('到点自动裁剪（仅 L3 生效）', 'Auto-Trim on Idle (L3 Only)')),
+                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('仅 L3 参谋长 + 本开关开启才自动执行，L0–L2 只给建议', 'Runs automatically only in L3 Chief; L0–L2 suggest only'))),
                     h(Switch, { checked: coldAuto, disabled: !coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeAutoSilent: on } }) })),
                   h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
-                    h('span', { style: { fontSize: 12 } }, bi('多少分钟算冷缓存 (TTL) / 触发门槛 (Tokens)', 'Cold Cache TTL (min) / Min Tokens')),
+                    h('span', { style: { fontSize: 12 } }, bi('冷缓存时长 (分) / 门槛 (Tokens)', 'Cold TTL (min) / Min Tokens')),
                     h('div', { style: { display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' } },
                       [15, 30, 60, 120].map(m =>
                         h('button', {
@@ -43893,8 +43897,8 @@ window.__ModuleLoader__.load({
                       }))),
                   h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
                     h('div', { style: { minWidth: 0 } },
-                      h('div', { style: { fontSize: 12 } }, bi('已完成子代理自动沉淀收纳（不删原生日志）', 'Auto-Precipitate & Retire Completed Subagents')),
-                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('将完工子代理结论提炼入本会话档案柜并从主队列收纳，绝不改写 DSH 原生 JSONL', 'Distills completed subagents into Cabinet cleanly without touching host JSONL logs'))),
+                      h('div', { style: { fontSize: 12 } }, bi('已完成子代理自动沉淀（不删原日志）', 'Auto-Archive Completed Subagents')),
+                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('完工子代理结论写入本局档案柜并从主队列收纳，不改原生 JSONL', 'Distills completed subagents into Cabinet without touching host JSONL'))),
                     h(Switch, { checked: retireOn, onChange: on => void updateSecConfig({ tacticalModes: { subagentAutoRetireEnabled: on } }) })),
                   h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
                     h('span', { style: { fontSize: 12 } }, bi('子代理完工后自动收纳等待（分钟）', 'Retire Delay After Completion (min)')),
@@ -43913,7 +43917,7 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
                     h('div', { style: { minWidth: 0 } },
                       h('div', { style: { fontSize: 12 } }, bi('伴侣拓展全局勿扰模式 (Presence DnD)', 'Companion Extensions Do-Not-Disturb')),
-                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('开启后伴侣扩展停发闲聊发言，Presence 状态广播为 dnd', 'Silences companion chatter and broadcasts presenceMode=dnd'))),
+                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('开启后伴侣扩展停止闲聊发言并广播 dnd', 'Silences companion chatter and broadcasts presenceMode=dnd'))),
                     h(Switch, { checked: presDnd, onChange: on => void updateSecConfig({ extensions: { presenceDnd: on } }) })),
                 )
               })(),
@@ -46243,7 +46247,7 @@ window.__ModuleLoader__.load({
         ruleType: 'forbid_cmd',
         defaultEnabled: true,
         patterns: ['git\\s+push.*--force', 'git\\s+push\\s+-f\\b', 'git\\s+reset\\s+--hard', 'git\\s+clean\\s+-f', 'git\\s+branch\\s+-D'],
-        reason: '预设包：防止误运行不可逆 Git 破坏性命令导致本地改动或远端历史丢失',
+        reason: '预设包：拦截 git push -f / reset --hard / clean -f / branch -D 等不可逆破坏性命令',
       },
       {
         id: 'preset-readonly-audit',
@@ -46712,7 +46716,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', paddingTop: 2 } },
                 bi(
-                  '需要发版审批、CI 或更细的目录/命令限制？老手可直接点右上角「+ 加规则」手搓，或让助手帮你写。',
+                  '需要发版审批、CI 或细粒度路径规则时，可点右上角「+ 加规则」自定义。',
                   'Need finer publish, CI, or path rules? Click "+ Add Rule" above to craft your own.',
                 ),
               ),
@@ -46855,7 +46859,7 @@ window.__ModuleLoader__.load({
               'div',
               { style: { padding: '10px 12px', fontSize: 11, color: 'var(--dnb-text-3)' } },
               bi(
-                '暂无其他手写自定义规则。上方预设包已提供常见事前拦截；如需针对本项目的专属拦截，可点右上角「+ 加规则」。',
+                '暂无手写规则（上方预设已覆盖常见拦截，也可点右上角「+ 加规则」添加）。',
                 'No extra custom rules yet. Built-in presets above already cover common pre-execute guards.',
               ),
             ),
@@ -46962,7 +46966,7 @@ window.__ModuleLoader__.load({
                 borderBottom: '1px solid var(--dnb-border)',
               },
             }, bi(
-              '说明：开着「安全拦截」时，这里写的高危命令也会顺带拦下；勾选「暂挂」可随时停用或取消，也可点右侧 × 直接撤回。',
+              '启用「安全拦截」时会强制执行下列规矩；点「暂挂」停用或 × 删除。',
               'Note: Active rules here are enforced; check "Pause" to suspend temporarily or click × to remove anytime.',
             ))
           : null,
@@ -49954,20 +49958,20 @@ window.__ModuleLoader__.load({
                 { style: { flex: 1, minWidth: 0 } },
                 h('div', { style: { fontSize: 12, fontWeight: 500, color: autoCompactOn ? 'var(--dnb-accent)' : 'var(--dnb-text)', display: 'flex', alignItems: 'center', gap: 6 } },
                   h(Icon, { name: 'layers', size: 12.5, style: { color: autoCompactOn ? 'var(--dnb-accent)' : 'var(--dnb-text-3)' } }),
-                  bi('活跃期自动压缩策略（每轮检查）', 'Active Compaction Mode')),
+                  bi('自动压缩', 'Auto Compact')),
                 h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 1, lineHeight: 1.4 } },
                   !autoCompactOn
-                    ? bi('已关闭；可随时点击下方两种策略任一开启', 'Auto-compact OFF (pick either strategy below to enable)')
+                    ? bi('已关闭，点下方任一模式开启', 'Off — choose a mode below')
                     : (isSmartCompact
-                        ? bi('✦ 智选压缩生效中：每段任务收口时先存档再自动压缩', '✦ Smart Compact ON: saves notes & compacts on wrap-up')
+                        ? bi('✦ 智选：收口时先存档再压', '✦ Smart: archive & compact on wrap-up')
                         : (thresholdMode === 'tokens'
-                            ? bi(`📏 定额自动压缩生效中：对话达到 ${thresholdInputVal} 时先存档再压缩`, `📏 Quota Auto-Compact ON: triggers at ${thresholdInputVal}`)
-                            : bi(`📏 定额自动压缩生效中：对话占满 ${pct}% 时先存档再压缩`, `📏 Quota Auto-Compact ON: triggers at ${pct}%`)))),
+                            ? bi(`📏 定额：达 ${thresholdInputVal} 先存档再压`, `📏 Quota: triggers at ${thresholdInputVal}`)
+                            : bi(`📏 定额：达 ${pct}% 先存档再压`, `📏 Quota: triggers at ${pct}%`)))),
               ),
               h('div', {
                 style: { flexShrink: 0 },
-                'data-cui-tip-title': bi('活跃期自动压缩总开关', 'Active Auto-Compact Switch'),
-                'data-cui-tip': bi('控制「✦ 智选压缩」和「📏 定额自动压缩」是否在对话进行中自动触发（需 L2 参谋或 L3 参谋长权限）。下方「🧊 裁剪冷缓存」为闲置期独立机制。', 'Enables active-phase auto compaction in L2/L3. Cold cache trimming below runs independently after idle.'),
+                'data-cui-tip-title': bi('自动压缩开关', 'Auto Compact'),
+                'data-cui-tip': bi('控制活跃期自动压缩（需 L2/L3）。下方裁剪冷缓存为闲置期独立机制。', 'Controls active-phase auto compact (L2/L3). Cold trim below runs after idle.'),
               },
               h(Switch, { checked: autoCompactOn, onChange: v => toggleTacticalField('autoCompact', v) })),
             ),
@@ -49986,7 +49990,7 @@ window.__ModuleLoader__.load({
                 onClick: () => toggleTacticalField('smartCompact', true),
               },
                 h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi(smartMeta.labelZh, smartMeta.labelEn)),
-                h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('任务收口自动压', 'On phase wrap-up')),
+                h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('收口自动压', 'On wrap-up')),
               ),
               h('button', {
                 type: 'button',
@@ -50000,7 +50004,7 @@ window.__ModuleLoader__.load({
                 onClick: () => toggleTacticalField('thresholdCompact', true),
               },
                 h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi(thresholdMeta.labelZh, thresholdMeta.labelEn)),
-                h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('固定水位线触发', 'At % / Token cap')),
+                h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('到水位就压', 'At % / tokens')),
               ),
             ),
             !isSmartCompact
@@ -50173,10 +50177,10 @@ window.__ModuleLoader__.load({
                   bi(coldMeta.labelZh, coldMeta.labelEn)),
                 h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 1, lineHeight: 1.4 } },
                   !coldOn
-                    ? bi('已关闭；仍可点右侧手动检查裁剪（保护热 KV 缓存）', 'Idle check OFF; click Run to manually check & trim')
+                    ? bi('已关闭，仍可点右侧手动裁剪', 'Idle check OFF; click Trim to run manually')
                     : (coldAutoOn
-                        ? bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 到点自动裁剪（${isChiefTier ? 'L3 生效中' : `当前 ${permLabel} · 仅建议`}）`, `Idle >=${coldTtlMin}m · >=${coldMinTokK}K auto-trim (${isChiefTier ? 'L3 ON' : `${permLabel} suggests`})`)
-                        : bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 时在输入框上方提示你再剪`, `Prompts near composer after ${coldTtlMin}m idle & >=${coldMinTokK}K`))),
+                        ? bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 自动裁剪（${isChiefTier ? 'L3 生效' : `${permLabel} 仅建议`}）`, `Idle >=${coldTtlMin}m · >=${coldMinTokK}K auto-trim (${isChiefTier ? 'L3 ON' : `${permLabel} suggests`})`)
+                        : bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 提示裁剪`, `Suggests after ${coldTtlMin}m idle · >=${coldMinTokK}K`))),
               ),
               h(
                 'div',
@@ -50205,29 +50209,29 @@ window.__ModuleLoader__.load({
                 className: 'dnb-mini-btn',
                 'data-cui-tactical-cold-suggest': '1',
                 'data-tone': (coldOn && !coldAutoOn) ? 'accent' : undefined,
-                'data-cui-tip-title': bi('💬 仅提醒建议 · 你点头再剪', '💬 Suggest Only'),
-                'data-cui-tip-meta': bi('全权限通用 · 默认推荐', 'All Tiers · Default'),
-                'data-cui-tip': bi('闲置过期且达到阈值后，仅在主对话输入框上方贴一条极简挂件提醒，由你决定是否点「立即裁剪」。绝不在后台自动动手。', 'Shows a compact composer dock suggestion after idle TTL without touching history automatically.'),
+                'data-cui-tip-title': bi('💬 仅提醒建议', '💬 Suggest Only'),
+                'data-cui-tip-meta': bi('默认推荐', 'Default'),
+                'data-cui-tip': bi('缓存凉了只在输入框上方提示，你点再剪。', 'Shows a pill near composer when cold; trims only when clicked.'),
                 style: { justifyContent: 'center', padding: '5px 8px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
                 onClick: () => void updateSecConfig({ tacticalModes: { coldResumeEnabled: true, coldResumeAutoSilent: false } }),
               },
                 h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('💬 仅提醒建议', '💬 Suggest Only')),
-                h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('全权限 · 你点再剪', 'Click to trim')),
+                h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('你点再剪', 'Click to trim')),
               ),
               h('button', {
                 type: 'button',
                 className: 'dnb-mini-btn',
                 'data-cui-tactical-cold-auto': '1',
                 'data-tone': (coldOn && coldAutoOn) ? 'accent' : undefined,
-                'data-cui-tip-title': bi('⚡ 到点自动裁剪（严格 L3 参谋长专属）', '⚡ Auto-Trim on Idle (Strict L3 Chief Only)'),
-                'data-cui-tip-meta': isChiefTier ? bi('当前 L3 可生效', 'Active in L3') : bi(`当前 ${permLabel} · 仅建议`, `${permLabel} · Suggest`),
-                'data-cui-tip': bi('严格遵循四级分类权限：只有同时开启「L3 · 参谋长模式」且选择本项后，才会闲置满设定分钟后自动剪枝旧输出+存档+压缩；L0/L1/L2 仍只给建议，不自动裁剪。', 'Strict 4-tier guard: auto-trim runs ONLY in L3 Chief mode with this active; L0-L2 still suggest only.'),
+                'data-cui-tip-title': bi('⚡ 到点自动裁剪', '⚡ Auto-Trim on Idle'),
+                'data-cui-tip-meta': isChiefTier ? bi('L3 生效中', 'Active in L3') : bi(`${permLabel} · 仅 L3 生效`, `${permLabel} · L3 Only`),
+                'data-cui-tip': bi('仅 L3 参谋长 + 本项开启时到点自动剪；L0–L2 只给建议。', 'Auto-trims only in L3 Chief mode; L0–L2 suggest only.'),
                 style: { justifyContent: 'center', padding: '5px 8px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
                 onClick: () => void updateSecConfig({ tacticalModes: { coldResumeEnabled: true, coldResumeAutoSilent: true } }),
               },
                 h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('⚡ 到点自动裁剪', '⚡ Auto on Idle')),
                 h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } },
-                  isChiefTier ? bi('L3 参谋长生效中', 'Active (L3)') : bi('仅 L3 参谋长生效', 'L3 Chief Only')),
+                  isChiefTier ? bi('L3 生效中', 'Active (L3)') : bi('仅 L3 生效', 'L3 Chief Only')),
               ),
             ),
             coldOn
@@ -50379,7 +50383,7 @@ window.__ModuleLoader__.load({
                 className: 'dnb-tactical-row',
                 style: { padding: '7px 9px' },
                 'data-cui-tip-title': bi('🧠 长期记忆（0字节隔离）', '🧠 Long-term Memory'),
-                'data-cui-tip': bi('让助手跨对话记住偏好、红线与工程经验，完全保存在助手侧记事本，不会往主对话上下文塞垃圾。可点「记忆页↗」查看详情。', 'Cross-session memory vault isolated from @lead context.'),
+                'data-cui-tip': bi('跨对话记住偏好、红线与经验，保存在助手独立记忆库，不占用主对话上下文。', 'Cross-session memory vault isolated from @lead context.'),
               },
               h(
                 'div',
@@ -50405,7 +50409,7 @@ window.__ModuleLoader__.load({
                 className: 'dnb-tactical-row',
                 style: { padding: '7px 9px' },
                 'data-cui-tip-title': bi('✅ 完工前核实证据', '✅ Verify Before Done'),
-                'data-cui-tip': bi('要求主对话在宣称任务完成前，必须给出实跑命令输出或文件检查证据，避免口头汇报误导。', 'Requires command or file evidence before marking tasks complete.'),
+                'data-cui-tip': bi('主对话宣称完成前，必须附上实跑命令输出或文件检查结果。', 'Requires command or file evidence before marking tasks complete.'),
               },
               h(
                 'div',
@@ -50425,7 +50429,7 @@ window.__ModuleLoader__.load({
                 className: 'dnb-tactical-row',
                 style: { padding: '7px 9px' },
                 'data-cui-tip-title': bi('📝 极简汇报模式', '📝 Concise Brief'),
-                'data-cui-tip': bi('让助手总结工作进度时用清晰大白话分段讲核心事实和下一步，少套僵硬模板与琐碎参数。', 'Summarizes progress cleanly in plain points without noisy templates.'),
+                'data-cui-tip': bi('进度总结只讲结论要点与下一步，过滤套话和冗余参数。', 'Summarizes progress cleanly in points without boilerplate.'),
               },
               h(
                 'div',
@@ -50581,12 +50585,12 @@ window.__ModuleLoader__.load({
                           'div',
                           { className: 'dnb-disclaimer-box', style: { marginTop: 4 } },
                           h('div', { style: { marginBottom: 4 } },
-                            h('strong', null, '说明 1（模型能力）：'),
-                            '自动检查、存档压缩和规则拦截的效果，主要看你给助手选了哪个大模型。不同模型在拆任务和听指令上的表现差别很大。',
+                            h('strong', null, '模型能力：'),
+                            '自动检查、压缩与拦截效果取决于所选模型，不同模型差异明显。',
                           ),
                           h('div', null,
-                            h('strong', null, '说明 2（规则冲突）：'),
-                            '如果你在项目里加了太多其他的提示词或全局 Rules，可能会和本插件的规则打架，导致重复提醒或跑偏。',
+                            h('strong', null, '规则冲突：'),
+                            '仓库若额外加了大量 Rules，可能与插件规则冲突导致跑偏。',
                           ),
                         )
                       : null,
@@ -50937,7 +50941,7 @@ window.__ModuleLoader__.load({
       position: absolute;
       left: 50%;
       transform: translateX(-50%);
-      width: min(390px, calc(100vw - 40px));
+      width: min(360px, calc(100vw - 44px));
       bottom: calc(100% + 8px);
       z-index: 60;
       padding: 10px 12px;
@@ -51202,8 +51206,8 @@ window.__ModuleLoader__.load({
             `Idle ${idleLabel} · ~${tokK}K`,
           ),
           detail: bi(
-            `为什么需要裁剪冷缓存：离开 ≥${ttlM} 分钟后便宜的前缀热缓存已自然过期，此时先裁掉旧工具冗余输出并抢救要点进本局档案再压缩，零额外缓存损耗。${coldAutoReady ? '已开 L3 自动裁剪。' : '当前为非 L3 档或未开自动裁剪，仅作建议。'}`,
-            `Cache expired (>=${ttlM}m). Trimming old tool outputs and archiving highlights before compacting avoids extra cache misses.`,
+            `闲置 ≥${ttlM}m，续跑冷缓存会把全部上下文重啃一遍；先裁旧输出再压省钱。${coldAutoReady ? '已开 L3 自动裁剪。' : '当前仅建议。'}`,
+            `Idle >=${ttlM}m (cold cache). Resuming re-reads all context; trim stale outputs first to save cost.`,
           ),
           actionLabel: bi('立即裁剪', 'Trim'),
           coldResume,
@@ -51375,8 +51379,8 @@ window.__ModuleLoader__.load({
         showDockFeedback({
           tone: 'ok',
           text: isChiefTier && coldAutoEnabled
-            ? bi(`⏱ 已设闲置 ${cleanMin} 分钟自动裁切（L3 参谋长生效中）`, `⏱ Auto-trim set to ${cleanMin}m idle (L3 active)`)
-            : bi(`⏱ 已设冷缓存阈值 ${cleanMin} 分钟（当前 ${permLabel}，仅给建议不自动裁切）`, `⏱ Cold threshold set to ${cleanMin}m (${permLabel}: suggest only)`),
+            ? bi(`⏱ 已设 ${cleanMin}m 自动裁剪（L3 生效）`, `⏱ Auto-trim set to ${cleanMin}m (L3 active)`)
+            : bi(`⏱ 已设 ${cleanMin}m 冷缓存阈值（${permLabel} 仅建议）`, `⏱ Cold TTL set to ${cleanMin}m (${permLabel}: suggest only)`),
         })
       }
 
@@ -51443,18 +51447,8 @@ window.__ModuleLoader__.load({
                 ? h(
                     React.Fragment,
                     null,
-                    h(
-                      'div',
-                      { className: 'cui-dock-tip-sec' },
-                      h('span', { className: 'cui-dock-tip-kicker' }, bi('💡 为什么要有「裁剪冷缓存」？', '💡 Why Trim Cold Cache?')),
-                      h('span', { className: 'cui-dock-tip-desc' }, dockTip.why),
-                    ),
-                    h(
-                      'div',
-                      { className: 'cui-dock-tip-sec' },
-                      h('span', { className: 'cui-dock-tip-kicker' }, bi('⚙️ 点击后会做什么？', '⚙️ What Does It Do?')),
-                      h('span', { className: 'cui-dock-tip-desc' }, dockTip.how),
-                    ),
+                    h('div', { className: 'cui-dock-tip-desc', style: { color: 'var(--dsw-alias-label-primary, var(--cui-dk-text))' } }, dockTip.why),
+                    dockTip.how ? h('div', { className: 'cui-dock-tip-desc' }, dockTip.how) : null,
                   )
                 : h('div', { className: 'cui-dock-tip-desc' }, dockTip.desc),
             )
@@ -51496,11 +51490,11 @@ window.__ModuleLoader__.load({
                   'data-cui-dock-cold-cfg-btn': '1',
                   'data-active': coldCfgOpen ? '1' : '0',
                   onMouseEnter: () => setDockTip({
-                    title: bi('⏱ 设置闲置自动裁剪时长（四级权限）', '⏱ Configure Cold Cache Trim Timer'),
+                    title: bi('⏱ 冷缓存时长', '⏱ Cold Cache TTL'),
                     meta: isChiefTier && coldAutoEnabled
-                      ? bi(`L3 自动 · ≥${ttlMin}分`, `L3 Auto · ${ttlMin}m`)
-                      : bi(`当前 ${permLabel} · 仅建议`, `${permLabel} · Suggest`),
-                    desc: bi('可设置离开多少分钟算「冷缓存」并开关自动裁剪。严格遵循四级权限：仅 L3 参谋长 + 开启自动裁剪时才会自动执行，其余档位最多只给建议。', 'Configure idle TTL minutes & L3-only auto-trim switch.'),
+                      ? bi(`L3 自动 · ≥${ttlMin}m`, `L3 Auto · ${ttlMin}m`)
+                      : bi(`${permLabel} · 仅建议`, `${permLabel} · Suggest`),
+                    desc: bi('设置闲置多久算冷缓存。仅 L3+自动裁剪静默执行，其余档位只给建议。', 'Set idle TTL. Auto-trim runs in L3 Chief only; other tiers suggest only.'),
                   }),
                   onClick: () => {
                     if (!coldCfgOpen) setTtlDraft(String(ttlMin))
@@ -51532,9 +51526,9 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'cui-host-blocker-btn',
                   onMouseEnter: () => setDockTip({
-                    title: bi('暂隐本批提醒', 'Dismiss Notice'),
-                    meta: bi('仅隐藏当前提醒', 'Temporary'),
-                    desc: bi('暂时收起这条挂件提醒（不会关闭裁剪冷缓存设置）。', 'Hides this pill temporarily without disabling cold cache settings.'),
+                    title: bi('暂隐提醒', 'Dismiss'),
+                    meta: '',
+                    desc: bi('仅收起当前提示，不关闭裁剪冷缓存设置。', 'Hides this pill without changing settings.'),
                   }),
                   onClick: () => patch({ blockerDockDismissKey: dismissKey }),
                 }, '×')
@@ -51548,7 +51542,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'cui-dock-cold-cfg-row' },
-                h('span', { style: { fontWeight: 600 } }, bi('多少分钟算冷缓存（可自动裁剪等待）', 'Cold Threshold (idle minutes)')),
+                h('span', { style: { fontWeight: 600 } }, bi('冷缓存时长', 'Cold TTL')),
                 h(
                   'div',
                   { className: 'cui-dock-cold-pills' },
@@ -51585,7 +51579,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'cui-dock-cold-cfg-row' },
-                h('span', null, bi('开启到点自动裁剪（先剪枝 → 存档 → 压缩，仅 L3 参谋长生效）', 'Auto-trim after idle threshold (L3 Chief mode only)')),
+                h('span', null, bi('到点自动裁剪（仅 L3 生效）', 'Auto-trim on idle (L3 only)')),
                 h('button', {
                   type: 'button',
                   className: 'cui-host-blocker-btn',
@@ -51599,9 +51593,9 @@ window.__ModuleLoader__.load({
                       tone: isChiefTier ? 'ok' : 'warn',
                       text: nextAuto
                         ? (isChiefTier
-                            ? bi(`✅ 已开 L3 自动裁剪：闲置满 ${ttlMin} 分钟且 ≥${minTokK}K 将自动执行`, `✅ L3 auto-trim active (>=${ttlMin}m & >=${minTokK}K)`)
-                            : bi(`🔒 已勾选自动裁剪偏好，但当前为 ${permLabel}（最多给建议，切至 L3 参谋长模式后生效）`, `🔒 Preference saved; active only in L3 Chief mode (${permLabel} suggests only)`))
-                        : bi('已关闭自动裁剪（仍会在冷缓存到期时给出轻提示）', 'Auto-trim OFF (manual suggestion remains)'),
+                            ? bi(`✅ 已开 L3 自动裁剪（≥${ttlMin}m · ≥${minTokK}K）`, `✅ L3 auto-trim ON (>=${ttlMin}m & >=${minTokK}K)`)
+                            : bi(`🔒 已选自动裁剪，当前 ${permLabel} 仅建议（切 L3 生效）`, `🔒 Preference saved; active only in L3 Chief`))
+                        : bi('已切为仅提醒建议', 'Switched to suggest only'),
                     })
                   },
                 }, coldAutoEnabled ? bi('⚡ 到点自动裁剪', 'Auto ON') : bi('💬 仅提醒建议', 'Suggest Only')),
@@ -51612,9 +51606,9 @@ window.__ModuleLoader__.load({
                 h('span', null,
                   isChiefTier
                     ? (coldAutoEnabled
-                        ? bi(`✅ 权限满足（${permLabel} + 自动裁剪已开）：闲置 ≥${ttlMin} 分钟且 ≥${minTokK}K 时自动裁剪`, `✅ Ready (${permLabel} + Auto ON): auto-trims after ${ttlMin}m`)
-                        : bi(`当前为 ${permLabel}，切为「到点自动裁剪」即可生效（否则仅提示由你手动点）`, `${permLabel}: switch to Auto ON above to enable automatic trimming`))
-                    : bi(`🔒 严格按四级权限：当前为 ${permLabel}，最多在此给建议绝不私自裁剪；需开启「L3 参谋长模式」+「到点自动裁剪」才会自动执行`, `🔒 Strict tier rule: ${permLabel} suggests only. Requires L3 Chief + Auto ON.`)),
+                        ? bi(`✅ ${permLabel} + 自动裁剪生效中（≥${ttlMin}m · ≥${minTokK}K）`, `✅ Ready (${permLabel} + Auto ON): >=${ttlMin}m`)
+                        : bi(`${permLabel} 当前仅提醒，点上方可切自动裁剪`, `${permLabel}: switch to Auto ON above to enable`))
+                    : bi(`🔒 当前 ${permLabel} 仅建议；需 L3 参谋长 + 自动裁剪才会自动执行`, `🔒 ${permLabel} suggests only. Requires L3 Chief + Auto ON.`)),
                 !isChiefTier
                   ? h('button', {
                       type: 'button',
@@ -51688,7 +51682,7 @@ window.__ModuleLoader__.load({
                         onBusy: setColdBusy,
                         onFeedback: showDockFeedback,
                       }),
-                    }, item.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Trimming…') : item.actionLabel),
+                    }, item.kind === 'cold_resume' && coldBusy ? bi('裁剪中…', 'Trimming…') : item.actionLabel),
                   ),
                 ),
               ),
@@ -51755,7 +51749,7 @@ window.__ModuleLoader__.load({
               'data-tone': head.severity === 'critical' ? 'danger' : 'accent',
               disabled: head.kind === 'cold_resume' && coldBusy,
               onClick: () => cuiBlockerRunPrimary(head, { onBusy: setColdBusy }),
-            }, head.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : head.actionLabel),
+            }, head.kind === 'cold_resume' && coldBusy ? bi('裁剪中…', 'Trimming…') : head.actionLabel),
             rest.length > 0
               ? h('button', {
                   type: 'button',
@@ -51796,7 +51790,7 @@ window.__ModuleLoader__.load({
                       className: 'dnb-mini-btn',
                       disabled: item.kind === 'cold_resume' && coldBusy,
                       onClick: () => cuiBlockerRunPrimary(item, { onBusy: setColdBusy }),
-                    }, item.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : item.actionLabel),
+                    }, item.kind === 'cold_resume' && coldBusy ? bi('裁剪中…', 'Trimming…') : item.actionLabel),
                   ),
                 ),
               ),
@@ -51994,14 +51988,14 @@ window.__ModuleLoader__.load({
           if (nextSmart && (permMode === 'advisor' || permMode === 'assistant')) {
             patch({
               notice: bi(
-                '已开启「✦ 智选压缩」偏好（当前为只读/助手档，切至 L2 参谋或 L3 参谋长后会自动执行）',
-                'Saved "✦ Smart Compact" preference (switch to L2/L3 for automatic execution)',
+                '已开「✦ 智选压缩」，需切到 L2/L3 才会自动执行',
+                'Saved "✦ Smart Compact" (active in L2/L3)',
               ),
             })
           } else {
             patch({
               notice: nextSmart
-                ? bi('已开启「✦ 智选压缩」：每段任务收口时将先存档再自动压缩', 'Enabled "✦ Smart Compact": auto-save & compact on phase wrap-up')
+                ? bi('已开「✦ 智选压缩」：任务收口时先存档再压缩', 'Enabled "✦ Smart Compact": saves & compacts on wrap-up')
                 : bi('已关闭「✦ 智选压缩」', 'Disabled "✦ Smart Compact"'),
             })
           }
@@ -52332,9 +52326,9 @@ window.__ModuleLoader__.load({
                 (() => {
                   let mismatchTip = ''
                   if (permMode === 'advisor' && (meta.runMode === 'managed' || tm.intervention)) {
-                    mismatchTip = '提示：当前处于 L0 纯只读档，托管或强介入只会在面板给建议，不会改看板或催促主对话（理档案选 L1，自动推进选 L2/L3）。'
+                    mismatchTip = 'L0 仅给建议不改文件也不督促主对话（理档案选 L1，自动推进选 L2/L3）。'
                   } else if (permMode === 'assistant' && (tm.autoCompact || tm.smartCompact)) {
-                    mismatchTip = '提示：当前处于 L1 助手档，不会主动触发主对话自动压缩（如需自动/智选压缩，请切至 L2 或 L3）。'
+                    mismatchTip = 'L1 不触发自动压缩（切 L2/L3 后生效）。'
                   }
                   return mismatchTip
                     ? h(
@@ -52448,11 +52442,11 @@ window.__ModuleLoader__.load({
               const quotaMeta = COMPACT_MODES_META.threshold
               const smartStatusTip = smartActive
                 ? (smartWaitingTier
-                    ? bi('当前状态：已开启偏好，但因当前为 L0/L1，切至 L2/L3 后才会自动触发。', 'Status: enabled (waiting for L2/L3 permission tier).')
-                    : bi('当前状态：已开启，正在活跃期按任务收口时机自动先存档再压缩。点击可关闭。', 'Status: ON. Will archive & compact on phase wrap-up. Click to turn off.'))
+                    ? bi('已开偏好，切至 L2/L3 后生效。', 'Saved; active in L2/L3.')
+                    : bi('已开启，点此关闭。', 'ON. Click to turn off.'))
                 : (quotaActive
-                    ? bi(`当前使用的是「📏 定额自动压缩（${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}）」。点击一键切至「✦ 智选压缩」。`, 'Currently using Quota Auto-Compact. Click to switch to Smart Compact.')
-                    : bi('当前状态：未开启。点击一键开启，也可在「+ 控制面板」切换定额压缩或裁剪冷缓存。', 'Status: OFF. Click to enable Smart Compact.'))
+                    ? bi(`当前为定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}，点此切智选。`, 'Using Quota mode. Click to switch to Smart.')
+                    : bi('未开启，点此一键开启。', 'OFF. Click to enable.'))
               return h(
                 React.Fragment,
                 null,
@@ -52488,7 +52482,7 @@ window.__ModuleLoader__.load({
                       'data-active': '1',
                       'data-cui-tip-title': bi(quotaMeta.tipTitleZh, quotaMeta.tipTitleEn),
                       'data-cui-tip-meta': bi(quotaMeta.tipMetaZh, quotaMeta.tipMetaEn),
-                      'data-cui-tip': `${bi(quotaMeta.tipZh, quotaMeta.tipEn)} ${bi('点击打开控制面板调整阈值，或点左侧「✦ 智选压缩」改按任务收口触发。', 'Click to adjust quota or switch to Smart Compact.')}`,
+                      'data-cui-tip': `${bi(quotaMeta.tipZh, quotaMeta.tipEn)} ${bi('点此调阈值。', 'Click to adjust.')}`,
                       onClick: () => patch({ tacticalMenuOpen: true, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
                     }, bi(`📏 定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`, `📏 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`))
                   : null,
@@ -53096,7 +53090,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'cui-chief-desk-head',
                   'data-cui-tip-title': bi('认知桌面（主对话热存）', 'Cognitive Desk (Hot Context)'),
-                  'data-cui-tip': bi(`当前有 ${rawItems.length} 份资料正摊在主对话桌面上自动生效；点击跳转到「资料」工作台管理。`, `${rawItems.length} pinned dossier(s) currently active in @lead prompt. Click to manage in Playbooks.`),
+                  'data-cui-tip': bi(`${rawItems.length} 份资料已在桌面置顶生效，点此去「资料」页管理。`, `${rawItems.length} pinned dossier(s) currently active in @lead prompt. Click to manage in Playbooks.`),
                   onClick: () => patch({ tab: 'archive' }),
                 },
                 h(Icon, { name: 'pinStamp', size: 12 }),
@@ -54582,8 +54576,8 @@ window.__ModuleLoader__.load({
         setLockShake(true)
         patch({
           notice: reasonHint || bi(
-            '🔒 协同系统工作中已锁定编队，禁止拆解成员；请等待全员收工或点击「⏹ 急停解体」',
-            '🔒 Collaboration locked while working; wait until settled or click Emergency Stop',
+            '🔒 协同工作中已锁定编队；请等待收工或点「⏹ 急停解体」',
+            '🔒 Squad locked while active; finish or Emergency Stop first',
           ),
         })
       }
@@ -54716,8 +54710,8 @@ window.__ModuleLoader__.load({
             icon: h(Icon, { name: 'network', size: 12.5, style: { color: 'var(--dnb-text-2)' } }),
             title: bi('协同系统', 'Collaboration System'),
             headTitle: bubbleLocked
-              ? bi('编队已锁定：运行期间禁止拆散会话或外部 Harness，仅可通过急停安全解体', 'Locked during work: structural edits blocked until settled or emergency stop')
-              : bi('清晰展示团队成员层级与实时协作连线，支持拖拽或点选编队', 'Shows squad hierarchy and live collaboration links; drag or click to enroll'),
+              ? bi('运行中已锁定编队，仅可通过急停解体', 'Locked during work: finish or Emergency Stop first')
+              : bi('展示成员层级与协作连线，支持拖拽编队', 'Shows squad hierarchy & live links; drag or click to enroll'),
             count: counts.total ? String(counts.total) : '',
             preview: bubbleLocked
               ? `🔒 ${bubbleLockReason || bi('工作中已锁死', 'Locked while active')}`
@@ -54968,7 +54962,7 @@ window.__ModuleLoader__.load({
                       className: 'dnb-liquid-hub',
                       'data-locked': bubbleLocked ? '1' : '0',
                       'data-working': isWorking ? '1' : '0',
-                      title: bi('DSH 助手作为统一总调度枢纽，串联主对话、下属子代理、联动主窗与外部 Harness', 'DSH Chief orchestrates Primary Lead, Subagents, Linked Windows & Harnesses'),
+                      title: bi('DSH 助手总调度枢纽，串联主对话、子代理、联动窗与外部 Harness', 'DSH Chief orchestrates Primary Lead, Subagents, Linked Windows & Harnesses'),
                     },
                     h('span', { className: 'dnb-liquid-hub-star' }, '✦'),
                     h('span', { className: 'dnb-liquid-hub-name' }, bi('DSH 助手', 'DSH Chief')),
@@ -55283,7 +55277,7 @@ window.__ModuleLoader__.load({
               ),
               archivedDrawerOpen
                 ? (archivedSubagents.length === 0
-                    ? h('div', { className: 'cui-arch-sub-empty' }, bi('暂未归档任何子代理。当子代理完工并超出闲置窗口后将自动沉淀结论至档案柜并从主队列收纳至此。', 'No archived subagents yet. Completed subagents will auto-precipitate to the Cabinet and retire here.'))
+                    ? h('div', { className: 'cui-arch-sub-empty' }, bi('暂未归档子代理；完工并闲置后自动沉淀结论并收纳至此。', 'No archived subagents yet. Completed subagents will auto-precipitate to the Cabinet and retire here.'))
                     : h('div', { className: 'cui-arch-sub-list' },
                         archivedSubagents.map(item => h('div', { key: item.id || item.name, className: 'cui-arch-sub-row', 'data-cui-archived-row': item.id || item.name },
                           h('div', { style: { minWidth: 0, flex: 1 } },
@@ -55496,7 +55490,7 @@ window.__ModuleLoader__.load({
                       className: 'dnb-dock-refresh-btn',
                       disabled: refreshingDock,
                       title: bi(
-                        '重新扫描本机外部 Agent（Codex / Claude Code / DSH 插件）与未切出激活的历史会话，无需逐一点击会话',
+                        '重新扫描本机外部 Agent 与未切出历史会话',
                         'Rescan local external Agents & dormant conversations without switching tabs',
                       ),
                       onClick: handleRefreshDock,
@@ -60402,7 +60396,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { fontSize: 13, fontWeight: 600, color: 'var(--dnb-text)' } },
               bi('日记本（并肩协作编年史）', 'Chronicle Diary')),
             h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-              bi('后台聊天会自动总结并记下共同经历与关键收获，也支持随时补记或删改。',
+              bi('对话后自动记录共同经历与收获，也可随时补记删改。',
                 'Auto-generated from meaningful conversations, with full manual editing.')),
           ),
           h(
@@ -60565,7 +60559,7 @@ window.__ModuleLoader__.load({
                 h('div', { style: { fontSize: 12.5, fontWeight: 550, color: 'var(--dnb-text)' } },
                   bi('日记本还是空的', 'No diary entries yet')),
                 h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)', maxWidth: 420 } },
-                  bi('和助手聊几句后后台会自动生成共同经历日记；你也可以点上方「✦ 立即从对话写日记」或「手写一篇」。',
+                  bi('聊天后自动生成日记，也可点「✦ 立即写日记」或手写。',
                     'Diary entries grow automatically as you chat, or click Auto-Write / New Entry above.')),
               ),
 
@@ -60687,7 +60681,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { fontSize: 13, fontWeight: 600, color: 'var(--dnb-text)' } },
               bi(`用户画像档案（已点亮 ${filledCount} / ${EXTMEM_PROFILE_SECTIONS.length} 维）`, `User Profile (${filledCount}/${EXTMEM_PROFILE_SECTIONS.length})`)),
             h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-              bi('五个维度各自融合成一整段连贯画像，不再一条条累加；点击任意卡片即可整段编辑，锁定后后台不会覆盖。',
+              bi('5 个维度各汇总成一段画像，点卡片可编辑，锁定后后台不覆盖。',
                 'Each dimension merges into one coherent paragraph instead of stacked bullets. Click any card to edit or lock.')),
           ),
           h(
@@ -60883,7 +60877,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { fontSize: 13, fontWeight: 600, color: 'var(--dnb-text)' } },
               bi('记录提示词工坊（教模型怎么记）', 'Prompt Studio')),
             h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-              bi('完全透明地调教助手记录记忆、写作日记和注入回忆的规则，随时可一键恢复默认。',
+              bi('可透明定制记忆提取、日记与回忆注入规则，随时一键恢复默认。',
                 'Customize how Chief extracts memories, writes diary entries, and injects context.')),
           ),
           prompts.some(p => p.customized)
@@ -61968,7 +61962,7 @@ window.__ModuleLoader__.load({
                                 summaryLines.map((line, i) => h('li', { key: i }, line)),
                               )
                             : h('div', { style: { fontSize: 12.5, color: 'var(--dnb-text-3)', lineHeight: 1.55 } },
-                                bi('聊几句后会自动记住你的习惯与偏好，也可点右上角「编辑」主动告诉助手。',
+                                bi('对话中会自动记住你的偏好，也可点右上角「编辑」补充。',
                                   'Preferences distill here as you chat, or click Edit to customize.')),
                         )
                       })(),
@@ -62026,7 +62020,7 @@ window.__ModuleLoader__.load({
 
                   !writable
                     ? h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)', padding: '8px 11px', borderRadius: 9, border: '1px solid var(--dnb-border)', background: 'var(--dnb-surface-sub)' } },
-                        bi('当前为只读共享笔记目录，助手不修改原文件。如需直接增改，请在「接入设置」切换回「自带记事本」。',
+                        bi('当前为只读共享目录，如需直接增改请切回「自带记事本」。',
                           'Read-only vault. Switch to Built-in Notebook under Setup to edit directly.'))
                     : null,
 
@@ -62201,7 +62195,7 @@ window.__ModuleLoader__.load({
                         h(Icon, { name: 'heart', size: 13, style: { color: '#e990ab' } }),
                         bi('情感与陪伴记忆（已分栏）', 'Emotion & Companion Memory')),
                       h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-                        bi('此处独立存放人物称呼、相处分寸与情感插件记录，不混入工程技术记忆；干正事时心境槽自动静默。',
+                        bi('独立存放称呼与相处分寸，干正事时心境槽自动静默。',
                           'Dedicated space for relational tone and emotion plugins, cleanly separated from engineering notes.')),
                     ),
                     h('button', {
@@ -62285,7 +62279,7 @@ window.__ModuleLoader__.load({
                             : null,
                         ))
                     : h('div', { className: 'dnb-extmem-card', style: { padding: 18, textAlign: 'center', fontSize: 12, color: 'var(--dnb-text-3)' } },
-                        bi('暂无单独的情感记忆条，可从上方输入或去「接入设置」一键导入本地情感插件数据。',
+                        bi('暂无情感记忆，可上方录入或去「接入设置」导入。',
                           'No emotion notes yet. Add one above or import from a local plugin under Setup.')),
                 )
               : null,
@@ -62417,7 +62411,7 @@ window.__ModuleLoader__.load({
                         h('div', { style: { fontSize: 12, fontWeight: 600, color: 'var(--dnb-text)' } },
                           bi('向量增强（可选 · OpenAI 兼容 / 本地 Ollama / Gemini）', 'Optional Embedding (OpenAI / Ollama / Gemini)')),
                         h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 2 } },
-                          bi('不配完全不影响使用；可连接本机 Ollama 免费运行，或使用云端 OpenAI / Gemini Embedding 进行语义近义词重排。',
+                          bi('可选配置：支持本机 Ollama 或云端 OpenAI / Gemini 语义重排。',
                             'Optional: boosts semantic recall via local Ollama, Google Gemini, or any OpenAI-compatible /embeddings API.')),
                       ),
                       h(Switch, {
@@ -62772,7 +62766,7 @@ window.__ModuleLoader__.load({
                       tone: 'cyan',
                       icon: h(Icon, { name: 'sliders', size: 13.5, style: { color: 'var(--dnb-accent)' } }),
                       title: bi('高级调试与远程参数（召回测试 / 提示词 / 遗忘曲线 / 远程端口）', 'Advanced (Recall Probe / Prompts / Decay / Custom Endpoints)'),
-                      preview: bi('平时无需展开 · 含召回模拟测试、提示词定制、遗忘半衰期与远程连接参数', 'Optional · X-Ray recall probe, prompts, decay curve & custom endpoints'),
+                      preview: bi('平时无需展开 · 含召回测试、提示词定制、遗忘曲线与远程参数', 'Optional · X-Ray recall probe, prompts, decay curve & custom endpoints'),
                       bodyStyle: { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 },
                     },
                     h(
@@ -62834,7 +62828,7 @@ window.__ModuleLoader__.load({
                                     ? h('pre', { className: 'dnb-extmem-xray-pre' },
                                         `## 10.5 专属外部记忆召回（仅助手可见 · 对主对话 @lead 0 字节隔离）\n${probeResult.formattedLines.join('\n')}`)
                                     : h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)' } },
-                                        bi('当前没有命中的外部记忆条目；助手本轮将保持零注入并严格按现场代码作答。',
+                                        bi('未命中外部记忆，助手将按当前会话与现场代码作答。',
                                           'No external hits matched; Chief will stay clean without hallucination.')),
                                 )
                               : h('div', { style: { fontSize: 11.5, color: 'var(--dnb-coral, #f28b88)' } },
@@ -63144,21 +63138,21 @@ window.__ModuleLoader__.load({
         return {
           title: bi('Wiki 专题手册', 'Compiled Topic Wiki'),
           meta: bi('专题合集', 'Synthesized'),
-          text: bi('由多份同类经验自动综合而成的全局手册，适合一次性看懂整体架构与规则全貌。', 'Synthesized from multiple dossiers into one cohesive topic handbook.'),
+          text: bi('同类经验自动汇总的专题手册。', 'Synthesized from multiple dossiers into one topic handbook.'),
         }
       }
       if (it && it.takenOut) {
         return {
           title: bi('桌面在用资料', 'Pinned to Active Desk'),
           meta: bi('主对话自动可读', 'In @lead Prompt'),
-          text: bi('当前已放到桌面热存，主对话每轮都能直接看见；任务完成后可撤回省出上下文空间。', 'Pinned on Desk so @lead sees it automatically every turn. Unpin when finished.'),
+          text: bi('已置顶桌面，主对话每轮可见，用完可撤回。', 'Pinned on Desk so @lead sees it every turn. Unpin when done.'),
         }
       }
       if (it && it._scope === 'global') {
         return {
           title: bi('全局工程经验', 'Global Engineering Archive'),
           meta: bi('跨项目通用', 'Cross-Repo'),
-          text: bi('跨所有项目长期复用的排障经验、环境事实与避坑清单；默认占 0 字节，按需放桌或递给主对话。', 'Reusable across all repos; 0-byte until pinned or relayed.'),
+          text: bi('跨项目复用的排障经验与避坑清单，平时占 0 字节。', 'Reusable across all repos; 0-byte until pinned or relayed.'),
         }
       }
       return {
@@ -63207,7 +63201,7 @@ window.__ModuleLoader__.load({
           'data-level': level,
           'data-cui-tip-title': bi(`艾宾浩斯活力度 ${pct}% · ${cuiVitalityLevelLabel(level)}`, `Ebbinghaus Vitality ${pct}% · ${cuiVitalityLevelLabel(level)}`),
           'data-cui-tip-meta': it && it.pinned ? bi('已常驻锁定', 'Pinned 100%') : bi('随时间自然衰减', 'Natural Decay'),
-          'data-cui-tip': bi('越常提起或强化就越鲜活，久不提及会温和淡出；展开点「设为常驻」可永久锁定不遗忘。', 'Reinforces with reuse and gently fades over time; pin to keep at 100%.'),
+          'data-cui-tip': bi('按近期使用频率衰减，点「设为常驻」可永久锁定。', 'Reinforces with reuse and gently fades over time; pin to keep at 100%.'),
         },
         h('span', {
           className: 'cui-mem-vital-fill',
@@ -63224,7 +63218,7 @@ window.__ModuleLoader__.load({
         className: linkStyle ? 'cui-ed-link-btn cui-doc-relay-mini' : 'cui-doc-relay-mini',
         'data-cui-tip-title': bi('立即递给主对话', 'Relay Playbook to @lead'),
         'data-cui-tip-meta': bi('按需单次注入', 'On-Demand'),
-        'data-cui-tip': bi('把这份经验作为本轮背景精准递给主对话照着做，不长期占桌面预算。', 'Send this dossier to @lead for the current task without taking Desk quota.'),
+        'data-cui-tip': bi('单次发给主对话参考，不占桌面名额。', 'Send to @lead for the current task without taking Desk quota.'),
         onClick: e => {
           e.stopPropagation()
           onRelay(it)
@@ -63390,7 +63384,7 @@ window.__ModuleLoader__.load({
                                     className: 'cui-ed-link-btn',
                                     'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
                                     'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
-                                    'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
+                                    'data-cui-tip': bi('复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                                     onClick: () => void onPromoteToArchive(it),
                                   }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                                 : null,
@@ -63508,7 +63502,7 @@ window.__ModuleLoader__.load({
                                 'data-tone': 'cyan',
                                 'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
                                 'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
-                                'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
+                                'data-cui-tip': bi('复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                                 onClick: () => void onPromoteToArchive(it),
                               }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                             : null,
@@ -63612,7 +63606,7 @@ window.__ModuleLoader__.load({
                                   'data-tone': 'cyan',
                                   'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
                                   'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
-                                  'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
+                                  'data-cui-tip': bi('复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                                   onClick: () => void onPromoteToArchive(it),
                                 }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                               : null,
@@ -63721,7 +63715,7 @@ window.__ModuleLoader__.load({
                                   'data-tone': 'cyan',
                                   'data-cui-tip-title': bi('升级为共享资料', 'Promote to Global Doc'),
                                   'data-cui-tip-meta': bi('记忆 → 资料', 'Memory → Docs'),
-                                  'data-cui-tip': bi('若这条随手线索已验证成可复现步骤或工程避坑指南，点此复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
+                                  'data-cui-tip': bi('复制到「资料 → 全局经验」供主对话复用（原记忆保留）。', 'Copy this verified clue to Global Docs for @lead reuse (source memory kept).'),
                                   onClick: () => void onPromoteToArchive(it),
                                 }, bi('⤒ 沉淀为资料', '⤒ To Docs'))
                               : null,
@@ -63834,7 +63828,7 @@ window.__ModuleLoader__.load({
                           className: 'cui-ed-link-btn',
                           'data-active': '1',
                           'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
-                          'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                          'data-cui-tip': bi('单次递给主对话，不占常驻桌面名额。', 'Send to @lead once without taking Desk quota.'),
                           onClick: () => onRelay(it),
                         }, bi('递给主对话', 'Relay')),
                         h('button', {
@@ -63842,7 +63836,7 @@ window.__ModuleLoader__.load({
                           className: 'cui-ed-link-btn',
                           disabled: !it.takenOut && !isBoundSession,
                           'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
-                          'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                          'data-cui-tip': bi('置顶到桌面，主对话每轮自动可见（上限 6 份）。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
                           onClick: () => onToggleDesktop(it),
                         }, it.takenOut ? bi('撤出桌面', 'Unpin') : bi('放上桌面', 'Pin Desk')),
                         h('button', {
@@ -63855,7 +63849,7 @@ window.__ModuleLoader__.load({
                           type: 'button',
                           className: 'cui-ed-link-btn',
                           'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
-                          'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                          'data-cui-tip': bi('移入冷藏不占视图，随时可搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
                           onClick: () => onArchive(it),
                         }, bi('冷藏', 'Vault')),
                       ),
@@ -63939,7 +63933,7 @@ window.__ModuleLoader__.load({
                         className: 'cui-btn',
                         'data-tone': 'primary',
                         'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
-                        'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                        'data-cui-tip': bi('单次递给主对话，不占常驻桌面名额。', 'Send to @lead once without taking Desk quota.'),
                         onClick: () => onRelay(it),
                       }, bi('递给主对话', 'Relay')),
                       h('button', {
@@ -63948,7 +63942,7 @@ window.__ModuleLoader__.load({
                         'data-tone': it.takenOut ? 'success' : 'cyan',
                         disabled: !it.takenOut && !isBoundSession,
                         'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
-                        'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                        'data-cui-tip': bi('置顶到桌面，主对话每轮自动可见（上限 6 份）。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
                         onClick: () => onToggleDesktop(it),
                       }, it.takenOut ? bi('撤出桌面', 'Unpin Desk') : bi('放上桌面', 'Pin Desk')),
                       h('button', {
@@ -63961,7 +63955,7 @@ window.__ModuleLoader__.load({
                         type: 'button',
                         className: 'cui-btn',
                         'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
-                        'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                        'data-cui-tip': bi('移入冷藏不占视图，随时可搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
                         onClick: () => onArchive(it),
                       }, bi('冷藏', 'Vault')),
                     ),
@@ -64047,7 +64041,7 @@ window.__ModuleLoader__.load({
                         className: 'cui-btn',
                         'data-tone': 'primary',
                         'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
-                        'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                        'data-cui-tip': bi('单次递给主对话，不占常驻桌面名额。', 'Send to @lead once without taking Desk quota.'),
                         onClick: () => onRelay(it),
                       }, bi('递给主对话', 'Relay')),
                       h('button', {
@@ -64056,7 +64050,7 @@ window.__ModuleLoader__.load({
                         'data-tone': it.takenOut ? 'success' : 'cyan',
                         disabled: !it.takenOut && !isBoundSession,
                         'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
-                        'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                        'data-cui-tip': bi('置顶到桌面，主对话每轮自动可见（上限 6 份）。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
                         onClick: () => onToggleDesktop(it),
                       }, it.takenOut ? bi('撤出桌面', 'Unpin Desk') : bi('放上桌面', 'Pin Desk')),
                       h('button', {
@@ -64069,7 +64063,7 @@ window.__ModuleLoader__.load({
                         type: 'button',
                         className: 'cui-btn',
                         'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
-                        'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                        'data-cui-tip': bi('移入冷藏不占视图，随时可搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
                         onClick: () => onArchive(it),
                       }, bi('冷藏', 'Vault')),
                     ),
@@ -64142,7 +64136,7 @@ window.__ModuleLoader__.load({
                         className: 'cui-btn',
                         'data-tone': 'primary',
                         'data-cui-tip-title': bi('递给主对话参考', 'Relay to @lead'),
-                        'data-cui-tip': bi('把这份经验直接喂给主对话照着执行，单次递送不占常驻桌面名额。', 'Send to @lead once for immediate reference.'),
+                        'data-cui-tip': bi('单次递给主对话，不占常驻桌面名额。', 'Send to @lead once without taking Desk quota.'),
                         onClick: () => onRelay(it),
                       }, bi('递给主对话', 'Relay')),
                       h('button', {
@@ -64151,7 +64145,7 @@ window.__ModuleLoader__.load({
                         'data-tone': it.takenOut ? 'success' : 'cyan',
                         disabled: !it.takenOut && !isBoundSession,
                         'data-cui-tip-title': it.takenOut ? bi('从桌面撤回档案柜', 'Remove from Desk') : bi('摆上认知桌面', 'Pin to Active Desk'),
-                        'data-cui-tip': bi('放上桌面后，主对话每轮自动看到它（默认最多 6 份）；不用时可撤回省回上下文。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
+                        'data-cui-tip': bi('置顶到桌面，主对话每轮自动可见（上限 6 份）。', 'Pinned docs are auto-injected into @lead context every turn (cap 6).'),
                         onClick: () => onToggleDesktop(it),
                       }, it.takenOut ? bi('撤出桌面', 'Unpin Desk') : bi('放上桌面', 'Pin Desk')),
                       h('button', {
@@ -64164,7 +64158,7 @@ window.__ModuleLoader__.load({
                         type: 'button',
                         className: 'cui-btn',
                         'data-cui-tip-title': bi('移入历史冷藏库', 'Archive to Cold Vault'),
-                        'data-cui-tip': bi('不再活跃但不想删掉时移入冷藏；日常界面 0 干扰，日后仍可随时搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
+                        'data-cui-tip': bi('移入冷藏不占视图，随时可搜回。', 'Move to cold storage for zero clutter; still searchable anytime.'),
                         onClick: () => onArchive(it),
                       }, bi('冷藏', 'Vault')),
                     ),
@@ -64198,20 +64192,20 @@ window.__ModuleLoader__.load({
 
     const CUI_MEM_CAT_TIPS = {
       preference: {
-        zh: '记录你的沟通语气、输出习惯、常用工具喜好与软性忌讳（机器硬拦红线请放「边界」）。',
-        en: 'Personal tone, output style, favorite tools & soft taboos (hard redlines go to Boundaries).',
+        zh: '沟通风格、输出习惯与软性忌讳（硬红线放「边界」）。',
+        en: 'Tone, output style, favorite tools & soft taboos (hard rules go to Boundaries).',
       },
       bond: {
-        zh: '记录彼此约定的称呼、相处默契与轻量个人背景共识。',
-        en: 'Shared salutation cues, rapport & personal context.',
+        zh: '约定称呼、相处默契与个人背景。',
+        en: 'Salutation cues, rapport & personal context.',
       },
       clue: {
-        zh: '记录临时拍板与随手避坑线索；一旦形成可复现步骤，推荐点「⤒ 沉淀为资料」。',
+        zh: '临时拍板与避坑线索；可复现步骤建议点「⤒ 沉淀为资料」。',
         en: 'Quick directions & pitfall clues; promote verified workflows to Docs.',
       },
       all: {
-        zh: '一屏查看全部有效的助手私密记忆（对主对话 @lead 保持 0 字节隔离）。',
-        en: 'View all active Chief-private memories (0-byte isolated from @lead).',
+        zh: '全部有效的助手私密记忆（对主对话 0 字节隔离）。',
+        en: 'All active Chief-private memories (0-byte isolated from @lead).',
       },
     }
 
@@ -64603,7 +64597,7 @@ window.__ModuleLoader__.load({
           subEn: 'Preferences, rapport & quick clues (0-byte isolated)',
           metaText: bi(`${activeItems.length} 条 · ${pinnedCount} 常驻`, `${activeItems.length} · ${pinnedCount} pin`),
           metaTipTitle: bi('私密记忆容量（对主对话 0 字节）', 'Private Memory (0-Byte Isolated)'),
-          metaTip: bi(`当前有效共 ${activeItems.length} 条（其中 ${pinnedCount} 条已常驻），仅助手自己查看，绝不注入主对话；索引限制 200 行以保持清爽。`, `${activeItems.length} active memories (${pinnedCount} pinned). Strictly invisible to @lead.`),
+          metaTip: bi(`当前 ${activeItems.length} 条（${pinnedCount} 常驻），仅助手可见，索引上限 200 行。`, `${activeItems.length} active memories (${pinnedCount} pinned). Strictly invisible to @lead.`),
           tone: 'ok',
         }),
 
@@ -64623,7 +64617,7 @@ window.__ModuleLoader__.load({
             'data-active': pinOnly ? '1' : '0',
             'aria-label': bi('只看常驻记忆', 'Pinned only'),
             'data-cui-tip-title': bi('筛选常驻记忆', 'Filter Pinned Only'),
-            'data-cui-tip': bi('开启后仅显示「常驻」锁定的核心偏好与底线，跳过随时间衰减的日常线索。', 'Show only pinned core preferences & rules.'),
+            'data-cui-tip': bi('只看已锁定常驻的核心偏好，过滤会随时间衰减的线索。', 'Show only pinned core preferences & rules.'),
             onClick: () => setPinOnly(v => !v),
           }, h(Icon, { name: 'pin', size: 12.5 })),
           h('button', {
@@ -64631,7 +64625,7 @@ window.__ModuleLoader__.load({
             className: 'cui-sq-btn',
             'aria-label': bi('记忆星图（2D/3D）', 'Constellation Map'),
             'data-cui-tip-title': bi('2D / 3D 记忆星图', '2D / 3D Constellation Map'),
-            'data-cui-tip': bi('按类别星团与艾宾浩斯活力度可视化查看记忆关联，并支持拖动年轮时间轴回溯。', 'Explore memory clusters, vitality rings & timeline replay in 2D/3D.'),
+            'data-cui-tip': bi('2D/3D 可视化查看记忆星团、活力度与年轮时间轴。', 'Explore memory clusters, vitality rings & timeline replay in 2D/3D.'),
             onClick: () => patch({ extMemSubTab: 'sky' }),
           }, h(Icon, { name: 'sparkles', size: 12.5 })),
           h('button', {
@@ -64639,7 +64633,7 @@ window.__ModuleLoader__.load({
             className: 'cui-sq-btn',
             'aria-label': bi('接入库与记忆设置', 'Bridge & Setup'),
             'data-cui-tip-title': bi('外接记忆库与工坊设置', 'Memory Bridge & Settings'),
-            'data-cui-tip': bi('管理 MEMORY.md、接入外部 MCP / Obsidian 只读库、配置向量重排 (Embedding) 与召回测试。', 'Configure MEMORY.md, MCP/Obsidian bridges, Embeddings & X-Ray recall.'),
+            'data-cui-tip': bi('管理 MEMORY.md、外部只读库、Embedding 重排与召回测试。', 'Configure MEMORY.md, MCP/Obsidian bridges, Embeddings & X-Ray recall.'),
             onClick: () => patch({ extMemSubTab: 'bridge' }),
           }, h(Icon, { name: 'sliders', size: 12.5 })),
           writable
@@ -64649,7 +64643,7 @@ window.__ModuleLoader__.load({
                 'data-active': addOpen ? '1' : '0',
                 'aria-label': bi('记一条新偏好/规矩', 'Add Memory'),
                 'data-cui-tip-title': bi('记一条轻量记忆', 'New Memory Note'),
-                'data-cui-tip': bi('记录一句话偏好、称呼约定或轻量线索；长篇可复现经验建议直接放到「资料」页签。', 'Jot down a quick preference or clue. Long playbooks belong in Docs.'),
+                'data-cui-tip': bi('记偏好、称呼或线索；长篇可复现经验放「资料」页。', 'Jot down a quick preference or clue. Long playbooks belong in Docs.'),
                 onClick: () => setAddOpen(v => !v),
               }, h(Icon, { name: addOpen ? 'x' : 'plus', size: 13 }))
             : null,
@@ -64697,7 +64691,7 @@ window.__ModuleLoader__.load({
               { className: 'cui-card', style: { padding: '9px 10px', marginBottom: 8, display: 'flex', flexDirection: 'column', gap: 7 } },
               h('textarea', {
                 className: 'cui-well-textarea',
-                placeholder: bi('记一句大概细节、习惯偏好或轻量线索（可复现经验与避坑指南建议存「资料」档案柜）…', 'Jot light clues or personal preferences (reusable playbooks belong in Docs)...'),
+                placeholder: bi('记偏好、称呼或轻量线索（可复现工程经验放「资料」页）…', 'Jot light clues or personal preferences (reusable playbooks belong in Docs)...'),
                 value: addText,
                 onChange: e => setAddText(e.target.value),
               }),
@@ -64727,7 +64721,7 @@ window.__ModuleLoader__.load({
                   h('label', {
                     style: { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--cui-muted)', cursor: 'pointer', marginRight: 4 },
                     'data-cui-tip-title': bi('设为常驻记忆', 'Pin Memory'),
-                    'data-cui-tip': bi('常驻条目的活力度永远保持 100%，不会随时间淡出，每次助手沟通都会优先读取。', 'Pinned entries stay at 100% vitality and never decay.'),
+                    'data-cui-tip': bi('活力度固定 100% 不衰减，每次优先读取。', 'Pinned entries stay at 100% vitality and never decay.'),
                   },
                     h('input', {
                       type: 'checkbox',
@@ -64765,7 +64759,7 @@ window.__ModuleLoader__.load({
                   className: 'cui-mem-profile-toggle',
                   'aria-expanded': profileExpanded ? 'true' : 'false',
                   'data-cui-tip-title': bi('五维用户画像 (USER_PROFILE.md)', '5-Dimension User Profile'),
-                  'data-cui-tip': bi('浓缩你的称呼、沟通节奏、偏好红线与背景；点此折叠或展开摘要，或点右侧编辑与锁定栏目。', 'Compact 5-dimension profile summary. Click to collapse/expand or edit sections.'),
+                  'data-cui-tip': bi('五维用户画像摘要，点此展开或去右侧编辑与锁定栏目。', 'Compact 5-dimension profile summary. Click to collapse/expand or edit sections.'),
                   onClick: () => setProfileExpanded(v => !v),
                 },
                 h('span', { className: 'cui-ed-profile-title' }, `${profileExpanded ? '▾' : '▸'} ${bi('助手对你的了解', 'What Chief Knows')}`),
@@ -64777,7 +64771,7 @@ window.__ModuleLoader__.load({
                   className: 'cui-ed-link-btn',
                   'data-active': '1',
                   'data-cui-tip-title': bi('编辑或锁定画像栏目', 'Edit & Lock Profile'),
-                  'data-cui-tip': bi('手动调整助手对你的认知，并可点🔒锁定重要栏目防止被自动提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
+                  'data-cui-tip': bi('编辑画像内容，或锁定栏目防止被后台提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
                   onClick: () => patch({ extMemSubTab: 'profile' }),
                 }, bi('画像编辑 →', 'Edit Profile →')),
               ),
@@ -64806,7 +64800,7 @@ window.__ModuleLoader__.load({
                       className: 'cui-mem-profile-toggle',
                       'aria-expanded': profileExpanded ? 'true' : 'false',
                       'data-cui-tip-title': bi('五维用户画像 (USER_PROFILE.md)', '5-Dimension User Profile'),
-                      'data-cui-tip': bi('浓缩你的称呼、沟通节奏、偏好红线与背景；点此折叠或展开摘要，或点右侧编辑与锁定栏目。', 'Compact 5-dimension profile summary. Click to collapse/expand or edit sections.'),
+                      'data-cui-tip': bi('五维用户画像摘要，点此展开或去右侧编辑与锁定栏目。', 'Compact 5-dimension profile summary. Click to collapse/expand or edit sections.'),
                       onClick: () => setProfileExpanded(v => !v),
                     },
                     h('span', { className: 'cui-prm-micro-badge', 'data-cat': 'clue' }, 'PROFILE'),
@@ -64820,7 +64814,7 @@ window.__ModuleLoader__.load({
                       'data-tone': 'cyan',
                       style: { height: 22, padding: '0 8px', fontSize: 10.5, flexShrink: 0 },
                       'data-cui-tip-title': bi('编辑或锁定画像栏目', 'Edit & Lock Profile'),
-                      'data-cui-tip': bi('手动调整助手对你的认知，并可点🔒锁定重要栏目防止被自动提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
+                      'data-cui-tip': bi('编辑画像内容，或锁定栏目防止被后台提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
                       onClick: () => patch({ extMemSubTab: 'profile' }),
                     }, bi('画像编辑', 'Edit Profile')),
                   ),
@@ -64843,7 +64837,7 @@ window.__ModuleLoader__.load({
                     className: 'cui-mem-profile-toggle',
                     'aria-expanded': profileExpanded ? 'true' : 'false',
                     'data-cui-tip-title': bi('五维用户画像 (USER_PROFILE.md)', '5-Dimension User Profile'),
-                    'data-cui-tip': bi('浓缩你的称呼、沟通节奏、偏好红线与背景；点此折叠或展开摘要，或点右侧编辑与锁定栏目。', 'Compact 5-dimension profile summary. Click to collapse/expand or edit sections.'),
+                    'data-cui-tip': bi('五维用户画像摘要，点此展开或去右侧编辑与锁定栏目。', 'Compact 5-dimension profile summary. Click to collapse/expand or edit sections.'),
                     onClick: () => setProfileExpanded(v => !v),
                   },
                   h('span', { style: { fontSize: 12, fontWeight: 600, color: 'var(--cui-text)' } }, `${profileExpanded ? '▾' : '▸'} ${bi('助手对你的了解', 'What Chief Knows')}`),
@@ -64856,7 +64850,7 @@ window.__ModuleLoader__.load({
                     'data-tone': 'cyan',
                     style: { height: 22, padding: '0 8px', fontSize: 10.5, flexShrink: 0 },
                     'data-cui-tip-title': bi('编辑或锁定画像栏目', 'Edit & Lock Profile'),
-                    'data-cui-tip': bi('手动调整助手对你的认知，并可点🔒锁定重要栏目防止被自动提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
+                    'data-cui-tip': bi('编辑画像内容，或锁定栏目防止被后台提炼覆盖。', 'Customize sections or lock entries against background distillation.'),
                     onClick: () => patch({ extMemSubTab: 'profile' }),
                   }, bi('画像编辑', 'Edit Profile')),
                 ),
@@ -64881,7 +64875,7 @@ window.__ModuleLoader__.load({
                 h('div', { style: { fontSize: 12, color: 'var(--cui-muted)' } },
                   query || pinOnly || catFilter !== 'all'
                     ? bi('当前筛选下没有匹配的记忆', 'No memories match the current filter')
-                    : bi('助手记忆抽屉还是空的，只记大概细节与个人偏好（对主对话 0 字节隔离）。', 'No Chief memories yet. Stores light clues & preferences (0-byte isolated from @lead).')),
+                    : bi('助手记忆抽屉暂空，仅记偏好与轻量线索（0 字节隔离）。', 'No Chief memories yet. Stores light clues & preferences (0-byte isolated from @lead).')),
                 writable && !query && !pinOnly && catFilter === 'all'
                   ? h('button', {
                       type: 'button',
@@ -64924,7 +64918,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'cui-fold-link',
                 'data-cui-tip-title': bi('已替代的早期记忆', 'Superseded Memories'),
-                'data-cui-tip': bi('这些早期线索已被更新说法覆盖，不会再主动召回干扰助手判断，保留于此仅供回溯。', 'Earlier notes superseded by newer preferences; kept folded for reference.'),
+                'data-cui-tip': bi('已被新说法覆盖的旧线索，不再主动召回，留存备查。', 'Earlier notes superseded by newer preferences; kept folded for reference.'),
                 onClick: () => setShowOld(v => !v),
               }, showOld ? `▾ ${bi('收起已替代记录', 'Hide superseded')} (${oldItems.length})` : `▸ ${bi('已替代或早期记录', 'Superseded & earlier')} (${oldItems.length})`),
               showOld
@@ -67392,7 +67386,7 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'dnb-group', style: { padding: '20px 14px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' } },
             h('div', { style: { fontSize: 12.5, fontWeight: 600, color: 'var(--dnb-text)' } }, bi('新对话还没开始，本局档案暂未建立', 'New chat: session vault not created yet')),
-            h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', maxWidth: 320 } }, bi('发第一条消息后会自动建一个独立档案柜，不会和旧对话混在一起。', 'Starts an isolated vault on your first message so chats stay separate.')),
+            h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', maxWidth: 320 } }, bi('发送首条消息后自动建立本局独立档案柜，与旧对话隔离。', 'Starts an isolated vault on your first message so chats stay separate.')),
             h(
               'div',
               { style: { display: 'flex', gap: 6, marginTop: 4 } },
@@ -67800,7 +67794,7 @@ window.__ModuleLoader__.load({
                   }, h(Icon, { name: 'trash', size: 11 })),
                 ))
             : h('div', { style: { padding: '6px 10px 8px', fontSize: 11, color: 'var(--dnb-text-3)', borderTop: '1px solid var(--dnb-border)' } },
-                bi('当前暂无待整理的语音转写；语音输入或语音唠嗑内容会先落入此处，梦境整理后归档到下方文稿。',
+                bi('暂无待整理语音；语音对话或听写内容暂存此处，经梦境整理归入下方文稿。',
                   'No pending voice transcripts. Voice dictation/chat queues here until digested into manuscripts below.')),
         ),
 
@@ -67818,7 +67812,7 @@ window.__ModuleLoader__.load({
           : filteredNoteArchives.length === 0
             ? h('div', { className: 'dnb-empty' },
                 allNoteArchiveItems.length === 0
-                  ? bi('还没有已归档的语音手记文稿。使用语音聊天/输入并经梦境整理，或点上方「+ 写手记」即可沉淀到这里。',
+                  ? bi('暂无已归档语音手记；可通过语音对话后梦境整理，或点「+ 写手记」新增。',
                       'No archived voice manuscripts yet. Use Voice Mode or click "+ Write Note" above.')
                   : bi('没有找到匹配的手记文稿', 'No matching voice notes'))
             : h(
@@ -68318,23 +68312,23 @@ window.__ModuleLoader__.load({
 
     const CUI_DOC_SCOPE_TIPS = {
       all: {
-        zh: '一屏汇总本局与全局的全部有效资料（由近及远排序；桌面在用已固定显示在顶部）。',
+        zh: '汇总本局与全局全部有效资料（置顶桌面固定在最前）。',
         en: 'All active playbooks ordered near to far (Pinned Desk docs appear at top).',
       },
       session: {
-        zh: '只看当前对话或仓库的阶段资料、端口坐标与临时契约，不污染其他项目。',
+        zh: '仅当前会话或仓库的坐标、契约与阶段资料。',
         en: 'Scoped to this conversation/repo; keeps other workspaces clean.',
       },
       global: {
-        zh: '所有项目通用的可复现经验、环境基线与硬避坑清单，随时可放上桌面或递给主对话。',
+        zh: '跨项目通用的可复现经验与避坑清单，可随时置顶桌面。',
         en: 'Cross-repo reusable playbooks, environment facts & pitfall checklists.',
       },
       wiki: {
-        zh: '正交筛选开关：只看多份同类经验自动汇总而成的专题 Wiki 手册（可与本局/全局自由组合）。',
+        zh: '只看由同类经验自动汇总的专题 Wiki 手册。',
         en: 'Orthogonal filter: show only synthesized topic Wiki handbooks.',
       },
       cold: {
-        zh: '已沉淀封存的老项目与历史档案，平时 0 干扰隐藏，需要翻旧账时点此打开。',
+        zh: '已封存的老项目历史档案，平时隐藏不占视图。',
         en: 'Zero-clutter cold archive for completed projects; toggle anytime.',
       },
     }
@@ -68664,7 +68658,7 @@ window.__ModuleLoader__.load({
           className: 'cui-sq-btn',
           'aria-label': bi('新建项目资料', 'New Archive'),
           'data-cui-tip-title': bi('新建可复现经验 / 避坑档案', 'New Playbook / Archive'),
-          'data-cui-tip': bi('手动记录一套验证过的工程步骤、环境坐标或避坑清单；默认写入当前作用域，可随时放到桌面或递给主对话。', 'Create a verified playbook, coordinate anchor, or pitfall note.'),
+          'data-cui-tip': bi('手动记录可复现步骤、环境坐标或避坑清单。', 'Create a verified playbook, coordinate anchor, or pitfall note.'),
           onClick: () => {
             setMoreOpen(false)
             setShowCold(false)
@@ -68689,7 +68683,7 @@ window.__ModuleLoader__.load({
           'data-active': moreOpen ? '1' : '0',
           'aria-label': bi('更多资料操作', 'More Archive Actions'),
           'data-cui-tip-title': bi('档案整理与提炼工具', 'Organize & Harvest Tools'),
-          'data-cui-tip': bi('让助手把杂乱笔记重拆为结构化要点、从本局对话自动收割经验，或强制刷新档案柜。', 'Let Chief split messy notes into crisp points, harvest this chat, or refresh.'),
+          'data-cui-tip': bi('AI 重拆整理、从本局收割经验或刷新列表。', 'Let Chief split messy notes into crisp points, harvest this chat, or refresh.'),
           onClick: () => setMoreOpen(v => !v),
         }, '⋯'),
         moreOpen
@@ -68700,7 +68694,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'cui-pop-item',
                 'data-cui-tip-title': bi('AI 重拆整理档案', 'Organize Current Docs'),
-                'data-cui-tip': bi('由助手重新归类抽屉、生成亮金/银/暗铜重要度，并把长文本拆成可折叠要点。', 'Re-classify drawers, paperclips & structured points via Chief LLM.'),
+                'data-cui-tip': bi('重新归类抽屉、评定重要度并拆分为结构化要点。', 'Re-classify drawers, paperclips & structured points via Chief LLM.'),
                 onClick: () => {
                   setMoreOpen(false)
                   void requestOrganizeArchives({ scope: 'all', vaultScope: scopeFilter === 'global' ? 'global' : 'session' })
@@ -68711,7 +68705,7 @@ window.__ModuleLoader__.load({
                     type: 'button',
                     className: 'cui-pop-item',
                     'data-cui-tip-title': bi('从本局对话收割经验', 'Harvest From Session'),
-                    'data-cui-tip': bi('自动扫描当前对话里验证过的命令、路径与踩坑教训，一键提炼写入本局档案。', 'Extract verified commands, paths & pitfalls from the active conversation.'),
+                    'data-cui-tip': bi('从当前对话提炼验证过的命令、路径与踩坑写入本局档案。', 'Extract verified commands, paths & pitfalls from the active conversation.'),
                     onClick: () => {
                       setMoreOpen(false)
                       void harvestArchivesApi()
@@ -68722,7 +68716,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'cui-pop-item',
                 'data-cui-tip-title': bi('重新同步档案柜', 'Refresh Archive Vaults'),
-                'data-cui-tip': bi('从本地磁盘重新读取本局、全局与后台梦境漫游刚生成的最新卷宗。', 'Reload session & global dossiers from disk.'),
+                'data-cui-tip': bi('从磁盘重载最新本局与全局卷宗。', 'Reload session & global dossiers from disk.'),
                 onClick: () => {
                   setMoreOpen(false)
                   void loadArchives(true, '', 'global')
@@ -68803,7 +68797,7 @@ window.__ModuleLoader__.load({
             subEn: 'Archived & superseded dossiers · 0-clutter unless opened',
             metaText: bi(`${scopeCounts.precipitated} 卷冷藏`, `${scopeCounts.precipitated} cold`),
             metaTipTitle: bi('冷藏库容量', 'Cold Storage'),
-            metaTip: bi('封存在此的历史资料完全不占主对话上下文，随时可搜索翻出或恢复启用。', 'Cold storage consumes 0 prompt tokens; search or restore anytime.'),
+            metaTip: bi('不占主对话上下文，随时可搜回或恢复。', 'Cold storage consumes 0 prompt tokens; search or restore anytime.'),
             tone: 'accent',
           }),
           topToolbar,
@@ -68823,7 +68817,7 @@ window.__ModuleLoader__.load({
           subEn: 'Shared playbooks, pitfalls & Wikis (orthogonal to Memory)',
           metaText: bi(`${activeDocsTotal} 卷 · ${desktopDocs.length} 桌面`, `${activeDocsTotal} docs · ${desktopDocs.length} desk`),
           metaTipTitle: bi('档案体量与桌面热存', 'Vault & Active Desk'),
-          metaTip: bi(`当前有效共 ${activeDocsTotal} 卷（未上桌部分对主对话占 0 字节）；其中 ${desktopDocs.length} 卷已「放上桌面」，主对话每轮自动可见。`, `${activeDocsTotal} active dossiers (0 bytes injected until pinned); ${desktopDocs.length} currently pinned on Desk.`),
+          metaTip: bi(`有效共 ${activeDocsTotal} 卷（未上桌占 0 字节），桌面已挂 ${desktopDocs.length} 卷。`, `${activeDocsTotal} active dossiers (0 bytes injected until pinned); ${desktopDocs.length} currently pinned on Desk.`),
           tone: 'accent',
         }),
         h(
@@ -68842,7 +68836,7 @@ window.__ModuleLoader__.load({
               h('span', {
                 className: 'cui-desk-label cui-desk-stage-title',
                 'data-cui-tip-title': bi('认知桌面（Core RAM 热存）', 'Cognitive Desk (Shared Hot Context)'),
-                'data-cui-tip': bi(`摆在桌面上的资料主对话每轮都能直接看见（当前上限 ${deskMaxItems} 份 / ${deskTokenBudget}T）；不用时点右上角 × 撤回即可省回上下文。`, `Pinned docs stay visible to @lead every turn (up to ${deskMaxItems} docs / ${deskTokenBudget}T). Unpin anytime to free context.`),
+                'data-cui-tip': bi(`主对话每轮自动可见桌面资料（上限 ${deskMaxItems} 份 / ${deskTokenBudget}T），点 × 即可撤回。`, `Pinned docs stay visible to @lead every turn (up to ${deskMaxItems} docs / ${deskTokenBudget}T). Unpin anytime to free context.`),
               },
                 h(Icon, { name: 'pinStamp', size: 13 }),
                 bi('认知桌面', 'Cognitive Desk')),
@@ -68875,7 +68869,7 @@ window.__ModuleLoader__.load({
                 'aria-expanded': deskSettingsOpen ? 'true' : 'false',
                 'aria-label': bi('认知桌面设置', 'Cognitive Desk Settings'),
                 'data-cui-tip-title': bi('认知桌面容量与批量操作', 'Desk Capacity & Quick Actions'),
-                'data-cui-tip': bi('在此直接切换容量预设（6–24 份）、步进调节槽位与 Token 上限，或批量递交 / 清空桌面。', 'Adjust slot presets (6–24), tune slot/token caps, relay all, or clear Desk.'),
+                'data-cui-tip': bi('切换桌面容量预设（6–24 份）、调整预算或批量递交。', 'Adjust slot presets (6–24), tune slot/token caps, relay all, or clear Desk.'),
                 onClick: () => setDeskSettingsOpen(v => !v),
               },
                 h(Icon, { name: 'sliders', size: 11.5 }),
@@ -69086,8 +69080,8 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'cui-desk-empty-dot' })),
                 h('span', { className: 'cui-desk-empty-hint' },
                   isBoundSession
-                    ? bi('点下方任意卷宗右上角的「上桌」，即可摊开到这里让主对话每轮自动看见。', 'Click "Pin" on any playbook below to keep it visible to @lead every turn.')
-                    : bi('绑定到具体会话后，可将全局经验固定到这里供主对话每轮自动读取。', 'Bind to a session first to pin global playbooks onto the active Desk.')),
+                    ? bi('点下方卷宗「放上桌面」，主对话每轮自动可见。', 'Click "Pin" on any playbook below to keep it visible to @lead every turn.')
+                    : bi('绑定具体会话后，可将全局经验放上桌面供主对话读取。', 'Bind to a session first to pin global playbooks onto the active Desk.')),
               ),
         ),
 
@@ -69110,7 +69104,7 @@ window.__ModuleLoader__.load({
               h('div', { style: { fontSize: 12, color: 'var(--cui-muted)' } },
                 query
                   ? bi('没有找到匹配的可复现经验或 Wiki', 'No matching playbooks or documents')
-                  : bi('暂无经验档案。有价值的可复现步骤、踩坑教训与专题 Wiki 会沉淀在此，供主对话随时查阅。', 'No playbooks yet. Reusable workflows, pitfalls & Wikis shared with @lead live here.')),
+                  : bi('暂无经验档案；可复现步骤、避坑清单与专题 Wiki 会沉淀在此。', 'No playbooks yet. Reusable workflows, pitfalls & Wikis shared with @lead live here.')),
             )
           : h(CuiDocsListRenderer, {
               themeId,
@@ -69163,7 +69157,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'cui-fold-link',
                 'data-cui-tip-title': bi('已替代的过时档案', 'Superseded Documents'),
-                'data-cui-tip': bi('这些旧卷宗已被更新结论覆盖或标为暗铜失效，默认折叠不占视野，搜索时也会温和降权避免误导主对话。', 'Outdated dossiers replaced by newer findings; hidden & demoted by default.'),
+                'data-cui-tip': bi('已被更新结论覆盖或标铜失效的旧档，搜索时自动降权。', 'Outdated dossiers replaced by newer findings; hidden & demoted by default.'),
                 onClick: () => setShowOld(v => !v),
               }, showOld ? `▾ ${bi('收起旧版资料', 'Hide superseded')} (${oldDocs.length})` : `▸ ${bi('已替代或旧版资料', 'Superseded docs')} (${oldDocs.length})`),
               showOld
@@ -69357,7 +69351,7 @@ window.__ModuleLoader__.load({
             h('span', { style: { display: 'inline-flex', gap: 4, flexShrink: 0 } },
               diy.customSwatches.map((hex, i) => h('span', { key: `${hex}-${i}`, style: { width: 8, height: 8, borderRadius: '50%', background: hex } })))),
           h('div', { style: { fontSize: 11, color: 'var(--cui-muted)', lineHeight: 1.48 } },
-            bi('支持潮汐蓝等社区配色、壁纸提色、AI 调色与 JSON 备份，仅替换色调并保留当前主题架构。', 'Community palettes (e.g. Tide Blue), wallpaper & AI DIY recolor without changing layout.')),
+            bi('支持社区配色、壁纸提色、AI 调色与 JSON 备份，只换色调保留当前架构。', 'Community palettes, wallpaper & AI DIY recolor without changing layout.')),
           h('div', { className: 'cui-btn-group', style: { justifyContent: 'flex-end' } },
             diy.hasToneOverlay
               ? h('button', { type: 'button', className: 'cui-btn', onClick: () => { if (onSelectV3Theme) onSelectV3Theme(v3Theme) } }, bi('还原主题原色', 'Restore Base Colors'))
@@ -69700,7 +69694,7 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'cui-prm-micro' }, diy.isTideActive ? 'TIDE ACTIVE' : (diy.isCustomActive ? 'DIY ACTIVE' : 'DIY LAB')),
                 h('span', { style: { fontSize: 13, fontWeight: 500, color: 'var(--cui-text)' } }, diy.customDisplayName)),
               h('div', { style: { fontSize: 11, color: 'var(--cui-muted)' } },
-                bi('支持潮汐蓝等社区配色、壁纸提色与 AI 调色，仅换色调不切走当前架构', 'Community palettes, wallpaper & AI DIY recoloring (keeps layout)'))),
+                bi('支持社区配色、壁纸提色与 AI 调色，仅换色调保留当前架构。', 'Community palettes, wallpaper & AI DIY recoloring (keeps layout)'))),
             h('div', { className: 'cui-btn-group' },
               diy.hasToneOverlay
                 ? h('button', { type: 'button', className: 'cui-btn', onClick: () => { if (onSelectV3Theme) onSelectV3Theme(v3Theme) } }, bi('还原原色', 'Restore'))
@@ -69845,7 +69839,7 @@ window.__ModuleLoader__.load({
         tipTitleEn: 'Playbooks & Archives',
         tipMetaZh: '可递主对话',
         tipMetaEn: 'Shared Vault',
-        tipZh: '存放可复现的排障步骤、避坑清单与专题 Wiki；平时 0 字节不打扰，按需放上桌面或递给主对话。',
+        tipZh: '存放可复现步骤、避坑清单与专题 Wiki，平时 0 字节不打扰。',
         tipEn: 'Stores reusable playbooks, pitfalls & Wikis. 0-byte until pinned to Desk or relayed.',
       },
       {
@@ -69859,7 +69853,7 @@ window.__ModuleLoader__.load({
         tipTitleEn: 'Private Memory',
         tipMetaZh: '仅助手私密',
         tipMetaEn: '0-Byte Isolated',
-        tipZh: '只记你的习惯偏好、沟通节奏与轻量线索；对主对话物理隔离 0 字节，有复用价值可一键沉淀为资料。',
+        tipZh: '仅记习惯偏好与轻量线索，对主对话 0 字节隔离，可一键沉淀为资料。',
         tipEn: 'Remembers habits & light clues privately (0-byte isolated from @lead). Promote lessons to Docs anytime.',
       },
     ]
@@ -70209,7 +70203,7 @@ window.__ModuleLoader__.load({
           'aria-pressed': isChiefMuted ? 'true' : 'false',
           'data-cui-tip-title': `${mutePillLabel} · ${bi('模式与用量控制', 'Mode & Usage Controls')}`,
           'data-cui-tip-meta': isChiefMuted ? bi('已静音', 'Muted') : bi('点击展开', 'Open Menu'),
-          'data-cui-tip': bi('点击切换后台模式（手动 / 巡检 / 托管）、一键静音当前对话，或查看今日用量与快捷跳转。', 'Click to switch run mode (Manual / Patrol / Managed), mute this chat, or inspect usage.'),
+          'data-cui-tip': bi('切换运行模式（关停 / 巡检 / 托管）、一键静音或查看今日用量。', 'Switch run mode, mute this chat, or inspect usage.'),
           onClick: e => {
             if (e && e.stopPropagation) e.stopPropagation()
             setMoreOpen(false)
@@ -70377,7 +70371,7 @@ window.__ModuleLoader__.load({
                     : (voiceOtherPendingCount > 0
                         ? bi(`本对话 0 条 · 另有 ${voiceOtherPendingCount} 条在历史对话 · Alt+V`, `0 here · ${voiceOtherPendingCount} in other chats · Alt+V`)
                         : 'Alt+V')),
-              'data-cui-tip': bi('打开语音对话舞台；默认只统计与显示当前对话的口述手记（打开手记箱后也可一键查看全部对话），经梦境整理分拣入记忆或资料。', 'Open Voice Stage; badge matches active session notes (switch to All in Inbox drawer to view older sessions).'),
+              'data-cui-tip': bi('打开语音舞台与口述手记箱；默认仅显示当前对话手记（可切全部），经梦境整理入库。', 'Open Voice Stage; defaults to active session notes (switch to All in Inbox drawer).'),
               onClick: toggleVoiceAction,
             },
             h(Icon, { name: 'voiceSpark', size: 13 }),
@@ -70388,7 +70382,7 @@ window.__ModuleLoader__.load({
           'data-active': moreOpen ? '1' : '0',
           'aria-label': bi('工作台控制', 'Workbench Controls'),
           'data-cui-tip-title': bi('工作台与模型控制', 'Model & Workbench Controls'),
-          'data-cui-tip': bi('切换助手模型、后台守护模式、外观速切、刷新状态或切换全屏视图。', 'Switch model, run mode, quick theme, refresh or full-page view.'),
+          'data-cui-tip': bi('切模型、改后台模式、换主题或切全屏视图。', 'Switch model, run mode, quick theme, refresh or full-page view.'),
           onClick: () => setMoreOpen(v => !v),
         }, h(Icon, { name: 'more', size: 14 })),
       )
@@ -70735,7 +70729,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'cui-usage-cell',
                   'data-cui-tip-title': bi('待办任务（当前进度）', 'Open & Total Tasks'),
-                  'data-cui-tip': bi('当前窗口任务图进度（未完成 / 总数）；点按直接切到「任务」页签查看明细。', 'Progress of the task board (open / total). Click to jump to the Tasks tab.'),
+                  'data-cui-tip': bi('任务板进度（未完成 / 总数），点此切到「任务」页。', 'Progress of the task board (open / total). Click to jump to the Tasks tab.'),
                   onClick: () => { setUsageOpen(false); navigateTab('tasks') },
                 },
                 h('span', null, bi('待办任务', 'Tasks')),
@@ -70744,7 +70738,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'cui-usage-cell',
                   'data-cui-tip-title': bi('认知桌面（在读资料）', 'Cognitive Desk'),
-                  'data-cui-tip': bi('当前置顶放到桌面、主对话与助手同看共享的正文资料份数（最多 6 份）；点按切到「资料」页签调换。', 'Pinned playbooks/dossiers shared live with the main agent (up to 6). Click to open Docs.'),
+                  'data-cui-tip': bi('当前置顶桌面的共享资料数（上限 6 份），点此切到「资料」页调整。', 'Pinned playbooks shared live with @lead (up to 6). Click to open Docs.'),
                   onClick: () => { setUsageOpen(false); navigateTab('archive') },
                 },
                 h('span', null, bi('认知桌面', 'Desk')),
@@ -70753,7 +70747,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'cui-usage-cell',
                   'data-cui-tip-title': bi('私密记忆（外接连接器）', 'Private Memory Connectors'),
-                  'data-cui-tip': bi('助手独立记忆库与外接笔记连接器开关状态（对主对话严格 0 字节隔离）；点按切到「记忆」页签管理。', 'Status of Chief private memory & external connectors (0-byte isolated from @lead). Click to open Memory.'),
+                  'data-cui-tip': bi('助手独立记忆与外接连接器状态（0 字节隔离），点此去「记忆」页管理。', 'Status of Chief private memory & connectors (0-byte isolated). Click to open Memory.'),
                   onClick: () => { setUsageOpen(false); navigateTab('extmem') },
                 },
                 h('span', null, bi('私密记忆', 'Memory')),
@@ -70762,7 +70756,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'cui-usage-cell',
                   'data-cui-tip-title': bi('费用账本（本对话用量）', 'Usage & Budget Ledger'),
-                  'data-cui-tip': bi('助手在本对话的累计 Token 消耗（含侧栏对话、后台巡检与梦境整理，不含主模型自身用量）；点按进设置调节上限。', 'Cumulative Chief LLM tokens in this chat across Chat, Review & Dream (excludes main chat). Click to open Settings.'),
+                  'data-cui-tip': bi('助手本对话累计 Token（含对话、巡检与梦境，不含主模型），点此调上限。', 'Cumulative Chief LLM tokens in this chat (excludes main chat). Click to open Settings.'),
                   onClick: () => { setUsageOpen(false); patch({ settingsOpen: true, themeOpen: false }) },
                 },
                 h('span', null, bi('费用账本', 'Budget')),
@@ -70775,7 +70769,7 @@ window.__ModuleLoader__.load({
                 'data-tone': advTone,
                 'data-cui-tip-title': bi('🩺 顾问把关（独立只读顾问）', '🩺 Advisor Review (Read-Only)'),
                 'data-cui-tip-meta': bi('四档权限通用', 'All Tiers L0–L3'),
-                'data-cui-tip': bi('主对话在动手大改前、卡住、换方案或完工终检时，主动向独立顾问模型请教第二意见；纯只读不改代码，在 L0–L3 权限下都可用（可全局暂停或按单对话关闭）。', 'Main chat asks a read-only advisor model for a second opinion before major edits, when stuck, pivoting, or finishing. Read-only, works across L0–L3, and can be toggled globally or per chat.'),
+                'data-cui-tip': bi('主对话遇关键节点向独立只读顾问请求第二意见，L0–L3 通用，不改代码。', 'Main chat asks a read-only advisor model for a second opinion at key points (all tiers L0–L3).'),
                 onClick: () => {
                   setUsageOpen(false)
                   if (meta.advisorEnabled === false) patch({ settingsOpen: true, themeOpen: false })
@@ -70790,7 +70784,7 @@ window.__ModuleLoader__.load({
                   'data-cui-usage-bucket': 'chat',
                   'data-cui-tip-title': bi('对话次数', 'Chat Calls'),
                   'data-cui-tip-meta': bi('人工交互', 'Direct'),
-                  'data-cui-tip': bi('你在助手侧栏直接向助手提问、下达指令或语音对话所产生的模型调用次数。', 'Model calls triggered when you directly ask, instruct, or voice-chat with Chief.'),
+                  'data-cui-tip': bi('你在侧栏提问、下指令或语音聊天的调用次数。', 'Model calls triggered when you directly ask or voice-chat with Chief.'),
                 }, `${bi('对话', 'Chat')} ${(ledgerBuckets.chat && ledgerBuckets.chat.calls) || 0}`),
                 h('span', { 'aria-hidden': 'true' }, '·'),
                 h('span', {
@@ -70798,7 +70792,7 @@ window.__ModuleLoader__.load({
                   'data-cui-usage-bucket': 'review',
                   'data-cui-tip-title': bi('后台巡检次数', 'Background Review Calls'),
                   'data-cui-tip-meta': bi('巡检 / 托管', 'Patrol / Managed'),
-                  'data-cui-tip': bi('助手在后台自动复盘主对话进展、排查报错卡点、核验边界或进行强介入督导产生的调用次数（手动模式下为 0）。', 'Background review calls for checking progress, errors, boundaries, or active supervision (0 in Manual mode).'),
+                  'data-cui-tip': bi('后台自动复盘、排障核验与督导的调用次数（手动模式为 0）。', 'Background review calls for progress, errors & guardrails (0 in Manual mode).'),
                 }, `${bi('巡检', 'Review')} ${(ledgerBuckets.review && ledgerBuckets.review.calls) || 0}`),
                 h('span', { 'aria-hidden': 'true' }, '·'),
                 h('span', {
@@ -70806,7 +70800,7 @@ window.__ModuleLoader__.load({
                   'data-cui-usage-bucket': 'dream',
                   'data-cui-tip-title': bi('梦境漫游（空闲整理）', 'Dream Roam (Idle Tidying)'),
                   'data-cui-tip-meta': bi('托管空闲整理', 'Idle Consolidation'),
-                  'data-cui-tip': bi('托管模式下空闲时在后台自动整理的次数：把零散语音手记、本局工程结论和线索沉淀归纳进记忆与主题资料，不会打扰主对话。', 'Idle-time background consolidation in Managed mode: tidies voice notes, findings, and clues into Memory & Wiki docs without interrupting main chat.'),
+                  'data-cui-tip': bi('托管空闲时后台把语音手记与工程结论整理进记忆或资料的次数。', 'Idle-time consolidation in Managed mode into Memory & Wiki docs.'),
                 }, `${bi('梦境', 'Dream')} ${(ledgerBuckets.dream && ledgerBuckets.dream.calls) || 0}`),
               ),
             ),
@@ -70864,7 +70858,7 @@ window.__ModuleLoader__.load({
             'aria-label': bi('安全边界', 'Guards & Permissions'),
             'data-cui-tip-title': bi('安全边界与拦截墙', 'Safety Guards & Boundaries'),
             'data-cui-tip-meta': bi('执行前门禁', 'Pre-Execute'),
-            'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和助手的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
+            'data-cui-tip': bi('配置 4 档权限与执行前拦截规则。', 'Configure 4 permission levels and pre-execute guard walls.'),
             onClick: () => navigateTab('boundaries'),
           },
           withZenGlide && !view.settingsOpen && !view.themeOpen && curTabKey === 'boundaries' ? h('span', { className: 'cui-prm-glide', 'aria-hidden': 'true' }) : null,
@@ -70878,7 +70872,7 @@ window.__ModuleLoader__.load({
             'data-active': view.themeOpen ? '1' : '0',
             'aria-label': bi('外观样式', 'Appearance'),
             'data-cui-tip-title': bi('外观样式与主题工坊', 'Appearance & Theme Studio'),
-            'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。`, `Switch among ${CUI_THEME_ORDER.length} distinct UI architectures or open DIY wallpaper studio.`),
+            'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套界面风格，或进 DIY 工坊调配色与壁纸。`, `Switch among ${CUI_THEME_ORDER.length} UI themes or open DIY studio.`),
             onClick: () => {
               if (view.themeOpen) patch({ themeOpen: false })
               else openThemeStudio()
@@ -70940,7 +70934,7 @@ window.__ModuleLoader__.load({
                     'aria-label': bi('安全边界', 'Guards & Permissions'),
                     'data-cui-tip-title': bi('安全边界与拦截墙', 'Safety Guards & Boundaries'),
                     'data-cui-tip-meta': bi('执行前门禁', 'Pre-Execute'),
-                    'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和助手的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
+                    'data-cui-tip': bi('配置 4 档权限与执行前拦截规则。', 'Configure 4 permission levels and pre-execute guard walls.'),
                     onClick: () => navigateTab('boundaries'),
                   }, h(Icon, { name: 'shield', size: 13.5 })),
                   h('button', {
@@ -70949,7 +70943,7 @@ window.__ModuleLoader__.load({
                     'data-active': view.themeOpen ? '1' : '0',
                     'aria-label': bi('外观样式', 'Appearance'),
                     'data-cui-tip-title': bi('外观样式与主题工坊', 'Appearance & Theme Studio'),
-                    'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。`, `Switch among ${CUI_THEME_ORDER.length} distinct UI architectures or open DIY wallpaper studio.`),
+                    'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套界面风格，或进 DIY 工坊调配色与壁纸。`, `Switch among ${CUI_THEME_ORDER.length} UI themes or open DIY studio.`),
                     onClick: () => {
                       if (view.themeOpen) patch({ themeOpen: false })
                       else openThemeStudio()
@@ -71324,7 +71318,7 @@ window.__ModuleLoader__.load({
                     'aria-label': bi('安全边界', 'Guards & Permissions'),
                     'data-cui-tip-title': bi('安全边界与拦截墙', 'Safety Guards & Boundaries'),
                     'data-cui-tip-meta': bi('执行前门禁', 'Pre-Execute'),
-                    'data-cui-tip': bi('配置 4 档权限与事前物理拦截墙，管住主对话、子代理和助手的高危操作。', 'Configure 4 permission levels and physical pre-execute guard walls.'),
+                    'data-cui-tip': bi('配置 4 档权限与执行前拦截规则。', 'Configure 4 permission levels and pre-execute guard walls.'),
                     onClick: () => navigateTab('boundaries'),
                   }, h(Icon, { name: 'shield', size: 13.5 })),
                   h('button', {
@@ -71333,7 +71327,7 @@ window.__ModuleLoader__.load({
                     'data-active': view.themeOpen ? '1' : '0',
                     'aria-label': bi('外观样式', 'Appearance'),
                     'data-cui-tip-title': bi('外观样式与主题工坊', 'Appearance & Theme Studio'),
-                    'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套不同结构的界面风格，或进入 DIY 工坊自定义壁纸与配色。`, `Switch among ${CUI_THEME_ORDER.length} distinct UI architectures or open DIY wallpaper studio.`),
+                    'data-cui-tip': bi(`切换 ${CUI_THEME_ORDER.length} 套界面风格，或进 DIY 工坊调配色与壁纸。`, `Switch among ${CUI_THEME_ORDER.length} UI themes or open DIY studio.`),
                     onClick: () => {
                       if (view.themeOpen) patch({ themeOpen: false })
                       else openThemeStudio()
@@ -71926,7 +71920,7 @@ window.__ModuleLoader__.load({
                 : null,
               vOtherPendingCount > 0 && inboxScope === 'session'
                 ? h('div', { className: 'cui-vs-inbox-digest' },
-                    bi(`另有 ${vOtherPendingCount} 条旧对话遗留手记未分拣，点上方「全部 (${vAllPendingCount})」即可集中查看或一键分拣。`,
+                    bi(`另有 ${vOtherPendingCount} 条历史手记，点上方「全部 (${vAllPendingCount})」查看或分拣。`,
                       `${vOtherPendingCount} older note(s) live in other sessions; click "All (${vAllPendingCount})" above to view or sort them.`))
                 : null,
               vData && vData.lastDigest && vData.lastDigest.processedCount > 0
@@ -71966,7 +71960,7 @@ window.__ModuleLoader__.load({
                         }, h(Icon, { name: 'trash', size: 11 })),
                       ))
                   : h('div', { className: 'cui-vs-inbox-empty' },
-                      bi('当前无待分拣手记；平时语音聊过或口述的内容会先落在此处，经梦境漫游自动归入「记忆」或「资料」。',
+                      bi('暂无待分拣手记；语音口述内容暂存此处，经梦境整理入库。',
                         'Inbox is empty. Spoken thoughts queue here until Dream Roam sorts them into Memory or Docs.')),
               ),
             )
@@ -73185,7 +73179,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { fontSize: 13.5, fontWeight: 600, color: 'var(--dnb-text)' } },
               bi('当前处于子代理会话窗口', 'This is a subagent chat window')),
             h('div', { style: { fontSize: 12, color: 'var(--dnb-text-2)', lineHeight: 1.55 } },
-              bi('为避免混淆各子代理进度，DSH 助手主页面默认只在主对话窗口绑定展示。', 'To keep main-session state clean, DSH Chief binds to your primary conversation by default.')),
+              bi('为避免混淆子代理进度，DSH 助手主页面仅绑定展示在主对话窗口。', 'To keep main-session state clean, DSH Chief binds to your primary conversation by default.')),
             h(
               'div',
               { style: { display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 } },
@@ -73422,7 +73416,7 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'cui-ns-head' },
             h('h2', null, `${chiefDisplayName(view)} · v${EXPECTED_BACKEND_BUILD}`),
-            h('p', null, bi('常用全局偏好直接收敛在 DSH 原生设置里；高级选项已折叠收纳，按需展开。', 'Global Chief preferences integrated directly into DSH Settings. Advanced options stay folded until needed.')),
+            h('p', null, bi('全局偏好已并入 DSH 原生设置，进阶选项按需展开。', 'Global Chief preferences integrated directly into DSH Settings.')),
           ),
 
           h(
@@ -73439,14 +73433,14 @@ window.__ModuleLoader__.load({
           cuiNsSection(
             'appearance',
             bi('身份与视觉质感', 'Identity & Visual Style'),
-            bi('设置助手称呼、界面建筑风格，以及是否让全部主题跟随宿主壁纸做毛玻璃透底。', 'Configure Chief name, UI architecture, and optional host wallpaper frosted glass.'),
+            bi('设置助手称呼、界面风格及宿主壁纸通透效果。', 'Configure Chief name, UI architecture, and frosted glass.'),
             [
               h(
                 'div',
                 { key: 'name', className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
                 h('div', { className: 'cui-ns-row-text' },
                   h('span', { className: 'cui-ns-label' }, bi('自定义称呼', 'Nickname')),
-                  h('span', { className: 'cui-ns-hint' }, bi('全局生效且仅自己可见；特定昵称会自动匹配对应色系。', 'Private across chats; brand nicknames auto-pair matching themes.'))),
+                  h('span', { className: 'cui-ns-hint' }, bi('全局生效且仅自己可见；特定品牌昵称会联动对应主题。', 'Private across chats; brand nicknames auto-pair matching themes.'))),
                 h(
                   'div',
                   { className: 'cui-ns-input-row' },
@@ -73463,11 +73457,9 @@ window.__ModuleLoader__.load({
                   h('button', {
                     type: 'button',
                     className: 'cui-ns-chip',
+                    title: bi('跨全部品牌随机抽一个昵称并切对应主题', 'Roll a nickname across all brands & sync theme'),
                     onClick: () => {
-                      const catNow = view.secModelsCatalog || (view.secView && view.secView.models) || null
-                      const curRef = meta.modelRef || meta.resolvedModelRef || meta.followModelRef || ''
-                      const curBrand = detectChiefBrandFromModelRef(curRef, catNow)
-                      const rolled = rollChiefBrandNickname(curBrand ? curBrand.key : '', nameDraft)
+                      const rolled = rollChiefBrandNickname('', nameDraft)
                       setNameDraft(rolled)
                       void saveSec({ chiefName: rolled }, `已切换称呼：${rolled}`, `Name: ${rolled}`)
                     },
@@ -73565,7 +73557,7 @@ window.__ModuleLoader__.load({
                   { className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
                   h('div', { className: 'cui-ns-row-text' },
                     h('span', { className: 'cui-ns-label' }, bi('顾问上下文窗口档位', 'Advisor Context Window')),
-                    h('span', { className: 'cui-ns-hint' }, bi('控制发给顾问的最近对话与工具摘要深度（精简省额 / 标准均衡 / 宽窗深度排障）。', 'Controls conversation digest depth sent to the advisor.'))),
+                    h('span', { className: 'cui-ns-hint' }, bi('控制发给顾问的上下文深度（精简 / 标准 / 宽窗）。', 'Controls conversation digest depth sent to the advisor.'))),
                   h(
                     'div',
                     { className: 'cui-ns-chip-row' },
@@ -73591,7 +73583,7 @@ window.__ModuleLoader__.load({
                   { className: 'cui-ns-row' },
                   h('div', { className: 'cui-ns-row-text' },
                     h('span', { className: 'cui-ns-label' }, bi('顾问视觉看图开关', 'Advisor Vision Screenshots')),
-                    h('span', { className: 'cui-ns-hint' }, bi('开启后会诊时附带最近报错或界面截图；纯文本/不支持看图模型会自动降级，绝不报错中断。', 'Attaches recent images during consultations; safely degrades to text-only if unsupported.'))),
+                    h('span', { className: 'cui-ns-hint' }, bi('把关时附带报错或界面截图；纯文本模型自动降级不报错。', 'Attaches recent images during advisor review; safely degrades to text-only if unsupported.'))),
                   h(Switch, {
                     checked: meta.advisorVision !== false,
                     onChange: nextVal => void saveSec(
@@ -73675,7 +73667,7 @@ window.__ModuleLoader__.load({
                 { key: 'claude-font', className: 'cui-ns-row' },
                 h('div', { className: 'cui-ns-row-text' },
                   h('span', { className: 'cui-ns-label' }, bi('温润纸感字体风格', 'Warm Paper Font Style')),
-                  h('span', { className: 'cui-ns-hint' }, bi('仅在「温润纸感」主题下生效：默认采用典雅衬线标题 + 现代无衬线控件混排，也可切换为纯无衬线。', 'Applies in Warm Paper: editorial Serif headings + crisp Sans UI by default, or switch to all-Sans.'))),
+                  h('span', { className: 'cui-ns-hint' }, bi('仅在「温润纸感」生效：默认衬线标题 + 无衬线控件，可切纯无衬线。', 'Applies in Warm Paper: editorial Serif headings + Sans UI by default, or all-Sans.'))),
                 h(
                   'div',
                   { className: 'cui-ns-chips' },
@@ -73703,7 +73695,7 @@ window.__ModuleLoader__.load({
                 { key: 'host-glass', className: 'cui-ns-row' },
                 h('div', { className: 'cui-ns-row-text' },
                   h('span', { className: 'cui-ns-label' }, bi('跟随宿主壁纸通透（毛玻璃融合）', 'Match DSH Wallpaper Frosted Glass')),
-                  h('span', { className: 'cui-ns-hint' }, bi('默认「晨雾琉璃」已同步皮肤中心透明与模糊参数；打开此项可让其余主题也透出当前壁纸。', 'Frosted Mist syncs with DSH bubble alpha/blur by default; enable to apply subtle frosted transparency to all themes.'))),
+                  h('span', { className: 'cui-ns-hint' }, bi('「晨雾琉璃」默认透底，开启后其余主题也同步透出壁纸。', 'Frosted Mist syncs blur by default; enable to apply subtle frosted transparency to all themes.'))),
                 h(Switch, {
                   checked: v3Theme === 'glass' || hostGlassOn,
                   disabled: v3Theme === 'glass',
@@ -73743,7 +73735,7 @@ window.__ModuleLoader__.load({
           cuiNsSection(
             'presets',
             bi('场景运行节奏', 'Collaboration Presets'),
-            bi('一键调整当前助手的话语权重与后台守护强度（随时可在工作台顶栏切换）。', 'Quickly switch permission & background patrol presets.'),
+            bi('快速调整权限档位与后台巡检强度（随时可在工作台切换）。', 'Quickly switch permission & background patrol presets.'),
             [
               h(
                 'div',
@@ -73787,7 +73779,7 @@ window.__ModuleLoader__.load({
               cuiNsSection(
                 'placement',
                 bi('工作区席位与入口', 'Workspace Placement & Entry'),
-                bi('控制助手出现在右侧栏还是对话顶栏全屏视图，以及新会话是否静默待命。', 'Choose whether Chief lives in the right sidebar, top conversation tab, or both.'),
+                bi('设置助手显示在右侧栏还是顶栏主页面，以及新会话是否自动启用。', 'Choose whether Chief lives in the right sidebar, top tab, or both.'),
                 [
                   h(
                     'div',
@@ -73861,7 +73853,7 @@ window.__ModuleLoader__.load({
           cuiNsSection(
             'voice',
             bi('语音面聊与播报', 'Voice Stage & TTS'),
-            bi('口述手记自动存入独立手记箱，与「资料」页签分离；支持免提 VAD 自动收发。', 'Spoken notes queue in Voice Inbox; supports hands-free auto-VAD.'),
+            bi('口述暂存独立手记箱，与「资料」隔离，支持免提 VAD 自动收发。', 'Spoken notes queue in Voice Inbox; supports hands-free auto-VAD.'),
             [
               h(
                 'div',
@@ -74027,7 +74019,7 @@ window.__ModuleLoader__.load({
           cuiNsSection(
             'alerts-safety',
             bi('提醒、用量上限与安全护栏', 'Alerts, Budget & Safety'),
-            bi('保持静默保护与可控预算；详细审计日志与远程传呼 Webhook 配置可在助手工作台查看。', 'Desktop alerts, managed budget circuit breakers & safety summary.'),
+            bi('配置通知、预算上限与安全总览；审计日志与远程传呼可在工作台查看。', 'Desktop alerts, managed budget circuit breakers & safety summary.'),
             [
               h(
                 'div',
@@ -74175,7 +74167,7 @@ window.__ModuleLoader__.load({
           cuiNsSection(
             'portability',
             bi('备份导出与 AI 快照', 'Backup Export & Snapshot'),
-            bi('勾选要导出的数据范围后一键下载（仅勾日志自动导出零隐私排障日志）；导入预览与 3 份回滚位于参谋长「偏好设置 → 迁移」。', 'Pick any domains to export with one click (logs-only auto-creates a zero-privacy diagnostics zip). Import & 3-slot rollback live in Chief Settings -> Data.'),
+            bi('选择导出范围一键下载（仅日志则导出无隐私排障包）；导入与回滚在「偏好设置 → 迁移」。', 'Pick domains to export (logs-only exports a zero-privacy zip). Import & rollback live in Chief Settings -> Data.'),
             [
               h(
                 'div',

@@ -511,14 +511,21 @@ export function detectChiefBrandFromModelRef(rawRef, catalog = null) {
 }
 
 export function rollChiefBrandNickname(brandKey, excludeName = '') {
-  const egg = brandKey && CHIEF_BRAND_EASTER_EGGS[brandKey] ? CHIEF_BRAND_EASTER_EGGS[brandKey] : null
-  const pool = egg
-    ? egg.nicknames
-    : Object.values(CHIEF_BRAND_EASTER_EGGS).flatMap(item => item.nicknames)
   const exclude = String(excludeName || '').trim()
-  const candidates = pool.filter(name => name !== exclude)
-  const pickFrom = candidates.length > 0 ? candidates : pool
-  return pickFrom[Math.floor(Math.random() * pickFrom.length)] || '小鲸鱼'
+  const egg = brandKey && CHIEF_BRAND_EASTER_EGGS[brandKey] ? CHIEF_BRAND_EASTER_EGGS[brandKey] : null
+  if (egg) {
+    const candidates = egg.nicknames.filter(name => name !== exclude)
+    const pickFrom = candidates.length > 0 ? candidates : egg.nicknames
+    return pickFrom[Math.floor(Math.random() * pickFrom.length)] || '小鲸鱼'
+  }
+  const brands = Object.values(CHIEF_BRAND_EASTER_EGGS).filter(b => Array.isArray(b.nicknames) && b.nicknames.length > 0)
+  const pickedBrand = brands[Math.floor(Math.random() * brands.length)]
+  const brandCandidates = pickedBrand ? pickedBrand.nicknames.filter(name => name !== exclude) : []
+  if (brandCandidates.length > 0) {
+    return brandCandidates[Math.floor(Math.random() * brandCandidates.length)]
+  }
+  const allPool = brands.flatMap(item => item.nicknames).filter(name => name !== exclude)
+  return allPool[Math.floor(Math.random() * allPool.length)] || '小鲸鱼'
 }
 
 /* ---------------------------------------------------- Spotlight Search */

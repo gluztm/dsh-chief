@@ -120,7 +120,7 @@ export function ArchiveRelayModal({ view }) {
         rows: 3,
         disabled: busy,
         style: { fontSize: 12, minHeight: 74, resize: 'vertical' },
-        placeholder: '写一句附带要求，助手会连同资料一起发过去（比如：改代码时别动现有测试）…',
+        placeholder: '附加一句指令，随资料一并发送（如：改代码时勿动现有测试）…',
         value: m.instruction || '',
         onChange: e => patch({ archiveRelayModal: { ...m, instruction: e.target.value } }),
       }),
@@ -179,7 +179,7 @@ export function DistillToGlobalModal({ view }) {
       h(
         'div',
         { style: { fontSize: 12, color: 'var(--dnb-text-2)', lineHeight: 1.5 } },
-        `助手会从「${countLabel}」里挑出以后还能用的经验，存到「🌐 全局档案柜」。一次性的过程记录会自动过滤，原档案默认保留。`,
+        `从「${countLabel}」提取可复用经验存入「🌐 全局档案柜」，自动过滤一次性过程记录（原档保留）。`,
       ),
       h('textarea', {
         className: 'dnb-textarea',
@@ -432,7 +432,7 @@ export function HazardHaltModal({ view }) {
       h(
         'div',
         { style: { fontSize: 11.5, color: 'var(--dnb-text-2)', lineHeight: 1.45 } },
-        '已经帮你关掉「⚡ 强介入」和自动续跑，避免继续操作出错。请先检查一下情况，确认没问题后再决定要不要重启。',
+        '已自动关闭「⚡ 强介入」与自动续跑，请排查后再决定是否重启。',
       ),
       h(
         'div',
@@ -577,9 +577,9 @@ export function PeerLinkConfirmModal({ view }) {
       h(
         'div',
         { className: 'dnb-disclaimer-box' },
-        '连上之后，两个窗口会共享进度和消息。\n',
-        h('strong', null, '如果它们做的不是同一件事，连在一起会把两边的资料和摘要弄混。'),
-        '\n请确认这两个对话有关联再连接。以后随时断开，资料也会立刻分开。',
+        '连接后两边共享进度与消息，',
+        h('strong', null, '若两对话任务无关会造成资料与摘要串台。'),
+        '确认有关联再连，随时可断开。',
       ),
       h(
         'div',
@@ -634,7 +634,7 @@ export function HandoffWarnModal({ view }) {
       h(
         'div',
         { className: 'dnb-disclaimer-box' },
-        m.reason || '交接单是给新对话看的前情提要。现在还没写最新进展，直接交接会让新对话接不上，建议先更新一下再交接。',
+        m.reason || '交接单尚未包含最新进展，建议先更新再交给新窗口。',
       ),
       h(
         'div',

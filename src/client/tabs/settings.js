@@ -10,7 +10,7 @@ import {
   chiefDisplayName,
 } from '../i18n.js'
 import { patch, savePlacementPref, openThemeStudio } from '../store.js'
-import { clampTitle, detectChiefBrandFromModelRef, rollChiefBrandNickname } from '../utils.js'
+import { clampTitle, rollChiefBrandNickname } from '../utils.js'
 import {
   call,
   updateSecConfig,
@@ -238,12 +238,9 @@ export function HandoffTab({ view, themeId = '' }) {
             type: 'button',
             className: 'dnb-pill',
             style: { height: 28, padding: '0 9px', fontSize: 11 },
-            title: bi('随机抽一个昵称并同步对应主题', 'Roll a nickname & matching theme'),
+            title: bi('跨全部品牌随机抽一个昵称并切对应主题', 'Roll a nickname across all brands & sync theme'),
             onClick: () => {
-              const catNow = view.secModelsCatalog || (view.secView && view.secView.models) || null
-              const curRef = meta.modelRef || meta.resolvedModelRef || meta.followModelRef || ''
-              const curBrand = detectChiefBrandFromModelRef(curRef, catNow)
-              const rolled = rollChiefBrandNickname(curBrand ? curBrand.key : '', chiefNameDraft)
+              const rolled = rollChiefBrandNickname('', chiefNameDraft)
               setChiefNameDraft(rolled)
               void updateSecConfig({ chiefName: rolled })
             },
@@ -463,7 +460,7 @@ export function HandoffTab({ view, themeId = '' }) {
         h('div', { style: { minWidth: 0 } },
           h('div', { style: { fontSize: 12 } }, bi('新会话默认自动启用助手', 'Auto-enable Chief in new sessions')),
           h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-            bi('默认关闭：只有你点过开启或用过助手功能的对话，才会启用助手和安全拦截', 'Off by default: Chief and Safety Block only turn on when you enable or use them')),
+            bi('默认关闭，仅在启用或使用过助手的会话生效', 'Off by default: applies only to enabled sessions')),
         ),
         h(Switch, {
           checked: Boolean(meta.defaultAutoEnableSessions),
@@ -473,7 +470,7 @@ export function HandoffTab({ view, themeId = '' }) {
       h(
         'div',
         { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', lineHeight: 1.45, marginTop: 4 } },
-        bi('切到主页面后可在对话顶部直接大屏切换，修改立即生效无需重启。', 'Switching placement updates the conversation top tab and sidebar immediately without restart.'),
+        bi('修改后立即同步顶部入口与侧栏，无需重启。', 'Updates top tab and sidebar immediately.'),
       ),
     ),
         )
@@ -1052,7 +1049,7 @@ export function HandoffTab({ view, themeId = '' }) {
               h('div', { style: { minWidth: 0 } },
                 h('div', { style: { fontSize: 12.5 } }, bi('重要节点弹出电脑桌面通知', 'Desktop alerts at key moments')),
                 h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                  bi('需要你批准、被安全拦截或自定义规则挡住、断线重连或到上限时通知', 'On approvals, safety or custom rule blocks, retries, or limits')),
+                  bi('审批、规则拦截、重连或超限时推送通知', 'On approvals, rule blocks, retries, or caps')),
               ),
               h(Switch, {
                 checked: meta.notifyEnabled !== false,
@@ -1085,7 +1082,7 @@ export function HandoffTab({ view, themeId = '' }) {
               h('div', { style: { minWidth: 0 } },
                 h('div', { style: { fontSize: 12.5 } }, bi('切走页面时闪烁网页标题角标（🔔 需要你）', 'Flash browser tab badge when away (🔔)')),
                 h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                  bi('你切去别的标签页时在标题栏闪烁提示，回来查看会自动恢复原标题', 'Alerts in tab bar when page is hidden and clears on focus')),
+                  bi('不在当前标签页时闪烁浏览器标题提示', 'Flashes tab title while page is hidden')),
               ),
               h(Switch, {
                 checked: tabBadgeOn,
@@ -1455,7 +1452,7 @@ export function HandoffTab({ view, themeId = '' }) {
               h('div', { style: { minWidth: 0 } },
                 h('div', { style: { fontSize: 12 } }, bi('全部对话安全拦截总开关（默认开）', 'Safety Block for all chats (master switch)')),
                 h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                  bi('关闭后所有对话都不会再触发自动拦截（边界页里自己加的拦截规则仍独立生效）', 'Turns off built-in blocking across all chats (your Custom Block Rules stay active)')),
+                  bi('关闭后停用内置安全拦截（自定义拦截规则仍独立生效）', 'Disables built-in blocking globally (custom rules stay active)')),
               ),
               h(Switch, {
                 checked: globalSafetyOn,
@@ -1511,8 +1508,8 @@ export function HandoffTab({ view, themeId = '' }) {
                 'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
               },
                 h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('✦ 智选压缩（活跃期任务收口自动压）', '✦ Smart Compact (Active Phase Wrap-Up)')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('对话进行中趁阶段性收口先存档再自动压缩（需 L2/L3），区别于下方闲置期裁剪冷缓存', 'Archives notes & compacts on active phase wrap-up (L2/L3), distinct from idle cold trim below'))),
+                  h('div', { style: { fontSize: 12 } }, bi('✦ 智选压缩', '✦ Smart Compact')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('任务收口时先存档再压缩（需 L2/L3）', 'Save & compact on phase wrap-up (L2/L3)'))),
                 h(Switch, { checked: smartOn, onChange: on => void updateSecConfig({ tacticalModes: { smartCompact: on, ...(on ? { autoCompact: true } : {}) } }) })),
               h('div', {
                 className: 'dnb-cell',
@@ -1523,23 +1520,23 @@ export function HandoffTab({ view, themeId = '' }) {
                 'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
               },
                 h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('🧊 裁剪冷缓存（闲置过期省钱裁剪）', '🧊 Trim Cold Cache (KV Cache Safe)')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('绝不在热缓存窗口内硬压；仅当闲置超时且达门槛后才先剪枝、再归档、再合规压缩', 'Never disrupts warm prefix cache; prunes, archives & compacts only after idle TTL + token threshold'))),
+                  h('div', { style: { fontSize: 12 } }, bi('🧊 裁剪冷缓存', '🧊 Trim Cold Cache')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('续跑冷缓存会把全部上下文重啃一遍；先裁旧输出再压省钱', 'Resuming cold cache re-reads all context; trim stale outputs first'))),
                 h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) })),
               h('div', {
                 className: 'dnb-cell',
                 style: { justifyContent: 'space-between', gap: 8 },
                 'data-cui-settings-cold-auto-trim': '1',
-                'data-cui-tip-title': bi('到点自动裁剪冷缓存（严格 L3 参谋长专属）', 'Idle Auto-Trim Cold Cache (Strict L3 Chief Only)'),
-                'data-cui-tip-meta': bi('四级权限隔离 · 默认关闭', 'Tier Guarded'),
-                'data-cui-tip': bi('严格遵循四级分类权限：只有当本对话开启「L3 · 参谋长模式」且打开此开关后，才会在闲置满设定分钟数后自动裁剪冷缓存；L0 顾问 / L1 助手 / L2 参谋最多仅给建议，绝不自动裁剪。', 'Strict 4-tier guard: auto-trim executes ONLY when permissionMode is L3 Chief AND this switch is enabled; L0-L2 suggest only.'),
+                'data-cui-tip-title': bi('到点自动裁剪（仅 L3 生效）', 'Auto-Trim on Idle (L3 Only)'),
+                'data-cui-tip-meta': bi('仅 L3 自动 · 默认关', 'L3 Guarded'),
+                'data-cui-tip': bi('仅 L3 参谋长 + 本开关开启时才自动裁剪；L0–L2 只给建议。', 'Auto-trims ONLY in L3 Chief mode with this toggle; L0–L2 suggest only.'),
               },
                 h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('到点自动裁剪冷缓存（仅 L3 参谋长模式生效）', 'Auto-Trim Cold Cache (L3 Chief Mode Only)')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('严格按四级权限：开启「L3 参谋长模式」且打开此开关才自动裁剪；L0 / L1 / L2 最多给建议', 'Requires L3 Chief mode + this toggle; L0/L1/L2 only show suggestions'))),
+                  h('div', { style: { fontSize: 12 } }, bi('到点自动裁剪（仅 L3 生效）', 'Auto-Trim on Idle (L3 Only)')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('仅 L3 参谋长 + 本开关开启才自动执行，L0–L2 只给建议', 'Runs automatically only in L3 Chief; L0–L2 suggest only'))),
                 h(Switch, { checked: coldAuto, disabled: !coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeAutoSilent: on } }) })),
               h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
-                h('span', { style: { fontSize: 12 } }, bi('多少分钟算冷缓存 (TTL) / 触发门槛 (Tokens)', 'Cold Cache TTL (min) / Min Tokens')),
+                h('span', { style: { fontSize: 12 } }, bi('冷缓存时长 (分) / 门槛 (Tokens)', 'Cold TTL (min) / Min Tokens')),
                 h('div', { style: { display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' } },
                   [15, 30, 60, 120].map(m =>
                     h('button', {
@@ -1577,8 +1574,8 @@ export function HandoffTab({ view, themeId = '' }) {
                   }))),
               h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
                 h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('已完成子代理自动沉淀收纳（不删原生日志）', 'Auto-Precipitate & Retire Completed Subagents')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('将完工子代理结论提炼入本会话档案柜并从主队列收纳，绝不改写 DSH 原生 JSONL', 'Distills completed subagents into Cabinet cleanly without touching host JSONL logs'))),
+                  h('div', { style: { fontSize: 12 } }, bi('已完成子代理自动沉淀（不删原日志）', 'Auto-Archive Completed Subagents')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('完工子代理结论写入本局档案柜并从主队列收纳，不改原生 JSONL', 'Distills completed subagents into Cabinet without touching host JSONL'))),
                 h(Switch, { checked: retireOn, onChange: on => void updateSecConfig({ tacticalModes: { subagentAutoRetireEnabled: on } }) })),
               h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
                 h('span', { style: { fontSize: 12 } }, bi('子代理完工后自动收纳等待（分钟）', 'Retire Delay After Completion (min)')),
@@ -1597,7 +1594,7 @@ export function HandoffTab({ view, themeId = '' }) {
               h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
                 h('div', { style: { minWidth: 0 } },
                   h('div', { style: { fontSize: 12 } }, bi('伴侣拓展全局勿扰模式 (Presence DnD)', 'Companion Extensions Do-Not-Disturb')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('开启后伴侣扩展停发闲聊发言，Presence 状态广播为 dnd', 'Silences companion chatter and broadcasts presenceMode=dnd'))),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('开启后伴侣扩展停止闲聊发言并广播 dnd', 'Silences companion chatter and broadcasts presenceMode=dnd'))),
                 h(Switch, { checked: presDnd, onChange: on => void updateSecConfig({ extensions: { presenceDnd: on } }) })),
             )
           })(),

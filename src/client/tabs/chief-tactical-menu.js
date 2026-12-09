@@ -166,20 +166,20 @@ export function ChiefTacticalMenu({
             { style: { flex: 1, minWidth: 0 } },
             h('div', { style: { fontSize: 12, fontWeight: 500, color: autoCompactOn ? 'var(--dnb-accent)' : 'var(--dnb-text)', display: 'flex', alignItems: 'center', gap: 6 } },
               h(Icon, { name: 'layers', size: 12.5, style: { color: autoCompactOn ? 'var(--dnb-accent)' : 'var(--dnb-text-3)' } }),
-              bi('活跃期自动压缩策略（每轮检查）', 'Active Compaction Mode')),
+              bi('自动压缩', 'Auto Compact')),
             h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 1, lineHeight: 1.4 } },
               !autoCompactOn
-                ? bi('已关闭；可随时点击下方两种策略任一开启', 'Auto-compact OFF (pick either strategy below to enable)')
+                ? bi('已关闭，点下方任一模式开启', 'Off — choose a mode below')
                 : (isSmartCompact
-                    ? bi('✦ 智选压缩生效中：每段任务收口时先存档再自动压缩', '✦ Smart Compact ON: saves notes & compacts on wrap-up')
+                    ? bi('✦ 智选：收口时先存档再压', '✦ Smart: archive & compact on wrap-up')
                     : (thresholdMode === 'tokens'
-                        ? bi(`📏 定额自动压缩生效中：对话达到 ${thresholdInputVal} 时先存档再压缩`, `📏 Quota Auto-Compact ON: triggers at ${thresholdInputVal}`)
-                        : bi(`📏 定额自动压缩生效中：对话占满 ${pct}% 时先存档再压缩`, `📏 Quota Auto-Compact ON: triggers at ${pct}%`)))),
+                        ? bi(`📏 定额：达 ${thresholdInputVal} 先存档再压`, `📏 Quota: triggers at ${thresholdInputVal}`)
+                        : bi(`📏 定额：达 ${pct}% 先存档再压`, `📏 Quota: triggers at ${pct}%`)))),
           ),
           h('div', {
             style: { flexShrink: 0 },
-            'data-cui-tip-title': bi('活跃期自动压缩总开关', 'Active Auto-Compact Switch'),
-            'data-cui-tip': bi('控制「✦ 智选压缩」和「📏 定额自动压缩」是否在对话进行中自动触发（需 L2 参谋或 L3 参谋长权限）。下方「🧊 裁剪冷缓存」为闲置期独立机制。', 'Enables active-phase auto compaction in L2/L3. Cold cache trimming below runs independently after idle.'),
+            'data-cui-tip-title': bi('自动压缩开关', 'Auto Compact'),
+            'data-cui-tip': bi('控制活跃期自动压缩（需 L2/L3）。下方裁剪冷缓存为闲置期独立机制。', 'Controls active-phase auto compact (L2/L3). Cold trim below runs after idle.'),
           },
           h(Switch, { checked: autoCompactOn, onChange: v => toggleTacticalField('autoCompact', v) })),
         ),
@@ -198,7 +198,7 @@ export function ChiefTacticalMenu({
             onClick: () => toggleTacticalField('smartCompact', true),
           },
             h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi(smartMeta.labelZh, smartMeta.labelEn)),
-            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('任务收口自动压', 'On phase wrap-up')),
+            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('收口自动压', 'On wrap-up')),
           ),
           h('button', {
             type: 'button',
@@ -212,7 +212,7 @@ export function ChiefTacticalMenu({
             onClick: () => toggleTacticalField('thresholdCompact', true),
           },
             h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi(thresholdMeta.labelZh, thresholdMeta.labelEn)),
-            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('固定水位线触发', 'At % / Token cap')),
+            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('到水位就压', 'At % / tokens')),
           ),
         ),
         !isSmartCompact
@@ -385,10 +385,10 @@ export function ChiefTacticalMenu({
               bi(coldMeta.labelZh, coldMeta.labelEn)),
             h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 1, lineHeight: 1.4 } },
               !coldOn
-                ? bi('已关闭；仍可点右侧手动检查裁剪（保护热 KV 缓存）', 'Idle check OFF; click Run to manually check & trim')
+                ? bi('已关闭，仍可点右侧手动裁剪', 'Idle check OFF; click Trim to run manually')
                 : (coldAutoOn
-                    ? bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 到点自动裁剪（${isChiefTier ? 'L3 生效中' : `当前 ${permLabel} · 仅建议`}）`, `Idle >=${coldTtlMin}m · >=${coldMinTokK}K auto-trim (${isChiefTier ? 'L3 ON' : `${permLabel} suggests`})`)
-                    : bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 时在输入框上方提示你再剪`, `Prompts near composer after ${coldTtlMin}m idle & >=${coldMinTokK}K`))),
+                    ? bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 自动裁剪（${isChiefTier ? 'L3 生效' : `${permLabel} 仅建议`}）`, `Idle >=${coldTtlMin}m · >=${coldMinTokK}K auto-trim (${isChiefTier ? 'L3 ON' : `${permLabel} suggests`})`)
+                    : bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 提示裁剪`, `Suggests after ${coldTtlMin}m idle · >=${coldMinTokK}K`))),
           ),
           h(
             'div',
@@ -417,29 +417,29 @@ export function ChiefTacticalMenu({
             className: 'dnb-mini-btn',
             'data-cui-tactical-cold-suggest': '1',
             'data-tone': (coldOn && !coldAutoOn) ? 'accent' : undefined,
-            'data-cui-tip-title': bi('💬 仅提醒建议 · 你点头再剪', '💬 Suggest Only'),
-            'data-cui-tip-meta': bi('全权限通用 · 默认推荐', 'All Tiers · Default'),
-            'data-cui-tip': bi('闲置过期且达到阈值后，仅在主对话输入框上方贴一条极简挂件提醒，由你决定是否点「立即裁剪」。绝不在后台自动动手。', 'Shows a compact composer dock suggestion after idle TTL without touching history automatically.'),
+            'data-cui-tip-title': bi('💬 仅提醒建议', '💬 Suggest Only'),
+            'data-cui-tip-meta': bi('默认推荐', 'Default'),
+            'data-cui-tip': bi('缓存凉了只在输入框上方提示，你点再剪。', 'Shows a pill near composer when cold; trims only when clicked.'),
             style: { justifyContent: 'center', padding: '5px 8px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
             onClick: () => void updateSecConfig({ tacticalModes: { coldResumeEnabled: true, coldResumeAutoSilent: false } }),
           },
             h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('💬 仅提醒建议', '💬 Suggest Only')),
-            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('全权限 · 你点再剪', 'Click to trim')),
+            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('你点再剪', 'Click to trim')),
           ),
           h('button', {
             type: 'button',
             className: 'dnb-mini-btn',
             'data-cui-tactical-cold-auto': '1',
             'data-tone': (coldOn && coldAutoOn) ? 'accent' : undefined,
-            'data-cui-tip-title': bi('⚡ 到点自动裁剪（严格 L3 参谋长专属）', '⚡ Auto-Trim on Idle (Strict L3 Chief Only)'),
-            'data-cui-tip-meta': isChiefTier ? bi('当前 L3 可生效', 'Active in L3') : bi(`当前 ${permLabel} · 仅建议`, `${permLabel} · Suggest`),
-            'data-cui-tip': bi('严格遵循四级分类权限：只有同时开启「L3 · 参谋长模式」且选择本项后，才会闲置满设定分钟后自动剪枝旧输出+存档+压缩；L0/L1/L2 仍只给建议，不自动裁剪。', 'Strict 4-tier guard: auto-trim runs ONLY in L3 Chief mode with this active; L0-L2 still suggest only.'),
+            'data-cui-tip-title': bi('⚡ 到点自动裁剪', '⚡ Auto-Trim on Idle'),
+            'data-cui-tip-meta': isChiefTier ? bi('L3 生效中', 'Active in L3') : bi(`${permLabel} · 仅 L3 生效`, `${permLabel} · L3 Only`),
+            'data-cui-tip': bi('仅 L3 参谋长 + 本项开启时到点自动剪；L0–L2 只给建议。', 'Auto-trims only in L3 Chief mode; L0–L2 suggest only.'),
             style: { justifyContent: 'center', padding: '5px 8px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
             onClick: () => void updateSecConfig({ tacticalModes: { coldResumeEnabled: true, coldResumeAutoSilent: true } }),
           },
             h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('⚡ 到点自动裁剪', '⚡ Auto on Idle')),
             h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } },
-              isChiefTier ? bi('L3 参谋长生效中', 'Active (L3)') : bi('仅 L3 参谋长生效', 'L3 Chief Only')),
+              isChiefTier ? bi('L3 生效中', 'Active (L3)') : bi('仅 L3 生效', 'L3 Chief Only')),
           ),
         ),
         coldOn
@@ -591,7 +591,7 @@ export function ChiefTacticalMenu({
             className: 'dnb-tactical-row',
             style: { padding: '7px 9px' },
             'data-cui-tip-title': bi('🧠 长期记忆（0字节隔离）', '🧠 Long-term Memory'),
-            'data-cui-tip': bi('让助手跨对话记住偏好、红线与工程经验，完全保存在助手侧记事本，不会往主对话上下文塞垃圾。可点「记忆页↗」查看详情。', 'Cross-session memory vault isolated from @lead context.'),
+            'data-cui-tip': bi('跨对话记住偏好、红线与经验，保存在助手独立记忆库，不占用主对话上下文。', 'Cross-session memory vault isolated from @lead context.'),
           },
           h(
             'div',
@@ -617,7 +617,7 @@ export function ChiefTacticalMenu({
             className: 'dnb-tactical-row',
             style: { padding: '7px 9px' },
             'data-cui-tip-title': bi('✅ 完工前核实证据', '✅ Verify Before Done'),
-            'data-cui-tip': bi('要求主对话在宣称任务完成前，必须给出实跑命令输出或文件检查证据，避免口头汇报误导。', 'Requires command or file evidence before marking tasks complete.'),
+            'data-cui-tip': bi('主对话宣称完成前，必须附上实跑命令输出或文件检查结果。', 'Requires command or file evidence before marking tasks complete.'),
           },
           h(
             'div',
@@ -637,7 +637,7 @@ export function ChiefTacticalMenu({
             className: 'dnb-tactical-row',
             style: { padding: '7px 9px' },
             'data-cui-tip-title': bi('📝 极简汇报模式', '📝 Concise Brief'),
-            'data-cui-tip': bi('让助手总结工作进度时用清晰大白话分段讲核心事实和下一步，少套僵硬模板与琐碎参数。', 'Summarizes progress cleanly in plain points without noisy templates.'),
+            'data-cui-tip': bi('进度总结只讲结论要点与下一步，过滤套话和冗余参数。', 'Summarizes progress cleanly in points without boilerplate.'),
           },
           h(
             'div',
@@ -793,12 +793,12 @@ export function ChiefTacticalMenu({
                       'div',
                       { className: 'dnb-disclaimer-box', style: { marginTop: 4 } },
                       h('div', { style: { marginBottom: 4 } },
-                        h('strong', null, '说明 1（模型能力）：'),
-                        '自动检查、存档压缩和规则拦截的效果，主要看你给助手选了哪个大模型。不同模型在拆任务和听指令上的表现差别很大。',
+                        h('strong', null, '模型能力：'),
+                        '自动检查、压缩与拦截效果取决于所选模型，不同模型差异明显。',
                       ),
                       h('div', null,
-                        h('strong', null, '说明 2（规则冲突）：'),
-                        '如果你在项目里加了太多其他的提示词或全局 Rules，可能会和本插件的规则打架，导致重复提醒或跑偏。',
+                        h('strong', null, '规则冲突：'),
+                        '仓库若额外加了大量 Rules，可能与插件规则冲突导致跑偏。',
                       ),
                     )
                   : null,

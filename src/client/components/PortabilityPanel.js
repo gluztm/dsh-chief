@@ -33,7 +33,7 @@ export const CUI_PORTABILITY_SCOPE_OPTIONS = [
     enShort: 'Config & Guards',
     zhTitle: '全局配置与安全防线',
     enTitle: 'Config & Guardrails',
-    zhHint: '包含偏好、主题、共享红线、物理防线与提示词，导前自动脱敏全部密钥。',
+    zhHint: '偏好、主题、共享红线与拦截规则（自动脱敏密钥）。',
     enHint: 'Settings, themes, pinned bounds, guard walls & prompts (secrets redacted).',
   },
   {
@@ -51,7 +51,7 @@ export const CUI_PORTABILITY_SCOPE_OPTIONS = [
     enShort: 'Runtime Logs',
     zhTitle: '运行态与排障日志（只读脱敏）',
     enTitle: 'Runtime & Diagnostics Logs',
-    zhHint: '只勾此项时自动导出零隐私排障日志；导入时严格忽略，不改本地配置。',
+    zhHint: '仅勾此项时导出无隐私排障日志；导入时严格忽略。',
     enHint: 'Selecting only this exports a zero-privacy diagnostics zip; ignored on import.',
   },
 ]
@@ -532,7 +532,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
               {
                 className: 'cui-port-domain-cell',
                 'data-cui-domain-card': 'runtime',
-                'data-cui-tip': bi('仅用于体检或排障，导入时严格忽略、永不覆盖本地状态。', 'Read-only status & redacted audit logs; never written on import.'),
+                'data-cui-tip': bi('仅用于排障诊断，导入时严格忽略。', 'Read-only status & redacted logs; ignored on import.'),
               },
               h(
                 'div',
@@ -548,7 +548,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
               {
                 className: 'cui-port-domain-cell',
                 'data-cui-domain-card': 'config',
-                'data-cui-tip': bi('偏好、主题、红线与物理防线，不含对话记录且凭据自动脱敏。', 'Settings, bounds & walls; excludes chat history and redacts secrets.'),
+                'data-cui-tip': bi('偏好、主题与规则，不含会话内容且自动脱敏密钥。', 'Settings, bounds & walls; excludes chat history and redacts secrets.'),
               },
               h(
                 'div',
@@ -564,7 +564,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
               {
                 className: 'cui-port-domain-cell',
                 'data-cui-domain-card': 'vault',
-                'data-cui-tip': bi('记忆、锁定画像、日记、手记、档案柜与冷库（0 字节隔离，约 ' + (diagInfo?.estimatedTokens || 0) + ' tokens）。', 'Memory, profile, diary, archives & cold vault (~' + (diagInfo?.estimatedTokens || 0) + ' tokens snapshot).'),
+                'data-cui-tip': bi('记忆、画像、日记、手记、档案与冷库（0 字节隔离，约 ' + (diagInfo?.estimatedTokens || 0) + 'T）。', 'Memory, profile, diary, archives & cold vault (~' + (diagInfo?.estimatedTokens || 0) + ' tokens).'),
               },
               h(
                 'div',
@@ -604,7 +604,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
                 className: 'dnb-mini-btn',
                 'data-cui-action-retire-subagents': '1',
                 'data-cui-tip-title': bi('📦 沉淀已完成子代理', '📦 Archive Completed Subagents'),
-                'data-cui-tip': bi('把已完工子代理的关键结论提炼存入本局档案柜并从主队列收纳，绝不改写 DSH 原生 JSONL 日志。', 'Distills completed subagents into Session Cabinet cleanly without touching host JSONL logs.'),
+                'data-cui-tip': bi('提炼完工子代理结论写入本局档案并收纳，不改原生日志。', 'Distills completed subagents into Cabinet without touching host JSONL.'),
                 disabled: Boolean(busyAction),
                 onClick: async () => {
                   setBusyAction('retire')
@@ -637,7 +637,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
                   reportHygieneResult(
                     'ok',
                     nextSmart
-                      ? bi('✦ 已开启「智选压缩」：活跃期任务收口将自动先存档再压缩', '✦ Smart Compact enabled for active turns')
+                      ? bi('✦ 已开「智选压缩」：任务收口时先存档再压', '✦ Smart Compact enabled')
                       : bi('已关闭「智选压缩」偏好', 'Smart Compact disabled'),
                   )
                 },
@@ -652,7 +652,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
                 disabled: Boolean(busyAction),
                 onClick: () => void executePortabilityColdCompact(false),
               }, (busyAction === 'cold-compact' || busyAction === 'cold-compact-force')
-                ? bi('瘦身中…', 'Compacting…')
+                ? bi('裁剪中…', 'Trimming…')
                 : bi(portColdMeta.labelZh, portColdMeta.labelEn)),
             ),
           ),

@@ -437,7 +437,7 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
             : null,
           vOtherPendingCount > 0 && inboxScope === 'session'
             ? h('div', { className: 'cui-vs-inbox-digest' },
-                bi(`另有 ${vOtherPendingCount} 条旧对话遗留手记未分拣，点上方「全部 (${vAllPendingCount})」即可集中查看或一键分拣。`,
+                bi(`另有 ${vOtherPendingCount} 条历史手记，点上方「全部 (${vAllPendingCount})」查看或分拣。`,
                   `${vOtherPendingCount} older note(s) live in other sessions; click "All (${vAllPendingCount})" above to view or sort them.`))
             : null,
           vData && vData.lastDigest && vData.lastDigest.processedCount > 0
@@ -477,7 +477,7 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
                     }, h(Icon, { name: 'trash', size: 11 })),
                   ))
               : h('div', { className: 'cui-vs-inbox-empty' },
-                  bi('当前无待分拣手记；平时语音聊过或口述的内容会先落在此处，经梦境漫游自动归入「记忆」或「资料」。',
+                  bi('暂无待分拣手记；语音口述内容暂存此处，经梦境整理入库。',
                     'Inbox is empty. Spoken thoughts queue here until Dream Roam sorts them into Memory or Docs.')),
           ),
         )

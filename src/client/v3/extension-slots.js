@@ -121,7 +121,7 @@ export function CuiSatellitesCard({ view }) {
       ),
     ),
     sats.length === 0
-      ? h('div', { className: 'cui-ext-empty' }, bi('当前未接入外部伴侣插件。安装遵循 dsh-chief.extension/v1 契约的卫星包后将自动在此列出并支持热插拔启停。', 'No companion plugins connected yet. Any satellite implementing dsh-chief.extension/v1 will appear here automatically.'))
+      ? h('div', { className: 'cui-ext-empty' }, bi('未接入外部伴侣插件；安装 dsh-chief.extension/v1 扩展包后自动显示。', 'No companion plugins connected yet. Any satellite implementing dsh-chief.extension/v1 will appear here automatically.'))
       : h(
           'div',
           { className: 'cui-ext-list' },
