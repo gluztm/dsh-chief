@@ -209,7 +209,7 @@ export function createSubagentRuntime(deps) {
   function getSubagentRoster(runtime, sessionId, board) {
     const rt = runtime || deps.hostState.activeRuntime
     const rootId = resolveRootSessionId(sessionId)
-    const agents = rt ? rt.get('agents') : null
+    const agents = rt && typeof rt.get === 'function' ? rt.get('agents') : null
     const cached = deps.hostState.subagentTreeCache.get(rootId) || []
     const byName = new Map()
     let locks = {}
@@ -1031,16 +1031,19 @@ export function createSubagentRuntime(deps) {
     return {
       runtime: rt,
       hostState: deps.hostState,
-      getLlm: () => deps.hostState.activeLlm || (rt ? rt.get('llm') : null),
-      getAttachments: () => safe(() => (rt ? rt.get('attachments') : null), null),
+      getLlm: () => deps.hostState.activeLlm || (rt && typeof rt.get === 'function' ? rt.get('llm') : null),
+      getAttachments: () => safe(() => (rt && typeof rt.get === 'function' ? rt.get('attachments') : null), null),
       getSessionCwd: (sid) => getSessionCwd(rt, sid),
       getAgentStatus(sid) {
-        const agents = rt ? rt.get('agents') : null
+        const agents = rt && typeof rt.get === 'function' ? rt.get('agents') : null
         const ag = agents && typeof agents.get === 'function' ? agents.get(sid) : null
         return (ag && ag.status) || 'idle'
       },
       async measureSessionTokens(sid, agentArg) {
         return getSessionContextBreakdown(rt, sid, agentArg)
+      },
+      getSessionContextBreakdownSync(sid, agentArg) {
+        return safe(() => getSessionContextBreakdown(rt, sid, agentArg), null)
       },
       composeHandoffFromNarrative(opts) {
         return composeHandoffFromNarrative(opts)
@@ -1062,10 +1065,15 @@ export function createSubagentRuntime(deps) {
       resolveRootSessionId,
       resolveAgentIdentity,
       refreshSubagentTree,
+      getSubagentRoster: (sid, b) => getSubagentRoster(rt, sid, b),
+      transcriptTimes,
       boardForSession,
       boardFileFor,
       sharedBoardFile: boardFile,
       loadBoard,
+      saveBoard,
+      withBoardLock,
+      invalidateDigestCacheForSession: (sid) => (typeof deps.invalidateDigestCacheForSession === 'function' ? deps.invalidateDigestCacheForSession(sid) : undefined),
       sessionName,
       findLiveCallerAgent,
       runAction,

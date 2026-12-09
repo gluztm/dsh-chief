@@ -15,6 +15,8 @@ import {
 import { getChiefActiveWork, summarizeLlmLedger } from './chief-state.js'
 import { resolveProjectKey, getArchiveMeta, getThreeTierArchiveCounts } from '../memory/archives.js'
 import { ensureDefaultGuardWallPresets } from './guard-wall-presets.js'
+import { evaluateColdResumeStateSync } from '../extensions/hygiene-cold-compact.js'
+import { computeSubagentRetirementStatus } from '../extensions/hygiene-subagent-retire.js'
 import { DEFAULT_CHIEF_PERMISSION_MODE, HUMAN_BOUNDS_CONFIRM_TOKEN, listGuardWalls } from '../chief-executor.js'
 import {
   BACKEND_BUILD,
@@ -25,7 +27,7 @@ import {
 } from '../board/board-schema.js'
 
 export async function handleSnapshot(ctx, req, res) {
-  const { runtime, archiveTarget, boardFileFor, boardForSession, boundaries, fetchTeamTasks, getSessionContextBreakdown, probeSubagentSupport, refreshSubagentTree, resolveAgentIdentity, resolveRootSessionId, sendJson, resolveBoundRootSid, collectDeskItemsForUi } = ctx
+  const { runtime, archiveTarget, boardFileFor, boardForSession, boundaries, fetchTeamTasks, getSessionContextBreakdown, makeChiefDeps, probeSubagentSupport, refreshSubagentTree, resolveAgentIdentity, resolveRootSessionId, sendJson, resolveBoundRootSid, collectDeskItemsForUi } = ctx
   try {
     let sessionId = ''
     try {
@@ -89,6 +91,36 @@ export async function handleSnapshot(ctx, req, res) {
       counts: getThreeTierArchiveCounts(boundRootSid, flippedIds, sessionArchOpt),
     }
     const hostCompat = probeSubagentSupport(runtime)
+    const contextUsage = sessionId ? getSessionContextBreakdown(runtime, sessionId) : null
+    const chiefDeps = typeof makeChiefDeps === 'function'
+      ? makeChiefDeps(runtime)
+      : {
+          runtime,
+          hostState: ctx.deps && ctx.deps.hostState,
+          resolveRootSessionId,
+          boardForSession,
+          boardFileFor,
+          getSessionContextBreakdownSync: (s, ag) => getSessionContextBreakdown(runtime, s, ag),
+        }
+    const coldResume = sessionId
+      ? evaluateColdResumeStateSync(chiefDeps, { sessionId: rootSid, usage: contextUsage, state: secState, board })
+      : null
+    const retireInfo = sessionId
+      ? computeSubagentRetirementStatus(chiefDeps, { sessionId: rootSid, state: secState, board })
+      : { completedAllCount: 0, completedRetirableCount: 0, archivedCount: 0, archivedSubagents: [] }
+    const extBus = ctx.deps && ctx.deps.hostState && ctx.deps.hostState.extensionBus
+    const extensionsMeta = extBus && typeof extBus.getStatusSummary === 'function'
+      ? extBus.getStatusSummary(rootSid)
+      : {
+          apiVersion: 'dsh-chief.extension/v1',
+          satellitesCount: 0,
+          activeSatellitesCount: 0,
+          contextProvidersCount: 0,
+          allDisconnected: Boolean(effCfg.extensions && effCfg.extensions.allDisconnected),
+          presenceMode: (effCfg.extensions && effCfg.extensions.presenceDnd) ? 'dnd' : (effCfg.runMode === 'managed' ? 'away' : (effCfg.runMode === 'patrol' ? 'working' : 'casual')),
+          presenceDnd: Boolean(effCfg.extensions && effCfg.extensions.presenceDnd),
+          extContextMaxTokens: (effCfg.extensions && effCfg.extensions.extContextMaxTokens) || 1500,
+        }
     sendJson(res, 200, {
       ok: true,
       board,
@@ -142,7 +174,16 @@ export async function handleSnapshot(ctx, req, res) {
         mailboxCount,
         linkedPeersCount: Math.max(0, cluster.length - 1),
         activeWork: getChiefActiveWork(rootSid),
-        contextUsage: sessionId ? getSessionContextBreakdown(runtime, sessionId) : null,
+        contextUsage,
+        coldResume,
+        archivedSubagents: retireInfo.archivedSubagents,
+        hygieneStatus: {
+          completedAllCount: retireInfo.completedAllCount,
+          completedRetirableCount: retireInfo.completedRetirableCount,
+          archivedCount: retireInfo.archivedCount,
+        },
+        extensions: effCfg.extensions,
+        extensionsMeta,
       },
       archiveMeta,
       deskItems: boundRootSid ? collectDeskItemsForUi(runtime, boundRootSid, board.activeCabinetId) : [],

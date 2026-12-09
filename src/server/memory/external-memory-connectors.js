@@ -19,7 +19,7 @@ import { clamp, scrubExternalMemoryText, isAllowedCredentialEnvName, isUnsafeLoc
 
 const MCP_PROTOCOL_VERSION = '2024-11-05'
 const MCP_CACHE_TTL_MS = 60_000
-const MCP_CLIENT_INFO = { name: 'dsh-chief', version: '2.5.0' }
+const MCP_CLIENT_INFO = { name: 'dsh-chief', version: '2.6.0' }
 export const MAX_MEMORY_INDEX_LINES = 200
 const mcpSessionCache = new Map()
 let rpcSeq = 1
@@ -742,6 +742,7 @@ export function markdownVaultPrefetch(slotCfg, { query, topK = 5 }) {
 /* ----------------------------------------------------- builtin-md & discovery */
 
 export const EXT_MEM_CATEGORIES = ['preference', 'rule', 'decision', 'lesson', 'bond']
+const BUILTIN_ACCEPTED_CATEGORIES = [...EXT_MEM_CATEGORIES, 'vibe']
 
 const KEYWORD_STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'have', 'will', 'your', 'about', 'just',
@@ -829,6 +830,8 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
     let hits = 0
     let lastActive = ''
     let supersededBy = ''
+    let customSource = ''
+    let customWeight = ''
     for (const part of parts) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(part)) {
         if (!date) date = part
@@ -836,7 +839,7 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
         id = part.slice(3).trim()
       } else if (part.startsWith('cat=')) {
         const c = part.slice(4).trim()
-        if (EXT_MEM_CATEGORIES.includes(c)) category = c
+        if (BUILTIN_ACCEPTED_CATEGORIES.includes(c)) category = c
       } else if (part.startsWith('pin=')) {
         const p = part.slice(4).trim()
         pinned = p === '1' || p === 'true'
@@ -847,6 +850,10 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
         if (/^\d{4}-\d{2}-\d{2}$/.test(l)) lastActive = l
       } else if (part.startsWith('sup=') || part.startsWith('superseded=')) {
         supersededBy = part.slice(part.indexOf('=') + 1).trim().slice(0, 80)
+      } else if (part.startsWith('src=')) {
+        customSource = part.slice(4).trim().slice(0, 80)
+      } else if (part.startsWith('w=')) {
+        customWeight = part.slice(2).trim().slice(0, 16)
       }
     }
     if (!id) id = `line-${lineIndex}`
@@ -868,7 +875,8 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
       daysSince: vit.daysSince,
       stage: vit.stage,
       keywords: extractMemoryKeywords(text),
-      source: 'MEMORY.md',
+      source: customSource || 'MEMORY.md',
+      ...(customWeight ? { weight: customWeight } : {}),
       evidence: 'recorded',
       lineIndex,
     }
@@ -908,12 +916,19 @@ function formatBuiltinLine(item) {
   const id = item.id && !String(item.id).startsWith('line-')
     ? item.id
     : `cm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-  const cat = EXT_MEM_CATEGORIES.includes(item.category) ? item.category : inferMemoryCategory(item.text)
+  const cat = BUILTIN_ACCEPTED_CATEGORIES.includes(item.category) ? item.category : inferMemoryCategory(item.text)
   const pin = item.pinned ? 1 : 0
   const hits = Math.max(0, Math.round(Number(item.hits) || 0))
   const last = item.lastActive && /^\d{4}-\d{2}-\d{2}$/.test(item.lastActive) ? item.lastActive : dateStr
   const sup = item.supersededBy ? ` | sup=${String(item.supersededBy).replace(/[\]|\r\n]/g, '').trim().slice(0, 80)}` : ''
-  return `- [${dateStr} | id=${id} | cat=${cat} | pin=${pin} | hits=${hits} | last=${last}${sup}] ${item.text}`
+  const rawSrc = item.source && item.source !== 'MEMORY.md'
+    ? String(item.source).replace(/[\]|\r\n]/g, '').trim().slice(0, 80)
+    : ''
+  const srcMeta = rawSrc ? ` | src=${rawSrc}` : ''
+  const wMeta = item.weight && item.weight !== 'normal'
+    ? ` | w=${String(item.weight).replace(/[\]|\r\n]/g, '').trim().slice(0, 16)}`
+    : ''
+  return `- [${dateStr} | id=${id} | cat=${cat} | pin=${pin} | hits=${hits} | last=${last}${sup}${srcMeta}${wMeta}] ${item.text}`
 }
 
 function writeBuiltinLinesAtomic(file, lines) {
@@ -960,11 +975,13 @@ export function addBuiltinMemoryItem(rawText, customDir = '', opts = {}) {
   }
   const dateStr = new Date().toISOString().slice(0, 10)
   const id = `cm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-  const category = (opts && typeof opts.category === 'string' && EXT_MEM_CATEGORIES.includes(opts.category))
+  const category = (opts && typeof opts.category === 'string' && BUILTIN_ACCEPTED_CATEGORIES.includes(opts.category))
     ? opts.category
     : inferMemoryCategory(cleaned)
   const pinned = Boolean(opts && opts.pinned)
-  const line = `${formatBuiltinLine({ id, date: dateStr, lastActive: dateStr, category, pinned, hits: 0, text: cleaned })}\n`
+  const customSource = opts && typeof opts.source === 'string' ? opts.source.trim().slice(0, 80) : ''
+  const customWeight = opts && typeof opts.weight === 'string' ? opts.weight.trim().slice(0, 16) : ''
+  const line = `${formatBuiltinLine({ id, date: dateStr, lastActive: dateStr, category, pinned, hits: 0, source: customSource, weight: customWeight, text: cleaned })}\n`
   const header = '# DSH 助手记忆本 (MEMORY.md)\n\n> 本文件为纯文本 Markdown，你可以随时用记事本或 Obsidian 打开修改；仅对助手生效，对主对话 @lead 保持 0 字节隔离。\n\n'
   const prev = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : header
   const nextContent = prev.endsWith('\n') || !prev ? (prev + line) : (prev + '\n' + line)
@@ -984,7 +1001,8 @@ export function addBuiltinMemoryItem(rawText, customDir = '', opts = {}) {
     hits: 0,
     ...computeMemoryVitality({ date: dateStr, lastActive: dateStr, pinned, hits: 0 }, halfLifeDays),
     keywords: extractMemoryKeywords(cleaned),
-    source: 'MEMORY.md',
+    source: customSource || 'MEMORY.md',
+    ...(customWeight ? { weight: customWeight } : {}),
     evidence: 'recorded',
   }
   return {
@@ -1015,7 +1033,7 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
       ? clamp(scrubExternalMemoryText(patchFields.text.replace(/[\r\n]+/g, ' ')), 360)
       : parsed.text
     if (!cleanText) return line
-    const nextCat = (typeof patchFields.category === 'string' && EXT_MEM_CATEGORIES.includes(patchFields.category))
+    const nextCat = (typeof patchFields.category === 'string' && BUILTIN_ACCEPTED_CATEGORIES.includes(patchFields.category))
       ? patchFields.category
       : parsed.category
     const nextPin = typeof patchFields.pinned === 'boolean' ? patchFields.pinned : parsed.pinned
@@ -1038,6 +1056,8 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
       pinned: nextPin,
       hits: nextHits,
       supersededBy: nextSup,
+      source: parsed.source || '',
+      weight: parsed.weight || '',
       text: cleanText,
     })
   })

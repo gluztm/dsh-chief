@@ -46,7 +46,7 @@ const CUI_MEM_BUCKET_META = {
 }
 
 export function cuiMemBucket(rawCat) {
-  if (rawCat === 'bond') return 'bond'
+  if (rawCat === 'bond' || rawCat === 'vibe') return 'bond'
   if (rawCat === 'decision' || rawCat === 'lesson' || rawCat === 'clue') return 'clue'
   return 'preference'
 }

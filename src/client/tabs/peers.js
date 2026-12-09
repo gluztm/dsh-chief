@@ -27,6 +27,8 @@ import {
   emergencyStopBubble,
   dispatchBubbleHarness,
   refreshBubbleDiscovery,
+  retireSubagentsApi,
+  restoreArchivedSubagentApi,
   copyText,
 } from '../api.js'
 import { Icon, AccCard } from '../components/common.js'
@@ -369,11 +371,18 @@ export function PeersTab({ view, themeId = '' }) {
   const meta = view.chiefMeta || {}
   const selfRootId = view.sessionId || ''
   const rawPeers = Array.isArray(sec.peers) ? sec.peers : []
+  const archivedSubagents = Array.isArray(meta.archivedSubagents) ? meta.archivedSubagents : []
+  const archivedIdSet = new Set(archivedSubagents.map(x => String((x && x.id) || '')).filter(Boolean))
+  const archivedNameSet = new Set(archivedSubagents.map(x => String((x && x.name) || '')).filter(Boolean))
   const hiddenProbePeers = view.showInternalProbes
     ? []
     : rawPeers.filter(p => p && p.kind === 'subagent' && p.status !== 'running' && isInternalProbeName(p.name || p.key))
+  const hiddenArchivedPeers = rawPeers.filter(
+    p => p && p.kind === 'subagent' && p.status !== 'running' && (archivedIdSet.has(String(p.id || '')) || archivedNameSet.has(String(p.name || ''))),
+  )
   const hiddenProbeSet = new Set(hiddenProbePeers)
-  const peers = rawPeers.filter(p => p && p.kind !== 'stale' && !hiddenProbeSet.has(p))
+  const hiddenArchivedSet = new Set(hiddenArchivedPeers)
+  const peers = rawPeers.filter(p => p && p.kind !== 'stale' && !hiddenProbeSet.has(p) && !hiddenArchivedSet.has(p))
   const otherSessions = Array.isArray(sec.otherSessions) ? sec.otherSessions : []
   const mailbox = Array.isArray(sec.mailbox) ? sec.mailbox : []
 
@@ -564,6 +573,8 @@ export function PeersTab({ view, themeId = '' }) {
   const [linkLayout, setLinkLayout] = React.useState({ w: 0, h: 0, links: [] })
   const [refreshingDock, setRefreshingDock] = React.useState(false)
   const [expandedMailIds, setExpandedMailIds] = React.useState({})
+  const [archivedDrawerOpen, setArchivedDrawerOpen] = React.useState(false)
+  const [retireBusyKey, setRetireBusyKey] = React.useState('')
 
   const handleRefreshDock = async (e) => {
     if (e && typeof e.stopPropagation === 'function') e.stopPropagation()
@@ -1359,6 +1370,69 @@ export function PeersTab({ view, themeId = '' }) {
               ),
             ),
           ),
+        ),
+
+        h(
+          'div',
+          { className: 'cui-arch-sub-drawer', 'data-cui-archived-subagents': '1' },
+          h(
+            'div',
+            { className: 'cui-arch-sub-head' },
+            h('button', {
+              type: 'button',
+              className: 'cui-arch-sub-toggle',
+              'data-cui-archived-toggle': '1',
+              'data-open': archivedDrawerOpen ? '1' : '0',
+              onClick: () => setArchivedDrawerOpen(v => !v),
+            },
+            h(Icon, { name: 'chevron', size: 12 }),
+            h('span', null, bi(`已沉淀归档子代理 (${archivedSubagents.length})`, `Archived Subagents (${archivedSubagents.length})`))),
+            h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              'data-cui-peers-retire-btn': '1',
+              disabled: retireBusyKey === 'retire',
+              onClick: async () => {
+                setRetireBusyKey('retire')
+                try {
+                  const res = await retireSubagentsApi({ sessionId: selfRootId })
+                  if (res && res.ok) {
+                    patch({ notice: res.retiredCount > 0 ? bi(`📦 已沉淀收纳 ${res.retiredCount} 个已完成子代理`, `Archived ${res.retiredCount} completed subagent(s)`) : bi('暂无满足沉淀条件的已完成子代理', 'No completed subagents ready to archive') })
+                  }
+                } finally { setRetireBusyKey('') }
+              },
+            }, retireBusyKey === 'retire' ? bi('沉淀中…', 'Archiving…') : bi('📦 沉淀已完成', '📦 Archive Completed')),
+          ),
+          archivedDrawerOpen
+            ? (archivedSubagents.length === 0
+                ? h('div', { className: 'cui-arch-sub-empty' }, bi('暂未归档任何子代理。当子代理完工并超出闲置窗口后将自动沉淀结论至档案柜并从主队列收纳至此。', 'No archived subagents yet. Completed subagents will auto-precipitate to the Cabinet and retire here.'))
+                : h('div', { className: 'cui-arch-sub-list' },
+                    archivedSubagents.map(item => h('div', { key: item.id || item.name, className: 'cui-arch-sub-row', 'data-cui-archived-row': item.id || item.name },
+                      h('div', { style: { minWidth: 0, flex: 1 } },
+                        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                          h('strong', { style: { fontSize: 12, color: 'var(--cui-text, var(--dnb-text))' } }, `@${item.name || item.id}`),
+                          item.archiveEntryId ? h('button', {
+                            type: 'button',
+                            className: 'dnb-mini-btn',
+                            'data-cui-archived-archive': item.archiveEntryId,
+                            onClick: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, selectedArchiveId: item.archiveEntryId }),
+                          }, `#${item.archiveEntryId}`) : null,
+                        ),
+                        item.summary ? h('div', { className: 'cui-arch-sub-sum' }, String(item.summary).slice(0, 180)) : null,
+                      ),
+                      h('button', {
+                        type: 'button',
+                        className: 'dnb-mini-btn',
+                        'data-cui-archived-restore': item.id || item.name,
+                        disabled: retireBusyKey === (item.id || item.name),
+                        onClick: async () => {
+                          const k = item.id || item.name
+                          setRetireBusyKey(k)
+                          try { await restoreArchivedSubagentApi({ sessionId: selfRootId, target: k }) } finally { setRetireBusyKey('') }
+                        },
+                      }, bi('还原显示', 'Restore')),
+                    ))))
+            : null,
         ),
 
         // Inline External Harness One-Click Dispatch Bar (+ Optional 2-Hop Chain Relay)

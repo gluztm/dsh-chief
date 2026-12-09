@@ -16,6 +16,7 @@ import {
   verifyCapabilityScope,
   mutateGuardWalls,
 } from '../chief-executor.js'
+import { emitChiefLifecycleEvent } from './state-schema.js'
 import {
   CHAT_CAP,
   MAIL_CAP,
@@ -827,6 +828,15 @@ export async function handleApprovalDecision(deps, {
   if (downgradedBlocked) return { ok: false, downgraded: true, error: '当前会话已降级至只读/助手档（L0/L1），拒绝执行历史 L2+ 实权审批' }
   if (hashMismatch) return { ok: false, tampered: true, error: '审批载荷哈希校验失败，已拒绝执行并写入安全审计' }
   if (decision !== 'approve') {
+    emitChiefLifecycleEvent('chief:approval-resolved', {
+      sessionId: rootId,
+      approvalId: found.id,
+      decision: 'reject',
+      status: 'rejected',
+      kind: found.kind || '',
+      operationLabel: found.operationLabel || '',
+      targetLabel: found.targetLabel || '',
+    })
     return {
       ok: true,
       rejected: true,
@@ -1132,6 +1142,16 @@ export async function handleApprovalDecision(deps, {
     || (deps && deps.boardForSession && deps.boardFileFor
       ? deps.boardForSession(deps.boardFileFor(rootId))
       : undefined)
+  emitChiefLifecycleEvent('chief:approval-resolved', {
+    sessionId: rootId,
+    approvalId: updatedApproval.id || found.id,
+    decision: 'approve',
+    status: updatedApproval.status || (execOk ? 'executed' : 'failed'),
+    executed: execOk,
+    kind: found.kind || '',
+    operationLabel: found.operationLabel || '',
+    targetLabel: found.targetLabel || '',
+  })
   return {
     ok: true,
     executed: execOk,

@@ -1,0 +1,448 @@
+/**
+ * hygiene-cold-compact.js
+ *
+ * Cold-Resume Compact (DSH Chief v2.6.0):
+ *   - Strictly protects warm prefix cache (refuses auto/unforced compaction while warm);
+ *   - Once idle >= coldCacheTtlMin AND tokens >= coldResumeMinTokens, runs:
+ *       Stage 1: Host `ctx.toolResultPruner.pruneSession(ag.session)` (zero-cost middle pruning);
+ *       Stage 2: `harvestTurnDetailsToArchive` into Session Cabinet + disk verify;
+ *       Stage 3: Host compliant `/compact` (`compactSessionNow`, preserving tool_call/tool_result pairing).
+ *   - Maintains 0-byte isolation on sessions where Chief is not enabled.
+ */
+
+import {
+  CHAT_CAP,
+  clamp,
+  nextId,
+  formatCompactTokenShort,
+  resolveWorkspaceConfig,
+  normalizeTacticalModes,
+  isChiefSessionEnabled,
+  loadChiefState,
+  mutateChiefState,
+  ensureWorkspace,
+} from '../core/chief-state.js'
+
+const COLD_COMPACT_COOLDOWN_MS = 10 * 60_000
+
+function fallbackMeasureTokensFromAgent(agent) {
+  if (!agent || !agent.session) return null
+  try {
+    let totalTokens = 0
+    let seq = 0
+    let contextWindow = 128_000
+    if (typeof agent.session.ownEvents === 'function') {
+      const events = agent.session.ownEvents() || []
+      seq = events.length
+      for (let i = events.length - 1; i >= 0; i -= 1) {
+        const ev = events[i]
+        const usage = ev && (ev.usage || (ev.message && ev.message.usage) || (ev.data && ev.data.usage))
+        if (usage && typeof usage === 'object') {
+          const calc = (Number(usage.inputTokens) || 0)
+            + (Number(usage.cacheReadTokens) || 0)
+            + (Number(usage.outputTokens) || 0)
+          totalTokens = Number(usage.totalTokens) || calc
+          if (Number(usage.contextWindow) > 0) contextWindow = Number(usage.contextWindow)
+          if (totalTokens > 0) break
+        }
+      }
+    }
+    return totalTokens > 0 ? { totalTokens, contextWindow, seq } : null
+  } catch {
+    return null
+  }
+}
+
+async function resolveAgentHandleAsync(rt, sid) {
+  if (!rt || !sid) return null
+  try {
+    const agents = typeof rt.get === 'function' ? rt.get('agents') : null
+    const live = agents && typeof agents.get === 'function' ? agents.get(sid) : null
+    if (live) return live
+    const ctrl = typeof rt.get === 'function' ? rt.get('sessionController') : null
+    if (ctrl && typeof ctrl.resolveAgent === 'function') {
+      const resolved = await ctrl.resolveAgent(sid)
+      if (resolved && resolved.agent) return resolved.agent
+    }
+  } catch {}
+  return null
+}
+
+function resolveAgentHandleSync(rt, sid) {
+  if (!rt || !sid) return null
+  try {
+    const agents = typeof rt.get === 'function' ? rt.get('agents') : null
+    return agents && typeof agents.get === 'function' ? (agents.get(sid) || null) : null
+  } catch {
+    return null
+  }
+}
+
+export function resolveToolResultPrunerService(rt, agent = null) {
+  if (!rt || typeof rt.get !== 'function') return null
+  try {
+    const presetSvc = rt.get('agentPresets')
+    if (agent && presetSvc && typeof presetSvc.serviceFor === 'function') {
+      try {
+        const scoped = presetSvc.serviceFor(agent, 'toolResultPruner')
+        if (scoped && typeof scoped.pruneSession === 'function') return scoped
+      } catch {}
+    }
+    const direct = rt.get('toolResultPruner')
+    if (direct && typeof direct.pruneSession === 'function') return direct
+  } catch {}
+  return null
+}
+
+export function resolveSessionIdleSnapshot(deps, rootId, { now = Date.now(), state = null, board = null } = {}) {
+  const rid = String(rootId || '').trim()
+  if (!rid || rid === 'global') {
+    return { lastActivityAt: 0, idleMs: 0, idleMin: 0, sources: {} }
+  }
+  const st = state || loadChiefState()
+  const ws = st && st.workspaces && st.workspaces[rid] ? st.workspaces[rid] : null
+  const turnMapAt = deps && deps.hostState && deps.hostState.lastModelTurnAt instanceof Map
+    ? (Number(deps.hostState.lastModelTurnAt.get(rid)) || 0)
+    : 0
+  const wsGuardAt = Number(ws && ws.runtimeGuard && ws.runtimeGuard.lastActivityAt) || 0
+
+  let b = board
+  if (!b && deps && typeof deps.boardForSession === 'function' && typeof deps.boardFileFor === 'function') {
+    try { b = deps.boardForSession(deps.boardFileFor(rid)) } catch {}
+  }
+  const boardSessAt = Number(b && b.sessions && b.sessions[rid] && b.sessions[rid].lastSeen) || 0
+
+  let transcriptAt = 0
+  try {
+    if (deps && typeof deps.transcriptTimes === 'function') {
+      const tMap = deps.transcriptTimes()
+      if (tMap instanceof Map) {
+        transcriptAt = Number(tMap.get(rid)) || 0
+      }
+    }
+  } catch {}
+
+  const lastActivityAt = Math.max(turnMapAt, wsGuardAt, boardSessAt, transcriptAt)
+  const idleMs = lastActivityAt > 0 ? Math.max(0, now - lastActivityAt) : 0
+  const idleMin = lastActivityAt > 0 ? Math.floor(idleMs / 60_000) : 0
+  return {
+    lastActivityAt,
+    idleMs,
+    idleMin,
+    sources: { turnMapAt, wsGuardAt, boardSessAt, transcriptAt },
+  }
+}
+
+export function evaluateColdResumeStateSync(deps, { sessionId = '', now = Date.now(), usage = null, state = null, board = null, agent = null } = {}) {
+  const rawSid = String(sessionId || (agent && agent.id) || '').trim()
+  const rootId = rawSid && deps && typeof deps.resolveRootSessionId === 'function'
+    ? (deps.resolveRootSessionId(rawSid, agent) || rawSid)
+    : rawSid
+  if (!rootId || rootId === 'global') {
+    return {
+      enabled: false,
+      eligible: false,
+      cacheState: 'unknown',
+      idleMs: 0,
+      idleMin: 0,
+      ttlMin: 60,
+      totalTokens: 0,
+      contextWindow: 128_000,
+      minTokens: 60_000,
+      ratioPct: 0,
+      seq: 0,
+      busyRunning: false,
+      cooldownActive: false,
+      prunerAvailable: false,
+      autoSilent: false,
+      permissionMode: 'advisor',
+      reason: 'no-session',
+    }
+  }
+
+  const st = state || loadChiefState()
+  if (!isChiefSessionEnabled(st, rootId)) {
+    return {
+      enabled: false,
+      eligible: false,
+      cacheState: 'unknown',
+      idleMs: 0,
+      idleMin: 0,
+      ttlMin: 60,
+      totalTokens: 0,
+      contextWindow: 128_000,
+      minTokens: 60_000,
+      ratioPct: 0,
+      seq: 0,
+      busyRunning: false,
+      cooldownActive: false,
+      prunerAvailable: false,
+      autoSilent: false,
+      permissionMode: 'advisor',
+      reason: 'session-disabled',
+    }
+  }
+
+  const effCfg = resolveWorkspaceConfig(st, rootId)
+  const tactical = normalizeTacticalModes(effCfg.tacticalModes)
+  const ws = st.workspaces && st.workspaces[rootId] ? st.workspaces[rootId] : null
+  const rg = (ws && ws.runtimeGuard) || {}
+
+  const rt = deps && deps.runtime
+  const liveAgent = agent || resolveAgentHandleSync(rt, rootId)
+  const agStatus = (liveAgent && liveAgent.status)
+    || (deps && typeof deps.getAgentStatus === 'function' ? deps.getAgentStatus(rootId) : 'idle')
+  const busyRunning = agStatus === 'running'
+  const prunerAvailable = Boolean(resolveToolResultPrunerService(rt, liveAgent))
+
+  let resolvedUsage = usage
+  if (!resolvedUsage && deps && typeof deps.getSessionContextBreakdownSync === 'function') {
+    try { resolvedUsage = deps.getSessionContextBreakdownSync(rootId, liveAgent) } catch {}
+  }
+  if (!resolvedUsage && liveAgent) {
+    resolvedUsage = fallbackMeasureTokensFromAgent(liveAgent)
+  }
+
+  const contextWindow = Math.max(1000, Number(resolvedUsage && resolvedUsage.contextWindow) || 128_000)
+  const totalTokens = Math.max(0, Number(resolvedUsage && (resolvedUsage.totalTokens ?? resolvedUsage.usedTokens)) || 0)
+  const seq = Math.max(0, Math.round(Number(resolvedUsage && resolvedUsage.seq) || 0))
+  const ratioPct = contextWindow > 0 ? Math.round((totalTokens / contextWindow) * 100) : 0
+
+  const ttlMin = tactical.coldCacheTtlMin
+  const minTokens = tactical.coldResumeMinTokens
+  const idle = resolveSessionIdleSnapshot(deps, rootId, { now, state: st, board })
+
+  let cacheState = 'unknown'
+  if (idle.lastActivityAt > 0) {
+    cacheState = idle.idleMs >= (ttlMin * 60_000) ? 'cold' : 'warm'
+  }
+
+  const lastCompactRef = Math.max(Number(rg.lastColdCompactAt) || 0, Number(rg.lastCompactedAt) || 0)
+  const cooldownActive = lastCompactRef > 0 && (now - lastCompactRef) < COLD_COMPACT_COOLDOWN_MS
+
+  const enabled = Boolean(tactical.coldResumeEnabled && !effCfg.stopped)
+  const perm = effCfg.permissionMode || 'advisor'
+  const autoSilentAllowed = Boolean(enabled && tactical.coldResumeAutoSilent && (perm === 'strategist' || perm === 'chief'))
+
+  let reason = 'ready'
+  if (!tactical.coldResumeEnabled) reason = 'feature-disabled'
+  else if (effCfg.stopped) reason = 'chief-stopped'
+  else if (busyRunning) reason = 'agent-running'
+  else if (cacheState === 'warm') reason = 'cache-warm'
+  else if (cacheState === 'unknown') reason = 'idle-unknown'
+  else if (totalTokens < minTokens) reason = 'below-min-tokens'
+  else if (cooldownActive) reason = 'cooldown-active'
+
+  const eligible = Boolean(
+    enabled
+    && cacheState === 'cold'
+    && totalTokens >= minTokens
+    && !busyRunning
+    && !cooldownActive,
+  )
+
+  return {
+    enabled,
+    eligible,
+    autoSilent: autoSilentAllowed,
+    cacheState,
+    lastActivityAt: idle.lastActivityAt,
+    idleMs: idle.idleMs,
+    idleMin: idle.idleMin,
+    ttlMin,
+    totalTokens,
+    contextWindow,
+    minTokens,
+    ratioPct,
+    seq,
+    busyRunning,
+    cooldownActive,
+    prunerAvailable,
+    permissionMode: perm,
+    lastColdCompactAt: Number(rg.lastColdCompactAt) || 0,
+    reason,
+  }
+}
+
+export async function evaluateColdResumeState(deps, opts = {}) {
+  const rawSid = String(opts.sessionId || (opts.agent && opts.agent.id) || '').trim()
+  const rootId = rawSid && deps && typeof deps.resolveRootSessionId === 'function'
+    ? (deps.resolveRootSessionId(rawSid, opts.agent) || rawSid)
+    : rawSid
+  let usage = opts.usage || null
+  if (!usage && rootId && rootId !== 'global' && deps && typeof deps.measureSessionTokens === 'function') {
+    try { usage = await deps.measureSessionTokens(rootId, opts.agent || null) } catch {}
+  }
+  return evaluateColdResumeStateSync(deps, { ...opts, usage })
+}
+
+export async function executeColdResumeCompact(deps, {
+  sessionId = '',
+  force = false,
+  trigger = 'manual',
+  by = 'operator',
+} = {}) {
+  const rawSid = String(sessionId || '').trim()
+  if (!rawSid || rawSid === 'global') {
+    return { ok: false, skipped: 'no-session', error: '当前为空白新对话，暂无可瘦身的会话历史' }
+  }
+  const rootId = deps && typeof deps.resolveRootSessionId === 'function'
+    ? (deps.resolveRootSessionId(rawSid) || rawSid)
+    : rawSid
+
+  const st = loadChiefState({ forceDisk: true })
+  if (!isChiefSessionEnabled(st, rootId)) {
+    return { ok: false, skipped: 'session-disabled', error: '当前会话未启用参谋助手（0 字节隔离中）' }
+  }
+
+  const inFlight = deps && deps.hostState && deps.hostState.coldCompactInFlight instanceof Set
+    ? deps.hostState.coldCompactInFlight
+    : null
+  if (inFlight && inFlight.has(rootId)) {
+    return { ok: false, skipped: 'in-flight', error: '冷缓存唤醒瘦身正在执行中，请稍候' }
+  }
+  if (inFlight) inFlight.add(rootId)
+
+  try {
+    const rt = deps && deps.runtime
+    const ag = await resolveAgentHandleAsync(rt, rootId)
+    const evalState = await evaluateColdResumeState(deps, { sessionId: rootId, state: st, agent: ag })
+
+    // Strict KV prefix-cache safeguard: never silently evict a warm cache unless explicitly forced by operator
+    if (!force && evalState.cacheState === 'warm') {
+      return {
+        ok: false,
+        skipped: 'cache-still-warm',
+        state: evalState,
+        error: `前缀缓存仍在热窗口内（已闲置 ${evalState.idleMin}m < ${evalState.ttlMin}m），已自动跳过以免破坏 KV 缓存命中`,
+      }
+    }
+    if (evalState.busyRunning || (ag && ag.status === 'running')) {
+      return {
+        ok: false,
+        skipped: 'busy-running',
+        state: evalState,
+        error: '主对话代理正在运行中，请待本轮收口空闲后再执行瘦身',
+      }
+    }
+    if (!force && trigger === 'auto-silent') {
+      if (!evalState.autoSilent) {
+        return { ok: false, skipped: 'auto-silent-not-allowed', state: evalState }
+      }
+      if (!evalState.eligible) {
+        return { ok: false, skipped: evalState.reason || 'not-eligible', state: evalState }
+      }
+    }
+    if (!deps || typeof deps.compactSessionNow !== 'function') {
+      return { ok: false, skipped: 'no-compaction-service', state: evalState, error: '宿主压缩服务未挂载' }
+    }
+
+    // Stage 1: Zero-cost host toolResultPruner pass (fail-open if host pruner service absent or session missing)
+    let prunedCount = 0
+    let charsRemoved = 0
+    const pruner = resolveToolResultPrunerService(rt, ag)
+    const prunerAvailable = Boolean(pruner)
+    if (pruner && ag && ag.session) {
+      try {
+        const pruneRes = pruner.pruneSession(ag.session)
+        if (pruneRes && typeof pruneRes === 'object') {
+          prunedCount = Array.isArray(pruneRes.pruned) ? pruneRes.pruned.length : 0
+          charsRemoved = Math.max(0, Math.round(Number(pruneRes.charsRemoved) || 0))
+        }
+      } catch {}
+    }
+
+    // Stage 2 + Stage 3: Harvest into Session Cabinet + disk verify -> compliant host compaction
+    const reasonText = evalState.cacheState === 'cold'
+      ? `冷缓存唤醒瘦身（闲置 ${evalState.idleMin}m ≥ ${evalState.ttlMin}m · 占用 ${formatCompactTokenShort(evalState.totalTokens)}）`
+      : `手动冷对话瘦身（占用 ${formatCompactTokenShort(evalState.totalTokens)}）`
+
+    let runHarvestAndCompact = deps && typeof deps.executeHarvestAndCompact === 'function' ? deps.executeHarvestAndCompact : null
+    if (!runHarvestAndCompact) {
+      const compMod = await import('../core/chief-compaction.js')
+      runHarvestAndCompact = compMod && compMod.executeHarvestAndCompact
+    }
+    const compactRes = await runHarvestAndCompact(deps, {
+      sid: rootId,
+      rootId,
+      agent: ag,
+      reason: reasonText,
+      seq: evalState.seq,
+      ratioPct: evalState.ratioPct,
+      totalTokens: evalState.totalTokens,
+      contextWindow: evalState.contextWindow,
+      logLabel: '冷缓存唤醒瘦身',
+    })
+
+    if (!compactRes || !compactRes.ok) {
+      return {
+        ok: false,
+        prunedCount,
+        charsRemoved,
+        prunerAvailable,
+        stateBefore: evalState,
+        error: (compactRes && compactRes.error) || '冷对话压缩未能完成',
+        detail: compactRes,
+      }
+    }
+
+    const nowTs = Date.now()
+    const pruneNote = prunedCount > 0
+      ? `先剪枝 ${prunedCount} 条超长旧工具输出（释放 ${charsRemoved} 字符），再`
+      : ''
+    const tokNote = evalState.totalTokens > 0
+      ? `（压前 ${formatCompactTokenShort(evalState.totalTokens)}/${formatCompactTokenShort(evalState.contextWindow)}，闲置 ${evalState.idleMin}m）`
+      : ''
+    const receiptLine = compactRes.noop
+      ? `- 【🧊 冷缓存瘦身】${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}）；宿主历史暂无需压缩${tokNote}。`
+      : `- 【🧊 冷缓存瘦身】已${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}），并完成宿主合规压缩${tokNote}。`
+
+    mutateChiefState((s) => {
+      const ws = ensureWorkspace(s, rootId)
+      ws.runtimeGuard.lastColdCompactAt = nowTs
+      ws.chat.push({
+        id: nextId('chat'),
+        role: 'chief',
+        kind: 'receipt',
+        text: clamp(receiptLine, 1200),
+        actions: ['🧊 冷缓存瘦身'],
+        at: nowTs,
+      })
+      if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+    })
+
+    if (typeof deps.invalidateDigestCacheForSession === 'function') {
+      try { deps.invalidateDigestCacheForSession(rootId) } catch {}
+    }
+
+    try {
+      const bus = deps && deps.hostState && deps.hostState.extensionBus
+      if (bus && typeof bus.emit === 'function') {
+        bus.emit('chief:session-compact', {
+          sessionId: rootId,
+          via: 'cold-resume',
+          trigger,
+          by,
+          prunedCount,
+          charsRemoved,
+          harvestId: compactRes.harvestId,
+          noop: Boolean(compactRes.noop),
+          totalTokensBefore: evalState.totalTokens,
+        })
+      }
+    } catch {}
+
+    return {
+      ok: true,
+      noop: Boolean(compactRes.noop),
+      prunedCount,
+      charsRemoved,
+      prunerAvailable,
+      harvestId: compactRes.harvestId,
+      compactRes,
+      stateBefore: evalState,
+    }
+  } finally {
+    if (inFlight) inFlight.delete(rootId)
+  }
+}

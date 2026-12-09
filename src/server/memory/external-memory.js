@@ -817,7 +817,7 @@ export function getExternalMemoryRuntimeStatus(rawCfg, { sessionId = '', project
 function enrichMemoryItemForUi(rawItem, halfLifeDays = 21) {
   const item = rawItem && typeof rawItem === 'object' ? rawItem : {}
   const text = String(item.text || item.preview || item.title || '').trim()
-  const category = (typeof item.category === 'string' && EXT_MEM_CATEGORIES.includes(item.category))
+  const category = (typeof item.category === 'string' && (item.category === 'vibe' || EXT_MEM_CATEGORIES.includes(item.category)))
     ? item.category
     : inferMemoryCategory(text)
   const pinned = Boolean(item.pinned)
@@ -951,7 +951,7 @@ export async function listExternalMemoryItems(rawCfg, { limit = 60, sessionId = 
   }
 }
 
-export async function addExternalMemoryItem(rawCfg, { text = '', category = '', pinned = false, sessionId = '', projectKey = '', workspaceCwd = '' } = {}) {
+export async function addExternalMemoryItem(rawCfg, { text = '', category = '', pinned = false, source = '', weight = '', sessionId = '', projectKey = '', workspaceCwd = '' } = {}) {
   const cfg = normalizeExternalMemoryConfig(rawCfg)
   const cleanText = scrubExternalMemoryText(text).replace(/[\r\n]+/g, ' ').trim()
   if (!cleanText) return { ok: false, error: '请先输入要记住的内容' }
@@ -960,7 +960,7 @@ export async function addExternalMemoryItem(rawCfg, { text = '', category = '', 
   const halfLifeDays = (slot && slot.decayHalfLifeDays) || 21
   if (kind === 'builtin-md' || kind === 'none') {
     const dir = (slot && slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
-    const out = addBuiltinMemoryItem(cleanText, dir, { category, pinned, halfLifeDays })
+    const out = addBuiltinMemoryItem(cleanText, dir, { category, pinned, source, weight, halfLifeDays })
     if (!out || !out.ok) return out
     const items = (out.items || []).map(it => enrichMemoryItemForUi(it, halfLifeDays))
     return {

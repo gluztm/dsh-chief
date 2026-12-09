@@ -49,8 +49,11 @@ import {
   normalizeArchiveStore,
   readJsonSafe,
 } from '../memory/archive-core.js'
-import { loadGlobalVaultRaw, saveGlobalVaultRaw } from '../memory/archive-cabinets.js'
+import { loadGlobalVaultRaw, saveGlobalVaultRaw, archiveFilePath } from '../memory/archive-cabinets.js'
 import { loadPrecipitatedStoreRaw } from '../memory/archive-precipitated.js'
+import { evaluateColdResumeStateSync } from './hygiene-cold-compact.js'
+import { computeSubagentRetirementStatus } from './hygiene-subagent-retire.js'
+import { archiveTargetForRoot } from '../core/state-media.js'
 import {
   defaultChiefMemoryDir,
   defaultChiefMemoryFile,
@@ -250,6 +253,17 @@ function collectRuntimeDomain(deps, { sessionId = '', auditLimit = 200 } = {}) {
     ? deps.hostState.digestSeenByAgent
     : null
   const lastCompactAt = Number(deps && deps.hostState && deps.hostState.lastCompactAt) || 0
+  const extBus = deps && deps.hostState && deps.hostState.extensionBus ? deps.hostState.extensionBus : null
+  const extReportMap = deps && deps.hostState && deps.hostState.lastExtContextReport instanceof Map
+    ? deps.hostState.lastExtContextReport
+    : null
+  const lastExtReport = rootSid && extReportMap ? (extReportMap.get(rootSid) || null) : null
+  const extSatList = extBus && typeof extBus.listSatellites === 'function' ? extBus.listSatellites() : []
+  const presenceMode = extBus && typeof extBus.getPresenceMode === 'function'
+    ? extBus.getPresenceMode(rootSid || 'global')
+    : ((effCfg.extensions && effCfg.extensions.presenceDnd)
+        ? 'dnd'
+        : (effCfg.runMode === 'managed' ? 'away' : (effCfg.runMode === 'patrol' ? 'working' : 'casual')))
 
   const runtimeStatus = {
     schema: 'dsh-chief.runtime-status/v1',
@@ -258,6 +272,8 @@ function collectRuntimeDomain(deps, { sessionId = '', auditLimit = 200 } = {}) {
     runMode: effCfg.runMode || 'off',
     chatterMode: effCfg.chatterMode || 'keypoint',
     permissionCeiling: effCfg.permissionMode || 'advisor',
+    presenceMode,
+    satellitesConnected: extSatList.length,
     digestSourceKind: 'dsh-chief-digest',
     ignoredEchoEnabled: true,
     activeAgentsTracked: digestMap ? digestMap.size : 0,
@@ -268,6 +284,7 @@ function collectRuntimeDomain(deps, { sessionId = '', auditLimit = 200 } = {}) {
     recentAlertsCount: cappedAlerts.length,
     managedRunTripped,
     managedRunTripReason,
+    ...(lastExtReport ? { extContext: redactConfigObject(lastExtReport) } : {}),
     providersHealth: {
       advisorEnabled: effCfg.advisorEnabled !== false,
       advisorModelConfigured: Boolean(effCfg.advisorDefaultModelRef || effCfg.modelRef),
@@ -572,11 +589,99 @@ function formatSnapshotBody({ exportedAt, scopes, runtimeData, configData, vault
   return built
 }
 
+function safeFileBytes(filePath) {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) return 0
+    const st = fs.statSync(filePath)
+    return st && st.isFile() ? Math.max(0, Number(st.size) || 0) : 0
+  } catch {
+    return 0
+  }
+}
+
+export function collectFootprintCheckup(deps, { sessionId = '' } = {}) {
+  const rootSid = resolveBoundRoot(deps, sessionId)
+  const state = loadChiefState({ forceDisk: true })
+  const effCfg = resolveWorkspaceConfig(state, rootSid || 'global')
+
+  let boardBytes = 0
+  let sessionArchiveBytes = 0
+  if (rootSid && deps && typeof deps.boardFileFor === 'function') {
+    boardBytes = safeFileBytes(deps.boardFileFor(rootSid))
+    try {
+      const sOpt = archiveTargetForRoot(deps, rootSid, { vaultScope: 'session' })
+      sessionArchiveBytes = safeFileBytes(archiveFilePath(sOpt))
+    } catch {}
+  } else {
+    boardBytes = safeFileBytes(path.join(chiefDataRootDir(), 'board.json'))
+  }
+  const globalVaultBytes = safeFileBytes(globalChiefVaultFilePath({ vaultScope: 'global' }))
+  const precipitatedBytes = safeFileBytes(globalPrecipitatedFilePath({}))
+  const memDir = defaultChiefMemoryDir()
+  const memoryBytes = safeFileBytes(defaultChiefMemoryFile())
+    + safeFileBytes(path.join(memDir, 'USER_PROFILE.json'))
+    + safeFileBytes(path.join(memDir, 'DIARY.json'))
+  const totalChiefBytes = boardBytes + sessionArchiveBytes + globalVaultBytes + precipitatedBytes + memoryBytes
+
+  const coldState = evaluateColdResumeStateSync(deps, { sessionId: rootSid, state })
+  const retireStatus = computeSubagentRetirementStatus(deps, { sessionId: rootSid, state })
+  const digestMap = deps && deps.hostState && deps.hostState.digestSeenByAgent instanceof Map
+    ? deps.hostState.digestSeenByAgent
+    : null
+  const extBus = deps && deps.hostState && deps.hostState.extensionBus ? deps.hostState.extensionBus : null
+  const extSnap = extBus && typeof extBus.getStatusSummary === 'function'
+    ? extBus.getStatusSummary(rootSid || 'global')
+    : {
+        apiVersion: 'dsh-chief.extension/v1',
+        satellitesCount: 0,
+        activeSatellitesCount: 0,
+        contextProvidersCount: 0,
+        allDisconnected: Boolean(effCfg.extensions && effCfg.extensions.allDisconnected),
+        presenceMode: (effCfg.extensions && effCfg.extensions.presenceDnd) ? 'dnd' : 'casual',
+        presenceDnd: Boolean(effCfg.extensions && effCfg.extensions.presenceDnd),
+        extContextMaxTokens: (effCfg.extensions && effCfg.extensions.extContextMaxTokens) || 1500,
+      }
+
+  return {
+    sessionId: rootSid || '',
+    storage: {
+      boardBytes,
+      sessionArchiveBytes,
+      globalVaultBytes,
+      precipitatedBytes,
+      memoryBytes,
+      totalChiefBytes,
+    },
+    agents: {
+      totalSubagents: retireStatus.totalSubagents,
+      runningSubagents: retireStatus.runningSubagents,
+      completedAllCount: retireStatus.completedAllCount,
+      completedRetirableCount: retireStatus.completedRetirableCount,
+      archivedCount: retireStatus.archivedCount,
+    },
+    cache: {
+      cacheState: coldState.cacheState,
+      eligible: coldState.eligible,
+      idleMin: coldState.idleMin,
+      ttlMin: coldState.ttlMin,
+      totalTokens: coldState.totalTokens,
+      contextWindow: coldState.contextWindow,
+      minTokens: coldState.minTokens,
+      prunerAvailable: coldState.prunerAvailable,
+      digestCacheEntries: digestMap ? digestMap.size : 0,
+      lastColdCompactAt: coldState.lastColdCompactAt || 0,
+      reason: coldState.reason,
+    },
+    extensions: extSnap,
+  }
+}
+
 export function buildDiagnosticsSnapshot(deps, { sessionId = '', scopes, maxTokens = 1200, auditLimit = 200 } = {}) {
   const resolvedScopes = normalizeScopesInput(scopes && scopes.length ? scopes : ['runtime', 'config', 'vault'], 'full')
   const runtimeData = collectRuntimeDomain(deps, { sessionId, auditLimit })
   const configData = collectConfigDomain(deps, { sanitize: true })
   const vaultData = collectVaultDomain({ sanitize: true })
+  const footprint = collectFootprintCheckup(deps, { sessionId })
   const exportedAt = new Date().toISOString()
 
   const snap = formatSnapshotBody({
@@ -598,6 +703,7 @@ export function buildDiagnosticsSnapshot(deps, { sessionId = '', scopes, maxToke
     estimatedTokens: snap.estimatedTokens,
     markdown: snap.markdown,
     runtimeStatus: runtimeData.runtimeStatus,
+    footprint,
     counts: {
       auditLines: runtimeData.runtimeStatus.recentAuditCount,
       blockedAuditCount: runtimeData.runtimeStatus.blockedAuditCount,

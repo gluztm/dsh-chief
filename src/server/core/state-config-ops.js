@@ -51,11 +51,26 @@ import {
   redactTtsConfigForUi,
   normalizePagerConfig,
   redactPagerConfigForUi,
+  normalizeExtensionsConfig,
   normalizeUiSkinPref,
   normalizeServerCustomSkin,
   ADVISOR_MODEL_NONE,
   normalizeAdvisorContextTier,
 } from './state-schema.js'
+
+const presenceConfigListeners = new Set()
+
+export function registerPresenceConfigListener(fn) {
+  if (typeof fn !== 'function') return () => {}
+  presenceConfigListeners.add(fn)
+  return () => presenceConfigListeners.delete(fn)
+}
+
+function notifyPresenceConfigChange(info) {
+  for (const fn of presenceConfigListeners) {
+    try { fn(info) } catch {}
+  }
+}
 
 export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspace, pushAuditToWs }) {
   const rawInput = patch && typeof patch === 'object' ? patch : {}
@@ -91,6 +106,8 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     'externalMemory',
     'tts',
     'remotePager',
+    'extensions',
+    'presenceDnd',
     'advisorEnabled',
     'advisorDefaultModelRef',
   ])
@@ -135,7 +152,8 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
   )
   const isGlobalPrefOnly = isAdvisorGlobalOnly || (payloadKeys.length > 0 && payloadKeys.every(k => GLOBAL_ONLY_CFG_KEYS.has(k)))
   const isDefaultAutoOnly = payloadKeys.length === 1 && payloadKeys[0] === 'defaultAutoEnableSessions'
-  return mutateChiefState((state) => {
+  let presenceChangeInfo = null
+  const out = mutateChiefState((state) => {
     const existingWs = state.workspaces && state.workspaces[sid] ? state.workspaces[sid] : null
     const effBeforeCheck = resolveWorkspaceConfig(state, sid)
     const prevGlobalSafety = !(state.config && state.config.tacticalModes && state.config.tacticalModes.safetyGuardEnabled === false)
@@ -243,6 +261,13 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
       if (safePatch.remotePager && typeof safePatch.remotePager === 'object') {
         state.config.remotePager = normalizePagerConfig(safePatch.remotePager, state.config.remotePager)
       }
+      if ((safePatch.extensions && typeof safePatch.extensions === 'object') || typeof safePatch.presenceDnd === 'boolean') {
+        const extPatch = {
+          ...(safePatch.extensions && typeof safePatch.extensions === 'object' ? safePatch.extensions : {}),
+          ...(typeof safePatch.presenceDnd === 'boolean' ? { presenceDnd: safePatch.presenceDnd } : {}),
+        }
+        state.config.extensions = normalizeExtensionsConfig(extPatch, state.config.extensions)
+      }
       if (typeof safePatch.advisorEnabled === 'boolean') {
         state.config.advisorEnabled = safePatch.advisorEnabled
       }
@@ -259,6 +284,18 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
         }
       }
       const nextCfg = resolveWorkspaceConfig(state, sid)
+      if (
+        typeof safePatch.chatterMode === 'string'
+        || typeof safePatch.presenceDnd === 'boolean'
+        || (safePatch.extensions && typeof safePatch.extensions.presenceDnd === 'boolean')
+      ) {
+        presenceChangeInfo = {
+          sessionId: sid,
+          runMode: nextCfg.runMode,
+          chatterMode: nextCfg.chatterMode,
+          presenceDnd: Boolean(nextCfg.extensions && nextCfg.extensions.presenceDnd),
+        }
+      }
       const redactedExt = redactExternalMemoryConfigForUi(nextCfg.externalMemory)
       const redactedTts = redactTtsConfigForUi(nextCfg.tts)
       const redactedPager = redactPagerConfigForUi(nextCfg.remotePager)
@@ -728,6 +765,13 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     if (safePatch.remotePager && typeof safePatch.remotePager === 'object') {
       state.config.remotePager = normalizePagerConfig(safePatch.remotePager, state.config.remotePager)
     }
+    if ((safePatch.extensions && typeof safePatch.extensions === 'object') || typeof safePatch.presenceDnd === 'boolean') {
+      const extPatch = {
+        ...(safePatch.extensions && typeof safePatch.extensions === 'object' ? safePatch.extensions : {}),
+        ...(typeof safePatch.presenceDnd === 'boolean' ? { presenceDnd: safePatch.presenceDnd } : {}),
+      }
+      state.config.extensions = normalizeExtensionsConfig(extPatch, state.config.extensions)
+    }
     if (typeof safePatch.advisorEnabled === 'boolean') {
       state.config.advisorEnabled = safePatch.advisorEnabled
     }
@@ -813,6 +857,18 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     }
 
     const finalCfg = resolveWorkspaceConfig(state, sid)
+    if (
+      finalCfg.runMode !== effBefore.runMode
+      || finalCfg.chatterMode !== effBefore.chatterMode
+      || Boolean(finalCfg.extensions && finalCfg.extensions.presenceDnd) !== Boolean(effBefore.extensions && effBefore.extensions.presenceDnd)
+    ) {
+      presenceChangeInfo = {
+        sessionId: sid,
+        runMode: finalCfg.runMode,
+        chatterMode: finalCfg.chatterMode,
+        presenceDnd: Boolean(finalCfg.extensions && finalCfg.extensions.presenceDnd),
+      }
+    }
     if (!compactLowWarning && finalCfg.tacticalModes.compactThresholdMode === 'tokens' && finalCfg.tacticalModes.compactThresholdTokens < COMPACT_TOKEN_WARN_FLOOR) {
       compactLowWarning = `当前阈值（${finalCfg.tacticalModes.compactThresholdInput}）低于安全建议线 32K，可能导致上下文频繁压缩丢失现场细节`
     } else if (!compactLowWarning && finalCfg.tacticalModes.compactThresholdMode !== 'tokens' && finalCfg.tacticalModes.compactThresholdPct < COMPACT_PCT_WARN_FLOOR) {
@@ -832,6 +888,10 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
       llmLedger: summarizeLlmLedger(ws.llmLedger, finalCfg),
     }
   })
+  if (out && out.ok !== false && presenceChangeInfo) {
+    notifyPresenceConfigChange(presenceChangeInfo)
+  }
+  return out
 }
 
 export function applyRecordWorkspaceAlertEvent(rootSessionId, spec = {}, { mutateChiefState, ensureWorkspace }) {

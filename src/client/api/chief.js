@@ -1785,3 +1785,94 @@ export async function rollbackChiefBundleApi({ rollbackId = '', action = 'restor
     return { ok: false, error: String((error && error.message) || error || '执行回滚失败') }
   }
 }
+
+export async function runColdCompactApi({ sessionId = '', force = false, inspectOnly = false, trigger = 'manual' } = {}) {
+  try {
+    const out = await call('hygiene/cold-compact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: sessionId || store.sessionId || '',
+        force: Boolean(force),
+        inspectOnly: Boolean(inspectOnly),
+        trigger,
+      }),
+    })
+    if (!inspectOnly && out && out.ok) void loadChiefView(false)
+    return out
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '执行冷缓存瘦身失败') }
+  }
+}
+
+export async function retireSubagentsApi({ sessionId = '', target = '', autoOnly = false } = {}) {
+  try {
+    const out = await call('hygiene/retire-subagents', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        op: 'retire',
+        session: sessionId || store.sessionId || '',
+        ...(target ? { target } : {}),
+        autoOnly: Boolean(autoOnly),
+      }),
+    })
+    if (out && out.ok) void loadChiefView(false)
+    return out
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '子代理沉淀收纳失败') }
+  }
+}
+
+export async function restoreArchivedSubagentApi({ sessionId = '', target = '' } = {}) {
+  try {
+    const out = await call('hygiene/retire-subagents', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        op: 'restore',
+        session: sessionId || store.sessionId || '',
+        target,
+      }),
+    })
+    if (out && out.ok) void loadChiefView(false)
+    return out
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '还原归档子代理失败') }
+  }
+}
+
+export async function fetchExtensionsStatusApi({ sessionId = '', includeSummary = false } = {}) {
+  try {
+    return await call('extensions/status', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: sessionId || store.sessionId || '',
+        includeSummary: Boolean(includeSummary),
+      }),
+    })
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '读取扩展总线状态失败') }
+  }
+}
+
+export async function controlExtensionsApi({ sessionId = '', action = '', id = '', enabled, extContextMaxTokens } = {}) {
+  try {
+    const out = await call('extensions/control', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: sessionId || store.sessionId || '',
+        action,
+        ...(id ? { id } : {}),
+        ...(typeof enabled === 'boolean' ? { enabled } : {}),
+        ...(extContextMaxTokens !== undefined ? { extContextMaxTokens } : {}),
+      }),
+    })
+    if (out && out.ok) void loadChiefView(false)
+    return out
+  } catch (error) {
+    return { ok: false, error: String((error && error.message) || error || '更新扩展总线控制失败') }
+  }
+}

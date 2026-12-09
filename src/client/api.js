@@ -120,6 +120,11 @@ import {
   previewChiefBundleImportApi,
   importChiefBundleApi,
   rollbackChiefBundleApi,
+  runColdCompactApi,
+  retireSubagentsApi,
+  restoreArchivedSubagentApi,
+  fetchExtensionsStatusApi,
+  controlExtensionsApi,
 } from './api/chief.js'
 
 export {
@@ -225,6 +230,11 @@ export {
   previewChiefBundleImportApi,
   importChiefBundleApi,
   rollbackChiefBundleApi,
+  runColdCompactApi,
+  retireSubagentsApi,
+  restoreArchivedSubagentApi,
+  fetchExtensionsStatusApi,
+  controlExtensionsApi,
 }
 
 function clearBoundSessionToBlank() {

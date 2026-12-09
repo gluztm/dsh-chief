@@ -14,9 +14,12 @@ import {
   previewChiefBundleImportApi,
   importChiefBundleApi,
   rollbackChiefBundleApi,
+  retireSubagentsApi,
+  runColdCompactApi,
   copyText,
 } from '../api.js'
 import { Icon } from './common.js'
+import { CuiSatellitesCard } from '../v3/extension-slots.js'
 
 export const CUI_PORTABILITY_SCOPE_OPTIONS = [
   {
@@ -531,6 +534,53 @@ export function PortabilityPanel({ view, themeId = '' }) {
             ),
           )
         : null,
+      (() => {
+        const fp = diagInfo?.footprint || view?.chiefMeta?.hygieneStatus?.footprint || null
+        const coldMeta = view?.chiefMeta?.coldResume || {}
+        const fpBytes = fp?.storage?.totalChiefBytes || 0
+        const fpRetirable = fp?.agents?.completedRetirableCount ?? fp?.agents?.completedAllCount ?? 0
+        const fpArchived = fp?.agents?.archivedCount ?? (Array.isArray(view?.chiefMeta?.archivedSubagents) ? view.chiefMeta.archivedSubagents.length : 0)
+        const fpCacheState = fp?.cache?.cacheState || coldMeta.cacheState || 'unknown'
+        return h(
+          'div',
+          { className: 'cui-port-footprint-strip', 'data-cui-footprint-strip': '1' },
+          h('span', { className: 'cui-port-fp-metrics' },
+            bi(
+              `体积体检：助手存储 ${cuiPortabilityFormatBytes(fpBytes)} · 子代理待沉淀 ${fpRetirable}/已归档 ${fpArchived} · 前缀缓存 ${fpCacheState}`,
+              `Footprint: ${cuiPortabilityFormatBytes(fpBytes)} · Subagents ${fpRetirable} retirable/${fpArchived} archived · Cache ${fpCacheState}`,
+            )),
+          h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+            h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              'data-cui-action-retire-subagents': '1',
+              disabled: Boolean(busyAction),
+              onClick: async () => {
+                setBusyAction('retire')
+                try {
+                  const res = await retireSubagentsApi({ sessionId })
+                  await refreshDiag()
+                  flashStatus('ok', res?.ok ? bi(`已沉淀归档 ${res.retiredCount || 0} 个子代理`, `Archived ${res.retiredCount || 0} subagent(s)`) : (res?.error || bi('沉淀失败', 'Failed')))
+                } finally { setBusyAction('') }
+              },
+            }, bi('📦 沉淀子代理', '📦 Archive Subagents')),
+            h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              'data-cui-action-cold-compact': '1',
+              disabled: Boolean(busyAction),
+              onClick: async () => {
+                setBusyAction('cold-compact')
+                try {
+                  const res = await runColdCompactApi({ sessionId, force: false, trigger: 'portability_btn' })
+                  await refreshDiag()
+                  flashStatus(res?.ok ? 'ok' : 'err', res?.ok ? bi('已完成冷缓存唤醒瘦身', 'Cold-Resume Compact done') : (res?.error || bi('当前暂不可压缩', 'Skipped')))
+                } finally { setBusyAction('') }
+              },
+            }, bi('🧊 冷瘦身', '🧊 Cold Compact')),
+          ),
+        )
+      })(),
     ),
 
     // Layer 1: Clean Export Card (1-row 3 compact checkboxes, collapsible help, high-contrast button, aux snapshot bar)
@@ -974,5 +1024,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
           )
         : null,
     ),
+
+    h(CuiSatellitesCard, { view }),
   )
 }

@@ -716,7 +716,7 @@ export function createAutoContinueEngine(options = {}) {
           const msg = data.message && typeof data.message === 'object' ? data.message : data
           const srcKind = String((data.source && data.source.kind) || (msg.source && msg.source.kind) || '').trim()
           const senderSid = String((data.source && data.source.senderSessionId) || (msg.source && msg.source.senderSessionId) || '').trim()
-          if (srcKind === 'dsh-chief-digest' || srcKind === 'dsh-chief-update' || srcKind === 'dsh-chief-inquiry' || srcKind === 'dsh-chief') {
+          if (srcKind === 'dsh-chief-digest' || srcKind === 'dsh-chief-update' || srcKind === 'dsh-chief-inquiry' || srcKind === 'dsh-chief' || srcKind === 'dsh-chief-ext-context') {
             return { action: 'ignored-echo' }
           }
           if (srcKind === 'dsh-chief-relay' || srcKind === 'dsh-chief-exec-req' || srcKind === 'dsh-chief-execution-request') {

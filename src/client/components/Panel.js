@@ -977,6 +977,8 @@ function PanelInner(props) {
         isDock,
         inConversationView: inConvView,
         openView: props && props.openView,
+        renderSlot: props && props.renderSlot,
+        childSlotPrefix: (props && props.childSlotPrefix) || 'chief.panel',
         secBarRef,
         composerExpanded,
         setComposerExpanded,
@@ -1288,7 +1290,7 @@ export function ConversationChiefView(props) {
       'data-conversation-composer-overlay': '',
       'data-dnb-conv-view': '1',
     },
-    h(Panel, { variant: 'main', inConversationView: true, openView }),
+    h(Panel, { variant: 'main', inConversationView: true, openView, renderSlot: props && props.renderSlot, childSlotPrefix: 'chief.conv' }),
   )
 }
 
@@ -1311,5 +1313,5 @@ export function SidebarChiefTab(props) {
     adoptSession('dock', sessionId, null)
     return () => adoptSession('dock', '')
   }, [sessionId, isSubagent])
-  return h('div', { className: 'dnb-page dnb-dock-page' }, h(Panel, { variant: 'dock' }))
+  return h('div', { className: 'dnb-page dnb-dock-page' }, h(Panel, { variant: 'dock', renderSlot: props && props.renderSlot, childSlotPrefix: 'chief.panel' }))
 }

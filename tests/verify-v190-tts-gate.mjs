@@ -350,7 +350,7 @@ try {
   }
   bus.apply(fakeRuntime)
   const routes = bus.routeTable(fakeRuntime)
-  assert.equal(routes.length, 32, 'T5 api-routes must preserve exactly 32 routes')
+  assert.equal(routes.length, 36, 'T5 api-routes must preserve exactly 36 routes')
 
   const invoke = async (routePath, { method = 'POST', query = '', headers = {}, body = null } = {}) => {
     const entry = routes.find(r => r.path === routePath)

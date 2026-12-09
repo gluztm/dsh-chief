@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { threadId } from 'node:worker_threads'
+import { emitChiefLifecycleEvent } from './state-schema.js'
 import {
   resolveProjectKey,
   loadArchiveStore,
@@ -485,10 +486,21 @@ export function enqueueApprovalToWs(ws, item = {}) {
 
 export function queueChiefApproval(sessionId = 'global', item = {}) {
   const rootId = String(sessionId || 'global').trim() || 'global'
-  return mutateChiefState((state) => {
+  const out = mutateChiefState((state) => {
     const ws = ensureWorkspace(state, rootId)
     return enqueueApprovalToWs(ws, item)
   })
+  const ap = out && out.approval ? out.approval : out
+  if (ap && ap.id) {
+    emitChiefLifecycleEvent('chief:approval-pending', {
+      sessionId: rootId,
+      approvalId: ap.id,
+      kind: ap.kind || '',
+      operationLabel: ap.operationLabel || '',
+      targetLabel: ap.targetLabel || '',
+    })
+  }
+  return out
 }
 
 export function enqueueElevationToWs(ws, req = {}) {

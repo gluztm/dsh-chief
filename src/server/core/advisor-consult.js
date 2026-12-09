@@ -13,6 +13,7 @@
  */
 
 import { listGuardWalls, normalizePermissionMode } from '../chief-executor.js'
+import { emitChiefLifecycleEvent } from './state-schema.js'
 import {
   ADVISOR_CONSULT_TIMEOUT_MS,
   ADVISOR_CONSULTS_CAP,
@@ -384,6 +385,11 @@ export async function consultChiefAdvisor(deps, {
     controller,
   }
   activeConsults.set(rootId, activeEntry)
+  emitChiefLifecycleEvent('chief:advisor-state', {
+    sessionId: rootId,
+    state: 'consulting',
+    consultId,
+  })
 
   const onExternalAbort = () => {
     try { controller.abort((signal && signal.reason) || 'caller_aborted') } catch {}
@@ -423,6 +429,11 @@ export async function consultChiefAdvisor(deps, {
     if (curActive && curActive.id === consultId) {
       activeConsults.delete(rootId)
     }
+    emitChiefLifecycleEvent('chief:advisor-state', {
+      sessionId: rootId,
+      state: 'idle',
+      consultId,
+    })
   }
 
   const finishedAt = Date.now()

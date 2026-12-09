@@ -48,6 +48,14 @@ const hostState = {
   digestSeenByAgent: new Map(),
   // Most recent compaction timestamp (read-only runtime observability)
   lastCompactAt: 0,
+  // Last model turn activity timestamp keyed by root session id (for cold-cache detection)
+  lastModelTurnAt: new Map(),
+  // Process-wide dsh-chief.extension/v1 bus instance
+  extensionBus: null,
+  // Most recent Pipe A context aggregation/truncation report per root session
+  lastExtContextReport: new Map(),
+  // Concurrency guard for cold-resume compaction per root session
+  coldCompactInFlight: new Set(),
 }
 
 /**

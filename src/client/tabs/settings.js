@@ -58,6 +58,7 @@ export function HandoffTab({ view, themeId = '' }) {
   const [presetsOpen, setPresetsOpen] = React.useState(true)
   const [placementOpen, setPlacementOpen] = React.useState(true)
   const [safetyOpen, setSafetyOpen] = React.useState(true)
+  const [hygieneOpen, setHygieneOpen] = React.useState(false)
   const [notifyOpen, setNotifyOpen] = React.useState(true)
   const [ttsDraft, setTtsDraft] = React.useState(null)
   const [ttsAdvOpen, setTtsAdvOpen] = React.useState(false)
@@ -1473,6 +1474,95 @@ export function HandoffTab({ view, themeId = '' }) {
               }),
             ),
           ),
+
+          (() => {
+            const tact = meta.tacticalModes || {}
+            const extCfg = meta.extensions || meta.extensionsMeta || {}
+            const coldOn = tact.coldResumeEnabled !== false
+            const coldAuto = Boolean(tact.coldResumeAutoSilent)
+            const ttlMin = Number(tact.coldCacheTtlMin) || 60
+            const minTok = Number(tact.coldResumeMinTokens) || 60000
+            const retireOn = tact.subagentAutoRetireEnabled !== false
+            const retireMin = Number(tact.subagentRetireAfterMin) || 10
+            const presDnd = Boolean(extCfg.presenceDnd)
+            return h(
+              AccCard,
+              {
+                open: hygieneOpen,
+                onToggle: () => setHygieneOpen(v => !v),
+                tone: 'slate',
+                'data-cui-hygiene-card': '1',
+                icon: h(Icon, { name: 'archive', size: 13.5, style: { color: 'var(--dnb-text-2)' } }),
+                title: bi('长程防膨胀与伴侣勿扰', 'Bloat Prevention & Companion Hygiene'),
+                badges: h('span', { className: 'dnb-acc-badge', 'data-tone': coldOn ? 'green' : 'muted' },
+                  coldOn ? bi('防膨胀开启', 'Hygiene On') : bi('已关闭', 'Off')),
+                preview: bi(`冷缓存 ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · 子代理 ≥${retireMin}m 沉淀`, `Cold ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · Retire ≥${retireMin}m`),
+                bodyStyle: { padding: 0 },
+              },
+              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+                h('div', { style: { minWidth: 0 } },
+                  h('div', { style: { fontSize: 12 } }, bi('冷缓存唤醒瘦身（保护 KV 热缓存）', 'Cold-Resume Compact (Protects Warm KV Cache)')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('绝不在热缓存窗口内硬压；仅当闲置超时且达门槛后才先剪枝、再归档、再合规压缩', 'Never disrupts warm prefix cache; prunes, archives & compacts only after idle TTL + token threshold'))),
+                h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) })),
+              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+                h('div', { style: { minWidth: 0 } },
+                  h('div', { style: { fontSize: 12 } }, bi('托管 / 实权档闲置静默自动瘦身', 'Silent Auto-Compact in Strategist / Managed Mode')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('仅在 L2 参谋或 L3 托管档生效，L0/L1 只在阻塞条轻提醒绝不擅自动手', 'Active only in L2/L3; L0/L1 only shows an info banner'))),
+                h(Switch, { checked: coldAuto, disabled: !coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeAutoSilent: on } }) })),
+              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
+                h('span', { style: { fontSize: 12 } }, bi('冷缓存窗口 (分钟) / 触发门槛 (Tokens)', 'Cold TTL (min) / Min Tokens')),
+                h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                  h('input', {
+                    type: 'number',
+                    min: 5,
+                    max: 720,
+                    className: 'dnb-input',
+                    style: { width: 68, height: 24, fontSize: 11.5 },
+                    defaultValue: ttlMin,
+                    onBlur: e => {
+                      const v = Math.min(720, Math.max(5, Math.round(Number(e.target.value) || 60)))
+                      if (v !== ttlMin) void updateSecConfig({ tacticalModes: { coldCacheTtlMin: v } })
+                    },
+                  }),
+                  h('input', {
+                    type: 'number',
+                    min: 5000,
+                    max: 200000,
+                    step: 5000,
+                    className: 'dnb-input',
+                    style: { width: 88, height: 24, fontSize: 11.5 },
+                    defaultValue: minTok,
+                    onBlur: e => {
+                      const v = Math.min(200000, Math.max(5000, Math.round(Number(e.target.value) || 60000)))
+                      if (v !== minTok) void updateSecConfig({ tacticalModes: { coldResumeMinTokens: v } })
+                    },
+                  }))),
+              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+                h('div', { style: { minWidth: 0 } },
+                  h('div', { style: { fontSize: 12 } }, bi('已完成子代理自动沉淀收纳（不删原生日志）', 'Auto-Precipitate & Retire Completed Subagents')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('将完工子代理结论提炼入本会话档案柜并从主队列收纳，绝不改写 DSH 原生 JSONL', 'Distills completed subagents into Cabinet cleanly without touching host JSONL logs'))),
+                h(Switch, { checked: retireOn, onChange: on => void updateSecConfig({ tacticalModes: { subagentAutoRetireEnabled: on } }) })),
+              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+                h('span', { style: { fontSize: 12 } }, bi('子代理完工后自动收纳等待（分钟）', 'Retire Delay After Completion (min)')),
+                h('input', {
+                  type: 'number',
+                  min: 1,
+                  max: 1440,
+                  className: 'dnb-input',
+                  style: { width: 72, height: 24, fontSize: 11.5 },
+                  defaultValue: retireMin,
+                  onBlur: e => {
+                    const v = Math.min(1440, Math.max(1, Math.round(Number(e.target.value) || 10)))
+                    if (v !== retireMin) void updateSecConfig({ tacticalModes: { subagentRetireAfterMin: v } })
+                  },
+                })),
+              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+                h('div', { style: { minWidth: 0 } },
+                  h('div', { style: { fontSize: 12 } }, bi('伴侣拓展全局勿扰模式 (Presence DnD)', 'Companion Extensions Do-Not-Disturb')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('开启后伴侣扩展停发闲聊发言，Presence 状态广播为 dnd', 'Silences companion chatter and broadcasts presenceMode=dnd'))),
+                h(Switch, { checked: presDnd, onChange: on => void updateSecConfig({ extensions: { presenceDnd: on } }) })),
+            )
+          })(),
 
     // 6. Chief LLM Ledger & Hard Budget Circuit Breaker (Default Collapsed unless Tripped)
     h(

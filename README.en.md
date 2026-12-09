@@ -23,7 +23,8 @@ In DeepSeek Harness (DSH), the main chat AI reads code, edits files, and runs co
 
 - **Silent in plain chats**: Never injects prompts, touches board files, or blocks casual sessions unless you click Enable.
 - **`L0` read-only + hard pre-execute walls**: Blocks destructive commands and relative/symlink reads of `.env` or private keys before execution.
-- **Memory vs. archives split**: Personal habits stay 0-byte isolated from `@lead`, while engineering dossiers pull via a `2,400T` Cognitive Desktop.
+- **Memory vs. archives split**: Personal habits stay 0-byte isolated from `@lead`, while engineering dossiers pull via a `2,400T` Cognitive Desktop; includes Cold-Resume Compact (KV-warmth safe) and non-destructive Subagent auto-precipitation.
+- **Phase 2 Extension Bus (`dsh-chief.extension/v1`)**: Exposes Pipe A engineering context providers, Pipe B isolated persona & `vibe` memory lane, 13 redacted lifecycle events, and official Child Slots with instant DnD / Disconnect-All controls (100% standalone when no satellites are installed).
 - **Cost-safe & instant halt**: `Off` and `Patrol` make `0` idle background LLM calls; hit red `⏹ Halt` anytime to stop all activity.
 
 > **Workflow**: Your Prompt ──▶ Main AI Works ──▶ Chief Pre-Execute Check ──▶ Allow / Ask Dialog / Hard Block (Auto-Archive)

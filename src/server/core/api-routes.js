@@ -55,6 +55,12 @@ import {
   handleBundleImport,
   handleBundleRollback,
 } from './api-handlers-portability.js'
+import {
+  handleHygieneColdCompact,
+  handleHygieneRetireSubagents,
+  handleExtensionsStatus,
+  handleExtensionsControl,
+} from './api-handlers-v260.js'
 
 export function createApiRoutes(deps) {
 
@@ -483,6 +489,34 @@ export function createApiRoutes(deps) {
         handler: async (req, res) => {
           if (!guard(req, res)) return
           return handleBundleRollback(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/hygiene/cold-compact',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleHygieneColdCompact(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/hygiene/retire-subagents',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleHygieneRetireSubagents(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/extensions/status',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleExtensionsStatus(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/extensions/control',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleExtensionsControl(ctx, req, res)
         },
       },
     ]

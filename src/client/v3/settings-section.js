@@ -48,6 +48,7 @@ import {
 } from '../components/PortabilityPanel.js'
 import { CuiStyle } from './styles.js'
 import { CUI_THEMES, CUI_THEME_ORDER, cuiThemeFromSkin, cuiSkinFromTheme, cuiSaveTheme } from './themes.js'
+import { CuiSatellitesCard, renderChiefChildSlot } from './extension-slots.js'
 
 function cuiNsFmtTok(n) {
   const val = Math.max(0, Math.round(Number(n) || 0))
@@ -70,7 +71,7 @@ function cuiNsSection(key, title, hint, children) {
   )
 }
 
-export function ChiefSettingsSection() {
+export function ChiefSettingsSection(props = {}) {
   const view = useStore()
   const meta = view.chiefMeta || {}
   const ledger = (view.secView && view.secView.llmLedger) || meta.llmLedgerSummary || {}
@@ -1090,6 +1091,20 @@ export function ChiefSettingsSection() {
               ),
             ),
           ),
+        ],
+      ),
+
+      cuiNsSection(
+        'extensions',
+        bi('扩展伴侣与插件总线', 'Companion Extensions'),
+        bi('遵循 dsh-chief.extension/v1 契约的伴侣插件、勿扰状态与统一总闸开关。', 'Manage dsh-chief.extension/v1 companion plugins, presence DnD, and master kill switch.'),
+        [
+          h(CuiSatellitesCard, { key: 'sat-card', view }),
+          renderChiefChildSlot(props && props.renderSlot, 'chief.settings.extensions', {
+            view,
+            meta,
+            extensions: meta.extensionsMeta || {},
+          }),
         ],
       ),
 

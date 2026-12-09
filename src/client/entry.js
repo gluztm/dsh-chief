@@ -20,6 +20,7 @@ import { Panel, SessionProbe, ChiefIcon, ComposerEntry, CornerTrigger, MainPanel
 import { ChiefSettingsSection } from './v3/settings-section.js'
 import { AdvisorTurnTail } from './v3/advisor-turn-tail.js'
 import { HostBlockerDock } from './v3/blocker-bar.js'
+import { CHIEF_SIDEBAR_CHILD_SLOTS, CHIEF_CONV_CHILD_SLOTS, CHIEF_SETTINGS_CHILD_SLOTS, createChiefUiBus } from './v3/extension-slots.js'
 
 /* ---------------------------------------------------------- Plugin Init */
 
@@ -30,6 +31,7 @@ export function createClientPlugin() {
       runtimeRefs.hostCtx = ctx
       runtimeRefs.navigation = ctx.uiWorkspace || null
       runtimeRefs.layout = ctx.layout || null
+      try { if (typeof ctx.provide === 'function') ctx.provide('dshChiefUi', createChiefUiBus()) } catch {}
 
       ctx.effect(() => () => {
         try { disposeChiefTtsClient() } catch {}
@@ -80,7 +82,7 @@ export function createClientPlugin() {
       ctx.effect(
         () =>
           ctx.slots.inject('sidebar.right.pane.tab', () =>
-            ctx.slots.register({ name: 'sidebar.right.pane.tab', key: SIDE_ID, order: 100 }, SidebarChiefTab),
+            ctx.slots.register({ name: 'sidebar.right.pane.tab', key: SIDE_ID, order: 100, children: CHIEF_SIDEBAR_CHILD_SLOTS }, SidebarChiefTab),
           ),
         'dsh-chief: right-sidebar tab body',
       )
@@ -103,6 +105,7 @@ export function createClientPlugin() {
                   id: SIDE_ID,
                   order: 1,
                   label: () => bi('参谋长', 'Chief'),
+                  children: CHIEF_CONV_CHILD_SLOTS,
                 },
                 ConversationChiefView,
               ),
@@ -221,6 +224,7 @@ export function createClientPlugin() {
                 id: 'dsh-chief-settings',
                 order: 85,
                 label: bi('参谋长', 'Chief'),
+                children: CHIEF_SETTINGS_CHILD_SLOTS,
               },
               ChiefSettingsSection,
             ),

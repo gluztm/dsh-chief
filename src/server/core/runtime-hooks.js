@@ -64,6 +64,14 @@ import { createChiefMemoryHostService, syncChiefTurnAsync } from '../memory/exte
 import { normalizePermissionMode, buildCapabilityScope, evaluatePreExecuteDefense, evaluateSafetyGuardHardRules, listGuardWalls } from '../chief-executor.js'
 import { shouldInspectRelayAsCommand } from './command-helpers.js'
 import { abortConsultOnUserMessage, cancelActiveAdvisorConsult } from './advisor-consult.js'
+import { emitChiefLifecycleEvent } from './state-schema.js'
+import { createChiefExtensionBus, EXT_CONTEXT_SOURCE_KIND } from '../extensions/extension-bus.js'
+import { evaluateColdResumeStateSync, executeColdResumeCompact } from '../extensions/hygiene-cold-compact.js'
+import {
+  recordSubagentFinished,
+  reactivateArchivedSubagentIfRunning,
+  retireCompletedSubagents,
+} from '../extensions/hygiene-subagent-retire.js'
 import {
   newId,
   nowMs,
@@ -130,9 +138,22 @@ export function createRuntimeHooks(deps) {
       },
     }
     deps.hostState.activeRuntime = runtime
+    const extensionBus = createChiefExtensionBus(makeChiefDeps(runtime), ctx)
+    deps.hostState.extensionBus = extensionBus
     try {
       if (ctx && typeof ctx.provide === 'function') {
-        ctx.provide('chiefMemoryHost', createChiefMemoryHostService())
+        ctx.provide('chiefMemoryHost', extensionBus.memoryHost || createChiefMemoryHostService())
+        ctx.provide('dshChief', extensionBus.publicApi)
+      }
+    } catch {}
+    try {
+      if (ctx && typeof ctx.effect === 'function') {
+        ctx.effect(() => () => {
+          try { extensionBus.dispose() } catch {}
+          if (deps.hostState.extensionBus === extensionBus) {
+            deps.hostState.extensionBus = null
+          }
+        }, 'dsh-chief: extension-bus lifecycle cleanup')
       }
     } catch {}
 
@@ -538,7 +559,10 @@ export function createRuntimeHooks(deps) {
           digestSeen.delete(agentId)
         }
       }
+      try { extensionBus.invalidateExtContextCache(target) } catch {}
     }
+    deps.invalidateDigestCacheForSession = invalidateDigestCacheForSession
+    if (deps.hostState) deps.hostState.invalidateDigestCacheForSession = invalidateDigestCacheForSession
 
     const hasNonEmptyString = (items) =>
       Array.isArray(items) && items.some(item => String(item || '').trim() !== '')
@@ -671,13 +695,30 @@ export function createRuntimeHooks(deps) {
         const now = Date.now()
         const digest = await buildDigestMessage(agent, curId, now)
         const deltaMsg = await consumePreStepDelta(makeChiefDeps(runtime), agent)
+        let extMsg = null
+        try {
+          const curIdent = resolveAgentIdentity(runtime, curId, agent)
+          const extOut = await extensionBus.collectPipeAContext({
+            sessionId: rootId,
+            agentId: curId,
+            agentName: (curIdent && curIdent.self) || (agent && agent.name) || '',
+            isMain: rootId === curId,
+          })
+          if (extOut && extOut.text) {
+            extMsg = await buildMessageEnvelope(extOut.text, EXT_CONTEXT_SOURCE_KIND, {
+              form: 'ext-context',
+              totalTokens: extOut.totalTokens || 0,
+              providersIncluded: extOut.providersIncluded || 0,
+            })
+          }
+        } catch {}
         const digestSeen = getDigestSeenMap()
         const commitNow = Date.now()
         // Recheck after the awaits in case another pre-step already appended this digest.
         const appendDigest = Boolean(
           digest && !isDigestFresh(digestSeen.get(curId), digest.sessionId, digest.hash, digest.hasContent, commitNow),
         )
-        const injected = [appendDigest && digest.message, deltaMsg].filter(Boolean)
+        const injected = [appendDigest && digest.message, deltaMsg, extMsg].filter(Boolean)
         if (!injected.length) return decision
         const updatedDecision = { ...decision, messages: [...decision.messages, ...injected] }
         if (appendDigest) {
@@ -686,6 +727,12 @@ export function createRuntimeHooks(deps) {
             hash: digest.hash,
             at: commitNow,
             stepsSince: 0,
+          })
+          emitChiefLifecycleEvent('chief:digest-updated', {
+            sessionId: rootId,
+            agentId: curId,
+            hasContent: Boolean(digest.hasContent),
+            hash: String(digest.hash || '').slice(0, 12),
           })
         }
         return updatedDecision
@@ -939,6 +986,11 @@ export function createRuntimeHooks(deps) {
         if (String(event.type || '').toLowerCase().includes('compact')) {
           if (deps.hostState) deps.hostState.lastCompactAt = Date.now()
           invalidateDigestCacheForSession(id.trim())
+          emitChiefLifecycleEvent('chief:session-compact', {
+            sessionId: resolveRootSessionId(id) || id,
+            via: 'host-event',
+            eventType: String(event.type || ''),
+          })
         }
         const rootIdForAct = resolveRootSessionId(id) || id
         if (!isSessionActive(rootIdForAct)) return
@@ -948,6 +1000,12 @@ export function createRuntimeHooks(deps) {
         if (event.type === 'turn/start') {
           clearMidTurnSpin(id)
           if (id === rootIdForAct) clearPeerDropState(rootIdForAct)
+          else reactivateArchivedSubagentIfRunning(rootIdForAct, id)
+          emitChiefLifecycleEvent('chief:turn-start', {
+            sessionId: rootIdForAct,
+            agentId: id,
+            isMain: id === rootIdForAct,
+          })
         } else if (event.type === 'user/message' || event.type === 'message/user') {
           if (!event.surfaceOp || event.surfaceOp === 'append') {
             const evData = event.data && typeof event.data === 'object' ? event.data : {}
@@ -973,9 +1031,24 @@ export function createRuntimeHooks(deps) {
         autoContinue.onSessionEvent(session, event)
 
         if (event.type === 'turn/end') {
+          const endNow = Date.now()
+          if (deps.hostState && deps.hostState.lastModelTurnAt instanceof Map) {
+            deps.hostState.lastModelTurnAt.set(id, endNow)
+            if (rootIdForAct && rootIdForAct !== id) deps.hostState.lastModelTurnAt.set(rootIdForAct, endNow)
+          }
+          if (rootIdForAct && rootIdForAct !== id) {
+            recordSubagentFinished(rootIdForAct, id, endNow)
+          }
           const rawReason = event.data && event.data.reason
           const reason = String(rawReason && typeof rawReason === 'object' ? (rawReason.kind || '') : (rawReason || '')).toLowerCase()
           const nestedReason = String(rawReason && typeof rawReason === 'object' && rawReason.reason && typeof rawReason.reason === 'object' ? (rawReason.reason.kind || '') : '').toLowerCase()
+          emitChiefLifecycleEvent('chief:turn-end', {
+            sessionId: rootIdForAct || id,
+            agentId: id,
+            isMain: id === rootIdForAct,
+            reason,
+            turn: Number.isFinite(Number(event.data && event.data.turn)) ? Number(event.data.turn) : undefined,
+          })
           const isStoppedByUserOrPolicy = reason === 'aborted' || reason === 'blocked' || nestedReason === 'aborted' || nestedReason === 'blocked'
           if (isStoppedByUserOrPolicy || reason === 'interrupted' || nestedReason === 'interrupted') {
             cancelActiveAdvisorConsult(rootIdForAct, 'turn_aborted')
@@ -1097,6 +1170,15 @@ export function createRuntimeHooks(deps) {
             }
             saveBoard(board, file)
             const childRoot = resolveRootSessionId(id, agent) || id
+            recordSubagentFinished(childRoot, id, Date.now())
+            if (identity.self) recordSubagentFinished(childRoot, identity.self, Date.now())
+            if (settledCount > 0) {
+              emitChiefLifecycleEvent('chief:task-done', {
+                sessionId: childRoot,
+                by: identity.self || id,
+                settledCount,
+              })
+            }
             const childCfg = resolveWorkspaceConfig(loadChiefState(), childRoot)
             const childChatty = !isExplicitStopped(childRoot, id) && childCfg.chatterMode === 'chatty'
             if (!isRootStopped(childRoot, id) || childChatty) {
@@ -1352,6 +1434,15 @@ export function createRuntimeHooks(deps) {
                 body: `@${actorName} 调用 ${exec.name}：${String(verdict.reason || '').slice(0, 140)}`,
                 dedupeKey: `wall:${rootId}:${exec.name}:${verdict.wallId || verdict.rule || ''}`,
               })
+              emitChiefLifecycleEvent('chief:guard-blocked', {
+                sessionId: rootId,
+                actor: actorName,
+                tool: String(exec.name || ''),
+                target: targetPreview,
+                rule: verdict.rule || 'pre_execute_denied',
+                wallId: verdict.wallId || '',
+                reason: clamp(String(verdict.reason || ''), 200),
+              })
               try {
                 const bFile = rootId !== 'global' ? boardFileFor(rootId) : boardFile()
                 withBoardLock(bFile, () => {
@@ -1465,6 +1556,12 @@ export function createRuntimeHooks(deps) {
           const d3 = ctx.on('subagent/end', (info) => {
             const cid = String((info && info.id) || '').trim()
             if (!cid) return
+            const endRoot = resolveRootSessionId(cid) || String((info && (info.parentSessionId || info.parentId)) || '').trim()
+            if (endRoot && endRoot !== cid) {
+              const finAt = Date.now()
+              recordSubagentFinished(endRoot, cid, finAt)
+              if (info && info.name) recordSubagentFinished(endRoot, String(info.name), finAt)
+            }
             for (const [k, run] of deps.hostState.activeBubbleRuns.entries()) {
               if (run && String(run.childId || '') === cid) {
                 deps.hostState.activeBubbleRuns.delete(k)
@@ -1518,7 +1615,36 @@ export function createRuntimeHooks(deps) {
           if (!isChiefSessionEnabled(state, rootId)) continue
           const effCfg = resolveWorkspaceConfig(state, rootId)
           if (effCfg.stopped || effCfg.paceMode === 'stopped') continue
-          if (!(effCfg.tacticalModes && effCfg.tacticalModes.intervention)) continue
+          const tactical = effCfg.tacticalModes || {}
+          if (ag.status !== 'running') {
+            const hygieneDeps = makeChiefDeps(runtime)
+            if (tactical.subagentAutoRetireEnabled) {
+              try {
+                retireCompletedSubagents(hygieneDeps, { sessionId: rootId, forceAllCompleted: false })
+              } catch {}
+            }
+            if (
+              tactical.coldResumeEnabled
+              && tactical.coldResumeAutoSilent
+              && (effCfg.permissionMode === 'strategist' || effCfg.permissionMode === 'chief')
+              && !(deps.hostState.coldCompactInFlight instanceof Set && deps.hostState.coldCompactInFlight.has(rootId))
+            ) {
+              try {
+                const coldEval = evaluateColdResumeStateSync(hygieneDeps, { sessionId: rootId, now, state, agent: ag })
+                if (coldEval && coldEval.eligible && coldEval.autoSilent) {
+                  Promise.resolve()
+                    .then(() => executeColdResumeCompact(hygieneDeps, {
+                      sessionId: rootId,
+                      force: false,
+                      trigger: 'watchdog_auto_silent',
+                      by: 'watchdog',
+                    }))
+                    .catch(() => {})
+                }
+              } catch {}
+            }
+          }
+          if (!tactical.intervention) continue
           if (ag.status === 'running') continue
 
           const hasRunningChild = allAgents.some(c => {

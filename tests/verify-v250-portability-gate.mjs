@@ -50,9 +50,9 @@ try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
   const schemaMod = await import(modUrl('src/server/board/board-schema.js'))
   const constMod = await import(modUrl('src/client/constants.js'))
-  assert.equal(pkgJson.version, '2.5.0', 'P1 package.json must be 2.5.0')
-  assert.equal(schemaMod.BACKEND_BUILD, '2.5.0', 'P1 BACKEND_BUILD must be 2.5.0')
-  assert.equal(constMod.EXPECTED_BACKEND_BUILD, '2.5.0', 'P1 EXPECTED_BACKEND_BUILD must be 2.5.0')
+  assert.ok(['2.5.0', '2.6.0'].includes(pkgJson.version), 'P1 package.json must be 2.5.0 or 2.6.0')
+  assert.equal(schemaMod.BACKEND_BUILD, pkgJson.version, 'P1 BACKEND_BUILD must match package.json')
+  assert.equal(constMod.EXPECTED_BACKEND_BUILD, pkgJson.version, 'P1 EXPECTED_BACKEND_BUILD must match package.json')
 
   const banned = '\u505a\u68a6'
   const scanFiles = (dir, out = []) => {
@@ -438,7 +438,7 @@ try {
   // -------------------------------------------------------------------------
   // P7: 32 HTTP Routes Security Guard (401/403/405 + Live Endpoints)
   // -------------------------------------------------------------------------
-  assert.equal(routesMap.size, 32, `P7 expected 32 HTTP routes, got ${routesMap.size}`)
+  assert.equal(routesMap.size, 36, `P7 expected 36 HTTP routes, got ${routesMap.size}`)
   const newRoutes = [
     '/api/dsh-chief/diagnostics/snapshot',
     '/api/dsh-chief/bundle/export',

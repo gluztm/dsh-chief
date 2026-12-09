@@ -36,6 +36,8 @@ import { getExternalMemoryRuntimeStatus } from '../memory/external-memory.js'
 import { listChiefModels, callChiefLlm } from './chief-models.js'
 import { getAdvisorConsultState } from './advisor-consult.js'
 import { collectClusterPeerProgress, listPeerDirectory, computeBubbleState } from './chief-network.js'
+import { evaluateColdResumeStateSync } from '../extensions/hygiene-cold-compact.js'
+import { computeSubagentRetirementStatus } from '../extensions/hygiene-subagent-retire.js'
 
 let idleAutoPilotHook = null
 
@@ -520,6 +522,25 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
   const finalNarrativeText = ownWs.narrative && ownWs.narrative.text && (!isConciseBrief || latestFresh)
     ? (isConciseBrief ? sanitizeConciseBriefText(ownWs.narrative.text) : ownWs.narrative.text)
     : narrativeText
+  const coldResume = rootId && rootId !== 'global'
+    ? evaluateColdResumeStateSync(deps, { sessionId: rootId, state: finalState, board })
+    : null
+  const retireInfo = rootId && rootId !== 'global'
+    ? computeSubagentRetirementStatus(deps, { sessionId: rootId, state: finalState, board })
+    : { completedAllCount: 0, completedRetirableCount: 0, archivedCount: 0, archivedSubagents: [] }
+  const extBus = deps && deps.hostState && deps.hostState.extensionBus
+  const extensionsMeta = extBus && typeof extBus.getStatusSummary === 'function'
+    ? extBus.getStatusSummary(rootId)
+    : {
+        apiVersion: 'dsh-chief.extension/v1',
+        satellitesCount: 0,
+        activeSatellitesCount: 0,
+        contextProvidersCount: 0,
+        allDisconnected: Boolean(effectiveConfig.extensions && effectiveConfig.extensions.allDisconnected),
+        presenceMode: (effectiveConfig.extensions && effectiveConfig.extensions.presenceDnd) ? 'dnd' : (effectiveConfig.runMode === 'managed' ? 'away' : (effectiveConfig.runMode === 'patrol' ? 'working' : 'casual')),
+        presenceDnd: Boolean(effectiveConfig.extensions && effectiveConfig.extensions.presenceDnd),
+        extContextMaxTokens: (effectiveConfig.extensions && effectiveConfig.extensions.extContextMaxTokens) || 1500,
+      }
   return {
     ok: true,
     rootId,
@@ -530,6 +551,14 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
       remotePager: redactPagerConfigForUi(effectiveConfig.remotePager),
       chiefName: effectiveConfig.chiefName || '',
     },
+    coldResume,
+    archivedSubagents: retireInfo.archivedSubagents,
+    hygieneStatus: {
+      completedAllCount: retireInfo.completedAllCount,
+      completedRetirableCount: retireInfo.completedRetirableCount,
+      archivedCount: retireInfo.archivedCount,
+    },
+    extensionsMeta,
     externalMemoryStatus: extMemStatus,
     models: modelsInfo,
     narrative: {

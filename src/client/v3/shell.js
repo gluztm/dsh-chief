@@ -53,6 +53,7 @@ import { ChiefTab, ChiefComposerBar } from '../tabs/chief.js'
 import { PeersTab } from '../tabs/peers.js'
 import { CUI_THEMES, CUI_THEME_ORDER, CUI_DEFAULT_THEME } from './themes.js'
 import { CuiPageLeadBand, CuiTooltipLayer, cuiSegClassForTheme } from './page-chrome.js'
+import { renderChiefChildSlot } from './extension-slots.js'
 import { CuiMemoryView } from './memory-view.js'
 import { CuiDocsView } from './docs-view.js'
 import { CuiThemePickerGallery } from './theme-pickers.js'
@@ -188,6 +189,8 @@ export function CuiWorkbench({
   isDock,
   inConversationView,
   openView,
+  renderSlot,
+  childSlotPrefix = 'chief.panel',
   secBarRef,
   composerExpanded,
   setComposerExpanded,
@@ -440,6 +443,12 @@ export function CuiWorkbench({
           : bi('当前运行版本；右旁星星可点亮 GitHub Star 或查看仓库。', 'Current plugin build; click the star beside it to Star on GitHub.'),
       }, `v${EXPECTED_BACKEND_BUILD}`),
       githubStarNode,
+      renderChiefChildSlot(renderSlot, `${childSlotPrefix}.statusBadges`, {
+        view,
+        meta,
+        extensions: meta.extensionsMeta || {},
+        presenceMode: meta.presenceMode || (meta.extensionsMeta && meta.extensionsMeta.presenceMode) || 'casual',
+      }),
       pageContextSub
         ? h('span', { className: 'cui-topbar-sub cui-head-ctx' }, `· ${pageContextSub}`)
         : null,
@@ -1142,6 +1151,7 @@ export function CuiWorkbench({
           : (cnt > 0 ? h('span', { className: 'cui-rail-cnt' }, cnt > 99 ? '99+' : String(cnt)) : null),
       )
     }),
+    renderChiefChildSlot(renderSlot, `${childSlotPrefix}.tabs`, { view, meta, activeTab: curTabKey, navigateTab }),
     h('div', { className: 'cui-rail-spacer' }),
     h('div', { className: 'cui-rail-div' }),
     h(
@@ -1284,6 +1294,7 @@ export function CuiWorkbench({
                   : (cnt > 0 ? h('span', { className: 'cui-ed-tab-cnt' }, cnt > 99 ? '99+' : String(cnt)) : null),
               )
             }),
+            renderChiefChildSlot(renderSlot, `${childSlotPrefix}.tabs`, { view, meta, activeTab: curTabKey, navigateTab }),
           ),
         ),
         bannersNode,
@@ -1667,6 +1678,7 @@ export function CuiWorkbench({
                   : (cnt > 0 ? h('span', { className: 'cui-cls-seg-cnt' }, cnt > 99 ? '99+' : String(cnt)) : null),
               )
             }),
+            renderChiefChildSlot(renderSlot, `${childSlotPrefix}.tabs`, { view, meta, activeTab: curTabKey, navigateTab }),
           ),
         ),
         bannersNode,

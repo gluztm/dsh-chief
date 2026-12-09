@@ -10,7 +10,7 @@
 
 ---
 
-## 一、宿主装配与后端业务层（70 个后端模块，含 9 个安全模块）
+## 一、宿主装配与后端业务层（74 个后端模块，含 9 个安全模块）
 
 ### 1. 宿主装配入口与看板 / 工具 / 路由 / 外设外延（`index.js` + 拆分模块）
 
@@ -18,20 +18,23 @@
   - 持有进程唯一 `hostState` 与 `deps` 总线，按序装配工厂模块并对外转调：`apply`、`resolveWorkspaceIdForSession`、`getSessionCwd`、`executeHostSessionCompaction`、`deployStateToTargetChief`、`transferChief`。
   - 避免多实例各自持锁导致状态冲突。
 - **`board-schema.js` & `board-store.js` & `subagent-runtime.js`**
-  - `board-schema.js`：维护常量、字段长度上限（`BODY_LIMIT` 等）、任务 DAG 归一化、工作流进度推演、`normalizeCursorBlocked`、`emptyBoard` 与版本标识 `BACKEND_BUILD = '2.5.0'`。
+  - `board-schema.js`：维护常量、字段长度上限（`BODY_LIMIT` 等）、任务 DAG 归一化、工作流进度推演、`normalizeCursorBlocked`、`emptyBoard` 与版本标识 `BACKEND_BUILD = '2.6.0'`。
   - `board-store.js`：负责看板 JSON 文件缓存、跨进程 `O_EXCL` 文件锁与带 `threadId` 的原子重命名写盘，自动合并全局红线 `pinnedBounds`。
   - `subagent-runtime.js`：解析子代理树谱系、工作区 `cwd` / `workspaceId`、会话 Token 用量以及 `/compact` 上下文压缩桥接。
 - **`board-actions.js` & `board-handoff.js`**
   - `board-actions.js` 处理任务、计划、边界、档案、记忆写操作及单条边界「暂挂」；`board-handoff.js` 生成长程交接单并支持跨会话部署。
-- **`api-routes.js` & `api-handlers-{board,chief,ext,portability}.js`**
-  - `api-routes.js` 注册全部 32 条 `/api/dsh-chief/*` 同源 HTTP 路由并按领域分派至 `api-handlers-{board,chief,ext,portability}.js`；入口首行执行 `if (!guard(req, res)) return`（异常时 fail-closed 返回 `403`），涵盖 TTS/ASR 语音、远程传呼配置、多端主题同步、记忆工坊、文档档案 CRUD 以及 Phase 1.5 三域体检快照与脱敏 ZIP 导入导出/回滚。
+- **`api-routes.js` & `api-handlers-{board,chief,ext,portability,v260}.js`**
+  - `api-routes.js` 注册全部 36 条 `/api/dsh-chief/*` 同源 HTTP 路由并按领域分派至 `api-handlers-{board,chief,ext,portability,v260}.js`；入口首行执行 `if (!guard(req, res)) return`（异常时 fail-closed 返回 `403`），涵盖 TTS/ASR 语音、远程传呼配置、多端主题同步、记忆工坊、文档档案 CRUD、Phase 1.5 三域体检快照与脱敏 ZIP 导入导出/回滚，以及 Phase 2 冷缓存瘦身、子代理归档与扩展伴侣控制。
 - **`model-tools.js` & `runtime-hooks.js`**
   - 注册 `chief_board`（含 `chief.consult` 兼容入口）、`chief_advisor`（独立轻量顾问会诊 `mode="consult"` + 正向支持请求 `mode="request_support"`）、`chief_memory`、`chief_boundaries`、`chief_handoff` 5 个模型工具；`runtime-hooks.js` 注册 Cordis `apply(ctx)` 生命周期钩子，在 `tools/pre-execute` 校验 `sessionEnabled` 与 `safetyGuardEnabled` / 物理驻墙（对只读 `chief_advisor` 自动放行），跟踪 `approval/request` 与 `user-questions/request` 外部等待态及用户新消息/停止键对在途会诊的即时中断，并在异常/拦停/完工节点联动语音播报与远程传呼。
-- **扩展能力模块（`v1.8` – `v2.3` 新增）**
+- **扩展能力模块（`v1.8` – `v2.6`）**
   - `chief-tts.js` & `voice-inbox.js`：多引擎语音合成与语音转写路由（含唤醒模式静音 `HTTP 200` 容错、并发 SHA-256 singleflight + 短时音频缓存 + `120s` 超时与 `zh` 默认语言提示）、口语脱敏、叫名唤醒及 `~/.dsh/chief/voice-inbox/` 语音手记收件箱（经梦境漫游沉淀入库）。
   - `remote-pager.js`：6 通道手机远程传呼（飞书 / 钉钉 / 企业微信 / Telegram / Discord / 自定义 Webhook），带密钥脱敏、HMAC 签名与防刷屏冷却。
   - `chief-theme-diy.js` & `guard-wall-presets.js` & `github-star.js`：AI 主题配色生成与服务端 `~/.dsh/chief/` 多端同步、开箱边界预设包 v2、实时 GitHub Star 计数与 `gh` CLI 直连点星。
-  - `external-memory.js` / `external-memory-connectors.js` / `external-memory-studio.js`：参谋专属 `MEMORY.md`（含 `sup=<id>` 演进标记与 200 行索引封顶）+ 5 维画像 + 艾宾浩斯曲线、OpenAI/Ollama/Gemini 三协议向量客户端，以及 `mcp-http` / `chief-http` / 只读 Obsidian / `cordis-provider` 桥接（严格对 `@lead` 0 字节隔离）。
+  - `external-memory.js` / `external-memory-connectors.js` / `external-memory-studio.js`：参谋专属 `MEMORY.md`（含 `sup=<id>` 演进标记、`vibe` 伴侣类别、`src`/`w` 源与权重标记及 200 行索引封顶）+ 5 维画像 + 艾宾浩斯曲线、OpenAI/Ollama/Gemini 三协议向量客户端，以及 `mcp-http` / `chief-http` / 只读 Obsidian / `cordis-provider` 桥接（严格对 `@lead` 0 字节隔离）。
+  - `portability-{zip,redactor,bundle}.js`：零依赖 ZIP 编解码、`SecretRedactor` 防泄露脱敏、三域体检快照、4 步安全导入与 3 份自动回滚，并集成 `collectFootprintCheckup` 轻量体积体检。
+  - `hygiene-cold-compact.js` & `hygiene-subagent-retire.js`：冷缓存唤醒三阶段瘦身（严格保护热 KV 前缀缓存；冷缓存达阈值后先 `toolResultPruner` 剪枝 → 抢救档案柜 → 宿主合规 `/compact`）与已完成子代理零破坏自动沉淀归档（绝不动 `%DSH_HOME%/sessions/` 原生 JSONL）。
+  - `extension-bus.js`（`dsh-chief.extension/v1`）：Phase 2 Core 双管道扩展总线（伴侣注册表与总闸 `allDisconnected`、Pipe A 工程白名单 + `600ms` 熔断 + SHA-1 去重 + `1500/3000T` 截断、Pipe B `chiefPersona` 配额/降级与 `vibe` 隔离写入、13 类脱敏 `chiefEvents` 与 `presenceMode` 推导）。
 
 ---
 
@@ -75,12 +78,12 @@
 
 ---
 
-## 五、客户端 ES Module 结构（`src/client/` 85 模块 → `client.js`）
+## 五、客户端 ES Module 结构（`src/client/` 86 模块 → `client.js`）
 
-由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)，`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `2.5.0`：
+由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)，`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `2.6.0`：
 
 - **基础与语音引擎**：`react-runtime.js`、`constants.js`、`i18n.js`（`zh/en` 切换）、`store.js`（唯一客户端可变状态，含 `archiveInFlightScopes` 按作用域并发刷新锁与宿主毛玻璃持久化）、`utils.js`、`notify.js`、`report.js`、`custom-theme.js`（WCAG 双模派生 + 社区配色 + JSON 导入导出 + 服务端同步）、`tts.js`（跨热重载/标签页全局音频互斥协调器）与 `voice-recorder.js`（去直流/增益归一化、600ms 自适应预录 VAD 与三层唤醒匹配）。
 - **通信与样式**：`api.js` + `api/{archives,board,chief,transport}.js`；`styles.js` + `styles/{archives,base,bubble,chief,extmem,modals,skins,tasks-flow,theme,tts,v180}.js` 及 `styles/skins/{cards,components,palettes,surfaces}.js`。
 - **组件与弹窗**：`components/{common,modals,Panel,PortabilityPanel}.js` + `components/modals/{intervention,pickers,safety,theme-diy,workflow}.js`（含模型选择器互补与隐私提示、顶栏昵称摸头/版本号/极简星星及合一主状态胶囊、三域迁移与排障导出/Dry-Run 预览/3 槽回滚面板，以及 `Alt+K` 极速搜索与命令面板）。
-- **V3 五套主题与样式层（`v3/` 25 模块）**：`v3/{advisor-turn-tail,blocker-bar,markdown,themes,shell,styles,pages-styles,theme-pickers,page-chrome,docs-view,memory-view,item-renderers,settings-section,voice-stage}.js` + `v3/styles/{class-theme,interactions,shell-base,glass,linen,prism,slate,switcher-base,pages-core,pages-vault,pages-voice-settings,tactile-themes}.js` — 承接「经典纯粹置顶 + 精密蓝图 / 温润纸感 / 晨雾琉璃 / 星夜幻想」5 套主题 × 黑白模式全量按钮与边框触感统一体系、对话流 `conversation.chat.turnTail` 实时轻量顾问状态胶囊、宿主 `conversation.input.dock` 统一阻塞队列条与任务 Quote-to-Steer 引用纠偏胶囊、零依赖纯 React 原生 Markdown 渲染器（资料/Wiki/冷库/记忆/日记）、常驻认知桌面舞台与原地调容抽屉、单段合并 5 维画像、全局不裁切 `CuiTooltipLayer` 悬停提示层与宿主原生设置集成。
+- **V3 五套主题与样式层（`v3/` 26 模块）**：`v3/{advisor-turn-tail,blocker-bar,extension-slots,markdown,themes,shell,styles,pages-styles,theme-pickers,page-chrome,docs-view,memory-view,item-renderers,settings-section,voice-stage}.js` + `v3/styles/{class-theme,interactions,shell-base,glass,linen,prism,slate,switcher-base,pages-core,pages-vault,pages-voice-settings,tactile-themes}.js` — 承接「经典纯粹置顶 + 精密蓝图 / 温润纸感 / 晨雾琉璃 / 星夜幻想」5 套主题 × 黑白模式全量按钮与边框触感统一体系、对话流 `conversation.chat.turnTail` 实时轻量顾问状态胶囊、宿主 `conversation.input.dock` 统一阻塞队列条（含 `cold_resume` 轻提示）与任务 Quote-to-Steer 引用纠偏胶囊、零依赖纯 React 原生 Markdown 渲染器（资料/Wiki/冷库/记忆/日记）、Phase 2 伴侣插件控制卡与 `dshChiefUi` / Child Slots 扩展桥、常驻认知桌面舞台与原地调容抽屉、单段合并 5 维画像、全局不裁切 `CuiTooltipLayer` 悬停提示层与宿主原生设置集成。
 - **页签视图**：`tabs/{chief,chief-composer,chief-tactical-menu,chief-voice-controller,tasks,tasks-flow,tasks-widgets,peers,archives,archives-cards,extmem,extmem-starfield,extmem-starfield-shared,extmem-starfield-2d,extmem-starfield-3d,extmem-starfield-engine,extmem-studio,boundaries,plan,settings}.js`（`主页 / 任务 / 协同 / 资料 / 记忆` + `边界 / 设置`、语音舞台、2D/3D 记忆星图与档案 `🎙️ 手记` 子页签）。

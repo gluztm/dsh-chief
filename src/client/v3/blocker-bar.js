@@ -21,6 +21,7 @@ import {
   runtimeRefs,
 } from '../store.js'
 import { clampTitle, shortAgentName } from '../utils.js'
+import { runColdCompactApi } from '../api.js'
 import { Icon } from '../components/common.js'
 
 const CUI_BLOCKER_DOCK_STYLE_ID = 'dsh-chief-blocker-dock-style'
@@ -321,6 +322,27 @@ export function buildUnifiedBlockerQueue(view, board) {
     })
   }
 
+  const coldResume = meta.coldResume && typeof meta.coldResume === 'object' ? meta.coldResume : null
+  const chiefMutedNow = Boolean(meta.stopped || meta.paceMode === 'stopped')
+  if (coldResume && coldResume.eligible && !chiefMutedNow) {
+    items.push({
+      id: `cold_resume:${coldResume.idleMin || 0}:${coldResume.totalTokens || 0}`,
+      kind: 'cold_resume',
+      severity: 'info',
+      badge: bi('🧊 冷缓存瘦身', '🧊 Cold Resume'),
+      title: bi(
+        `已闲置 ${coldResume.idleMin || 0} 分钟 · 建议先无损瘦身再续跑`,
+        `Idle ${coldResume.idleMin || 0}m · Cold-Resume Compact Ready`,
+      ),
+      detail: bi(
+        `当前约 ${Math.round((Number(coldResume.totalTokens) || 0) / 1000)}K tokens · 先剪枝旧输出并沉淀归档`,
+        `~${Math.round((Number(coldResume.totalTokens) || 0) / 1000)}K tokens · Prune & archive first`,
+      ),
+      actionLabel: bi('立即瘦身', 'Compact Now'),
+      coldResume,
+    })
+  }
+
   return items
 }
 
@@ -389,6 +411,16 @@ function cuiBlockerRunPrimary(item, opts = {}) {
   if (item.kind === 'suggestion') {
     patch({ settingsOpen: false, themeOpen: false })
     cuiBlockerScrollTop()
+    return
+  }
+  if (item.kind === 'cold_resume') {
+    void runColdCompactApi({ sessionId: store.sessionId || '', force: false, trigger: 'blocker_bar' }).then(res => {
+      if (res && res.ok) {
+        patch({ notice: bi('🧊 冷缓存唤醒瘦身完成，已剪枝并沉淀关键细节', '🧊 Cold-Resume Compact completed') })
+      } else if (res && res.error) {
+        patch({ notice: String(res.error) })
+      }
+    })
   }
 }
 

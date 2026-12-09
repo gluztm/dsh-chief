@@ -387,6 +387,30 @@ export function normalizeAlertEvent(raw) {
   }
 }
 
+const chiefLifecycleSinks = new Set()
+
+export function registerChiefLifecycleSink(fn) {
+  if (typeof fn !== 'function') return () => {}
+  chiefLifecycleSinks.add(fn)
+  return () => {
+    chiefLifecycleSinks.delete(fn)
+  }
+}
+
+export function emitChiefLifecycleEvent(type, payload = {}) {
+  if (!type || chiefLifecycleSinks.size === 0) return 0
+  let delivered = 0
+  for (const fn of Array.from(chiefLifecycleSinks)) {
+    try {
+      fn(String(type), payload && typeof payload === 'object' ? payload : {})
+      delivered += 1
+    } catch {
+      // fail-open lifecycle sink
+    }
+  }
+  return delivered
+}
+
 const alertEventListeners = []
 
 export function registerAlertEventListener(fn) {
@@ -721,6 +745,8 @@ export function emptyWorkspace() {
     runtimeGuard: {
       lastCompactedSeq: 0,
       lastCompactedAt: 0,
+      lastColdCompactAt: 0,
+      lastSubagentRetireAt: 0,
       interventionTurns: 0,
       lastDigestHash: '',
       unchangedCount: 0,
@@ -736,11 +762,102 @@ export function emptyWorkspace() {
       lastDreamRoamAt: 0,
       lastAutoArchiveOrgAt: 0,
     },
+    archivedSubagents: [],
+    subagentFinishedAt: {},
     flippedPrecipitatedIds: [],
     llmLedger: emptyLlmLedger(),
     alertEvents: [],
     bubbleHarnesses: [],
     bubbleLock: { manualLocked: false, lockedAt: 0, reason: '' },
+  }
+}
+
+export function normalizeArchivedSubagentEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const name = clamp(raw.name || '', 64)
+  const id = clamp(raw.id || '', 128)
+  if (!name && !id) return null
+  return {
+    id,
+    name: name || id.slice(0, 24),
+    parentId: clamp(raw.parentId || '', 128),
+    finishedAt: Math.max(0, Number(raw.finishedAt) || 0),
+    archivedAt: Math.max(0, Number(raw.archivedAt) || Date.now()),
+    archiveEntryId: clamp(raw.archiveEntryId || '', 80),
+    summary: cleanMultiline(raw.summary || '', 400),
+    pitfalls: cleanMultiline(raw.pitfalls || '', 300),
+    taskCount: Math.max(0, Math.round(Number(raw.taskCount) || 0)),
+    mode: clamp(raw.mode || 'continuable', 24),
+    manual: Boolean(raw.manual),
+  }
+}
+
+export function normalizeSubagentFinishedAtMap(raw) {
+  if (!raw || typeof raw !== 'object') return {}
+  const pairs = Object.entries(raw)
+    .map(([k, v]) => [clamp(k, 128), Math.max(0, Math.round(Number(v) || 0))])
+    .filter(([k, ts]) => Boolean(k) && ts > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 80)
+  const out = {}
+  for (const [k, ts] of pairs) out[k] = ts
+  return out
+}
+
+export const DEFAULT_EXTENSIONS_CONFIG = Object.freeze({
+  allDisconnected: false,
+  disabledSatellites: [],
+  extContextMaxTokens: 1500,
+  presenceDnd: false,
+  entertainmentDailyMaxCalls: 20,
+  entertainmentDailyMaxTokens: 40_000,
+  entertainmentLedger: { date: '', calls: 0, tokens: 0, bySatellite: {} },
+})
+
+export function normalizeExtensionsConfig(raw, prev = null) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const prevCfg = prev && typeof prev === 'object' ? prev : DEFAULT_EXTENSIONS_CONFIG
+  const disabledRaw = Array.isArray(src.disabledSatellites)
+    ? src.disabledSatellites
+    : (Array.isArray(prevCfg.disabledSatellites) ? prevCfg.disabledSatellites : [])
+  const disabledSatellites = [...new Set(disabledRaw.map(x => String(x || '').trim().slice(0, 80)).filter(Boolean))].slice(0, 64)
+  const maxCtxRaw = src.extContextMaxTokens !== undefined ? src.extContextMaxTokens : prevCfg.extContextMaxTokens
+  const extContextMaxTokens = Math.min(3000, Math.max(300, Math.round(Number(maxCtxRaw) || DEFAULT_EXTENSIONS_CONFIG.extContextMaxTokens)))
+  const callsRaw = src.entertainmentDailyMaxCalls !== undefined ? src.entertainmentDailyMaxCalls : prevCfg.entertainmentDailyMaxCalls
+  const entertainmentDailyMaxCalls = Number(callsRaw) === 0
+    ? 0
+    : Math.min(200, Math.max(1, Math.round(Number(callsRaw) || DEFAULT_EXTENSIONS_CONFIG.entertainmentDailyMaxCalls)))
+  const tokRaw = src.entertainmentDailyMaxTokens !== undefined ? src.entertainmentDailyMaxTokens : prevCfg.entertainmentDailyMaxTokens
+  const entertainmentDailyMaxTokens = Number(tokRaw) === 0
+    ? 0
+    : Math.min(500_000, Math.max(1000, Math.round(Number(tokRaw) || DEFAULT_EXTENSIONS_CONFIG.entertainmentDailyMaxTokens)))
+  const rawLed = src.entertainmentLedger && typeof src.entertainmentLedger === 'object'
+    ? src.entertainmentLedger
+    : (prevCfg.entertainmentLedger && typeof prevCfg.entertainmentLedger === 'object' ? prevCfg.entertainmentLedger : {})
+  const bySat = {}
+  if (rawLed.bySatellite && typeof rawLed.bySatellite === 'object') {
+    for (const [sid, val] of Object.entries(rawLed.bySatellite).slice(0, 24)) {
+      const ck = String(sid || '').trim().slice(0, 64)
+      if (!ck || !val || typeof val !== 'object') continue
+      bySat[ck] = {
+        calls: Math.max(0, Math.round(Number(val.calls) || 0)),
+        tokens: Math.max(0, Math.round(Number(val.tokens) || 0)),
+      }
+    }
+  }
+  return {
+    allDisconnected: typeof src.allDisconnected === 'boolean' ? src.allDisconnected : Boolean(prevCfg.allDisconnected),
+    disabledSatellites,
+    extContextMaxTokens,
+    presenceDnd: typeof src.presenceDnd === 'boolean' ? src.presenceDnd : Boolean(prevCfg.presenceDnd),
+    entertainmentDailyMaxCalls,
+    entertainmentDailyMaxTokens,
+    entertainmentLedger: {
+      date: typeof rawLed.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawLed.date.trim()) ? rawLed.date.trim() : '',
+      calls: Math.max(0, Math.round(Number(rawLed.calls) || 0)),
+      tokens: Math.max(0, Math.round(Number(rawLed.tokens) || 0)),
+      bySatellite: bySat,
+    },
   }
 }
 
@@ -947,6 +1064,8 @@ export function normalizeWorkspace(raw) {
   base.runtimeGuard = {
     lastCompactedSeq: Math.max(0, Math.round(Number(rg.lastCompactedSeq) || 0)),
     lastCompactedAt: Math.max(0, Number(rg.lastCompactedAt) || 0),
+    lastColdCompactAt: Math.max(0, Number(rg.lastColdCompactAt) || 0),
+    lastSubagentRetireAt: Math.max(0, Number(rg.lastSubagentRetireAt) || 0),
     compactRejectedAt: Math.max(0, Number(rg.compactRejectedAt) || 0),
     lastDowngradedAt: Math.max(0, Number(rg.lastDowngradedAt) || 0),
     autoCompactCount: Math.max(0, Math.round(Number(rg.autoCompactCount) || 0)),
@@ -1056,6 +1175,11 @@ export function normalizeWorkspace(raw) {
   base.flippedPrecipitatedIds = Array.isArray(src.flippedPrecipitatedIds)
     ? [...new Set(src.flippedPrecipitatedIds.map(x => String(x || '').trim()).filter(Boolean))].slice(0, 20)
     : []
+  base.archivedSubagents = (Array.isArray(src.archivedSubagents) ? src.archivedSubagents : [])
+    .map(normalizeArchivedSubagentEntry)
+    .filter(Boolean)
+    .slice(-40)
+  base.subagentFinishedAt = normalizeSubagentFinishedAtMap(src.subagentFinishedAt)
   base.llmLedger = normalizeLlmLedger(src.llmLedger)
   base.alertEvents = (Array.isArray(src.alertEvents) ? src.alertEvents : [])
     .map(normalizeAlertEvent)
@@ -1245,6 +1369,7 @@ export function resolveWorkspaceConfig(state, sessionId = '') {
     externalMemory: normalizeExternalMemoryConfig(base.externalMemory),
     tts: normalizeTtsConfig(base.tts),
     remotePager: normalizePagerConfig(base.remotePager),
+    extensions: normalizeExtensionsConfig(base.extensions),
     tacticalModes: mergedTactical,
   }
 }
@@ -1262,6 +1387,12 @@ export const DEFAULT_TACTICAL_MODES = {
   conciseBrief: false,
   safetyGuardEnabled: true,
   maxInterventionTurns: 10,
+  coldResumeEnabled: true,
+  coldResumeAutoSilent: false,
+  coldCacheTtlMin: 60,
+  coldResumeMinTokens: 60_000,
+  subagentAutoRetireEnabled: true,
+  subagentRetireAfterMin: 30,
 }
 
 export function normalizeTacticalModes(raw) {
@@ -1278,6 +1409,9 @@ export function normalizeTacticalModes(raw) {
   const parsedTurns = isZeroTurns
     ? 0
     : Math.min(30, Math.max(1, Math.round(Number(rawTurns) || DEFAULT_TACTICAL_MODES.maxInterventionTurns)))
+  const coldCacheTtlMin = Math.min(720, Math.max(10, Math.round(Number(src.coldCacheTtlMin) || DEFAULT_TACTICAL_MODES.coldCacheTtlMin)))
+  const coldResumeMinTokens = Math.min(500_000, Math.max(20_000, Math.round(Number(src.coldResumeMinTokens) || DEFAULT_TACTICAL_MODES.coldResumeMinTokens)))
+  const subagentRetireAfterMin = Math.min(1440, Math.max(5, Math.round(Number(src.subagentRetireAfterMin) || DEFAULT_TACTICAL_MODES.subagentRetireAfterMin)))
   return {
     intervention: Boolean(src.intervention),
     autoCompact: Boolean(src.autoCompact),
@@ -1291,6 +1425,12 @@ export function normalizeTacticalModes(raw) {
     conciseBrief: Boolean(src.conciseBrief),
     safetyGuardEnabled: src.safetyGuardEnabled !== false,
     maxInterventionTurns: parsedTurns,
+    coldResumeEnabled: src.coldResumeEnabled !== false,
+    coldResumeAutoSilent: Boolean(src.coldResumeAutoSilent),
+    coldCacheTtlMin,
+    coldResumeMinTokens,
+    subagentAutoRetireEnabled: src.subagentAutoRetireEnabled !== false,
+    subagentRetireAfterMin,
   }
 }
 
@@ -1351,6 +1491,7 @@ export function normalizeState(raw) {
       externalMemory: normalizeExternalMemoryConfig(cfg.externalMemory),
       tts: normalizeTtsConfig(cfg.tts),
       remotePager: normalizePagerConfig(cfg.remotePager),
+      extensions: normalizeExtensionsConfig(cfg.extensions),
       tacticalModes: normalizeTacticalModes(cfg.tacticalModes),
       ...(Array.isArray(cfg.guardWallPresetsSeededPaths)
         ? {

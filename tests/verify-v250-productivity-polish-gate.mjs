@@ -363,7 +363,8 @@ try {
   }
 
   const archDoc = fs.readFileSync(path.join(PKG, 'docs/ARCHITECTURE.md'), 'utf8')
-  for (const expectedText of ['70 个后端模块', '32 条', '85 模块', '2.5.0', 'blocker-bar', 'markdown']) {
+  const pkgVerNow = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8')).version
+  for (const expectedText of ['74 个后端模块', '36 条', '86 模块', pkgVerNow, 'blocker-bar', 'markdown']) {
     assert.ok(archDoc.includes(expectedText), `Q5 docs/ARCHITECTURE.md missing synced fact: ${expectedText}`)
   }
 

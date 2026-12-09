@@ -15,7 +15,7 @@
  */
 
 import crypto from 'node:crypto'
-import { normalizeTtsConfig, redactTtsConfigForUi, normalizeHttpEndpointUrl, isAllowedCredentialEnvName } from '../core/state-schema.js'
+import { normalizeTtsConfig, redactTtsConfigForUi, normalizeHttpEndpointUrl, isAllowedCredentialEnvName, emitChiefLifecycleEvent } from '../core/state-schema.js'
 
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024
 const MAX_STT_AUDIO_BYTES = 7 * 1024 * 1024
@@ -679,6 +679,22 @@ export async function synthesizeChiefSpeech(
   }
 
   if (cfg.provider === 'browser') {
+    emitChiefLifecycleEvent('chief:voice-state', {
+      state: 'speaking',
+      provider: 'browser',
+      voiceId: cfg.browserVoice || 'system',
+    })
+    emitChiefLifecycleEvent('chief:speak', {
+      source: 'tts',
+      mode: 'browser',
+      provider: 'browser',
+      text: prepared.text,
+    })
+    emitChiefLifecycleEvent('chief:voice-state', {
+      state: 'idle',
+      provider: 'browser',
+      voiceId: cfg.browserVoice || 'system',
+    })
     return {
       ok: true,
       mode: 'browser',
@@ -978,13 +994,41 @@ export async function synthesizeChiefSpeech(
   inFlight.waiters += 1
   if (!signal) {
     try {
+      emitChiefLifecycleEvent('chief:voice-state', {
+        state: 'speaking',
+        provider: cfg.provider,
+        voiceId: cfg.voiceId || '',
+      })
       const out = await inFlight.promise
+      if (out && out.ok) {
+        emitChiefLifecycleEvent('chief:speak', {
+          source: 'tts',
+          mode: out.mode || 'audio',
+          provider: out.provider || cfg.provider,
+          text: out.textUsed || prepared.text,
+        })
+        emitChiefLifecycleEvent('chief:voice-state', {
+          state: 'idle',
+          provider: out.provider || cfg.provider,
+          voiceId: out.voiceId || cfg.voiceId || '',
+        })
+      } else {
+        emitChiefLifecycleEvent('chief:voice-state', {
+          state: 'error',
+          provider: cfg.provider,
+        })
+      }
       return joinedExisting && out && typeof out === 'object' ? { ...out } : out
     } finally {
       inFlight.waiters = Math.max(0, inFlight.waiters - 1)
     }
   }
 
+  emitChiefLifecycleEvent('chief:voice-state', {
+    state: 'speaking',
+    provider: cfg.provider,
+    voiceId: cfg.voiceId || '',
+  })
   return await new Promise((resolve) => {
     let settled = false
     const onCallerAbort = () => {
@@ -995,6 +1039,10 @@ export async function synthesizeChiefSpeech(
       if (inFlight.waiters === 0) {
         try { inFlight.upstreamAc.abort(new Error('client-aborted')) } catch {}
       }
+      emitChiefLifecycleEvent('chief:voice-state', {
+        state: 'idle',
+        provider: cfg.provider,
+      })
       resolve({
         ok: false,
         code: 'ABORTED',
@@ -1014,6 +1062,23 @@ export async function synthesizeChiefSpeech(
         settled = true
         try { signal.removeEventListener('abort', onCallerAbort) } catch {}
         inFlight.waiters = Math.max(0, inFlight.waiters - 1)
+        if (out && out.ok) {
+          emitChiefLifecycleEvent('chief:speak', {
+            source: 'tts',
+            mode: out.mode || 'audio',
+            provider: out.provider || cfg.provider,
+            text: out.textUsed || prepared.text,
+          })
+          emitChiefLifecycleEvent('chief:voice-state', {
+            state: 'idle',
+            provider: out.provider || cfg.provider,
+          })
+        } else {
+          emitChiefLifecycleEvent('chief:voice-state', {
+            state: 'error',
+            provider: cfg.provider,
+          })
+        }
         resolve(joinedExisting && out && typeof out === 'object' ? { ...out } : out)
       },
       (err) => {
@@ -1021,6 +1086,10 @@ export async function synthesizeChiefSpeech(
         settled = true
         try { signal.removeEventListener('abort', onCallerAbort) } catch {}
         inFlight.waiters = Math.max(0, inFlight.waiters - 1)
+        emitChiefLifecycleEvent('chief:voice-state', {
+          state: 'error',
+          provider: cfg.provider,
+        })
         resolve({
           ok: false,
           code: 'NETWORK_ERROR',

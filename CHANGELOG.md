@@ -5,6 +5,23 @@ All notable changes to **`dsh-chief`** (**DSH 参谋长**) will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-09
+
+> 大版本升级：合并 **长程防膨胀与省钱保脑包**（冷缓存唤醒三阶段瘦身 + 已完成子代理零破坏沉淀归档 + 三域轻量体积体检）与 **Phase 2 Core 扩展总线（`dsh-chief.extension/v1`）**（Pipe A/B 双管道隔离、13 类脱敏生命周期事件、`chief.*` 命名子插槽、`dshChiefUi` 前端桥与「扩展伴侣与插件总线」总控面板）。
+
+### 🧊 一、长程防膨胀与省钱保脑包
+- **冷缓存唤醒瘦身（Cold-Resume Compact）**：严格保护热 KV 前缀缓存（热窗口内自动跳过绝不硬压）；仅在闲置超过 `coldCacheTtlMin` 且上下文达到 `coldResumeMinTokens` 且处于非运行态时，依次执行「宿主机 `toolResultPruner.pruneSession` 剪枝旧大块工具输出 → 抢救关键工程细节入本会话档案柜 → 宿主合规 `/compact`」。L0/L1 在阻塞队列条呈递轻提示 `cold_resume` 一键触发；L2/L3 可勾选在 `watchdogTimer` 中静默自动执行。
+- **已完成子代理自动沉淀收纳（零破坏宿主日志）**：在「协同」页签与后台 `watchdogTimer` 中，对已完工并超出等待窗口的子代理提炼交付摘要与避坑经验写入本会话档案柜，将其从主活跃区收纳进可折叠的 `[已沉淀归档子代理]` 抽屉（支持跳档与一键还原），并清理参谋侧临时缓存；**绝不修改、移动或删除 `%DSH_HOME%/sessions/` 下任何 DSH 原生 JSONL 日志**。
+- **三域轻量体积体检**：在迁移概览条实时汇报参谋存储字节、可归档/已归档子代理数及前缀缓存冷热状态，配备「📦 沉淀子代理」「🧊 冷瘦身」快捷按钮，并在设置「安全」页新增折叠配置卡。
+
+### 🔌 二、Phase 2 Core 扩展总线（`dsh-chief.extension/v1`）
+- **后端服务契约（`ctx.provide('dshChief', busApi)`，Core 扩展增量总计 40,070 B ≤ 40 KB）**：
+  - **伴侣注册与总闸控制**：提供 `registerSatellite` / `listSatellites`、单伴侣热启停与全量总开关 `allDisconnected`（持久化至 `cfg.extensions`），并新增 4 条 fail-closed POST HTTP 路由（`/hygiene/cold-compact`、`/hygiene/retire-subagents`、`/extensions/status`、`/extensions/control`，合计 36 条路由）。
+  - **Pipe A（`registerContextProvider`，严格 0-byte 隔离）**：白名单限定工程类上下文（`engineering`/`knowledge`/`telemetry`/`status`/`workspace`，拒绝娱乐/情绪类别），单源 600ms 超时与 3 次连续失败熔断，按 `${agentId}::${providerId}` 计算 SHA-1 去重并以 `dsh-chief-ext-context` 信封增量注入 `agent/pre-step`（默认 1500T / 上限 3000T，`auto-continue` 自动忽略回声）；未启用会话严格保持 0 字节不注入。
+  - **Pipe B（`chiefPersona`，完全隔离于 `@lead` 对话）**：提供 `say` / `remember` / `retract` / `complete`，内置凭据密钥硬拒绝、仅写入 `category: 'vibe'`（`source: 'satellite:<id>'`, `weight: 'low'`，前端归入 `bond` 簇）、共享每日娱乐预算 `entertainmentLedger` 以及托管/免打扰（`dnd`）自动降级。
+  - **`chiefEvents` & Presence 推导**：覆蓋 `turn-start` / `turn-end` / `digest-updated` / `approval-*` / `guard-blocked` / `session-compact` / `task-done` / `advisor-state` / `dream-state` / `voice-state` / `speak` / `presence-mode` 共 13 类全脱敏事件流与 `dnd / away / working / casual` 状态推导，10 个安全内核 MD5 锁定文件零变动。
+- **前端 `dshChiefUi` 与官方子插槽**：通过 `children` 规范暴露 `chief.panel.{tabs,statusBadges}`、`chief.conv.{tabs,statusBadges}` 与 `chief.settings.extensions`，在 DSH 原生设置与主面板迁移卡挂载 `CuiSatellitesCard`。
+
 ## [2.5.0] - 2026-12-09
 
 > 大版本升级：**三域状态实时观测 + 自由勾选按需一键导出与 AI 体检快照 + 四步可控导入与 3 份自动回滚（换机迁移与排障更省心）**，融合 **主对话输入栏统一阻塞队列条 + 任务「引用纠偏」+ `Alt+K` 极速命令面板与键盘流 + 回复一键复制 + 五套主题 × 黑白模式全域触感统一**（顺手精简点星文案、统一「把关中…」及新增 Gemini 萌猫昵称）。

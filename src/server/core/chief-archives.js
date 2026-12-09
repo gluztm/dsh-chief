@@ -5,6 +5,7 @@
  */
 
 import path from 'node:path'
+import { emitChiefLifecycleEvent } from './state-schema.js'
 import {
   resolveProjectKey,
   loadArchiveStore,
@@ -1517,6 +1518,11 @@ export async function runManagedDreamRoam(
     ? ''
     : beginChiefActiveWork(rootId, { tone: 'dream', tab: 'archive', label: '🌙 助手正在梦境漫游 · 核验纠错、综合 Wiki 与归整卷宗中...' })
 
+  emitChiefLifecycleEvent('chief:dream-state', {
+    sessionId: rootId,
+    state: 'running',
+  })
+
   try {
     const extCfgDream = resolveWorkspaceConfig(loadChiefState(), rootId).externalMemory
     if (alreadyHookedWatchIds.length && sessOpt) {
@@ -1608,5 +1614,9 @@ export async function runManagedDreamRoam(
     }
   } finally {
     if (dreamWorkId) endChiefActiveWork(rootId, dreamWorkId)
+    emitChiefLifecycleEvent('chief:dream-state', {
+      sessionId: rootId,
+      state: 'idle',
+    })
   }
 }
