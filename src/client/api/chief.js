@@ -1819,7 +1819,7 @@ export function cuiFormatColdCompactFeedback(res) {
     return {
       tone: 'ok',
       canForce: false,
-      text: bi(`🧊 冷瘦身完成：${stepsZh.join(' → ')}`, `🧊 Cold Compact: ${stepsEn.join(' -> ')}`),
+      text: bi(`🧊 裁剪冷缓存完成：${stepsZh.join(' → ')}`, `🧊 Cold Cache Trim: ${stepsEn.join(' -> ')}`),
     }
   }
   if (res && res.skipped === 'cache-still-warm') {
@@ -1831,7 +1831,7 @@ export function cuiFormatColdCompactFeedback(res) {
     return {
       tone: 'warn',
       canForce: true,
-      text: bi(`⏸ 已跳过冷瘦身：${reason}`, `⏸ Cold Compact skipped: ${reason}`),
+      text: bi(`⏸ 已跳过裁剪冷缓存：${reason}`, `⏸ Trim Cold Cache skipped: ${reason}`),
     }
   }
   if (res && res.skipped) {
@@ -1839,14 +1839,14 @@ export function cuiFormatColdCompactFeedback(res) {
     return {
       tone: 'warn',
       canForce: false,
-      text: bi(`⏸ 暂不可冷瘦身：${reason}`, `⏸ Cold Compact skipped: ${reason}`),
+      text: bi(`⏸ 暂不可裁剪冷缓存：${reason}`, `⏸ Trim Cold Cache skipped: ${reason}`),
     }
   }
   const errMsg = String((res && res.error) || bi('执行失败，请稍后重试', 'Failed to compact'))
   return {
     tone: 'err',
     canForce: false,
-    text: bi(`⚠️ 冷瘦身失败：${errMsg}`, `⚠️ Cold Compact failed: ${errMsg}`),
+    text: bi(`⚠️ 裁剪冷缓存失败：${errMsg}`, `⚠️ Trim Cold Cache failed: ${errMsg}`),
   }
 }
 
@@ -1896,7 +1896,7 @@ export async function runColdCompactApi({ sessionId = '', force = false, inspect
     return {
       ...payload,
       ok: false,
-      error: String((error && error.message) || payload.error || error || '执行冷缓存瘦身失败'),
+      error: String((error && error.message) || payload.error || error || '执行裁剪冷缓存失败'),
     }
   }
 }

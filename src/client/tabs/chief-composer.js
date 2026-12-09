@@ -660,7 +660,7 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
                 : bi('当前状态：已开启，正在活跃期按任务收口时机自动先存档再压缩。点击可关闭。', 'Status: ON. Will archive & compact on phase wrap-up. Click to turn off.'))
             : (quotaActive
                 ? bi(`当前使用的是「📏 定额自动压缩（${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}）」。点击一键切至「✦ 智选压缩」。`, 'Currently using Quota Auto-Compact. Click to switch to Smart Compact.')
-                : bi('当前状态：未开启。点击一键开启，也可在「+ 控制面板」切换定额压或冷缓存瘦身。', 'Status: OFF. Click to enable Smart Compact.'))
+                : bi('当前状态：未开启。点击一键开启，也可在「+ 控制面板」切换定额压缩或裁剪冷缓存。', 'Status: OFF. Click to enable Smart Compact.'))
           return h(
             React.Fragment,
             null,

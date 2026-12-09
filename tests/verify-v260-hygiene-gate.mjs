@@ -556,13 +556,18 @@ async function run() {
     }
 
     assert.ok(constantsSrc.includes('export const COMPACT_MODES_META'), 'H10 constants.js exports COMPACT_MODES_META')
-    assert.ok(constantsSrc.includes('✦ 智选压缩') && constantsSrc.includes('📏 定额自动压缩') && constantsSrc.includes('🧊 冷缓存瘦身'), 'H10 COMPACT_MODES_META defines all 3 distinct labels')
+    assert.ok(constantsSrc.includes('✦ 智选压缩') && constantsSrc.includes('📏 定额自动压缩') && constantsSrc.includes('🧊 裁剪冷缓存'), 'H10 COMPACT_MODES_META defines all 3 distinct labels')
+    assert.ok(constantsSrc.includes('tipWhyZh') && constantsSrc.includes('前缀热缓存'), 'H10 COMPACT_MODES_META.cold explains why Trim Cold Cache exists')
     assert.ok(composerSrc.includes('data-cui-quick-smart-compact') && composerSrc.includes('data-cui-tip-title'), 'H10 composer exposes accessible quick Smart Compact chip with hover tooltip')
     assert.ok(
       tacticalSrc.includes('data-cui-tactical-smart-compact')
       && tacticalSrc.includes('data-cui-tactical-threshold-compact')
-      && tacticalSrc.includes('data-cui-tactical-cold-row'),
-      'H10 tactical menu collocates Smart Compact, Quota Auto-Compact & Cold Cache Trim side-by-side',
+      && tacticalSrc.includes('data-cui-tactical-cold-row')
+      && tacticalSrc.includes('data-cui-tactical-cold-suggest')
+      && tacticalSrc.includes('data-cui-tactical-cold-auto')
+      && tacticalSrc.includes('data-cui-tactical-quick-grid')
+      && tacticalSrc.includes('data-cui-tactical-advanced-toggle'),
+      'H10 tactical menu aligns Smart/Quota/Trim Cold Cache and separates quick grid from Advanced Controls',
     )
     for (const src of [composerSrc, tacticalSrc, portabilitySrc, settingsSrc]) {
       assert.ok(src.includes('data-cui-tip'), 'H10 compaction controls must provide rich data-cui-tip hover explanations')
@@ -695,7 +700,7 @@ async function run() {
       assert.ok(tv.styleVars && tv.styleVars['--cui-dk-bg'] && tv.styleVars['--cui-dk-accent'], `H11 dock resolves palette for skin=${skin}`)
     }
 
-    assert.ok(blockerBarSrc.includes('data-cui-dock-tip-pop') && blockerBarSrc.includes('data-cui-dock-cold-config'), 'H11 HostBlockerDock renders native hover explainer and inline cold auto-trim config')
+    assert.ok(blockerBarSrc.includes('data-cui-dock-tip-pop') && blockerBarSrc.includes('data-cui-dock-cold-config') && blockerBarSrc.includes('data-compact-dock') && blockerBarSrc.includes('--dsw-specific-menu'), 'H11 HostBlockerDock uses integrated compact composer styling, explainer popup, and inline timer config')
     assert.equal(blockerBarSrc.includes('backdrop-filter:'), false, 'H11 HostBlockerDock removes heavy per-dock backdrop-filter')
     const cssStart = blockerBarSrc.indexOf('const CUI_BLOCKER_DOCK_CSS')
     const cssEnd = blockerBarSrc.indexOf('export function ensureBlockerDockStyle', cssStart)
@@ -733,8 +738,9 @@ async function run() {
     const coldDockTree = renderH10(blockerMod.HostBlockerDock({ sessionId: 'sess-h11-cold' }))
     const coldDockRoot = collectH10(coldDockTree).find(n => n.props && n.props['data-cui-host-blocker-dock'] === '1')
     assert.ok(coldDockRoot && coldDockRoot.props['data-cui-dock-theme'] === 'prism', 'H11 HostBlockerDock adapts theme token data-cui-dock-theme=prism')
+    assert.equal(coldDockRoot.props['data-compact-dock'], '1', 'H11 single cold-trim prompt uses compact integrated ear layout')
     const coldDockTxt = textH10(coldDockTree)
-    assert.ok(coldDockTxt.includes('6 天 12 小时') && coldDockTxt.includes('⏱ 60分'), 'H11 HostBlockerDock displays humanized duration and timer config trigger')
+    assert.ok(coldDockTxt.includes('🧊 裁剪冷缓存') && coldDockTxt.includes('6 天 12 小时') && coldDockTxt.includes('⏱ 60分') && coldDockTxt.includes('立即裁剪'), 'H11 HostBlockerDock displays Trim Cold Cache label, humanized duration and timer config')
     assert.equal(coldDockTxt.includes('9366 分钟'), false)
 
     console.log('[H11 PASS] Voice Inbox session count, themed Cold Dock hover/timer & L3 auto-trim guard verified')
