@@ -1626,7 +1626,7 @@ export function createRuntimeHooks(deps) {
             if (
               tactical.coldResumeEnabled
               && tactical.coldResumeAutoSilent
-              && (effCfg.permissionMode === 'strategist' || effCfg.permissionMode === 'chief')
+              && effCfg.permissionMode === 'chief'
               && !(deps.hostState.coldCompactInFlight instanceof Set && deps.hostState.coldCompactInFlight.has(rootId))
             ) {
               try {

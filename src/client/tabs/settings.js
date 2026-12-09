@@ -1526,20 +1526,36 @@ export function HandoffTab({ view, themeId = '' }) {
                   h('div', { style: { fontSize: 12 } }, bi('🧊 冷缓存瘦身（闲置保护 KV 热缓存）', '🧊 Cold Cache Trim (Protects Warm KV Cache)')),
                   h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('绝不在热缓存窗口内硬压；仅当闲置超时且达门槛后才先剪枝、再归档、再合规压缩', 'Never disrupts warm prefix cache; prunes, archives & compacts only after idle TTL + token threshold'))),
                 h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) })),
-              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+              h('div', {
+                className: 'dnb-cell',
+                style: { justifyContent: 'space-between', gap: 8 },
+                'data-cui-settings-cold-auto-trim': '1',
+                'data-cui-tip-title': bi('闲置超时自动裁切（严格 L3 参谋长专属）', 'Idle Auto-Trim (Strict L3 Chief Only)'),
+                'data-cui-tip-meta': bi('四级权限隔离 · 默认关闭', 'Tier Guarded'),
+                'data-cui-tip': bi('严格遵循四级分类权限：只有当本对话开启「L3 · 参谋长模式」且打开此开关后，才会在闲置满下方设定分钟数后自动执行冷缓存瘦身；L0 顾问 / L1 助手 / L2 参谋最多仅在阻塞条给出建议，绝不自动裁切。', 'Strict 4-tier guard: auto-trim executes ONLY when permissionMode is L3 Chief AND this switch is enabled; L0-L2 suggest only.'),
+              },
                 h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('托管 / 实权档闲置静默自动瘦身', 'Silent Auto-Compact in Strategist / Managed Mode')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('仅在 L2 参谋或 L3 托管档生效，L0/L1 只在阻塞条轻提醒绝不擅自动手', 'Active only in L2/L3; L0/L1 only shows an info banner'))),
+                  h('div', { style: { fontSize: 12 } }, bi('闲置超时自动裁切瘦身（仅 L3 参谋长模式生效）', 'Idle Auto-Trim Compact (L3 Chief Mode Only)')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('严格按四级权限：开启「L3 参谋长模式」且打开此开关才自动裁切；L0 / L1 / L2 最多给建议', 'Requires L3 Chief mode + this toggle; L0/L1/L2 only show suggestions'))),
                 h(Switch, { checked: coldAuto, disabled: !coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeAutoSilent: on } }) })),
               h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
-                h('span', { style: { fontSize: 12 } }, bi('冷缓存窗口 (分钟) / 触发门槛 (Tokens)', 'Cold TTL (min) / Min Tokens')),
-                h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                h('span', { style: { fontSize: 12 } }, bi('多少分钟自动裁切 (TTL) / 触发门槛 (Tokens)', 'Auto-Trim Idle (min) / Min Tokens')),
+                h('div', { style: { display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' } },
+                  [15, 30, 60, 120].map(m =>
+                    h('button', {
+                      key: m,
+                      type: 'button',
+                      className: 'dnb-mini-btn',
+                      'data-tone': ttlMin === m ? 'accent' : undefined,
+                      onClick: () => void updateSecConfig({ tacticalModes: { coldCacheTtlMin: m } }),
+                    }, m >= 60 ? `${m / 60}h` : `${m}m`),
+                  ),
                   h('input', {
                     type: 'number',
                     min: 5,
                     max: 720,
                     className: 'dnb-input',
-                    style: { width: 68, height: 24, fontSize: 11.5 },
+                    style: { width: 64, height: 24, fontSize: 11.5 },
                     defaultValue: ttlMin,
                     onBlur: e => {
                       const v = Math.min(720, Math.max(5, Math.round(Number(e.target.value) || 60)))
@@ -1552,7 +1568,7 @@ export function HandoffTab({ view, themeId = '' }) {
                     max: 200000,
                     step: 5000,
                     className: 'dnb-input',
-                    style: { width: 88, height: 24, fontSize: 11.5 },
+                    style: { width: 84, height: 24, fontSize: 11.5 },
                     defaultValue: minTok,
                     onBlur: e => {
                       const v = Math.min(200000, Math.max(5000, Math.round(Number(e.target.value) || 60000)))

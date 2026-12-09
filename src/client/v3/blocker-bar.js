@@ -8,7 +8,7 @@
  */
 
 import { React, h } from '../react-runtime.js'
-import { CHIEF_PERMISSION_LABELS } from '../constants.js'
+import { CHIEF_PERMISSION_LABELS, COMPACT_MODES_META, UI_SKIN_OPTIONS } from '../constants.js'
 import { bi } from '../i18n.js'
 import {
   store,
@@ -21,67 +21,192 @@ import {
   runtimeRefs,
 } from '../store.js'
 import { clampTitle, shortAgentName } from '../utils.js'
-import { runColdCompactApi, cuiFormatColdCompactFeedback } from '../api.js'
+import { runColdCompactApi, cuiFormatColdCompactFeedback, updateSecConfig } from '../api.js'
+import { expandLightThemeSelectors, ensureHeadStyleTag, isHostLightTheme } from '../styles/theme.js'
+import { deriveCustomSkinTokens, normalizeCustomSkinConfig } from '../custom-theme.js'
+import { cuiThemeFromSkin, cuiGetThemeSpec } from './themes.js'
 import { Icon } from '../components/common.js'
 
 const CUI_BLOCKER_DOCK_STYLE_ID = 'dsh-chief-blocker-dock-style'
+const CUI_COLD_TTL_PRESETS = [15, 30, 60, 120, 240]
 
-export function ensureBlockerDockStyle() {
-  if (typeof document === 'undefined' || !document.head) return
-  if (document.getElementById(CUI_BLOCKER_DOCK_STYLE_ID)) return
-  const style = document.createElement('style')
-  style.id = CUI_BLOCKER_DOCK_STYLE_ID
-  style.textContent = `
+export function cuiFormatIdleDuration(idleMin) {
+  const m = Math.max(0, Math.round(Number(idleMin) || 0))
+  if (m < 60) return bi(`${m} 分钟`, `${m}m`)
+  if (m < 1440) {
+    const hours = Math.floor(m / 60)
+    const remMin = m % 60
+    return remMin > 0 ? bi(`${hours} 小时 ${remMin} 分`, `${hours}h ${remMin}m`) : bi(`${hours} 小时`, `${hours}h`)
+  }
+  const days = Math.floor(m / 1440)
+  const remHours = Math.floor((m % 1440) / 60)
+  return remHours > 0 ? bi(`${days} 天 ${remHours} 小时`, `${days}d ${remHours}h`) : bi(`${days} 天`, `${days}d`)
+}
+
+export function cuiResolveHostDockThemeVars(view) {
+  const v = view && typeof view === 'object' ? view : {}
+  const uiSkin = String(v.uiSkin || 'glass').trim().toLowerCase()
+  const hostGlass = Boolean(v.hostGlass)
+  const light = isHostLightTheme()
+  const v3Theme = cuiThemeFromSkin(uiSkin)
+  const spec = cuiGetThemeSpec(v3Theme)
+
+  let bg = ''
+  let well = ''
+  let border = ''
+  let borderStrong = ''
+  let text = ''
+  let muted = ''
+  let accent = ''
+  let accentSoft = ''
+  let accentBorder = ''
+  let amber = ''
+  let amberSoft = ''
+  let red = ''
+  let redSoft = ''
+  let green = ''
+  let bevel = 'none'
+  let shadow = ''
+  let cardRadius = spec.cardRadius || '12px'
+  let btnRadius = spec.btnRadius || '8px'
+  const fontSans = spec.fontSans || 'inherit'
+
+  if (uiSkin === 'custom' || uiSkin === 'tide') {
+    const tideSeed = uiSkin === 'tide'
+      ? (UI_SKIN_OPTIONS.find(x => x && x.key === 'tide')?.diySeed || null)
+      : null
+    const derived = deriveCustomSkinTokens(normalizeCustomSkinConfig(tideSeed || v.customSkin || {}))
+    const palette = light ? derived.light : derived.dark
+    bg = palette['--dnb-card'] || palette['--cui-custom-panel-bg'] || (light ? '#f6f8fc' : '#1b1f2c')
+    well = palette['--dnb-surface-sub'] || (light ? '#edf1f7' : '#141722')
+    border = palette['--dnb-border'] || (light ? 'rgba(15,23,42,0.16)' : 'rgba(255,255,255,0.16)')
+    borderStrong = palette['--dnb-border-strong'] || (light ? 'rgba(15,23,42,0.28)' : 'rgba(255,255,255,0.28)')
+    text = palette['--dnb-text'] || (light ? '#182030' : '#f1f5f9')
+    muted = palette['--dnb-text-2'] || (light ? '#526074' : '#cbd5e1')
+    accent = palette['--dnb-accent'] || (light ? '#2563eb' : '#8b7cf6')
+    accentSoft = palette['--dnb-accent-soft'] || 'rgba(139, 124, 246, 0.16)'
+    accentBorder = palette['--dnb-accent-border'] || 'rgba(139, 124, 246, 0.42)'
+    amber = palette['--dnb-amber'] || (light ? '#b45309' : '#f0b868')
+    amberSoft = palette['--dnb-amber-soft'] || 'rgba(245, 158, 11, 0.14)'
+    red = palette['--dnb-coral'] || (light ? '#dc2626' : '#f28b88')
+    redSoft = palette['--dnb-coral-soft'] || 'rgba(239, 68, 68, 0.14)'
+    green = palette['--dnb-sage'] || (light ? '#16a34a' : '#5cc9a7')
+    shadow = light ? '0 10px 26px rgba(15, 23, 42, 0.10)' : '0 14px 32px rgba(0, 0, 0, 0.42)'
+    if (derived.radii) {
+      cardRadius = derived.radii.card || cardRadius
+      btnRadius = derived.radii.pill === '999px' ? '9px' : (derived.radii.pill || btnRadius)
+    }
+  } else {
+    const pal = light ? spec.light : spec.dark
+    bg = pal.card || pal.panel
+    well = pal.well || pal.cardHover || bg
+    border = pal.border
+    borderStrong = pal.borderStrong || pal.border
+    text = pal.text
+    muted = pal.muted
+    accent = pal.accent
+    accentSoft = pal.accentSoft
+    accentBorder = pal.accentBorder
+    amber = pal.amber
+    amberSoft = pal.amberSoft
+    red = pal.red
+    redSoft = pal.redSoft
+    green = pal.green
+    bevel = pal.bevel || 'none'
+    shadow = light ? '0 10px 26px rgba(15, 23, 42, 0.08)' : '0 12px 30px rgba(0, 0, 0, 0.42)'
+  }
+
+  const glassSurface = hostGlass
+    ? `color-mix(in srgb, ${bg} ${light ? '84%' : '76%'}, transparent)`
+    : bg
+
+  return {
+    v3Theme,
+    hostGlass,
+    light,
+    styleVars: {
+      '--cui-dk-bg': glassSurface,
+      '--cui-dk-popover-bg': bg,
+      '--cui-dk-well': well,
+      '--cui-dk-border': borderStrong || border,
+      '--cui-dk-border-soft': border,
+      '--cui-dk-text': text,
+      '--cui-dk-muted': muted,
+      '--cui-dk-accent': accent,
+      '--cui-dk-accent-soft': accentSoft,
+      '--cui-dk-accent-border': accentBorder,
+      '--cui-dk-amber': amber,
+      '--cui-dk-amber-soft': amberSoft,
+      '--cui-dk-red': red,
+      '--cui-dk-red-soft': redSoft,
+      '--cui-dk-green': green,
+      '--cui-dk-bevel': bevel,
+      '--cui-dk-shadow': shadow,
+      '--cui-dk-radius': cardRadius,
+      '--cui-dk-btn-radius': btnRadius,
+      '--cui-dk-font': fontSans,
+    },
+  }
+}
+
+const CUI_BLOCKER_DOCK_CSS = `
 .cui-host-blocker-dock {
-  margin: 0 0 6px;
-  padding: 5px 9px;
-  border-radius: 10px;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.24));
-  background: var(--dsw-alias-bg-elevated, rgba(28, 32, 42, 0.88));
-  color: var(--dsw-alias-label-primary, inherit);
+  position: relative;
+  margin: 0 0 8px;
+  padding: 7px 11px;
+  border-radius: var(--cui-dk-radius, 11px);
+  border: 1px solid var(--cui-dk-border, var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.24)));
+  background: var(--cui-dk-bg, var(--dsw-alias-bg-elevated, rgba(28, 32, 42, 0.90)));
+  color: var(--cui-dk-text, var(--dsw-alias-label-primary, #e2e8f0));
+  font-family: var(--cui-dk-font, inherit);
   font-size: 12px;
-  line-height: 1.35;
+  line-height: 1.4;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  gap: 6px;
+  box-shadow: var(--cui-dk-bevel, none), var(--cui-dk-shadow, 0 8px 24px rgba(0, 0, 0, 0.28));
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.cui-host-blocker-dock[data-cui-dock-theme="prism"]::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 0;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4C8DF6, #9B72CB, #D96570, #F2B84B);
+  opacity: 0.72;
+  pointer-events: none;
+}
+.cui-host-blocker-dock[data-cui-dock-theme="glass"] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), var(--cui-dk-shadow, 0 12px 30px rgba(3, 8, 18, 0.36));
 }
 .cui-host-blocker-dock[data-severity="critical"] {
-  border-color: rgba(239, 68, 68, 0.44);
-  background: color-mix(in srgb, #ef4444 9%, var(--dsw-alias-bg-elevated, rgba(28, 32, 42, 0.92)));
+  border-color: var(--cui-dk-red, rgba(239, 68, 68, 0.48));
+  background: color-mix(in srgb, var(--cui-dk-red, #ef4444) 9%, var(--cui-dk-bg, rgba(28, 32, 42, 0.92)));
 }
 .cui-host-blocker-dock[data-severity="warn"] {
-  border-color: rgba(245, 158, 11, 0.42);
-  background: color-mix(in srgb, #f59e0b 8%, var(--dsw-alias-bg-elevated, rgba(28, 32, 42, 0.90)));
+  border-color: var(--cui-dk-amber, rgba(245, 158, 11, 0.44));
+  background: color-mix(in srgb, var(--cui-dk-amber, #f59e0b) 8%, var(--cui-dk-bg, rgba(28, 32, 42, 0.90)));
 }
 .cui-host-blocker-dock[data-severity="accent"] {
-  border-color: rgba(56, 189, 248, 0.38);
+  border-color: var(--cui-dk-accent-border, rgba(56, 189, 248, 0.38));
 }
-html[data-ds-theme-source="light"] .cui-host-blocker-dock {
-  background: var(--dsw-alias-bg-elevated, rgba(250, 251, 253, 0.94));
-  border-color: var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.14));
-  color: var(--dsw-alias-label-primary, #111827);
-}
-html[data-ds-theme-source="light"] .cui-host-blocker-dock[data-severity="critical"] {
-  border-color: rgba(220, 38, 38, 0.36);
-  background: color-mix(in srgb, #ef4444 7%, #ffffff);
-}
-html[data-ds-theme-source="light"] .cui-host-blocker-dock[data-severity="warn"] {
-  border-color: rgba(217, 119, 6, 0.36);
-  background: color-mix(in srgb, #f59e0b 8%, #ffffff);
+html[data-ds-theme-source="light"] .cui-host-blocker-dock[data-cui-dock-theme="glass"] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), var(--cui-dk-shadow, 0 10px 26px rgba(15, 23, 42, 0.08));
 }
 .cui-host-blocker-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 22px;
+  min-height: 24px;
 }
 .cui-host-blocker-main {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
@@ -90,43 +215,38 @@ html[data-ds-theme-source="light"] .cui-host-blocker-dock[data-severity="warn"] 
   height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: #38bdf8;
+  background: var(--cui-dk-accent, #56B4D3);
 }
 .cui-host-blocker-dot[data-severity="critical"] {
-  background: #ef4444;
+  background: var(--cui-dk-red, #ef4444);
   box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22);
 }
 .cui-host-blocker-dot[data-severity="warn"] {
-  background: #f59e0b;
+  background: var(--cui-dk-amber, #f59e0b);
   box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.20);
 }
 .cui-host-blocker-dot[data-severity="accent"] {
-  background: #38bdf8;
+  background: var(--cui-dk-accent, #56B4D3);
 }
 .cui-host-blocker-badge {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 2px 8px;
   border-radius: 999px;
   flex-shrink: 0;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: rgba(148, 163, 184, 0.12);
+  color: var(--cui-dk-accent, #60a5fa);
+  border: 1px solid var(--cui-dk-accent-border, rgba(148, 163, 184, 0.34));
+  background: var(--cui-dk-accent-soft, rgba(148, 163, 184, 0.14));
 }
 .cui-host-blocker-badge[data-severity="critical"] {
-  color: #f87171;
-  border-color: rgba(239, 68, 68, 0.36);
-  background: rgba(239, 68, 68, 0.12);
+  color: var(--cui-dk-red, #f87171);
+  border-color: var(--cui-dk-red, rgba(239, 68, 68, 0.36));
+  background: var(--cui-dk-red-soft, rgba(239, 68, 68, 0.12));
 }
 .cui-host-blocker-badge[data-severity="warn"] {
-  color: #fbbf24;
-  border-color: rgba(245, 158, 11, 0.36);
-  background: rgba(245, 158, 11, 0.12);
-}
-html[data-ds-theme-source="light"] .cui-host-blocker-badge[data-severity="critical"] {
-  color: #dc2626;
-}
-html[data-ds-theme-source="light"] .cui-host-blocker-badge[data-severity="warn"] {
-  color: #b45309;
+  color: var(--cui-dk-amber, #fbbf24);
+  border-color: var(--cui-dk-amber, rgba(245, 158, 11, 0.36));
+  background: var(--cui-dk-amber-soft, rgba(245, 158, 11, 0.12));
 }
 .cui-host-blocker-title {
   min-width: 0;
@@ -134,6 +254,7 @@ html[data-ds-theme-source="light"] .cui-host-blocker-badge[data-severity="warn"]
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
+  color: var(--cui-dk-text, inherit);
 }
 .cui-host-blocker-actions {
   display: inline-flex;
@@ -143,66 +264,172 @@ html[data-ds-theme-source="light"] .cui-host-blocker-badge[data-severity="warn"]
 }
 .cui-host-blocker-btn {
   appearance: none;
-  border: 1px solid rgba(148, 163, 184, 0.30);
-  background: rgba(148, 163, 184, 0.10);
-  color: inherit;
-  border-radius: 7px;
-  height: 22px;
-  padding: 0 8px;
+  border: 1px solid var(--cui-dk-border-soft, rgba(148, 163, 184, 0.28));
+  background: var(--cui-dk-well, rgba(148, 163, 184, 0.10));
+  color: var(--cui-dk-text, inherit);
+  border-radius: var(--cui-dk-btn-radius, 7px);
+  height: 24px;
+  padding: 0 9px;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  transition: background 140ms ease, border-color 140ms ease, transform 90ms ease;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 90ms ease;
 }
-.cui-host-blocker-btn:hover {
-  border-color: rgba(56, 189, 248, 0.52);
-  background: rgba(56, 189, 248, 0.14);
+.cui-host-blocker-btn:hover:not(:disabled) {
+  border-color: var(--cui-dk-accent-border, rgba(96, 165, 250, 0.52));
+  background: var(--cui-dk-accent-soft, rgba(96, 165, 250, 0.14));
+}
+.cui-host-blocker-btn[data-active="1"] {
+  border-color: var(--cui-dk-accent, #60a5fa);
+  background: var(--cui-dk-accent-soft, rgba(96, 165, 250, 0.16));
+  color: var(--cui-dk-accent, #60a5fa);
 }
 .cui-host-blocker-btn[data-tone="primary"] {
-  background: rgba(56, 189, 248, 0.18);
-  border-color: rgba(56, 189, 248, 0.45);
+  background: var(--cui-dk-accent-soft, rgba(56, 189, 248, 0.18));
+  border-color: var(--cui-dk-accent-border, rgba(56, 189, 248, 0.45));
+  color: var(--cui-dk-accent, #7dd3fc);
 }
 .cui-host-blocker-dock[data-severity="critical"] .cui-host-blocker-btn[data-tone="primary"] {
-  background: rgba(239, 68, 68, 0.18);
-  border-color: rgba(239, 68, 68, 0.48);
+  background: var(--cui-dk-red-soft, rgba(239, 68, 68, 0.18));
+  border-color: var(--cui-dk-red, rgba(239, 68, 68, 0.48));
+  color: var(--cui-dk-red, #fca5a5);
 }
 .cui-host-blocker-dock[data-severity="warn"] .cui-host-blocker-btn[data-tone="primary"] {
-  background: rgba(245, 158, 11, 0.18);
-  border-color: rgba(245, 158, 11, 0.46);
+  background: var(--cui-dk-amber-soft, rgba(245, 158, 11, 0.18));
+  border-color: var(--cui-dk-amber, rgba(245, 158, 11, 0.46));
+  color: var(--cui-dk-amber, #fcd34d);
 }
 .cui-host-blocker-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-top: 4px;
-  border-top: 1px dashed rgba(148, 163, 184, 0.22);
+  gap: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--cui-dk-border-soft, rgba(148, 163, 184, 0.22));
 }
 .cui-host-blocker-feedback {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 2px 4px;
+  padding: 5px 8px;
+  border-radius: 8px;
   font-size: 11px;
-  color: var(--dsw-alias-label-primary, inherit);
+  background: var(--cui-dk-well, rgba(148, 163, 184, 0.08));
+  border: 1px solid var(--cui-dk-border-soft, rgba(148, 163, 184, 0.18));
+  color: var(--cui-dk-text, inherit);
 }
 .cui-host-blocker-feedback[data-tone="warn"] {
-  color: #fbbf24;
+  color: var(--cui-dk-amber, #fbbf24);
+  background: var(--cui-dk-amber-soft, rgba(245, 158, 11, 0.10));
 }
 .cui-host-blocker-feedback[data-tone="err"] {
-  color: #f87171;
+  color: var(--cui-dk-red, #f87171);
+  background: var(--cui-dk-red-soft, rgba(239, 68, 68, 0.10));
 }
-html[data-ds-theme-source="light"] .cui-host-blocker-feedback[data-tone="warn"] {
-  color: #b45309;
+.cui-dock-tip-pop {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  padding: 10px 12px;
+  border-radius: var(--cui-dk-radius, 11px);
+  border: 1px solid var(--cui-dk-accent-border, var(--cui-dk-border, rgba(148, 163, 184, 0.34)));
+  background: var(--cui-dk-popover-bg, #1c202a);
+  color: var(--cui-dk-text, #f1f5f9);
+  box-shadow: var(--cui-dk-shadow, 0 14px 32px rgba(0, 0, 0, 0.45));
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.5;
 }
-html[data-ds-theme-source="light"] .cui-host-blocker-feedback[data-tone="err"] {
-  color: #dc2626;
+.cui-dock-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cui-dock-tip-title {
+  font-weight: 650;
+  font-size: 12px;
+  color: var(--cui-dk-accent, #60a5fa);
+}
+.cui-dock-tip-meta {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--cui-dk-accent-soft, rgba(96, 165, 250, 0.14));
+  color: var(--cui-dk-muted, #94a3b8);
+}
+.cui-dock-tip-desc {
+  color: var(--cui-dk-muted, #cbd5e1);
+}
+.cui-dock-cold-cfg {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: calc(var(--cui-dk-radius, 10px) - 2px);
+  background: var(--cui-dk-well, rgba(148, 163, 184, 0.08));
+  border: 1px solid var(--cui-dk-border-soft, rgba(148, 163, 184, 0.20));
+  font-size: 11.5px;
+}
+.cui-dock-cold-cfg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cui-dock-cold-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.cui-dock-cold-input {
+  width: 58px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--cui-dk-btn-radius, 7px);
+  border: 1px solid var(--cui-dk-border, rgba(148, 163, 184, 0.30));
+  background: var(--cui-dk-bg, transparent);
+  color: var(--cui-dk-text, inherit);
+  font-size: 11.5px;
+  box-sizing: border-box;
+}
+.cui-dock-cold-perm-note {
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 5px 8px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--cui-dk-amber-soft, rgba(245, 158, 11, 0.12));
+  color: var(--cui-dk-amber, #f59e0b);
+}
+.cui-dock-cold-perm-note[data-ready="1"] {
+  background: var(--cui-dk-accent-soft, rgba(56, 189, 248, 0.12));
+  color: var(--cui-dk-green, #34d399);
 }
 `
-  document.head.appendChild(style)
+
+export function ensureBlockerDockStyle() {
+  ensureHeadStyleTag(
+    CUI_BLOCKER_DOCK_STYLE_ID,
+    'data-cui-dock',
+    '1',
+    expandLightThemeSelectors(CUI_BLOCKER_DOCK_CSS),
+  )
 }
 
 /**
@@ -346,20 +573,24 @@ export function buildUnifiedBlockerQueue(view, board) {
   const coldResume = meta.coldResume && typeof meta.coldResume === 'object' ? meta.coldResume : null
   const chiefMutedNow = Boolean(meta.stopped || meta.paceMode === 'stopped')
   if (coldResume && coldResume.eligible && !chiefMutedNow) {
+    const idleLabel = cuiFormatIdleDuration(coldResume.idleMin || 0)
+    const tokK = Math.max(1, Math.round((Number(coldResume.totalTokens) || 0) / 1000))
+    const ttlM = Number(coldResume.ttlMin) || 60
+    const coldAutoReady = Boolean(coldResume.autoSilent && (meta.permissionMode === 'chief'))
     items.push({
       id: `cold_resume:${coldResume.idleMin || 0}:${coldResume.totalTokens || 0}`,
       kind: 'cold_resume',
       severity: 'info',
-      badge: bi('🧊 冷缓存瘦身', '🧊 Cold Resume'),
+      badge: bi('🧊 冷缓存瘦身', '🧊 Cold Cache Trim'),
       title: bi(
-        `已闲置 ${coldResume.idleMin || 0} 分钟 · 建议先无损瘦身再续跑`,
-        `Idle ${coldResume.idleMin || 0}m · Cold-Resume Compact Ready`,
+        `已闲置 ${idleLabel} · 约 ${tokK}K 上下文，建议无损瘦身`,
+        `Idle ${idleLabel} · ~${tokK}K context, safe to trim`,
       ),
       detail: bi(
-        `当前约 ${Math.round((Number(coldResume.totalTokens) || 0) / 1000)}K tokens · 先剪枝旧输出并沉淀归档`,
-        `~${Math.round((Number(coldResume.totalTokens) || 0) / 1000)}K tokens · Prune & archive first`,
+        `热缓存已自然过期（≥${ttlM}分钟）。点击「立即瘦身」依次：①剪枝旧工具长输出 → ②抢救关键工程细节存本局档案 → ③合规压缩（上面聊天历史仍可翻看，不打碎热缓存）。${coldAutoReady ? '已开 L3 自动裁切' : '严格 L0–L2 仅建议：仅 L3 参谋长+开启自动裁切时才自动执行。'}`,
+        `Cache expired (>=${ttlM}m). Trim runs: 1) prune old tool outputs, 2) archive highlights, 3) compact cleanly while keeping scrollback.`,
       ),
-      actionLabel: bi('立即瘦身', 'Compact Now'),
+      actionLabel: bi('立即瘦身', 'Trim Now'),
       coldResume,
     })
   }
@@ -470,6 +701,9 @@ export function HostBlockerDock(props) {
   const view = useStore()
   const [expanded, setExpanded] = React.useState(false)
   const [coldBusy, setColdBusy] = React.useState(false)
+  const [coldCfgOpen, setColdCfgOpen] = React.useState(false)
+  const [dockTip, setDockTip] = React.useState(null)
+  const [ttlDraft, setTtlDraft] = React.useState('')
   const [dockFeedback, setDockFeedback] = React.useState(null)
   const feedbackTimerRef = React.useRef(null)
 
@@ -498,6 +732,18 @@ export function HostBlockerDock(props) {
   if (!effectiveSid || isSubagentSessionId(effectiveSid)) return null
   if (propSid && view.sessionId && propSid !== view.sessionId) return null
 
+  const meta = view.chiefMeta && typeof view.chiefMeta === 'object' ? view.chiefMeta : {}
+  const tm = meta.tacticalModes && typeof meta.tacticalModes === 'object' ? meta.tacticalModes : {}
+  const permMode = String(meta.permissionMode || 'advisor')
+  const permLabel = CHIEF_PERMISSION_LABELS[permMode] || CHIEF_PERMISSION_LABELS.advisor
+  const isChiefTier = permMode === 'chief'
+  const ttlMin = Math.min(720, Math.max(5, Math.round(Number(tm.coldCacheTtlMin) || 60)))
+  const minTokK = Math.max(5, Math.round((Number(tm.coldResumeMinTokens) || 60000) / 1000))
+  const coldEnabled = tm.coldResumeEnabled !== false
+  const coldAutoEnabled = Boolean(tm.coldResumeAutoSilent)
+  const dockTheme = cuiResolveHostDockThemeVars(view)
+  const coldMeta = COMPACT_MODES_META.cold
+
   const queue = buildUnifiedBlockerQueue(
     { ...view, sessionId: effectiveSid },
     view.board,
@@ -507,13 +753,27 @@ export function HostBlockerDock(props) {
   const queueHidden = !queue.length || (onlyLowInfo && view.blockerDockDismissKey && view.blockerDockDismissKey === dismissKey)
   if (queueHidden && !dockFeedback) return null
 
+  const saveColdTtl = rawMin => {
+    const cleanMin = Math.min(720, Math.max(5, Math.round(Number(rawMin) || 60)))
+    setTtlDraft(String(cleanMin))
+    void updateSecConfig({ tacticalModes: { coldCacheTtlMin: cleanMin } })
+    showDockFeedback({
+      tone: 'ok',
+      text: isChiefTier && coldAutoEnabled
+        ? bi(`⏱ 已设闲置 ${cleanMin} 分钟自动裁切（L3 参谋长生效中）`, `⏱ Auto-trim set to ${cleanMin}m idle (L3 active)`)
+        : bi(`⏱ 已设冷缓存阈值 ${cleanMin} 分钟（当前 ${permLabel}，仅给建议不自动裁切）`, `⏱ Cold threshold set to ${cleanMin}m (${permLabel}: suggest only)`),
+    })
+  }
+
   if (queueHidden && dockFeedback) {
     return h(
       'div',
       {
         className: 'cui-host-blocker-dock',
         'data-cui-host-blocker-dock': '1',
+        'data-cui-dock-theme': dockTheme.v3Theme,
         'data-severity': dockFeedback.tone === 'err' ? 'critical' : (dockFeedback.tone === 'warn' ? 'warn' : 'accent'),
+        style: dockTheme.styleVars,
       },
       h(
         'div',
@@ -530,25 +790,52 @@ export function HostBlockerDock(props) {
 
   const head = queue[0]
   const rest = queue.slice(1)
+  const isColdHead = head.kind === 'cold_resume'
+  const buildColdHoverInfo = () => ({
+    title: bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+    meta: isChiefTier && coldAutoEnabled
+      ? bi(`✅ L3 自动裁切 · 闲置 ≥${ttlMin}分`, `✅ L3 Auto · >=${ttlMin}m`)
+      : bi(`🔒 ${permLabel} · 仅建议`, `🔒 ${permLabel} · Suggest Only`),
+    desc: bi(coldMeta.tipZh, coldMeta.tipEn),
+  })
 
   return h(
     'div',
     {
       className: 'cui-host-blocker-dock',
       'data-cui-host-blocker-dock': '1',
+      'data-cui-dock-theme': dockTheme.v3Theme,
       'data-severity': head.severity,
       role: 'region',
       'aria-label': bi('参谋阻塞队列', 'Chief Blocker Queue'),
+      style: dockTheme.styleVars,
+      onMouseLeave: () => setDockTip(null),
     },
+    dockTip
+      ? h(
+          'div',
+          { className: 'cui-dock-tip-pop', 'data-cui-dock-tip-pop': '1' },
+          h(
+            'div',
+            { className: 'cui-dock-tip-head' },
+            h('span', { className: 'cui-dock-tip-title' }, dockTip.title),
+            dockTip.meta ? h('span', { className: 'cui-dock-tip-meta' }, dockTip.meta) : null,
+          ),
+          h('div', { className: 'cui-dock-tip-desc' }, dockTip.desc),
+        )
+      : null,
     h(
       'div',
       { className: 'cui-host-blocker-row' },
       h(
         'div',
-        { className: 'cui-host-blocker-main' },
+        {
+          className: 'cui-host-blocker-main',
+          onMouseEnter: isColdHead ? () => setDockTip(buildColdHoverInfo()) : undefined,
+        },
         h('span', { className: 'cui-host-blocker-dot', 'data-severity': head.severity, 'aria-hidden': true }),
         h('span', { className: 'cui-host-blocker-badge', 'data-severity': head.severity }, head.badge),
-        h('span', { className: 'cui-host-blocker-title', title: head.detail || head.title }, head.title),
+        h('span', { className: 'cui-host-blocker-title' }, head.title),
       ),
       h(
         'div',
@@ -560,17 +847,37 @@ export function HostBlockerDock(props) {
               onClick: () => cuiBlockerRunQuote(head, { fromHostDock: true }),
             }, h(Icon, { name: 'reply', size: 10.5 }), bi('引用纠偏', 'Quote'))
           : null,
+        isColdHead
+          ? h('button', {
+              type: 'button',
+              className: 'cui-host-blocker-btn',
+              'data-cui-dock-cold-cfg-btn': '1',
+              'data-active': coldCfgOpen ? '1' : '0',
+              onMouseEnter: () => setDockTip({
+                title: bi('⏱ 多少分钟自动裁切（四级权限）', '⏱ Idle Auto-Trim Timer'),
+                meta: isChiefTier && coldAutoEnabled
+                  ? bi(`L3 自动 · ≥${ttlMin}分`, `L3 Auto · ${ttlMin}m`)
+                  : bi(`当前 ${permLabel} · 仅建议`, `${permLabel} · Suggest`),
+                desc: bi('点这里设置闲置满多少分钟后触发冷缓存瘦身与自动裁切开关。只有同时开启「L3 参谋长模式」+「自动裁切」时才自动执行。', 'Configure idle threshold & L3-only auto-trim toggle.'),
+              }),
+              onClick: () => {
+                if (!coldCfgOpen) setTtlDraft(String(ttlMin))
+                setColdCfgOpen(v => !v)
+              },
+            }, bi(`⏱ ${ttlMin}分`, `⏱ ${ttlMin}m`))
+          : null,
         h('button', {
           type: 'button',
           className: 'cui-host-blocker-btn',
           'data-tone': 'primary',
           disabled: head.kind === 'cold_resume' && coldBusy,
+          onMouseEnter: isColdHead ? () => setDockTip(buildColdHoverInfo()) : undefined,
           onClick: () => cuiBlockerRunPrimary(head, {
             fromHostDock: true,
             onBusy: setColdBusy,
             onFeedback: showDockFeedback,
           }),
-        }, head.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : head.actionLabel),
+        }, head.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Trimming…') : head.actionLabel),
         rest.length > 0
           ? h('button', {
               type: 'button',
@@ -582,17 +889,122 @@ export function HostBlockerDock(props) {
           ? h('button', {
               type: 'button',
               className: 'cui-host-blocker-btn',
-              title: bi('本批暂不提示', 'Dismiss for now'),
+              onMouseEnter: () => setDockTip({
+                title: bi('暂隐本批提醒', 'Dismiss Notice'),
+                meta: bi('仅隐藏当前提醒', 'Temporary'),
+                desc: bi('暂时收起这条提醒（不关闭冷缓存保护，也不会影响设置）。', 'Hides this notice temporarily without disabling cold cache settings.'),
+              }),
               onClick: () => patch({ blockerDockDismissKey: dismissKey }),
             }, '×')
           : null,
       ),
     ),
+    isColdHead && coldCfgOpen
+      ? h(
+          'div',
+          { className: 'cui-dock-cold-cfg', 'data-cui-dock-cold-config': '1' },
+          h(
+            'div',
+            { className: 'cui-dock-cold-cfg-row' },
+            h('span', { style: { fontWeight: 600 } }, bi('闲置触发时长（多少分钟后可裁切）', 'Idle Trigger Window (minutes)')),
+            h(
+              'div',
+              { className: 'cui-dock-cold-pills' },
+              CUI_COLD_TTL_PRESETS.map(mins =>
+                h('button', {
+                  key: mins,
+                  type: 'button',
+                  className: 'cui-host-blocker-btn',
+                  'data-active': ttlMin === mins ? '1' : '0',
+                  onClick: () => saveColdTtl(mins),
+                }, mins >= 60 ? `${mins / 60}h` : `${mins}m`),
+              ),
+              h('input', {
+                type: 'number',
+                min: 5,
+                max: 720,
+                className: 'cui-dock-cold-input',
+                value: ttlDraft !== '' ? ttlDraft : String(ttlMin),
+                onChange: e => setTtlDraft(e.target.value),
+                onKeyDown: e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    saveColdTtl(e.currentTarget.value)
+                  }
+                },
+                onBlur: e => {
+                  const v = Number(e.currentTarget.value)
+                  if (Number.isFinite(v) && v !== ttlMin) saveColdTtl(v)
+                },
+              }),
+              h('span', { style: { color: 'var(--cui-dk-muted)', fontSize: 10.5 } }, bi('分', 'm')),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'cui-dock-cold-cfg-row' },
+            h('span', null, bi('开启到点自动裁切（先剪枝 → 存档 → 压缩，仅 L3 参谋长生效）', 'Auto-trim after idle threshold (L3 Chief mode only)')),
+            h('button', {
+              type: 'button',
+              className: 'cui-host-blocker-btn',
+              'data-cui-dock-cold-auto-toggle': '1',
+              'data-active': coldAutoEnabled ? '1' : '0',
+              disabled: !coldEnabled,
+              onClick: () => {
+                const nextAuto = !coldAutoEnabled
+                void updateSecConfig({ tacticalModes: { coldResumeAutoSilent: nextAuto } })
+                showDockFeedback({
+                  tone: isChiefTier ? 'ok' : 'warn',
+                  text: nextAuto
+                    ? (isChiefTier
+                        ? bi(`✅ 已开 L3 自动裁切：闲置满 ${ttlMin} 分钟且 ≥${minTokK}K 将自动执行`, `✅ L3 auto-trim active (>=${ttlMin}m & >=${minTokK}K)`)
+                        : bi(`🔒 已勾选自动裁切偏好，但当前为 ${permLabel}（最多给建议，切至 L3 参谋长模式后生效）`, `🔒 Preference saved; active only in L3 Chief mode (${permLabel} suggests only)`))
+                    : bi('已关闭自动裁切（仍会在闲置到期时给出轻提示）', 'Auto-trim OFF (manual suggestion remains)'),
+                })
+              },
+            }, coldAutoEnabled ? bi('已开启自动裁切', 'Auto ON') : bi('未开启自动裁切', 'Auto OFF')),
+          ),
+          h(
+            'div',
+            { className: 'cui-dock-cold-perm-note', 'data-ready': isChiefTier && coldAutoEnabled ? '1' : '0' },
+            h('span', null,
+              isChiefTier
+                ? (coldAutoEnabled
+                    ? bi(`✅ 权限满足（${permLabel} + 自动裁切已开）：闲置 ≥${ttlMin} 分钟且 ≥${minTokK}K 时自动裁切`, `✅ Ready (${permLabel} + Auto ON): auto-trims after ${ttlMin}m`)
+                    : bi(`当前为 ${permLabel}，点上方「自动裁切」即可生效（否则仅提示由你手动点）`, `${permLabel}: turn Auto ON above to enable automatic trimming`))
+                : bi(`🔒 严格按四级权限：当前为 ${permLabel}，最多在此给建议绝不私自裁切；需开启「L3 参谋长模式」+「自动裁切」才会自动执行`, `🔒 Strict tier rule: ${permLabel} suggests only. Requires L3 Chief + Auto-trim ON.`)),
+            !isChiefTier
+              ? h('button', {
+                  type: 'button',
+                  className: 'cui-host-blocker-btn',
+                  onClick: () => {
+                    ensureChiefVisibleForAction()
+                    patch({ secPermMenuOpen: true })
+                  },
+                }, bi('切权限', 'Tier'))
+              : null,
+          ),
+        )
+      : null,
     dockFeedback && dockFeedback.text
       ? h(
           'div',
           { className: 'cui-host-blocker-feedback', 'data-tone': dockFeedback.tone || 'ok' },
           h('span', { style: { minWidth: 0, wordBreak: 'break-word' } }, dockFeedback.text),
+          dockFeedback.canForce
+            ? h('button', {
+                type: 'button',
+                className: 'cui-host-blocker-btn',
+                'data-tone': 'primary',
+                disabled: coldBusy,
+                onClick: () => {
+                  setColdBusy(true)
+                  void runColdCompactApi({ sessionId: effectiveSid, force: true, trigger: 'blocker_dock_force' })
+                    .then(res => showDockFeedback(cuiFormatColdCompactFeedback(res)))
+                    .finally(() => setColdBusy(false))
+                },
+              }, bi('仍要强压', 'Force'))
+            : null,
           h('button', {
             type: 'button',
             className: 'cui-host-blocker-btn',
@@ -634,7 +1046,7 @@ export function HostBlockerDock(props) {
                     onBusy: setColdBusy,
                     onFeedback: showDockFeedback,
                   }),
-                }, item.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Compacting…') : item.actionLabel),
+                }, item.kind === 'cold_resume' && coldBusy ? bi('瘦身中…', 'Trimming…') : item.actionLabel),
               ),
             ),
           ),
@@ -673,7 +1085,16 @@ export function ChiefBlockerBar({ view, board, compact = false }) {
         { className: 'cui-blocker-main' },
         h('span', { className: 'cui-blocker-dot', 'data-severity': head.severity, 'aria-hidden': true }),
         h('span', { className: 'cui-blocker-badge', 'data-severity': head.severity }, head.badge),
-        h('span', { className: 'cui-blocker-title', title: head.detail || head.title }, head.title),
+        h('span', {
+          className: 'cui-blocker-title',
+          ...(head.kind === 'cold_resume'
+            ? {
+                'data-cui-tip-title': bi(COMPACT_MODES_META.cold.tipTitleZh, COMPACT_MODES_META.cold.tipTitleEn),
+                'data-cui-tip-meta': bi(COMPACT_MODES_META.cold.tipMetaZh, COMPACT_MODES_META.cold.tipMetaEn),
+                'data-cui-tip': head.detail || bi(COMPACT_MODES_META.cold.tipZh, COMPACT_MODES_META.cold.tipEn),
+              }
+            : { title: head.detail || head.title }),
+        }, head.title),
       ),
       h(
         'div',

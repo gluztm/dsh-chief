@@ -320,9 +320,9 @@ export const COMPACT_MODES_META = {
     shortDescEn: 'Prune, archive & compact after idle cache expiry',
     tipTitleZh: '🧊 冷缓存瘦身 · 闲置过期零代价省钱压',
     tipTitleEn: '🧊 Cold Cache Trim · Idle KV Protection',
-    tipMetaZh: '闲置期 · 保护热 KV 缓存',
-    tipMetaEn: 'Idle Window · KV Cache Safe',
-    tipZh: '严格保护热 KV 缓存，绝不在刚聊完几分钟内打碎前缀缓存多花钱。只有当你离开对话超过设定时长（默认 60 分钟，缓存自然过期）且体积达标时，才一次性剪枝旧工具输出、抢救存档并压缩。区别于活跃期的「✦ 智选压缩」。',
-    tipEn: 'Protects warm KV prefix cache; waits until idle TTL expires (default 60m) and token threshold is met before pruning old tool outputs, archiving notes, and compacting.',
+    tipMetaZh: '闲置期 · L3 可自动 / L0–L2 仅建议',
+    tipMetaEn: 'Idle Window · Auto in L3 Only',
+    tipZh: '严格保护热 KV 缓存，绝不在刚聊完几分钟内打碎前缀缓存多花钱。当你离开超过设定分钟（默认 60 分，可调）且达体积门槛后，会依次：①剪枝旧工具输出 → ②抢救细节进本局档案 → ③合规压缩（保留完整历史可上翻）。严格按四级权限：只有同时开启「L3 · 参谋长模式」与「自动裁切」才会后台静默执行；L0–L2 仅给轻提示由你确认。',
+    tipEn: 'Protects warm KV prefix cache; after configured idle minutes + token threshold, prunes old tool output, archives details, and compacts. Strict L3-only auto-trim when enabled; L0-L2 suggest only.',
   },
 }

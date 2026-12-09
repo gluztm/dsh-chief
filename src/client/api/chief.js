@@ -1529,18 +1529,21 @@ export async function recordBrowserVoiceTranscriptApi({
   }
 }
 
-export async function fetchVoiceInboxApi(limit = 40) {
+export async function fetchVoiceInboxApi(limit = 40, scope = 'session') {
+  const reqSid = String(store.sessionId || '').trim()
+  const cleanScope = scope === 'all' ? 'all' : 'session'
   try {
     const out = await call('chief/fact', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        session: store.sessionId || '',
+        session: reqSid,
         op: 'tts.voice_inbox_list',
         limit,
+        scope: cleanScope,
       }),
     })
-    if (out && out.ok) {
+    if (out && out.ok && String(store.sessionId || '').trim() === reqSid) {
       patch({ voiceInboxData: out })
     }
     return out
@@ -1549,7 +1552,7 @@ export async function fetchVoiceInboxApi(limit = 40) {
   }
 }
 
-export async function deleteVoiceInboxApi(id = '') {
+export async function deleteVoiceInboxApi(id = '', scope = 'session') {
   try {
     const out = await call('chief/fact', {
       method: 'POST',
@@ -1560,14 +1563,15 @@ export async function deleteVoiceInboxApi(id = '') {
         id,
       }),
     })
-    if (out && out.ok) void fetchVoiceInboxApi()
+    if (out && out.ok) void fetchVoiceInboxApi(40, scope)
     return out
   } catch (error) {
     return { ok: false, error: String((error && error.message) || error || '删除失败') }
   }
 }
 
-export async function dreamDigestVoiceInboxApi() {
+export async function dreamDigestVoiceInboxApi(scope = 'session') {
+  const cleanScope = scope === 'all' ? 'all' : 'session'
   try {
     const out = await call('chief/fact', {
       method: 'POST',
@@ -1575,9 +1579,10 @@ export async function dreamDigestVoiceInboxApi() {
       body: JSON.stringify({
         session: store.sessionId || '',
         op: 'tts.voice_inbox_dream_now',
+        scope: cleanScope,
       }),
     })
-    if (out && out.ok) void fetchVoiceInboxApi()
+    if (out && out.ok) void fetchVoiceInboxApi(40, cleanScope)
     return out
   } catch (error) {
     return { ok: false, error: String((error && error.message) || error || '梦境整理失败') }

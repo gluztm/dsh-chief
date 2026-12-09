@@ -148,12 +148,27 @@ async function run() {
     assert.equal(blockedWarm.skipped, 'cache-still-warm', 'H1 unforced cold-compact must protect warm KV prefix cache')
     assert.equal(compactCalled, 0)
 
-    // Advance idle past TTL (95m -> cold)
+    // Advance idle past TTL (95m -> cold); verify strict L3-only autoSilent gating across tiers
     hostState.lastModelTurnAt.set(sidOn, Date.now() - 95 * 60_000)
+    const l2Eval = coldMod.evaluateColdResumeStateSync(deps, { sessionId: sidOn })
+    assert.equal(l2Eval.cacheState, 'cold')
+    assert.equal(l2Eval.eligible, true)
+    assert.equal(l2Eval.permissionMode, 'strategist')
+    assert.equal(l2Eval.autoSilent, false, 'H1 L2 strategist must NEVER auto-trim even when coldResumeAutoSilent=true')
+    assert.equal(l2Eval.autoSilentBlockedByTier, true, 'H1 reports autoSilentBlockedByTier for non-L3 tiers')
+
+    stateMod.updateChiefConfig({ session: sidOn, permissionMode: 'advisor' })
+    const l0Eval = coldMod.evaluateColdResumeStateSync(deps, { sessionId: sidOn })
+    assert.equal(l0Eval.autoSilent, false, 'H1 L0 advisor must NEVER auto-trim')
+
+    stateMod.updateChiefConfig({ session: sidOn, permissionMode: 'chief', confirmedChiefRisk: true })
     const coldEval = coldMod.evaluateColdResumeStateSync(deps, { sessionId: sidOn })
     assert.equal(coldEval.cacheState, 'cold')
     assert.equal(coldEval.eligible, true)
-    assert.equal(coldEval.autoSilent, true)
+    assert.equal(coldEval.permissionMode, 'chief')
+    assert.equal(coldEval.autoSilent, true, 'H1 L3 chief + coldResumeAutoSilent allows automatic cold trim')
+    assert.equal(coldEval.autoSilentBlockedByTier, false)
+    stateMod.updateChiefConfig({ session: sidOn, permissionMode: 'strategist' })
 
     const coldRun = await coldMod.executeColdResumeCompact(deps, { sessionId: sidOn, force: false })
     assert.equal(coldRun.ok, true, `H1 cold-resume compact should succeed: ${coldRun && coldRun.error}`)
@@ -640,7 +655,90 @@ async function run() {
     assert.equal(subNodes.some(n => n.props && n.props['data-cui-compaction-divider'] === '1'), false, 'H10 subagent session must NOT render chief divider banner')
     assert.ok(subNodes.some(n => n.props && n.props['data-cui-compaction-native'] === '1'), 'H10 subagent session falls back cleanly')
     console.log('[H10 PASS] Compaction divider default-collapse, zero-intrusion fallback & unified tooltips verified')
-    console.log('V260_HYGIENE_GATE OK (H1-H10=10/10)')
+
+    // H11: Voice Inbox session-scoped badge accuracy + themed Cold Cache Dock + L3-only auto-trim config
+    const voiceInboxMod = await import(modUrl('src/server/extensions/voice-inbox.js'))
+    const h11VoiceDir = path.join(tmpHome, 'h11-voice-inbox')
+    voiceInboxMod.appendVoiceTranscript({ text: '会话A唯一待分拣语音', sessionId: 'sess-voice-A', customDir: h11VoiceDir })
+    voiceInboxMod.appendVoiceTranscript({ text: '会话B语音1', sessionId: 'sess-voice-B', customDir: h11VoiceDir })
+    voiceInboxMod.appendVoiceTranscript({ text: '会话B语音2', sessionId: 'sess-voice-B', customDir: h11VoiceDir })
+    voiceInboxMod.appendVoiceTranscript({ text: '会话B语音3', sessionId: 'sess-voice-B', customDir: h11VoiceDir })
+
+    const scopedListA = voiceInboxMod.listVoiceTranscripts({ sessionId: 'sess-voice-A', customDir: h11VoiceDir, scope: 'session' })
+    assert.equal(scopedListA.pendingCount, 1, 'H11 session A scoped count must be 1')
+    assert.equal(scopedListA.sessionPendingCount, 1)
+    assert.equal(scopedListA.allPendingCount, 4, 'H11 total across all chats must be 4')
+    assert.equal(scopedListA.otherSessionPendingCount, 3, 'H11 otherSessionPendingCount must be 3')
+
+    const allListA = voiceInboxMod.listVoiceTranscripts({ sessionId: 'sess-voice-A', customDir: h11VoiceDir, scope: 'all' })
+    assert.equal(allListA.pendingCount, 4, 'H11 all scope exposes all 4 notes')
+    assert.equal(allListA.sessionPendingCount, 1, 'H11 all scope still preserves active sessionPendingCount=1 for header badge')
+
+    const shellSrc = readClient('v3/shell.js')
+    const voiceStageSrc = readClient('v3/voice-stage.js')
+    const apiFacadeSrc = fs.readFileSync(path.join(PKG, 'src/client/api.js'), 'utf8')
+    const hooksSrc = fs.readFileSync(path.join(PKG, 'src/server/core/runtime-hooks.js'), 'utf8')
+    const coldCompactSrc = fs.readFileSync(path.join(PKG, 'src/server/extensions/hygiene-cold-compact.js'), 'utf8')
+
+    assert.ok(shellSrc.includes('}, [view.sessionId])') && shellSrc.includes('sessionPendingCount'), 'H11 shell.js refreshes inbox on sessionId change and binds sessionPendingCount')
+    assert.ok(apiFacadeSrc.includes('voiceInboxData: null'), 'H11 api.js clears stale voiceInboxData on session switch')
+    assert.ok(apiChiefSrc.includes('const reqSid =') && apiChiefSrc.includes('=== reqSid'), 'H11 fetchVoiceInboxApi prevents cross-session race')
+    assert.ok(voiceStageSrc.includes('data-cui-voice-inbox-scope') && voiceStageSrc.includes("setInboxScope('all')"), 'H11 voice-stage supports Here / All scope switcher')
+
+    const blockerMod = await import(modUrl('src/client/v3/blocker-bar.js'))
+    assert.equal(blockerMod.cuiFormatIdleDuration(45), '45 分钟')
+    assert.equal(blockerMod.cuiFormatIdleDuration(135), '2 小时 15 分')
+    assert.equal(blockerMod.cuiFormatIdleDuration(9366), '6 天 12 小时', 'H11 cold idle timer formats long durations cleanly without raw 9366分钟')
+
+    for (const skin of ['classic', 'editorial', 'botanical', 'starlight', 'class', 'tide', 'custom']) {
+      const tv = blockerMod.cuiResolveHostDockThemeVars({ uiSkin: skin, hostGlass: skin === 'botanical', customSkin: { accentHex: '#a855f7', bgTintHex: '#101420' } })
+      assert.ok(tv.styleVars && tv.styleVars['--cui-dk-bg'] && tv.styleVars['--cui-dk-accent'], `H11 dock resolves palette for skin=${skin}`)
+    }
+
+    assert.ok(blockerBarSrc.includes('data-cui-dock-tip-pop') && blockerBarSrc.includes('data-cui-dock-cold-config'), 'H11 HostBlockerDock renders native hover explainer and inline cold auto-trim config')
+    assert.equal(blockerBarSrc.includes('backdrop-filter:'), false, 'H11 HostBlockerDock removes heavy per-dock backdrop-filter')
+    const cssStart = blockerBarSrc.indexOf('const CUI_BLOCKER_DOCK_CSS')
+    const cssEnd = blockerBarSrc.indexOf('export function ensureBlockerDockStyle', cssStart)
+    const blockerCssSlice = cssStart >= 0 && cssEnd > cssStart ? blockerBarSrc.slice(cssStart, cssEnd) : ''
+    assert.ok(blockerCssSlice.length > 100, 'H11 locates CUI_BLOCKER_DOCK_CSS slice')
+    const blockerCommentRe = /\/\*[\s\S]*?\*\//g
+    let blkCm
+    while ((blkCm = blockerCommentRe.exec(blockerCssSlice)) !== null) {
+      assert.equal(blkCm[0].includes('`'), false, 'H11 blocker-bar CSS comments must not contain backticks')
+    }
+    for (const line of blockerCssSlice.split(/\r?\n/)) {
+      if (/^\s*html\[data-ds-theme-source="light"\]/.test(line)) {
+        assert.equal(line.includes(','), false, `H11 blocker-bar light selector must not contain comma: ${line.trim()}`)
+      }
+    }
+
+    assert.ok(hooksSrc.includes("effCfg.permissionMode === 'chief'"), 'H11 watchdog strictly gates silent auto-trim on L3 chief mode')
+    assert.ok(coldCompactSrc.includes("perm === 'chief'") && coldCompactSrc.includes('autoSilentBlockedByTier'), 'H11 evaluateColdResumeStateSync strictly gates autoSilent on L3 chief')
+    assert.ok(tacticalSrc.includes('data-cui-tactical-cold-autotrim') && settingsSrc.includes('data-cui-settings-cold-auto-trim'), 'H11 tactical menu & settings expose idle auto-trim timer & L3 guard')
+    for (const s of [shellSrc, voiceStageSrc, blockerBarSrc, hooksSrc, coldCompactSrc]) {
+      assert.equal(s.includes('\u505a\u68a6'), false, 'H11 modified files contain 0 banned words')
+    }
+
+    cmpStoreMod.patch({
+      sessionId: 'sess-h11-cold',
+      uiSkin: 'starlight',
+      hostGlass: true,
+      chiefMeta: {
+        sessionEnabled: true,
+        permissionMode: 'strategist',
+        tacticalModes: { coldResumeEnabled: true, coldResumeAutoSilent: true, coldCacheTtlMin: 60 },
+        coldResume: { eligible: true, idleMin: 9366, ttlMin: 60, totalTokens: 78000, autoSilent: false },
+      },
+    })
+    const coldDockTree = renderH10(blockerMod.HostBlockerDock({ sessionId: 'sess-h11-cold' }))
+    const coldDockRoot = collectH10(coldDockTree).find(n => n.props && n.props['data-cui-host-blocker-dock'] === '1')
+    assert.ok(coldDockRoot && coldDockRoot.props['data-cui-dock-theme'] === 'prism', 'H11 HostBlockerDock adapts theme token data-cui-dock-theme=prism')
+    const coldDockTxt = textH10(coldDockTree)
+    assert.ok(coldDockTxt.includes('6 天 12 小时') && coldDockTxt.includes('⏱ 60分'), 'H11 HostBlockerDock displays humanized duration and timer config trigger')
+    assert.equal(coldDockTxt.includes('9366 分钟'), false)
+
+    console.log('[H11 PASS] Voice Inbox session count, themed Cold Dock hover/timer & L3 auto-trim guard verified')
+    console.log('V260_HYGIENE_GATE OK (H1-H11=11/11)')
   } finally {
     try { unsub(); bus.dispose() } catch {}
     for (const [k, v] of Object.entries(prevEnv)) {

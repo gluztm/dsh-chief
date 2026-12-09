@@ -1411,7 +1411,7 @@ export function normalizeTacticalModes(raw) {
   const parsedTurns = isZeroTurns
     ? 0
     : Math.min(30, Math.max(1, Math.round(Number(rawTurns) || DEFAULT_TACTICAL_MODES.maxInterventionTurns)))
-  const coldCacheTtlMin = Math.min(720, Math.max(10, Math.round(Number(src.coldCacheTtlMin) || DEFAULT_TACTICAL_MODES.coldCacheTtlMin)))
+  const coldCacheTtlMin = Math.min(720, Math.max(5, Math.round(Number(src.coldCacheTtlMin) || DEFAULT_TACTICAL_MODES.coldCacheTtlMin)))
   const coldResumeMinTokens = Math.min(500_000, Math.max(20_000, Math.round(Number(src.coldResumeMinTokens) || DEFAULT_TACTICAL_MODES.coldResumeMinTokens)))
   const subagentRetireAfterMin = Math.min(1440, Math.max(5, Math.round(Number(src.subagentRetireAfterMin) || DEFAULT_TACTICAL_MODES.subagentRetireAfterMin)))
   return {

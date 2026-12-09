@@ -313,23 +313,37 @@ function matchesVoiceInboxSession(entry, sessionId = '') {
   return !entrySid || entrySid === 'global' || entrySid === cleanSid
 }
 
-export function listVoiceTranscripts({ customDir = '', limit = 40, sessionId = '' } = {}) {
+export function listVoiceTranscripts({ customDir = '', limit = 40, sessionId = '', scope = 'session' } = {}) {
   const layout = ensureInboxLayout(voiceInboxDir(customDir))
   const idx = syncIndexWithDisk(layout)
   writeJsonAtomic(layout.indexPath, idx)
-  const scopedEntries = idx.entries.filter(e => matchesVoiceInboxSession(e, sessionId))
-  const pending = scopedEntries.filter(e => e.status === 'pending')
-  const processed = scopedEntries.filter(e => e.status === 'processed')
+  const cleanScope = scope === 'all' ? 'all' : 'session'
+  const cleanSid = String(sessionId || '').trim()
+  const allPending = idx.entries.filter(e => e.status === 'pending')
+  const allProcessed = idx.entries.filter(e => e.status === 'processed')
+  const sessionEntries = idx.entries.filter(e => matchesVoiceInboxSession(e, cleanSid))
+  const sessionPending = sessionEntries.filter(e => e.status === 'pending')
+  const sessionProcessed = sessionEntries.filter(e => e.status === 'processed')
+  const activePending = cleanScope === 'all' ? allPending : sessionPending
+  const activeProcessed = cleanScope === 'all' ? allProcessed : sessionProcessed
   const cap = Math.max(5, Math.min(80, Number(limit) || 40))
   return {
     ok: true,
+    scope: cleanScope,
+    sessionId: cleanSid || 'global',
     dir: layout.baseDir,
     pendingDir: layout.pendingDir,
     processedDir: layout.processedDir,
-    pendingCount: pending.length,
-    processedCount: processed.length,
-    pending: pending.slice(0, cap),
-    processed: processed.slice(0, Math.min(20, cap)),
+    pendingCount: activePending.length,
+    processedCount: activeProcessed.length,
+    sessionPendingCount: sessionPending.length,
+    sessionProcessedCount: sessionProcessed.length,
+    allPendingCount: allPending.length,
+    allProcessedCount: allProcessed.length,
+    otherSessionPendingCount: Math.max(0, allPending.length - sessionPending.length),
+    pending: activePending.slice(0, cap),
+    processed: activeProcessed.slice(0, Math.min(20, cap)),
+    allPending: allPending.slice(0, cap),
     lastDigest: idx.lastDigest || null,
   }
 }

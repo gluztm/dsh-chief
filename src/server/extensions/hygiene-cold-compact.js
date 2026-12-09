@@ -155,6 +155,8 @@ export function evaluateColdResumeStateSync(deps, { sessionId = '', now = Date.n
       cooldownActive: false,
       prunerAvailable: false,
       autoSilent: false,
+      autoSilentBlockedByTier: false,
+      autoSilentEnabled: false,
       permissionMode: 'advisor',
       reason: 'no-session',
     }
@@ -178,6 +180,8 @@ export function evaluateColdResumeStateSync(deps, { sessionId = '', now = Date.n
       cooldownActive: false,
       prunerAvailable: false,
       autoSilent: false,
+      autoSilentBlockedByTier: false,
+      autoSilentEnabled: false,
       permissionMode: 'advisor',
       reason: 'session-disabled',
     }
@@ -222,7 +226,9 @@ export function evaluateColdResumeStateSync(deps, { sessionId = '', now = Date.n
 
   const enabled = Boolean(tactical.coldResumeEnabled && !effCfg.stopped)
   const perm = effCfg.permissionMode || 'advisor'
-  const autoSilentAllowed = Boolean(enabled && tactical.coldResumeAutoSilent && (perm === 'strategist' || perm === 'chief'))
+  const autoSilentEnabled = Boolean(tactical.coldResumeAutoSilent)
+  const autoSilentAllowed = Boolean(enabled && autoSilentEnabled && perm === 'chief')
+  const autoSilentBlockedByTier = Boolean(enabled && autoSilentEnabled && perm !== 'chief')
 
   let reason = 'ready'
   if (!tactical.coldResumeEnabled) reason = 'feature-disabled'
@@ -245,6 +251,8 @@ export function evaluateColdResumeStateSync(deps, { sessionId = '', now = Date.n
     enabled,
     eligible,
     autoSilent: autoSilentAllowed,
+    autoSilentBlockedByTier,
+    autoSilentEnabled,
     cacheState,
     lastActivityAt: idle.lastActivityAt,
     idleMs: idle.idleMs,

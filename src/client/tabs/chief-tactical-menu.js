@@ -38,7 +38,9 @@ export function ChiefTacticalMenu({
   const [coldFeedback, setColdFeedback] = React.useState(null)
   const autoCompactOn = Boolean(tm.autoCompact)
   const coldOn = tm.coldResumeEnabled !== false
-  const coldTtlMin = Number(tm.coldCacheTtlMin) || 60
+  const coldAutoOn = Boolean(tm.coldResumeAutoSilent)
+  const isChiefTier = permMode === 'chief'
+  const coldTtlMin = Math.min(720, Math.max(5, Math.round(Number(tm.coldCacheTtlMin) || 60)))
   const coldMinTokK = Math.round((Number(tm.coldResumeMinTokens) || 60000) / 1000)
   const smartMeta = COMPACT_MODES_META.smart
   const thresholdMeta = COMPACT_MODES_META.threshold
@@ -436,6 +438,72 @@ export function ChiefTacticalMenu({
             onClick: () => void triggerTacticalColdCompact(false),
           }, coldBusy ? bi('执行中…', 'Running…') : bi('立即执行', 'Run')),
           h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) }),
+        ),
+      ),
+      h(
+        'div',
+        {
+          'data-cui-tactical-cold-autotrim': '1',
+          'data-cui-tip-title': bi('多少分钟自动裁切（严格 L3 参谋长专属）', 'Idle Auto-Trim Timer (L3 Chief Only)'),
+          'data-cui-tip-meta': isChiefTier && coldAutoOn ? bi('L3 自动裁切已激活', 'L3 Auto Active') : bi('L0–L2 仅给建议', 'Suggest Only in L0-L2'),
+          'data-cui-tip': bi('设置闲置满多少分钟后触发冷缓存瘦身。严格按四级权限：仅同时开启「L3 参谋长模式」与右侧「自动裁切」开关时才会静默执行；L0–L2 最多给建议由你决定。', 'Configures idle minutes for cold trim. Auto execution strictly requires L3 Chief mode + Auto-Trim toggle.'),
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 6,
+            flexWrap: 'wrap',
+            fontSize: 10.5,
+            paddingTop: 2,
+          },
+        },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' } },
+          h('span', { style: { color: 'var(--dnb-text-3)' } }, bi('裁切等待:', 'Idle:')),
+          [15, 30, 60, 120].map(m =>
+            h('button', {
+              key: m,
+              type: 'button',
+              className: 'dnb-mini-btn',
+              'data-tone': coldTtlMin === m ? 'accent' : undefined,
+              onClick: () => void updateSecConfig({ tacticalModes: { coldCacheTtlMin: m } }),
+            }, m >= 60 ? `${m / 60}h` : `${m}m`),
+          ),
+          h('input', {
+            type: 'number',
+            min: 5,
+            max: 720,
+            defaultValue: coldTtlMin,
+            style: {
+              width: 48,
+              height: 22,
+              borderRadius: 6,
+              border: '1px solid var(--dnb-border-strong)',
+              background: 'var(--dnb-card)',
+              color: 'var(--dnb-text)',
+              fontSize: 11,
+              padding: '0 4px',
+            },
+            onBlur: e => {
+              const v = Math.min(720, Math.max(5, Math.round(Number(e.currentTarget.value) || 60)))
+              if (v !== coldTtlMin) void updateSecConfig({ tacticalModes: { coldCacheTtlMin: v } })
+            },
+          }),
+          h('span', { style: { color: 'var(--dnb-text-3)' } }, bi('分', 'm')),
+        ),
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 5 } },
+          h('span', { style: { color: isChiefTier && coldAutoOn ? 'var(--dnb-sage, #63d1b0)' : 'var(--dnb-amber, #f3be6d)' } },
+            isChiefTier
+              ? bi('自动裁切(L3)', 'Auto(L3)')
+              : bi('仅建议(非L3)', 'Suggest(L0-L2)')),
+          h(Switch, {
+            checked: coldAutoOn,
+            disabled: !coldOn,
+            onChange: on => void updateSecConfig({ tacticalModes: { coldResumeAutoSilent: on } }),
+          }),
         ),
       ),
       coldFeedback && coldFeedback.text

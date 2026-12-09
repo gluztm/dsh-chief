@@ -217,8 +217,10 @@ export function CuiWorkbench({
   }, [view.tab, view.settingsOpen, view.themeOpen])
 
   React.useEffect(() => {
-    if (!view.voiceInboxData) void fetchVoiceInboxApi()
-  }, [])
+    if (!view.sessionId) return undefined
+    void fetchVoiceInboxApi(40, 'session')
+    return undefined
+  }, [view.sessionId])
 
   React.useEffect(() => {
     if ((!moreOpen && !usageOpen) || typeof document === 'undefined') return undefined
@@ -247,7 +249,17 @@ export function CuiWorkbench({
   const secBadge = meta.pendingSuggestions || 0
   const archMeta = view.archiveMeta || {}
   const archiveBadge = archMeta.takenOutCount || 0
-  const voicePendingCount = Number((view.voiceInboxData && view.voiceInboxData.pendingCount) || 0)
+  const voiceInboxRaw = view.voiceInboxData && typeof view.voiceInboxData === 'object' ? view.voiceInboxData : null
+  const voiceInboxMatched = Boolean(
+    voiceInboxRaw
+    && (!view.sessionId || !voiceInboxRaw.sessionId || voiceInboxRaw.sessionId === view.sessionId || voiceInboxRaw.scope === 'all'),
+  )
+  const voicePendingCount = voiceInboxMatched
+    ? Number(voiceInboxRaw.sessionPendingCount ?? voiceInboxRaw.pendingCount ?? 0)
+    : 0
+  const voiceOtherPendingCount = voiceInboxMatched
+    ? Math.max(0, Number(voiceInboxRaw.otherSessionPendingCount) || 0)
+    : 0
 
   const extMemBadge = Boolean(
     meta.externalMemory
@@ -676,8 +688,14 @@ export function CuiWorkbench({
           'data-active': view.voiceModeActive ? '1' : '0',
           'aria-label': bi(`语音面聊 (Alt+V · ${chiefShortName(view)})`, 'Voice Chat (Alt+V)'),
           'data-cui-tip-title': bi(`语音面聊与手记箱 · ${chiefShortName(view)}`, 'Voice Stage & Inbox'),
-          'data-cui-tip-meta': voicePendingCount > 0 ? `${voicePendingCount} ${bi('条待分拣', 'pending')} · Alt+V` : 'Alt+V',
-          'data-cui-tip': bi('打开语音对话舞台；口述手记自动暂存「手记箱」，经梦境整理分拣入记忆或资料。', 'Open Voice Stage; spoken notes queue in Voice Inbox until sorted into Memory or Docs.'),
+          'data-cui-tip-meta': voicePendingCount > 0 && voiceOtherPendingCount > 0
+            ? bi(`本对话 ${voicePendingCount} 条 · 另 ${voiceOtherPendingCount} 条在历史对话 · Alt+V`, `${voicePendingCount} here · ${voiceOtherPendingCount} other · Alt+V`)
+            : (voicePendingCount > 0
+                ? bi(`本对话 ${voicePendingCount} 条待分拣 · Alt+V`, `${voicePendingCount} pending here · Alt+V`)
+                : (voiceOtherPendingCount > 0
+                    ? bi(`本对话 0 条 · 另有 ${voiceOtherPendingCount} 条在历史对话 · Alt+V`, `0 here · ${voiceOtherPendingCount} in other chats · Alt+V`)
+                    : 'Alt+V')),
+          'data-cui-tip': bi('打开语音对话舞台；默认只统计与显示当前对话的口述手记（打开手记箱后也可一键查看全部对话），经梦境整理分拣入记忆或资料。', 'Open Voice Stage; badge matches active session notes (switch to All in Inbox drawer to view older sessions).'),
           onClick: toggleVoiceAction,
         },
         h(Icon, { name: 'voiceSpark', size: 13 }),

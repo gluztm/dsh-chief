@@ -164,8 +164,8 @@ export function ArchiveTab({ board, view }) {
 
   const vData = view.voiceInboxData || null
   const vPending = Array.isArray(vData && vData.pending) ? vData.pending : []
-  const vPendingCount = vData ? (Number(vData.pendingCount) || 0) : 0
-  const vProcessedCount = vData ? (Number(vData.processedCount) || 0) : 0
+  const vPendingCount = vData ? (Number(vData.sessionPendingCount ?? vData.pendingCount) || 0) : 0
+  const vProcessedCount = vData ? (Number(vData.sessionProcessedCount ?? vData.processedCount) || 0) : 0
 
   const sessionBadgeCount = isBoundSession
     ? (view.archiveSessionLoaded ? sessionRegularItems.length : Number(counts.sessionCount || 0))

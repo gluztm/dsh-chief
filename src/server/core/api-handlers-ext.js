@@ -531,9 +531,11 @@ export async function handleChiefFact(ctx, req, res) {
         return
       }
       if (rawOp === 'tts.voice_inbox_list') {
+        const listScope = body.scope === 'all' ? 'all' : 'session'
         const listOut = listVoiceTranscripts({
           limit: Number(body.limit) || 40,
           sessionId: rootSid,
+          scope: listScope,
         })
         sendJson(res, 200, listOut)
         return
@@ -544,8 +546,9 @@ export async function handleChiefFact(ctx, req, res) {
         return
       }
       if (rawOp === 'tts.voice_inbox_dream_now') {
+        const digestScope = body.scope === 'all' ? 'all' : 'session'
         const roamOut = await runManagedDreamRoam(makeChiefDeps(runtime), {
-          sessionId: rootSid,
+          sessionId: digestScope === 'all' ? 'global' : rootSid,
           maxPerVault: 6,
         })
         sendJson(res, roamOut && roamOut.ok ? 200 : 500, roamOut || { ok: false, error: '梦境整理失败' })

@@ -35,14 +35,15 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
   const activeTheme = cuiNormalizeThemeId(themeId)
   const isOpen = Boolean(view && view.voiceModeActive && !view.voiceStageMinimized)
   const [inboxOpen, setInboxOpen] = React.useState(false)
+  const [inboxScope, setInboxScope] = React.useState('session')
   const [inboxBusy, setInboxBusy] = React.useState(false)
   const [showDirPath, setShowDirPath] = React.useState(false)
 
   React.useEffect(() => {
     if (!isOpen) return undefined
-    void fetchVoiceInboxApi()
+    void fetchVoiceInboxApi(40, inboxScope)
     return undefined
-  }, [isOpen])
+  }, [isOpen, view.sessionId, inboxScope])
 
   if (!isOpen) return null
 
@@ -87,8 +88,15 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
 
   const vData = view.voiceInboxData || {}
   const vPending = Array.isArray(vData.pending) ? vData.pending : []
-  const vPendingCount = Number(vData.pendingCount || vPending.length || 0)
-  const vProcessedCount = Number(vData.processedCount || 0)
+  const vSessionPendingCount = Number(vData.sessionPendingCount ?? vData.pendingCount ?? vPending.length ?? 0)
+  const vAllPendingCount = Number(vData.allPendingCount ?? vSessionPendingCount)
+  const vOtherPendingCount = Math.max(0, vAllPendingCount - vSessionPendingCount)
+  const vPendingCount = inboxScope === 'all' ? vAllPendingCount : vSessionPendingCount
+  const vProcessedCount = Number(
+    inboxScope === 'all'
+      ? (vData.allProcessedCount ?? vData.processedCount ?? 0)
+      : (vData.sessionProcessedCount ?? vData.processedCount ?? 0),
+  )
 
   const statusSub = stageState === 'recording'
     ? (isHandsFree
@@ -139,9 +147,9 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
     if (inboxBusy) return
     setInboxBusy(true)
     try {
-      const res = await dreamDigestVoiceInboxApi()
+      const res = await dreamDigestVoiceInboxApi(inboxScope)
       await Promise.all([
-        fetchVoiceInboxApi(),
+        fetchVoiceInboxApi(40, inboxScope),
         loadArchives(true, '', 'global'),
         ...(view.sessionId && !view.archiveUnboundSession ? [loadArchives(true, '', 'session')] : []),
       ])
@@ -232,12 +240,12 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
       onClick: () => {
         const next = !inboxOpen
         setInboxOpen(next)
-        if (next) void fetchVoiceInboxApi()
+        if (next) void fetchVoiceInboxApi(40, inboxScope)
       },
     },
     h(Icon, { name: 'archive', size: 12 }),
     bi('手记箱', 'Inbox'),
-    vPendingCount > 0 ? h('span', { className: 'cui-vs-badge' }, vPendingCount > 99 ? '99+' : String(vPendingCount)) : null),
+    vSessionPendingCount > 0 ? h('span', { className: 'cui-vs-badge' }, vSessionPendingCount > 99 ? '99+' : String(vSessionPendingCount)) : null),
     h('button', {
       type: 'button',
       className: 'dnb-voice-stage-pill-btn',
@@ -374,11 +382,33 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
               h(Icon, { name: 'mic', size: 12 }),
               h('span', { style: { fontWeight: 600 } }, bi('语音手记收件箱', 'Voice Inbox')),
               h('span', { className: 'cui-vs-inbox-cnt' },
-                bi(`待整理 ${vPendingCount} · 已分拣 ${vProcessedCount}`, `${vPendingCount} pending · ${vProcessedCount} sorted`)),
+                inboxScope === 'all'
+                  ? bi(`全部待整理 ${vPendingCount} · 已分拣 ${vProcessedCount}`, `${vPendingCount} pending all · ${vProcessedCount} sorted`)
+                  : bi(`本对话待整理 ${vSessionPendingCount} · 已分拣 ${vProcessedCount}`, `${vSessionPendingCount} pending here · ${vProcessedCount} sorted`)),
             ),
             h(
               'div',
               { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
+              h(
+                'div',
+                { 'data-cui-voice-inbox-scope': '1', style: { display: 'inline-flex', borderRadius: 7, overflow: 'hidden', border: '1px solid var(--cui-border, rgba(148,163,184,0.28))' } },
+                h('button', {
+                  type: 'button',
+                  className: 'cui-btn',
+                  'data-active': inboxScope === 'session' ? '1' : '0',
+                  'data-tone': inboxScope === 'session' ? 'primary' : undefined,
+                  style: { border: 'none', borderRadius: 0 },
+                  onClick: () => setInboxScope('session'),
+                }, bi(`本对话 (${vSessionPendingCount})`, `Here (${vSessionPendingCount})`)),
+                h('button', {
+                  type: 'button',
+                  className: 'cui-btn',
+                  'data-active': inboxScope === 'all' ? '1' : '0',
+                  'data-tone': inboxScope === 'all' ? 'primary' : undefined,
+                  style: { border: 'none', borderRadius: 0 },
+                  onClick: () => setInboxScope('all'),
+                }, bi(`全部 (${vAllPendingCount})`, `All (${vAllPendingCount})`)),
+              ),
               vData && vData.dir
                 ? h('button', {
                     type: 'button',
@@ -405,6 +435,11 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
           showDirPath && vData && vData.dir
             ? h('div', { className: 'cui-vs-inbox-dir' }, `${bi('暂存目录：', 'Dir: ')}${vData.dir}`)
             : null,
+          vOtherPendingCount > 0 && inboxScope === 'session'
+            ? h('div', { className: 'cui-vs-inbox-digest' },
+                bi(`另有 ${vOtherPendingCount} 条旧对话遗留手记未分拣，点上方「全部 (${vAllPendingCount})」即可集中查看或一键分拣。`,
+                  `${vOtherPendingCount} older note(s) live in other sessions; click "All (${vAllPendingCount})" above to view or sort them.`))
+            : null,
           vData && vData.lastDigest && vData.lastDigest.processedCount > 0
             ? h('div', { className: 'cui-vs-inbox-digest' },
                 bi(`上次梦境分拣：消化 ${vData.lastDigest.processedCount} 条 → ${(vData.lastDigest.targets || []).join(' · ')}`,
@@ -421,9 +456,12 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
                     h(
                       'div',
                       { style: { flex: 1, minWidth: 0 } },
-                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 } },
+                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2, flexWrap: 'wrap' } },
                         h('span', { className: 'cui-vs-tag' },
                           row.mode === 'voice_chat' ? bi('语音面聊', 'Voice Chat') : bi('语音输入', 'Dictation')),
+                        inboxScope === 'all' && row.sessionId && view.sessionId && row.sessionId !== view.sessionId
+                          ? h('span', { className: 'cui-vs-tag' }, row.sessionId === 'global' ? bi('全局', 'Global') : bi('历史对话', 'Other Chat'))
+                          : null,
                         row.provider ? h('span', { style: { fontSize: 10, color: 'var(--cui-faint)' } }, row.provider) : null),
                       h('div', { style: { color: 'var(--cui-text)', lineHeight: 1.45, wordBreak: 'break-word' } }, row.preview || ''),
                       row.replyPreview
@@ -435,7 +473,7 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
                       className: 'cui-btn',
                       'data-tone': 'danger',
                       title: bi('删除此条手记', 'Delete note'),
-                      onClick: () => void deleteVoiceInboxApi(row.id),
+                      onClick: () => void deleteVoiceInboxApi(row.id, inboxScope),
                     }, h(Icon, { name: 'trash', size: 11 })),
                   ))
               : h('div', { className: 'cui-vs-inbox-empty' },
