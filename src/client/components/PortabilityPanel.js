@@ -7,6 +7,7 @@
  */
 
 import { React, h } from '../react-runtime.js'
+import { COMPACT_MODES_META } from '../constants.js'
 import { bi } from '../i18n.js'
 import { patch } from '../store.js'
 import {
@@ -17,6 +18,7 @@ import {
   rollbackChiefBundleApi,
   retireSubagentsApi,
   runColdCompactApi,
+  updateSecConfig,
   cuiFormatColdCompactFeedback,
   cuiFormatRetireSubagentsFeedback,
   copyText,
@@ -582,6 +584,9 @@ export function PortabilityPanel({ view, themeId = '' }) {
         const fpRetirable = fp?.agents?.completedRetirableCount ?? fp?.agents?.completedAllCount ?? 0
         const fpArchived = fp?.agents?.archivedCount ?? (Array.isArray(view?.chiefMeta?.archivedSubagents) ? view.chiefMeta.archivedSubagents.length : 0)
         const fpCacheState = fp?.cache?.cacheState || coldMeta.cacheState || 'unknown'
+        const portSmartOn = Boolean(view?.chiefMeta?.tacticalModes?.smartCompact)
+        const portSmartMeta = COMPACT_MODES_META.smart
+        const portColdMeta = COMPACT_MODES_META.cold
         return h(
           React.Fragment,
           null,
@@ -598,6 +603,8 @@ export function PortabilityPanel({ view, themeId = '' }) {
                 type: 'button',
                 className: 'dnb-mini-btn',
                 'data-cui-action-retire-subagents': '1',
+                'data-cui-tip-title': bi('📦 沉淀已完成子代理', '📦 Archive Completed Subagents'),
+                'data-cui-tip': bi('把已完工子代理的关键结论提炼存入本局档案柜并从主队列收纳，绝不改写 DSH 原生 JSONL 日志。', 'Distills completed subagents into Session Cabinet cleanly without touching host JSONL logs.'),
                 disabled: Boolean(busyAction),
                 onClick: async () => {
                   setBusyAction('retire')
@@ -613,12 +620,40 @@ export function PortabilityPanel({ view, themeId = '' }) {
               h('button', {
                 type: 'button',
                 className: 'dnb-mini-btn',
+                'data-cui-port-smart-compact': '1',
+                'data-tone': portSmartOn ? 'accent' : undefined,
+                'data-cui-tip-title': bi(portSmartMeta.tipTitleZh, portSmartMeta.tipTitleEn),
+                'data-cui-tip-meta': bi(portSmartMeta.tipMetaZh, portSmartMeta.tipMetaEn),
+                'data-cui-tip': bi(portSmartMeta.tipZh, portSmartMeta.tipEn),
+                disabled: Boolean(busyAction),
+                onClick: async () => {
+                  const nextSmart = !portSmartOn
+                  await updateSecConfig({
+                    tacticalModes: {
+                      smartCompact: nextSmart,
+                      ...(nextSmart ? { autoCompact: true } : {}),
+                    },
+                  })
+                  reportHygieneResult(
+                    'ok',
+                    nextSmart
+                      ? bi('✦ 已开启「智选压缩」：活跃期任务收口将自动先存档再压缩', '✦ Smart Compact enabled for active turns')
+                      : bi('已关闭「智选压缩」偏好', 'Smart Compact disabled'),
+                  )
+                },
+              }, portSmartOn ? bi('✦ 智选压缩：开', '✦ Smart: ON') : bi(portSmartMeta.labelZh, portSmartMeta.labelEn)),
+              h('button', {
+                type: 'button',
+                className: 'dnb-mini-btn',
                 'data-cui-action-cold-compact': '1',
+                'data-cui-tip-title': bi(portColdMeta.tipTitleZh, portColdMeta.tipTitleEn),
+                'data-cui-tip-meta': bi(portColdMeta.tipMetaZh, portColdMeta.tipMetaEn),
+                'data-cui-tip': bi(portColdMeta.tipZh, portColdMeta.tipEn),
                 disabled: Boolean(busyAction),
                 onClick: () => void executePortabilityColdCompact(false),
               }, (busyAction === 'cold-compact' || busyAction === 'cold-compact-force')
                 ? bi('瘦身中…', 'Compacting…')
-                : bi('🧊 冷瘦身', '🧊 Cold Compact')),
+                : bi(portColdMeta.labelZh, portColdMeta.labelEn)),
             ),
           ),
           hygieneFeedback && hygieneFeedback.text

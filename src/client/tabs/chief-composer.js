@@ -2,7 +2,7 @@
  * ChiefComposerBar component extracted from tabs/chief.js.
  */
 import { React, h } from '../react-runtime.js'
-import { RELAY_MODES, SEC_MAX_IMAGES, STATUS_HEX } from '../constants.js'
+import { RELAY_MODES, SEC_MAX_IMAGES, STATUS_HEX, COMPACT_MODES_META } from '../constants.js'
 import { bi, chiefDisplayName, chiefShortName } from '../i18n.js'
 import { store, patch, runtimeRefs, clearQuotedTask, focusSecInput } from '../store.js'
 import { normalizeMaxTurnsVal, clampTitle, shortAgentName } from '../utils.js'
@@ -198,6 +198,35 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
           smartCompact: nextSmart,
           ...(nextSmart ? { autoCompact: true } : {}),
         },
+      })
+      if (nextSmart && (permMode === 'advisor' || permMode === 'assistant')) {
+        patch({
+          notice: bi(
+            '已开启「✦ 智选压缩」偏好（当前为只读/助手档，切至 L2 参谋或 L3 参谋长后会自动执行）',
+            'Saved "✦ Smart Compact" preference (switch to L2/L3 for automatic execution)',
+          ),
+        })
+      } else {
+        patch({
+          notice: nextSmart
+            ? bi('已开启「✦ 智选压缩」：每段任务收口时将先存档再自动压缩', 'Enabled "✦ Smart Compact": auto-save & compact on phase wrap-up')
+            : bi('已关闭「✦ 智选压缩」', 'Disabled "✦ Smart Compact"'),
+        })
+      }
+      return
+    }
+    if (key === 'thresholdCompact') {
+      void updateSecConfig({
+        tacticalModes: {
+          smartCompact: false,
+          autoCompact: true,
+        },
+      })
+      patch({
+        notice: bi(
+          `已切至「📏 定额自动压缩」：${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`} 时触发先存档再压缩`,
+          `Switched to "📏 Quota Auto-Compact" (${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`})`,
+        ),
       })
       return
     }
@@ -619,6 +648,60 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
           }),
           activePermObj.shortLabel,
         ),
+        (() => {
+          const smartActive = Boolean(isSmartCompact)
+          const quotaActive = Boolean(!isSmartCompact && tm.autoCompact)
+          const smartWaitingTier = smartActive && (permMode === 'advisor' || permMode === 'assistant')
+          const smartMeta = COMPACT_MODES_META.smart
+          const quotaMeta = COMPACT_MODES_META.threshold
+          const smartStatusTip = smartActive
+            ? (smartWaitingTier
+                ? bi('当前状态：已开启偏好，但因当前为 L0/L1，切至 L2/L3 后才会自动触发。', 'Status: enabled (waiting for L2/L3 permission tier).')
+                : bi('当前状态：已开启，正在活跃期按任务收口时机自动先存档再压缩。点击可关闭。', 'Status: ON. Will archive & compact on phase wrap-up. Click to turn off.'))
+            : (quotaActive
+                ? bi(`当前使用的是「📏 定额自动压缩（${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}）」。点击一键切至「✦ 智选压缩」。`, 'Currently using Quota Auto-Compact. Click to switch to Smart Compact.')
+                : bi('当前状态：未开启。点击一键开启，也可在「+ 控制面板」切换定额压或冷缓存瘦身。', 'Status: OFF. Click to enable Smart Compact.'))
+          return h(
+            React.Fragment,
+            null,
+            h('button', {
+              type: 'button',
+              className: 'dnb-sec-chip',
+              'data-cui-quick-smart-compact': '1',
+              'data-active': smartActive ? '1' : '0',
+              'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
+              'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
+              'data-cui-tip': `${bi(smartMeta.tipZh, smartMeta.tipEn)} ${smartStatusTip}`,
+              onClick: () => toggleTacticalField('smartCompact', !smartActive),
+            },
+              h('span', {
+                style: {
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  flexShrink: 0,
+                  background: smartActive
+                    ? (smartWaitingTier ? 'var(--dnb-amber)' : 'var(--dnb-sage, #63d1b0)')
+                    : 'var(--dnb-text-3)',
+                },
+              }),
+              bi(smartMeta.labelZh, smartMeta.labelEn),
+              smartWaitingTier ? h('span', { style: { fontSize: 9.5, color: 'var(--dnb-amber)', marginLeft: 1 } }, bi('·待L2', '·L2+')) : null,
+            ),
+            quotaActive
+              ? h('button', {
+                  type: 'button',
+                  className: 'dnb-sec-chip',
+                  'data-cui-quick-threshold-compact': '1',
+                  'data-active': '1',
+                  'data-cui-tip-title': bi(quotaMeta.tipTitleZh, quotaMeta.tipTitleEn),
+                  'data-cui-tip-meta': bi(quotaMeta.tipMetaZh, quotaMeta.tipMetaEn),
+                  'data-cui-tip': `${bi(quotaMeta.tipZh, quotaMeta.tipEn)} ${bi('点击打开控制面板调整阈值，或点左侧「✦ 智选压缩」改按任务收口触发。', 'Click to adjust quota or switch to Smart Compact.')}`,
+                  onClick: () => patch({ tacticalMenuOpen: true, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
+                }, bi(`📏 定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`, `📏 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`))
+              : null,
+          )
+        })(),
         showTargetChips
           ? h(
               React.Fragment,

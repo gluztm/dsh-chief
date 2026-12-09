@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **三域轻量体积体检**：在迁移概览条实时汇报参谋存储字节、可归档/已归档子代理数及前缀缓存冷热状态，配备「📦 沉淀子代理」「🧊 冷瘦身」快捷按钮，并在设置「安全」页新增折叠配置卡。
 - **进展摘要本局隔离与实时对话流感知（`v6-live-session-scoped`）**：在无环叶子模块 `turn-digest.js` 中补全 `collectLiveConversationsDigest` 对初始任务指令与最近推进工具/回复的完整采集并接入 `buildNarrativeInput`；摘要生成与离线兜底严格隔离当前会话专属目标/边界/锚点与本局/已上桌档案，禁止无关跨会话全局钩子 `globalHookIndex`、全局共享 `pinnedBounds` 与全局继承目标污染新会话摘要；同时修复极简战报误把反引号短词和短文件名替换成「对应能力」「相关模块」的问题，新增永久回归门禁 `H8`。
 - **冷瘦身 / 沉淀 / 冷藏全链路交互反馈修复**：修复 `PortabilityPanel.js` 调用未定义 `flashStatus` 导致的静默无反馈吞错，以及 `docs-view.js` `precipitateConfirm` 键名拼写错误导致资料卡片点击「🧊 冷藏」无响应（同步支持本局档案一键引导至全局提炼）；为迁移面板、主对话/助手阻塞条及协同子代理抽屉统一补齐按钮忙碌态、内联结构化回执、热缓存跳过时的「仍要立即强压」入口及还原反馈，新增静态/集成门禁 `H9`。
+- **主对话极简压缩分割线与压控入口统一**：通过 `conversation.chat.node`（`compaction` / `manual-compaction`，`priority: -10`）仅对开启参谋长的主对话渲染默认折叠的居中横线「以上内容已压缩为摘要」（点击展开极简摘要卡，诚实说明以上消息不再发给模型、仍可向上翻看，附轻复制与 Markdown 渲染；普通对话与子代理走原生等价极简兜底）；在主面板输入框快捷条与 `+` 控制面板前置「✦ 智选压缩」，统一「✦ 智选压缩 / 📏 定额自动压缩 / 🧊 冷缓存瘦身」命名并补齐悬停说明卡，新增回归门禁 `H10`。
 
 ### 🔌 二、Phase 2 Core 扩展总线（`dsh-chief.extension/v1`）
 - **后端服务契约（`ctx.provide('dshChief', busApi)`，Core 扩展增量总计 40,070 B ≤ 40 KB）**：

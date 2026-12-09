@@ -21,6 +21,7 @@ import { ChiefSettingsSection } from './v3/settings-section.js'
 import { AdvisorTurnTail } from './v3/advisor-turn-tail.js'
 import { HostBlockerDock } from './v3/blocker-bar.js'
 import { CHIEF_SIDEBAR_CHILD_SLOTS, CHIEF_CONV_CHILD_SLOTS, CHIEF_SETTINGS_CHILD_SLOTS, createChiefUiBus } from './v3/extension-slots.js'
+import { registerChiefCompactionDividers } from './v3/compaction-divider.js'
 
 /* ---------------------------------------------------------- Plugin Init */
 
@@ -245,6 +246,8 @@ export function createClientPlugin() {
         ),
         'dsh-chief: host input blocker dock',
       )
+
+      registerChiefCompactionDividers(ctx)
     },
   }
 }

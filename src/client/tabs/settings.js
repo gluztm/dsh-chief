@@ -2,7 +2,7 @@
  * Settings & Configuration Tab (HandoffTab) extracted from tabs/plan.js.
  */
 import { React, h } from '../react-runtime.js'
-import { EXPECTED_BACKEND_BUILD } from '../constants.js'
+import { EXPECTED_BACKEND_BUILD, COMPACT_MODES_META } from '../constants.js'
 import {
   bi,
   getUiLangPref,
@@ -1478,6 +1478,7 @@ export function HandoffTab({ view, themeId = '' }) {
           (() => {
             const tact = meta.tacticalModes || {}
             const extCfg = meta.extensions || meta.extensionsMeta || {}
+            const smartOn = Boolean(tact.smartCompact)
             const coldOn = tact.coldResumeEnabled !== false
             const coldAuto = Boolean(tact.coldResumeAutoSilent)
             const ttlMin = Number(tact.coldCacheTtlMin) || 60
@@ -1485,6 +1486,8 @@ export function HandoffTab({ view, themeId = '' }) {
             const retireOn = tact.subagentAutoRetireEnabled !== false
             const retireMin = Number(tact.subagentRetireAfterMin) || 10
             const presDnd = Boolean(extCfg.presenceDnd)
+            const smartMeta = COMPACT_MODES_META.smart
+            const coldMeta = COMPACT_MODES_META.cold
             return h(
               AccCard,
               {
@@ -1496,12 +1499,31 @@ export function HandoffTab({ view, themeId = '' }) {
                 title: bi('长程防膨胀与伴侣勿扰', 'Bloat Prevention & Companion Hygiene'),
                 badges: h('span', { className: 'dnb-acc-badge', 'data-tone': coldOn ? 'green' : 'muted' },
                   coldOn ? bi('防膨胀开启', 'Hygiene On') : bi('已关闭', 'Off')),
-                preview: bi(`冷缓存 ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · 子代理 ≥${retireMin}m 沉淀`, `Cold ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · Retire ≥${retireMin}m`),
+                preview: bi(`${smartOn ? '✦ 智选压缩开 · ' : ''}冷缓存 ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · 子代理 ≥${retireMin}m 沉淀`, `${smartOn ? '✦ Smart Compact ON · ' : ''}Cold ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · Retire ≥${retireMin}m`),
                 bodyStyle: { padding: 0 },
               },
-              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+              h('div', {
+                className: 'dnb-cell',
+                style: { justifyContent: 'space-between', gap: 8 },
+                'data-cui-settings-smart-compact': '1',
+                'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
+                'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
+                'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
+              },
                 h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('冷缓存唤醒瘦身（保护 KV 热缓存）', 'Cold-Resume Compact (Protects Warm KV Cache)')),
+                  h('div', { style: { fontSize: 12 } }, bi('✦ 智选压缩（活跃期任务收口自动压）', '✦ Smart Compact (Active Phase Wrap-Up)')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('对话进行中趁阶段性收口先存档再自动压缩（需 L2/L3），区别于下方闲置期冷缓存瘦身', 'Archives notes & compacts on active phase wrap-up (L2/L3), distinct from idle cold trim below'))),
+                h(Switch, { checked: smartOn, onChange: on => void updateSecConfig({ tacticalModes: { smartCompact: on, ...(on ? { autoCompact: true } : {}) } }) })),
+              h('div', {
+                className: 'dnb-cell',
+                style: { justifyContent: 'space-between', gap: 8 },
+                'data-cui-settings-cold-compact': '1',
+                'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+                'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
+                'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
+              },
+                h('div', { style: { minWidth: 0 } },
+                  h('div', { style: { fontSize: 12 } }, bi('🧊 冷缓存瘦身（闲置保护 KV 热缓存）', '🧊 Cold Cache Trim (Protects Warm KV Cache)')),
                   h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('绝不在热缓存窗口内硬压；仅当闲置超时且达门槛后才先剪枝、再归档、再合规压缩', 'Never disrupts warm prefix cache; prunes, archives & compacts only after idle TTL + token threshold'))),
                 h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) })),
               h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },

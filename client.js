@@ -302,6 +302,48 @@ window.__ModuleLoader__.load({
       },
     }
 
+    const COMPACT_MODES_META = {
+      smart: {
+        key: 'smart',
+        labelZh: '✦ 智选压缩',
+        labelEn: '✦ Smart Compact',
+        shortDescZh: '活跃期按任务收口时机先存档再压缩',
+        shortDescEn: 'Save key notes & compact when a phase wraps up',
+        tipTitleZh: '✦ 智选压缩 · 活跃期任务收口自动压',
+        tipTitleEn: '✦ Smart Compact · Phase Wrap-Up',
+        tipMetaZh: '活跃期 · 需 L2/L3 生效',
+        tipMetaEn: 'Active Phase · L2/L3',
+        tipZh: '对话进行中每轮自动盯紧节奏：等当前一小段任务做完、时机合适时，先帮你抢救存档再自动压缩，无需手调固定百分比。适合连续推进长任务。（区别于「🧊 冷缓存瘦身」：后者只在闲置超时、KV 缓存自然过期后触发。）',
+        tipEn: 'Checks each active turn and compacts automatically after key notes are archived at phase wrap-up without fixed limits (unlike Cold Cache Trim, which waits for idle cache expiry).',
+      },
+      threshold: {
+        key: 'threshold',
+        labelZh: '📏 定额自动压缩',
+        labelEn: '📏 Quota Auto-Compact',
+        shortDescZh: '活跃期达到固定百分比或 Token 水位线触发',
+        shortDescEn: 'Compact at fixed usage % or token threshold',
+        tipTitleZh: '📏 定额自动压缩 · 按固定水位线触发',
+        tipTitleEn: '📏 Quota Auto-Compact · Fixed Threshold',
+        tipMetaZh: '活跃期 · 百分比 / Token',
+        tipMetaEn: 'Active Phase · Pct / Tokens',
+        tipZh: '每轮检查主对话占用：一旦达到你设定的百分比（如 80%）或 Token 上限，先抢救存档再自动压缩。适合有固定预算红线的场景；若想按任务收口时机智能判断，请切换为「✦ 智选压缩」。',
+        tipEn: 'Monitors active turns and archives + compacts as soon as conversation reaches your configured % or token cap. Switch to Smart Compact for phase-aware timing.',
+      },
+      cold: {
+        key: 'cold',
+        labelZh: '🧊 冷缓存瘦身',
+        labelEn: '🧊 Cold Cache Trim',
+        shortDescZh: '闲置超时、KV 缓存自然过期后先剪枝再存档压缩',
+        shortDescEn: 'Prune, archive & compact after idle cache expiry',
+        tipTitleZh: '🧊 冷缓存瘦身 · 闲置过期零代价省钱压',
+        tipTitleEn: '🧊 Cold Cache Trim · Idle KV Protection',
+        tipMetaZh: '闲置期 · 保护热 KV 缓存',
+        tipMetaEn: 'Idle Window · KV Cache Safe',
+        tipZh: '严格保护热 KV 缓存，绝不在刚聊完几分钟内打碎前缀缓存多花钱。只有当你离开对话超过设定时长（默认 60 分钟，缓存自然过期）且体积达标时，才一次性剪枝旧工具输出、抢救存档并压缩。区别于活跃期的「✦ 智选压缩」。',
+        tipEn: 'Protects warm KV prefix cache; waits until idle TTL expires (default 60m) and token threshold is met before pruning old tool outputs, archiving notes, and compacting.',
+      },
+    }
+
     // === [module: src/client/i18n.js] ===
     /**
      * src/client/i18n.js
@@ -41431,6 +41473,9 @@ window.__ModuleLoader__.load({
             const fpRetirable = fp?.agents?.completedRetirableCount ?? fp?.agents?.completedAllCount ?? 0
             const fpArchived = fp?.agents?.archivedCount ?? (Array.isArray(view?.chiefMeta?.archivedSubagents) ? view.chiefMeta.archivedSubagents.length : 0)
             const fpCacheState = fp?.cache?.cacheState || coldMeta.cacheState || 'unknown'
+            const portSmartOn = Boolean(view?.chiefMeta?.tacticalModes?.smartCompact)
+            const portSmartMeta = COMPACT_MODES_META.smart
+            const portColdMeta = COMPACT_MODES_META.cold
             return h(
               React.Fragment,
               null,
@@ -41447,6 +41492,8 @@ window.__ModuleLoader__.load({
                     type: 'button',
                     className: 'dnb-mini-btn',
                     'data-cui-action-retire-subagents': '1',
+                    'data-cui-tip-title': bi('📦 沉淀已完成子代理', '📦 Archive Completed Subagents'),
+                    'data-cui-tip': bi('把已完工子代理的关键结论提炼存入本局档案柜并从主队列收纳，绝不改写 DSH 原生 JSONL 日志。', 'Distills completed subagents into Session Cabinet cleanly without touching host JSONL logs.'),
                     disabled: Boolean(busyAction),
                     onClick: async () => {
                       setBusyAction('retire')
@@ -41462,12 +41509,40 @@ window.__ModuleLoader__.load({
                   h('button', {
                     type: 'button',
                     className: 'dnb-mini-btn',
+                    'data-cui-port-smart-compact': '1',
+                    'data-tone': portSmartOn ? 'accent' : undefined,
+                    'data-cui-tip-title': bi(portSmartMeta.tipTitleZh, portSmartMeta.tipTitleEn),
+                    'data-cui-tip-meta': bi(portSmartMeta.tipMetaZh, portSmartMeta.tipMetaEn),
+                    'data-cui-tip': bi(portSmartMeta.tipZh, portSmartMeta.tipEn),
+                    disabled: Boolean(busyAction),
+                    onClick: async () => {
+                      const nextSmart = !portSmartOn
+                      await updateSecConfig({
+                        tacticalModes: {
+                          smartCompact: nextSmart,
+                          ...(nextSmart ? { autoCompact: true } : {}),
+                        },
+                      })
+                      reportHygieneResult(
+                        'ok',
+                        nextSmart
+                          ? bi('✦ 已开启「智选压缩」：活跃期任务收口将自动先存档再压缩', '✦ Smart Compact enabled for active turns')
+                          : bi('已关闭「智选压缩」偏好', 'Smart Compact disabled'),
+                      )
+                    },
+                  }, portSmartOn ? bi('✦ 智选压缩：开', '✦ Smart: ON') : bi(portSmartMeta.labelZh, portSmartMeta.labelEn)),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
                     'data-cui-action-cold-compact': '1',
+                    'data-cui-tip-title': bi(portColdMeta.tipTitleZh, portColdMeta.tipTitleEn),
+                    'data-cui-tip-meta': bi(portColdMeta.tipMetaZh, portColdMeta.tipMetaEn),
+                    'data-cui-tip': bi(portColdMeta.tipZh, portColdMeta.tipEn),
                     disabled: Boolean(busyAction),
                     onClick: () => void executePortabilityColdCompact(false),
                   }, (busyAction === 'cold-compact' || busyAction === 'cold-compact-force')
                     ? bi('瘦身中…', 'Compacting…')
-                    : bi('🧊 冷瘦身', '🧊 Cold Compact')),
+                    : bi(portColdMeta.labelZh, portColdMeta.labelEn)),
                 ),
               ),
               hygieneFeedback && hygieneFeedback.text
@@ -43708,6 +43783,7 @@ window.__ModuleLoader__.load({
               (() => {
                 const tact = meta.tacticalModes || {}
                 const extCfg = meta.extensions || meta.extensionsMeta || {}
+                const smartOn = Boolean(tact.smartCompact)
                 const coldOn = tact.coldResumeEnabled !== false
                 const coldAuto = Boolean(tact.coldResumeAutoSilent)
                 const ttlMin = Number(tact.coldCacheTtlMin) || 60
@@ -43715,6 +43791,8 @@ window.__ModuleLoader__.load({
                 const retireOn = tact.subagentAutoRetireEnabled !== false
                 const retireMin = Number(tact.subagentRetireAfterMin) || 10
                 const presDnd = Boolean(extCfg.presenceDnd)
+                const smartMeta = COMPACT_MODES_META.smart
+                const coldMeta = COMPACT_MODES_META.cold
                 return h(
                   AccCard,
                   {
@@ -43726,12 +43804,31 @@ window.__ModuleLoader__.load({
                     title: bi('长程防膨胀与伴侣勿扰', 'Bloat Prevention & Companion Hygiene'),
                     badges: h('span', { className: 'dnb-acc-badge', 'data-tone': coldOn ? 'green' : 'muted' },
                       coldOn ? bi('防膨胀开启', 'Hygiene On') : bi('已关闭', 'Off')),
-                    preview: bi(`冷缓存 ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · 子代理 ≥${retireMin}m 沉淀`, `Cold ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · Retire ≥${retireMin}m`),
+                    preview: bi(`${smartOn ? '✦ 智选压缩开 · ' : ''}冷缓存 ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · 子代理 ≥${retireMin}m 沉淀`, `${smartOn ? '✦ Smart Compact ON · ' : ''}Cold ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · Retire ≥${retireMin}m`),
                     bodyStyle: { padding: 0 },
                   },
-                  h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+                  h('div', {
+                    className: 'dnb-cell',
+                    style: { justifyContent: 'space-between', gap: 8 },
+                    'data-cui-settings-smart-compact': '1',
+                    'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
+                    'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
+                    'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
+                  },
                     h('div', { style: { minWidth: 0 } },
-                      h('div', { style: { fontSize: 12 } }, bi('冷缓存唤醒瘦身（保护 KV 热缓存）', 'Cold-Resume Compact (Protects Warm KV Cache)')),
+                      h('div', { style: { fontSize: 12 } }, bi('✦ 智选压缩（活跃期任务收口自动压）', '✦ Smart Compact (Active Phase Wrap-Up)')),
+                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('对话进行中趁阶段性收口先存档再自动压缩（需 L2/L3），区别于下方闲置期冷缓存瘦身', 'Archives notes & compacts on active phase wrap-up (L2/L3), distinct from idle cold trim below'))),
+                    h(Switch, { checked: smartOn, onChange: on => void updateSecConfig({ tacticalModes: { smartCompact: on, ...(on ? { autoCompact: true } : {}) } }) })),
+                  h('div', {
+                    className: 'dnb-cell',
+                    style: { justifyContent: 'space-between', gap: 8 },
+                    'data-cui-settings-cold-compact': '1',
+                    'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+                    'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
+                    'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
+                  },
+                    h('div', { style: { minWidth: 0 } },
+                      h('div', { style: { fontSize: 12 } }, bi('🧊 冷缓存瘦身（闲置保护 KV 热缓存）', '🧊 Cold Cache Trim (Protects Warm KV Cache)')),
                       h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('绝不在热缓存窗口内硬压；仅当闲置超时且达门槛后才先剪枝、再归档、再合规压缩', 'Never disrupts warm prefix cache; prunes, archives & compacts only after idle TTL + token threshold'))),
                     h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) })),
                   h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
@@ -49698,6 +49795,32 @@ window.__ModuleLoader__.load({
       commitTokenThresholdInput,
       toggleTacticalField,
     }) {
+      const [coldBusy, setColdBusy] = React.useState(false)
+      const [coldFeedback, setColdFeedback] = React.useState(null)
+      const autoCompactOn = Boolean(tm.autoCompact)
+      const coldOn = tm.coldResumeEnabled !== false
+      const coldTtlMin = Number(tm.coldCacheTtlMin) || 60
+      const coldMinTokK = Math.round((Number(tm.coldResumeMinTokens) || 60000) / 1000)
+      const smartMeta = COMPACT_MODES_META.smart
+      const thresholdMeta = COMPACT_MODES_META.threshold
+      const coldMeta = COMPACT_MODES_META.cold
+
+      const triggerTacticalColdCompact = async (forceFlag = false) => {
+        if (coldBusy) return
+        setColdBusy(true)
+        try {
+          const res = await runColdCompactApi({
+            sessionId: view.sessionId || '',
+            force: Boolean(forceFlag),
+            trigger: forceFlag ? 'tactical_menu_force' : 'tactical_menu',
+          })
+          const fb = cuiFormatColdCompactFeedback(res)
+          setColdFeedback(fb)
+          if (fb && fb.text) patch({ notice: fb.text })
+        } finally {
+          setColdBusy(false)
+        }
+      }
       return h(
         'div',
         {
@@ -49808,7 +49931,7 @@ window.__ModuleLoader__.load({
             h(Switch, { checked: Boolean(tm.intervention), onChange: v => toggleTacticalField('intervention', v) }),
           ),
         ),
-        // Row 2: Auto-Compact + Smart Co-Managed Mode (智选) + Dual Threshold (Pct 10%-95% | Context Tokens)
+        // Row 2: Active Compression Strategies (✦ Smart Compact vs 📏 Quota Auto-Compact) + Cold Cache Trim Shortcut
         h(
           'div',
           { className: 'dnb-tactical-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: 7 } },
@@ -49818,29 +49941,75 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { flex: 1, minWidth: 0 } },
-              h('div', { style: { fontSize: 12, fontWeight: 500, color: isSmartCompact ? 'var(--dnb-accent)' : 'var(--dnb-text)', display: 'flex', alignItems: 'center', gap: 6 } },
-                h(Icon, { name: 'layers', size: 12.5, style: { color: isSmartCompact ? 'var(--dnb-accent)' : 'var(--dnb-text-3)' } }),
-                '存好资料再自动压缩（每轮检查）'),
+              h('div', { style: { fontSize: 12, fontWeight: 500, color: autoCompactOn ? 'var(--dnb-accent)' : 'var(--dnb-text)', display: 'flex', alignItems: 'center', gap: 6 } },
+                h(Icon, { name: 'layers', size: 12.5, style: { color: autoCompactOn ? 'var(--dnb-accent)' : 'var(--dnb-text-3)' } }),
+                bi('活跃期自动压缩策略（每轮检查）', 'Active Compaction Mode')),
               h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 1, lineHeight: 1.4 } },
-                isSmartCompact
-                  ? '智选压缩已开：会在每段任务做完时，先存好关键资料再压缩'
-                  : (thresholdMode === 'tokens'
-                      ? `每轮检查：对话长度到 ${thresholdInputVal} 时先存档再自动压缩`
-                      : `每轮检查：对话占满 ${pct}% 时先存档再自动压缩`)),
+                !autoCompactOn
+                  ? bi('当前已关（仅保留下方闲置期冷缓存保护）；可随时选「智选」或「定额」开启', 'Auto-compact OFF (Cold Cache Trim below remains independent)')
+                  : (isSmartCompact
+                      ? bi('✦ 智选压缩生效中：每段任务收口时先存档关键资料再自动压缩', '✦ Smart Compact ON: saves notes & compacts on phase wrap-up')
+                      : (thresholdMode === 'tokens'
+                          ? bi(`📏 定额自动压缩生效中：对话达到 ${thresholdInputVal} 时先存档再自动压缩`, `📏 Quota Auto-Compact ON: triggers at ${thresholdInputVal}`)
+                          : bi(`📏 定额自动压缩生效中：对话占满 ${pct}% 时先存档再自动压缩`, `📏 Quota Auto-Compact ON: triggers at ${pct}%`)))),
             ),
-            h(
-              'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 } },
-              h('button', {
-                type: 'button',
-                className: 'dnb-mini-btn',
-                'data-tone': isSmartCompact ? 'accent' : undefined,
-                title: isSmartCompact
-                  ? '已开启智选压缩，点这里切回按固定大小压缩'
-                  : '开启智选压缩：在每段任务做完时自动先存档再压缩',
-                onClick: () => toggleTacticalField('smartCompact', !isSmartCompact),
-              }, isSmartCompact ? '智选中' : '智选'),
-              h(Switch, { checked: Boolean(tm.autoCompact), onChange: v => toggleTacticalField('autoCompact', v) }),
+            h('div', {
+              style: { flexShrink: 0 },
+              'data-cui-tip-title': bi('活跃期自动压缩总开关', 'Active Auto-Compact Switch'),
+              'data-cui-tip': bi('控制「✦ 智选压缩」和「📏 定额自动压缩」是否在对话进行中自动触发（需 L2 参谋或 L3 参谋长权限）。下方「🧊 冷缓存瘦身」为闲置期独立机制。', 'Enables active-phase auto compaction in L2/L3. Cold Cache Trim below works independently during idle windows.'),
+            },
+            h(Switch, { checked: autoCompactOn, onChange: v => toggleTacticalField('autoCompact', v) })),
+          ),
+          h(
+            'div',
+            {
+              style: {
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 6,
+              },
+            },
+            h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              'data-cui-tactical-smart-compact': '1',
+              'data-tone': (autoCompactOn && isSmartCompact) ? 'accent' : undefined,
+              'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
+              'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
+              'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
+              style: {
+                justifyContent: 'center',
+                padding: '5px 8px',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                gap: 1,
+                height: 'auto',
+              },
+              onClick: () => toggleTacticalField('smartCompact', true),
+            },
+              h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi(smartMeta.labelZh, smartMeta.labelEn)),
+              h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('任务收口自动压', 'On phase wrap-up')),
+            ),
+            h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              'data-cui-tactical-threshold-compact': '1',
+              'data-tone': (autoCompactOn && !isSmartCompact) ? 'accent' : undefined,
+              'data-cui-tip-title': bi(thresholdMeta.tipTitleZh, thresholdMeta.tipTitleEn),
+              'data-cui-tip-meta': bi(thresholdMeta.tipMetaZh, thresholdMeta.tipMetaEn),
+              'data-cui-tip': bi(thresholdMeta.tipZh, thresholdMeta.tipEn),
+              style: {
+                justifyContent: 'center',
+                padding: '5px 8px',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                gap: 1,
+                height: 'auto',
+              },
+              onClick: () => toggleTacticalField('thresholdCompact', true),
+            },
+              h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi(thresholdMeta.labelZh, thresholdMeta.labelEn)),
+              h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('固定水位线触发', 'At % / Token cap')),
             ),
           ),
           !isSmartCompact
@@ -49987,6 +50156,87 @@ window.__ModuleLoader__.load({
                 : (view.compactLowWarning
                     ? view.compactLowWarning
                     : `现在设的 ${pct}% 太低了，压缩太勤容易丢细节，建议选 30%–80%`))
+            : null,
+          h(
+            'div',
+            {
+              'data-cui-tactical-cold-row': '1',
+              'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+              'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
+              'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
+              style: {
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                paddingTop: 6,
+                marginTop: 2,
+                borderTop: '1px dashed var(--dnb-border)',
+              },
+            },
+            h(
+              'div',
+              { style: { flex: 1, minWidth: 0 } },
+              h('div', { style: { fontSize: 11.5, fontWeight: 500, color: coldOn ? 'var(--dnb-text)' : 'var(--dnb-text-3)' } },
+                bi(coldMeta.labelZh, coldMeta.labelEn)),
+              h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
+                coldOn
+                  ? bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 后先剪枝再存档压（保护热缓存）`, `Idle >=${coldTtlMin}m · >=${coldMinTokK}K (KV cache safe)`)
+                  : bi('已关闭闲置期冷缓存保护；仍可点右侧立即体检瘦身', 'Auto idle check OFF; manual run still checks warm cache')),
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 } },
+              h('button', {
+                type: 'button',
+                className: 'dnb-mini-btn',
+                'data-cui-tactical-cold-run': '1',
+                disabled: coldBusy,
+                'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+                'data-cui-tip': bi('立即检查前缀缓存是否已冷却：若已过期则先剪枝旧输出、抢救存档并压缩；若仍在热缓存期内会安全跳过防费钱。', 'Check warm cache & prune/archive/compact when cold.'),
+                onClick: () => void triggerTacticalColdCompact(false),
+              }, coldBusy ? bi('执行中…', 'Running…') : bi('立即执行', 'Run')),
+              h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) }),
+            ),
+          ),
+          coldFeedback && coldFeedback.text
+            ? h(
+                'div',
+                {
+                  'data-cui-tactical-cold-feedback': '1',
+                  style: {
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    fontSize: 10.5,
+                    lineHeight: 1.45,
+                    padding: '5px 8px',
+                    borderRadius: 8,
+                    border: '1px solid var(--dnb-border-strong)',
+                    background: coldFeedback.tone === 'err'
+                      ? 'rgba(239, 68, 68, 0.10)'
+                      : (coldFeedback.tone === 'warn' ? 'rgba(245, 158, 11, 0.10)' : 'rgba(56, 189, 248, 0.08)'),
+                    color: 'var(--dnb-text-2)',
+                  },
+                },
+                h('span', { style: { minWidth: 0, flex: 1 } }, coldFeedback.text),
+                coldFeedback.canForce
+                  ? h('button', {
+                      type: 'button',
+                      className: 'dnb-mini-btn',
+                      'data-tone': 'accent',
+                      disabled: coldBusy,
+                      onClick: () => void triggerTacticalColdCompact(true),
+                    }, bi('仍要强压', 'Force'))
+                  : null,
+                h('button', {
+                  type: 'button',
+                  className: 'dnb-mini-btn',
+                  style: { padding: '1px 5px' },
+                  onClick: () => setColdFeedback(null),
+                }, '×'),
+              )
             : null,
         ),
         // Row 3: Chief-exclusive External Memory quick toggle
@@ -51090,6 +51340,35 @@ window.__ModuleLoader__.load({
               ...(nextSmart ? { autoCompact: true } : {}),
             },
           })
+          if (nextSmart && (permMode === 'advisor' || permMode === 'assistant')) {
+            patch({
+              notice: bi(
+                '已开启「✦ 智选压缩」偏好（当前为只读/助手档，切至 L2 参谋或 L3 参谋长后会自动执行）',
+                'Saved "✦ Smart Compact" preference (switch to L2/L3 for automatic execution)',
+              ),
+            })
+          } else {
+            patch({
+              notice: nextSmart
+                ? bi('已开启「✦ 智选压缩」：每段任务收口时将先存档再自动压缩', 'Enabled "✦ Smart Compact": auto-save & compact on phase wrap-up')
+                : bi('已关闭「✦ 智选压缩」', 'Disabled "✦ Smart Compact"'),
+            })
+          }
+          return
+        }
+        if (key === 'thresholdCompact') {
+          void updateSecConfig({
+            tacticalModes: {
+              smartCompact: false,
+              autoCompact: true,
+            },
+          })
+          patch({
+            notice: bi(
+              `已切至「📏 定额自动压缩」：${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`} 时触发先存档再压缩`,
+              `Switched to "📏 Quota Auto-Compact" (${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`})`,
+            ),
+          })
           return
         }
         void updateSecConfig({ tacticalModes: { [key]: val } })
@@ -51510,6 +51789,60 @@ window.__ModuleLoader__.load({
               }),
               activePermObj.shortLabel,
             ),
+            (() => {
+              const smartActive = Boolean(isSmartCompact)
+              const quotaActive = Boolean(!isSmartCompact && tm.autoCompact)
+              const smartWaitingTier = smartActive && (permMode === 'advisor' || permMode === 'assistant')
+              const smartMeta = COMPACT_MODES_META.smart
+              const quotaMeta = COMPACT_MODES_META.threshold
+              const smartStatusTip = smartActive
+                ? (smartWaitingTier
+                    ? bi('当前状态：已开启偏好，但因当前为 L0/L1，切至 L2/L3 后才会自动触发。', 'Status: enabled (waiting for L2/L3 permission tier).')
+                    : bi('当前状态：已开启，正在活跃期按任务收口时机自动先存档再压缩。点击可关闭。', 'Status: ON. Will archive & compact on phase wrap-up. Click to turn off.'))
+                : (quotaActive
+                    ? bi(`当前使用的是「📏 定额自动压缩（${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}）」。点击一键切至「✦ 智选压缩」。`, 'Currently using Quota Auto-Compact. Click to switch to Smart Compact.')
+                    : bi('当前状态：未开启。点击一键开启，也可在「+ 控制面板」切换定额压或冷缓存瘦身。', 'Status: OFF. Click to enable Smart Compact.'))
+              return h(
+                React.Fragment,
+                null,
+                h('button', {
+                  type: 'button',
+                  className: 'dnb-sec-chip',
+                  'data-cui-quick-smart-compact': '1',
+                  'data-active': smartActive ? '1' : '0',
+                  'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
+                  'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
+                  'data-cui-tip': `${bi(smartMeta.tipZh, smartMeta.tipEn)} ${smartStatusTip}`,
+                  onClick: () => toggleTacticalField('smartCompact', !smartActive),
+                },
+                  h('span', {
+                    style: {
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      flexShrink: 0,
+                      background: smartActive
+                        ? (smartWaitingTier ? 'var(--dnb-amber)' : 'var(--dnb-sage, #63d1b0)')
+                        : 'var(--dnb-text-3)',
+                    },
+                  }),
+                  bi(smartMeta.labelZh, smartMeta.labelEn),
+                  smartWaitingTier ? h('span', { style: { fontSize: 9.5, color: 'var(--dnb-amber)', marginLeft: 1 } }, bi('·待L2', '·L2+')) : null,
+                ),
+                quotaActive
+                  ? h('button', {
+                      type: 'button',
+                      className: 'dnb-sec-chip',
+                      'data-cui-quick-threshold-compact': '1',
+                      'data-active': '1',
+                      'data-cui-tip-title': bi(quotaMeta.tipTitleZh, quotaMeta.tipTitleEn),
+                      'data-cui-tip-meta': bi(quotaMeta.tipMetaZh, quotaMeta.tipMetaEn),
+                      'data-cui-tip': `${bi(quotaMeta.tipZh, quotaMeta.tipEn)} ${bi('点击打开控制面板调整阈值，或点左侧「✦ 智选压缩」改按任务收口触发。', 'Click to adjust quota or switch to Smart Compact.')}`,
+                      onClick: () => patch({ tacticalMenuOpen: true, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
+                    }, bi(`📏 定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`, `📏 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`))
+                  : null,
+              )
+            })(),
             showTargetChips
               ? h(
                   React.Fragment,
@@ -73273,6 +73606,769 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // === [module: src/client/v3/compaction-divider.js] ===
+    /**
+     * src/client/v3/compaction-divider.js — 主对话流极简压缩分割线 (`conversation.chat.node`)
+     *
+     * 职责：
+     *   1. 为开启参谋长的主对话将 `compaction` 与 `manual-compaction` 节点渲染为居中极简分割线；
+     *   2. 默认折叠为居中单行：左侧横线 + 归档盒图标 +「以上内容已压缩为摘要」+ 省略统计 + 折叠箭头 + 右侧横线；
+     *   3. 点击展开极简圆角摘要卡：诚实说明「分隔线以上的消息不再发送给模型，由这份摘要代替；你仍可向上翻看完整历史。」
+     *      + 轻量复制按钮 + 原生 Markdown 摘要正文（无分叉/恢复按钮）；
+     *   4. 未开启参谋长或子代理会话走原生等价极简兜底样式，零侵入、不吞节点。
+     */
+
+
+    const CUI_CMP_STYLE_ID = 'dsh-chief-compaction-divider-style'
+    const CUI_CMP_CACHE_TTL_MS = 15000
+    const _cuiCmpSessionCache = new Map()
+
+    const CUI_CMP_RAW_CSS = `
+    .cui-cmp-wrap {
+      width: 100%;
+      margin: 14px 0 12px;
+      box-sizing: border-box;
+    }
+    .cui-cmp-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+    }
+    .cui-cmp-line {
+      flex: 1;
+      min-width: 24px;
+      height: 1px;
+      background: var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.14));
+    }
+    .cui-cmp-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--dsw-alias-text-l2, rgba(226, 232, 240, 0.86));
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.4;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+    }
+    .cui-cmp-trigger:hover {
+      color: var(--dsw-alias-text-l1, #f8fafc);
+      background: var(--dsw-alias-bg-l2, rgba(255, 255, 255, 0.06));
+      border-color: var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.14));
+    }
+    .cui-cmp-trigger:focus-visible {
+      outline: 2px solid var(--dsw-alias-accent-l1, #60a5fa);
+      outline-offset: 2px;
+    }
+    .cui-cmp-icon {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      opacity: 0.9;
+    }
+    .cui-cmp-meta {
+      font-size: 11.5px;
+      font-weight: 400;
+      color: var(--dsw-alias-text-l3, rgba(148, 163, 184, 0.88));
+    }
+    .cui-cmp-chevron {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      opacity: 0.82;
+      transition: transform 0.18s ease;
+    }
+    .cui-cmp-chevron[data-open="1"] {
+      transform: rotate(180deg);
+    }
+    .cui-cmp-running-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--dsw-alias-text-l2, rgba(226, 232, 240, 0.86));
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .cui-cmp-pulse {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--dsw-alias-accent-l1, #60a5fa);
+      box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.22);
+    }
+    .cui-cmp-card {
+      margin-top: 10px;
+      padding: 13px 16px;
+      border-radius: 14px;
+      border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.10));
+      background: var(--dsw-alias-bg-l2, rgba(30, 33, 40, 0.86));
+      color: var(--dsw-alias-text-l1, #e5e7eb);
+      box-sizing: border-box;
+    }
+    .cui-cmp-notice-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .cui-cmp-notice {
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--dsw-alias-text-l3, #9ca3af);
+      flex: 1;
+      min-width: 0;
+    }
+    .cui-cmp-copy {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.14));
+      background: transparent;
+      color: var(--dsw-alias-text-l3, #cbd5e1);
+      font-size: 11.5px;
+      line-height: 1.5;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .cui-cmp-copy:hover {
+      color: var(--dsw-alias-text-l1, #f8fafc);
+      border-color: var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.28));
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .cui-cmp-copy[data-copied="1"] {
+      color: #34d399;
+      border-color: rgba(52, 211, 153, 0.42);
+    }
+    .cui-cmp-body {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08));
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--dsw-alias-text-l1, #e5e7eb);
+      word-break: break-word;
+    }
+    .cui-cmp-body .cui-md {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .cui-cmp-body .cui-md-p {
+      margin: 0;
+      line-height: 1.65;
+    }
+    .cui-cmp-body .cui-md-h {
+      margin: 4px 0 1px;
+      font-weight: 600;
+      color: var(--dsw-alias-text-l1, #f1f5f9);
+    }
+    .cui-cmp-body .cui-md-h1 {
+      font-size: 14.5px;
+    }
+    .cui-cmp-body .cui-md-h2 {
+      font-size: 13.8px;
+    }
+    .cui-cmp-body .cui-md-h3 {
+      font-size: 13.2px;
+    }
+    .cui-cmp-body .cui-md-ul {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cui-cmp-body .cui-md-ol {
+      margin: 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cui-cmp-body .cui-md-li {
+      line-height: 1.6;
+    }
+    .cui-cmp-body .cui-md-code {
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-size: 12px;
+      background: rgba(148, 163, 184, 0.16);
+      border: 1px solid rgba(148, 163, 184, 0.20);
+    }
+    .cui-cmp-body .cui-md-codeblock {
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.20);
+      background: rgba(15, 23, 42, 0.42);
+      overflow: hidden;
+    }
+    .cui-cmp-body .cui-md-codehead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px;
+      font-size: 11px;
+      color: var(--dsw-alias-text-l3, #94a3b8);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .cui-cmp-body .cui-md-codecopy {
+      border: none;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .cui-cmp-body .cui-md-pre {
+      margin: 0;
+      padding: 9px 10px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .cui-cmp-body .cui-md-quote {
+      margin: 0;
+      padding: 4px 10px;
+      border-left: 2.5px solid var(--dsw-alias-border-l3, rgba(148, 163, 184, 0.4));
+      color: var(--dsw-alias-text-l3, #9ca3af);
+    }
+    .cui-cmp-body .cui-md-hr {
+      border: none;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+      margin: 4px 0;
+    }
+    .cui-cmp-body .cui-md-table-wrap {
+      overflow-x: auto;
+    }
+    .cui-cmp-body .cui-md-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .cui-cmp-body .cui-md-table th {
+      text-align: left;
+      padding: 5px 8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+      font-weight: 600;
+    }
+    .cui-cmp-body .cui-md-table td {
+      padding: 5px 8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .cui-cmp-empty {
+      font-size: 12.5px;
+      color: var(--dsw-alias-text-l3, #9ca3af);
+      font-style: italic;
+    }
+    .cui-cmp-native {
+      width: 100%;
+      margin: 8px 0;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.20));
+      background: var(--dsw-alias-bg-l2, rgba(148, 163, 184, 0.08));
+      color: var(--dsw-alias-text-l2, #cbd5e1);
+      font-size: 12px;
+      line-height: 1.5;
+      box-sizing: border-box;
+    }
+    .cui-cmp-native-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      background: transparent;
+      border: none;
+      padding: 0;
+      width: 100%;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+    }
+    .cui-cmp-native-body {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.16));
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 12px;
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-line {
+      background: var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.13));
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-trigger {
+      color: var(--dsw-alias-text-l2, #334155);
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-trigger:hover {
+      color: var(--dsw-alias-text-l1, #0f172a);
+      background: rgba(15, 23, 42, 0.05);
+      border-color: rgba(15, 23, 42, 0.12);
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-meta {
+      color: var(--dsw-alias-text-l3, #64748b);
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-running-pill {
+      color: var(--dsw-alias-text-l2, #334155);
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-card {
+      border-color: var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
+      background: var(--dsw-alias-bg-l2, #f4f6f9);
+      color: var(--dsw-alias-text-l1, #1e293b);
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-notice {
+      color: var(--dsw-alias-text-l3, #64748b);
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-copy {
+      border-color: rgba(15, 23, 42, 0.16);
+      color: #475569;
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-copy:hover {
+      color: #0f172a;
+      background: rgba(15, 23, 42, 0.06);
+      border-color: rgba(15, 23, 42, 0.28);
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-body {
+      border-top-color: rgba(15, 23, 42, 0.09);
+      color: var(--dsw-alias-text-l1, #1e293b);
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-body .cui-md-h {
+      color: #0f172a;
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-body .cui-md-code {
+      background: rgba(15, 23, 42, 0.06);
+      border-color: rgba(15, 23, 42, 0.12);
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-body .cui-md-codeblock {
+      border-color: rgba(15, 23, 42, 0.12);
+      background: #ffffff;
+    }
+    html[data-ds-theme-source="light"] .cui-cmp-native {
+      border-color: rgba(15, 23, 42, 0.14);
+      background: rgba(15, 23, 42, 0.03);
+      color: #334155;
+    }
+    `
+
+    function ensureCuiCompactionDividerStyle() {
+      ensureHeadStyleTag(
+        CUI_CMP_STYLE_ID,
+        'data-cui-cmp',
+        '1',
+        expandLightThemeSelectors(CUI_CMP_RAW_CSS),
+      )
+    }
+
+    function cuiCmpResolveEffectiveSessionId(props, storeView) {
+      const s = props && props.session && typeof props.session === 'object' ? props.session : null
+      return String(
+        (s && (s.sessionId || s.id))
+        || (props && props.sessionId)
+        || (storeView && storeView.sessionId)
+        || '',
+      ).trim()
+    }
+
+    function cuiCmpFormatStats(compaction) {
+      if (!compaction || typeof compaction !== 'object') return ''
+      const parts = []
+      const items = Number(compaction.shadowedItemCount)
+      if (Number.isFinite(items) && items > 0) {
+        parts.push(bi(`已省略 ${Math.round(items)} 条`, `${Math.round(items)} msgs`))
+      }
+      const tok = Number(compaction.shadowedTokenCount)
+      if (Number.isFinite(tok) && tok > 0) {
+        const tokStr = tok >= 1000
+          ? `${(tok / 1000).toFixed(tok >= 10000 ? 0 : 1).replace(/\.0$/, '')}K`
+          : `${Math.round(tok)}`
+        parts.push(bi(`约 ${tokStr}`, `~${tokStr} tok`))
+      }
+      return parts.join(' · ')
+    }
+
+    function cuiCmpFetchSessionEnabled(sid) {
+      const cached = _cuiCmpSessionCache.get(sid)
+      const now = Date.now()
+      if (cached && cached.promise) return cached.promise
+      if (cached && typeof cached.enabled === 'boolean' && (now - cached.at) < CUI_CMP_CACHE_TTL_MS) {
+        return Promise.resolve(cached.enabled)
+      }
+      if (typeof fetch !== 'function') return Promise.resolve(false)
+      const entry = { enabled: cached ? cached.enabled : null, at: cached ? cached.at : 0, promise: null }
+      entry.promise = (async () => {
+        try {
+          const resp = await fetch(`${API}/chief/view?advisorOnly=1&session=${encodeURIComponent(sid)}`, {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: { accept: 'application/json' },
+          })
+          if (!resp || !resp.ok) return false
+          const res = await resp.json()
+          const on = Boolean(res && res.ok && res.enabled === true)
+          entry.enabled = on
+          entry.at = Date.now()
+          return on
+        } catch {
+          return false
+        } finally {
+          entry.promise = null
+        }
+      })()
+      _cuiCmpSessionCache.set(sid, entry)
+      return entry.promise
+    }
+
+    function useCuiCmpChiefActive(props, storeView) {
+      const sid = cuiCmpResolveEffectiveSessionId(props, storeView)
+      const isSub = Boolean((props && props.session && props.session.subagent) || (sid && isSubagentSessionId(sid)))
+      const storeExactMatch = Boolean(
+        !isSub
+        && sid
+        && storeView
+        && storeView.sessionId === sid
+        && storeView.chiefMeta
+        && typeof storeView.chiefMeta.sessionEnabled === 'boolean',
+      )
+      const storeEnabled = storeExactMatch ? Boolean(storeView.chiefMeta.sessionEnabled) : null
+
+      const [fetchedEnabled, setFetchedEnabled] = React.useState(() => {
+        if (isSub || !sid) return false
+        if (storeEnabled !== null) return storeEnabled
+        const cached = _cuiCmpSessionCache.get(sid)
+        return cached && typeof cached.enabled === 'boolean' ? cached.enabled : false
+      })
+
+      React.useEffect(() => {
+        if (isSub || !sid) {
+          setFetchedEnabled(false)
+          return undefined
+        }
+        if (storeEnabled !== null) {
+          setFetchedEnabled(storeEnabled)
+          return undefined
+        }
+        let alive = true
+        void cuiCmpFetchSessionEnabled(sid).then((on) => {
+          if (alive) setFetchedEnabled(Boolean(on))
+        })
+        return () => { alive = false }
+      }, [sid, isSub, storeEnabled])
+
+      if (isSub || !sid) return false
+      if (storeEnabled !== null) return storeEnabled
+      return Boolean(fetchedEnabled)
+    }
+
+    function cuiCmpCopySummaryText(text) {
+      const val = String(text || '')
+      if (!val) return false
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          void navigator.clipboard.writeText(val)
+          return true
+        }
+      } catch {}
+      try {
+        if (typeof document !== 'undefined' && document.body && typeof document.createElement === 'function') {
+          const ta = document.createElement('textarea')
+          ta.value = val
+          ta.style.position = 'fixed'
+          ta.style.left = '-9999px'
+          document.body.appendChild(ta)
+          ta.select()
+          const ok = typeof document.execCommand === 'function' ? document.execCommand('copy') : false
+          document.body.removeChild(ta)
+          return Boolean(ok)
+        }
+      } catch {}
+      return false
+    }
+
+    function CuiCmpBoxIcon() {
+      return h(
+        'svg',
+        {
+          className: 'cui-cmp-icon',
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: '1.8',
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': 'true',
+        },
+        h('path', { d: 'M3 7.5A1.5 1.5 0 0 1 4.5 6h15A1.5 1.5 0 0 1 21 7.5V9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7.5Z' }),
+        h('path', { d: 'M5 10v8.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V10' }),
+        h('path', { d: 'M10 14h4' }),
+      )
+    }
+
+    function CuiCmpChevronIcon({ open }) {
+      return h(
+        'svg',
+        {
+          className: 'cui-cmp-chevron',
+          'data-open': open ? '1' : '0',
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: '1.9',
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': 'true',
+        },
+        h('path', { d: 'm6 9 6 6 6-6' }),
+      )
+    }
+
+    function CuiCmpNativeCompactionFallback({ compaction }) {
+      const [expanded, setExpanded] = React.useState(false)
+      const summaryText = String((compaction && compaction.summary) || '').trim()
+      const stats = cuiCmpFormatStats(compaction)
+      return h(
+        'div',
+        {
+          className: 'cui-cmp-native',
+          'data-cui-compaction-native': '1',
+          'data-expanded': expanded ? '1' : '0',
+        },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'cui-cmp-native-head',
+            'aria-expanded': expanded ? 'true' : 'false',
+            onClick: () => setExpanded(v => !v),
+          },
+          h('span', null, bi('上下文已压缩', 'Context compacted') + (stats ? ` · ${stats}` : '')),
+          h('span', { style: { opacity: 0.72, fontSize: 11 } }, expanded ? bi('收起', 'Hide') : bi('查看摘要', 'View summary')),
+        ),
+        expanded
+          ? h(
+              'div',
+              { className: 'cui-cmp-native-body' },
+              summaryText || bi('（暂无摘要正文）', '(No summary body available)'),
+            )
+          : null,
+      )
+    }
+
+    function CuiCmpExpandedSummaryCard({ summaryText = '', copied = false, onCopy = null }) {
+      const cleanSummary = String(summaryText || '').trim()
+      return h(
+        'div',
+        { className: 'cui-cmp-card', 'data-cui-compaction-card': '1' },
+        h(
+          'div',
+          { className: 'cui-cmp-notice-row' },
+          h(
+            'div',
+            { className: 'cui-cmp-notice' },
+            bi(
+              '分隔线以上的消息不再发送给模型，由这份摘要代替；你仍可向上翻看完整历史。',
+              'Messages above this divider are no longer sent to the model and are replaced by this summary. You can still scroll up to read full history.',
+            ),
+          ),
+          cleanSummary && typeof onCopy === 'function'
+            ? h('button', {
+                type: 'button',
+                className: 'cui-cmp-copy',
+                'data-cui-compaction-copy': '1',
+                'data-copied': copied ? '1' : '0',
+                onClick: onCopy,
+              }, copied ? bi('已复制', 'Copied') : bi('复制', 'Copy'))
+            : null,
+        ),
+        h(
+          'div',
+          { className: 'cui-cmp-body' },
+          cleanSummary
+            ? h(CuiMarkdownBody, { text: cleanSummary, allowRawToggle: false })
+            : h('div', { className: 'cui-cmp-empty' }, bi('已生成压缩截断标记（当前节点未附带摘要文本）', 'Compaction checkpoint active (no summary body on this node)')),
+        ),
+      )
+    }
+
+    function ChiefCompactionDividerBody({ compaction, chiefActive }) {
+      const [expanded, setExpanded] = React.useState(false)
+      const [copied, setCopied] = React.useState(false)
+      const timerRef = React.useRef(null)
+
+      React.useEffect(() => {
+        ensureCuiCompactionDividerStyle()
+        return () => {
+          if (timerRef.current) clearTimeout(timerRef.current)
+        }
+      }, [])
+
+      if (!chiefActive) {
+        return h(CuiCmpNativeCompactionFallback, { compaction })
+      }
+
+      const summaryText = String((compaction && compaction.summary) || '').trim()
+      const stats = cuiCmpFormatStats(compaction)
+
+      const onCopy = e => {
+        if (e && e.stopPropagation) e.stopPropagation()
+        if (!summaryText) return
+        cuiCmpCopySummaryText(summaryText)
+        setCopied(true)
+        if (timerRef.current) clearTimeout(timerRef.current)
+        timerRef.current = setTimeout(() => setCopied(false), 1500)
+      }
+
+      return h(
+        'div',
+        {
+          className: 'cui-cmp-wrap',
+          'data-cui-compaction-divider': '1',
+          'data-expanded': expanded ? '1' : '0',
+        },
+        h(
+          'div',
+          { className: 'cui-cmp-bar' },
+          h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'cui-cmp-trigger',
+              'data-cui-compaction-toggle': '1',
+              'aria-expanded': expanded ? 'true' : 'false',
+              title: expanded
+                ? bi('点击收起压缩摘要', 'Collapse compaction summary')
+                : bi('点击展开查看压缩摘要（上方历史不会再发给模型）', 'Expand compaction summary (history above stays visible to you but is not sent to the model)'),
+              onClick: () => setExpanded(v => !v),
+            },
+            h(CuiCmpBoxIcon, null),
+            h('span', null, bi('以上内容已压缩为摘要', 'Above compacted into summary')),
+            stats ? h('span', { className: 'cui-cmp-meta' }, `· ${stats}`) : null,
+            h(CuiCmpChevronIcon, { open: expanded }),
+          ),
+          h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
+        ),
+        expanded ? h(CuiCmpExpandedSummaryCard, { summaryText, copied, onCopy }) : null,
+      )
+    }
+
+    function ChiefCompactionNodeView(props = {}) {
+      const storeView = useStore()
+      const chiefActive = useCuiCmpChiefActive(props, storeView)
+      const compaction = (props && props.node && props.node.data && typeof props.node.data === 'object')
+        ? props.node.data
+        : null
+      return h(ChiefCompactionDividerBody, { compaction, chiefActive })
+    }
+
+    function ChiefManualCompactionNodeView(props = {}) {
+      const storeView = useStore()
+      const chiefActive = useCuiCmpChiefActive(props, storeView)
+      const data = (props && props.node && props.node.data && typeof props.node.data === 'object')
+        ? props.node.data
+        : null
+      const compaction = data && data.compaction && typeof data.compaction === 'object' ? data.compaction : null
+      const command = data && data.command && typeof data.command === 'object' ? data.command : null
+
+      React.useEffect(() => {
+        ensureCuiCompactionDividerStyle()
+      }, [])
+
+      if (compaction) {
+        return h(ChiefCompactionDividerBody, { compaction, chiefActive })
+      }
+
+      const outcome = command && command.outcome && typeof command.outcome === 'object' ? command.outcome : null
+      if (!outcome) {
+        if (!chiefActive) {
+          return h(
+            'div',
+            { className: 'cui-cmp-native', 'data-cui-compaction-native': '1' },
+            bi('正在压缩上下文…', 'Compacting context…'),
+          )
+        }
+        return h(
+          'div',
+          { className: 'cui-cmp-wrap', 'data-cui-compaction-running': '1' },
+          h(
+            'div',
+            { className: 'cui-cmp-bar' },
+            h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
+            h(
+              'span',
+              { className: 'cui-cmp-running-pill' },
+              h('span', { className: 'cui-cmp-pulse', 'aria-hidden': 'true' }),
+              bi('正在压缩以上内容为摘要…', 'Compacting conversation above into summary…'),
+            ),
+            h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
+          ),
+        )
+      }
+
+      const outcomeMsg = String(outcome.message || '').trim() || (
+        outcome.ok === false ? bi('压缩未完成', 'Compaction did not complete') : bi('已完成 /compact', 'Completed /compact')
+      )
+      if (!chiefActive) {
+        return h(
+          'div',
+          { className: 'cui-cmp-native', 'data-cui-compaction-native': '1' },
+          outcomeMsg,
+        )
+      }
+      return h(
+        'div',
+        { className: 'cui-cmp-wrap', 'data-cui-compaction-outcome': outcome.ok === false ? 'error' : 'ok' },
+        h(
+          'div',
+          { className: 'cui-cmp-bar' },
+          h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
+          h(
+            'span',
+            { className: 'cui-cmp-running-pill' },
+            h(CuiCmpBoxIcon, null),
+            outcomeMsg,
+          ),
+          h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
+        ),
+      )
+    }
+
+    function registerChiefCompactionDividers(ctx) {
+      if (!ctx || !ctx.effect || !ctx.slots) return
+      ctx.effect(
+        () =>
+          ctx.slots.inject('conversation.chat.node', () =>
+            ctx.slots.register(
+              { name: 'conversation.chat.node', key: 'compaction', priority: -10 },
+              ChiefCompactionNodeView,
+            ),
+          ),
+        'dsh-chief: compaction divider node',
+      )
+      ctx.effect(
+        () =>
+          ctx.slots.inject('conversation.chat.node', () =>
+            ctx.slots.register(
+              { name: 'conversation.chat.node', key: 'manual-compaction', priority: -10 },
+              ChiefManualCompactionNodeView,
+            ),
+          ),
+        'dsh-chief: manual compaction divider node',
+      )
+    }
+
     // === [module: src/client/entry.js] ===
     /**
      * src/client/entry.js (客户端插件总入口 · 详契见 pkg/ARCHITECTURE.md)
@@ -73511,6 +74607,8 @@ window.__ModuleLoader__.load({
             ),
             'dsh-chief: host input blocker dock',
           )
+
+          registerChiefCompactionDividers(ctx)
         },
       }
     }

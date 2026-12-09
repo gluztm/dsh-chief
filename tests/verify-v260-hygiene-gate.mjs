@@ -515,7 +515,132 @@ async function run() {
     assert.ok(blockerBarSrc.includes('coldBusy') && blockerBarSrc.includes('cui-host-blocker-feedback'), 'H9 blocker-bar must show busy state and inline dock feedback for cold compact')
     assert.ok(peersTabSrc.includes('cuiFormatRetireSubagentsFeedback') && peersTabSrc.includes('已还原 @'), 'H9 peers tab must show feedback for both retire and restore actions')
     console.log('[H9 PASS] Cold Compact, Subagent Retire & Cold Vault UI feedback contracts verified')
-    console.log('V260_HYGIENE_GATE OK (H1-H9=9/9)')
+
+    // H10: Compaction divider UI contracts, zero-intrusion fallback & accessible unified compaction tooltips
+    const cmpSrc = readClient('v3/compaction-divider.js')
+    const composerSrc = readClient('tabs/chief-composer.js')
+    const tacticalSrc = readClient('tabs/chief-tactical-menu.js')
+    const settingsSrc = readClient('tabs/settings.js')
+    const constantsSrc = readClient('constants.js')
+
+    assert.ok(cmpSrc.includes('分隔线以上的消息不再发送给模型，由这份摘要代替'), 'H10 compaction divider must include honest notice copy')
+    assert.ok(cmpSrc.includes('React.useState(false)'), 'H10 compaction divider must default to collapsed state')
+    assert.equal(cmpSrc.includes('从此分叉'), false, 'H10 minimalist card must NOT include fork button')
+    assert.equal(cmpSrc.includes('删除摘要即可恢复'), false, 'H10 notice copy must NOT claim deleting summary restores history')
+    const cmpCommentRe = /\/\*[\s\S]*?\*\//g
+    let cmpCm
+    while ((cmpCm = cmpCommentRe.exec(cmpSrc)) !== null) {
+      if (cmpSrc.indexOf('CUI_CMP_RAW_CSS') < cmpCm.index) {
+        assert.equal(cmpCm[0].includes('`'), false, 'H10 compaction CSS comments must not contain backticks')
+      }
+    }
+    for (const line of cmpSrc.split(/\r?\n/)) {
+      if (/^\s*html\[data-ds-theme-source="light"\]/.test(line)) {
+        assert.equal(line.includes(','), false, `H10 light CSS selector line must not contain comma: ${line.trim()}`)
+      }
+    }
+
+    assert.ok(constantsSrc.includes('export const COMPACT_MODES_META'), 'H10 constants.js exports COMPACT_MODES_META')
+    assert.ok(constantsSrc.includes('✦ 智选压缩') && constantsSrc.includes('📏 定额自动压缩') && constantsSrc.includes('🧊 冷缓存瘦身'), 'H10 COMPACT_MODES_META defines all 3 distinct labels')
+    assert.ok(composerSrc.includes('data-cui-quick-smart-compact') && composerSrc.includes('data-cui-tip-title'), 'H10 composer exposes accessible quick Smart Compact chip with hover tooltip')
+    assert.ok(
+      tacticalSrc.includes('data-cui-tactical-smart-compact')
+      && tacticalSrc.includes('data-cui-tactical-threshold-compact')
+      && tacticalSrc.includes('data-cui-tactical-cold-row'),
+      'H10 tactical menu collocates Smart Compact, Quota Auto-Compact & Cold Cache Trim side-by-side',
+    )
+    for (const src of [composerSrc, tacticalSrc, portabilitySrc, settingsSrc]) {
+      assert.ok(src.includes('data-cui-tip'), 'H10 compaction controls must provide rich data-cui-tip hover explanations')
+      assert.equal(src.includes('\u505a\u68a6'), false, 'H10 modified UI sources must not contain banned words')
+    }
+    assert.equal(cmpSrc.includes('\u505a\u68a6'), false, 'H10 compaction-divider.js must not contain banned words')
+    assert.ok(portabilitySrc.includes('data-cui-port-smart-compact') && portabilitySrc.includes('COMPACT_MODES_META.cold') && portabilitySrc.includes('data-cui-action-cold-compact'), 'H10 PortabilityPanel distinguishes Smart Compact and Cold Cache Trim')
+    assert.ok(settingsSrc.includes('data-cui-settings-smart-compact') && settingsSrc.includes('data-cui-settings-cold-compact'), 'H10 Settings tab distinguishes Smart Compact and Cold Cache Trim')
+
+    const cmpStoreMod = await import(modUrl('src/client/store.js'))
+    const cmpI18nMod = await import(modUrl('src/client/i18n.js'))
+    const cmpMod = await import(modUrl('src/client/v3/compaction-divider.js'))
+    cmpI18nMod.setRuntimeUiLang('zh')
+
+    const h10Slots = []
+    cmpMod.registerChiefCompactionDividers({
+      effect: (fn) => { fn() },
+      slots: {
+        inject: (_n, fn) => fn(),
+        register: (meta, Comp) => { h10Slots.push({ meta, Comp }); return () => {} },
+      },
+    })
+    assert.equal(h10Slots.length, 2, 'H10 registers 2 conversation.chat.node slots')
+    assert.ok(h10Slots.some(s => s.meta.key === 'compaction' && s.meta.priority === -10), 'H10 registers compaction at priority -10')
+    assert.ok(h10Slots.some(s => s.meta.key === 'manual-compaction' && s.meta.priority === -10), 'H10 registers manual-compaction at priority -10')
+
+    const renderH10 = (el) => {
+      if (!el || typeof el !== 'object') return el
+      if (Array.isArray(el)) return el.map(renderH10)
+      if (typeof el.type === 'function') return renderH10(el.type(el.props || {}))
+      const ch = el.props && el.props.children
+      return ch === undefined ? el : { ...el, props: { ...el.props, children: renderH10(ch) } }
+    }
+    const collectH10 = (node, out = []) => {
+      if (!node || typeof node !== 'object') return out
+      if (Array.isArray(node)) { for (const c of node) collectH10(c, out); return out }
+      out.push(node)
+      if (node.props && node.props.children !== undefined) collectH10(node.props.children, out)
+      return out
+    }
+    const textH10 = (node) => {
+      if (node == null) return ''
+      if (typeof node === 'string' || typeof node === 'number') return String(node)
+      if (Array.isArray(node)) return node.map(textH10).join('')
+      if (typeof node === 'object' && node.props && node.props.children !== undefined) return textH10(node.props.children)
+      return ''
+    }
+
+    cmpStoreMod.patch({ sessionId: 'sess-h10-on', chiefMeta: { ...(cmpStoreMod.store.chiefMeta || {}), sessionEnabled: true } })
+    const onTree = renderH10(cmpMod.ChiefCompactionNodeView({
+      sessionId: 'sess-h10-on',
+      node: { data: { kind: 'compaction', summary: '### 目标\n已验证完成', shadowedItemCount: 18, shadowedTokenCount: 42000 } },
+    }))
+    const onNodes = collectH10(onTree)
+    const onRoot = onNodes.find(n => n.props && n.props['data-cui-compaction-divider'] === '1')
+    assert.ok(onRoot, 'H10 active chief session renders .cui-cmp-wrap divider')
+    assert.equal(onRoot.props['data-expanded'], '0', 'H10 divider starts collapsed by default')
+    const onTxt = textH10(onTree)
+    assert.ok(onTxt.includes('以上内容已压缩为摘要'), 'H10 divider renders headline label')
+    assert.ok(onTxt.includes('已省略 18 条') && onTxt.includes('约 42K'), 'H10 divider renders shadowed stats')
+
+    const expCardTree = renderH10(cmpMod.CuiCmpExpandedSummaryCard({ summaryText: '### 阶段摘要\n- 已修完模块', copied: false, onCopy: () => {} }))
+    const expTxt = textH10(expCardTree)
+    assert.ok(expTxt.includes('分隔线以上的消息不再发送给模型，由这份摘要代替'), 'H10 expanded card shows honest notice')
+    assert.ok(expTxt.includes('已修完模块') && expTxt.includes('复制'), 'H10 expanded card renders markdown body and lightweight copy button')
+    assert.equal(expTxt.includes('分叉'), false, 'H10 expanded card omits fork action')
+
+    const runTree = renderH10(cmpMod.ChiefManualCompactionNodeView({
+      sessionId: 'sess-h10-on',
+      node: { data: { command: { outcome: null }, compaction: null } },
+    }))
+    assert.ok(collectH10(runTree).some(n => n.props && n.props['data-cui-compaction-running'] === '1'), 'H10 running manual compaction renders progress divider')
+
+    cmpStoreMod.patch({ sessionId: 'sess-h10-off', chiefMeta: { ...(cmpStoreMod.store.chiefMeta || {}), sessionEnabled: false } })
+    const offTree = renderH10(cmpMod.ChiefCompactionNodeView({
+      sessionId: 'sess-h10-off',
+      node: { data: { kind: 'compaction', summary: 'plain history' } },
+    }))
+    const offNodes = collectH10(offTree)
+    assert.equal(offNodes.some(n => n.props && n.props['data-cui-compaction-divider'] === '1'), false, 'H10 non-enabled session must NOT render chief divider banner')
+    assert.ok(offNodes.some(n => n.props && n.props['data-cui-compaction-native'] === '1'), 'H10 non-enabled session preserves native-equivalent compaction fallback')
+
+    cmpStoreMod.patch({ sessionId: 'sess-h10-on', chiefMeta: { ...(cmpStoreMod.store.chiefMeta || {}), sessionEnabled: true } })
+    const subTree = renderH10(cmpMod.ChiefCompactionNodeView({
+      sessionId: 'sess-h10-on',
+      session: { sessionId: 'sess-h10-on-subagent-worker-1', subagent: true },
+      node: { data: { kind: 'compaction', summary: 'subagent summary' } },
+    }))
+    const subNodes = collectH10(subTree)
+    assert.equal(subNodes.some(n => n.props && n.props['data-cui-compaction-divider'] === '1'), false, 'H10 subagent session must NOT render chief divider banner')
+    assert.ok(subNodes.some(n => n.props && n.props['data-cui-compaction-native'] === '1'), 'H10 subagent session falls back cleanly')
+    console.log('[H10 PASS] Compaction divider default-collapse, zero-intrusion fallback & unified tooltips verified')
+    console.log('V260_HYGIENE_GATE OK (H1-H10=10/10)')
   } finally {
     try { unsub(); bus.dispose() } catch {}
     for (const [k, v] of Object.entries(prevEnv)) {

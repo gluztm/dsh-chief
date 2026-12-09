@@ -1,11 +1,11 @@
 /**
  * Tactical Cockpit Popover component extracted from chief-composer / chief.js.
  */
-import { h } from '../react-runtime.js'
-import { INTERVENTION_TIER_DESC, THINKING_EFFORT_OPTIONS } from '../constants.js'
+import { React, h } from '../react-runtime.js'
+import { INTERVENTION_TIER_DESC, THINKING_EFFORT_OPTIONS, COMPACT_MODES_META } from '../constants.js'
 import { bi } from '../i18n.js'
 import { patch } from '../store.js'
-import { updateSecConfig } from '../api.js'
+import { updateSecConfig, runColdCompactApi, cuiFormatColdCompactFeedback } from '../api.js'
 import { Icon, Switch, EffortFanGauge } from '../components/common.js'
 
 /**
@@ -34,6 +34,32 @@ export function ChiefTacticalMenu({
   commitTokenThresholdInput,
   toggleTacticalField,
 }) {
+  const [coldBusy, setColdBusy] = React.useState(false)
+  const [coldFeedback, setColdFeedback] = React.useState(null)
+  const autoCompactOn = Boolean(tm.autoCompact)
+  const coldOn = tm.coldResumeEnabled !== false
+  const coldTtlMin = Number(tm.coldCacheTtlMin) || 60
+  const coldMinTokK = Math.round((Number(tm.coldResumeMinTokens) || 60000) / 1000)
+  const smartMeta = COMPACT_MODES_META.smart
+  const thresholdMeta = COMPACT_MODES_META.threshold
+  const coldMeta = COMPACT_MODES_META.cold
+
+  const triggerTacticalColdCompact = async (forceFlag = false) => {
+    if (coldBusy) return
+    setColdBusy(true)
+    try {
+      const res = await runColdCompactApi({
+        sessionId: view.sessionId || '',
+        force: Boolean(forceFlag),
+        trigger: forceFlag ? 'tactical_menu_force' : 'tactical_menu',
+      })
+      const fb = cuiFormatColdCompactFeedback(res)
+      setColdFeedback(fb)
+      if (fb && fb.text) patch({ notice: fb.text })
+    } finally {
+      setColdBusy(false)
+    }
+  }
   return h(
     'div',
     {
@@ -144,7 +170,7 @@ export function ChiefTacticalMenu({
         h(Switch, { checked: Boolean(tm.intervention), onChange: v => toggleTacticalField('intervention', v) }),
       ),
     ),
-    // Row 2: Auto-Compact + Smart Co-Managed Mode (智选) + Dual Threshold (Pct 10%-95% | Context Tokens)
+    // Row 2: Active Compression Strategies (✦ Smart Compact vs 📏 Quota Auto-Compact) + Cold Cache Trim Shortcut
     h(
       'div',
       { className: 'dnb-tactical-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: 7 } },
@@ -154,29 +180,75 @@ export function ChiefTacticalMenu({
         h(
           'div',
           { style: { flex: 1, minWidth: 0 } },
-          h('div', { style: { fontSize: 12, fontWeight: 500, color: isSmartCompact ? 'var(--dnb-accent)' : 'var(--dnb-text)', display: 'flex', alignItems: 'center', gap: 6 } },
-            h(Icon, { name: 'layers', size: 12.5, style: { color: isSmartCompact ? 'var(--dnb-accent)' : 'var(--dnb-text-3)' } }),
-            '存好资料再自动压缩（每轮检查）'),
+          h('div', { style: { fontSize: 12, fontWeight: 500, color: autoCompactOn ? 'var(--dnb-accent)' : 'var(--dnb-text)', display: 'flex', alignItems: 'center', gap: 6 } },
+            h(Icon, { name: 'layers', size: 12.5, style: { color: autoCompactOn ? 'var(--dnb-accent)' : 'var(--dnb-text-3)' } }),
+            bi('活跃期自动压缩策略（每轮检查）', 'Active Compaction Mode')),
           h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 1, lineHeight: 1.4 } },
-            isSmartCompact
-              ? '智选压缩已开：会在每段任务做完时，先存好关键资料再压缩'
-              : (thresholdMode === 'tokens'
-                  ? `每轮检查：对话长度到 ${thresholdInputVal} 时先存档再自动压缩`
-                  : `每轮检查：对话占满 ${pct}% 时先存档再自动压缩`)),
+            !autoCompactOn
+              ? bi('当前已关（仅保留下方闲置期冷缓存保护）；可随时选「智选」或「定额」开启', 'Auto-compact OFF (Cold Cache Trim below remains independent)')
+              : (isSmartCompact
+                  ? bi('✦ 智选压缩生效中：每段任务收口时先存档关键资料再自动压缩', '✦ Smart Compact ON: saves notes & compacts on phase wrap-up')
+                  : (thresholdMode === 'tokens'
+                      ? bi(`📏 定额自动压缩生效中：对话达到 ${thresholdInputVal} 时先存档再自动压缩`, `📏 Quota Auto-Compact ON: triggers at ${thresholdInputVal}`)
+                      : bi(`📏 定额自动压缩生效中：对话占满 ${pct}% 时先存档再自动压缩`, `📏 Quota Auto-Compact ON: triggers at ${pct}%`)))),
         ),
-        h(
-          'div',
-          { style: { display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 } },
-          h('button', {
-            type: 'button',
-            className: 'dnb-mini-btn',
-            'data-tone': isSmartCompact ? 'accent' : undefined,
-            title: isSmartCompact
-              ? '已开启智选压缩，点这里切回按固定大小压缩'
-              : '开启智选压缩：在每段任务做完时自动先存档再压缩',
-            onClick: () => toggleTacticalField('smartCompact', !isSmartCompact),
-          }, isSmartCompact ? '智选中' : '智选'),
-          h(Switch, { checked: Boolean(tm.autoCompact), onChange: v => toggleTacticalField('autoCompact', v) }),
+        h('div', {
+          style: { flexShrink: 0 },
+          'data-cui-tip-title': bi('活跃期自动压缩总开关', 'Active Auto-Compact Switch'),
+          'data-cui-tip': bi('控制「✦ 智选压缩」和「📏 定额自动压缩」是否在对话进行中自动触发（需 L2 参谋或 L3 参谋长权限）。下方「🧊 冷缓存瘦身」为闲置期独立机制。', 'Enables active-phase auto compaction in L2/L3. Cold Cache Trim below works independently during idle windows.'),
+        },
+        h(Switch, { checked: autoCompactOn, onChange: v => toggleTacticalField('autoCompact', v) })),
+      ),
+      h(
+        'div',
+        {
+          style: {
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 6,
+          },
+        },
+        h('button', {
+          type: 'button',
+          className: 'dnb-mini-btn',
+          'data-cui-tactical-smart-compact': '1',
+          'data-tone': (autoCompactOn && isSmartCompact) ? 'accent' : undefined,
+          'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
+          'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
+          'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
+          style: {
+            justifyContent: 'center',
+            padding: '5px 8px',
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            gap: 1,
+            height: 'auto',
+          },
+          onClick: () => toggleTacticalField('smartCompact', true),
+        },
+          h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi(smartMeta.labelZh, smartMeta.labelEn)),
+          h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('任务收口自动压', 'On phase wrap-up')),
+        ),
+        h('button', {
+          type: 'button',
+          className: 'dnb-mini-btn',
+          'data-cui-tactical-threshold-compact': '1',
+          'data-tone': (autoCompactOn && !isSmartCompact) ? 'accent' : undefined,
+          'data-cui-tip-title': bi(thresholdMeta.tipTitleZh, thresholdMeta.tipTitleEn),
+          'data-cui-tip-meta': bi(thresholdMeta.tipMetaZh, thresholdMeta.tipMetaEn),
+          'data-cui-tip': bi(thresholdMeta.tipZh, thresholdMeta.tipEn),
+          style: {
+            justifyContent: 'center',
+            padding: '5px 8px',
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            gap: 1,
+            height: 'auto',
+          },
+          onClick: () => toggleTacticalField('thresholdCompact', true),
+        },
+          h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi(thresholdMeta.labelZh, thresholdMeta.labelEn)),
+          h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('固定水位线触发', 'At % / Token cap')),
         ),
       ),
       !isSmartCompact
@@ -323,6 +395,87 @@ export function ChiefTacticalMenu({
             : (view.compactLowWarning
                 ? view.compactLowWarning
                 : `现在设的 ${pct}% 太低了，压缩太勤容易丢细节，建议选 30%–80%`))
+        : null,
+      h(
+        'div',
+        {
+          'data-cui-tactical-cold-row': '1',
+          'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+          'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
+          'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            paddingTop: 6,
+            marginTop: 2,
+            borderTop: '1px dashed var(--dnb-border)',
+          },
+        },
+        h(
+          'div',
+          { style: { flex: 1, minWidth: 0 } },
+          h('div', { style: { fontSize: 11.5, fontWeight: 500, color: coldOn ? 'var(--dnb-text)' : 'var(--dnb-text-3)' } },
+            bi(coldMeta.labelZh, coldMeta.labelEn)),
+          h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
+            coldOn
+              ? bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 后先剪枝再存档压（保护热缓存）`, `Idle >=${coldTtlMin}m · >=${coldMinTokK}K (KV cache safe)`)
+              : bi('已关闭闲置期冷缓存保护；仍可点右侧立即体检瘦身', 'Auto idle check OFF; manual run still checks warm cache')),
+        ),
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 } },
+          h('button', {
+            type: 'button',
+            className: 'dnb-mini-btn',
+            'data-cui-tactical-cold-run': '1',
+            disabled: coldBusy,
+            'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+            'data-cui-tip': bi('立即检查前缀缓存是否已冷却：若已过期则先剪枝旧输出、抢救存档并压缩；若仍在热缓存期内会安全跳过防费钱。', 'Check warm cache & prune/archive/compact when cold.'),
+            onClick: () => void triggerTacticalColdCompact(false),
+          }, coldBusy ? bi('执行中…', 'Running…') : bi('立即执行', 'Run')),
+          h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) }),
+        ),
+      ),
+      coldFeedback && coldFeedback.text
+        ? h(
+            'div',
+            {
+              'data-cui-tactical-cold-feedback': '1',
+              style: {
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
+                fontSize: 10.5,
+                lineHeight: 1.45,
+                padding: '5px 8px',
+                borderRadius: 8,
+                border: '1px solid var(--dnb-border-strong)',
+                background: coldFeedback.tone === 'err'
+                  ? 'rgba(239, 68, 68, 0.10)'
+                  : (coldFeedback.tone === 'warn' ? 'rgba(245, 158, 11, 0.10)' : 'rgba(56, 189, 248, 0.08)'),
+                color: 'var(--dnb-text-2)',
+              },
+            },
+            h('span', { style: { minWidth: 0, flex: 1 } }, coldFeedback.text),
+            coldFeedback.canForce
+              ? h('button', {
+                  type: 'button',
+                  className: 'dnb-mini-btn',
+                  'data-tone': 'accent',
+                  disabled: coldBusy,
+                  onClick: () => void triggerTacticalColdCompact(true),
+                }, bi('仍要强压', 'Force'))
+              : null,
+            h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              style: { padding: '1px 5px' },
+              onClick: () => setColdFeedback(null),
+            }, '×'),
+          )
         : null,
     ),
     // Row 3: Chief-exclusive External Memory quick toggle
