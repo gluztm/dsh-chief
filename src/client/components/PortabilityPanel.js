@@ -584,7 +584,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
         const fpRetirable = fp?.agents?.completedRetirableCount ?? fp?.agents?.completedAllCount ?? 0
         const fpArchived = fp?.agents?.archivedCount ?? (Array.isArray(view?.chiefMeta?.archivedSubagents) ? view.chiefMeta.archivedSubagents.length : 0)
         const fpCacheState = fp?.cache?.cacheState || coldMeta.cacheState || 'unknown'
-        const portSmartOn = Boolean(view?.chiefMeta?.tacticalModes?.smartCompact)
+        const portSmartOn = Boolean(view?.chiefMeta?.tacticalModes?.autoCompact && view?.chiefMeta?.tacticalModes?.smartCompact)
         const portSmartMeta = COMPACT_MODES_META.smart
         const portColdMeta = COMPACT_MODES_META.cold
         return h(
@@ -631,14 +631,15 @@ export function PortabilityPanel({ view, themeId = '' }) {
                   await updateSecConfig({
                     tacticalModes: {
                       smartCompact: nextSmart,
-                      ...(nextSmart ? { autoCompact: true } : {}),
+                      autoCompact: nextSmart,
+                      coldResumeEnabled: !nextSmart,
                     },
                   })
                   reportHygieneResult(
                     'ok',
                     nextSmart
-                      ? bi('✦ 已开「智选压缩」：任务收口时先存档再压', '✦ Smart Compact enabled')
-                      : bi('已关闭「智选压缩」偏好', 'Smart Compact disabled'),
+                      ? bi('✦ 已切至「智选压缩」：任务收口即存档压缩', '✦ Switched to Smart Compact')
+                      : bi('🧊 已切回「裁剪冷缓存」：热聊不打断，过期再裁', '🧊 Switched to Trim Cold Cache'),
                   )
                 },
               }, portSmartOn ? bi('✦ 智选压缩：开', '✦ Smart: ON') : bi(portSmartMeta.labelZh, portSmartMeta.labelEn)),

@@ -45,8 +45,13 @@ export function ChiefTacticalMenu({
   const [coldCustomOpen, setColdCustomOpen] = React.useState(false)
   const [coldTtlDraft, setColdTtlDraft] = React.useState(null)
 
-  const autoCompactOn = Boolean(tm.autoCompact)
-  const coldOn = tm.coldResumeEnabled !== false
+  const lastPolicyRef = React.useRef('cold')
+  const coldEnabledFlag = tm.coldResumeEnabled !== false
+  const activePolicy = tm.autoCompact
+    ? (isSmartCompact ? 'smart' : 'threshold')
+    : (coldEnabledFlag ? 'cold' : 'off')
+  if (activePolicy !== 'off') lastPolicyRef.current = activePolicy
+  const compactMasterOn = activePolicy !== 'off'
   const coldAutoOn = Boolean(tm.coldResumeAutoSilent)
   const isChiefTier = permMode === 'chief'
   const permLabel = CHIEF_PERMISSION_LABELS[permMode] || CHIEF_PERMISSION_LABELS.advisor
@@ -154,219 +159,12 @@ export function ChiefTacticalMenu({
       'div',
       { className: 'dnb-tactical-body' },
 
-      // Section 1A: Active Compaction Mode (✦ Smart Compact vs 📏 Quota Auto-Compact)
-      h(
-        'div',
-        { className: 'dnb-tactical-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: 7 } },
-        h(
-          'div',
-          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
-          h(
-            'div',
-            { style: { flex: 1, minWidth: 0 } },
-            h('div', { style: { fontSize: 12, fontWeight: 500, color: autoCompactOn ? 'var(--dnb-accent)' : 'var(--dnb-text)', display: 'flex', alignItems: 'center', gap: 6 } },
-              h(Icon, { name: 'layers', size: 12.5, style: { color: autoCompactOn ? 'var(--dnb-accent)' : 'var(--dnb-text-3)' } }),
-              bi('自动压缩', 'Auto Compact')),
-            h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 1, lineHeight: 1.4 } },
-              !autoCompactOn
-                ? bi('已关闭，点下方任一模式开启', 'Off — choose a mode below')
-                : (isSmartCompact
-                    ? bi('✦ 智选：收口时先存档再压', '✦ Smart: archive & compact on wrap-up')
-                    : (thresholdMode === 'tokens'
-                        ? bi(`📏 定额：达 ${thresholdInputVal} 先存档再压`, `📏 Quota: triggers at ${thresholdInputVal}`)
-                        : bi(`📏 定额：达 ${pct}% 先存档再压`, `📏 Quota: triggers at ${pct}%`)))),
-          ),
-          h('div', {
-            style: { flexShrink: 0 },
-            'data-cui-tip-title': bi('自动压缩开关', 'Auto Compact'),
-            'data-cui-tip': bi('控制活跃期自动压缩（需 L2/L3）。下方裁剪冷缓存为闲置期独立机制。', 'Controls active-phase auto compact (L2/L3). Cold trim below runs after idle.'),
-          },
-          h(Switch, { checked: autoCompactOn, onChange: v => toggleTacticalField('autoCompact', v) })),
-        ),
-        h(
-          'div',
-          { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 } },
-          h('button', {
-            type: 'button',
-            className: 'dnb-mini-btn',
-            'data-cui-tactical-smart-compact': '1',
-            'data-tone': (autoCompactOn && isSmartCompact) ? 'accent' : undefined,
-            'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
-            'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
-            'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
-            style: { justifyContent: 'center', padding: '5px 8px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
-            onClick: () => toggleTacticalField('smartCompact', true),
-          },
-            h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi(smartMeta.labelZh, smartMeta.labelEn)),
-            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('收口自动压', 'On wrap-up')),
-          ),
-          h('button', {
-            type: 'button',
-            className: 'dnb-mini-btn',
-            'data-cui-tactical-threshold-compact': '1',
-            'data-tone': (autoCompactOn && !isSmartCompact) ? 'accent' : undefined,
-            'data-cui-tip-title': bi(thresholdMeta.tipTitleZh, thresholdMeta.tipTitleEn),
-            'data-cui-tip-meta': bi(thresholdMeta.tipMetaZh, thresholdMeta.tipMetaEn),
-            'data-cui-tip': bi(thresholdMeta.tipZh, thresholdMeta.tipEn),
-            style: { justifyContent: 'center', padding: '5px 8px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
-            onClick: () => toggleTacticalField('thresholdCompact', true),
-          },
-            h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi(thresholdMeta.labelZh, thresholdMeta.labelEn)),
-            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('到水位就压', 'At % / tokens')),
-          ),
-        ),
-        !isSmartCompact
-          ? h(
-              'div',
-              { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', paddingTop: 2 } },
-              h(
-                'div',
-                { style: { display: 'inline-flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--dnb-border-strong)' } },
-                h('button', {
-                  type: 'button',
-                  style: {
-                    padding: '3px 9px',
-                    fontSize: 11,
-                    fontWeight: 500,
-                    border: 'none',
-                    cursor: 'pointer',
-                    background: thresholdMode === 'pct' ? 'var(--dnb-primary-bg, #2563eb)' : 'transparent',
-                    color: thresholdMode === 'pct' ? 'var(--dnb-primary-fg, #fff)' : 'var(--dnb-text-2)',
-                  },
-                  onClick: () => toggleTacticalField('compactThresholdMode', 'pct'),
-                }, '按比例'),
-                h('button', {
-                  type: 'button',
-                  style: {
-                    padding: '3px 9px',
-                    fontSize: 11,
-                    fontWeight: 500,
-                    border: 'none',
-                    cursor: 'pointer',
-                    background: thresholdMode === 'tokens' ? 'var(--dnb-primary-bg, #2563eb)' : 'transparent',
-                    color: thresholdMode === 'tokens' ? 'var(--dnb-primary-fg, #fff)' : 'var(--dnb-text-2)',
-                  },
-                  onClick: () => toggleTacticalField('compactThresholdMode', 'tokens'),
-                }, '按 Token 数'),
-              ),
-              thresholdMode === 'pct'
-                ? h(
-                    'div',
-                    { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
-                    pctPresetList.map(opt =>
-                      h('button', {
-                        key: opt.val,
-                        type: 'button',
-                        className: 'dnb-mini-btn',
-                        'data-tone': pct === opt.val && !view.compactCustomOpen ? 'accent' : undefined,
-                        onClick: () => {
-                          patch({ compactCustomOpen: false })
-                          toggleTacticalField('compactThresholdPct', opt.val)
-                        },
-                      }, opt.label)),
-                    h('button', {
-                      type: 'button',
-                      className: 'dnb-mini-btn',
-                      'data-tone': (view.compactCustomOpen || isCustomPct) ? 'accent' : undefined,
-                      onClick: () => patch({ compactCustomOpen: !view.compactCustomOpen }),
-                    }, isCustomPct ? `自定义 (${pct}%)` : '自定义'),
-                    (view.compactCustomOpen || isCustomPct)
-                      ? h('input', {
-                          type: 'number',
-                          min: 10,
-                          max: 95,
-                          value: view.compactPctDraft !== undefined && view.compactPctDraft !== null ? String(view.compactPctDraft) : String(pct),
-                          title: '输入 10–95 之间的百分比后回车保存',
-                          style: {
-                            width: 56,
-                            height: 24,
-                            borderRadius: 7,
-                            border: isLowPctThreshold ? '1px solid var(--dnb-amber)' : '1px solid var(--dnb-border-strong)',
-                            background: 'var(--dnb-card)',
-                            color: 'var(--dnb-text)',
-                            fontSize: 11.5,
-                            padding: '0 6px',
-                          },
-                          onChange: e => patch({ compactPctDraft: e.target.value }),
-                          onKeyDown: e => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault()
-                              const v = Number(e.currentTarget.value)
-                              patch({ compactPctDraft: null, compactCustomOpen: false })
-                              if (Number.isFinite(v)) toggleTacticalField('compactThresholdPct', v)
-                            }
-                          },
-                          onBlur: e => {
-                            const v = Number(e.currentTarget.value)
-                            patch({ compactPctDraft: null })
-                            if (Number.isFinite(v) && v !== pct) toggleTacticalField('compactThresholdPct', v)
-                          },
-                        })
-                      : null,
-                  )
-                : h(
-                    'div',
-                    { style: { display: 'flex', alignItems: 'center', gap: 6 } },
-                    h('input', {
-                      type: 'text',
-                      value: thresholdInputVal,
-                      placeholder: '比如 1M 或 64（默认单位 K）',
-                      title: '填 1M 就是 1M tokens；不写单位默认是 K（比如 64 就是 64K）；低于 32K 会提醒',
-                      style: {
-                        width: 112,
-                        height: 26,
-                        borderRadius: 8,
-                        border: isLowTokenThreshold ? '1px solid var(--dnb-amber)' : '1px solid var(--dnb-border-strong)',
-                        background: 'var(--dnb-card)',
-                        color: 'var(--dnb-text)',
-                        fontSize: 11.5,
-                        padding: '0 8px',
-                      },
-                      onChange: e => patch({ compactInputDraft: e.target.value }),
-                      onKeyDown: e => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          commitTokenThresholdInput(e.currentTarget.value)
-                        }
-                      },
-                      onBlur: e => {
-                        if (view.compactInputDraft !== null && view.compactInputDraft !== undefined) {
-                          commitTokenThresholdInput(e.currentTarget.value)
-                        }
-                      },
-                    }),
-                    h('button', {
-                      type: 'button',
-                      className: 'dnb-mini-btn',
-                      'data-tone': 'accent',
-                      onClick: () => commitTokenThresholdInput(thresholdInputVal),
-                    }, '应用'),
-                  ),
-            )
-          : null,
-        !isSmartCompact && (isLowTokenThreshold || isLowPctThreshold || view.compactLowWarning)
-          ? h('div', {
-              style: {
-                fontSize: 10.5,
-                color: 'var(--dnb-amber, #f3be6d)',
-                background: 'var(--dnb-amber-soft, rgba(245, 158, 11, 0.1))',
-                border: '1px solid var(--dnb-border)',
-                borderRadius: 8,
-                padding: '4px 8px',
-              },
-            }, isLowTokenThreshold
-              ? `你填的 ${tm.compactThresholdInput || '低于 32K'} 太小了（建议至少 32K），压缩太勤容易丢细节`
-              : (view.compactLowWarning
-                  ? view.compactLowWarning
-                  : `现在设的 ${pct}% 太低了，压缩太勤容易丢细节，建议选 30%–80%`))
-          : null,
-      ),
-
-      // Section 1B: 🧊 Trim Cold Cache (Mirrors Active Compaction Mode interaction 1:1)
+      // Section 1: Unified Context Compaction Card (3-way mutually exclusive: 🧊 Cold / ✦ Smart / 📏 Quota)
       h(
         'div',
         {
           className: 'dnb-tactical-row',
+          'data-cui-tactical-compact-card': '1',
           'data-cui-tactical-cold-row': '1',
           style: { flexDirection: 'column', alignItems: 'stretch', gap: 7 },
         },
@@ -375,133 +173,347 @@ export function ChiefTacticalMenu({
           { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
           h(
             'div',
-            {
-              style: { flex: 1, minWidth: 0 },
-              'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
-              'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
-              'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
-            },
-            h('div', { style: { fontSize: 12, fontWeight: 500, color: coldOn ? 'var(--dnb-accent)' : 'var(--dnb-text)', display: 'flex', alignItems: 'center', gap: 6 } },
-              bi(coldMeta.labelZh, coldMeta.labelEn)),
+            { style: { flex: 1, minWidth: 0 } },
+            h('div', { style: { fontSize: 12, fontWeight: 500, color: compactMasterOn ? 'var(--dnb-accent)' : 'var(--dnb-text)', display: 'flex', alignItems: 'center', gap: 6 } },
+              h(Icon, { name: 'layers', size: 12.5, style: { color: compactMasterOn ? 'var(--dnb-accent)' : 'var(--dnb-text-3)' } }),
+              bi('上下文压缩', 'Context Compaction')),
             h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 1, lineHeight: 1.4 } },
-              !coldOn
-                ? bi('已关闭，仍可点右侧手动裁剪', 'Idle check OFF; click Trim to run manually')
-                : (coldAutoOn
-                    ? bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 自动裁剪（${isChiefTier ? 'L3 生效' : `${permLabel} 仅建议`}）`, `Idle >=${coldTtlMin}m · >=${coldMinTokK}K auto-trim (${isChiefTier ? 'L3 ON' : `${permLabel} suggests`})`)
-                    : bi(`闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K 提示裁剪`, `Suggests after ${coldTtlMin}m idle · >=${coldMinTokK}K`))),
+              activePolicy === 'off'
+                ? bi('已关闭，点下方策略开启', 'Off — select a mode below')
+                : activePolicy === 'cold'
+                  ? bi(`🧊 冷缓存 · 闲置 ≥${coldTtlMin}m · ≥${coldMinTokK}K（${coldAutoOn ? (isChiefTier ? 'L3 自动' : `${permLabel} 仅建议`) : '仅提醒'}）`, `🧊 Cold · Idle >=${coldTtlMin}m · >=${coldMinTokK}K (${coldAutoOn ? (isChiefTier ? 'L3 Auto' : 'Suggest') : 'Suggest'})`)
+                  : activePolicy === 'smart'
+                    ? bi(`✦ 智选 · 收口即存档压缩${(permMode === 'advisor' || permMode === 'assistant') ? '（切 L2/L3 生效）' : ''}`, `✦ Smart · Compacts on wrap-up${(permMode === 'advisor' || permMode === 'assistant') ? ' (L2/L3)' : ''}`)
+                    : (thresholdMode === 'tokens'
+                        ? bi(`📏 定额 · 达 ${thresholdInputVal} 存档压缩`, `📏 Quota · Triggers at ${thresholdInputVal}`)
+                        : bi(`📏 定额 · 达 ${pct}% 存档压缩`, `📏 Quota · Triggers at ${pct}%`))),
           ),
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 } },
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-cui-tactical-cold-run': '1',
-              disabled: coldBusy,
-              'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
-              'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
-              'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
-              onClick: () => void triggerTacticalColdCompact(false),
-            }, coldBusy ? bi('裁剪中…', 'Trimming…') : bi('立即裁剪', 'Trim')),
+            activePolicy === 'cold'
+              ? h('button', {
+                  type: 'button',
+                  className: 'dnb-mini-btn',
+                  'data-cui-tactical-cold-run': '1',
+                  disabled: coldBusy,
+                  'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+                  'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
+                  'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
+                  onClick: () => void triggerTacticalColdCompact(false),
+                }, coldBusy ? bi('裁剪中…', 'Trimming…') : bi('立即裁剪', 'Trim'))
+              : null,
+            h('div', {
+              'data-cui-tip-title': bi('上下文压缩总开关', 'Context Compaction Switch'),
+              'data-cui-tip': bi('总开关：支持冷缓存（推荐省钱）、智选或定额，三选一互斥防热切。', 'Master switch across Cold Cache (saves KV cache), Smart, or Quota.'),
+            },
             h(Switch, {
-              checked: coldOn,
-              onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }),
-            }),
+              checked: compactMasterOn,
+              onChange: v => {
+                if (!v) {
+                  toggleTacticalField('compactOff', true)
+                } else {
+                  const target = lastPolicyRef.current || 'cold'
+                  if (target === 'smart') toggleTacticalField('smartCompact', true)
+                  else if (target === 'threshold') toggleTacticalField('thresholdCompact', true)
+                  else toggleTacticalField('coldCompact', true)
+                }
+              },
+            })),
           ),
         ),
         h(
           'div',
-          { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 } },
+          { style: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 5 } },
           h('button', {
             type: 'button',
             className: 'dnb-mini-btn',
-            'data-cui-tactical-cold-suggest': '1',
-            'data-tone': (coldOn && !coldAutoOn) ? 'accent' : undefined,
-            'data-cui-tip-title': bi('💬 仅提醒建议', '💬 Suggest Only'),
-            'data-cui-tip-meta': bi('默认推荐', 'Default'),
-            'data-cui-tip': bi('缓存凉了只在输入框上方提示，你点再剪。', 'Shows a pill near composer when cold; trims only when clicked.'),
-            style: { justifyContent: 'center', padding: '5px 8px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
-            onClick: () => void updateSecConfig({ tacticalModes: { coldResumeEnabled: true, coldResumeAutoSilent: false } }),
+            'data-cui-tactical-cold-mode': '1',
+            'data-tone': activePolicy === 'cold' ? 'accent' : undefined,
+            'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+            'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
+            'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
+            style: { justifyContent: 'center', padding: '5px 7px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
+            onClick: () => toggleTacticalField('coldCompact', true),
           },
-            h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('💬 仅提醒建议', '💬 Suggest Only')),
-            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('你点再剪', 'Click to trim')),
+            h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('🧊 冷缓存', '🧊 Cold')),
+            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi(coldMeta.shortDescZh, coldMeta.shortDescEn)),
           ),
           h('button', {
             type: 'button',
             className: 'dnb-mini-btn',
-            'data-cui-tactical-cold-auto': '1',
-            'data-tone': (coldOn && coldAutoOn) ? 'accent' : undefined,
-            'data-cui-tip-title': bi('⚡ 到点自动裁剪', '⚡ Auto-Trim on Idle'),
-            'data-cui-tip-meta': isChiefTier ? bi('L3 生效中', 'Active in L3') : bi(`${permLabel} · 仅 L3 生效`, `${permLabel} · L3 Only`),
-            'data-cui-tip': bi('仅 L3 参谋长 + 本项开启时到点自动剪；L0–L2 只给建议。', 'Auto-trims only in L3 Chief mode; L0–L2 suggest only.'),
-            style: { justifyContent: 'center', padding: '5px 8px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
-            onClick: () => void updateSecConfig({ tacticalModes: { coldResumeEnabled: true, coldResumeAutoSilent: true } }),
+            'data-cui-tactical-smart-compact': '1',
+            'data-tone': activePolicy === 'smart' ? 'accent' : undefined,
+            'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
+            'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
+            'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
+            style: { justifyContent: 'center', padding: '5px 7px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
+            onClick: () => toggleTacticalField('smartCompact', true),
           },
-            h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('⚡ 到点自动裁剪', '⚡ Auto on Idle')),
-            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } },
-              isChiefTier ? bi('L3 生效中', 'Active (L3)') : bi('仅 L3 生效', 'L3 Chief Only')),
+            h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('✦ 智选', '✦ Smart')),
+            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi(smartMeta.shortDescZh, smartMeta.shortDescEn)),
+          ),
+          h('button', {
+            type: 'button',
+            className: 'dnb-mini-btn',
+            'data-cui-tactical-threshold-compact': '1',
+            'data-tone': activePolicy === 'threshold' ? 'accent' : undefined,
+            'data-cui-tip-title': bi(thresholdMeta.tipTitleZh, thresholdMeta.tipTitleEn),
+            'data-cui-tip-meta': bi(thresholdMeta.tipMetaZh, thresholdMeta.tipMetaEn),
+            'data-cui-tip': bi(thresholdMeta.tipZh, thresholdMeta.tipEn),
+            style: { justifyContent: 'center', padding: '5px 7px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
+            onClick: () => toggleTacticalField('thresholdCompact', true),
+          },
+            h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('📏 定额', '📏 Quota')),
+            h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi(thresholdMeta.shortDescZh, thresholdMeta.shortDescEn)),
           ),
         ),
-        coldOn
+        activePolicy === 'cold'
           ? h(
-              'div',
-              {
-                'data-cui-tactical-cold-autotrim': '1',
-                style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', paddingTop: 2 },
-              },
-              h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } }, bi('闲置等待:', 'Idle TTL:')),
+              React.Fragment,
+              null,
               h(
                 'div',
-                { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
-                CUI_TACTICAL_COLD_PRESETS.map(opt =>
-                  h('button', {
-                    key: opt.mins,
-                    type: 'button',
-                    className: 'dnb-mini-btn',
-                    'data-tone': coldTtlMin === opt.mins && !coldCustomOpen ? 'accent' : undefined,
-                    onClick: () => {
-                      setColdCustomOpen(false)
-                      setColdTtlDraft(null)
-                      void updateSecConfig({ tacticalModes: { coldCacheTtlMin: opt.mins } })
-                    },
-                  }, bi(opt.labelZh, opt.labelEn))),
+                { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 } },
                 h('button', {
                   type: 'button',
                   className: 'dnb-mini-btn',
-                  'data-tone': (coldCustomOpen || isCustomColdTtl) ? 'accent' : undefined,
-                  onClick: () => setColdCustomOpen(v => !v),
-                }, isCustomColdTtl ? bi(`自定义 (${coldTtlMin}m)`, `Custom (${coldTtlMin}m)`) : bi('自定义', 'Custom')),
-                (coldCustomOpen || isCustomColdTtl)
-                  ? h('input', {
-                      type: 'number',
-                      min: 5,
-                      max: 720,
-                      value: coldTtlDraft !== null ? String(coldTtlDraft) : String(coldTtlMin),
-                      title: bi('输入 5–720 分钟后回车保存', 'Enter 5-720 minutes'),
-                      style: {
-                        width: 56,
-                        height: 24,
-                        borderRadius: 7,
-                        border: '1px solid var(--dnb-border-strong)',
-                        background: 'var(--dnb-card)',
-                        color: 'var(--dnb-text)',
-                        fontSize: 11.5,
-                        padding: '0 6px',
-                      },
-                      onChange: e => setColdTtlDraft(e.target.value),
-                      onKeyDown: e => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          commitColdTtl(e.currentTarget.value)
-                        }
-                      },
-                      onBlur: e => {
-                        if (coldTtlDraft !== null) commitColdTtl(e.currentTarget.value)
-                        else setColdCustomOpen(false)
-                      },
-                    })
-                  : null,
+                  'data-cui-tactical-cold-suggest': '1',
+                  'data-tone': !coldAutoOn ? 'accent' : undefined,
+                  'data-cui-tip-title': bi('💬 仅提醒建议', '💬 Suggest Only'),
+                  'data-cui-tip-meta': bi('默认推荐', 'Default'),
+                  'data-cui-tip': bi('缓存凉了只在输入框上方提示，你点再剪。', 'Shows a pill near composer when cold; trims only when clicked.'),
+                  style: { justifyContent: 'center', padding: '5px 8px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
+                  onClick: () => void updateSecConfig({ tacticalModes: { autoCompact: false, smartCompact: false, coldResumeEnabled: true, coldResumeAutoSilent: false } }),
+                },
+                  h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('💬 仅提醒建议', '💬 Suggest Only')),
+                  h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } }, bi('你点再剪', 'Click to trim')),
+                ),
+                h('button', {
+                  type: 'button',
+                  className: 'dnb-mini-btn',
+                  'data-cui-tactical-cold-auto': '1',
+                  'data-tone': coldAutoOn ? 'accent' : undefined,
+                  'data-cui-tip-title': bi('⚡ 到点自动裁剪', '⚡ Auto-Trim on Idle'),
+                  'data-cui-tip-meta': isChiefTier ? bi('L3 生效中', 'Active in L3') : bi(`${permLabel} · 仅 L3 生效`, `${permLabel} · L3 Only`),
+                  'data-cui-tip': bi('仅 L3 参谋长 + 本项开启时到点自动剪；L0–L2 只给建议。', 'Auto-trims only in L3 Chief mode; L0–L2 suggest only.'),
+                  style: { justifyContent: 'center', padding: '5px 8px', flexDirection: 'column', alignItems: 'flex-start', gap: 1, height: 'auto' },
+                  onClick: () => void updateSecConfig({ tacticalModes: { autoCompact: false, smartCompact: false, coldResumeEnabled: true, coldResumeAutoSilent: true } }),
+                },
+                  h('span', { style: { fontWeight: 600, fontSize: 11.5 } }, bi('⚡ 到点自动裁剪', '⚡ Auto on Idle')),
+                  h('span', { style: { fontSize: 10, opacity: 0.78, fontWeight: 400 } },
+                    isChiefTier ? bi('L3 生效中', 'Active (L3)') : bi('仅 L3 生效', 'L3 Chief Only')),
+                ),
               ),
+              h(
+                'div',
+                {
+                  'data-cui-tactical-cold-autotrim': '1',
+                  style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', paddingTop: 2 },
+                },
+                h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } }, bi('闲置等待:', 'Idle TTL:')),
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
+                  CUI_TACTICAL_COLD_PRESETS.map(opt =>
+                    h('button', {
+                      key: opt.mins,
+                      type: 'button',
+                      className: 'dnb-mini-btn',
+                      'data-tone': coldTtlMin === opt.mins && !coldCustomOpen ? 'accent' : undefined,
+                      onClick: () => {
+                        setColdCustomOpen(false)
+                        setColdTtlDraft(null)
+                        void updateSecConfig({ tacticalModes: { coldCacheTtlMin: opt.mins } })
+                      },
+                    }, bi(opt.labelZh, opt.labelEn))),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    'data-tone': (coldCustomOpen || isCustomColdTtl) ? 'accent' : undefined,
+                    onClick: () => setColdCustomOpen(v => !v),
+                  }, isCustomColdTtl ? bi(`自定义 (${coldTtlMin}m)`, `Custom (${coldTtlMin}m)`) : bi('自定义', 'Custom')),
+                  (coldCustomOpen || isCustomColdTtl)
+                    ? h('input', {
+                        type: 'number',
+                        min: 5,
+                        max: 720,
+                        value: coldTtlDraft !== null ? String(coldTtlDraft) : String(coldTtlMin),
+                        title: bi('输入 5–720 分钟后回车保存', 'Enter 5-720 minutes'),
+                        style: {
+                          width: 56,
+                          height: 24,
+                          borderRadius: 7,
+                          border: '1px solid var(--dnb-border-strong)',
+                          background: 'var(--dnb-card)',
+                          color: 'var(--dnb-text)',
+                          fontSize: 11.5,
+                          padding: '0 6px',
+                        },
+                        onChange: e => setColdTtlDraft(e.target.value),
+                        onKeyDown: e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            commitColdTtl(e.currentTarget.value)
+                          }
+                        },
+                        onBlur: e => {
+                          if (coldTtlDraft !== null) commitColdTtl(e.currentTarget.value)
+                          else setColdCustomOpen(false)
+                        },
+                      })
+                    : null,
+                ),
+              ),
+            )
+          : null,
+        activePolicy === 'threshold'
+          ? h(
+              React.Fragment,
+              null,
+              h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', paddingTop: 2 } },
+                h(
+                  'div',
+                  { style: { display: 'inline-flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--dnb-border-strong)' } },
+                  h('button', {
+                    type: 'button',
+                    style: {
+                      padding: '3px 9px',
+                      fontSize: 11,
+                      fontWeight: 500,
+                      border: 'none',
+                      cursor: 'pointer',
+                      background: thresholdMode === 'pct' ? 'var(--dnb-primary-bg, #2563eb)' : 'transparent',
+                      color: thresholdMode === 'pct' ? 'var(--dnb-primary-fg, #fff)' : 'var(--dnb-text-2)',
+                    },
+                    onClick: () => toggleTacticalField('compactThresholdMode', 'pct'),
+                  }, '按比例'),
+                  h('button', {
+                    type: 'button',
+                    style: {
+                      padding: '3px 9px',
+                      fontSize: 11,
+                      fontWeight: 500,
+                      border: 'none',
+                      cursor: 'pointer',
+                      background: thresholdMode === 'tokens' ? 'var(--dnb-primary-bg, #2563eb)' : 'transparent',
+                      color: thresholdMode === 'tokens' ? 'var(--dnb-primary-fg, #fff)' : 'var(--dnb-text-2)',
+                    },
+                    onClick: () => toggleTacticalField('compactThresholdMode', 'tokens'),
+                  }, '按 Token 数'),
+                ),
+                thresholdMode === 'pct'
+                  ? h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
+                      pctPresetList.map(opt =>
+                        h('button', {
+                          key: opt.val,
+                          type: 'button',
+                          className: 'dnb-mini-btn',
+                          'data-tone': pct === opt.val && !view.compactCustomOpen ? 'accent' : undefined,
+                          onClick: () => {
+                            patch({ compactCustomOpen: false })
+                            toggleTacticalField('compactThresholdPct', opt.val)
+                          },
+                        }, opt.label)),
+                      h('button', {
+                        type: 'button',
+                        className: 'dnb-mini-btn',
+                        'data-tone': (view.compactCustomOpen || isCustomPct) ? 'accent' : undefined,
+                        onClick: () => patch({ compactCustomOpen: !view.compactCustomOpen }),
+                      }, isCustomPct ? `自定义 (${pct}%)` : '自定义'),
+                      (view.compactCustomOpen || isCustomPct)
+                        ? h('input', {
+                            type: 'number',
+                            min: 10,
+                            max: 95,
+                            value: view.compactPctDraft !== undefined && view.compactPctDraft !== null ? String(view.compactPctDraft) : String(pct),
+                            title: '输入 10–95 之间的百分比后回车保存',
+                            style: {
+                              width: 56,
+                              height: 24,
+                              borderRadius: 7,
+                              border: isLowPctThreshold ? '1px solid var(--dnb-amber)' : '1px solid var(--dnb-border-strong)',
+                              background: 'var(--dnb-card)',
+                              color: 'var(--dnb-text)',
+                              fontSize: 11.5,
+                              padding: '0 6px',
+                            },
+                            onChange: e => patch({ compactPctDraft: e.target.value }),
+                            onKeyDown: e => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                const v = Number(e.currentTarget.value)
+                                patch({ compactPctDraft: null, compactCustomOpen: false })
+                                if (Number.isFinite(v)) toggleTacticalField('compactThresholdPct', v)
+                              }
+                            },
+                            onBlur: e => {
+                              const v = Number(e.currentTarget.value)
+                              patch({ compactPctDraft: null })
+                              if (Number.isFinite(v) && v !== pct) toggleTacticalField('compactThresholdPct', v)
+                            },
+                          })
+                        : null,
+                    )
+                  : h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                      h('input', {
+                        type: 'text',
+                        value: thresholdInputVal,
+                        placeholder: '比如 1M 或 64（默认单位 K）',
+                        title: '填 1M 就是 1M tokens；不写单位默认是 K（比如 64 就是 64K）；低于 32K 会提醒',
+                        style: {
+                          width: 112,
+                          height: 26,
+                          borderRadius: 8,
+                          border: isLowTokenThreshold ? '1px solid var(--dnb-amber)' : '1px solid var(--dnb-border-strong)',
+                          background: 'var(--dnb-card)',
+                          color: 'var(--dnb-text)',
+                          fontSize: 11.5,
+                          padding: '0 8px',
+                        },
+                        onChange: e => patch({ compactInputDraft: e.target.value }),
+                        onKeyDown: e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            commitTokenThresholdInput(e.currentTarget.value)
+                          }
+                        },
+                        onBlur: e => {
+                          if (view.compactInputDraft !== null && view.compactInputDraft !== undefined) {
+                            commitTokenThresholdInput(e.currentTarget.value)
+                          }
+                        },
+                      }),
+                      h('button', {
+                        type: 'button',
+                        className: 'dnb-mini-btn',
+                        'data-tone': 'accent',
+                        onClick: () => commitTokenThresholdInput(thresholdInputVal),
+                      }, '应用'),
+                    ),
+              ),
+              (isLowTokenThreshold || isLowPctThreshold || view.compactLowWarning)
+                ? h('div', {
+                    style: {
+                      fontSize: 10.5,
+                      color: 'var(--dnb-amber, #f3be6d)',
+                      background: 'var(--dnb-amber-soft, rgba(245, 158, 11, 0.1))',
+                      border: '1px solid var(--dnb-border)',
+                      borderRadius: 8,
+                      padding: '4px 8px',
+                    },
+                  }, isLowTokenThreshold
+                    ? `阈值 ${tm.compactThresholdInput || '低于 32K'} 偏小（建议至少 32K）`
+                    : (view.compactLowWarning
+                        ? view.compactLowWarning
+                        : `阈值 ${pct}% 偏低，建议设在 30%–80%`))
+                : null,
             )
           : null,
         coldFeedback && coldFeedback.text

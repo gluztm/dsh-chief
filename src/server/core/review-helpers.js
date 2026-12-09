@@ -448,7 +448,11 @@ export async function applyReviewCompactAndDispatches({
   const liveCtxWin = Math.max(1000, Number(liveUsage && liveUsage.contextWindow) || 128_000)
   const liveRatioPct = liveTokens > 0 ? (liveTokens / liveCtxWin) * 100 : 0
   const openWorkCount = planSteps.filter(p => p && !p.done).length + tasks.filter(t => t && t.status !== 'done').length
-  const lowContextSuppress = !force && liveTokens > 0 && liveRatioPct < 20 && liveTokens < 35_000
+  const lowContextSuppress = !force && liveTokens > 0 && (
+    liveCtxWin >= 500_000
+      ? (liveRatioPct < 15 && liveTokens < 120_000)
+      : (liveRatioPct < 20 && liveTokens < 35_000)
+  )
   const prematureStallSuppress = !force && Boolean(prematureCue) && !hasRunningChild && openWorkCount > 0
   const compactRequestedNow = permRankNow >= 2 && smartCoManaged && parsed.shouldCompactNow === true && typeof deps.compactSessionNow === 'function'
   const wsForCompact = ensureWorkspace(loadChiefState(), rootId)
@@ -465,8 +469,8 @@ export async function applyReviewCompactAndDispatches({
     && !hasAbnormal
     && !hazardStopped
     && !(hazardInfo && hazardInfo.triggered)
-    && (liveRatioPct >= 40 || liveTokens >= 180_000)
-    && (digest.msgCount >= 4 || liveRatioPct >= 45 || liveTokens >= 220_000)
+    && liveRatioPct >= 40
+    && (digest.msgCount >= 4 || liveRatioPct >= 45)
     && (!lastCompactedAtForGate || sinceLastCompact >= 60_000)
   const shouldExecuteSmartCompact = compactRequestedNow || smartHighPressureFallback
 

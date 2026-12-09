@@ -137,7 +137,20 @@ async function run() {
   const unsub = bus.chiefEvents.subscribe('chief:session-compact', (p) => emittedEvents.push(p))
 
   try {
-    // H1: Warm KV cache protection + 3-stage Cold-Resume Compact + force bypass
+    // H1: Warm KV cache protection, unknown-idle protection, watchdog_auto_silent L3-only guard & 3-stage Cold-Resume Compact
+    const sidUnknown = 'sess-v260-hyg-unknown'
+    stateMod.activateChiefSession(sidUnknown, 'test-unknown-idle')
+    stateMod.mutateChiefState((s) => {
+      if (s.workspaces[sidUnknown] && s.workspaces[sidUnknown].runtimeGuard) {
+        s.workspaces[sidUnknown].runtimeGuard.lastActivityAt = 0
+      }
+    })
+    const unknownEval = coldMod.evaluateColdResumeStateSync(deps, { sessionId: sidUnknown })
+    assert.equal(unknownEval.cacheState, 'unknown')
+    const blockedUnknown = await coldMod.executeColdResumeCompact(deps, { sessionId: sidUnknown, force: false })
+    assert.equal(blockedUnknown.ok, false)
+    assert.equal(blockedUnknown.skipped, 'idle-unknown', 'H1 unforced cold-compact must refuse unmeasured unknown idle state')
+
     hostState.lastModelTurnAt.set(sidOn, Date.now() - 10 * 60_000) // only 10m idle (< 60m TTL -> warm)
     const warmEval = coldMod.evaluateColdResumeStateSync(deps, { sessionId: sidOn })
     assert.equal(warmEval.cacheState, 'warm')
@@ -169,6 +182,14 @@ async function run() {
     assert.equal(coldEval.autoSilent, true, 'H1 L3 chief + coldResumeAutoSilent allows automatic cold trim')
     assert.equal(coldEval.autoSilentBlockedByTier, false)
     stateMod.updateChiefConfig({ session: sidOn, permissionMode: 'strategist' })
+    const blockedWatchdogL2 = await coldMod.executeColdResumeCompact(deps, {
+      sessionId: sidOn,
+      force: false,
+      trigger: 'watchdog_auto_silent',
+      by: 'watchdog',
+    })
+    assert.equal(blockedWatchdogL2.ok, false)
+    assert.equal(blockedWatchdogL2.skipped, 'auto-silent-not-allowed', 'H1 watchdog_auto_silent must block non-L3 auto-trim')
 
     const coldRun = await coldMod.executeColdResumeCompact(deps, { sessionId: sidOn, force: false })
     assert.equal(coldRun.ok, true, `H1 cold-resume compact should succeed: ${coldRun && coldRun.error}`)
@@ -560,15 +581,95 @@ async function run() {
     assert.ok(constantsSrc.includes('tipWhyZh') && constantsSrc.includes('重啃一遍'), 'H10 COMPACT_MODES_META.cold concisely explains cold-cache re-read cost')
     assert.ok(composerSrc.includes('data-cui-quick-smart-compact') && composerSrc.includes('data-cui-tip-title'), 'H10 composer exposes accessible quick Smart Compact chip with hover tooltip')
     assert.ok(
-      tacticalSrc.includes('data-cui-tactical-smart-compact')
+      tacticalSrc.includes('data-cui-tactical-compact-card')
+      && tacticalSrc.includes('data-cui-tactical-cold-mode')
+      && tacticalSrc.includes('data-cui-tactical-smart-compact')
       && tacticalSrc.includes('data-cui-tactical-threshold-compact')
       && tacticalSrc.includes('data-cui-tactical-cold-row')
       && tacticalSrc.includes('data-cui-tactical-cold-suggest')
       && tacticalSrc.includes('data-cui-tactical-cold-auto')
       && tacticalSrc.includes('data-cui-tactical-quick-grid')
       && tacticalSrc.includes('data-cui-tactical-advanced-toggle'),
-      'H10 tactical menu aligns Smart/Quota/Trim Cold Cache and separates quick grid from Advanced Controls',
+      'H10 tactical menu unifies Cold/Smart/Quota into single 3-way card and keeps quick grid + Advanced Controls',
     )
+    assert.ok(
+      settingsSrc.includes('data-cui-settings-smart-compact')
+      && settingsSrc.includes('data-cui-settings-cold-compact')
+      && settingsSrc.includes('data-cui-settings-threshold-compact'),
+      'H10 Settings tab exposes 3-way mutually exclusive compaction strategy',
+    )
+
+    // H10 regression: 1M context window at 182K (18%) must NOT trigger smartHighPressureFallback hot-cut
+    const reviewMod = await import(modUrl('src/server/core/chief-review.js'))
+    const subagentMod1M = await import(modUrl('src/server/board/subagent-runtime.js'))
+    const actionsMod1M = await import(modUrl('src/server/board/board-actions.js'))
+    const toolsMod1M = await import(modUrl('src/server/core/model-tools.js'))
+    const bus1M = {
+      hostState: {
+        activeRuntime: null,
+        activeLlm: null,
+        activeAutoContinue: null,
+        autoSteeredTurns: new Map(),
+        subagentRootMap: new Map(),
+        subagentTreeCache: new Map(),
+        dormantTitleCache: new Map(),
+        detectedHarnessProviders: new Map(),
+        activeBubbleRuns: new Map(),
+        recentBubbleRuns: [],
+        handoffSeq: 0,
+      },
+    }
+    Object.assign(bus1M, boardStoreMod.createBoardStore(bus1M))
+    Object.assign(bus1M, subagentMod1M.createSubagentRuntime(bus1M))
+    Object.assign(bus1M, actionsMod1M.createBoardActions(bus1M))
+    Object.assign(bus1M, toolsMod1M.createModelTools(bus1M))
+
+    const sid1M = 'sess-v260-1m-no-hotcut'
+    stateMod.activateChiefSession(sid1M, 'test-1m-window')
+    await stateMod.updateChiefConfig({
+      session: sid1M,
+      permissionMode: 'chief',
+      confirmedChiefRisk: true,
+      runMode: 'patrol',
+      tacticalModes: { autoCompact: true, smartCompact: true, coldResumeEnabled: false },
+    })
+    let compact1MCalls = 0
+    const res1M = await reviewMod.runTurnReview({
+      ...bus1M.makeChiefDeps({ get: () => null }),
+      getAgentStatus: () => 'idle',
+      measureSessionTokens: async () => ({ totalTokens: 182_000, contextWindow: 1_000_000, seq: 24 }),
+      compactSessionNow: async () => { compact1MCalls += 1; return { ok: true } },
+      callLlmOverride: async () => ({
+        ok: true,
+        text: JSON.stringify({
+          memoryChanges: [],
+          boardOps: [],
+          planAssessment: { stale: false, reason: '' },
+          goalStatus: 'in_progress',
+          hazardStop: { triggered: false },
+          shouldIntervene: false,
+          shouldCompactNow: false,
+          compactReason: '',
+          suggestions: [],
+        }),
+      }),
+    }, {
+      agent: {
+        id: sid1M,
+        status: 'idle',
+        session: {
+          deriveMessages: () => [
+            { role: 'user', content: [{ type: 'text', text: '继续测试 1M 窗口上下文占用率计算' }] },
+            { role: 'assistant', content: [{ type: 'text', text: '当前工作阶段已完成，汇总结果已输出。' }] },
+          ],
+        },
+      },
+      sessionId: sid1M,
+      turn: 1,
+    })
+    assert.equal(res1M.ok, true)
+    assert.equal(res1M.smartCompacted, false, 'H10 1M window at 18% (182K) must NOT prematurely hot-compact via 180K absolute threshold')
+    assert.equal(compact1MCalls, 0)
     for (const src of [composerSrc, tacticalSrc, portabilitySrc, settingsSrc]) {
       assert.ok(src.includes('data-cui-tip'), 'H10 compaction controls must provide rich data-cui-tip hover explanations')
       assert.equal(src.includes('\u505a\u68a6'), false, 'H10 modified UI sources must not contain banned words')

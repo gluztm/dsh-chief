@@ -292,7 +292,7 @@ export async function executeColdResumeCompact(deps, {
 } = {}) {
   const rawSid = String(sessionId || '').trim()
   if (!rawSid || rawSid === 'global') {
-    return { ok: false, skipped: 'no-session', error: '当前为空白新对话，暂无可瘦身的会话历史' }
+    return { ok: false, skipped: 'no-session', error: '当前为空白新对话，暂无可裁剪的会话历史' }
   }
   const rootId = deps && typeof deps.resolveRootSessionId === 'function'
     ? (deps.resolveRootSessionId(rawSid) || rawSid)
@@ -307,7 +307,7 @@ export async function executeColdResumeCompact(deps, {
     ? deps.hostState.coldCompactInFlight
     : null
   if (inFlight && inFlight.has(rootId)) {
-    return { ok: false, skipped: 'in-flight', error: '冷缓存唤醒瘦身正在执行中，请稍候' }
+    return { ok: false, skipped: 'in-flight', error: '裁剪冷缓存正在执行中，请稍候' }
   }
   if (inFlight) inFlight.add(rootId)
 
@@ -316,7 +316,7 @@ export async function executeColdResumeCompact(deps, {
     const ag = await resolveAgentHandleAsync(rt, rootId)
     const evalState = await evaluateColdResumeState(deps, { sessionId: rootId, state: st, agent: ag })
 
-    // Strict KV prefix-cache safeguard: never silently evict a warm cache unless explicitly forced by operator
+    // Strict KV prefix-cache safeguard: never silently evict a warm or unmeasured cache unless explicitly forced
     if (!force && evalState.cacheState === 'warm') {
       return {
         ok: false,
@@ -325,15 +325,24 @@ export async function executeColdResumeCompact(deps, {
         error: `前缀缓存仍在热窗口内（已闲置 ${evalState.idleMin}m < ${evalState.ttlMin}m），已自动跳过以免破坏 KV 缓存命中`,
       }
     }
+    if (!force && evalState.cacheState === 'unknown') {
+      return {
+        ok: false,
+        skipped: 'idle-unknown',
+        state: evalState,
+        error: '尚未记录有效闲置时长，已跳过以免误切热缓存',
+      }
+    }
     if (evalState.busyRunning || (ag && ag.status === 'running')) {
       return {
         ok: false,
         skipped: 'busy-running',
         state: evalState,
-        error: '主对话代理正在运行中，请待本轮收口空闲后再执行瘦身',
+        error: '主对话代理正在运行中，请待本轮收口空闲后再执行裁剪',
       }
     }
-    if (!force && trigger === 'auto-silent') {
+    const isAutoSilentTrigger = trigger === 'auto-silent' || trigger === 'watchdog_auto_silent'
+    if (!force && isAutoSilentTrigger) {
       if (!evalState.autoSilent) {
         return { ok: false, skipped: 'auto-silent-not-allowed', state: evalState }
       }
@@ -362,8 +371,8 @@ export async function executeColdResumeCompact(deps, {
 
     // Stage 2 + Stage 3: Harvest into Session Cabinet + disk verify -> compliant host compaction
     const reasonText = evalState.cacheState === 'cold'
-      ? `冷缓存唤醒瘦身（闲置 ${evalState.idleMin}m ≥ ${evalState.ttlMin}m · 占用 ${formatCompactTokenShort(evalState.totalTokens)}）`
-      : `手动冷对话瘦身（占用 ${formatCompactTokenShort(evalState.totalTokens)}）`
+      ? `裁剪冷缓存（闲置 ${evalState.idleMin}m ≥ ${evalState.ttlMin}m · 占用 ${formatCompactTokenShort(evalState.totalTokens)}）`
+      : `手动裁剪冷缓存（占用 ${formatCompactTokenShort(evalState.totalTokens)}）`
 
     let runHarvestAndCompact = deps && typeof deps.executeHarvestAndCompact === 'function' ? deps.executeHarvestAndCompact : null
     if (!runHarvestAndCompact) {
@@ -379,7 +388,7 @@ export async function executeColdResumeCompact(deps, {
       ratioPct: evalState.ratioPct,
       totalTokens: evalState.totalTokens,
       contextWindow: evalState.contextWindow,
-      logLabel: '冷缓存唤醒瘦身',
+      logLabel: '裁剪冷缓存',
     })
 
     if (!compactRes || !compactRes.ok) {
@@ -402,8 +411,8 @@ export async function executeColdResumeCompact(deps, {
       ? `（压前 ${formatCompactTokenShort(evalState.totalTokens)}/${formatCompactTokenShort(evalState.contextWindow)}，闲置 ${evalState.idleMin}m）`
       : ''
     const receiptLine = compactRes.noop
-      ? `- 【🧊 冷缓存瘦身】${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}）；宿主历史暂无需压缩${tokNote}。`
-      : `- 【🧊 冷缓存瘦身】已${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}），并完成宿主合规压缩${tokNote}。`
+      ? `- 【🧊 裁剪冷缓存】${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}）；宿主历史暂无需压缩${tokNote}。`
+      : `- 【🧊 裁剪冷缓存】已${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}），并完成宿主合规压缩${tokNote}。`
 
     mutateChiefState((s) => {
       const ws = ensureWorkspace(s, rootId)
@@ -413,7 +422,7 @@ export async function executeColdResumeCompact(deps, {
         role: 'chief',
         kind: 'receipt',
         text: clamp(receiptLine, 1200),
-        actions: ['🧊 冷缓存瘦身'],
+        actions: ['🧊 裁剪冷缓存'],
         at: nowTs,
       })
       if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)

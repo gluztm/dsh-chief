@@ -1822,7 +1822,7 @@ export function cuiFormatColdCompactFeedback(res) {
       text: bi(`🧊 裁剪冷缓存完成：${stepsZh.join(' → ')}`, `🧊 Cold Cache Trim: ${stepsEn.join(' -> ')}`),
     }
   }
-  if (res && res.skipped === 'cache-still-warm') {
+  if (res && (res.skipped === 'cache-still-warm' || res.skipped === 'idle-unknown')) {
     const st = (res && res.state) || {}
     const reason = String(res.error || '').trim() || bi(
       `前缀缓存仍在热窗口内（已闲置 ${st.idleMin ?? '?'}m < ${st.ttlMin ?? '?'}m），已自动跳过以保护 KV 缓存命中`,

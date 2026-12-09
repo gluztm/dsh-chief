@@ -191,26 +191,43 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
       void updateSecConfig({ tacticalModes: { compactThresholdMode: nextM } })
       return
     }
+    if (key === 'coldCompact') {
+      void updateSecConfig({
+        tacticalModes: {
+          autoCompact: false,
+          smartCompact: false,
+          coldResumeEnabled: true,
+        },
+      })
+      patch({
+        notice: bi(
+          '🧊 已切至「裁剪冷缓存」：热聊不打断，闲置过期后再裁',
+          '🧊 Switched to Trim Cold Cache (idle-only)',
+        ),
+      })
+      return
+    }
     if (key === 'smartCompact') {
       const nextSmart = Boolean(val)
       void updateSecConfig({
         tacticalModes: {
+          autoCompact: nextSmart,
           smartCompact: nextSmart,
-          ...(nextSmart ? { autoCompact: true } : {}),
+          coldResumeEnabled: false,
         },
       })
       if (nextSmart && (permMode === 'advisor' || permMode === 'assistant')) {
         patch({
           notice: bi(
-            '已开「✦ 智选压缩」，需切到 L2/L3 才会自动执行',
-            'Saved "✦ Smart Compact" (active in L2/L3)',
+            '已切至「✦ 智选压缩」，需 L2/L3 才会自动执行',
+            'Switched to "✦ Smart Compact" (active in L2/L3)',
           ),
         })
       } else {
         patch({
           notice: nextSmart
-            ? bi('已开「✦ 智选压缩」：任务收口时先存档再压缩', 'Enabled "✦ Smart Compact": saves & compacts on wrap-up')
-            : bi('已关闭「✦ 智选压缩」', 'Disabled "✦ Smart Compact"'),
+            ? bi('已切至「✦ 智选压缩」：任务收口即存档压缩', 'Switched to "✦ Smart Compact"')
+            : bi('已关闭上下文压缩', 'Context compaction turned off'),
         })
       }
       return
@@ -218,15 +235,29 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
     if (key === 'thresholdCompact') {
       void updateSecConfig({
         tacticalModes: {
-          smartCompact: false,
           autoCompact: true,
+          smartCompact: false,
+          coldResumeEnabled: false,
         },
       })
       patch({
         notice: bi(
-          `已切至「📏 定额自动压缩」：${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`} 时触发先存档再压缩`,
+          `已切至「📏 定额自动压缩」：达 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`} 时存档压缩`,
           `Switched to "📏 Quota Auto-Compact" (${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`})`,
         ),
+      })
+      return
+    }
+    if (key === 'compactOff') {
+      void updateSecConfig({
+        tacticalModes: {
+          autoCompact: false,
+          smartCompact: false,
+          coldResumeEnabled: false,
+        },
+      })
+      patch({
+        notice: bi('已关闭自动压缩与冷缓存裁剪', 'Context compaction & cold trim turned off'),
       })
       return
     }
@@ -649,57 +680,52 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
           activePermObj.shortLabel,
         ),
         (() => {
-          const smartActive = Boolean(isSmartCompact)
-          const quotaActive = Boolean(!isSmartCompact && tm.autoCompact)
-          const smartWaitingTier = smartActive && (permMode === 'advisor' || permMode === 'assistant')
-          const smartMeta = COMPACT_MODES_META.smart
-          const quotaMeta = COMPACT_MODES_META.threshold
-          const smartStatusTip = smartActive
-            ? (smartWaitingTier
-                ? bi('已开偏好，切至 L2/L3 后生效。', 'Saved; active in L2/L3.')
-                : bi('已开启，点此关闭。', 'ON. Click to turn off.'))
-            : (quotaActive
-                ? bi(`当前为定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}，点此切智选。`, 'Using Quota mode. Click to switch to Smart.')
-                : bi('未开启，点此一键开启。', 'OFF. Click to enable.'))
-          return h(
-            React.Fragment,
-            null,
-            h('button', {
-              type: 'button',
-              className: 'dnb-sec-chip',
-              'data-cui-quick-smart-compact': '1',
-              'data-active': smartActive ? '1' : '0',
-              'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
-              'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
-              'data-cui-tip': `${bi(smartMeta.tipZh, smartMeta.tipEn)} ${smartStatusTip}`,
-              onClick: () => toggleTacticalField('smartCompact', !smartActive),
-            },
-              h('span', {
-                style: {
-                  width: 6,
-                  height: 6,
-                  borderRadius: '50%',
-                  flexShrink: 0,
-                  background: smartActive
-                    ? (smartWaitingTier ? 'var(--dnb-amber)' : 'var(--dnb-sage, #63d1b0)')
-                    : 'var(--dnb-text-3)',
-                },
-              }),
-              bi(smartMeta.labelZh, smartMeta.labelEn),
-              smartWaitingTier ? h('span', { style: { fontSize: 9.5, color: 'var(--dnb-amber)', marginLeft: 1 } }, bi('·待L2', '·L2+')) : null,
-            ),
-            quotaActive
-              ? h('button', {
-                  type: 'button',
-                  className: 'dnb-sec-chip',
-                  'data-cui-quick-threshold-compact': '1',
-                  'data-active': '1',
-                  'data-cui-tip-title': bi(quotaMeta.tipTitleZh, quotaMeta.tipTitleEn),
-                  'data-cui-tip-meta': bi(quotaMeta.tipMetaZh, quotaMeta.tipMetaEn),
-                  'data-cui-tip': `${bi(quotaMeta.tipZh, quotaMeta.tipEn)} ${bi('点此调阈值。', 'Click to adjust.')}`,
-                  onClick: () => patch({ tacticalMenuOpen: true, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
-                }, bi(`📏 定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`, `📏 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`))
-              : null,
+          const coldOn = tm.coldResumeEnabled !== false
+          const activePolicy = tm.autoCompact
+            ? (isSmartCompact ? 'smart' : 'threshold')
+            : (coldOn ? 'cold' : 'off')
+          const smartWaitingTier = activePolicy === 'smart' && (permMode === 'advisor' || permMode === 'assistant')
+          const policyMeta = activePolicy === 'smart'
+            ? COMPACT_MODES_META.smart
+            : activePolicy === 'threshold'
+              ? COMPACT_MODES_META.threshold
+              : COMPACT_MODES_META.cold
+          const dotColor = activePolicy === 'smart'
+            ? (smartWaitingTier ? 'var(--dnb-amber)' : 'var(--dnb-sage, #63d1b0)')
+            : activePolicy === 'off'
+              ? 'var(--dnb-text-3)'
+              : 'var(--dnb-accent, #38bdf8)'
+          const chipLabel = activePolicy === 'smart'
+            ? bi('✦ 智选压缩', '✦ Smart')
+            : activePolicy === 'threshold'
+              ? bi(`📏 定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`, `📏 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`)
+              : activePolicy === 'cold'
+                ? bi('🧊 冷缓存', '🧊 Cold')
+                : bi('压缩：关', 'Compact: Off')
+          const policyTip = activePolicy === 'off'
+            ? bi('当前已关闭自动压缩与冷缓存裁剪。点此打开控制面板选择策略。', 'Context compaction is OFF. Click to choose a mode.')
+            : `${bi(policyMeta.tipZh, policyMeta.tipEn)} ${bi('点此切换压缩策略。', 'Click to switch strategy.')}`
+          return h('button', {
+            type: 'button',
+            className: 'dnb-sec-chip',
+            'data-cui-quick-smart-compact': '1',
+            'data-active': activePolicy !== 'off' ? '1' : '0',
+            'data-cui-tip-title': bi(policyMeta.tipTitleZh, policyMeta.tipTitleEn),
+            'data-cui-tip-meta': bi(policyMeta.tipMetaZh, policyMeta.tipMetaEn),
+            'data-cui-tip': policyTip,
+            onClick: () => patch({ tacticalMenuOpen: !view.tacticalMenuOpen, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
+          },
+            h('span', {
+              style: {
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                flexShrink: 0,
+                background: dotColor,
+              },
+            }),
+            chipLabel,
+            smartWaitingTier ? h('span', { style: { fontSize: 9.5, color: 'var(--dnb-amber)', marginLeft: 1 } }, bi('·待L2', '·L2+')) : null,
           )
         })(),
         showTargetChips

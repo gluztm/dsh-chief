@@ -1475,8 +1475,10 @@ export function HandoffTab({ view, themeId = '' }) {
           (() => {
             const tact = meta.tacticalModes || {}
             const extCfg = meta.extensions || meta.extensionsMeta || {}
-            const smartOn = Boolean(tact.smartCompact)
-            const coldOn = tact.coldResumeEnabled !== false
+            const compactPolicy = tact.autoCompact
+              ? (tact.smartCompact ? 'smart' : 'threshold')
+              : (tact.coldResumeEnabled !== false ? 'cold' : 'off')
+            const coldOn = compactPolicy === 'cold'
             const coldAuto = Boolean(tact.coldResumeAutoSilent)
             const ttlMin = Number(tact.coldCacheTtlMin) || 60
             const minTok = Number(tact.coldResumeMinTokens) || 60000
@@ -1484,7 +1486,26 @@ export function HandoffTab({ view, themeId = '' }) {
             const retireMin = Number(tact.subagentRetireAfterMin) || 10
             const presDnd = Boolean(extCfg.presenceDnd)
             const smartMeta = COMPACT_MODES_META.smart
+            const thresholdMeta = COMPACT_MODES_META.threshold
             const coldMeta = COMPACT_MODES_META.cold
+            const policySummaryZh = compactPolicy === 'cold'
+              ? `🧊 冷缓存 ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K`
+              : compactPolicy === 'smart'
+                ? '✦ 智选压缩'
+                : compactPolicy === 'threshold'
+                  ? '📏 定额自动压缩'
+                  : '压缩已关'
+            const setCompactPolicy = (modeKey) => {
+              if (modeKey === 'cold') {
+                void updateSecConfig({ tacticalModes: { autoCompact: false, smartCompact: false, coldResumeEnabled: true } })
+              } else if (modeKey === 'smart') {
+                void updateSecConfig({ tacticalModes: { autoCompact: true, smartCompact: true, coldResumeEnabled: false } })
+              } else if (modeKey === 'threshold') {
+                void updateSecConfig({ tacticalModes: { autoCompact: true, smartCompact: false, coldResumeEnabled: false } })
+              } else {
+                void updateSecConfig({ tacticalModes: { autoCompact: false, smartCompact: false, coldResumeEnabled: false } })
+              }
+            }
             return h(
               AccCard,
               {
@@ -1494,84 +1515,118 @@ export function HandoffTab({ view, themeId = '' }) {
                 'data-cui-hygiene-card': '1',
                 icon: h(Icon, { name: 'archive', size: 13.5, style: { color: 'var(--dnb-text-2)' } }),
                 title: bi('长程防膨胀与伴侣勿扰', 'Bloat Prevention & Companion Hygiene'),
-                badges: h('span', { className: 'dnb-acc-badge', 'data-tone': coldOn ? 'green' : 'muted' },
-                  coldOn ? bi('防膨胀开启', 'Hygiene On') : bi('已关闭', 'Off')),
-                preview: bi(`${smartOn ? '✦ 智选压缩开 · ' : ''}裁剪冷缓存 ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · 子代理 ≥${retireMin}m 沉淀`, `${smartOn ? '✦ Smart Compact ON · ' : ''}Cold Trim ≥${ttlMin}m / ${(minTok / 1000).toFixed(0)}K · Retire ≥${retireMin}m`),
+                badges: h('span', { className: 'dnb-acc-badge', 'data-tone': compactPolicy !== 'off' ? 'green' : 'muted' },
+                  compactPolicy !== 'off' ? bi('防膨胀开启', 'Hygiene On') : bi('已关闭', 'Off')),
+                preview: bi(`${policySummaryZh} · 子代理 ≥${retireMin}m 沉淀`, `${policySummaryZh} · Retire ≥${retireMin}m`),
                 bodyStyle: { padding: 0 },
               },
               h('div', {
                 className: 'dnb-cell',
-                style: { justifyContent: 'space-between', gap: 8 },
-                'data-cui-settings-smart-compact': '1',
-                'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
-                'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
-                'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
+                style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
               },
-                h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('✦ 智选压缩', '✦ Smart Compact')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('任务收口时先存档再压缩（需 L2/L3）', 'Save & compact on phase wrap-up (L2/L3)'))),
-                h(Switch, { checked: smartOn, onChange: on => void updateSecConfig({ tacticalModes: { smartCompact: on, ...(on ? { autoCompact: true } : {}) } }) })),
+                h('div', { style: { minWidth: 0, flex: '1 1 200px' } },
+                  h('div', { style: { fontSize: 12 } }, bi('上下文压缩策略（3 选 1 互斥）', 'Context Compaction Strategy (Exclusive)')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
+                    compactPolicy === 'cold'
+                      ? bi('续跑冷缓存会把全部上下文重啃一遍；热聊不打断，过期先裁旧输出再压', 'Idle-only: preserves warm KV cache; prunes stale outputs after TTL')
+                      : compactPolicy === 'smart'
+                        ? bi('阶段收口时立刻存档并压缩（不等待缓存变冷），需 L2/L3 权限', 'Archives & compacts on phase wrap-up without waiting for idle (L2/L3)')
+                        : compactPolicy === 'threshold'
+                          ? bi('达到设定的占用比例或 Token 水位时先存档再压缩', 'Archives & compacts at fixed % or token quota')
+                          : bi('已关闭自动压缩与冷缓存裁剪', 'Auto compaction and cold-cache trimming disabled'))),
+                h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', flexShrink: 0 } },
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    'data-cui-settings-cold-compact': '1',
+                    'data-tone': compactPolicy === 'cold' ? 'accent' : undefined,
+                    'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+                    'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
+                    'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
+                    onClick: () => setCompactPolicy('cold'),
+                  }, bi('🧊 冷缓存', '🧊 Cold')),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    'data-cui-settings-smart-compact': '1',
+                    'data-tone': compactPolicy === 'smart' ? 'accent' : undefined,
+                    'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
+                    'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
+                    'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
+                    onClick: () => setCompactPolicy('smart'),
+                  }, bi('✦ 智选', '✦ Smart')),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    'data-cui-settings-threshold-compact': '1',
+                    'data-tone': compactPolicy === 'threshold' ? 'accent' : undefined,
+                    'data-cui-tip-title': bi(thresholdMeta.tipTitleZh, thresholdMeta.tipTitleEn),
+                    'data-cui-tip-meta': bi(thresholdMeta.tipMetaZh, thresholdMeta.tipMetaEn),
+                    'data-cui-tip': bi(thresholdMeta.tipZh, thresholdMeta.tipEn),
+                    onClick: () => setCompactPolicy('threshold'),
+                  }, bi('📏 定额', '📏 Quota')),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    'data-cui-settings-compact-off': '1',
+                    'data-tone': compactPolicy === 'off' ? 'accent' : undefined,
+                    onClick: () => setCompactPolicy('off'),
+                  }, bi('关闭', 'Off')),
+                )),
               h('div', {
                 className: 'dnb-cell',
-                style: { justifyContent: 'space-between', gap: 8 },
-                'data-cui-settings-cold-compact': '1',
-                'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
-                'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
-                'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
-              },
-                h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('🧊 裁剪冷缓存', '🧊 Trim Cold Cache')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('续跑冷缓存会把全部上下文重啃一遍；先裁旧输出再压省钱', 'Resuming cold cache re-reads all context; trim stale outputs first'))),
-                h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) })),
-              h('div', {
-                className: 'dnb-cell',
-                style: { justifyContent: 'space-between', gap: 8 },
+                style: { justifyContent: 'space-between', gap: 8, opacity: coldOn ? 1 : 0.55 },
                 'data-cui-settings-cold-auto-trim': '1',
                 'data-cui-tip-title': bi('到点自动裁剪（仅 L3 生效）', 'Auto-Trim on Idle (L3 Only)'),
                 'data-cui-tip-meta': bi('仅 L3 自动 · 默认关', 'L3 Guarded'),
-                'data-cui-tip': bi('仅 L3 参谋长 + 本开关开启时才自动裁剪；L0–L2 只给建议。', 'Auto-trims ONLY in L3 Chief mode with this toggle; L0–L2 suggest only.'),
+                'data-cui-tip': bi('仅选中「🧊 冷缓存」且为 L3 参谋长模式时才会自动裁剪；L0–L2 只给建议。', 'Auto-trims ONLY when Cold Cache is active in L3 Chief mode; L0–L2 suggest only.'),
               },
                 h('div', { style: { minWidth: 0 } },
                   h('div', { style: { fontSize: 12 } }, bi('到点自动裁剪（仅 L3 生效）', 'Auto-Trim on Idle (L3 Only)')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('仅 L3 参谋长 + 本开关开启才自动执行，L0–L2 只给建议', 'Runs automatically only in L3 Chief; L0–L2 suggest only'))),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
+                    coldOn
+                      ? bi('仅 L3 参谋长 + 本开关开启才自动执行，L0–L2 只给建议', 'Runs automatically only in L3 Chief; L0–L2 suggest only')
+                      : bi('需先选「🧊 冷缓存」模式；仅 L3 参谋长生效', 'Switch to Cold Cache mode above; L3 Chief only'))),
                 h(Switch, { checked: coldAuto, disabled: !coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeAutoSilent: on } }) })),
-              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
-                h('span', { style: { fontSize: 12 } }, bi('冷缓存时长 (分) / 门槛 (Tokens)', 'Cold TTL (min) / Min Tokens')),
-                h('div', { style: { display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' } },
-                  [15, 30, 60, 120].map(m =>
-                    h('button', {
-                      key: m,
-                      type: 'button',
-                      className: 'dnb-mini-btn',
-                      'data-tone': ttlMin === m ? 'accent' : undefined,
-                      onClick: () => void updateSecConfig({ tacticalModes: { coldCacheTtlMin: m } }),
-                    }, m >= 60 ? `${m / 60}h` : `${m}m`),
-                  ),
-                  h('input', {
-                    type: 'number',
-                    min: 5,
-                    max: 720,
-                    className: 'dnb-input',
-                    style: { width: 64, height: 24, fontSize: 11.5 },
-                    defaultValue: ttlMin,
-                    onBlur: e => {
-                      const v = Math.min(720, Math.max(5, Math.round(Number(e.target.value) || 60)))
-                      if (v !== ttlMin) void updateSecConfig({ tacticalModes: { coldCacheTtlMin: v } })
-                    },
-                  }),
-                  h('input', {
-                    type: 'number',
-                    min: 5000,
-                    max: 200000,
-                    step: 5000,
-                    className: 'dnb-input',
-                    style: { width: 84, height: 24, fontSize: 11.5 },
-                    defaultValue: minTok,
-                    onBlur: e => {
-                      const v = Math.min(200000, Math.max(5000, Math.round(Number(e.target.value) || 60000)))
-                      if (v !== minTok) void updateSecConfig({ tacticalModes: { coldResumeMinTokens: v } })
-                    },
-                  }))),
+              coldOn
+                ? h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
+                    h('span', { style: { fontSize: 12 } }, bi('冷缓存时长 (分) / 门槛 (Tokens)', 'Cold TTL (min) / Min Tokens')),
+                    h('div', { style: { display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' } },
+                      [15, 30, 60, 120].map(m =>
+                        h('button', {
+                          key: m,
+                          type: 'button',
+                          className: 'dnb-mini-btn',
+                          'data-tone': ttlMin === m ? 'accent' : undefined,
+                          onClick: () => void updateSecConfig({ tacticalModes: { coldCacheTtlMin: m } }),
+                        }, m >= 60 ? `${m / 60}h` : `${m}m`),
+                      ),
+                      h('input', {
+                        type: 'number',
+                        min: 5,
+                        max: 720,
+                        className: 'dnb-input',
+                        style: { width: 64, height: 24, fontSize: 11.5 },
+                        defaultValue: ttlMin,
+                        onBlur: e => {
+                          const v = Math.min(720, Math.max(5, Math.round(Number(e.target.value) || 60)))
+                          if (v !== ttlMin) void updateSecConfig({ tacticalModes: { coldCacheTtlMin: v } })
+                        },
+                      }),
+                      h('input', {
+                        type: 'number',
+                        min: 5000,
+                        max: 200000,
+                        step: 5000,
+                        className: 'dnb-input',
+                        style: { width: 84, height: 24, fontSize: 11.5 },
+                        defaultValue: minTok,
+                        onBlur: e => {
+                          const v = Math.min(200000, Math.max(5000, Math.round(Number(e.target.value) || 60000)))
+                          if (v !== minTok) void updateSecConfig({ tacticalModes: { coldResumeMinTokens: v } })
+                        },
+                      })))
+                : null,
               h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
                 h('div', { style: { minWidth: 0 } },
                   h('div', { style: { fontSize: 12 } }, bi('已完成子代理自动沉淀（不删原日志）', 'Auto-Archive Completed Subagents')),
