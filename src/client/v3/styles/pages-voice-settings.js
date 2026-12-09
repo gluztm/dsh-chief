@@ -538,8 +538,8 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
   }
   .dnb-panel.cui-v3-host[data-cui-theme="glass"] .cui-kpi-card {
     background: rgb(22 30 44 / min(.72, calc(var(--dsh-skin-bubble-alpha, .52) * .80)));
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 14px)) saturate(1.36);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 14px)) saturate(1.36);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border-color: var(--cui-mica-rim-soft);
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="glass"] .cui-kpi-card {
@@ -558,7 +558,7 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
-      align-items: start;
+      align-items: stretch;
     }
     .dnb-panel.cui-v3-host.dnb-main:not(.dnb-dock) .cui-doc-list > [data-expanded="1"],
     .dnb-panel.cui-v3-host.dnb-main:not(.dnb-dock) .cui-mem-list > [data-expanded="1"] {
@@ -595,8 +595,8 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     border-radius: 12px;
     padding: 15px 18px;
     background: rgba(18, 24, 42, 0.94);
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 10px)) saturate(1.18);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 10px)) saturate(1.18);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   html[data-ds-theme-source="light"] .cui-host-settings {
     color: #172133;

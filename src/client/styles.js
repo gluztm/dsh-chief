@@ -23,7 +23,7 @@
  */
 
 import { React, h } from './react-runtime.js'
-import { detectHostTheme, isHostLightTheme, expandLightThemeSelectors } from './styles/theme.js'
+import { detectHostTheme, isHostLightTheme, expandLightThemeSelectors, ensureHeadStyleTag } from './styles/theme.js'
 import { CSS_BASE } from './styles/base.js'
 import { CSS_MODALS } from './styles/modals.js'
 import { CSS_ARCHIVES } from './styles/archives.js'
@@ -53,7 +53,8 @@ const STYLE_SHEETS = [
 
 const RESOLVED_CSS = expandLightThemeSelectors(STYLE_SHEETS.join('\n'))
 
-export function Style() {
+export const Style = (typeof React.memo === 'function' ? React.memo : (fn) => fn)(function Style() {
+  const mountedInHead = ensureHeadStyleTag('dnb-chief-base-style', 'data-dnb', '3', RESOLVED_CSS)
   if (typeof document !== 'undefined' && document.documentElement) {
     const initial = detectHostTheme()
     if (document.documentElement.getAttribute('data-dnb-theme') !== initial) {
@@ -61,6 +62,7 @@ export function Style() {
     }
   }
   React.useEffect(() => {
+    ensureHeadStyleTag('dnb-chief-base-style', 'data-dnb', '3', RESOLVED_CSS)
     if (typeof document === 'undefined' || !document.documentElement) return undefined
     const root = document.documentElement
     if (typeof document.getElementById === 'function' && !document.getElementById('dnb-custom-skin-style')) {
@@ -84,5 +86,5 @@ export function Style() {
     }
     return () => obs.disconnect()
   }, [])
-  return h('style', { 'data-dnb': '3' }, RESOLVED_CSS)
-}
+  return mountedInHead ? null : h('style', { 'data-dnb': '3' }, RESOLVED_CSS)
+})

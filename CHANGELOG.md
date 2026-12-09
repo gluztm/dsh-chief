@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Pipe B（`chiefPersona`，完全隔离于 `@lead` 对话）**：提供 `say` / `remember` / `retract` / `complete`，内置凭据密钥硬拒绝、仅写入 `category: 'vibe'`（`source: 'satellite:<id>'`, `weight: 'low'`，前端归入 `bond` 簇）、共享每日娱乐预算 `entertainmentLedger` 以及托管/免打扰（`dnd`）自动降级。
   - **`chiefEvents` & Presence 推导**：覆蓋 `turn-start` / `turn-end` / `digest-updated` / `approval-*` / `guard-blocked` / `session-compact` / `task-done` / `advisor-state` / `dream-state` / `voice-state` / `speak` / `presence-mode` 共 13 类全脱敏事件流与 `dnd / away / working / casual` 状态推导，10 个安全内核 MD5 锁定文件零变动。
 - **前端 `dshChiefUi` 与官方子插槽**：通过 `children` 规范暴露 `chief.panel.{tabs,statusBadges}`、`chief.conv.{tabs,statusBadges}` 与 `chief.settings.extensions`，在 DSH 原生设置与主面板迁移卡挂载 `CuiSatellitesCard`。
+- **单层静态毛玻璃与渲染稳定性根治**：将跟随壁纸通透（`hostGlass`）与「晨雾琉璃」主舞台的多层/逐卡 `backdrop-filter` 收敛为容器外层单通道静态 `::before` 模糊，消除滚动容器内数十张记忆/资料卡并发合成导致的 Chromium ANGLE RenderPass 丢图与横纹撕裂；同时将 `<Style>` / `<CuiStyle>` 改为 `<head>` 单例按序注入（`dnb-chief-base-style` → `dnb-chief-v3-style`）并回收闲置 `will-change` 与滚动阶段合成隔离，新增 `H7` 渲染防退化门禁。
 
 ## [2.5.0] - 2026-12-09
 

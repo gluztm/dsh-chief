@@ -393,19 +393,9 @@ export const CSS_CUI_PAGES_CORE = `
     background-repeat: var(--dnb-canvas-bg-repeat, repeat) !important;
     border-color: var(--dnb-canvas-border, var(--cui-border-strong)) !important;
     box-shadow: var(--dnb-canvas-shadow, none) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     transition: background-color 0.2s ease, border-color 0.2s ease;
-  }
-  .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-canvas {
-    backdrop-filter: blur(16px) saturate(1.32) !important;
-    -webkit-backdrop-filter: blur(16px) saturate(1.32) !important;
-  }
-  .dnb-panel.cui-v3-host[data-cui-host-glass="1"] .dnb-canvas {
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 10px)) saturate(1.16);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 10px)) saturate(1.16);
-  }
-  .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .dnb-canvas {
-    backdrop-filter: blur(8px) saturate(1.12);
-    -webkit-backdrop-filter: blur(8px) saturate(1.12);
   }
   .dnb-panel.cui-v3-host .dnb-toast {
     background-color: var(--cui-card);
@@ -988,8 +978,8 @@ export const CSS_CUI_PAGES_CORE = `
     border-radius: 12px !important;
     border: 1px solid var(--cui-mica-rim-soft) !important;
     background: var(--cui-mica-card-raised) !important;
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.28);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.28);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     box-shadow: var(--cui-mica-edge), 0 4px 16px rgba(2, 14, 10, 0.16) !important;
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-acc-card {
@@ -1076,14 +1066,14 @@ export const CSS_CUI_PAGES_CORE = `
   .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-liquid-canvas {
     border-radius: 14px !important;
     border: 1px solid var(--cui-mica-rim-soft) !important;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-liquid-membrane {
     border-radius: 12px !important;
     border: 1px solid var(--cui-border-strong) !important;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-preset-card,
   .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-ledger-chip,

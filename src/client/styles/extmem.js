@@ -431,8 +431,8 @@ export const CSS_EXTMEM = `
   .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-extmem-sky[data-sky-mode="2d"],
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"] .dnb-extmem-sky[data-sky-mode="2d"],
   .dnb-panel[data-dnb-skin="custom"] .dnb-extmem-sky[data-sky-mode="2d"] {
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 16px)) saturate(1.30);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 16px)) saturate(1.30);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   .dnb-extmem-sky[data-sky-mode="3d"] {
     background-color: #020409;

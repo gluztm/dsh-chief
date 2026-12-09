@@ -334,8 +334,8 @@ export const CSS_CUI_PAGES_VAULT = `
     border-radius: 0;
   }
   [data-cui-theme="glass"] .cui-desk-stage {
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   /* 6.2b 认知桌面原地调控设置面板 */
@@ -732,8 +732,8 @@ export const CSS_CUI_PAGES_VAULT = `
     background: color-mix(in srgb, var(--cui-accent) 6%, var(--cui-card));
   }
   [data-cui-theme="glass"] .cui-chief-desk-bar {
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   [data-cui-theme="prism"] .cui-chief-desk-bar {
     border-radius: 0;

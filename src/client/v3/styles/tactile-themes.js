@@ -615,7 +615,7 @@ ${cuiTacLightRules([
     --cui-t-card-border-hover: rgba(124, 204, 230, 0.44);
     --cui-t-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 6px 20px rgba(2, 8, 18, 0.30);
     --cui-t-card-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 24px rgba(2, 8, 18, 0.38);
-    --cui-t-card-backdrop: blur(14px) saturate(1.30);
+    --cui-t-card-backdrop: none;
     --cui-t-well-bg: rgba(14, 20, 32, 0.62);
     --cui-t-well-border: rgba(206, 226, 248, 0.14);
     --cui-t-well-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -1278,8 +1278,8 @@ ${cuiTacLightRules([
     border: 1px solid var(--cui-t-card-border, var(--cui-border));
     background: var(--cui-t-card-bg, var(--cui-card));
     box-shadow: var(--cui-t-card-shadow, none);
-    backdrop-filter: var(--cui-t-card-backdrop, blur(10px) saturate(1.18));
-    -webkit-backdrop-filter: var(--cui-t-card-backdrop, blur(10px) saturate(1.18));
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     color: var(--cui-text);
     transition: border-color 160ms ease, box-shadow 180ms ease;
   }

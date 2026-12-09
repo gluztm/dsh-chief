@@ -145,8 +145,10 @@ export const CSS_CUI_INTERACTIONS = `
     display: inline-block;
     white-space: pre;
     transform-origin: 50% 88%;
-    will-change: transform, color, opacity;
     transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+  }
+  .cui-chief-pat-btn[data-patting="1"] .cui-chief-char {
+    will-change: transform, opacity;
   }
   .cui-chief-pat-btn:hover .cui-chief-char {
     transform: translateY(-0.6px);

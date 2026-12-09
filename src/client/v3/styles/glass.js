@@ -230,8 +230,8 @@ export const CSS_CUI_GLASS = `
     border-radius: 14px;
     border: 1px solid var(--cui-mica-rim-soft);
     background: var(--cui-mica-card);
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
+    backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.42);
+    -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.42);
     box-shadow: var(--cui-mica-edge), var(--cui-mica-drop);
   }
   html[data-ds-theme-source="light"] .cui-cdx-shell .cui-rail {
@@ -289,8 +289,8 @@ export const CSS_CUI_GLASS = `
     border-radius: 13px;
     border: 1px solid var(--cui-mica-rim-soft);
     background: var(--cui-mica-card-raised);
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
+    backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.42);
+    -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.42);
     box-shadow: var(--cui-mica-edge), 0 4px 14px rgba(0, 0, 0, 0.16);
   }
   html[data-ds-theme-source="light"] .cui-cdx-float-bar {
@@ -298,13 +298,30 @@ export const CSS_CUI_GLASS = `
     box-shadow: var(--cui-mica-edge), 0 2px 10px rgba(24, 38, 62, 0.06);
   }
   .cui-cdx-float-stage {
+    position: relative;
+    isolation: isolate;
     border-radius: 13px;
     border: 1px solid var(--cui-mica-rim-soft);
     background-color: var(--cui-mica-card-raised);
     background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 38%, rgba(86, 180, 211, 0.03) 100%);
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     box-shadow: var(--cui-mica-edge), var(--cui-mica-drop);
+  }
+  .cui-cdx-float-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    z-index: 0;
+    pointer-events: none;
+    backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.32);
+    -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.32);
+  }
+  .cui-cdx-float-stage > .cui-stage,
+  .cui-cdx-float-stage > .cui-banner {
+    position: relative;
+    z-index: 1;
   }
   html[data-ds-theme-source="light"] .cui-cdx-float-stage {
     border-color: rgba(255, 255, 255, 0.78);
@@ -401,8 +418,9 @@ export const CSS_CUI_GLASS = `
     border-radius: 12px;
     background: var(--cui-mica-card-raised);
     border: 1px solid var(--cui-mica-rim-soft);
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.25);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.25);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    contain: layout style;
     box-shadow: var(--cui-mica-edge), var(--cui-bevel);
   }
   html[data-ds-theme-source="light"] .cui-cdx-section {
@@ -632,8 +650,9 @@ export const CSS_CUI_GLASS = `
   .cui-cdx-card {
     border-radius: 11px;
     background: rgb(22 30 44 / min(.72, calc(var(--dsh-skin-bubble-alpha, .52) * .80)));
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 14px)) saturate(1.36);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 14px)) saturate(1.36);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    contain: layout style;
     border: 1px solid var(--cui-mica-rim-soft);
     box-shadow: var(--cui-mica-edge);
     overflow: hidden;
@@ -734,8 +753,8 @@ export const CSS_CUI_GLASS = `
     border-radius: 24px;
     border: 1px solid var(--cui-mica-rim);
     background: var(--cui-mica-card-raised);
-    backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.3);
-    -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.3);
+    backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.3);
+    -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.3);
     box-shadow: var(--cui-mica-edge), 0 4px 14px rgba(0, 0, 0, 0.22);
     display: flex;
     align-items: center;

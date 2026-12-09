@@ -64,3 +64,39 @@ export function expandLightThemeSelectors(cssText) {
       + `${indent}html[data-ds-theme-source="light"]${sel}${tail}`,
   )
 }
+
+/**
+ * Idempotently mounts or updates a single global <style> tag in document.head while
+ * preserving cascade order (base -> v3 -> custom-skin) and avoiding per-mount Blink StyleSheet churn.
+ */
+export function ensureHeadStyleTag(id, attrName, attrVal, cssText) {
+  if (typeof document === 'undefined') return false
+  try {
+    const head = document.head || document.documentElement
+    if (!head || typeof document.createElement !== 'function' || typeof head.appendChild !== 'function') return false
+    let styleEl = typeof document.getElementById === 'function' ? document.getElementById(id) : null
+    if (!styleEl && typeof document.querySelector === 'function') {
+      styleEl = document.querySelector(`style[${attrName}="${attrVal}"]`)
+    }
+    if (!styleEl) {
+      styleEl = document.createElement('style')
+      styleEl.id = id
+      styleEl.setAttribute(attrName, attrVal)
+      const v3El = id === 'dnb-chief-base-style' && typeof document.getElementById === 'function'
+        ? document.getElementById('dnb-chief-v3-style')
+        : null
+      const customEl = typeof document.getElementById === 'function'
+        ? document.getElementById('dnb-custom-skin-style')
+        : null
+      const anchor = (v3El && v3El.parentNode === head)
+        ? v3El
+        : ((customEl && customEl.parentNode === head) ? customEl : null)
+      if (anchor && typeof head.insertBefore === 'function') head.insertBefore(styleEl, anchor)
+      else head.appendChild(styleEl)
+    }
+    if (styleEl.textContent !== cssText) styleEl.textContent = cssText
+    return true
+  } catch {
+    return false
+  }
+}

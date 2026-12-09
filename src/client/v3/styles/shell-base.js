@@ -179,6 +179,8 @@ export const CSS_CUI_SHELL_BASE = `
 
   /* ------------------------------------------------ Root Workbench Shell */
   .cui-root {
+    position: relative;
+    isolation: isolate;
     flex: 1 1 auto;
     min-height: 0;
     min-width: 0;
@@ -291,6 +293,8 @@ export const CSS_CUI_SHELL_BASE = `
 
   /* Main Right Column */
   .cui-main {
+    position: relative;
+    z-index: 4;
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
@@ -503,6 +507,11 @@ export const CSS_CUI_SHELL_BASE = `
 
   /* Scroll Stage */
   .cui-stage {
+    position: relative;
+    z-index: 1;
+    isolation: isolate;
+    overscroll-behavior: contain;
+    contain: layout style;
     flex: 1 1 auto;
     min-height: 0;
     min-width: 0;
@@ -717,6 +726,7 @@ export const CSS_CUI_SHELL_BASE = `
     border: 1px solid var(--cui-border);
     border-radius: var(--cui-card-radius);
     box-shadow: var(--cui-bevel);
+    contain: layout style;
     transition: border-color .12s ease, background .12s ease;
   }
   .cui-card:hover {

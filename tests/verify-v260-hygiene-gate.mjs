@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * verify-v260-hygiene-gate.mjs — DSH Chief v2.6.0 Long-Horizon Bloat Prevention Gate (H1-H6)
+ * verify-v260-hygiene-gate.mjs — DSH Chief v2.6.0 Long-Horizon Bloat Prevention & Render Hygiene Gate (H1-H7)
  */
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
@@ -275,7 +275,83 @@ async function run() {
     const rRestore = await callRoute('/api/dsh-chief/hygiene/retire-subagents', { session: sidOn, action: 'restore', target: subId })
     assert.equal(rRestore.json.ok, true)
     console.log('[H6 PASS] Hygiene HTTP routes & fail-closed guards verified')
-    console.log('V260_HYGIENE_GATE OK (H1-H6=6/6)')
+
+    // H7: Single-pass GPU backdrop hygiene, compositor layer bounds & singleton head <style> injection
+    const readClient = (rel) => fs.readFileSync(path.join(PKG, 'src/client', rel), 'utf8')
+    const classThemeCss = readClient('v3/styles/class-theme.js')
+    const glassCss = readClient('v3/styles/glass.js')
+    const tactileCss = readClient('v3/styles/tactile-themes.js')
+    const interactionsCss = readClient('v3/styles/interactions.js')
+    const shellBaseCss = readClient('v3/styles/shell-base.js')
+    const baseStylesSrc = readClient('styles.js')
+    const v3StylesSrc = readClient('v3/styles.js')
+
+    assert.ok(
+      classThemeCss.includes('host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"])::before'),
+      'H7 hostGlass must use single static ::before backdrop layer',
+    )
+    assert.ok(
+      /\.dnb-panel\.cui-v3-host\[data-cui-host-glass="1"\]:not\(\[data-cui-theme="glass"\]\):not\(\[data-dnb-skin="custom"\]\)\s+\.cui-card[\s\S]*?backdrop-filter:\s*none\s*!important/.test(classThemeCss),
+      'H7 hostGlass per-card rules must disable per-card backdrop-filter',
+    )
+    assert.ok(glassCss.includes('.cui-cdx-float-stage::before'), 'H7 glass stage must use single static ::before blur layer')
+    const cdxSectionBlock = glassCss.match(/\.cui-cdx-section\s*\{[^}]+\}/)?.[0] || ''
+    const cdxCardBlock = glassCss.match(/\.cui-cdx-card\s*\{[^}]+\}/)?.[0] || ''
+    assert.ok(cdxSectionBlock.includes('backdrop-filter: none'), 'H7 .cui-cdx-section must not nest backdrop-filter')
+    assert.ok(cdxCardBlock.includes('backdrop-filter: none'), 'H7 .cui-cdx-card must disable per-card backdrop-filter')
+    assert.equal(tactileCss.includes('--cui-t-card-backdrop: blur('), false, 'H7 tactile-themes must not set blur on --cui-t-card-backdrop')
+    assert.ok(tactileCss.includes('--cui-t-card-backdrop: none;'), 'H7 glass tactile card backdrop must stay none')
+
+    const idleCharBlock = interactionsCss.match(/\.cui-chief-char\s*\{[^}]+\}/)?.[0] || ''
+    assert.equal(idleCharBlock.includes('will-change'), false, 'H7 idle .cui-chief-char must not hold permanent will-change layer')
+    assert.ok(interactionsCss.includes('.cui-chief-pat-btn[data-patting="1"] .cui-chief-char'), 'H7 patting state dynamically enables will-change')
+
+    const stageBlock = shellBaseCss.match(/\.cui-stage\s*\{[^}]+\}/)?.[0] || ''
+    assert.ok(stageBlock.includes('isolation: isolate'), 'H7 .cui-stage isolates GPU compositing')
+    assert.ok(stageBlock.includes('overscroll-behavior: contain'), 'H7 .cui-stage contains overscroll')
+
+    assert.ok(baseStylesSrc.includes('dnb-chief-base-style'), 'H7 styles.js uses singleton head id dnb-chief-base-style')
+    assert.ok(v3StylesSrc.includes('dnb-chief-v3-style'), 'H7 v3/styles.js uses singleton head id dnb-chief-v3-style')
+
+    const themeUtilMod = await import(modUrl('src/client/styles/theme.js'))
+    const prevDoc = globalThis.document
+    const mockNodes = []
+    const mockHead = {
+      appendChild(el) {
+        el.parentNode = mockHead
+        if (!mockNodes.includes(el)) mockNodes.push(el)
+        return el
+      },
+      insertBefore(el, ref) {
+        el.parentNode = mockHead
+        const idx = mockNodes.indexOf(ref)
+        if (idx >= 0) mockNodes.splice(idx, 0, el)
+        else mockNodes.push(el)
+        return el
+      },
+    }
+    globalThis.document = {
+      head: mockHead,
+      documentElement: mockHead,
+      createElement(tag) {
+        return { tagName: tag.toUpperCase(), id: '', attrs: {}, textContent: '', setAttribute(k, v) { this.attrs[k] = v } }
+      },
+      getElementById(id) { return mockNodes.find((n) => n.id === id) || null },
+      querySelector() { return null },
+    }
+    try {
+      assert.equal(themeUtilMod.ensureHeadStyleTag('dnb-chief-v3-style', 'data-cui', '3', '.a{}'), true)
+      assert.equal(themeUtilMod.ensureHeadStyleTag('dnb-chief-base-style', 'data-dnb', '3', '.b{}'), true)
+      assert.equal(themeUtilMod.ensureHeadStyleTag('dnb-chief-base-style', 'data-dnb', '3', '.b{}'), true)
+      assert.equal(mockNodes.length, 2, 'H7 ensureHeadStyleTag deduplicates repeated injections')
+      assert.equal(mockNodes[0].id, 'dnb-chief-base-style', 'H7 ensureHeadStyleTag preserves base -> v3 cascade order')
+      assert.equal(mockNodes[1].id, 'dnb-chief-v3-style')
+    } finally {
+      if (prevDoc === undefined) delete globalThis.document
+      else globalThis.document = prevDoc
+    }
+    console.log('[H7 PASS] Single-pass backdrop hygiene, compositor isolation & singleton head style verified')
+    console.log('V260_HYGIENE_GATE OK (H1-H7=7/7)')
   } finally {
     try { unsub(); bus.dispose() } catch {}
     for (const [k, v] of Object.entries(prevEnv)) {

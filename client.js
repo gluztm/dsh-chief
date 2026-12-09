@@ -690,6 +690,42 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * Idempotently mounts or updates a single global <style> tag in document.head while
+     * preserving cascade order (base -> v3 -> custom-skin) and avoiding per-mount Blink StyleSheet churn.
+     */
+    function ensureHeadStyleTag(id, attrName, attrVal, cssText) {
+      if (typeof document === 'undefined') return false
+      try {
+        const head = document.head || document.documentElement
+        if (!head || typeof document.createElement !== 'function' || typeof head.appendChild !== 'function') return false
+        let styleEl = typeof document.getElementById === 'function' ? document.getElementById(id) : null
+        if (!styleEl && typeof document.querySelector === 'function') {
+          styleEl = document.querySelector(`style[${attrName}="${attrVal}"]`)
+        }
+        if (!styleEl) {
+          styleEl = document.createElement('style')
+          styleEl.id = id
+          styleEl.setAttribute(attrName, attrVal)
+          const v3El = id === 'dnb-chief-base-style' && typeof document.getElementById === 'function'
+            ? document.getElementById('dnb-chief-v3-style')
+            : null
+          const customEl = typeof document.getElementById === 'function'
+            ? document.getElementById('dnb-custom-skin-style')
+            : null
+          const anchor = (v3El && v3El.parentNode === head)
+            ? v3El
+            : ((customEl && customEl.parentNode === head) ? customEl : null)
+          if (anchor && typeof head.insertBefore === 'function') head.insertBefore(styleEl, anchor)
+          else head.appendChild(styleEl)
+        }
+        if (styleEl.textContent !== cssText) styleEl.textContent = cssText
+        return true
+      } catch {
+        return false
+      }
+    }
+
     // === [module: src/client/custom-theme.js] ===
     /**
      * src/client/custom-theme.js — 零依赖自定义 DIY 主题色彩引擎与图片提色器
@@ -15914,8 +15950,8 @@ window.__ModuleLoader__.load({
       .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-extmem-sky[data-sky-mode="2d"],
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"] .dnb-extmem-sky[data-sky-mode="2d"],
       .dnb-panel[data-dnb-skin="custom"] .dnb-extmem-sky[data-sky-mode="2d"] {
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 16px)) saturate(1.30);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 16px)) saturate(1.30);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
       }
       .dnb-extmem-sky[data-sky-mode="3d"] {
         background-color: #020409;
@@ -20445,7 +20481,8 @@ window.__ModuleLoader__.load({
 
     const RESOLVED_CSS = expandLightThemeSelectors(STYLE_SHEETS.join('\n'))
 
-    function Style() {
+    const Style = (typeof React.memo === 'function' ? React.memo : (fn) => fn)(function Style() {
+      const mountedInHead = ensureHeadStyleTag('dnb-chief-base-style', 'data-dnb', '3', RESOLVED_CSS)
       if (typeof document !== 'undefined' && document.documentElement) {
         const initial = detectHostTheme()
         if (document.documentElement.getAttribute('data-dnb-theme') !== initial) {
@@ -20453,6 +20490,7 @@ window.__ModuleLoader__.load({
         }
       }
       React.useEffect(() => {
+        ensureHeadStyleTag('dnb-chief-base-style', 'data-dnb', '3', RESOLVED_CSS)
         if (typeof document === 'undefined' || !document.documentElement) return undefined
         const root = document.documentElement
         if (typeof document.getElementById === 'function' && !document.getElementById('dnb-custom-skin-style')) {
@@ -20476,8 +20514,8 @@ window.__ModuleLoader__.load({
         }
         return () => obs.disconnect()
       }, [])
-      return h('style', { 'data-dnb': '3' }, RESOLVED_CSS)
-    }
+      return mountedInHead ? null : h('style', { 'data-dnb': '3' }, RESOLVED_CSS)
+    })
 
     // === [module: src/client/v3/themes.js] ===
     /**
@@ -21343,6 +21381,8 @@ window.__ModuleLoader__.load({
 
       /* ------------------------------------------------ Root Workbench Shell */
       .cui-root {
+        position: relative;
+        isolation: isolate;
         flex: 1 1 auto;
         min-height: 0;
         min-width: 0;
@@ -21455,6 +21495,8 @@ window.__ModuleLoader__.load({
 
       /* Main Right Column */
       .cui-main {
+        position: relative;
+        z-index: 4;
         flex: 1 1 auto;
         min-width: 0;
         min-height: 0;
@@ -21667,6 +21709,11 @@ window.__ModuleLoader__.load({
 
       /* Scroll Stage */
       .cui-stage {
+        position: relative;
+        z-index: 1;
+        isolation: isolate;
+        overscroll-behavior: contain;
+        contain: layout style;
         flex: 1 1 auto;
         min-height: 0;
         min-width: 0;
@@ -21881,6 +21928,7 @@ window.__ModuleLoader__.load({
         border: 1px solid var(--cui-border);
         border-radius: var(--cui-card-radius);
         box-shadow: var(--cui-bevel);
+        contain: layout style;
         transition: border-color .12s ease, background .12s ease;
       }
       .cui-card:hover {
@@ -23769,8 +23817,8 @@ window.__ModuleLoader__.load({
         border-radius: 14px;
         border: 1px solid var(--cui-mica-rim-soft);
         background: var(--cui-mica-card);
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
+        backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.42);
+        -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.42);
         box-shadow: var(--cui-mica-edge), var(--cui-mica-drop);
       }
       html[data-ds-theme-source="light"] .cui-cdx-shell .cui-rail {
@@ -23828,8 +23876,8 @@ window.__ModuleLoader__.load({
         border-radius: 13px;
         border: 1px solid var(--cui-mica-rim-soft);
         background: var(--cui-mica-card-raised);
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
+        backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.42);
+        -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.42);
         box-shadow: var(--cui-mica-edge), 0 4px 14px rgba(0, 0, 0, 0.16);
       }
       html[data-ds-theme-source="light"] .cui-cdx-float-bar {
@@ -23837,13 +23885,30 @@ window.__ModuleLoader__.load({
         box-shadow: var(--cui-mica-edge), 0 2px 10px rgba(24, 38, 62, 0.06);
       }
       .cui-cdx-float-stage {
+        position: relative;
+        isolation: isolate;
         border-radius: 13px;
         border: 1px solid var(--cui-mica-rim-soft);
         background-color: var(--cui-mica-card-raised);
         background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 38%, rgba(86, 180, 211, 0.03) 100%);
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 18px)) saturate(1.42);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
         box-shadow: var(--cui-mica-edge), var(--cui-mica-drop);
+      }
+      .cui-cdx-float-stage::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        z-index: 0;
+        pointer-events: none;
+        backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.32);
+        -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.32);
+      }
+      .cui-cdx-float-stage > .cui-stage,
+      .cui-cdx-float-stage > .cui-banner {
+        position: relative;
+        z-index: 1;
       }
       html[data-ds-theme-source="light"] .cui-cdx-float-stage {
         border-color: rgba(255, 255, 255, 0.78);
@@ -23940,8 +24005,9 @@ window.__ModuleLoader__.load({
         border-radius: 12px;
         background: var(--cui-mica-card-raised);
         border: 1px solid var(--cui-mica-rim-soft);
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.25);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.25);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        contain: layout style;
         box-shadow: var(--cui-mica-edge), var(--cui-bevel);
       }
       html[data-ds-theme-source="light"] .cui-cdx-section {
@@ -24171,8 +24237,9 @@ window.__ModuleLoader__.load({
       .cui-cdx-card {
         border-radius: 11px;
         background: rgb(22 30 44 / min(.72, calc(var(--dsh-skin-bubble-alpha, .52) * .80)));
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 14px)) saturate(1.36);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 14px)) saturate(1.36);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        contain: layout style;
         border: 1px solid var(--cui-mica-rim-soft);
         box-shadow: var(--cui-mica-edge);
         overflow: hidden;
@@ -24273,8 +24340,8 @@ window.__ModuleLoader__.load({
         border-radius: 24px;
         border: 1px solid var(--cui-mica-rim);
         background: var(--cui-mica-card-raised);
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.3);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.3);
+        backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.3);
+        -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.3);
         box-shadow: var(--cui-mica-edge), 0 4px 14px rgba(0, 0, 0, 0.22);
         display: flex;
         align-items: center;
@@ -25812,106 +25879,169 @@ window.__ModuleLoader__.load({
         color: var(--cui-text);
       }
 
-      /* Optional Host Wallpaper Frosted Glass Adaptation for slate / linen / prism
+      /* Optional Host Wallpaper Frosted Glass Adaptation for slate / linen / prism / class
+       * Uses a single static ::before blur layer on the panel host instead of per-card
+       * backdrop-filter inside scrolling containers to prevent Chromium ANGLE RenderPass eviction.
        * Only applies when user explicitly enables data-cui-host-glass="1";
        * Glass theme manages its own frosted Mica translucency independently. */
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) {
-        --dnb-canvas-surface-alpha: 0.76;
-        --dnb-canvas-bg: rgb(16 22 42 / min(.76, calc(var(--dsh-skin-bubble-alpha, .54) * .72)));
-        background: rgb(16 22 42 / min(.74, calc(var(--dsh-skin-bubble-alpha, .54) * .62))) !important;
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.28) !important;
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.28) !important;
-      }
-      .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) {
         --dnb-canvas-surface-alpha: 0.78;
-        --dnb-canvas-bg: rgb(32 29 27 / min(.78, calc(var(--dsh-skin-bubble-alpha, .54) * .74)));
-        background: rgb(32 29 27 / min(.76, calc(var(--dsh-skin-bubble-alpha, .54) * .66))) !important;
-      }
-      .dnb-panel.cui-v3-host[data-cui-host-glass="1"].dnb-main:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) {
+        --dnb-canvas-bg: rgb(16 22 42 / min(.76, calc(var(--dsh-skin-bubble-alpha, .54) * .72)));
+        isolation: isolate;
         background: transparent !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
       }
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"].dnb-main:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) {
+        position: relative;
+        isolation: isolate;
+        background: transparent !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"])::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        z-index: 0;
+        pointer-events: none;
+        background: rgb(14 20 38 / min(.74, calc(var(--dsh-skin-bubble-alpha, .54) * .64)));
+        backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 12px), 14px)) saturate(1.24);
+        -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 12px), 14px)) saturate(1.24);
+      }
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) {
+        --dnb-canvas-surface-alpha: 0.80;
+        --dnb-canvas-bg: rgb(32 29 27 / min(.78, calc(var(--dsh-skin-bubble-alpha, .54) * .74)));
+      }
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"])::before {
+        background: rgb(32 29 27 / min(.76, calc(var(--dsh-skin-bubble-alpha, .54) * .68)));
+      }
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) > .cui-root,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) > .cui-slim-bar,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) > .cui-cls-composer-bar,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) > .cui-cls-composer-shell,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) > .cui-ed-composer-wrap,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) > .cui-ed-composer-shell,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) > .cui-cdx-composer-dock,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) > .cui-blocker-bar,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) > .dnb-composer {
+        position: relative;
+        z-index: 1;
+      }
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-root,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-main,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-cls-shell,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-shell,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-composer-wrap {
         background: transparent !important;
       }
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-rail,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-topbar,
-      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-header {
-        background: rgb(16 22 42 / min(.76, calc(var(--dsh-skin-bubble-alpha, .54) * .68))) !important;
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.26);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.26);
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-header,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-cls-header,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-slim-bar,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-cls-composer-bar {
+        background: rgb(16 22 42 / min(.76, calc(var(--dsh-skin-bubble-alpha, .54) * .72))) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
       }
-      .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-ed-header {
-        background: rgb(32 29 27 / min(.76, calc(var(--dsh-skin-bubble-alpha, .54) * .68))) !important;
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-header {
+        background: rgb(32 29 27 / min(.78, calc(var(--dsh-skin-bubble-alpha, .54) * .74))) !important;
       }
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-card,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-kpi-card,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-prm-bento,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .dnb-acc-card,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-composer-card,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-profile-card,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-mem-profile-card,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-doc-ribbon {
-        background: rgb(16 22 42 / min(.78, calc(var(--dsh-skin-bubble-alpha, .54) * .80))) !important;
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.25);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.25);
+        background: rgb(20 27 48 / min(.82, calc(var(--dsh-skin-bubble-alpha, .54) * .84))) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
       }
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-card,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-kpi-card,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-ed-composer-card,
+      .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-profile-card,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-mem-profile-card,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-doc-ribbon,
       .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .dnb-acc-card {
-        background: rgb(38 35 32 / min(.80, calc(var(--dsh-skin-bubble-alpha, .54) * .84))) !important;
+        background: rgb(38 35 32 / min(.82, calc(var(--dsh-skin-bubble-alpha, .54) * .86))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) {
         --dnb-canvas-surface-alpha: 0.80;
         --dnb-canvas-bg: rgb(232 238 248 / min(.82, calc(var(--dsh-skin-bubble-alpha, .58) * .86)));
-        background: rgb(236 241 248 / min(.80, calc(var(--dsh-skin-bubble-alpha, .58) * .80))) !important;
+        background: transparent !important;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"])::before {
+        background: rgb(236 241 248 / min(.82, calc(var(--dsh-skin-bubble-alpha, .58) * .82)));
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) {
         --dnb-canvas-surface-alpha: 0.84;
         --dnb-canvas-bg: rgb(250 249 245 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .90)));
-        background: rgb(250 249 245 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .86))) !important;
+        background: transparent !important;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"])::before {
+        background: rgb(250 249 245 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .88)));
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"].dnb-main:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) {
         background: transparent !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-rail {
-        background: rgb(228 235 245 / min(.82, calc(var(--dsh-skin-bubble-alpha, .58) * .86))) !important;
+        background: rgb(228 235 245 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .88))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-topbar {
-        background: rgb(234 240 248 / min(.82, calc(var(--dsh-skin-bubble-alpha, .58) * .88))) !important;
+        background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90))) !important;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-cls-header {
+        background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90))) !important;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-slim-bar {
+        background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90))) !important;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-cls-composer-bar {
+        background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-header {
         background: rgb(250 249 245 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .92))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-card {
-        background: rgb(238 243 250 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .98))) !important;
+        background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-kpi-card {
-        background: rgb(238 243 250 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .98))) !important;
+        background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-prm-bento {
-        background: rgb(238 243 250 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .98))) !important;
+        background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .dnb-acc-card {
-        background: rgb(238 243 250 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .98))) !important;
+        background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-profile-card {
+        background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-mem-profile-card {
+        background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-doc-ribbon {
+        background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-composer-card {
-        background: rgb(255 255 255 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.05))) !important;
+        background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-kpi-card {
-        background: rgb(255 255 255 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.05))) !important;
+        background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-doc-ribbon {
-        background: rgb(255 255 255 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.05))) !important;
+        background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06))) !important;
+      }
+      html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-profile-card {
+        background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06))) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-mem-profile-card {
-        background: rgb(255 255 255 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.05))) !important;
+        background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06))) !important;
       }
 
     `
@@ -26064,8 +26194,10 @@ window.__ModuleLoader__.load({
         display: inline-block;
         white-space: pre;
         transform-origin: 50% 88%;
-        will-change: transform, color, opacity;
         transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+      }
+      .cui-chief-pat-btn[data-patting="1"] .cui-chief-char {
+        will-change: transform, opacity;
       }
       .cui-chief-pat-btn:hover .cui-chief-char {
         transform: translateY(-0.6px);
@@ -26616,19 +26748,9 @@ window.__ModuleLoader__.load({
         background-repeat: var(--dnb-canvas-bg-repeat, repeat) !important;
         border-color: var(--dnb-canvas-border, var(--cui-border-strong)) !important;
         box-shadow: var(--dnb-canvas-shadow, none) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         transition: background-color 0.2s ease, border-color 0.2s ease;
-      }
-      .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-canvas {
-        backdrop-filter: blur(16px) saturate(1.32) !important;
-        -webkit-backdrop-filter: blur(16px) saturate(1.32) !important;
-      }
-      .dnb-panel.cui-v3-host[data-cui-host-glass="1"] .dnb-canvas {
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 10px)) saturate(1.16);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 10px)) saturate(1.16);
-      }
-      .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .dnb-canvas {
-        backdrop-filter: blur(8px) saturate(1.12);
-        -webkit-backdrop-filter: blur(8px) saturate(1.12);
       }
       .dnb-panel.cui-v3-host .dnb-toast {
         background-color: var(--cui-card);
@@ -27211,8 +27333,8 @@ window.__ModuleLoader__.load({
         border-radius: 12px !important;
         border: 1px solid var(--cui-mica-rim-soft) !important;
         background: var(--cui-mica-card-raised) !important;
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.28);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 12px)) saturate(1.28);
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         box-shadow: var(--cui-mica-edge), 0 4px 16px rgba(2, 14, 10, 0.16) !important;
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-acc-card {
@@ -27299,14 +27421,14 @@ window.__ModuleLoader__.load({
       .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-liquid-canvas {
         border-radius: 14px !important;
         border: 1px solid var(--cui-mica-rim-soft) !important;
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
       }
       .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-liquid-membrane {
         border-radius: 12px !important;
         border: 1px solid var(--cui-border-strong) !important;
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
       }
       .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-preset-card,
       .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-ledger-chip,
@@ -27918,8 +28040,8 @@ window.__ModuleLoader__.load({
         border-radius: 0;
       }
       [data-cui-theme="glass"] .cui-desk-stage {
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
       }
 
       /* 6.2b 认知桌面原地调控设置面板 */
@@ -28316,8 +28438,8 @@ window.__ModuleLoader__.load({
         background: color-mix(in srgb, var(--cui-accent) 6%, var(--cui-card));
       }
       [data-cui-theme="glass"] .cui-chief-desk-bar {
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
       }
       [data-cui-theme="prism"] .cui-chief-desk-bar {
         border-radius: 0;
@@ -29486,8 +29608,8 @@ window.__ModuleLoader__.load({
       }
       .dnb-panel.cui-v3-host[data-cui-theme="glass"] .cui-kpi-card {
         background: rgb(22 30 44 / min(.72, calc(var(--dsh-skin-bubble-alpha, .52) * .80)));
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 14px)) saturate(1.36);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 14px)) saturate(1.36);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
         border-color: var(--cui-mica-rim-soft);
       }
       html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="glass"] .cui-kpi-card {
@@ -29506,7 +29628,7 @@ window.__ModuleLoader__.load({
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 12px;
-          align-items: start;
+          align-items: stretch;
         }
         .dnb-panel.cui-v3-host.dnb-main:not(.dnb-dock) .cui-doc-list > [data-expanded="1"],
         .dnb-panel.cui-v3-host.dnb-main:not(.dnb-dock) .cui-mem-list > [data-expanded="1"] {
@@ -29543,8 +29665,8 @@ window.__ModuleLoader__.load({
         border-radius: 12px;
         padding: 15px 18px;
         background: rgba(18, 24, 42, 0.94);
-        backdrop-filter: blur(var(--dsh-skin-bubble-blur, 10px)) saturate(1.18);
-        -webkit-backdrop-filter: blur(var(--dsh-skin-bubble-blur, 10px)) saturate(1.18);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
       }
       html[data-ds-theme-source="light"] .cui-host-settings {
         color: #172133;
@@ -31370,7 +31492,7 @@ window.__ModuleLoader__.load({
         --cui-t-card-border-hover: rgba(124, 204, 230, 0.44);
         --cui-t-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 6px 20px rgba(2, 8, 18, 0.30);
         --cui-t-card-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 24px rgba(2, 8, 18, 0.38);
-        --cui-t-card-backdrop: blur(14px) saturate(1.30);
+        --cui-t-card-backdrop: none;
         --cui-t-well-bg: rgba(14, 20, 32, 0.62);
         --cui-t-well-border: rgba(206, 226, 248, 0.14);
         --cui-t-well-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -32033,8 +32155,8 @@ window.__ModuleLoader__.load({
         border: 1px solid var(--cui-t-card-border, var(--cui-border));
         background: var(--cui-t-card-bg, var(--cui-card));
         box-shadow: var(--cui-t-card-shadow, none);
-        backdrop-filter: var(--cui-t-card-backdrop, blur(10px) saturate(1.18));
-        -webkit-backdrop-filter: var(--cui-t-card-backdrop, blur(10px) saturate(1.18));
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
         color: var(--cui-text);
         transition: border-color 160ms ease, box-shadow 180ms ease;
       }
@@ -33186,9 +33308,13 @@ window.__ModuleLoader__.load({
 
     const CUI_RESOLVED_CSS = expandLightThemeSelectors(CSS_CUI_V3 + '\n' + CSS_CUI_PAGES)
 
-    function CuiStyle() {
-      return h('style', { 'data-cui': '3' }, CUI_RESOLVED_CSS)
-    }
+    const CuiStyle = (typeof React.memo === 'function' ? React.memo : (fn) => fn)(function CuiStyle() {
+      const mountedInHead = ensureHeadStyleTag('dnb-chief-v3-style', 'data-cui', '3', CUI_RESOLVED_CSS)
+      React.useEffect(() => {
+        ensureHeadStyleTag('dnb-chief-v3-style', 'data-cui', '3', CUI_RESOLVED_CSS)
+      }, [])
+      return mountedInHead ? null : h('style', { 'data-cui': '3' }, CUI_RESOLVED_CSS)
+    })
 
     // === [module: src/client/report.js] ===
     /**

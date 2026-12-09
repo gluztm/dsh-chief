@@ -3,7 +3,7 @@
  */
 
 import { React, h } from '../react-runtime.js'
-import { expandLightThemeSelectors } from '../styles/theme.js'
+import { expandLightThemeSelectors, ensureHeadStyleTag } from '../styles/theme.js'
 import { CSS_CUI_SHELL_BASE } from './styles/shell-base.js'
 import { CSS_CUI_SWITCHER_BASE } from './styles/switcher-base.js'
 import { CSS_CUI_LINEN } from './styles/linen.js'
@@ -25,6 +25,10 @@ export const CSS_CUI_V3 = [
 
 const CUI_RESOLVED_CSS = expandLightThemeSelectors(CSS_CUI_V3 + '\n' + CSS_CUI_PAGES)
 
-export function CuiStyle() {
-  return h('style', { 'data-cui': '3' }, CUI_RESOLVED_CSS)
-}
+export const CuiStyle = (typeof React.memo === 'function' ? React.memo : (fn) => fn)(function CuiStyle() {
+  const mountedInHead = ensureHeadStyleTag('dnb-chief-v3-style', 'data-cui', '3', CUI_RESOLVED_CSS)
+  React.useEffect(() => {
+    ensureHeadStyleTag('dnb-chief-v3-style', 'data-cui', '3', CUI_RESOLVED_CSS)
+  }, [])
+  return mountedInHead ? null : h('style', { 'data-cui': '3' }, CUI_RESOLVED_CSS)
+})
