@@ -7,7 +7,7 @@
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/zh/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
 <!-- HERO_BANNER_SLOT: replace this image when the next-gen custom hero artwork is ready -->
-<img src="assets/hero-banner.webp?v=2.4.0" alt="dsh-chief v2.4.0 深海琉璃虎鲸与棱镜安全护盾主视觉" width="100%" />
+<img src="assets/hero-banner.webp?v=2.5.0" alt="dsh-chief v2.5.0 深海琉璃虎鲸与棱镜安全护盾主视觉" width="100%" />
 
 <sub>普通窗口默认零介入 · 新会话 L0 只读 · 0 外部依赖 · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">B 站实机演示 (BV1Fksq6iEw8)</a></sub>
 
@@ -46,8 +46,8 @@
 # 从 GitHub main 最新代码直接安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v2.4.0 预构建 Release 包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.4.0/dsh-chief-2.4.0.tgz
+# 安装 v2.5.0 预构建 Release 包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.5.0/dsh-chief-2.5.0.tgz
 ```
 
 | DeepSeek Harness (DSH) 版本 | 面板 / 看板 / 三层档案 / 安全拦截 | 命名子代理树 (`task.dispatch` / `team.*`) | 说明 |
@@ -143,13 +143,13 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 ## 深入了解
 
 <details>
-<summary>v2.4.0 核心更新亮点（L0 顾问模式进化 · 双位置进度与随时打断 · 零缓存双向亮星 · 五色记忆星空）</summary>
+<summary>v2.5.0 核心更新亮点（三域迁移 · 阻塞条与引用纠偏 · Alt+K 命令面板 · 原生 Markdown · 五主题统一）</summary>
 
-- **🩺 L0 顾问模式全面进化与正向求助通道**：提供独立 `chief_advisor` 顾问工具与 `/advisor` 零消耗指令；支持全局开关、单对话设「无」、3 档顾问上下文视野以及视觉截图自动透传（不支持看图自动纯文本降级）；被误拦或需资源授权时走置顶「请求支持」通道一键放行，彻底减少误设限。
-- **📊 双位置实时进度条与顶栏药丸统计**：Chief 首页顶部与主对话回合尾部同步呈现顾问状态（15 秒显耗时、35 秒友好提示、最长 5 分钟并支持随时打断与截断标记，全会话共享单路刷新省资源）；顶栏状态药丸联动工作态并在用量弹层展示「顾问会诊」次数与耗时。
-- **⭐ 仓库亮星真·双向零缓存同步 & 🌌 五色 3D 记忆星空**：不装命令行工具也能真实感应点亮/取消星标（带冷启动 6 秒延迟兜底）；找回 3D 记忆星空五类鲜明配色；修复单会话切模型串台及等待授权/提问态误催促。
+- **📦 三层渐进式披露与三域一键安全迁移**：单行 5 栏分签设置栏（`常规 / 语音 / 通知 / 安全 / 迁移`）；紧凑三域（`runtime`/`config`/`vault`）概览条 + 单行 3 枚勾选胶囊一键导出（`.chief-bundle.zip` / `<=1200T` AI 体检快照 / 纯净排障日志包），支持 `[REDACTED:*]` 防洗白、Dry-Run 预览与 3 槽回滚。
+- **⚡ 极致顺手生产力流（阻塞条 · 引用纠偏 · `Alt+K` · 原生 Markdown）**：主对话与工作台双端统一优先级阻塞队列条（零阻塞/静音/子代理 0 侵入）；任务一键「引用纠偏」自动定位 `@子代理` 附 3 枚纠偏芯片；`Alt+K` 实底无闪烁命令面板与 `Alt+/`、`Alt+1–5`、`[data-cui-copy-reply="1"]` 一键复制；资料/Wiki/记忆/日记支持零依赖原生 Markdown 渲染与「源码」即时切换。
+- **🎨 五套主题 × 黑白模式全域视觉统一 & 🩺 顾问/星空基底（v2.4.0）**：`经典纯粹 / 精密蓝图 / 温润纸感 / 晨雾琉璃 / 星夜幻想` 清零裸靛蓝统一微交互与焦点环；完整保留 L0 `chief_advisor` 会诊、双位置进度条、真实双向 Star 同步与五色 3D 记忆星空。
 
-查看 `v1.0.0` – `v2.4.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
+查看 `v1.0.0` – `v2.5.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
 
 </details>
 
@@ -175,13 +175,13 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>模块架构、5 个模型工具与本地安全边界（v2.4.0）</summary>
+<summary>模块架构、5 个模型工具与本地安全边界（v2.5.0）</summary>
 
-`v2.4.0` 采用 **66 个后端模块 + 81 个前端模块**（0 外部 npm 依赖、无环依赖、无 `export let`），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** 与 **[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)**。
+`v2.5.0` 采用 **70 个后端模块 + 85 个前端模块**（0 外部 npm 依赖、无环依赖、无 `export let`），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** 与 **[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)**。
 
 | 分层 | 模块范围 | 关键边界与机制 |
 | :--- | :--- | :--- |
-| **前端视图 (`src/client/`)** | `81` 模块（含 `v3/` 5 套主题体系、首页与回合尾部 `AdvisorTurnTail` 共享轮询、风格拆分子模块） | 右侧栏与顶部大屏双形态；27 条同源环回 API（异常 fail-closed `403`） |
+| **前端视图 (`src/client/`)** | `85` 模块（含 `v3/` 5 套主题触感统一、`blocker-bar`、`markdown` 零依赖渲染、`PortabilityPanel` 等） | 右侧栏与顶部大屏双形态；32 条同源环回 API（异常 fail-closed `403`） |
 | **安全与存储内核 (`src/server/safety/` 等)** | `src/server/safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
 | **参谋侧孤岛与外部协同** | `src/server/memory/*`、`src/server/extensions/*` | 记忆/画像/手记/主题/Star 对 `@lead` 严格 `0` 字节隔离；本机三端 CLI + 6 通道 HMAC 传呼 |
 

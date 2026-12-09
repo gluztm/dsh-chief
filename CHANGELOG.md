@@ -5,7 +5,7 @@ All notable changes to **`dsh-chief`** (**DSH 参谋长**) will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.5.0] - 2026-12-07
+## [2.5.0] - 2026-12-09
 
 > 大版本升级：**三域状态实时观测 + 自由勾选按需一键导出与 AI 体检快照 + 四步可控导入与 3 份自动回滚（换机迁移与排障更省心）**，融合 **主对话输入栏统一阻塞队列条 + 任务「引用纠偏」+ `Alt+K` 极速命令面板与键盘流 + 回复一键复制 + 五套主题 × 黑白模式全域触感统一**（顺手精简点星文案、统一「把关中…」及新增 Gemini 萌猫昵称）。
 

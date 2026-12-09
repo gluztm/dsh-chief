@@ -7,7 +7,7 @@
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
 <!-- HERO_BANNER_SLOT: replace this image when the next-gen custom hero artwork is ready -->
-<img src="assets/hero-banner.webp?v=2.4.0" alt="dsh-chief v2.4.0 Deep-Sea Translucent Orca and Geometric Safety Shield Hero" width="100%" />
+<img src="assets/hero-banner.webp?v=2.5.0" alt="dsh-chief v2.5.0 Deep-Sea Translucent Orca and Geometric Safety Shield Hero" width="100%" />
 
 <sub>Untouched in plain chats · Read-only L0 by default · Zero external deps · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">Video Demo (BV1Fksq6iEw8)</a></sub>
 
@@ -46,8 +46,8 @@ In DeepSeek Harness (DSH), the main chat AI reads code, edits files, and runs co
 # Install directly from GitHub main
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# Install v2.4.0 prebuilt Release tarball
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.4.0/dsh-chief-2.4.0.tgz
+# Install v2.5.0 prebuilt Release tarball
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.5.0/dsh-chief-2.5.0.tgz
 ```
 
 | DeepSeek Harness (DSH) Version | Panel / Board / Vaults / Safety Gate | Named Subagent Tree (`task.dispatch` / `team.*`) | Notes |
@@ -143,13 +143,13 @@ Open top-bar `⋯` → Settings (or native DSH Settings) to switch presets (`L0�
 ## Deep Dive
 
 <details>
-<summary>What Changed in v2.4.0 (Advisor Evolution · Dual-Surface Progress & Abort · Zero-Cache Star Sync · 5-Color Starfield)</summary>
+<summary>What Changed in v2.5.0 (3-Domain Migration · Blocker Dock & Quote-to-Steer · Alt+K Palette · Native Markdown · 5-Theme Parity)</summary>
 
-- **🩺 L0 Advisor Evolution & Constructive Support Requests**: Promotes advisor consults to a dedicated `chief_advisor` tool plus zero-token `/advisor` controls; adds 3-tier controls (global pause/default model, per-chat `None`, and 3 context tiers) with optional screenshot forwarding and text-only fallback; adds a positive `request_support` channel surfaced cleanly for 1-click user unblock.
-- **📊 Dual-Surface Progress, Interrupts & Status Pill Stats**: Renders compact advisor status in both Chief Home and conversation turn tails (15s elapsed timer, 35s 5-min notice, instant Stop, expandable advice, and shared singleton polling); lights the header pill while consulting and adds an **Advisor Consults** row to the usage popover.
-- **⭐ Zero-Cache Bidirectional GitHub Star Sync & 🌌 5-Color 3D Starfield**: Verifies real star add/remove cycles even without `gh` CLI (including +6s cold-boot propagation recheck); restores vibrant 5-category colors in the 3D Memory Starfield; fixes per-chat `switch_model` scoping and host approval/question wait tracking.
+- **📦 Progressive Disclosure & 3-Domain Safe Migration**: Compact 5-tab settings grid (`General / Voice / Alerts / Safety / Migration`), single-row `runtime`/`config`/`vault` counters, and 1-click export chips (`.chief-bundle.zip`, `<=1200T` AI diagnostic snapshot, or log-only support pack) with `[REDACTED:*]` key protection, Dry-Run diffs, and 3-slot rollback.
+- **⚡ Productivity Flow (Blocker Dock · Quote-to-Steer · `Alt+K` · Native Markdown)**: Priority blocker bar across both host composer dock and Chief footer (zero intrusion when idle/muted/subagent); Quote-to-Steer pill with 3 steer chips targeting `@subagent`; flicker-free `Alt+K` command palette, `Alt+/`, `Alt+1–5`, and 1-click reply copy; zero-dependency pure-React Markdown rendering with Raw/Rendered toggle across Docs, Wikis, Memory, and Diary cards.
+- **🎨 5-Theme × Dark/Light Harmonization & 🩺 L0 Advisor Base (v2.4.0)**: Unified `Class / Slate / Linen / Glass / Prism` surfaces, contrast, and focus rings; retains standalone `chief_advisor` consults, dual-surface live progress, zero-cache Star sync, and 5-color 3D Memory Starfield.
 
-Read the full `v1.0.0` – `v2.4.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
+Read the full `v1.0.0` – `v2.5.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
 
 </details>
 
@@ -175,13 +175,13 @@ Read the full `v1.0.0` – `v2.4.0` history in 👉 **[Changelog (`CHANGELOG.md`
 </details>
 
 <details>
-<summary>Modular Architecture, 5 Model Tools & Local Security Guarantees (v2.4.0)</summary>
+<summary>Modular Architecture, 5 Model Tools & Local Security Guarantees (v2.5.0)</summary>
 
-`v2.4.0` ships **66 backend modules + 81 frontend modules** (zero external npm dependencies, acyclic, zero `export let`). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** and **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)** for contracts and tradeoffs.
+`v2.5.0` ships **70 backend modules + 85 frontend modules** (zero external npm dependencies, acyclic, zero `export let`). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** and **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)** for contracts and tradeoffs.
 
 | Layer | Module Scope | Key Boundaries & Guarantees |
 | :--- | :--- | :--- |
-| **Frontend (`src/client/`)** | `81` modules (incl. 5-theme `v3/`, shared-polling `AdvisorTurnTail` in Home & turnTail, split style modules) | Sidebar + full-tab view; 27 same-origin loopback routes (fail-closed `403`) |
+| **Frontend (`src/client/`)** | `85` modules (incl. 5-theme `v3/` tactile styling, `blocker-bar`, zero-dep `markdown`, and `PortabilityPanel`) | Sidebar + full-tab view; 32 same-origin loopback routes (fail-closed `403`) |
 | **Safety & Storage Kernel (`src/server/safety/` etc.)** | `9` modules in `src/server/safety/` + `chief-executor.js` (MD5 checksum locked) | `O_EXCL` cross-process atomic locks; compound/inline/symlink/quote-backslash de-obfuscation; `[REDACTED]` scrubbing |
 | **Isolated Studio & Bridges** | `src/server/memory/*`, `src/server/extensions/*` | Memory, Profile, Voice Notes, Theme & Star stay strictly `0`-byte isolated from `@lead`; local CLIs + 6-channel HMAC pager |
 
