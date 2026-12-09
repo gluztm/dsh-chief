@@ -614,16 +614,16 @@ export function buildUnifiedBlockerQueue(view, board) {
       id: `cold_resume:${coldResume.idleMin || 0}:${coldResume.totalTokens || 0}`,
       kind: 'cold_resume',
       severity: 'info',
-      badge: bi('🧊 裁剪冷缓存', '🧊 Trim Cold Cache'),
+      badge: bi('🧊 闲置冷对话', '🧊 Cold Chat'),
       title: bi(
         `闲置 ${idleLabel} · 约 ${tokK}K`,
         `Idle ${idleLabel} · ~${tokK}K`,
       ),
       detail: bi(
-        `闲置 ≥${ttlM}m，续跑冷缓存会把全部上下文重啃一遍；先裁旧输出再压省钱。${coldAutoReady ? '已开 L3 自动裁剪。' : '当前仅建议。'}`,
-        `Idle >=${ttlM}m (cold cache). Resuming re-reads all context; trim stale outputs first to save cost.`,
+        `闲置 ≥${ttlM}m，续跑冷缓存会把全部上下文重啃一遍；点此剪旧输出、归档冷子代理再压缩。${coldAutoReady ? '已开 L3 自动。' : '平时隐形，仅作提醒。'}`,
+        `Idle >=${ttlM}m (cold cache). Resuming re-reads all context; click to prune, archive idle subagents & compact. ${coldAutoReady ? 'L3 auto ON.' : 'Reminder only.'}`,
       ),
-      actionLabel: bi('立即裁剪', 'Trim'),
+      actionLabel: bi('立即压缩', 'Compact'),
       coldResume,
     })
   }
@@ -793,8 +793,8 @@ export function HostBlockerDock(props) {
     showDockFeedback({
       tone: 'ok',
       text: isChiefTier && coldAutoEnabled
-        ? bi(`⏱ 已设 ${cleanMin}m 自动裁剪（L3 生效）`, `⏱ Auto-trim set to ${cleanMin}m (L3 active)`)
-        : bi(`⏱ 已设 ${cleanMin}m 冷缓存阈值（${permLabel} 仅建议）`, `⏱ Cold TTL set to ${cleanMin}m (${permLabel}: suggest only)`),
+        ? bi(`⏱ 已设 ${cleanMin}m 自动压缩（L3 生效）`, `⏱ Auto-compact set to ${cleanMin}m (L3 active)`)
+        : bi(`⏱ 已设 ${cleanMin}m 冷对话阈值（${permLabel} 仅建议）`, `⏱ Cold TTL set to ${cleanMin}m (${permLabel}: suggest only)`),
     })
   }
 
@@ -828,7 +828,7 @@ export function HostBlockerDock(props) {
   const buildColdHoverInfo = () => ({
     title: bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
     meta: isChiefTier && coldAutoEnabled
-      ? bi(`✅ L3 自动裁剪 · ≥${ttlMin}分`, `✅ L3 Auto · >=${ttlMin}m`)
+      ? bi(`✅ L3 自动压缩 · ≥${ttlMin}分`, `✅ L3 Auto · >=${ttlMin}m`)
       : bi(`🔒 ${permLabel} · 仅建议`, `🔒 ${permLabel} · Suggest Only`),
     why: bi(coldMeta.tipWhyZh, coldMeta.tipWhyEn),
     how: bi(coldMeta.tipHowZh, coldMeta.tipHowEn),
@@ -904,11 +904,11 @@ export function HostBlockerDock(props) {
               'data-cui-dock-cold-cfg-btn': '1',
               'data-active': coldCfgOpen ? '1' : '0',
               onMouseEnter: () => setDockTip({
-                title: bi('⏱ 冷缓存时长', '⏱ Cold Cache TTL'),
+                title: bi('⏱ 冷对话时长', '⏱ Cold Cache TTL'),
                 meta: isChiefTier && coldAutoEnabled
                   ? bi(`L3 自动 · ≥${ttlMin}m`, `L3 Auto · ${ttlMin}m`)
                   : bi(`${permLabel} · 仅建议`, `${permLabel} · Suggest`),
-                desc: bi('设置闲置多久算冷缓存。仅 L3+自动裁剪静默执行，其余档位只给建议。', 'Set idle TTL. Auto-trim runs in L3 Chief only; other tiers suggest only.'),
+                desc: bi('设置闲置多久触发提醒。仅 L3+在设置中开自动压缩才会静默执行，平时仅作提醒。', 'Set idle TTL. Auto-compact runs in L3 Chief only if enabled in Settings; otherwise reminder only.'),
               }),
               onClick: () => {
                 if (!coldCfgOpen) setTtlDraft(String(ttlMin))
@@ -927,7 +927,7 @@ export function HostBlockerDock(props) {
             onBusy: setColdBusy,
             onFeedback: showDockFeedback,
           }),
-        }, head.kind === 'cold_resume' && coldBusy ? bi('裁剪中…', 'Trimming…') : head.actionLabel),
+        }, head.kind === 'cold_resume' && coldBusy ? bi('压缩中…', 'Compacting…') : head.actionLabel),
         rest.length > 0
           ? h('button', {
               type: 'button',
@@ -942,7 +942,7 @@ export function HostBlockerDock(props) {
               onMouseEnter: () => setDockTip({
                 title: bi('暂隐提醒', 'Dismiss'),
                 meta: '',
-                desc: bi('仅收起当前提示，不关闭裁剪冷缓存设置。', 'Hides this pill without changing settings.'),
+                desc: bi('仅收起当前提醒，可在设置页关闭隔夜冷对话提醒。', 'Hides this pill; toggle the reminder anytime in Settings.'),
               }),
               onClick: () => patch({ blockerDockDismissKey: dismissKey }),
             }, '×')
@@ -993,7 +993,7 @@ export function HostBlockerDock(props) {
           h(
             'div',
             { className: 'cui-dock-cold-cfg-row' },
-            h('span', null, bi('到点自动裁剪（仅 L3 生效）', 'Auto-trim on idle (L3 only)')),
+            h('span', null, bi('到点自动压缩（仅 L3 生效）', 'Auto-compact on idle (L3 only)')),
             h('button', {
               type: 'button',
               className: 'cui-host-blocker-btn',
@@ -1007,12 +1007,12 @@ export function HostBlockerDock(props) {
                   tone: isChiefTier ? 'ok' : 'warn',
                   text: nextAuto
                     ? (isChiefTier
-                        ? bi(`✅ 已开 L3 自动裁剪（≥${ttlMin}m · ≥${minTokK}K）`, `✅ L3 auto-trim ON (>=${ttlMin}m & >=${minTokK}K)`)
-                        : bi(`🔒 已选自动裁剪，当前 ${permLabel} 仅建议（切 L3 生效）`, `🔒 Preference saved; active only in L3 Chief`))
+                        ? bi(`✅ 已开 L3 自动压缩（≥${ttlMin}m · ≥${minTokK}K）`, `✅ L3 auto-compact ON (>=${ttlMin}m & >=${minTokK}K)`)
+                        : bi(`🔒 已选自动压缩，当前 ${permLabel} 仅建议（切 L3 生效）`, `🔒 Preference saved; active only in L3 Chief`))
                     : bi('已切为仅提醒建议', 'Switched to suggest only'),
                 })
               },
-            }, coldAutoEnabled ? bi('⚡ 到点自动裁剪', 'Auto ON') : bi('💬 仅提醒建议', 'Suggest Only')),
+            }, coldAutoEnabled ? bi('⚡ 到点自动压缩', 'Auto ON') : bi('💬 仅提醒建议', 'Suggest Only')),
           ),
           h(
             'div',
@@ -1020,9 +1020,9 @@ export function HostBlockerDock(props) {
             h('span', null,
               isChiefTier
                 ? (coldAutoEnabled
-                    ? bi(`✅ ${permLabel} + 自动裁剪生效中（≥${ttlMin}m · ≥${minTokK}K）`, `✅ Ready (${permLabel} + Auto ON): >=${ttlMin}m`)
-                    : bi(`${permLabel} 当前仅提醒，点上方可切自动裁剪`, `${permLabel}: switch to Auto ON above to enable`))
-                : bi(`🔒 当前 ${permLabel} 仅建议；需 L3 参谋长 + 自动裁剪才会自动执行`, `🔒 ${permLabel} suggests only. Requires L3 Chief + Auto ON.`)),
+                    ? bi(`✅ ${permLabel} + 自动压缩生效中（≥${ttlMin}m · ≥${minTokK}K）`, `✅ Ready (${permLabel} + Auto ON): >=${ttlMin}m`)
+                    : bi(`${permLabel} 当前仅提醒，点上方可切自动压缩`, `${permLabel}: switch to Auto ON above to enable`))
+                : bi(`🔒 当前 ${permLabel} 仅建议；需 L3 参谋长 + 自动压缩才会自动执行`, `🔒 ${permLabel} suggests only. Requires L3 Chief + Auto ON.`)),
             !isChiefTier
               ? h('button', {
                   type: 'button',
@@ -1096,7 +1096,7 @@ export function HostBlockerDock(props) {
                     onBusy: setColdBusy,
                     onFeedback: showDockFeedback,
                   }),
-                }, item.kind === 'cold_resume' && coldBusy ? bi('裁剪中…', 'Trimming…') : item.actionLabel),
+                }, item.kind === 'cold_resume' && coldBusy ? bi('压缩中…', 'Compacting…') : item.actionLabel),
               ),
             ),
           ),
@@ -1163,7 +1163,7 @@ export function ChiefBlockerBar({ view, board, compact = false }) {
           'data-tone': head.severity === 'critical' ? 'danger' : 'accent',
           disabled: head.kind === 'cold_resume' && coldBusy,
           onClick: () => cuiBlockerRunPrimary(head, { onBusy: setColdBusy }),
-        }, head.kind === 'cold_resume' && coldBusy ? bi('裁剪中…', 'Trimming…') : head.actionLabel),
+        }, head.kind === 'cold_resume' && coldBusy ? bi('压缩中…', 'Compacting…') : head.actionLabel),
         rest.length > 0
           ? h('button', {
               type: 'button',
@@ -1204,7 +1204,7 @@ export function ChiefBlockerBar({ view, board, compact = false }) {
                   className: 'dnb-mini-btn',
                   disabled: item.kind === 'cold_resume' && coldBusy,
                   onClick: () => cuiBlockerRunPrimary(item, { onBusy: setColdBusy }),
-                }, item.kind === 'cold_resume' && coldBusy ? bi('裁剪中…', 'Trimming…') : item.actionLabel),
+                }, item.kind === 'cold_resume' && coldBusy ? bi('压缩中…', 'Compacting…') : item.actionLabel),
               ),
             ),
           ),

@@ -1795,6 +1795,7 @@ export function cuiFormatColdCompactFeedback(res) {
   if (res && res.ok) {
     const prunedCount = Math.max(0, Number(res.prunedCount) || 0)
     const charsRemoved = Math.max(0, Number(res.charsRemoved) || 0)
+    const retiredSubagentCount = Math.max(0, Number(res.retiredSubagentCount) || 0)
     const harvestId = String(res.harvestId || '').trim()
     const stepsZh = []
     const stepsEn = []
@@ -1816,10 +1817,14 @@ export function cuiFormatColdCompactFeedback(res) {
       stepsZh.push('已完成宿主合规压缩')
       stepsEn.push('host compaction completed')
     }
+    if (retiredSubagentCount > 0) {
+      stepsZh.push(`顺带归档 ${retiredSubagentCount} 个冷掉的子代理`)
+      stepsEn.push(`archived ${retiredSubagentCount} idle subagent(s)`)
+    }
     return {
       tone: 'ok',
       canForce: false,
-      text: bi(`🧊 裁剪冷缓存完成：${stepsZh.join(' → ')}`, `🧊 Cold Cache Trim: ${stepsEn.join(' -> ')}`),
+      text: bi(`🧊 冷对话压缩完成：${stepsZh.join(' → ')}`, `🧊 Cold Compact: ${stepsEn.join(' -> ')}`),
     }
   }
   if (res && (res.skipped === 'cache-still-warm' || res.skipped === 'idle-unknown')) {
@@ -1831,7 +1836,7 @@ export function cuiFormatColdCompactFeedback(res) {
     return {
       tone: 'warn',
       canForce: true,
-      text: bi(`⏸ 已跳过裁剪冷缓存：${reason}`, `⏸ Trim Cold Cache skipped: ${reason}`),
+      text: bi(`⏸ 已跳过冷对话压缩：${reason}`, `⏸ Cold Compact skipped: ${reason}`),
     }
   }
   if (res && res.skipped) {
@@ -1839,14 +1844,14 @@ export function cuiFormatColdCompactFeedback(res) {
     return {
       tone: 'warn',
       canForce: false,
-      text: bi(`⏸ 暂不可裁剪冷缓存：${reason}`, `⏸ Trim Cold Cache skipped: ${reason}`),
+      text: bi(`⏸ 暂不可冷对话压缩：${reason}`, `⏸ Cold Compact skipped: ${reason}`),
     }
   }
   const errMsg = String((res && res.error) || bi('执行失败，请稍后重试', 'Failed to compact'))
   return {
     tone: 'err',
     canForce: false,
-    text: bi(`⚠️ 裁剪冷缓存失败：${errMsg}`, `⚠️ Trim Cold Cache failed: ${errMsg}`),
+    text: bi(`⚠️ 冷对话压缩失败：${errMsg}`, `⚠️ Cold Compact failed: ${errMsg}`),
   }
 }
 
@@ -1896,7 +1901,7 @@ export async function runColdCompactApi({ sessionId = '', force = false, inspect
     return {
       ...payload,
       ok: false,
-      error: String((error && error.message) || payload.error || error || '执行裁剪冷缓存失败'),
+      error: String((error && error.message) || payload.error || error || '执行冷对话压缩失败'),
     }
   }
 }

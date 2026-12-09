@@ -191,29 +191,12 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
       void updateSecConfig({ tacticalModes: { compactThresholdMode: nextM } })
       return
     }
-    if (key === 'coldCompact') {
-      void updateSecConfig({
-        tacticalModes: {
-          autoCompact: false,
-          smartCompact: false,
-          coldResumeEnabled: true,
-        },
-      })
-      patch({
-        notice: bi(
-          '🧊 已切至「裁剪冷缓存」：热聊不打断，闲置过期后再裁',
-          '🧊 Switched to Trim Cold Cache (idle-only)',
-        ),
-      })
-      return
-    }
     if (key === 'smartCompact') {
       const nextSmart = Boolean(val)
       void updateSecConfig({
         tacticalModes: {
           autoCompact: nextSmart,
           smartCompact: nextSmart,
-          coldResumeEnabled: false,
         },
       })
       if (nextSmart && (permMode === 'advisor' || permMode === 'assistant')) {
@@ -226,8 +209,8 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
       } else {
         patch({
           notice: nextSmart
-            ? bi('已切至「✦ 智选压缩」：任务收口即存档压缩', 'Switched to "✦ Smart Compact"')
-            : bi('已关闭上下文压缩', 'Context compaction turned off'),
+            ? bi('已切至「✦ 智选压缩」：事毕自动存档压缩并归档冷子代理', 'Switched to "✦ Smart Compact"')
+            : bi('已关闭自动压缩', 'Auto compaction turned off'),
         })
       }
       return
@@ -237,13 +220,12 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
         tacticalModes: {
           autoCompact: true,
           smartCompact: false,
-          coldResumeEnabled: false,
         },
       })
       patch({
         notice: bi(
-          `已切至「📏 定额自动压缩」：达 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`} 时存档压缩`,
-          `Switched to "📏 Quota Auto-Compact" (${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`})`,
+          `已切至「📏 定额压缩」：达 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`} 时存档压缩并归档冷子代理`,
+          `Switched to "📏 Quota Compact" (${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`})`,
         ),
       })
       return
@@ -253,11 +235,10 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
         tacticalModes: {
           autoCompact: false,
           smartCompact: false,
-          coldResumeEnabled: false,
         },
       })
       patch({
-        notice: bi('已关闭自动压缩与冷缓存裁剪', 'Context compaction & cold trim turned off'),
+        notice: bi('已关闭自动压缩', 'Auto compaction turned off'),
       })
       return
     }
@@ -680,38 +661,35 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
           activePermObj.shortLabel,
         ),
         (() => {
-          const coldOn = tm.coldResumeEnabled !== false
           const activePolicy = tm.autoCompact
             ? (isSmartCompact ? 'smart' : 'threshold')
-            : (coldOn ? 'cold' : 'off')
+            : 'off'
           const smartWaitingTier = activePolicy === 'smart' && (permMode === 'advisor' || permMode === 'assistant')
           const policyMeta = activePolicy === 'smart'
             ? COMPACT_MODES_META.smart
             : activePolicy === 'threshold'
               ? COMPACT_MODES_META.threshold
-              : COMPACT_MODES_META.cold
+              : null
           const dotColor = activePolicy === 'smart'
             ? (smartWaitingTier ? 'var(--dnb-amber)' : 'var(--dnb-sage, #63d1b0)')
-            : activePolicy === 'off'
-              ? 'var(--dnb-text-3)'
-              : 'var(--dnb-accent, #38bdf8)'
+            : activePolicy === 'threshold'
+              ? 'var(--dnb-accent, #38bdf8)'
+              : 'var(--dnb-text-3)'
           const chipLabel = activePolicy === 'smart'
             ? bi('✦ 智选压缩', '✦ Smart')
             : activePolicy === 'threshold'
               ? bi(`📏 定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`, `📏 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`)
-              : activePolicy === 'cold'
-                ? bi('🧊 冷缓存', '🧊 Cold')
-                : bi('压缩：关', 'Compact: Off')
-          const policyTip = activePolicy === 'off'
-            ? bi('当前已关闭自动压缩与冷缓存裁剪。点此打开控制面板选择策略。', 'Context compaction is OFF. Click to choose a mode.')
-            : `${bi(policyMeta.tipZh, policyMeta.tipEn)} ${bi('点此切换压缩策略。', 'Click to switch strategy.')}`
+              : bi('自动压缩：关', 'Compact: Off')
+          const policyTip = policyMeta
+            ? `${bi(policyMeta.tipZh, policyMeta.tipEn)} ${bi('点此打开控制面板调整。', 'Click to open Control Panel.')}`
+            : bi('当前已关闭自动压缩（隔夜冷对话轻提醒在设置中独立开关）。点此打开控制面板开启智选或定额。', 'Auto compaction is OFF (idle reminder stays independent in Settings). Click to enable Smart or Quota.')
           return h('button', {
             type: 'button',
             className: 'dnb-sec-chip',
             'data-cui-quick-smart-compact': '1',
             'data-active': activePolicy !== 'off' ? '1' : '0',
-            'data-cui-tip-title': bi(policyMeta.tipTitleZh, policyMeta.tipTitleEn),
-            'data-cui-tip-meta': bi(policyMeta.tipMetaZh, policyMeta.tipMetaEn),
+            'data-cui-tip-title': policyMeta ? bi(policyMeta.tipTitleZh, policyMeta.tipTitleEn) : bi('上下文自动压缩', 'Auto Context Compaction'),
+            'data-cui-tip-meta': policyMeta ? bi(policyMeta.tipMetaZh, policyMeta.tipMetaEn) : bi('已关闭', 'Off'),
             'data-cui-tip': policyTip,
             onClick: () => patch({ tacticalMenuOpen: !view.tacticalMenuOpen, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
           },

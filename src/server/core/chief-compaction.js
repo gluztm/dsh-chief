@@ -28,6 +28,7 @@ import {
 import { callChiefLlm } from './chief-models.js'
 import { getChiefView } from './chief-view.js'
 import { harvestTurnDetailsToArchive } from './chief-archives.js'
+import { retireCompletedSubagents } from '../extensions/hygiene-subagent-retire.js'
 
 const COMPACT_POLL_MS = 180
 
@@ -82,7 +83,9 @@ export function recordSmartCompactionChatReceipt(rootId, { cRes, ratioPct = 0, t
   const usageNote = totalTokens > 0 && contextWindow > 0
     ? `（压前占用 ${formatCompactTokenShort(totalTokens)}/${formatCompactTokenShort(contextWindow)} · ${Math.round(ratioPct)}%）`
     : (ratioPct > 0 ? `（压前占用 ${Math.round(ratioPct)}%）` : '')
-  const receiptText = `- 【${via}】已先将本轮关键细节抢救入本会话档案柜（#${cRes.harvestId}），并完成主对话静默压缩${usageNote}。`
+  const subCount = Math.max(0, Number(cRes.retiredSubagentCount) || 0)
+  const subNote = subCount > 0 ? `，同时归档 ${subCount} 个冷掉的子代理` : ''
+  const receiptText = `- 【${via}】已先将本轮关键细节抢救入本会话档案柜（#${cRes.harvestId}），并完成主对话静默压缩${subNote}${usageNote}。`
   mutateChiefState((s) => {
     const ws = ensureWorkspace(s, rootId)
     ws.chat.push({
@@ -96,6 +99,28 @@ export function recordSmartCompactionChatReceipt(rootId, { cRes, ratioPct = 0, t
   })
 }
 
+function retireColdSubagentsAfterCompact(deps, rootId, enabled = true) {
+  if (!enabled || !rootId || rootId === 'global') {
+    return { retiredSubagentCount: 0, retiredSubagentNames: [] }
+  }
+  try {
+    const tact = normalizeTacticalModes(resolveWorkspaceConfig(loadChiefState(), rootId).tacticalModes)
+    if (tact.subagentAutoRetireEnabled === false) {
+      return { retiredSubagentCount: 0, retiredSubagentNames: [] }
+    }
+    const r = retireCompletedSubagents(deps, {
+      sessionId: rootId,
+      forceAllCompleted: false,
+      skipPollGuard: true,
+    })
+    const list = r && r.ok && Array.isArray(r.retired) ? r.retired : []
+    const names = list.map(x => String((x && (x.name || x.id)) || '').trim()).filter(Boolean)
+    return { retiredSubagentCount: list.length, retiredSubagentNames: names }
+  } catch {
+    return { retiredSubagentCount: 0, retiredSubagentNames: [] }
+  }
+}
+
 /** Shared harvest -> disk verification -> host silent compaction sequence (always harvests into Session Cabinet). */
 export async function executeHarvestAndCompact(deps, {
   sid,
@@ -107,6 +132,7 @@ export async function executeHarvestAndCompact(deps, {
   totalTokens = 0,
   contextWindow = 0,
   logLabel = '自动压缩',
+  retireColdSubagents = true,
 } = {}) {
   if (!sid || !rootId || rootId === 'global') {
     return { ok: false, noop: true, error: '当前为空白新对话（未绑定活跃主会话），暂无可压缩的历史上下文' }
@@ -164,6 +190,11 @@ export async function executeHarvestAndCompact(deps, {
     return { ok: false, error: errMsg, harvestId: harvest.savedId }
   }
 
+  const subRetire = retireColdSubagentsAfterCompact(deps, rootId, retireColdSubagents)
+  const subNote = subRetire.retiredSubagentCount > 0
+    ? `，并顺带归档 ${subRetire.retiredSubagentCount} 个冷掉的子代理（${subRetire.retiredSubagentNames.slice(0, 3).map(n => `@${n}`).join('、')}）`
+    : ''
+
   if (compactRes && compactRes.noop) {
     mutateChiefState((s) => {
       const ws = ensureWorkspace(s, rootId)
@@ -172,7 +203,7 @@ export async function executeHarvestAndCompact(deps, {
     if (typeof deps.appendBoardLog === 'function' && rootId !== 'global') {
       deps.appendBoardLog(
         rootId,
-        `🗄️ ${logLabel}：已先抢救细节入本会话档案柜（#${harvest.savedId}），宿主历史暂无需压缩`,
+        `🗄️ ${logLabel}：已先抢救细节入本会话档案柜（#${harvest.savedId}），宿主历史暂无需压缩${subNote}`,
         'chief',
       )
     }
@@ -181,6 +212,8 @@ export async function executeHarvestAndCompact(deps, {
       noop: true,
       harvestId: harvest.savedId,
       ratioPct: Math.round(ratioPct),
+      retiredSubagentCount: subRetire.retiredSubagentCount,
+      retiredSubagentNames: subRetire.retiredSubagentNames,
       compactRes,
     }
   }
@@ -196,7 +229,7 @@ export async function executeHarvestAndCompact(deps, {
   if (typeof deps.appendBoardLog === 'function' && rootId !== 'global') {
     deps.appendBoardLog(
       rootId,
-      `🗜️ ${logLabel}：已先抢救细节入本会话档案柜（#${harvest.savedId}）并执行静默压缩${ratioPct > 0 ? `（占 ${Math.round(ratioPct)}%）` : ''}`,
+      `🗜️ ${logLabel}：已先抢救细节入本会话档案柜（#${harvest.savedId}）并执行静默压缩${ratioPct > 0 ? `（占 ${Math.round(ratioPct)}%）` : ''}${subNote}`,
       'chief',
     )
   }
@@ -205,6 +238,8 @@ export async function executeHarvestAndCompact(deps, {
     noop: false,
     harvestId: harvest.savedId,
     ratioPct: Math.round(ratioPct),
+    retiredSubagentCount: subRetire.retiredSubagentCount,
+    retiredSubagentNames: subRetire.retiredSubagentNames,
     compactRes,
   }
 }

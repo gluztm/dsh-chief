@@ -320,6 +320,7 @@ export function retireCompletedSubagents(deps, {
   sessionId = '',
   forceAllCompleted = false,
   targetIds = null,
+  skipPollGuard = false,
   now = Date.now(),
 } = {}) {
   const rawSid = String(sessionId || '').trim()
@@ -336,7 +337,7 @@ export function retireCompletedSubagents(deps, {
   }
 
   const wsSnap = st.workspaces && st.workspaces[rootId] ? st.workspaces[rootId] : null
-  if (!forceAllCompleted && !targetIds) {
+  if (!forceAllCompleted && !targetIds && !skipPollGuard) {
     const lastRun = Number(wsSnap && wsSnap.runtimeGuard && wsSnap.runtimeGuard.lastSubagentRetireAt) || 0
     if (lastRun > 0 && (now - lastRun) < SUBAGENT_RETIRE_POLL_GUARD_MS) {
       return {

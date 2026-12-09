@@ -632,14 +632,13 @@ export function PortabilityPanel({ view, themeId = '' }) {
                     tacticalModes: {
                       smartCompact: nextSmart,
                       autoCompact: nextSmart,
-                      coldResumeEnabled: !nextSmart,
                     },
                   })
                   reportHygieneResult(
                     'ok',
                     nextSmart
-                      ? bi('✦ 已切至「智选压缩」：任务收口即存档压缩', '✦ Switched to Smart Compact')
-                      : bi('🧊 已切回「裁剪冷缓存」：热聊不打断，过期再裁', '🧊 Switched to Trim Cold Cache'),
+                      ? bi('✦ 已开启「智选压缩」：事毕自动存档压缩（不影响隔夜冷对话提醒）', '✦ Smart Compact enabled (independent of idle reminder)')
+                      : bi('已关闭「智选压缩」', 'Smart Compact disabled'),
                   )
                 },
               }, portSmartOn ? bi('✦ 智选压缩：开', '✦ Smart: ON') : bi(portSmartMeta.labelZh, portSmartMeta.labelEn)),
@@ -653,7 +652,7 @@ export function PortabilityPanel({ view, themeId = '' }) {
                 disabled: Boolean(busyAction),
                 onClick: () => void executePortabilityColdCompact(false),
               }, (busyAction === 'cold-compact' || busyAction === 'cold-compact-force')
-                ? bi('裁剪中…', 'Trimming…')
+                ? bi('压缩中…', 'Compacting…')
                 : bi(portColdMeta.labelZh, portColdMeta.labelEn)),
             ),
           ),

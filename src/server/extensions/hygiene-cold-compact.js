@@ -292,7 +292,7 @@ export async function executeColdResumeCompact(deps, {
 } = {}) {
   const rawSid = String(sessionId || '').trim()
   if (!rawSid || rawSid === 'global') {
-    return { ok: false, skipped: 'no-session', error: '当前为空白新对话，暂无可裁剪的会话历史' }
+    return { ok: false, skipped: 'no-session', error: '当前为空白新对话，暂无可压缩的会话历史' }
   }
   const rootId = deps && typeof deps.resolveRootSessionId === 'function'
     ? (deps.resolveRootSessionId(rawSid) || rawSid)
@@ -307,7 +307,7 @@ export async function executeColdResumeCompact(deps, {
     ? deps.hostState.coldCompactInFlight
     : null
   if (inFlight && inFlight.has(rootId)) {
-    return { ok: false, skipped: 'in-flight', error: '裁剪冷缓存正在执行中，请稍候' }
+    return { ok: false, skipped: 'in-flight', error: '隔夜冷压正在执行中，请稍候' }
   }
   if (inFlight) inFlight.add(rootId)
 
@@ -338,7 +338,7 @@ export async function executeColdResumeCompact(deps, {
         ok: false,
         skipped: 'busy-running',
         state: evalState,
-        error: '主对话代理正在运行中，请待本轮收口空闲后再执行裁剪',
+        error: '主对话代理正在运行中，请待本轮收口空闲后再执行压缩',
       }
     }
     const isAutoSilentTrigger = trigger === 'auto-silent' || trigger === 'watchdog_auto_silent'
@@ -371,8 +371,8 @@ export async function executeColdResumeCompact(deps, {
 
     // Stage 2 + Stage 3: Harvest into Session Cabinet + disk verify -> compliant host compaction
     const reasonText = evalState.cacheState === 'cold'
-      ? `裁剪冷缓存（闲置 ${evalState.idleMin}m ≥ ${evalState.ttlMin}m · 占用 ${formatCompactTokenShort(evalState.totalTokens)}）`
-      : `手动裁剪冷缓存（占用 ${formatCompactTokenShort(evalState.totalTokens)}）`
+      ? `隔夜冷对话压缩（闲置 ${evalState.idleMin}m ≥ ${evalState.ttlMin}m · 占用 ${formatCompactTokenShort(evalState.totalTokens)}）`
+      : `手动冷对话压缩（占用 ${formatCompactTokenShort(evalState.totalTokens)}）`
 
     let runHarvestAndCompact = deps && typeof deps.executeHarvestAndCompact === 'function' ? deps.executeHarvestAndCompact : null
     if (!runHarvestAndCompact) {
@@ -388,7 +388,7 @@ export async function executeColdResumeCompact(deps, {
       ratioPct: evalState.ratioPct,
       totalTokens: evalState.totalTokens,
       contextWindow: evalState.contextWindow,
-      logLabel: '裁剪冷缓存',
+      logLabel: '隔夜冷压',
     })
 
     if (!compactRes || !compactRes.ok) {
@@ -403,16 +403,21 @@ export async function executeColdResumeCompact(deps, {
       }
     }
 
+    const retiredSubagentCount = Math.max(0, Number(compactRes.retiredSubagentCount) || 0)
+    const retiredSubagentNames = Array.isArray(compactRes.retiredSubagentNames) ? compactRes.retiredSubagentNames : []
     const nowTs = Date.now()
     const pruneNote = prunedCount > 0
       ? `先剪枝 ${prunedCount} 条超长旧工具输出（释放 ${charsRemoved} 字符），再`
+      : ''
+    const subNote = retiredSubagentCount > 0
+      ? `；同时归档 ${retiredSubagentCount} 个冷掉的子代理`
       : ''
     const tokNote = evalState.totalTokens > 0
       ? `（压前 ${formatCompactTokenShort(evalState.totalTokens)}/${formatCompactTokenShort(evalState.contextWindow)}，闲置 ${evalState.idleMin}m）`
       : ''
     const receiptLine = compactRes.noop
-      ? `- 【🧊 裁剪冷缓存】${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}）；宿主历史暂无需压缩${tokNote}。`
-      : `- 【🧊 裁剪冷缓存】已${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}），并完成宿主合规压缩${tokNote}。`
+      ? `- 【🧊 隔夜冷压】${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}）；宿主历史暂无需压缩${subNote}${tokNote}。`
+      : `- 【🧊 隔夜冷压】已${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}），并完成宿主合规压缩${subNote}${tokNote}。`
 
     mutateChiefState((s) => {
       const ws = ensureWorkspace(s, rootId)
@@ -422,7 +427,7 @@ export async function executeColdResumeCompact(deps, {
         role: 'chief',
         kind: 'receipt',
         text: clamp(receiptLine, 1200),
-        actions: ['🧊 裁剪冷缓存'],
+        actions: ['🧊 隔夜冷压'],
         at: nowTs,
       })
       if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
@@ -442,6 +447,8 @@ export async function executeColdResumeCompact(deps, {
           by,
           prunedCount,
           charsRemoved,
+          retiredSubagentCount,
+          retiredSubagentNames,
           harvestId: compactRes.harvestId,
           noop: Boolean(compactRes.noop),
           totalTokensBefore: evalState.totalTokens,
@@ -455,6 +462,8 @@ export async function executeColdResumeCompact(deps, {
       prunedCount,
       charsRemoved,
       prunerAvailable,
+      retiredSubagentCount,
+      retiredSubagentNames,
       harvestId: compactRes.harvestId,
       compactRes,
       stateBefore: evalState,

@@ -198,8 +198,55 @@ async function run() {
     assert.equal(coldRun.charsRemoved, 4200)
     assert.ok(coldRun.harvestId, 'H1 Stage 2 must harvest archive into Session Cabinet')
     assert.equal(compactCalled, 1, 'H1 Stage 3 must run host compactSessionNow')
+    assert.equal(coldRun.retiredSubagentCount, 1, 'H1 cold compact must cascade-retire idle completed subagent')
+    assert.ok(Array.isArray(coldRun.retiredSubagentNames) && coldRun.retiredSubagentNames.includes('explorer-1'), 'H1 reports retired idle subagent name')
     assert.equal(emittedEvents.length, 1, 'H1 must emit chief:session-compact event')
-    console.log('[H1 PASS] Warm KV cache protection & 3-stage Cold-Resume Compact verified')
+    assert.equal(emittedEvents[0].retiredSubagentCount, 1, 'H1 event payload includes retiredSubagentCount')
+
+    // Restore subId & reset poll guard before testing active Smart/Quota compact cascade & H3 standalone retirement
+    assert.equal(retireMod.restoreArchivedSubagent(deps, { sessionId: sidOn, target: subId }).ok, true)
+    hostState.digestSeenByAgent.set(subId, { sessionId: subId, hash: 'h1' })
+    stateMod.mutateChiefState((s) => {
+      if (s.workspaces[sidOn] && s.workspaces[sidOn].runtimeGuard) {
+        s.workspaces[sidOn].runtimeGuard.lastSubagentRetireAt = 0
+      }
+    })
+
+    // H1 supplementary black-box check: active executeHarvestAndCompact retires ONLY cold idle subagent, sparing running & warm children
+    const compModH1 = await import(modUrl('src/server/core/chief-compaction.js'))
+    const subCold2 = 'sub-cold-retire-2'
+    const subRun2 = 'sub-running-2'
+    const subWarm2 = 'sub-warm-2'
+    const prevRoster = rosterList
+    retireMod.recordSubagentFinished(sidOn, subCold2, Date.now() - 25 * 60_000)
+    retireMod.recordSubagentFinished(sidOn, subWarm2, Date.now() - 60_000)
+    rosterList = [
+      { id: subCold2, name: 'cold-worker', parentId: sidOn, mode: 'continuable', status: 'idle', description: 'Cold child' },
+      { id: subRun2, name: 'running-worker', parentId: sidOn, mode: 'continuable', status: 'running', description: 'Running child' },
+      { id: subWarm2, name: 'warm-worker', parentId: sidOn, mode: 'continuable', status: 'idle', description: 'Warm child' },
+    ]
+    const activeCompactRes = await compModH1.executeHarvestAndCompact(deps, {
+      sid: sidOn,
+      rootId: sidOn,
+      agent: fakeAgent,
+      reason: 'H1 active Smart/Quota compact cascade check',
+      seq: 13,
+      ratioPct: 45,
+      totalTokens: 58000,
+      contextWindow: 128000,
+      logLabel: '✦ 智选压缩',
+    })
+    assert.equal(activeCompactRes.ok, true)
+    assert.equal(activeCompactRes.retiredSubagentCount, 1, 'H1 active compaction must retire ONLY cold idle subagent')
+    assert.deepEqual(activeCompactRes.retiredSubagentNames, ['cold-worker'])
+    assert.equal(retireMod.restoreArchivedSubagent(deps, { sessionId: sidOn, target: subCold2 }).ok, true)
+    rosterList = prevRoster
+    stateMod.mutateChiefState((s) => {
+      if (s.workspaces[sidOn] && s.workspaces[sidOn].runtimeGuard) {
+        s.workspaces[sidOn].runtimeGuard.lastSubagentRetireAt = 0
+      }
+    })
+    console.log('[H1 PASS] Warm KV cache protection, compact cascade subagent retirement & 3-stage Cold-Resume Compact verified')
 
     // H2: Strict 0-byte isolation on disabled session
     const offEval = coldMod.evaluateColdResumeStateSync(deps, { sessionId: sidOff })
@@ -577,26 +624,25 @@ async function run() {
     }
 
     assert.ok(constantsSrc.includes('export const COMPACT_MODES_META'), 'H10 constants.js exports COMPACT_MODES_META')
-    assert.ok(constantsSrc.includes('✦ 智选压缩') && constantsSrc.includes('📏 定额自动压缩') && constantsSrc.includes('🧊 裁剪冷缓存'), 'H10 COMPACT_MODES_META defines all 3 distinct labels')
+    assert.ok(constantsSrc.includes('✦ 智选压缩') && constantsSrc.includes('📏 定额压缩') && constantsSrc.includes('🧊 隔夜冷压'), 'H10 COMPACT_MODES_META defines all 3 distinct labels')
     assert.ok(constantsSrc.includes('tipWhyZh') && constantsSrc.includes('重啃一遍'), 'H10 COMPACT_MODES_META.cold concisely explains cold-cache re-read cost')
     assert.ok(composerSrc.includes('data-cui-quick-smart-compact') && composerSrc.includes('data-cui-tip-title'), 'H10 composer exposes accessible quick Smart Compact chip with hover tooltip')
     assert.ok(
       tacticalSrc.includes('data-cui-tactical-compact-card')
-      && tacticalSrc.includes('data-cui-tactical-cold-mode')
       && tacticalSrc.includes('data-cui-tactical-smart-compact')
       && tacticalSrc.includes('data-cui-tactical-threshold-compact')
-      && tacticalSrc.includes('data-cui-tactical-cold-row')
-      && tacticalSrc.includes('data-cui-tactical-cold-suggest')
-      && tacticalSrc.includes('data-cui-tactical-cold-auto')
       && tacticalSrc.includes('data-cui-tactical-quick-grid')
       && tacticalSrc.includes('data-cui-tactical-advanced-toggle'),
-      'H10 tactical menu unifies Cold/Smart/Quota into single 3-way card and keeps quick grid + Advanced Controls',
+      'H10 tactical menu keeps clean 2-way Smart/Quota card + quick grid + Advanced Controls',
     )
+    assert.equal(tacticalSrc.includes('data-cui-tactical-cold-mode'), false, 'H10 tactical menu must omit redundant cold mode card')
+    assert.equal(tacticalSrc.includes('data-cui-tactical-cold-autotrim'), false, 'H10 tactical menu must omit redundant cold autotrim controls')
     assert.ok(
       settingsSrc.includes('data-cui-settings-smart-compact')
+      && settingsSrc.includes('data-cui-settings-threshold-compact')
       && settingsSrc.includes('data-cui-settings-cold-compact')
-      && settingsSrc.includes('data-cui-settings-threshold-compact'),
-      'H10 Settings tab exposes 3-way mutually exclusive compaction strategy',
+      && settingsSrc.includes('data-cui-settings-cold-auto-trim'),
+      'H10 Settings tab separates active Smart/Quota compaction from independent overnight cold reminder',
     )
 
     // H10 regression: 1M context window at 182K (18%) must NOT trigger smartHighPressureFallback hot-cut
@@ -818,9 +864,9 @@ async function run() {
       }
     }
 
-    assert.ok(hooksSrc.includes("effCfg.permissionMode === 'chief'"), 'H11 watchdog strictly gates silent auto-trim on L3 chief mode')
+    assert.ok(hooksSrc.includes("effCfg.permissionMode === 'chief'") && hooksSrc.includes('!hasRunningChild'), 'H11 watchdog strictly gates silent auto-trim on L3 chief mode and zero running children')
     assert.ok(coldCompactSrc.includes("perm === 'chief'") && coldCompactSrc.includes('autoSilentBlockedByTier'), 'H11 evaluateColdResumeStateSync strictly gates autoSilent on L3 chief')
-    assert.ok(tacticalSrc.includes('data-cui-tactical-cold-autotrim') && settingsSrc.includes('data-cui-settings-cold-auto-trim'), 'H11 tactical menu & settings expose idle auto-trim timer & L3 guard')
+    assert.ok(settingsSrc.includes('data-cui-settings-cold-auto-trim'), 'H11 settings expose idle auto-compact toggle & L3 guard')
     for (const s of [shellSrc, voiceStageSrc, blockerBarSrc, hooksSrc, coldCompactSrc]) {
       assert.equal(s.includes('\u505a\u68a6'), false, 'H11 modified files contain 0 banned words')
     }
@@ -841,7 +887,7 @@ async function run() {
     assert.ok(coldDockRoot && coldDockRoot.props['data-cui-dock-theme'] === 'prism', 'H11 HostBlockerDock adapts theme token data-cui-dock-theme=prism')
     assert.equal(coldDockRoot.props['data-compact-dock'], '1', 'H11 single cold-trim prompt uses compact integrated ear layout')
     const coldDockTxt = textH10(coldDockTree)
-    assert.ok(coldDockTxt.includes('🧊 裁剪冷缓存') && coldDockTxt.includes('6 天 12 小时') && coldDockTxt.includes('⏱ 60分') && coldDockTxt.includes('立即裁剪'), 'H11 HostBlockerDock displays Trim Cold Cache label, humanized duration and timer config')
+    assert.ok(coldDockTxt.includes('🧊 闲置冷对话') && coldDockTxt.includes('6 天 12 小时') && coldDockTxt.includes('⏱ 60分') && coldDockTxt.includes('立即压缩'), 'H11 HostBlockerDock displays overnight Cold Chat label, humanized duration and timer config')
     assert.equal(coldDockTxt.includes('9366 分钟'), false)
 
     // Verify Blueprint Craft theme label and cross-brand nickname rolling

@@ -1616,37 +1616,7 @@ export function createRuntimeHooks(deps) {
           const effCfg = resolveWorkspaceConfig(state, rootId)
           if (effCfg.stopped || effCfg.paceMode === 'stopped') continue
           const tactical = effCfg.tacticalModes || {}
-          if (ag.status !== 'running') {
-            const hygieneDeps = makeChiefDeps(runtime)
-            if (tactical.subagentAutoRetireEnabled) {
-              try {
-                retireCompletedSubagents(hygieneDeps, { sessionId: rootId, forceAllCompleted: false })
-              } catch {}
-            }
-            if (
-              tactical.coldResumeEnabled
-              && tactical.coldResumeAutoSilent
-              && effCfg.permissionMode === 'chief'
-              && !(deps.hostState.coldCompactInFlight instanceof Set && deps.hostState.coldCompactInFlight.has(rootId))
-            ) {
-              try {
-                const coldEval = evaluateColdResumeStateSync(hygieneDeps, { sessionId: rootId, now, state, agent: ag })
-                if (coldEval && coldEval.eligible && coldEval.autoSilent) {
-                  Promise.resolve()
-                    .then(() => executeColdResumeCompact(hygieneDeps, {
-                      sessionId: rootId,
-                      force: false,
-                      trigger: 'watchdog_auto_silent',
-                      by: 'watchdog',
-                    }))
-                    .catch(() => {})
-                }
-              } catch {}
-            }
-          }
-          if (!tactical.intervention) continue
           if (ag.status === 'running') continue
-
           const hasRunningChild = allAgents.some(c => {
             const cId = String((c && c.id) || '').trim()
             if (!cId || cId === rootId) return false
@@ -1654,6 +1624,34 @@ export function createRuntimeHooks(deps) {
             if (/^mnemon-(?:review|run)/i.test(String((c && c.name) || cId))) return false
             return c && c.status === 'running'
           })
+          const hygieneDeps = makeChiefDeps(runtime)
+          if (tactical.subagentAutoRetireEnabled) {
+            try {
+              retireCompletedSubagents(hygieneDeps, { sessionId: rootId, forceAllCompleted: false })
+            } catch {}
+          }
+          if (
+            !hasRunningChild
+            && tactical.coldResumeEnabled
+            && tactical.coldResumeAutoSilent
+            && effCfg.permissionMode === 'chief'
+            && !(deps.hostState.coldCompactInFlight instanceof Set && deps.hostState.coldCompactInFlight.has(rootId))
+          ) {
+            try {
+              const coldEval = evaluateColdResumeStateSync(hygieneDeps, { sessionId: rootId, now, state, agent: ag })
+              if (coldEval && coldEval.eligible && coldEval.autoSilent) {
+                Promise.resolve()
+                  .then(() => executeColdResumeCompact(hygieneDeps, {
+                    sessionId: rootId,
+                    force: false,
+                    trigger: 'watchdog_auto_silent',
+                    by: 'watchdog',
+                  }))
+                  .catch(() => {})
+              }
+            } catch {}
+          }
+          if (!tactical.intervention) continue
           if (hasRunningChild) continue
 
           const ws = state.workspaces && state.workspaces[rootId] ? state.workspaces[rootId] : null
