@@ -8,13 +8,13 @@ If you check `dsh-chief`'s CSS classes, almost all of them start with `dnb-`. On
 
 `dnb` stands for **DSH Notebook**.
 
-What now runs as **64 backend modules (9 in `safety/`) + 80 frontend modules**—handling speaker-out Voice Chief alerts & denoised wake commands, a 6-channel mobile pager, five polished V3 themes with multi-origin syncing, Dream Roam 2.0 Topic Wikis, in-place Cognitive Desktop sizing, L0 synchronous advisor consultations (`chief.consult`), pre-execute safety checks, and multi-agent coordination—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
+What now runs as **74 backend modules (9 in `safety/`) + 87 frontend modules + 36 same-origin loopback routes**—handling speaker-out Voice Chief alerts & denoised wake commands, a 6-channel mobile pager, five polished V3 themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the Phase 2 dual-pipe extension bus, L0 synchronous advisor consultations (`chief.consult`), and pre-execute safety checks—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
 
-From `v1.0.0` on November 14, 2026 through `v2.3.0` on December 4, 2026 (21 days of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
+From `v1.0.0` on November 14, 2026 through `v2.6.0` on December 10, 2026 (27 days, 15 stages of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
 
 ---
 
-## Architecture Evolution (`v1.0` → `v2.3`)
+## Architecture Evolution (`v1.0` → `v2.6`)
 
 <div align="center">
   <img src="../assets/evolution-roadmap-en.gif?v=2.0.1" alt="dsh-chief architecture evolution animation" width="900" />
@@ -35,8 +35,11 @@ flowchart TD
   S10["Stage 10 · v2.1.0\nV3 Four Distinct Layouts + Non-White Light + Community/DIY Palette Decoupling\nDream Roam 2.0 Topic Wikis · Memory Precipitation · Denoised Pre-Roll Wake · 53 + 57"]
   S11["Stage 11 · v2.2.0\n30-Item Audit Hardening · Live Model Follow · Orthogonal V3 Voice Stage\nHost Frosted Glass · Native settings.section · Widescreen Workbench · 53 + 59"]
   S12["Stage 12 · v2.3.0\nQuiet Defaults & Slim Topbar · 3-Tier Pat Chatter · Persistent Cognitive Desktop\nConstructive Advice & Anti-Overblocking · L0 chief.consult · 12 Splits -> 64 + 80"]
+  S13["Stage 13 · v2.4.0\nStandalone L0 Advisor chief_advisor · Support Requests · Interruptible 2-Surface Progress\nZero-Cache GitHub Star Sync · Prefix-Cache Pinning (PR #10 / ADR-02) · 66 + 80"]
+  S14["Stage 14 · v2.5.0\n3-Domain Safe Migration · Blocker Dock & Quote-to-Steer · Alt+K Command Palette\nZero-Dep Native Markdown · 5-Theme Dark/Light Tactile Parity · 70 + 85"]
+  S15["Stage 15 · v2.6.0\nLong-Run Hygiene (2-Way Controls / Cold Compact / Subagent Retire / Divider) · Ext Bus v1\nSingle-Pass Glass GPU Fix · DSH 0.2.3+ Auth · Non-Intrusive Long-Run Polish · 74 + 87"]
 
-  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12
+  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15
 ```
 
 ### Size and Focus by Stage
@@ -54,7 +57,10 @@ flowchart TD
 | Stage 9 | `v2.0.0` – `v2.0.1`<br>Nov 27 – 28 | 53 backend (9 safety) + 48 frontend | Voice Pager & Anti-Spin Hotfix | Unattended blocks went unseen; archives lacked BM25/links/rollback; strong-intervention blocker halts hardened |
 | Stage 10 | `v2.1.0`<br>Nov 30 | 53 backend (9 safety) + 57 frontend | V3 Four-Layout UI & Dream Wiki 2.0 | Themes only swapped colors, Community Palettes/DIY reset layouts, white light glared, Memory vs Archives blurred, and STT needed noise gating |
 | Stage 11 | `v2.2.0`<br>Dec 1 | 53 backend (9 safety) + 59 frontend | Audit Hardening, Live Follow & Native UI | Hardened 30 audit findings (symlink/relative `.env`, SSRF, replay/tamper/session-isolation, live model follow, Chinese-comma steps, `summary+points` archive); added V3 Voice Stage, frosted glass, and `settings.section` |
-| Stage 12 | `v2.3.0`<br>Dec 4 | **64 backend (9 safety) + 80 frontend** | **Anti-Overblocking, Advisor Consult & Modularity** | Slimmed noisy header, eliminated TTS overlap & DSH `0.2.2-rc.5` compact-stream stalls, fixed overly restrictive AI bounds & false bare `credentials` blocks, shipped L0 `chief.consult` with 4-checkpoint self-check & rate limits, persistent Cognitive Desktop tuning, and 12 giant-file splits |
+| Stage 12 | `v2.3.0`<br>Dec 4 | 64 backend (9 safety) + 80 frontend | Anti-Overblocking, Advisor Consult & Modularity | Slimmed noisy header, eliminated TTS overlap & DSH `0.2.2-rc.5` compact-stream stalls, fixed overly restrictive AI bounds & false bare `credentials` blocks, shipped L0 `chief.consult` with 4-checkpoint self-check & rate limits, persistent Cognitive Desktop tuning, and 12 giant-file splits |
+| Stage 13 | `v2.4.0`<br>Dec 7 | 66 backend (9 safety) + 80 frontend | Standalone Advisor & Prefix-Cache Guard | Needed `chief_advisor` outside board mutations (3 context tiers, vision passthrough, support requests); dynamic system prompts and host `runtime-context` broke KV prefix cache (absorbed PR #10 / ADR-02); Star needed zero-cache verification |
+| Stage 14 | `v2.5.0`<br>Dec 9 | 70 backend (9 safety) + 85 frontend | 3-Domain Migration, Productivity & Native Markdown | Machine migration & diagnostics lacked redacted 3-domain bundles (`.chief-bundle.zip` / 3 rollback slots); steering, keyboard flow & rich card typography lagged; 5 themes had unharmonized raw surfaces across light/dark modes |
+| Stage 15 | `v2.6.0`<br>Dec 10 | **74 backend (9 safety) + 87 frontend** | **Long-Run Hygiene, Extension Bus & Polish** | Multi-hour runs bloated context or hurt warm caches (2-way controls, KV-safe Cold Compact + `noop` cooldown, subagent retirement); satellite plugins needed a <=40KB dual-pipe bus; Chromium ANGLE dropped multi-layer blurs; DSH `0.2.3+` auth changes (Issue #11) & 2h live UX gaps |
 
 ---
 
@@ -223,6 +229,37 @@ With the 10-file safety kernel locked in `v2.2.0`, `v2.3.0` focuses on day-to-da
 
 ---
 
+## 13. Standalone Advisor Evolution, Zero-Cache Star Sync & KV Cache Protection (`v2.4.0`)
+
+Right after `v2.3.0`, two deeper issues emerged: read-only second opinions were coupled too tightly to board controls without a positive "request support" lane, and community PR `#10` showed how dynamic `systemPrompt` edits break prefix cache while host-reserved `runtime-context` swallowed injected messages. `v2.4.0` (`66 backend + 80 frontend`) resolved both:
+
+- **Standalone `chief_advisor` & Dual-Surface Live Progress**: Split advisor consultations into a standalone tool with **Compact / Standard / Wide** context tiers and automatic text fallback when a model lacks vision; capped runs at 5 minutes with instant cancellation via UI or new user turns, and added a positive support-request banner so blocked models ask cleanly instead of working around rules.
+- **Prefix-Cache Contract & `ADR-02` Dual Fallback**: Locked `systemPrompt` to a byte-identical static anchor (0 bytes on unactivated chats), moved all engineering board injections to `agent/pre-step` tail messages using Chief's own `source.kind` (`dsh-chief-digest`) paired with `auto-continue` echo allowlisting, and added SHA-1 dedup + compaction invalidation + `>= 30m OR >= 25 steps` non-empty board fallback re-injection.
+- **Zero-Cache GitHub Star Sync & Multi-Window Reliability**: Bypassed 60s public API caching with cold-start delayed re-checks and synced multi-window relay wakeups cleanly across L0–L3.
+
+---
+
+## 14. 3-Domain Migration, Productivity Flow & Zero-Dep Native Markdown (`v2.5.0`)
+
+As users ran `dsh-chief` across multiple machines and complex debugging sessions, portability and day-to-day ergonomics took center stage (`70 backend + 85 frontend`):
+
+- **3-Domain Observability & Safe Migration (`portability-*.js` / `PortabilityPanel.js`)**: Partitioned state into **`runtime` (strictly read-only logs & snapshots) / `config` (settings & guard walls) / `vault` (memory, profile, voice notes & global archives)**, keeping disposable session scratch data out of portable bundles; shipped `.chief-bundle.zip`, `<= 1200T` AI diagnostic snapshots, and log-only support packs with `[REDACTED:*]` secret preservation, Dry-Run diffs, and 3-slot rollback.
+- **Blocker Dock, Quote-to-Steer, `Alt+K` Palette & Native Markdown (`blocker-bar.js` / `markdown.js`)**: Unified the priority blocker strip across both host composer dock and Chief panel (zero intrusion when idle/muted/subagent); wired 1-click Quote-to-Steer targeting `@subagent`; upgraded `Alt+K` to a flicker-free command palette alongside `Alt+/` and `Alt+1–5`; and built a pure-React, zero-dependency Markdown renderer (tables, fenced code copy, Raw/Rendered toggle, no `dangerouslySetInnerHTML`).
+- **5-Theme × Dark/Light Tactile Parity**: Scrubbed leftover raw accents across tabs and aligned focus rings and borders across all five themes.
+
+---
+
+## 15. Long-Horizon Hygiene, Phase 2 Extension Bus, `0.2.3+` Compat & Non-Intrusive UX Polish (`v2.6.0`)
+
+With the core capabilities in place, multi-hour live runs and host upgrades exposed the last sharp edges: stacked `backdrop-filter` tiles dropped Chromium ANGLE RenderPasses during long scrolls; overnight cold sessions either hit warm KV caches or bounced repeated `/compact` reminders; DSH `0.2.3+` changed its WebServer auth contract ([Issue #11](https://github.com/gluztm/dsh-chief/issues/11)); and 2-hour live coding sessions exposed misleading red dependency queues and frozen-looking silent tool loops. `v2.6.0` (`74 backend + 87 frontend + 36 routes`) closed every one of them:
+
+- **Long-Run Hygiene & 2-Way Compaction Controls (`hygiene-*.js` / `compaction-divider.js`)**: Streamlined `+` controls to **Smart Compact** vs. **Quota Compact** while moving **Cold-Resume Compact** to lightweight dock reminders and Settings (KV-warmth safe, boundary-truncated usage counting, `< 12K` thin-message protection, and mild `noop` cooldown handling when host `/compact` skips with *"could not produce a useful/smaller summary"*); automatically archives idle completed subagents after any compaction without touching host JSONL files; renders a collapsed inline compaction divider in Chief-enabled main chats.
+- **Phase 2 Core Extension Bus (`dsh-chief.extension/v1`, strictly <= 40 KB delta)**: Opened **Pipe A** engineering context slots (`600ms` circuit breaker, SHA-1 dedup, 0-byte isolation on disabled chats), **Pipe B** isolated persona & `vibe` lane (never enters `@lead`), **13 redacted `chiefEvents`**, and `dshChiefUi` Child Slots—keeping all **10 Safety Kernel files MD5-locked** and Core 100% self-contained.
+- **Chromium GPU Fix & DSH `0.2.3+` Compat (`H7` / `S10`)**: Consolidated multi-card blurs into a single static `::before` layer with ordered singleton `<head>` styles; marked all 36 HTTP routes `kind: 'exact'` + `auth: 'required'` with 3-tier fail-closed auth (`peer` / `requestRejection` / `admit` + `webCtx.root`) and reload-safe `sidebarRightTabs` registration.
+- **Non-Intrusive Live-Run UX Polish (`H12`)**: Separated queued DAG `waiting` steps (neutral amber) from true `blocked` errors (red); aligned step vs. task counters everywhere; added zero-token, zero-disk in-memory `liveToolActivity` status banners; clarified L0 read-only patrol notices without surprise post-completion elevation popups; and unified **Rules for AI** cards with the same **`Global | This Chat | Paused`** layout as Custom Block Rules.
+
+---
+
 ## Before vs. After
 
 ```mermaid
@@ -235,31 +272,40 @@ flowchart TB
     E1 --> E2 --> E3 --> E4
   end
 
-  subgraph Current["Current Hub (v2.3.0)"]
-    C1["Interaction: Quiet Defaults · 5 Balanced Themes · Head-Pat Chatter · Unified Status Pill"]
-    C2["Coordination: Main chat + Subagents + Peers + Local CLIs + L0 Advisor Consult"]
-    C3["Memory: Persistent Cognitive Desktop Tuning + Dream Wiki 2.0 + Single-Paragraph Profile"]
-    C4["Safety: 10-File MD5 Kernel · Precise Preset v3 · Linked Pause Controls · Budget Breaker"]
+  subgraph Current["Current Hub (v2.6.0)"]
+    C1["Interaction: Quiet Defaults · 5 Single-Pass Glass Themes · Compact Divider · 3-State Rule Cards · Alt+K"]
+    C2["Coordination: Main chat + Retired Subagents + Peers + Local CLIs + L0 Advisor + Zero-Token Tool Pulse"]
+    C3["Memory & Portability: Cognitive Desktop + Dream Wiki 2.0 + 3-Domain Bundles & 3-Slot Rollback"]
+    C4["Safety & Bus: 10-File MD5 Kernel · 3-Gen 36-Route Auth · 40KB Dual-Pipe Extension Bus"]
     C1 --> C2 --> C3 --> C4
   end
 
-  Early -.->|"21 days · continuous evolution to v2.3.0"| Current
+  Early -.->|"27 days · continuous evolution to v2.6.0"| Current
 ```
 
 ---
 
 ## Four Lessons From These Releases
 
-Looking back across the evolution from `v1.0` to `v2.3`, four engineering principles still hold everything together:
+Looking back across the evolution from `v1.0` to `v2.6`, four engineering principles still hold everything together:
 
 1. **Memory is there to save prompt tokens, not stuff every turn.**  
-   Whether via the `2,400`-token Cognitive Desktop + BM25/`[[WikiLink]]` on-demand pulls or the 0-byte `@lead` isolation of Memory Studio and Voice Notes, keep main chat context clean.
+   Whether via the `2,400`-token Cognitive Desktop + BM25/`[[WikiLink]]` pulls, zero-byte `@lead` isolation for Memory Studio, Voice Notes, and Pipe B satellites, or KV-safe Cold-Resume pruning, keep main chat context clean.
 
 2. **Put brakes and confirmations in place before giving tools.**  
-   Starting read-only at `L0`, gating voice dispatch behind real L0–L3 approvals, and enforcing the 9-module `tools/pre-execute` kernel stop accidents without trapping normal workflows.
+   Starting read-only at `L0`, gating dispatch behind real L0–L3 approvals, and enforcing the 9-module `tools/pre-execute` kernel stop accidents without trapping normal workflows.
 
 3. **Keep teams audible and reachable even when you step away.**  
-   Visual beam flow, hard spend breakers, speaker-out alerts, and 6-channel mobile pagers keep long runs observable at and away from your desk.
+   Visual beam flow, zero-token `liveToolActivity`, unified blocker queues, hard spend breakers, speaker-out alerts, and 6-channel mobile pagers keep long runs observable at and away from your desk.
 
 4. **Stay quiet when not asked.**  
-   Zero idle background LLM calls, untouched unactivated chats, and clear alerts only when action is genuinely needed.
+   Zero idle background LLM calls, untouched unactivated chats, zero host chat DOM hacking, and preserved KV prefix caches—invisible until needed.
+
+---
+
+## What's Next (`v3.0.0`): Core Feature Freeze & Open Contracts
+
+With `v2.6.0` completing the main companion feature set, `v3.0.0` is planned as the capstone release before moving `dsh-chief` Core into low-frequency maintenance:
+
+- **Persistent `Mission` Slot × Disposable `@lead` Sandbox (`ADR-08` Draft)**: Decouple long-lived project boards, goals, vaults, and Chief chat from disposable main chat windows so `@lead` acts as a swappable battery—enabling 1-click **"fresh brain" pit-stop swaps** with a single-active-writer lock and zero mutation of host JSONL logs.
+- **Open DIY Contracts & Heavy Editor Split**: Document and stabilize schemas for prompt presets, `dsh-chief.extension/v1`, theme JSON, pet/tavern packs, and open **local/cloud STT transcription interfaces** (mirroring the 3-provider TTS architecture), while moving heavy visual editors out into `chief-studio` and static community packs into `chief-hub`.

@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **统一面板“步骤 / 任务”计数口径**：`CuiPageLeadBand`、任务关系图折叠头与 Bento 进度圆环统一带主语展示 **`计划 X/Y 步`** 与 **`任务 A/B`**（及受阻/待前置计数），消除指标口径打架。
 - **零 Token、零磁盘 IO 内存工具脉搏（`liveToolActivity`）**：在 `hostState` 记录已启用会话主代理 `turn/start` → `tool/call` → `tool/result` → `turn/end` 的轻量活动状态（未启用会话 0 字节隔离、不落盘、不改看板、不发 LLM 请求），通过 `/snapshot` 只读同步至侧栏顶部单行轻量状态条，解决主代理沉默执行几十轮期间的面板停滞感。
 - **L0 巡检预期清晰化 & 克制提权**：L0 切换巡检明确提示「当前 L0 仅观察提醒；如需自动整理看板/档案，请切至 L1/L2」；常规问答收尾或主对话同步汇报不再事后突兀弹出阻塞型 `L0 -> L1` 提权弹窗（新增门禁 `H12`）。
+- **「给 AI 的规矩」三态卡片统一**：`BoundCard` 与「自定义拦截规则（`GuardWallsCard`）」对齐为两段式竖排布局，去掉左侧旧图钉及右侧突兀的 `☐ 暂挂` 复选框，改为底部右下角统一的 **`全局 | 本对话 | 暂挂`** 三态作用域切换胶囊（新增 `setBoundScope` 一步直达切换）。
 
 ## [2.5.0] - 2026-12-09
 
