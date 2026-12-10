@@ -458,6 +458,9 @@ export const CSS_CUI_PAGES_CORE = `
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .dnb-beam-node[data-status="blocked"] .dnb-beam-node-rect {
     fill: color-mix(in srgb, var(--cui-red) 11%, var(--cui-card)) !important;
   }
+  html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .dnb-beam-node[data-status="waiting"] .dnb-beam-node-rect {
+    fill: color-mix(in srgb, var(--cui-amber) 10%, var(--cui-card)) !important;
+  }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .dnb-beam-agent-node[data-status="todo"] .dnb-beam-agent-rect {
     fill: var(--cui-card) !important;
   }
@@ -469,6 +472,9 @@ export const CSS_CUI_PAGES_CORE = `
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .dnb-beam-agent-node[data-status="blocked"] .dnb-beam-agent-rect {
     fill: color-mix(in srgb, var(--cui-red) 10%, var(--cui-card)) !important;
+  }
+  html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .dnb-beam-agent-node[data-status="waiting"] .dnb-beam-agent-rect {
+    fill: color-mix(in srgb, var(--cui-amber) 10%, var(--cui-card)) !important;
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .dnb-beam-drawer {
     background: var(--cui-card) !important;
@@ -1250,6 +1256,10 @@ export const CSS_CUI_PAGES_CORE = `
     fill: color-mix(in srgb, var(--cui-red) 9%, var(--cui-card));
     stroke: color-mix(in srgb, var(--cui-red) 60%, transparent);
   }
+  .dnb-panel.cui-v3-host[data-cui-theme="prism"] .dnb-beam-node[data-status="waiting"] .dnb-beam-node-rect {
+    fill: color-mix(in srgb, var(--cui-amber) 8%, var(--cui-card));
+    stroke: color-mix(in srgb, var(--cui-amber) 56%, transparent);
+  }
   .dnb-panel.cui-v3-host[data-cui-theme="prism"] .dnb-beam-edge[data-status="done"] {
     stroke-width: 1.6;
     opacity: 0.7;
@@ -1289,6 +1299,10 @@ export const CSS_CUI_PAGES_CORE = `
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="prism"] .dnb-beam-node[data-status="blocked"] .dnb-beam-node-rect {
     fill: color-mix(in srgb, var(--cui-red) 9%, var(--cui-card)) !important;
     stroke: color-mix(in srgb, var(--cui-red) 62%, transparent);
+  }
+  html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="prism"] .dnb-beam-node[data-status="waiting"] .dnb-beam-node-rect {
+    fill: color-mix(in srgb, var(--cui-amber) 8%, var(--cui-card)) !important;
+    stroke: color-mix(in srgb, var(--cui-amber) 56%, transparent);
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="prism"] .dnb-beam-node:hover .dnb-beam-node-rect {
     stroke-width: 1.8;

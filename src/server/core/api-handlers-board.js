@@ -121,6 +121,23 @@ export async function handleSnapshot(ctx, req, res) {
           presenceDnd: Boolean(effCfg.extensions && effCfg.extensions.presenceDnd),
           extContextMaxTokens: (effCfg.extensions && effCfg.extensions.extContextMaxTokens) || 1500,
         }
+    const rawLiveAct = (ctx.deps && ctx.deps.hostState && ctx.deps.hostState.liveToolActivity instanceof Map && rootSid)
+      ? ctx.deps.hostState.liveToolActivity.get(rootSid)
+      : null
+    const liveToolActivity = rawLiveAct
+      ? {
+          running: Boolean(rawLiveAct.running),
+          toolCalls: Number(rawLiveAct.toolCalls) || 0,
+          editedFilesCount: Array.isArray(rawLiveAct.editedFiles) ? rawLiveAct.editedFiles.length : 0,
+          recentFiles: Array.isArray(rawLiveAct.editedFiles) ? rawLiveAct.editedFiles.slice(-3) : [],
+          lastTool: String(rawLiveAct.lastTool || ''),
+          lastTarget: String(rawLiveAct.lastTarget || ''),
+          lastCommand: String(rawLiveAct.lastCommand || ''),
+          lastResultOk: rawLiveAct.lastResultOk !== false,
+          updatedAt: Number(rawLiveAct.updatedAt) || 0,
+          endedAt: Number(rawLiveAct.endedAt) || 0,
+        }
+      : null
     sendJson(res, 200, {
       ok: true,
       board,
@@ -174,6 +191,7 @@ export async function handleSnapshot(ctx, req, res) {
         mailboxCount,
         linkedPeersCount: Math.max(0, cluster.length - 1),
         activeWork: getChiefActiveWork(rootSid),
+        liveToolActivity,
         contextUsage,
         coldResume,
         archivedSubagents: retireInfo.archivedSubagents,
@@ -211,6 +229,23 @@ export async function handleDigest(ctx, req, res) {
     const rootSid = resolveRootSessionId(sessionId) || sessionId
     const linked = linkedPeersForSession(runtime, rootSid)
     const archCtx = collectDigestArchiveContext(runtime, rootSid, fullBoard.activeCabinetId)
+    const rawLiveAct = (ctx.deps && ctx.deps.hostState && ctx.deps.hostState.liveToolActivity instanceof Map && rootSid)
+      ? ctx.deps.hostState.liveToolActivity.get(rootSid)
+      : null
+    const liveToolActivity = rawLiveAct
+      ? {
+          running: Boolean(rawLiveAct.running),
+          toolCalls: Number(rawLiveAct.toolCalls) || 0,
+          editedFilesCount: Array.isArray(rawLiveAct.editedFiles) ? rawLiveAct.editedFiles.length : 0,
+          recentFiles: Array.isArray(rawLiveAct.editedFiles) ? rawLiveAct.editedFiles.slice(-3) : [],
+          lastTool: String(rawLiveAct.lastTool || ''),
+          lastTarget: String(rawLiveAct.lastTarget || ''),
+          lastCommand: String(rawLiveAct.lastCommand || ''),
+          lastResultOk: rawLiveAct.lastResultOk !== false,
+          updatedAt: Number(rawLiveAct.updatedAt) || 0,
+          endedAt: Number(rawLiveAct.endedAt) || 0,
+        }
+      : null
     sendJson(res, 200, {
       ok: true,
       digest: renderDigest(fullBoard, {

@@ -174,26 +174,123 @@ export function createApiRoutes(deps) {
     return out
   }
 
-  function routeTable(runtime) {
-    const guard = (req, res) => {
-      const connection = runtime.get('connection')
-      if (!connection || typeof connection.requestRejection !== 'function') {
-        console.warn('[dsh-chief] request guard unavailable; failing closed')
-        sendJson(res, 403, { ok: false, error: 'forbidden (guard unavailable)' })
+  function routeTable(runtime, webCtx = null) {
+    const admittedPeers = new WeakMap()
+
+    const isUsableConnection = (c) => Boolean(
+      c && (typeof c === 'object' || typeof c === 'function')
+      && (typeof c.requestRejection === 'function' || typeof c.admit === 'function'),
+    )
+
+    const describeUnusableConnection = (conn) => {
+      if (!conn || (typeof conn !== 'object' && typeof conn !== 'function')) return 'connection=' + String(conn)
+      let ctor = 'unknown'
+      try { ctor = (conn.constructor && conn.constructor.name) || 'unknown' } catch {}
+      let keys = ''
+      try { keys = Object.keys(conn).slice(0, 12).join(',') } catch {}
+      let proto = ''
+      try {
+        const p = Object.getPrototypeOf(conn)
+        if (p && p !== Object.prototype) proto = Object.getOwnPropertyNames(p).slice(0, 12).join(',')
+      } catch {}
+      return `ctor=${ctor} keys=[${keys}] proto=[${proto}]`
+    }
+
+    const resolveConnectionService = () => {
+      const candidates = []
+      const pushTry = (fn) => {
+        try {
+          const val = fn()
+          if (val !== undefined && val !== null) candidates.push(val)
+        } catch {}
+      }
+      pushTry(() => (webCtx && typeof webCtx.get === 'function' ? webCtx.get('connection') : undefined))
+      pushTry(() => (runtime && typeof runtime.get === 'function' ? runtime.get('connection') : undefined))
+      pushTry(() => (webCtx && typeof webCtx.get === 'function' ? webCtx.get('connection', false) : undefined))
+      pushTry(() => (webCtx && webCtx.root && typeof webCtx.root.get === 'function' ? webCtx.root.get('connection') : undefined))
+      pushTry(() => (webCtx && webCtx.root && typeof webCtx.root.get === 'function' ? webCtx.root.get('connection', false) : undefined))
+      for (const c of candidates) {
+        if (isUsableConnection(c)) return c
+      }
+      return candidates[0] || null
+    }
+
+    const checkPrincipalAndSignal = (res, peerObj) => {
+      if (peerObj.signal && typeof peerObj.signal === 'object' && peerObj.signal.aborted) {
+        sendJson(res, 401, { ok: false, error: 'unauthorized' })
         return false
       }
-      try {
-        const rejection = connection.requestRejection({ headers: req.headers })
-        if (rejection) {
-          sendJson(res, rejection, { ok: false, error: rejection === 401 ? 'unauthorized' : 'forbidden' })
-          return false
-        }
-      } catch (err) {
-        console.warn('[dsh-chief] request guard check failed; failing closed:', err && err.message ? err.message : err)
-        sendJson(res, 403, { ok: false, error: 'forbidden (guard check failed)' })
+      if (
+        peerObj.principal
+        && typeof peerObj.principal === 'object'
+        && peerObj.principal.kind !== undefined
+        && peerObj.principal.kind !== 'owner'
+      ) {
+        sendJson(res, 403, { ok: false, error: 'forbidden' })
         return false
       }
       return true
+    }
+
+    const guard = (req, res) => {
+      const hasReqObj = Boolean(req && typeof req === 'object')
+      const peer = hasReqObj ? admittedPeers.get(req) : undefined
+      if (hasReqObj) admittedPeers.delete(req)
+      if (
+        peer && typeof peer === 'object'
+        && peer.signal && typeof peer.signal === 'object'
+        && typeof peer.signal.aborted === 'boolean'
+      ) {
+        return checkPrincipalAndSignal(res, peer)
+      }
+
+      const connection = resolveConnectionService()
+      if (connection && typeof connection.requestRejection === 'function') {
+        try {
+          const rejection = connection.requestRejection({ headers: (req && req.headers) || {} })
+          if (rejection) {
+            sendJson(res, rejection, { ok: false, error: rejection === 401 ? 'unauthorized' : 'forbidden' })
+            return false
+          }
+          return true
+        } catch (err) {
+          console.warn('[dsh-chief] request guard check failed; failing closed:', err && err.message ? err.message : err)
+          sendJson(res, 403, { ok: false, error: 'forbidden (guard check failed)' })
+          return false
+        }
+      }
+
+      if (connection && typeof connection.admit === 'function') {
+        try {
+          const admission = connection.admit({
+            headers: (req && req.headers) || {},
+            ...(req && typeof req.url === 'string' ? { url: req.url } : {}),
+            ...(req && req.socket ? { socket: req.socket } : {}),
+          })
+          if (!admission || typeof admission !== 'object') {
+            sendJson(res, 403, { ok: false, error: 'forbidden (guard unavailable)' })
+            return false
+          }
+          if ('rejection' in admission && admission.rejection) {
+            const code = Number(admission.rejection) || 403
+            sendJson(res, code, { ok: false, error: code === 401 ? 'unauthorized' : 'forbidden' })
+            return false
+          }
+          if (admission.peer && typeof admission.peer === 'object') {
+            return checkPrincipalAndSignal(res, admission.peer)
+          }
+          sendJson(res, 403, { ok: false, error: 'forbidden' })
+          return false
+        } catch (err) {
+          console.warn('[dsh-chief] request guard check failed; failing closed:', err && err.message ? err.message : err)
+          sendJson(res, 403, { ok: false, error: 'forbidden (guard check failed)' })
+          return false
+        }
+      }
+
+      console.warn('[dsh-chief] request guard unavailable; failing closed (' + describeUnusableConnection(connection) + ')')
+      sendJson(res, 403, { ok: false, error: 'forbidden (guard unavailable)' })
+      return false
     }
 
     const requirePost = (req, res) => {
@@ -266,7 +363,7 @@ export function createApiRoutes(deps) {
       sanitizeExtMemProbeBase,
     }
 
-    return [
+    const routes = [
       {
         path: API + '/snapshot',
         handler: async (req, res) => {
@@ -520,6 +617,16 @@ export function createApiRoutes(deps) {
         },
       },
     ]
+
+    return routes.map(route => ({
+      kind: 'exact',
+      auth: 'required',
+      path: route.path,
+      handler: (req, res, peer) => {
+        if (peer !== undefined && req && typeof req === 'object') admittedPeers.set(req, peer)
+        return route.handler(req, res)
+      },
+    }))
   }
 
   return {

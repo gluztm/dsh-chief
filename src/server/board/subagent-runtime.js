@@ -748,6 +748,7 @@ export function createSubagentRuntime(deps) {
         const bd = values.contextBreakdown
         const pressure = values.contextPressure
         const timeline = values.contextTimeline
+        let bdHasSlimMsg = false
         if (bd && typeof bd === 'object') {
           if (Number(bd.systemTokens) >= 0) systemTokens = Math.round(Number(bd.systemTokens))
           if (Number(bd.toolsTokens) >= 0) toolsTokens = Math.round(Number(bd.toolsTokens))
@@ -757,12 +758,13 @@ export function createSubagentRuntime(deps) {
           if (bdTotal > 0) {
             totalTokens = Math.round(bdTotal)
             source = 'projection'
+            bdHasSlimMsg = typeof bd.messageTokens === 'number' && Number.isFinite(bd.messageTokens) && bd.messageTokens >= 0 && messageTokens < 12_000
           }
         }
         if (pressure && typeof pressure === 'object') {
           if (Number(pressure.contextWindow) > 0) contextWindow = Math.round(Number(pressure.contextWindow))
           const pTok = Number(pressure.projectedTokens) || Number(pressure.pressureTokens) || 0
-          if (pTok > totalTokens) {
+          if (pTok > totalTokens && !bdHasSlimMsg) {
             totalTokens = Math.round(pTok)
             source = 'projection'
           }
@@ -782,14 +784,20 @@ export function createSubagentRuntime(deps) {
       if (ag && ag.session && typeof ag.session.ownEvents === 'function') {
         const events = ag.session.ownEvents() || []
         seq = events.length
+        let hitCompactionBoundary = false
         for (let i = events.length - 1; i >= 0; i -= 1) {
           const ev = events[i]
           if (!ev) continue
+          if (ev.type === 'compaction/summary' || ev.type === 'compaction/applied') {
+            hitCompactionBoundary = true
+          }
           if (!provider && ev.type === 'request/header' && ev.data && ev.data.header && ev.data.header.config) {
             provider = String(ev.data.header.config.provider || '')
             model = String(ev.data.header.config.model || '')
           }
-          const usage = ev.usage || (ev.message && ev.message.usage) || (ev.data && ev.data.usage)
+          const usage = !hitCompactionBoundary
+            ? (ev.usage || (ev.message && ev.message.usage) || (ev.data && ev.data.usage))
+            : null
           if (!totalTokens && usage && typeof usage === 'object') {
             const calc = (Number(usage.inputTokens) || 0)
               + (Number(usage.cacheReadTokens) || 0)
@@ -803,7 +811,7 @@ export function createSubagentRuntime(deps) {
             if (!systemTokens && Number(usage.systemTokens) > 0) systemTokens = Math.round(Number(usage.systemTokens))
             if (!toolsTokens && Number(usage.toolsTokens) > 0) toolsTokens = Math.round(Number(usage.toolsTokens))
           }
-          if (provider && model && totalTokens > 0) break
+          if (provider && model && (totalTokens > 0 || hitCompactionBoundary)) break
         }
       }
     } catch {}
@@ -952,8 +960,9 @@ export function createSubagentRuntime(deps) {
    * Execute host session compaction across Cordis service isolation:
    * 1. Resolve live or archived session agent (`agents.get` -> `sessionController.resolveAgent`).
    * 2. Refuse compaction while the agent is actively running.
-   * 3. Prefer unisolated/direct `compaction.compactNow` if present; otherwise invoke
-   *    `commands.execute(ag, '/compact', [], signal)` which crosses into `@deepseek-ai/dsh-command-compact`.
+   * 3. Prefer `commands.execute(ag, '/compact', [], signal)` so the host emits native
+   *    `command/run` -> `command/done` lifecycle events and shows live progress in chat;
+   *    fallback to `compaction.compactNow` when the `/compact` command service is absent.
    */
   async function executeHostSessionCompaction(rt, sid, cmdId) {
     const targetSid = String(sid || '').trim()
@@ -983,44 +992,64 @@ export function createSubagentRuntime(deps) {
     }
     if (ag.status === 'running') throw new Error('agent is busy running; refusing compaction')
 
-    const signal = AbortSignal.timeout(60_000)
+    const signal = AbortSignal.timeout(180_000)
     const effectiveCmdId = cmdId || ('chief-compact-' + Date.now().toString(36))
 
+    const COMPACT_NOOP_RE = /no compactable history|could not produce a (?:useful|smaller) summary|nothing to compact|already compact(?:ed)?|skip(?:ped)? compact/i
     const presetSvc = rt && typeof rt.get === 'function' ? rt.get('agentPresets') : null
+    const scopedCmdSvc = presetSvc && typeof presetSvc.serviceFor === 'function'
+      ? safe(() => presetSvc.serviceFor(ag, 'commands'), null)
+      : null
+    const cmdSvc = scopedCmdSvc || (rt && typeof rt.get === 'function' ? rt.get('commands') : null)
+    const canRunSlashCompact = Boolean(
+      cmdSvc
+      && typeof cmdSvc.execute === 'function'
+      && (typeof cmdSvc.find !== 'function' || safe(() => Boolean(cmdSvc.find(ag, 'compact')), false)),
+    )
+    if (canRunSlashCompact) {
+      const execOut = await cmdSvc.execute(ag, '/compact', [], signal)
+      if (execOut !== undefined) {
+        const cmdRes = execOut && execOut.result ? execOut.result : execOut
+        if (!cmdRes) {
+          throw new Error('dsh-command /compact unavailable in runtime')
+        }
+        const text = String(cmdRes.text || '')
+        const isNoop = COMPACT_NOOP_RE.test(text)
+        if (cmdRes.kind === 'error' && !isNoop) {
+          throw new Error(text || 'host /compact command failed')
+        }
+        return {
+          ok: true,
+          noop: isNoop,
+          via: 'commands:/compact',
+          commandId: (execOut && execOut.commandId) || effectiveCmdId,
+          text,
+          sourceEventSeq: cmdRes.sourceEventSeq,
+        }
+      }
+    }
+
     const scopedCompSvc = presetSvc && typeof presetSvc.serviceFor === 'function'
       ? safe(() => presetSvc.serviceFor(ag, 'compaction'), null)
       : null
     const compSvc = scopedCompSvc || (rt && typeof rt.get === 'function' ? rt.get('compaction') : null)
     if (compSvc && typeof compSvc.compactNow === 'function') {
-      const directRes = await compSvc.compactNow(ag, signal, effectiveCmdId)
+      let directRes
+      try {
+        directRes = await compSvc.compactNow(ag, signal, effectiveCmdId)
+      } catch (err) {
+        const msg = String((err && err.message) || err || '')
+        if (COMPACT_NOOP_RE.test(msg)) {
+          return { ok: true, noop: true, via: 'compaction.compactNow', commandId: effectiveCmdId, text: msg || 'No compactable history yet.' }
+        }
+        throw err
+      }
       if (directRes === null) {
         return { ok: true, noop: true, via: 'compaction.compactNow', commandId: effectiveCmdId, text: 'No compactable history yet.' }
       }
       return directRes && typeof directRes === 'object'
         ? { ok: true, noop: false, via: 'compaction.compactNow', ...directRes }
         : { ok: true, noop: false, via: 'compaction.compactNow', result: directRes }
-    }
-
-    const cmdSvc = rt && typeof rt.get === 'function' ? rt.get('commands') : null
-    if (cmdSvc && typeof cmdSvc.execute === 'function') {
-      const execOut = await cmdSvc.execute(ag, '/compact', [], signal)
-      const cmdRes = execOut && execOut.result ? execOut.result : execOut
-      if (!cmdRes) {
-        throw new Error('dsh-command /compact unavailable in runtime')
-      }
-      if (cmdRes.kind === 'error') {
-        throw new Error(String(cmdRes.text || 'host /compact command failed'))
-      }
-      const text = String(cmdRes.text || '')
-      const noop = /no compactable history/i.test(text)
-      return {
-        ok: true,
-        noop,
-        via: 'commands:/compact',
-        commandId: (execOut && execOut.commandId) || effectiveCmdId,
-        text,
-        sourceEventSeq: cmdRes.sourceEventSeq,
-      }
     }
 
     throw new Error('dsh-compaction and /compact command services unavailable')

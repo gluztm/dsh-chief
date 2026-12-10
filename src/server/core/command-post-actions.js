@@ -591,9 +591,16 @@ export async function applyChiefAskPostActions({
 
   // Handle explicit model elevationRequest OR auto-generate when an action hit mode wall
   let finalElevation = queuedElevations[0] || null
+  const deniedToolRec = loopToolRecords.find(r => r && r.result && r.result.deniedByMode)
   if (parsed.elevationRequest && typeof parsed.elevationRequest === 'object' && parsed.elevationRequest.targetMode) {
     const reqTarget = normalizePermissionMode(parsed.elevationRequest.targetMode)
-    if (permissionRank(reqTarget) > permRank) {
+    const passiveAdvisorL1Popup = permissionMode === 'advisor'
+      && reqTarget === 'assistant'
+      && !deniedToolRec
+      && !workflowBlockedNeedsElevation
+    if (passiveAdvisorL1Popup) {
+      actionBadges.push('ℹ️ L0 只读（需维护看板/档案可切 L1）')
+    } else if (permissionRank(reqTarget) > permRank) {
       const elv = requestChiefElevation(rootId, {
         fromMode: permissionMode,
         targetMode: reqTarget,
@@ -607,9 +614,8 @@ export async function applyChiefAskPostActions({
       }
     }
   } else if (!finalElevation) {
-    const deniedToolRec = loopToolRecords.find(r => r && r.result && r.result.deniedByMode)
     const neededMode = (deniedToolRec && deniedToolRec.result && deniedToolRec.result.requiredMode)
-      || (workflowBlockedNeedsElevation ? 'strategist' : (chiefSystemBlockedNeedsElevation ? 'assistant' : ''))
+      || (workflowBlockedNeedsElevation ? 'strategist' : '')
     if (neededMode && permissionRank(neededMode) > permRank) {
       const elv = requestChiefElevation(rootId, {
         fromMode: permissionMode,
@@ -624,6 +630,8 @@ export async function applyChiefAskPostActions({
         finalElevation = elv
         actionBadges.push(`🔐 请示提权 ${CHIEF_PERMISSION_META[neededMode].level}`)
       }
+    } else if (chiefSystemBlockedNeedsElevation && permissionMode === 'advisor') {
+      actionBadges.push('ℹ️ L0 只读（需维护看板/档案可切 L1）')
     }
   }
 

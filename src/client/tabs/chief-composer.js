@@ -450,7 +450,7 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
                 className: 'dnb-tac-chip',
                 'data-tone': 'red',
                 onClick: () => patch({ tacticalMenuOpen: !view.tacticalMenuOpen }),
-                title: '安全拦截当前已关闭，点开控制面板可一键开启',
+                title: '当前环境配置已关闭安全拦截 · 点击打开控制面板可一键重新开启',
               }, h(Icon, { name: 'shieldOff', size: 11 }), '安全拦截已关')
             : null,
           guard.circuitBroken

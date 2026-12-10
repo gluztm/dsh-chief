@@ -906,8 +906,461 @@ async function run() {
     }
     assert.ok(rolledBrands.size >= 2, `H11 rollChiefBrandNickname('') draws across multiple brand pools (got ${[...rolledBrands].join(',')})`)
 
+    // Verify HostBlockerDock suppresses approval/elevation banners, ChiefBlockerBar hides while modal open & shows when dismissed,
+    // isTrulyBlockedTask avoids false DAG cascade alarms, and executeHostSessionCompaction prefers commands:/compact over direct compactNow.
+    cmpStoreMod.patch({
+      sessionId: 'sess-h11-apr-hide',
+      board: { tasks: [] },
+      dismissedApprovalIds: {},
+      dismissedElevationIds: {},
+      openApprovalModalId: '',
+      chiefMeta: {
+        sessionEnabled: true,
+        pendingApprovals: [{ id: 'apr-hide-1', status: 'pending', kind: 'compact', operationLabel: '✦ 智选压缩主对话上下文 (/compact)' }],
+        pendingElevation: { id: 'elev-hide-1', status: 'pending', fromMode: 'advisor', targetMode: 'strategist', reason: 'test' },
+      },
+      secView: { suggestions: [] },
+    })
+    assert.equal(blockerMod.HostBlockerDock({ sessionId: 'sess-h11-apr-hide' }), null, 'H11 HostBlockerDock must NOT show red approval/elevation banner above composer')
+
+    const barWhileOpen = blockerMod.ChiefBlockerBar({ view: cmpStoreMod.store, board: { tasks: [] } })
+    assert.equal(barWhileOpen, null, 'H11 ChiefBlockerBar hides duplicate approval strip while OperationApprovalModal is open')
+
+    cmpStoreMod.patch({ dismissedApprovalIds: { 'apr-hide-1': true }, dismissedElevationIds: { 'elev-hide-1': true } })
+    const barAfterDismiss = renderH10(blockerMod.ChiefBlockerBar({ view: cmpStoreMod.store, board: { tasks: [] } }))
+    assert.ok(textH10(barAfterDismiss).includes('立即确认'), 'H11 ChiefBlockerBar surfaces recovery strip once modal is dismissed')
+
+    const dagTasks = [
+      { id: 't1', status: 'doing', title: 'step 1' },
+      { id: 't2', status: 'blocked', blockedBy: ['t1'], title: 'step 2' },
+      { id: 't3', status: 'blocked', blockedBy: ['t2'], title: 'step 3' },
+      { id: 't4', status: 'blocked', blockedBy: ['t1'], blockedReason: '外部凭证缺失', title: 'step 4' },
+    ]
+    assert.equal(blockerMod.isTrulyBlockedTask(dagTasks[1], dagTasks), false, 'H11 sequential DAG task waiting on doing upstream is NOT flagged stuck')
+    assert.equal(blockerMod.isTrulyBlockedTask(dagTasks[2], dagTasks), false, 'H11 transitive DAG waiting task is NOT flagged stuck while root active')
+    assert.equal(blockerMod.isTrulyBlockedTask(dagTasks[3], dagTasks), true, 'H11 blocked task with explicit blockedReason IS flagged stuck')
+    const dagQueue = blockerMod.buildUnifiedBlockerQueue(
+      { sessionId: 'sess-h11-dag', chiefMeta: { sessionEnabled: true } },
+      { tasks: dagTasks.slice(0, 3) },
+    )
+    assert.equal(dagQueue.some(it => it.kind === 'blocked_task'), false, 'H11 buildUnifiedBlockerQueue omits pure dependency-waiting DAG tasks')
+
+    const subRtMod = await import(modUrl('src/server/board/subagent-runtime.js'))
+    const rtBus = subRtMod.createSubagentRuntime({
+      hostState: { subagentRootMap: new Map(), subagentTreeCache: new Map() },
+      boardFileFor: () => bFileOn,
+      boardFile: () => bFileOn,
+      loadBoard: () => ({ ...bOn }),
+      saveBoard: () => {},
+      withBoardLock: (_f, fn) => fn(),
+      resolveRootSessionId: (s) => s,
+    })
+    const sidCmd = 'sess-h11-cmd-compact'
+    const fakeCmdAgent = { id: sidCmd, status: 'idle', ctx: {} }
+    let cmdExecLine = ''
+    let fallbackCompCalled = false
+    const cmdPriorityRt = {
+      get(name) {
+        if (name === 'agents') return { get: (id) => (id === sidCmd ? fakeCmdAgent : null) }
+        if (name === 'commands') {
+          return {
+            find: (_ag, cmdName) => (cmdName === 'compact' ? { name: 'compact' } : undefined),
+            async execute(ag, line) {
+              cmdExecLine = line
+              return { commandId: 'cmd-h11-1', result: { kind: 'success', text: 'Compacted 12 history items (~42000 tokens).', sourceEventSeq: 99 } }
+            },
+          }
+        }
+        if (name === 'compaction') {
+          return {
+            async compactNow() {
+              fallbackCompCalled = true
+              return { shadowedSeqs: [1], shadowedTokenCount: 10 }
+            },
+          }
+        }
+        return null
+      },
+    }
+    const cmdPriorityRes = await rtBus.executeHostSessionCompaction(cmdPriorityRt, sidCmd, 'ignored-cmd')
+    assert.equal(cmdPriorityRes.ok, true)
+    assert.equal(cmdPriorityRes.via, 'commands:/compact', 'H11 executeHostSessionCompaction prefers commands:/compact when available')
+    assert.equal(cmdExecLine, '/compact')
+    assert.equal(fallbackCompCalled, false, 'H11 executeHostSessionCompaction does not bypass commands:/compact')
+
+    const fallbackOnlyRt = {
+      get(name) {
+        if (name === 'agents') return { get: (id) => (id === sidCmd ? fakeCmdAgent : null) }
+        if (name === 'compaction') {
+          return {
+            async compactNow() {
+              fallbackCompCalled = true
+              return { shadowedSeqs: [1, 2], shadowedTokenCount: 500 }
+            },
+          }
+        }
+        return null
+      },
+    }
+    const fallbackOnlyRes = await rtBus.executeHostSessionCompaction(fallbackOnlyRt, sidCmd, 'cmd-h11-fallback')
+    assert.equal(fallbackOnlyRes.ok, true)
+    assert.equal(fallbackOnlyRes.via, 'compaction.compactNow', 'H11 executeHostSessionCompaction falls back cleanly when commands service absent')
+    assert.equal(fallbackCompCalled, true)
+
+    // Verify Cold-Resume Compact never re-triggers / re-compacts already-compacted or thin-message sessions
+    const tCompactPast = Date.now() - 180 * 60_000
+    const sidAlready = 'sess-h11-already-compacted'
+    stateMod.activateChiefSession(sidAlready, 'test-already-compacted')
+    stateMod.updateChiefConfig({
+      session: sidAlready,
+      permissionMode: 'strategist',
+      tacticalModes: { coldResumeEnabled: true, coldCacheTtlMin: 60, coldResumeMinTokens: 20000 },
+    })
+    stateMod.mutateChiefState((s) => {
+      const ws = stateMod.ensureWorkspace(s, sidAlready)
+      ws.runtimeGuard.lastColdCompactAt = tCompactPast
+      ws.runtimeGuard.lastCompactedAt = tCompactPast
+      ws.runtimeGuard.lastActivityAt = tCompactPast - 120 * 60_000
+    })
+    const alreadyEval = coldMod.evaluateColdResumeStateSync(
+      { ...deps, runtime: { get: () => null }, getSessionContextBreakdownSync: () => ({ contextWindow: 128000, totalTokens: 85000, seq: 20 }) },
+      { sessionId: sidAlready, usage: { contextWindow: 128000, totalTokens: 85000, seq: 20 } },
+    )
+    assert.equal(alreadyEval.alreadyCompacted, true, 'H11 already-compacted session flagged even past 10m cooldown')
+    assert.equal(alreadyEval.eligible, false)
+    assert.equal(alreadyEval.reason, 'already-compacted')
+    const alreadySkipRun = await coldMod.executeColdResumeCompact(
+      { ...deps, runtime: { get: () => null }, measureSessionTokens: async () => ({ contextWindow: 128000, totalTokens: 85000, seq: 20 }) },
+      { sessionId: sidAlready, force: false },
+    )
+    assert.equal(alreadySkipRun.ok, false)
+    assert.equal(alreadySkipRun.skipped, 'already-compacted', 'H11 unforced executeColdResumeCompact skips already-compacted session')
+
+    // Manual /compact in ownEvents (ignoring chief digest) blocks repeat cold prompt until real new turn arrives
+    const sidManual = 'sess-h11-manual-compact'
+    stateMod.activateChiefSession(sidManual, 'test-manual-compact')
+    stateMod.updateChiefConfig({
+      session: sidManual,
+      permissionMode: 'strategist',
+      tacticalModes: { coldResumeEnabled: true, coldCacheTtlMin: 60, coldResumeMinTokens: 20000 },
+    })
+    stateMod.mutateChiefState((s) => {
+      const ws = stateMod.ensureWorkspace(s, sidManual)
+      ws.runtimeGuard.lastColdCompactAt = 0
+      ws.runtimeGuard.lastCompactedAt = 0
+      ws.runtimeGuard.lastActivityAt = Date.now() - 120 * 60_000
+    })
+    const manualEvents = [
+      { type: 'user/message', data: { message: { role: 'user', content: 'hi' } } },
+      { type: 'assistant/message', usage: { totalTokens: 231000, contextWindow: 128000 } },
+      { type: 'compaction/summary', data: { shadowedTokenCount: 231000 } },
+      { type: 'compaction/end', data: {} },
+      { type: 'user/message', data: { source: { kind: 'dsh-chief-digest' }, message: { role: 'user', content: 'digest' } } },
+    ]
+    const manualAg = { id: sidManual, status: 'idle', session: { ownEvents: () => manualEvents } }
+    const manualBeforeTurn = coldMod.evaluateColdResumeStateSync(
+      { ...deps, runtime: { get: () => null } },
+      { sessionId: sidManual, agent: manualAg, usage: { contextWindow: 128000, totalTokens: 65000, seq: 5 } },
+    )
+    assert.equal(manualBeforeTurn.alreadyCompacted, true, 'H11 compaction/summary + digest-only suffix stays alreadyCompacted')
+    assert.equal(manualBeforeTurn.eligible, false)
+
+    manualEvents.push(
+      { type: 'user/message', data: { message: { role: 'user', content: 'continue task' } } },
+      { type: 'assistant/message', data: { message: { role: 'assistant', content: 'done' } } },
+      { type: 'turn/end', data: {} },
+    )
+    const manualAfterTurn = coldMod.evaluateColdResumeStateSync(
+      { ...deps, runtime: { get: () => null } },
+      { sessionId: sidManual, agent: manualAg, usage: { contextWindow: 128000, totalTokens: 65000, seq: 8 } },
+    )
+    assert.equal(manualAfterTurn.alreadyCompacted, false, 'H11 real new turn clears alreadyCompacted')
+    assert.equal(manualAfterTurn.eligible, true)
+    assert.equal(manualAfterTurn.reason, 'ready')
+
+    // Projection with heavy system/tools overhead + thin 2.8K message zone triggers low-message-tokens guard
+    const sidLowMsg = 'sess-h11-low-msg'
+    stateMod.activateChiefSession(sidLowMsg, 'test-low-msg')
+    stateMod.updateChiefConfig({
+      session: sidLowMsg,
+      permissionMode: 'strategist',
+      tacticalModes: { coldResumeEnabled: true, coldCacheTtlMin: 60, coldResumeMinTokens: 20000 },
+    })
+    stateMod.mutateChiefState((s) => {
+      const ws = stateMod.ensureWorkspace(s, sidLowMsg)
+      ws.runtimeGuard.lastActivityAt = Date.now() - 120 * 60_000
+    })
+    const thinProjection = { source: 'projection', contextWindow: 128000, systemTokens: 48000, toolsTokens: 16000, overheadTokens: 64000, messageTokens: 2800, totalTokens: 66800, seq: 4 }
+    const lowMsgEval = coldMod.evaluateColdResumeStateSync(
+      { ...deps, runtime: { get: () => null } },
+      { sessionId: sidLowMsg, usage: thinProjection },
+    )
+    assert.equal(lowMsgEval.lowMessageTokens, true, 'H11 thin 2.8K message zone flagged lowMessageTokens even when totalTokens=66.8K')
+    assert.equal(lowMsgEval.eligible, false)
+    assert.equal(lowMsgEval.reason, 'low-message-tokens')
+    const lowMsgRun = await coldMod.executeColdResumeCompact(
+      { ...deps, runtime: { get: () => null }, measureSessionTokens: async () => thinProjection },
+      { sessionId: sidLowMsg, force: false },
+    )
+    assert.equal(lowMsgRun.ok, false)
+    assert.equal(lowMsgRun.skipped, 'low-message-tokens', 'H11 unforced cold-compact skips thin message zone')
+
+    // getSessionContextBreakdown must stop scanning old usage across compaction/summary boundary
+    const sidBreak = 'sess-h11-breakdown-boundary'
+    const breakAg = {
+      id: sidBreak,
+      status: 'idle',
+      session: {
+        ownEvents: () => [
+          { type: 'request/header', data: { header: { config: { provider: 'deepseek', model: 'deepseek-chat' } } } },
+          { type: 'assistant/message', usage: { totalTokens: 231000, contextWindow: 128000 } },
+          { type: 'compaction/summary', data: { shadowedTokenCount: 231000 } },
+          { type: 'compaction/end', data: {} },
+        ],
+      },
+    }
+    const breakRt = { get: (n) => (n === 'agents' ? { get: (id) => (id === sidBreak ? breakAg : null) } : null) }
+    const brkOut = rtBus.getSessionContextBreakdown(breakRt, sidBreak)
+    assert.equal(brkOut.totalTokens, 0, 'H11 getSessionContextBreakdown does not leak pre-compaction 231K usage')
+
     console.log('[H11 PASS] Voice Inbox session count, themed Cold Dock hover/timer & L3 auto-trim guard verified')
-    console.log('V260_HYGIENE_GATE OK (H1-H11=11/11)')
+
+    // ---- H12: Flow Waiting-vs-Blocked Separation, liveToolActivity Heartbeat & L0 Quiet Elevation ----
+    {
+    // (A) buildTaskFlowModel treats pure blockedBy dependency queues as 'waiting', not coral 'blocked'
+    const flowMod = await import(modUrl('src/client/tabs/tasks-flow.js'))
+    const flowTasks = [
+      { id: 't-step1', title: 'Step 1 running', status: 'doing', planStepId: 'p1' },
+      { id: 't-step2', title: 'Step 2 queued', status: 'blocked', blockedBy: ['t-step1'], planStepId: 'p2' },
+      { id: 't-step3', title: 'Step 3 true blocker', status: 'blocked', blockedBy: ['t-step1'], blockedReason: '缺少 API 凭证', planStepId: 'p3' },
+    ]
+    const flowBoard = {
+      plan: [
+        { id: 'p1', text: '准备环境', done: false },
+        { id: 'p2', text: '并行改造', done: false },
+        { id: 'p3', text: '凭证验证', done: false },
+      ],
+      tasks: flowTasks,
+    }
+    const flowModel = flowMod.buildTaskFlowModel(flowBoard, flowTasks, flowTasks, null, {})
+    assert.equal(flowModel.stats.waitingStages, 1, 'H12 sequential blockedBy stage counts as waitingStages')
+    assert.equal(flowModel.stats.blockedStages, 1, 'H12 explicit blockedReason stage stays blockedStages')
+    assert.equal(flowModel.stages[1].status, 'waiting', 'H12 queued downstream stage resolves to waiting, not red blocked')
+    assert.equal(flowModel.stages[2].status, 'blocked', 'H12 explicit blockedReason stage resolves to blocked')
+    assert.equal(flowMod.resolveTaskVisualStatus(flowTasks[1], flowTasks), 'waiting')
+    assert.equal(flowMod.resolveTaskVisualStatus(flowTasks[2], flowTasks), 'blocked')
+
+    // (B) Zero-token, zero-disk liveToolActivity tracks session/event on active sessions & isolates disabled sessions
+    const { apply } = await import(modUrl('index.js'))
+    const h12Handlers = new Map()
+    const h12Routes = []
+    const h12Cleanups = []
+    const runEffect = (efn) => {
+      const cleanup = efn()
+      if (typeof cleanup === 'function') h12Cleanups.push(cleanup)
+    }
+    const h12MockCtx = {
+      inject: (depNames, fn) => {
+        if (Array.isArray(depNames) && depNames.includes('tools')) return undefined
+        if (Array.isArray(depNames) && depNames.includes('webServer')) {
+          return fn({
+            effect: runEffect,
+            webServer: { register: (route) => { h12Routes.push(route) } },
+            get: () => null,
+            root: { get: () => null },
+          })
+        }
+        return fn({
+          effect: runEffect,
+          on: (ev, lfn) => {
+            if (!h12Handlers.has(ev)) h12Handlers.set(ev, [])
+            h12Handlers.get(ev).push(lfn)
+            return () => {}
+          },
+          get: () => null,
+        })
+      },
+      effect: runEffect,
+      on: (ev, fn) => {
+        if (!h12Handlers.has(ev)) h12Handlers.set(ev, [])
+        h12Handlers.get(ev).push(fn)
+        return () => {}
+      },
+      get: (name) => {
+        if (name === 'web') return { route: (opts) => { h12Routes.push(opts) } }
+        if (name === 'agents') return { list: () => [], get: () => null }
+        if (name === 'compaction') return null
+        return null
+      },
+    }
+    apply(h12MockCtx)
+    const sessionListeners = h12Handlers.get('session/event') || []
+    assert.ok(sessionListeners.length > 0, 'H12 session/event hook registered')
+    const sidLive = 'sess-h12-live-act'
+    const sidMuted = 'sess-h12-muted-act'
+    stateMod.activateChiefSession(sidLive, 'test-live-act')
+    const bFileLive = deps.boardFileFor(sidLive)
+    const beforeExists = fs.existsSync(bFileLive)
+    for (const fn of sessionListeners) {
+      fn({ id: sidLive }, { type: 'turn/start', data: {} })
+      fn({ id: sidLive }, { type: 'tool/call', data: { name: 'edit_file', arguments: { Path: 'D:\\repo\\pkg\\src\\app.js' } } })
+      fn({ id: sidLive }, { type: 'tool/result', data: { ok: true } })
+      fn({ id: sidLive }, { type: 'tool/call', data: { name: 'run_command', arguments: JSON.stringify({ CommandLine: 'npm test' }) } })
+      fn({ id: sidLive }, { type: 'turn/end', data: { reason: 'done' } })
+      fn({ id: sidMuted }, { type: 'turn/start', data: {} })
+      fn({ id: sidMuted }, { type: 'tool/call', data: { name: 'edit_file', arguments: { Path: 'D:\\repo\\secret.js' } } })
+    }
+    assert.equal(fs.existsSync(bFileLive), beforeExists, 'H12 liveToolActivity does not touch board disk files')
+    const snapRoute = h12Routes.find(r => r && r.path && r.path.endsWith('/snapshot'))
+    assert.ok(snapRoute && typeof snapRoute.handler === 'function', 'H12 snapshot route registered')
+    let snapPayload = null
+    await snapRoute.handler(
+      { url: `/snapshot?session=${encodeURIComponent(sidLive)}`, headers: {} },
+      { writeHead: () => {}, setHeader: () => {}, end: (body) => { snapPayload = JSON.parse(body) } },
+      { signal: { aborted: false }, principal: { kind: 'owner' } },
+    )
+    assert.ok(snapPayload && snapPayload.ok === true, 'H12 snapshot returns ok')
+    assert.ok(snapPayload.chiefMeta && snapPayload.chiefMeta.liveToolActivity, 'H12 snapshot exposes chiefMeta.liveToolActivity')
+    assert.equal(snapPayload.chiefMeta.liveToolActivity.running, false)
+    assert.equal(snapPayload.chiefMeta.liveToolActivity.toolCalls, 2)
+    assert.equal(snapPayload.chiefMeta.liveToolActivity.editedFilesCount, 1)
+    assert.deepEqual(snapPayload.chiefMeta.liveToolActivity.recentFiles, ['app.js'])
+    assert.equal(snapPayload.chiefMeta.liveToolActivity.lastCommand, 'npm test')
+    let mutedSnap = null
+    await snapRoute.handler(
+      { url: `/snapshot?session=${encodeURIComponent(sidMuted)}`, headers: {} },
+      { writeHead: () => {}, setHeader: () => {}, end: (body) => { mutedSnap = JSON.parse(body) } },
+      { signal: { aborted: false }, principal: { kind: 'owner' } },
+    )
+    assert.equal(mutedSnap && mutedSnap.chiefMeta && mutedSnap.chiefMeta.liveToolActivity, null, 'H12 unenabled session has null liveToolActivity (0-byte isolation)')
+    for (const c of h12Cleanups) { try { c() } catch {} }
+
+    // (C) L0 patrol notice & routine lead sync does not pop surprise pendingElevation
+    const chiefApiSrc = fs.readFileSync(path.join(PKG, 'src/client/api/chief.js'), 'utf8')
+    assert.ok(chiefApiSrc.includes('已开启只读巡检'), 'H12 L0 patrol switch notice clarifies read-only behavior')
+    const sidL0Sync = 'sess-h12-l0-sync'
+    stateMod.activateChiefSession(sidL0Sync, 'test-l0-sync')
+    stateMod.updateChiefConfig({ session: sidL0Sync, permissionMode: 'advisor' })
+    const cmdOpsMod = await import(modUrl('src/server/core/command-ops.js'))
+    const directRes = await cmdOpsMod.handleLeadDirectRequestToChief(deps, {
+      fromSession: sidL0Sync,
+      fromLabel: '主代理',
+      subject: '收尾汇报',
+      text: '已完成全部单元测试，结论已输出给用户。',
+    })
+    assert.equal(directRes.ok, true)
+    assert.equal(directRes.elevationRequested || null, null, 'H12 routine post-completion report in L0 does not pop surprise pendingElevation')
+    const wsL0After = stateMod.loadChiefState().workspaces[sidL0Sync]
+    assert.equal((wsL0After && wsL0After.pendingElevation) || null, null, 'H12 workspace pendingElevation remains null after routine sync')
+
+    // (D) Host /compact skipping ("could not produce a useful/smaller summary") maps to mild noop and sets cooldown
+    const sidNoopSlash = 'sess-h12-noop-slash'
+    const noopAg = { id: sidNoopSlash, status: 'idle', ctx: {} }
+    const noopSlashRt = {
+      get(name) {
+        if (name === 'agents') return { get: (id) => (id === sidNoopSlash ? noopAg : null) }
+        if (name === 'commands') {
+          return {
+            find: (_ag, cmdName) => (cmdName === 'compact' ? { name: 'compact' } : undefined),
+            async execute() {
+              return {
+                commandId: 'cmd-h12-noop',
+                result: { kind: 'error', text: 'Compaction could not produce a useful summary. The attempt is recorded in the session log.' },
+              }
+            },
+          }
+        }
+        return null
+      },
+    }
+    const noopSlashRes = await rtBus.executeHostSessionCompaction(noopSlashRt, sidNoopSlash, 'h12-noop-cmd')
+    assert.equal(noopSlashRes.ok, true, 'H12 /compact "could not produce a useful summary" returns ok=true')
+    assert.equal(noopSlashRes.noop, true, 'H12 /compact skip returns noop=true')
+    assert.equal(noopSlashRes.via, 'commands:/compact')
+
+    const sidNoopDirect = 'sess-h12-noop-direct'
+    const noopDirectAg = { id: sidNoopDirect, status: 'idle', ctx: {} }
+    const noopDirectRt = {
+      get(name) {
+        if (name === 'agents') return { get: (id) => (id === sidNoopDirect ? noopDirectAg : null) }
+        if (name === 'compaction') {
+          return {
+            async compactNow() {
+              throw new Error('manual compaction could not produce a smaller summary')
+            },
+          }
+        }
+        return null
+      },
+    }
+    const noopDirectRes = await rtBus.executeHostSessionCompaction(noopDirectRt, sidNoopDirect, 'h12-noop-direct')
+    assert.equal(noopDirectRes.ok, true, 'H12 compactNow "could not produce a smaller summary" returns ok=true')
+    assert.equal(noopDirectRes.noop, true, 'H12 compactNow skip returns noop=true')
+    assert.equal(noopDirectRes.via, 'compaction.compactNow')
+
+    const sidColdNoop = 'sess-h12-cold-noop'
+    stateMod.activateChiefSession(sidColdNoop, 'test-cold-noop')
+    stateMod.updateChiefConfig({
+      session: sidColdNoop,
+      permissionMode: 'strategist',
+      tacticalModes: { coldResumeEnabled: true, coldCacheTtlMin: 60, coldResumeMinTokens: 60000 },
+    })
+    const coldActAt = Date.now() - 120 * 60_000
+    stateMod.mutateChiefState((s) => {
+      const ws = stateMod.ensureWorkspace(s, sidColdNoop)
+      ws.runtimeGuard.lastActivityAt = coldActAt
+      ws.runtimeGuard.lastColdCompactAt = 0
+      ws.runtimeGuard.lastCompactedAt = 0
+    })
+    const coldNoopRun = await coldMod.executeColdResumeCompact(
+      {
+        ...deps,
+        runtime: { get: () => null },
+        measureSessionTokens: async () => ({
+          source: 'projection',
+          contextWindow: 128000,
+          systemTokens: 10000,
+          toolsTokens: 2000,
+          overheadTokens: 12000,
+          messageTokens: 56000,
+          totalTokens: 68000,
+          seq: 18,
+        }),
+        executeHarvestAndCompact: async () => {
+          stateMod.mutateChiefState((s) => {
+            const ws = stateMod.ensureWorkspace(s, sidColdNoop)
+            ws.runtimeGuard.lastCompactedAt = Date.now()
+          })
+          return { ok: true, noop: true, harvestId: 'arch-h12-noop', ratioPct: 53, retiredSubagentCount: 0, retiredSubagentNames: [], compactRes: noopSlashRes }
+        },
+      },
+      { sessionId: sidColdNoop, force: false },
+    )
+    assert.equal(coldNoopRun.ok, true, 'H12 cold-resume noop completes cleanly without red error')
+    assert.equal(coldNoopRun.noop, true)
+    const wsColdNoopAfter = stateMod.loadChiefState().workspaces[sidColdNoop]
+    assert.ok(wsColdNoopAfter.runtimeGuard.lastColdCompactAt > 0, 'H12 cold-resume noop persists lastColdCompactAt cooldown')
+    const reEvalAfterNoop = coldMod.evaluateColdResumeStateSync(
+      { ...deps, runtime: { get: () => null } },
+      {
+        sessionId: sidColdNoop,
+        usage: {
+          source: 'projection',
+          contextWindow: 128000,
+          systemTokens: 10000,
+          toolsTokens: 2000,
+          overheadTokens: 12000,
+          messageTokens: 56000,
+          totalTokens: 68000,
+          seq: 18,
+        },
+      },
+    )
+    assert.equal(reEvalAfterNoop.eligible, false, 'H12 cold-resume stays ineligible after noop cooldown instead of looping reminders')
+    }
+
+    console.log('[H12 PASS] Waiting-vs-Blocked flow separation, liveToolActivity heartbeat & L0 quiet elevation verified')
+    console.log('V260_HYGIENE_GATE OK (H1-H12=12/12)')
   } finally {
     try { unsub(); bus.dispose() } catch {}
     for (const [k, v] of Object.entries(prevEnv)) {

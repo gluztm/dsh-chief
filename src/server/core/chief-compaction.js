@@ -24,6 +24,10 @@ import {
   ensureWorkspace,
   extractJsonObject,
   updateChiefConfig,
+  beginChiefActiveWork,
+  updateChiefActiveWork,
+  endChiefActiveWork,
+  getChiefActiveWork,
 } from './chief-state.js'
 import { callChiefLlm } from './chief-models.js'
 import { getChiefView } from './chief-view.js'
@@ -137,6 +141,23 @@ export async function executeHarvestAndCompact(deps, {
   if (!sid || !rootId || rootId === 'global') {
     return { ok: false, noop: true, error: '当前为空白新对话（未绑定活跃主会话），暂无可压缩的历史上下文' }
   }
+  const outerWork = getChiefActiveWork(rootId)
+  const ownCompactWorkId = outerWork
+    ? ''
+    : beginChiefActiveWork(rootId, {
+        tone: 'archive',
+        tab: 'chief',
+        label: `🗜️ ${logLabel}（1/2）：正在抢救本轮细节入档案柜…`,
+      })
+  const activeWorkId = outerWork ? outerWork.id : ownCompactWorkId
+  if (outerWork && activeWorkId) {
+    updateChiefActiveWork(rootId, activeWorkId, {
+      tone: 'archive',
+      tab: 'chief',
+      label: `🗜️ ${logLabel}（1/2）：正在抢救本轮细节入档案柜…`,
+    })
+  }
+  try {
   const focusHint = reason
     || (ratioPct > 0
       ? `上下文占用 ${Math.round(ratioPct)}%（${totalTokens}/${contextWindow} tokens），压缩前抢救现场细节。`
@@ -168,6 +189,14 @@ export async function executeHarvestAndCompact(deps, {
     })
   } catch {}
 
+  if (activeWorkId) {
+    updateChiefActiveWork(rootId, activeWorkId, {
+      tone: 'archive',
+      tab: 'chief',
+      label: `🗜️ ${logLabel}（2/2）：细节已入柜，正在压缩主对话上下文…`,
+    })
+  }
+
   const cmdId = `dsh-chief-compact-${Date.now().toString(36)}`
   let compactRes
   try {
@@ -198,6 +227,7 @@ export async function executeHarvestAndCompact(deps, {
   if (compactRes && compactRes.noop) {
     mutateChiefState((s) => {
       const ws = ensureWorkspace(s, rootId)
+      ws.runtimeGuard.lastCompactedAt = Date.now()
       ws.runtimeGuard.pendingSmartCompact = null
     })
     if (typeof deps.appendBoardLog === 'function' && rootId !== 'global') {
@@ -241,6 +271,9 @@ export async function executeHarvestAndCompact(deps, {
     retiredSubagentCount: subRetire.retiredSubagentCount,
     retiredSubagentNames: subRetire.retiredSubagentNames,
     compactRes,
+  }
+  } finally {
+    if (ownCompactWorkId) endChiefActiveWork(rootId, ownCompactWorkId)
   }
 }
 

@@ -1072,17 +1072,20 @@ export async function handleLeadDirectRequestToChief(deps, {
 
   // L0 (advisor) / L1 (assistant): queue readable advice + optional elevation request (never mutate workspace directly)
   if (permRank < 2) {
+    const needsActiveIntervention = /(?:求助|阻塞|卡住|审批|授权|修改|执行|调度|派发|整理|接管|压缩|提权)/.test(combinedReqText)
     const curWs = ensureWorkspace(loadChiefState(), rootId)
     const existingPendingElev = curWs.pendingElevation && curWs.pendingElevation.status === 'pending'
       ? { ...curWs.pendingElevation }
       : null
-    const elv = existingPendingElev || requestChiefElevation(rootId, {
-      fromMode: permissionMode,
-      targetMode: 'strategist',
-      reason: `主对话（${fromLabel}）请求助手协同处置：${clamp(subject || cleanBody, 90)}`,
-      requestedActionSummary: clamp(cleanBody, 160),
-      by: 'chief',
-    })
+    const elv = existingPendingElev || (needsActiveIntervention
+      ? requestChiefElevation(rootId, {
+          fromMode: permissionMode,
+          targetMode: 'strategist',
+          reason: `主对话（${fromLabel}）请求助手协同处置：${clamp(subject || cleanBody, 90)}`,
+          requestedActionSummary: clamp(cleanBody, 160),
+          by: 'chief',
+        })
+      : null)
     mutateChiefState((s) => {
       const ws = ensureWorkspace(s, rootId)
       const sug = normalizeSuggestion({

@@ -38,6 +38,9 @@ import {
   getLinkedCluster,
   ensureWorkspace,
   updateChiefConfig,
+  beginChiefActiveWork,
+  endChiefActiveWork,
+  getChiefActiveWork,
 } from './chief-state.js'
 import { deliverCrossMessage } from './chief-network.js'
 import { getChiefView } from './chief-view.js'
@@ -859,6 +862,13 @@ export async function handleApprovalDecision(deps, {
   let execOk = false
   let execRes = null
   let resultMsg = ''
+  const approvalWorkId = (found && found.kind === 'compact' && !getChiefActiveWork(rootId))
+    ? beginChiefActiveWork(rootId, {
+        tone: 'archive',
+        tab: 'chief',
+        label: '🗜️ 已授权：正在抢救细节并压缩主对话…',
+      })
+    : ''
 
   try {
     if (found.kind === 'tool' && payload.tool) {
@@ -1020,6 +1030,8 @@ export async function handleApprovalDecision(deps, {
     execOk = false
     execRes = { ok: false, error: (err && err.message) || String(err || 'execution-failed') }
     resultMsg = execRes.error
+  } finally {
+    if (approvalWorkId) endChiefActiveWork(rootId, approvalWorkId)
   }
 
   let updatedApproval = { ...found, status: execOk ? 'executed' : 'failed', resultMessage: resultMsg }

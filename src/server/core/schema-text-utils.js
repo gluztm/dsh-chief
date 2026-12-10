@@ -260,7 +260,7 @@ export function extractJsonObject(raw) {
 }
 
 const activeChiefWorkMap = new Map()
-const ACTIVE_CHIEF_WORK_TTL_MS = 90_000
+const ACTIVE_CHIEF_WORK_TTL_MS = 180_000
 
 export function beginChiefActiveWork(rootSessionId, spec = {}) {
   const key = String(rootSessionId || 'global').trim() || 'global'
@@ -286,6 +286,7 @@ export function updateChiefActiveWork(rootSessionId, workId, patchSpec = {}) {
     ...(patchSpec.tab !== undefined ? { tab: String(patchSpec.tab || '') } : {}),
     ...(patchSpec.boundSubTab !== undefined ? { boundSubTab: String(patchSpec.boundSubTab || '') } : {}),
     ...(patchSpec.label ? { label: String(patchSpec.label) } : {}),
+    startedAt: Date.now(),
   })
   return true
 }

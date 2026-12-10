@@ -63,21 +63,23 @@ export function createClientPlugin() {
       ctx.effect(() => {
         const tabs = service('sidebarRightTabs')
         if (!tabs || typeof tabs.register !== 'function') return undefined
-        return tabs.register({
-          id: SIDE_ID,
-          kind: SIDE_ID,
-          priority: 'extension',
-          title: () => bi(BRAND_NAME, 'DSH Chief'),
-          guide: [
-            {
-              id: SIDE_ID,
-              order: 40,
-              title: () => bi(BRAND_NAME, 'DSH Chief'),
+        const cur = typeof tabs.get === 'function' ? tabs.get(SIDE_ID) : null
+        if (cur && cur.id === SIDE_ID) return undefined
+        try {
+          return tabs.register({
+            id: SIDE_ID, kind: SIDE_ID, priority: 'extension', title: () => bi(BRAND_NAME, 'DSH Chief'),
+            guide: [{
+              id: SIDE_ID, order: 40, icon: ChiefIcon, title: () => bi(BRAND_NAME, 'DSH Chief'),
               description: () => bi('管摘要、任务、窗口协同、档案和边界规则', 'Manage summaries, tasks, window sync, archives, and guard rules'),
-              icon: ChiefIcon,
-            },
-          ],
-        })
+            }],
+          })
+        } catch (err) {
+          if (/already registered/i.test(String((err && err.message) || err))) {
+            console.warn('[dsh-chief] sidebarRight tab type already registered; reusing existing registration')
+            return undefined
+          }
+          throw err
+        }
       }, 'dsh-chief: right-sidebar tab type')
 
       ctx.effect(

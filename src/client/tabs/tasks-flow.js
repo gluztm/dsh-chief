@@ -12,6 +12,7 @@ import { store, patch, focusObjectiveInPyramid, openSubagentChat, quoteTaskForSt
 import { clampTitle, shortAgentName, isInternalProbeName } from '../utils.js'
 import { act } from '../api.js'
 import { Icon } from '../components/common.js'
+import { isTrulyBlockedTask } from '../v3/blocker-bar.js'
 
 const FLOW_CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫']
 
@@ -19,7 +20,14 @@ const FLOW_STATUS_META = {
   done: { label: '已完成', agentLabel: '已交卷', hex: 'var(--dnb-sage, #63d1b0)', lightHex: 'var(--dnb-sage, #2b9b7b)', bg: 'var(--dnb-sage-soft, rgba(99, 209, 176, 0.14))' },
   doing: { label: '推进中', agentLabel: '运行中', hex: 'var(--dnb-accent, #9f8eff)', lightHex: 'var(--dnb-accent, #6f5ce8)', bg: 'var(--dnb-accent-soft, rgba(159, 142, 255, 0.16))' },
   blocked: { label: '受阻', agentLabel: '受阻/待批', hex: 'var(--dnb-coral, #f28b88)', lightHex: 'var(--dnb-coral, #d45d5d)', bg: 'var(--dnb-coral-soft, rgba(242, 139, 136, 0.14))' },
+  waiting: { label: '待前置', agentLabel: '排队中', hex: 'var(--dnb-amber, #eab308)', lightHex: '#b45309', bg: 'var(--dnb-amber-soft, rgba(245, 158, 11, 0.14))' },
   todo: { label: '待开始', agentLabel: '待命', hex: 'var(--dnb-text-3, #8e8e93)', lightHex: 'var(--dnb-text-3, #64748b)', bg: 'var(--dnb-fill, rgba(142, 142, 147, 0.12))' },
+}
+
+export function resolveTaskVisualStatus(task, allTasks = []) {
+  if (!task) return 'todo'
+  if (task.status === 'blocked' && !isTrulyBlockedTask(task, allTasks)) return 'waiting'
+  return task.status || 'todo'
 }
 
 function flowAppendPlanStep(board, text, stepApi) {
@@ -288,6 +296,7 @@ function flowStatusLabel(status) {
     case 'done': return bi('已完成', 'Done')
     case 'doing': return bi('推进中', 'Doing')
     case 'blocked': return bi('受阻', 'Blocked')
+    case 'waiting': return bi('待前置', 'Waiting')
     default: return bi('待开始', 'To Do')
   }
 }
@@ -297,6 +306,7 @@ function flowAgentStatusLabel(status) {
     case 'done': return bi('已交卷', 'Returned')
     case 'doing': return bi('运行中', 'Running')
     case 'blocked': return bi('受阻/待批', 'Blocked')
+    case 'waiting': return bi('排队中', 'Queued')
     default: return bi('等待中', 'Waiting')
   }
 }
@@ -501,10 +511,10 @@ export function buildTaskFlowModel(board, allTasksRaw, filteredTasksRaw, hier, o
 
   const deriveAgentStatus = (agentObj, ownTasks, childNodes) => {
     const rawSt = String((agentObj && agentObj.status) || '').trim().toLowerCase()
-    const hasBlocked = ownTasks.some(t => t.status === 'blocked')
+    const hasTrueBlocked = ownTasks.some(t => isTrulyBlockedTask(t, allTasks))
       || /error|fail|crash|blocked/.test(rawSt)
       || childNodes.some(c => c.status === 'blocked')
-    if (hasBlocked) return 'blocked'
+    if (hasTrueBlocked) return 'blocked'
     const isLiveRunning = rawSt === 'running' || rawSt === 'active' || rawSt === 'working'
     const isLiveEnded = rawSt !== '' && !isLiveRunning && rawSt !== 'todo' && rawSt !== 'queued'
     const hasDoing = isLiveRunning
@@ -512,6 +522,9 @@ export function buildTaskFlowModel(board, allTasksRaw, filteredTasksRaw, hier, o
       || childNodes.some(c => c.status === 'doing')
     if (hasDoing) return 'doing'
     const allOwnDone = ownTasks.length > 0 && ownTasks.every(t => t.status === 'done')
+    const hasWaiting = ownTasks.some(t => resolveTaskVisualStatus(t, allTasks) === 'waiting')
+      || childNodes.some(c => c.status === 'waiting')
+    if (hasWaiting && !allOwnDone) return 'waiting'
     const hasOpenOwn = ownTasks.some(t => t.status === 'todo' || t.status === 'doing' || t.status === 'blocked')
     if (allOwnDone || (isLiveEnded && !hasOpenOwn && (childNodes.length === 0 || childNodes.every(c => c.status === 'done')))) {
       return 'done'
@@ -529,7 +542,8 @@ export function buildTaskFlowModel(board, allTasksRaw, filteredTasksRaw, hier, o
 
     const rawKids = (hier && hier.kidsMap && hier.kidsMap.get(agentObj.name)) || []
     const ownAllTasks = tasksByAgent.get(agentObj.name) || []
-    const primaryTask = ownAllTasks.find(t => t.status === 'doing' || t.status === 'blocked')
+    const primaryTask = ownAllTasks.find(t => t.status === 'doing' || isTrulyBlockedTask(t, allTasks))
+      || ownAllTasks.find(t => t.status === 'blocked')
       || ownAllTasks.find(t => t.status === 'todo')
       || ownAllTasks[0]
       || null
@@ -601,7 +615,7 @@ export function buildTaskFlowModel(board, allTasksRaw, filteredTasksRaw, hier, o
     if (opts.filterAgent && agentName !== opts.filterAgent) continue
     const syntheticStatus = aTasks.some(t => t.status === 'doing')
       ? 'running'
-      : (aTasks.some(t => t.status === 'blocked')
+      : (aTasks.some(t => isTrulyBlockedTask(t, allTasks))
           ? 'blocked'
           : (aTasks.every(t => t.status === 'done') ? 'done' : 'idle'))
     const syntheticAgent = { name: agentName, id: '', status: syntheticStatus }
@@ -632,9 +646,14 @@ export function buildTaskFlowModel(board, allTasksRaw, filteredTasksRaw, hier, o
   let doneStages = 0
   let doingStages = 0
   let blockedStages = 0
+  let waitingStages = 0
   for (const st of stages) {
-    const hasBlockedMember = st.allTasks.some(t => t.status === 'blocked')
+    const hasBlockedMember = st.allTasks.some(t => isTrulyBlockedTask(t, allTasks))
       || st.agentBranches.some(b => b.status === 'blocked')
+    const hasWaitingMember = !hasBlockedMember && (
+      st.allTasks.some(t => resolveTaskVisualStatus(t, allTasks) === 'waiting')
+      || st.agentBranches.some(b => b.status === 'waiting')
+    )
     if (st.done) {
       st.status = 'done'
       st.hasBlockedConflict = hasBlockedMember
@@ -652,6 +671,10 @@ export function buildTaskFlowModel(board, allTasksRaw, filteredTasksRaw, hier, o
       st.status = 'doing'
       st.hasBlockedConflict = false
       doingStages += 1
+    } else if (hasWaitingMember) {
+      st.status = 'waiting'
+      st.hasBlockedConflict = false
+      waitingStages += 1
     } else {
       st.status = 'todo'
       st.hasBlockedConflict = false
@@ -668,6 +691,7 @@ export function buildTaskFlowModel(board, allTasksRaw, filteredTasksRaw, hier, o
       doneStages,
       doingStages,
       blockedStages,
+      waitingStages,
       totalAgents: visitedAgents.size,
       runningAgents,
       doneAgents,
@@ -693,11 +717,11 @@ function flowToggleStageDone(board, stage) {
 function FlowMiniTaskItem({ task, board, stageById, onExplainTask, onOpenEditor, onContextMenu, renderInspector }) {
   const isSelected = store.selectedTaskId === task.id
   const isFocused = store.focusTaskId === task.id
-  const isDone = task.status === 'done'
-  const isDoing = task.status === 'doing'
-  const isBlocked = task.status === 'blocked'
+  const visualStatus = resolveTaskVisualStatus(task, (board && board.tasks) || [])
+  const isDone = visualStatus === 'done'
+  const isDoing = visualStatus === 'doing'
   const next = STATUSES[(STATUSES.indexOf(task.status) + 1) % STATUSES.length]
-  const meta = FLOW_STATUS_META[task.status] || FLOW_STATUS_META.todo
+  const meta = FLOW_STATUS_META[visualStatus] || FLOW_STATUS_META.todo
   const targetStage = task.targetPlanStepId && task.targetPlanStepId !== task.planStepId && stageById
     ? stageById.get(task.targetPlanStepId)
     : null
@@ -709,7 +733,7 @@ function FlowMiniTaskItem({ task, board, stageById, onExplainTask, onOpenEditor,
       'div',
       {
         className: 'dnb-flow-task-row',
-        'data-status': task.status,
+        'data-status': visualStatus,
         'data-selected': isSelected ? '1' : '0',
         onClick: () => patch({ selectedTaskId: isSelected ? '' : task.id }),
         onContextMenu: e => {
@@ -825,7 +849,9 @@ function FlowAgentBranchCard({
       ? bi(`⚠ 卡住了 · 解决后回到步骤 ${targetCircle}`, `⚠ Blocked · Back to Step ${targetCircle}`)
       : branch.status === 'doing'
         ? bi(`⇢ 进行中 · 做完回到步骤 ${targetCircle}`, `⇢ Running · Back to Step ${targetCircle}`)
-        : bi(`⇢ 待开始 · 做完回到步骤 ${targetCircle}`, `⇢ Waiting · Back to Step ${targetCircle}`)
+        : branch.status === 'waiting'
+          ? bi(`⏳ 待前置 · 就绪后回到步骤 ${targetCircle}`, `⏳ Waiting deps · Back to Step ${targetCircle}`)
+          : bi(`⇢ 待开始 · 做完回到步骤 ${targetCircle}`, `⇢ Waiting · Back to Step ${targetCircle}`)
 
   return h(
     'div',
@@ -1046,7 +1072,7 @@ export function computeFlowCanvasLayout(flowModel, isLR = false, options = {}) {
     for (const ab of agentBoxes) {
       const srcStage = stageBoxById.get(ab.stageId)
       const dstStage = stageBoxById.get(ab.returnTargetId) || srcStage
-      const stKey = ['done', 'doing', 'blocked'].includes(ab.status) ? ab.status : 'todo'
+      const stKey = ['done', 'doing', 'blocked', 'waiting'].includes(ab.status) ? ab.status : 'todo'
       const active = stKey === 'doing'
       if (srcStage) {
         const sx = srcStage.x + srcStage.w
@@ -1085,7 +1111,7 @@ export function computeFlowCanvasLayout(flowModel, isLR = false, options = {}) {
       const st2 = nxt.stage.status
       const edgeStatus = (st1 === 'blocked' || st2 === 'blocked')
         ? 'blocked'
-        : (st1 === 'done' ? 'done' : ((st1 === 'doing' || st2 === 'doing') ? 'doing' : 'todo'))
+        : (st1 === 'done' ? 'done' : ((st1 === 'doing' || st2 === 'doing') ? 'doing' : ((st1 === 'waiting' || st2 === 'waiting') ? 'waiting' : 'todo')))
       spineEdges.push({
         key: `spine-${sb.stage.id}->${nxt.stage.id}`,
         edgeStatus,
@@ -1199,7 +1225,7 @@ export function computeFlowCanvasLayout(flowModel, isLR = false, options = {}) {
     for (const ab of agentBoxes) {
       const srcStage = stageBoxById.get(ab.stageId)
       const dstStage = stageBoxById.get(ab.returnTargetId) || srcStage
-      const stKey = ['done', 'doing', 'blocked'].includes(ab.status) ? ab.status : 'todo'
+      const stKey = ['done', 'doing', 'blocked', 'waiting'].includes(ab.status) ? ab.status : 'todo'
       const active = stKey === 'doing'
       if (srcStage) {
         const sx = srcStage.x + Math.round(srcStage.w * 0.34)
@@ -1250,7 +1276,7 @@ export function computeFlowCanvasLayout(flowModel, isLR = false, options = {}) {
       const st2 = nxt.stage.status
       const edgeStatus = (st1 === 'blocked' || st2 === 'blocked')
         ? 'blocked'
-        : (st1 === 'done' ? 'done' : ((st1 === 'doing' || st2 === 'doing') ? 'doing' : 'todo'))
+        : (st1 === 'done' ? 'done' : ((st1 === 'doing' || st2 === 'doing') ? 'doing' : ((st1 === 'waiting' || st2 === 'waiting') ? 'waiting' : 'todo')))
       let d = ''
       if (sb.row === nxt.row) {
         d = sb.dir === 1
@@ -1332,7 +1358,10 @@ export function TaskBeamFlowView({
   const [stageTaskAgent, setStageTaskAgent] = React.useState('')
   const [newStepDraft, setNewStepDraft] = React.useState('')
 
-  const rankLeadTask = t => (t.status === 'blocked' ? 0 : t.status === 'doing' ? 1 : 2)
+  const rankLeadTask = t => {
+    const vst = resolveTaskVisualStatus(t, (board && board.tasks) || [])
+    return vst === 'blocked' ? 0 : vst === 'doing' ? 1 : vst === 'waiting' ? 2 : 3
+  }
   const stageSig = stages.map(s => {
     const flat = beamFlattenBranches(s.agentBranches)
     const agSig = flat.map(e => `${e.branch.name}:${e.branch.status}:${e.branch.returnTargetId || ''}`).join(',')
@@ -1565,7 +1594,7 @@ export function TaskBeamFlowView({
           h(
             'defs',
             null,
-            ['done', 'doing', 'blocked', 'todo'].map(stKey =>
+            ['done', 'doing', 'blocked', 'waiting', 'todo'].map(stKey =>
               h(
                 'marker',
                 {
@@ -1808,7 +1837,7 @@ export function TaskBeamFlowView({
 
           // Subagent Branch Nodes
           agentBoxes.map(ab => {
-            const stKey = ['done', 'doing', 'blocked'].includes(ab.status) ? ab.status : 'todo'
+            const stKey = ['done', 'doing', 'blocked', 'waiting'].includes(ab.status) ? ab.status : 'todo'
             const hovered = hoveredKey === `agent:${ab.stageId}:${ab.name}`
             const targetCircle = flowCircledNum(ab.returnTargetIndex)
             const aKey = `ab-${ab.stageId}-${ab.name}`

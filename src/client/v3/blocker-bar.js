@@ -465,6 +465,36 @@ export function ensureBlockerDockStyle() {
   )
 }
 
+export function isTrulyBlockedTask(task, allTasks = []) {
+  if (!task || task.status !== 'blocked') return false
+  if (String(task.blockedReason || '').trim()) return true
+  const deps = Array.isArray(task.blockedBy) ? task.blockedBy.filter(Boolean) : []
+  if (!deps.length) return true
+  const list = Array.isArray(allTasks) ? allTasks : []
+  const byId = new Map()
+  for (const item of list) {
+    if (item && item.id) byId.set(item.id, item)
+  }
+  const unresolved = deps.map(id => byId.get(id)).filter(d => d && d.status !== 'done')
+  if (!unresolved.length) return true
+  if (unresolved.some(d => d.status === 'todo' || d.status === 'doing')) return false
+  const hasRootBlocker = list.some(t => {
+    if (!t || t.status !== 'blocked') return false
+    if (String(t.blockedReason || '').trim()) return true
+    const tDeps = Array.isArray(t.blockedBy) ? t.blockedBy.filter(Boolean) : []
+    if (!tDeps.length) return true
+    return tDeps.every(id => {
+      const dep = byId.get(id)
+      return !dep || dep.status === 'done'
+    })
+  })
+  if (hasRootBlocker) return false
+  const hasActiveTask = list.some(t => t && (t.status === 'todo' || t.status === 'doing'))
+  if (hasActiveTask) return false
+  const firstBlocked = list.find(t => t && t.status === 'blocked')
+  return Boolean(firstBlocked && firstBlocked === task)
+}
+
 /**
  * Pure selector building the unified prioritized blocker queue for both host dock and Chief panel.
  */
@@ -561,7 +591,8 @@ export function buildUnifiedBlockerQueue(view, board) {
     })
   }
 
-  const blockedTasks = (Array.isArray(b.tasks) ? b.tasks : []).filter(t => t && t.status === 'blocked')
+  const allTasks = Array.isArray(b.tasks) ? b.tasks : []
+  const blockedTasks = allTasks.filter(t => isTrulyBlockedTask(t, allTasks))
   if (blockedTasks.length > 0) {
     const firstTask = blockedTasks[0]
     const agent = String(firstTask.subagent || firstTask.owner || '').trim().replace(/^@+/, '')
@@ -780,7 +811,7 @@ export function HostBlockerDock(props) {
   const queue = buildUnifiedBlockerQueue(
     { ...view, sessionId: effectiveSid },
     view.board,
-  )
+  ).filter(it => it.kind !== 'approval' && it.kind !== 'elevation')
   const onlyLowInfo = queue.length === 1 && queue[0].severity === 'info'
   const dismissKey = onlyLowInfo ? queue[0].id : ''
   const queueHidden = !queue.length || (onlyLowInfo && view.blockerDockDismissKey && view.blockerDockDismissKey === dismissKey)
@@ -1112,13 +1143,32 @@ export function ChiefBlockerBar({ view, board, compact = false }) {
   const [expanded, setExpanded] = React.useState(false)
   const [coldBusy, setColdBusy] = React.useState(false)
   const rawQueue = buildUnifiedBlockerQueue(view, board)
-  const items = compact
+  const dismissedAprMap = (view && view.dismissedApprovalIds) || {}
+  const dismissedElevMap = (view && view.dismissedElevationIds) || {}
+  const isModalCurrentlyOpen = it => {
+    if (!it) return false
+    if (it.kind === 'approval') {
+      const id = it.approval && it.approval.id
+      return Boolean(id && ((view && view.openApprovalModalId === id) || !dismissedAprMap[id]))
+    }
+    if (it.kind === 'elevation') {
+      const id = it.elevation && it.elevation.id
+      return Boolean(id && !dismissedElevMap[id])
+    }
+    return false
+  }
+  const items = (compact
     ? rawQueue.filter(it => it.severity !== 'info')
     : rawQueue.filter(it => it.kind !== 'suggestion' && (it.kind !== 'goal_approval' || Boolean(it.goalApproval && !it.suggestion)))
+  ).filter(it => !isModalCurrentlyOpen(it))
   if (!items.length) return null
 
   const head = items[0]
   const rest = items.slice(1)
+  const triggerItem = item => {
+    if (!item || (item.kind === 'cold_resume' && coldBusy)) return
+    cuiBlockerRunPrimary(item, { onBusy: setColdBusy })
+  }
 
   return h(
     'div',
@@ -1132,7 +1182,11 @@ export function ChiefBlockerBar({ view, board, compact = false }) {
       { className: 'cui-blocker-row' },
       h(
         'div',
-        { className: 'cui-blocker-main' },
+        {
+          className: 'cui-blocker-main',
+          style: { cursor: head.kind === 'cold_resume' && coldBusy ? 'wait' : 'pointer' },
+          onClick: () => triggerItem(head),
+        },
         h('span', { className: 'cui-blocker-dot', 'data-severity': head.severity, 'aria-hidden': true }),
         h('span', { className: 'cui-blocker-badge', 'data-severity': head.severity }, head.badge),
         h('span', {
@@ -1162,7 +1216,7 @@ export function ChiefBlockerBar({ view, board, compact = false }) {
           className: 'dnb-mini-btn',
           'data-tone': head.severity === 'critical' ? 'danger' : 'accent',
           disabled: head.kind === 'cold_resume' && coldBusy,
-          onClick: () => cuiBlockerRunPrimary(head, { onBusy: setColdBusy }),
+          onClick: () => triggerItem(head),
         }, head.kind === 'cold_resume' && coldBusy ? bi('压缩中…', 'Compacting…') : head.actionLabel),
         rest.length > 0
           ? h('button', {
@@ -1184,7 +1238,11 @@ export function ChiefBlockerBar({ view, board, compact = false }) {
               { key: item.id, className: 'cui-blocker-row' },
               h(
                 'div',
-                { className: 'cui-blocker-main' },
+                {
+                  className: 'cui-blocker-main',
+                  style: { cursor: item.kind === 'cold_resume' && coldBusy ? 'wait' : 'pointer' },
+                  onClick: () => triggerItem(item),
+                },
                 h('span', { className: 'cui-blocker-dot', 'data-severity': item.severity, 'aria-hidden': true }),
                 h('span', { className: 'cui-blocker-badge', 'data-severity': item.severity }, item.badge),
                 h('span', { className: 'cui-blocker-title', title: item.detail || item.title }, item.title),
@@ -1203,7 +1261,7 @@ export function ChiefBlockerBar({ view, board, compact = false }) {
                   type: 'button',
                   className: 'dnb-mini-btn',
                   disabled: item.kind === 'cold_resume' && coldBusy,
-                  onClick: () => cuiBlockerRunPrimary(item, { onBusy: setColdBusy }),
+                  onClick: () => triggerItem(item),
                 }, item.kind === 'cold_resume' && coldBusy ? bi('压缩中…', 'Compacting…') : item.actionLabel),
               ),
             ),

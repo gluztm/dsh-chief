@@ -348,9 +348,17 @@ export async function updateSecConfig(nextCfg) {
           : '⚠ 已关闭全部对话安全拦截总开关：自动防误操作已放行',
       })
     } else if (typeof nextCfg.runMode === 'string') {
+      const effPerm = String(
+        (value && value.view && value.view.config && value.view.config.permissionMode)
+        || nextCfg.permissionMode
+        || (store.chiefMeta && store.chiefMeta.permissionMode)
+        || '',
+      ).trim().toLowerCase()
       const rmMap = {
         off: '⏸ 已切到关停：后台不花额度，也不自动检查，只在你提问或点按钮时工作',
-        patrol: '🛡 已切到巡检：平时不花额度，只在报错、断线或触发拦截规则时介入',
+        patrol: effPerm === 'advisor'
+          ? '🛡 已开启只读巡检（当前 L0 仅观察提醒；如需自动整理看板/档案，请切至 L1/L2）'
+          : '🛡 已切到巡检：平时不花额度，只在报错、断线或触发拦截规则时介入',
         managed: '🤖 已切到托管：后台盯着进度、用梦境漫游整理档案，闲置 15 分钟自动停下',
       }
       patch({ notice: rmMap[nextCfg.runMode] || '已更新运行方式' })
@@ -507,17 +515,36 @@ export async function applyScenarioPreset(presetId, extra = {}) {
 
 export async function decideApproval(approvalId, decision) {
   if (!approvalId) return null
-  patch({ approvalBusyId: approvalId, error: '' })
+  const pendingList = Array.isArray(store.chiefMeta && store.chiefMeta.pendingApprovals)
+    ? store.chiefMeta.pendingApprovals
+    : []
+  const targetApr = pendingList.find(a => a && a.id === approvalId) || null
+  const isCompactApprove = decision === 'approve' && targetApr && targetApr.kind === 'compact'
+  patch({
+    approvalBusyId: approvalId,
+    error: '',
+    ...(isCompactApprove ? { notice: '✓ 已授权压缩：正在抢救细节并压缩主对话…' } : {}),
+  })
+  const runRequest = () => call('chief/approval', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      session: store.sessionId,
+      id: approvalId,
+      decision,
+    }),
+  })
   try {
-    const value = await call('chief/approval', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId,
-        id: approvalId,
-        decision,
-      }),
-    })
+    const value = isCompactApprove
+      ? await withChiefWorkFx(
+          {
+            tone: 'archive',
+            tab: store.tab || 'chief',
+            label: '🗜️ 正在抢救细节并压缩主对话（大上下文约需数十秒）…',
+          },
+          runRequest,
+        )
+      : await runRequest()
     patch({
       approvalBusyId: '',
       openApprovalModalId: '',

@@ -122,7 +122,7 @@ function planLines(board, limit) {
     lines.push('  [ ] ' + idx + '. (id:' + step.id + ') ' + clamp(step.text, 86))
   }
   lines.push(
-    '  ↳ 每轮先按顺序读这一段：做完的步 plan.set 标 done；新发现的步补进去；'
+    '  ↳ 每轮先按顺序读这一段：做完的步立即 plan.set 标 done（长链改码/跑测每跨过里程碑就同步一次，别攒到最后）；新发现的步补进去；'
       + '不再做的旧步删掉；需要拆解子代理并行时用 graph.plan 建任务图并用 task.dispatch 派发。',
   )
   return lines
@@ -295,6 +295,7 @@ function taskLines(board, limit) {
     lines.push('  ⏰ 以下 todo 已停留超过 10 分钟未动：' + staleTodo.slice(0, 3).map(task => '#' + task.id + ' ' + clamp(task.title, 34)).join(' · ')
       + ' —— 认领/派发/删除，别让它挂着')
   }
+  lines.push('  ↳ 长链改码/跑测每跨过一个里程碑步骤，顺手调 chief_board({ action: "task.update" | "cursor.set" }) 同步一次，避免看板长期滞后。')
   return lines
 }
 

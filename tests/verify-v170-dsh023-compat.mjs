@@ -13,6 +13,7 @@
  */
 
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -725,7 +726,187 @@ try {
   )
   console.log('[S9 PASS] Smart Compact low-context & stall guardrails + Safety Shield vs Custom Block Rule alert split verified')
 
-  console.log('\nALL v1.7.0/v1.7.1 DSH 0.2.3-alpha.2 COMPATIBILITY & SAFETY UX CHECKS (S1-S9) PASSED!')
+  // =========================================================================
+  // Scenario 10: Issue #11 multi-gen HTTP guard (peer / admit / shell fallback) + sidebarRightTabs resilience
+  // =========================================================================
+  {
+    const invokeRoute = (routes, routePath, { body = {}, method = 'POST', headers = { host: '127.0.0.1:3000' }, peer } = {}) => new Promise((resolve) => {
+      const entry = routes.find(r => r.path === routePath)
+      assert.ok(entry, `S10: missing route ${routePath}`)
+      const req = new EventEmitter()
+      req.method = method
+      req.url = routePath
+      req.headers = headers
+      req.socket = { remoteAddress: '127.0.0.1', destroyed: false }
+      let raw = ''
+      const res = {
+        statusCode: 200,
+        setHeader() {},
+        writeHead(code) { this.statusCode = code },
+        end(txt) {
+          raw += String(txt || '')
+          resolve({ status: this.statusCode, json: raw ? JSON.parse(raw) : {} })
+        },
+      }
+      if (peer !== undefined) void entry.handler(req, res, peer)
+      else void entry.handler(req, res)
+      if (method === 'POST') req.emit('data', Buffer.from(JSON.stringify(body), 'utf8'))
+      req.emit('end')
+    })
+
+    // 10a. All 36 routes must carry kind: 'exact' & auth: 'required'
+    const baseRoutes = bus.routeTable({ get: () => null })
+    assert.equal(baseRoutes.length, 36, 'S10: routeTable must expose all 36 routes')
+    for (const r of baseRoutes) {
+      assert.equal(r.kind, 'exact', `S10: route ${r.path} must declare kind="exact"`)
+      assert.equal(r.auth, 'required', `S10: route ${r.path} must declare auth="required"`)
+    }
+
+    // 10b. DSH 0.2.3-alpha.4 WebServer 3rd-arg peer auth (even without connection service)
+    const noConnRoutes = bus.routeTable({ get: () => null })
+    const peerOk = await invokeRoute(noConnRoutes, '/api/dsh-chief/extensions/status', {
+      body: { session: sidS1 },
+      peer: { principal: { kind: 'owner' }, signal: { aborted: false } },
+    })
+    assert.equal(peerOk.status, 200, 'S10: valid 3rd-arg WebServer peer allows route without requestRejection')
+    assert.equal(peerOk.json.ok, true)
+
+    const peerAborted = await invokeRoute(noConnRoutes, '/api/dsh-chief/extensions/status', {
+      body: { session: sidS1 },
+      peer: { principal: { kind: 'owner' }, signal: { aborted: true } },
+    })
+    assert.equal(peerAborted.status, 401, 'S10: aborted 3rd-arg peer must fail with 401')
+
+    const peerGuest = await invokeRoute(noConnRoutes, '/api/dsh-chief/extensions/status', {
+      body: { session: sidS1 },
+      peer: { principal: { kind: 'guest' }, signal: { aborted: false } },
+    })
+    assert.equal(peerGuest.status, 403, 'S10: non-owner 3rd-arg peer must fail closed with 403')
+
+    // 10c. connection.admit() fallback (DSH 0.2.2-rc.x & 0.2.3-alpha.1-4 without peer arg)
+    let admitResult = { peer: { principal: { kind: 'owner' }, signal: { aborted: false } } }
+    let admitThrows = false
+    const admitRoutes = bus.routeTable({
+      get: (n) => (n === 'connection'
+        ? {
+            admit: () => {
+              if (admitThrows) throw new Error('admit exploded')
+              return admitResult
+            },
+          }
+        : null),
+    })
+    assert.equal((await invokeRoute(admitRoutes, '/api/dsh-chief/extensions/status', { body: { session: sidS1 } })).status, 200)
+    admitResult = { rejection: 401 }
+    assert.equal((await invokeRoute(admitRoutes, '/api/dsh-chief/extensions/status', { body: { session: sidS1 } })).status, 401)
+    admitResult = { rejection: 403 }
+    assert.equal((await invokeRoute(admitRoutes, '/api/dsh-chief/extensions/status', { body: { session: sidS1 } })).status, 403)
+    admitThrows = true
+    assert.equal((await invokeRoute(admitRoutes, '/api/dsh-chief/extensions/status', { body: { session: sidS1 } })).status, 403)
+
+    // 10d. Unusable broker/owner/root shell fails closed 403, and recovers if webCtx.root.get('connection') is real
+    const shellConn = { ctx: {}, name: 'connection', broker: {}, owner: {}, root: {} }
+    const shellOnlyRoutes = bus.routeTable({ get: (n) => (n === 'connection' ? shellConn : null) })
+    const origWarn = console.warn
+    const warnLogs = []
+    console.warn = (...a) => warnLogs.push(a.map(String).join(' '))
+    try {
+      const blockedShell = await invokeRoute(shellOnlyRoutes, '/api/dsh-chief/extensions/status', { body: { session: sidS1 } })
+      assert.equal(blockedShell.status, 403, 'S10: unusable broker/owner/root shell must strictly fail closed 403')
+      assert.ok(warnLogs.some(w => w.includes('request guard unavailable; failing closed') && w.includes('keys=[ctx,name,broker,owner,root]')), 'S10: diagnostic log preserves prefix and shell keys')
+    } finally {
+      console.warn = origWarn
+    }
+
+    const rootRecoveredRoutes = bus.routeTable(
+      { get: (n) => (n === 'connection' ? shellConn : null) },
+      {
+        get: (n) => (n === 'connection' ? shellConn : null),
+        root: {
+          get: (n) => (n === 'connection'
+            ? { admit: () => ({ peer: { principal: { kind: 'owner' }, signal: { aborted: false } } }) }
+            : null),
+        },
+      },
+    )
+    const recoveredRes = await invokeRoute(rootRecoveredRoutes, '/api/dsh-chief/extensions/status', { body: { session: sidS1 } })
+    assert.equal(recoveredRes.status, 200, 'S10: webCtx.root.get("connection") recovers when child scope is shadowed by shell object')
+
+    // 10e. Client entry.js sidebarRightTabs duplicate/already-registered resilience
+    const prevWin = globalThis.window
+    const prevDoc = globalThis.document
+    const prevLs = globalThis.localStorage
+    const prevFetch = globalThis.fetch
+    globalThis.window = { location: { href: 'http://127.0.0.1:8498/?session=' + sidS1, search: '?session=' + sidS1 }, addEventListener: () => {}, removeEventListener: () => {} }
+    globalThis.document = { addEventListener: () => {}, removeEventListener: () => {}, querySelector: () => null, body: {} }
+    globalThis.localStorage = { getItem: () => null, setItem: () => {} }
+    globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ ok: true }) })
+    try {
+      const entryMod = await import(modUrl('src/client/entry.js'))
+      const clientPlugin = entryMod.createClientPlugin()
+      const makeMockWebCtx = (sidebarRightTabsImpl) => {
+        const cleanups = []
+        const registeredSlots = []
+        const mockCtx = {
+          get: (n) => mockCtx[n] || null,
+          provide: () => () => {},
+          uiWorkspace: { openSession: () => {} },
+          layout: { selectPanel: () => {} },
+          sidebarRight: { state: { value: { tabs: [], activeTab: '' } }, addTab: () => {}, openTab: () => {} },
+          sidebarRightTabs: sidebarRightTabsImpl,
+          slots: {
+            inject: (_name, fn) => fn(),
+            register: (meta, Comp) => { registeredSlots.push({ meta, Comp }); return () => {} },
+          },
+          effect: (fn) => {
+            const d = fn()
+            if (typeof d === 'function') cleanups.push(d)
+            return () => {}
+          },
+        }
+        return { mockCtx, registeredSlots, cleanups }
+      }
+
+      // Case A: tabs.register throws "already registered" -> warns, does NOT abort sidebar.right.pane.tab registration
+      const clientWarns = []
+      const origClientWarn = console.warn
+      console.warn = (...a) => clientWarns.push(a.map(String).join(' '))
+      const caseA = makeMockWebCtx({
+        register() { throw new Error('sidebarRight: tab type id "dsh-chief" is already registered') },
+      })
+      try {
+        clientPlugin.apply(caseA.mockCtx)
+      } finally {
+        console.warn = origClientWarn
+        for (const c of caseA.cleanups) { try { c() } catch {} }
+      }
+      assert.ok(clientWarns.some(w => w.includes('already registered')), 'S10: duplicate tab type logs warning instead of crashing')
+      assert.ok(caseA.registeredSlots.some(s => s.meta?.name === 'sidebar.right.pane.tab' && s.meta?.key === 'dsh-chief'), 'S10: sidebar.right.pane.tab still registers when tab type already registered')
+      assert.equal(caseA.registeredSlots.length, 13, 'S10: all 13 client slots survive tab type collision')
+
+      // Case B: tabs.get('dsh-chief') already present -> skips register cleanly & registers all 13 slots
+      let regCallsB = 0
+      const caseB = makeMockWebCtx({
+        get: (k) => (k === 'dsh-chief' ? { id: 'dsh-chief', kind: 'dsh-chief' } : undefined),
+        register() { regCallsB += 1; return () => {} },
+      })
+      try {
+        clientPlugin.apply(caseB.mockCtx)
+      } finally {
+        for (const c of caseB.cleanups) { try { c() } catch {} }
+      }
+      assert.equal(regCallsB, 0, 'S10: tabs.get("dsh-chief") hit skips redundant tabs.register call')
+      assert.equal(caseB.registeredSlots.length, 13, 'S10: all 13 client slots register when tabs.get short-circuits')
+    } finally {
+      if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin
+      if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc
+      if (prevLs === undefined) delete globalThis.localStorage; else globalThis.localStorage = prevLs
+      if (prevFetch === undefined) delete globalThis.fetch; else globalThis.fetch = prevFetch
+    }
+    console.log('[S10 PASS] Multi-gen HTTP guard (peer / admit / kind=exact / root fallback) & sidebarRightTabs resilience verified')
+  }
+
+  console.log('\nALL v1.7.0/v1.7.1 DSH 0.2.3-alpha.2 COMPATIBILITY & SAFETY UX CHECKS (S1-S10) PASSED!')
 } finally {
   fs.rmSync(tmpRoot, { recursive: true, force: true })
 }

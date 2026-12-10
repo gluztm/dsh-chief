@@ -36,7 +36,9 @@ function fallbackMeasureTokensFromAgent(agent) {
       seq = events.length
       for (let i = events.length - 1; i >= 0; i -= 1) {
         const ev = events[i]
-        const usage = ev && (ev.usage || (ev.message && ev.message.usage) || (ev.data && ev.data.usage))
+        if (!ev) continue
+        if (ev.type === 'compaction/summary' || ev.type === 'compaction/applied') break
+        const usage = ev.usage || (ev.message && ev.message.usage) || (ev.data && ev.data.usage)
         if (usage && typeof usage === 'object') {
           const calc = (Number(usage.inputTokens) || 0)
             + (Number(usage.cacheReadTokens) || 0)
@@ -50,6 +52,74 @@ function fallbackMeasureTokensFromAgent(agent) {
     return totalTokens > 0 ? { totalTokens, contextWindow, seq } : null
   } catch {
     return null
+  }
+}
+
+export function inspectPostCompactionState(agent) {
+  const empty = {
+    inspected: false,
+    hasCompaction: false,
+    lastCompactIdx: -1,
+    postUserCount: 0,
+    postAssistantCount: 0,
+    postTurnCount: 0,
+    alreadyCompacted: false,
+  }
+  if (!agent || !agent.session || typeof agent.session.ownEvents !== 'function') return empty
+  try {
+    const events = agent.session.ownEvents()
+    if (!Array.isArray(events)) return empty
+    let lastCompactIdx = -1
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const ev = events[i]
+      if (!ev || !ev.type) continue
+      if (
+        ev.type === 'compaction/summary'
+        || ev.type === 'compaction/applied'
+        || (ev.type === 'compaction/end' && !(ev.data && ev.data.error))
+      ) {
+        lastCompactIdx = i
+        break
+      }
+    }
+    if (lastCompactIdx < 0) return { ...empty, inspected: true }
+
+    let postUserCount = 0
+    let postAssistantCount = 0
+    let postTurnCount = 0
+    for (let i = lastCompactIdx + 1; i < events.length; i += 1) {
+      const ev = events[i]
+      if (!ev || !ev.type) continue
+      const t = String(ev.type)
+      if (t === 'system/message' || t.startsWith('command/') || t.startsWith('compaction/')) continue
+      if (t === 'user/message' || t === 'message/user') {
+        const evData = ev.data && typeof ev.data === 'object' ? ev.data : {}
+        const msgObj = evData.message && typeof evData.message === 'object' ? evData.message : evData
+        const srcKind = String((evData.source && evData.source.kind) || (msgObj.source && msgObj.source.kind) || '').trim()
+        if (srcKind === 'dsh-chief-digest' || srcKind === 'dsh-chief-ext-context' || srcKind === 'dsh-chief-system') {
+          continue
+        }
+        postUserCount += 1
+      } else if (t === 'assistant/message' || t === 'message/assistant') {
+        postAssistantCount += 1
+      } else if (t === 'turn/end' || t === 'tool/result') {
+        postTurnCount += 1
+      }
+    }
+    const hasNewConversation = (postUserCount > 0 && (postAssistantCount > 0 || postTurnCount > 0))
+      || postAssistantCount > 0
+      || postTurnCount > 0
+    return {
+      inspected: true,
+      hasCompaction: true,
+      lastCompactIdx,
+      postUserCount,
+      postAssistantCount,
+      postTurnCount,
+      alreadyCompacted: !hasNewConversation,
+    }
+  } catch {
+    return empty
   }
 }
 
@@ -157,6 +227,10 @@ export function evaluateColdResumeStateSync(deps, { sessionId = '', now = Date.n
       autoSilent: false,
       autoSilentBlockedByTier: false,
       autoSilentEnabled: false,
+      alreadyCompacted: false,
+      lowMessageTokens: false,
+      messageTokens: 0,
+      overheadTokens: 0,
       permissionMode: 'advisor',
       reason: 'no-session',
     }
@@ -182,6 +256,10 @@ export function evaluateColdResumeStateSync(deps, { sessionId = '', now = Date.n
       autoSilent: false,
       autoSilentBlockedByTier: false,
       autoSilentEnabled: false,
+      alreadyCompacted: false,
+      lowMessageTokens: false,
+      messageTokens: 0,
+      overheadTokens: 0,
       permissionMode: 'advisor',
       reason: 'session-disabled',
     }
@@ -224,6 +302,26 @@ export function evaluateColdResumeStateSync(deps, { sessionId = '', now = Date.n
   const lastCompactRef = Math.max(Number(rg.lastColdCompactAt) || 0, Number(rg.lastCompactedAt) || 0)
   const cooldownActive = lastCompactRef > 0 && (now - lastCompactRef) < COLD_COMPACT_COOLDOWN_MS
 
+  const postCompact = inspectPostCompactionState(liveAgent)
+  const alreadyCompacted = Boolean(
+    postCompact.alreadyCompacted
+    || (!postCompact.hasCompaction && lastCompactRef > 0 && idle.lastActivityAt > 0 && idle.lastActivityAt <= lastCompactRef + 10_000),
+  )
+
+  const overheadTokens = Math.max(
+    0,
+    Number(resolvedUsage && resolvedUsage.overheadTokens)
+      || ((Number(resolvedUsage && resolvedUsage.systemTokens) || 0) + (Number(resolvedUsage && resolvedUsage.toolsTokens) || 0)),
+  )
+  const hasExplicitMsgTok = Boolean(
+    resolvedUsage
+    && typeof resolvedUsage.messageTokens === 'number'
+    && (resolvedUsage.source === 'projection' || overheadTokens > 0),
+  )
+  const messageTokens = hasExplicitMsgTok ? Math.max(0, Math.round(resolvedUsage.messageTokens)) : null
+  const minCompactableMsgTokens = Math.min(minTokens, 12_000)
+  const lowMessageTokens = Boolean(hasExplicitMsgTok && messageTokens < minCompactableMsgTokens)
+
   const enabled = Boolean(tactical.coldResumeEnabled && !effCfg.stopped)
   const perm = effCfg.permissionMode || 'advisor'
   const autoSilentEnabled = Boolean(tactical.coldResumeAutoSilent)
@@ -234,15 +332,19 @@ export function evaluateColdResumeStateSync(deps, { sessionId = '', now = Date.n
   if (!tactical.coldResumeEnabled) reason = 'feature-disabled'
   else if (effCfg.stopped) reason = 'chief-stopped'
   else if (busyRunning) reason = 'agent-running'
+  else if (alreadyCompacted) reason = 'already-compacted'
   else if (cacheState === 'warm') reason = 'cache-warm'
   else if (cacheState === 'unknown') reason = 'idle-unknown'
   else if (totalTokens < minTokens) reason = 'below-min-tokens'
+  else if (lowMessageTokens) reason = 'low-message-tokens'
   else if (cooldownActive) reason = 'cooldown-active'
 
   const eligible = Boolean(
     enabled
     && cacheState === 'cold'
     && totalTokens >= minTokens
+    && !alreadyCompacted
+    && !lowMessageTokens
     && !busyRunning
     && !cooldownActive,
   )
@@ -253,6 +355,10 @@ export function evaluateColdResumeStateSync(deps, { sessionId = '', now = Date.n
     autoSilent: autoSilentAllowed,
     autoSilentBlockedByTier,
     autoSilentEnabled,
+    alreadyCompacted,
+    lowMessageTokens,
+    messageTokens: messageTokens ?? 0,
+    overheadTokens,
     cacheState,
     lastActivityAt: idle.lastActivityAt,
     idleMs: idle.idleMs,
@@ -339,6 +445,22 @@ export async function executeColdResumeCompact(deps, {
         skipped: 'busy-running',
         state: evalState,
         error: '主对话代理正在运行中，请待本轮收口空闲后再执行压缩',
+      }
+    }
+    if (!force && evalState.alreadyCompacted) {
+      return {
+        ok: false,
+        skipped: 'already-compacted',
+        state: evalState,
+        error: '该对话上次压缩后尚无新的实质对话内容，无需重复压缩',
+      }
+    }
+    if (!force && evalState.lowMessageTokens) {
+      return {
+        ok: false,
+        skipped: 'low-message-tokens',
+        state: evalState,
+        error: '当前对话消息区内容较少（其余为系统/工具固定开销），暂无需压缩',
       }
     }
     const isAutoSilentTrigger = trigger === 'auto-silent' || trigger === 'watchdog_auto_silent'

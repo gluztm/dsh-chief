@@ -565,6 +565,27 @@ export function CuiWorkbench({
   const cursorText = board && board.cursor && (board.cursor.next || board.cursor.step || cursorBlocked)
     ? (cursorBlocked ? bi('卡住了：', 'Blocked: ') + cursorBlocked : (board.cursor.next || board.cursor.step))
     : ''
+  const liveAct = meta && meta.liveToolActivity && typeof meta.liveToolActivity === 'object' ? meta.liveToolActivity : null
+  const liveActUpdatedAt = Number(liveAct && liveAct.updatedAt) || 0
+  const liveActRecent = Boolean(liveAct && liveAct.toolCalls > 0 && (liveAct.running || (liveActUpdatedAt > 0 && Date.now() - liveActUpdatedAt < 10 * 60_000)))
+  const formatLiveActAge = ts => {
+    const sec = Math.max(0, Math.round((Date.now() - ts) / 1000))
+    if (sec < 60) return bi(`${sec}s 前`, `${sec}s ago`)
+    const min = Math.floor(sec / 60)
+    return bi(`${min}m 前`, `${min}m ago`)
+  }
+  const liveActivityText = liveActRecent
+    ? [
+        liveAct.running ? bi('⚡ 主会话执行中', '⚡ Active') : bi('✓ 上轮执行', '✓ Last turn'),
+        liveAct.editedFilesCount > 0
+          ? bi(`改 ${liveAct.editedFilesCount} 文件`, `${liveAct.editedFilesCount} files`)
+          : bi(`${liveAct.toolCalls} 次工具`, `${liveAct.toolCalls} tools`),
+        liveAct.lastCommand
+          ? clampTitle(liveAct.lastCommand, 32)
+          : (liveAct.lastTarget ? clampTitle(liveAct.lastTarget, 26) : (liveAct.lastTool || '')),
+        liveActUpdatedAt > 0 ? formatLiveActAge(liveActUpdatedAt) : '',
+      ].filter(Boolean).join(' · ')
+    : ''
 
   const showVoiceStage = Boolean(view.voiceModeActive && !view.voiceStageMinimized)
 
@@ -864,6 +885,20 @@ export function CuiWorkbench({
             },
           },
           h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, cursorText),
+        )
+      : null,
+    liveActivityText
+      ? h(
+          'div',
+          {
+            className: 'cui-banner',
+            style: { cursor: 'pointer', color: 'var(--cui-muted)', fontSize: 11 },
+            title: Array.isArray(liveAct && liveAct.recentFiles) && liveAct.recentFiles.length
+              ? bi('最近改动：', 'Recent files: ') + liveAct.recentFiles.join(', ')
+              : bi('主会话工具执行脉搏（零模型开销）', 'Zero-token live tool pulse'),
+            onClick: () => patch({ tab: 'tasks', taskBoardMode: 'beam', settingsOpen: false }),
+          },
+          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, liveActivityText),
         )
       : null,
     h(SuggestionBanner, { view }),

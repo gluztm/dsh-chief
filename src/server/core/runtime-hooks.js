@@ -974,6 +974,108 @@ export function createRuntimeHooks(deps) {
       } catch {}
     }
 
+    const recordLiveToolActivity = (rootId, agentId, event) => {
+      try {
+        const map = deps.hostState && deps.hostState.liveToolActivity
+        if (!(map instanceof Map) || !rootId || !event) return
+        const now = Date.now()
+        const isMain = String(agentId || '') === String(rootId)
+        if (event.type === 'turn/start' && isMain) {
+          if (map.size > 64 && !map.has(rootId)) {
+            const firstKey = map.keys().next().value
+            if (firstKey) map.delete(firstKey)
+          }
+          map.set(rootId, {
+            running: true,
+            toolCalls: 0,
+            editedFiles: [],
+            lastTool: '',
+            lastTarget: '',
+            lastCommand: '',
+            lastResultOk: true,
+            turnStartedAt: now,
+            updatedAt: now,
+            endedAt: 0,
+          })
+          return
+        }
+        if (event.type === 'tool/call' && event.data) {
+          let entry = map.get(rootId)
+          if (!entry) {
+            entry = {
+              running: true,
+              toolCalls: 0,
+              editedFiles: [],
+              lastTool: '',
+              lastTarget: '',
+              lastCommand: '',
+              lastResultOk: true,
+              turnStartedAt: now,
+              updatedAt: now,
+              endedAt: 0,
+            }
+            map.set(rootId, entry)
+          }
+          const toolName = String(event.data.name || '').trim()
+          let argsObj = event.data.arguments
+          if (typeof argsObj === 'string') {
+            try { argsObj = JSON.parse(argsObj) } catch { argsObj = null }
+          }
+          if (!argsObj || typeof argsObj !== 'object') argsObj = {}
+          entry.running = true
+          entry.toolCalls = (Number(entry.toolCalls) || 0) + 1
+          entry.lastTool = toolName
+          entry.updatedAt = now
+          const rawPath = String(
+            argsObj.path
+            || argsObj.Path
+            || argsObj.file_path
+            || argsObj.filePath
+            || argsObj.target_file
+            || argsObj.filename
+            || (Array.isArray(argsObj.edits) && argsObj.edits[0] && argsObj.edits[0].path)
+            || '',
+          ).trim()
+          const baseName = rawPath ? path.basename(rawPath) : ''
+          if (/write|edit|patch|replace|create_file|multi_edit|str_replace|apply_edits/i.test(toolName)) {
+            if (baseName) {
+              if (!entry.editedFiles.includes(baseName) && entry.editedFiles.length < 30) {
+                entry.editedFiles.push(baseName)
+              }
+              entry.lastTarget = baseName
+            }
+          } else if (/bash|shell|exec|command|terminal|run_check/i.test(toolName)) {
+            const rawCmd = String(argsObj.command || argsObj.cmd || argsObj.CommandLine || '').trim()
+            const firstLine = rawCmd.split(/\r?\n/)[0].trim().slice(0, 48)
+            if (firstLine) {
+              entry.lastCommand = firstLine
+              entry.lastTarget = firstLine
+            }
+          } else if (baseName) {
+            entry.lastTarget = baseName
+          } else {
+            const hint = String(argsObj.pattern || argsObj.query || '').trim().slice(0, 36)
+            if (hint) entry.lastTarget = hint
+          }
+          return
+        }
+        if (event.type === 'tool/result' && event.data) {
+          const entry = map.get(rootId)
+          if (!entry) return
+          entry.updatedAt = now
+          entry.lastResultOk = !(event.data.error || event.data.isError)
+          return
+        }
+        if (event.type === 'turn/end' && isMain) {
+          const entry = map.get(rootId)
+          if (!entry) return
+          entry.running = false
+          entry.endedAt = now
+          entry.updatedAt = now
+        }
+      } catch {}
+    }
+
     // 2c) Incremental record of what each turn actually did + Auto-Continue detection
     // on interruptions / transient failures / empty outputs (unless Chief is stopped).
     ctx.effect(() => ctx.on('session/event', (session, event) => {
@@ -994,10 +1096,33 @@ export function createRuntimeHooks(deps) {
         }
         const rootIdForAct = resolveRootSessionId(id) || id
         if (!isSessionActive(rootIdForAct)) return
+        if (
+          id === rootIdForAct
+          && (
+            event.type === 'compaction/summary'
+            || event.type === 'compaction/applied'
+            || (event.type === 'compaction/end' && !(event.data && event.data.error))
+          )
+        ) {
+          const compNow = Date.now()
+          let compSeq = 0
+          try {
+            if (typeof session.ownEvents === 'function') {
+              const evs = session.ownEvents()
+              if (Array.isArray(evs)) compSeq = evs.length
+            }
+          } catch {}
+          mutateChiefState((s) => {
+            const ws = ensureWorkspace(s, rootIdForAct)
+            ws.runtimeGuard.lastCompactedAt = compNow
+            if (compSeq > 0) ws.runtimeGuard.lastCompactedSeq = compSeq
+          })
+        }
         if (event.type === 'turn/start' || event.type === 'user/message' || event.type === 'message/user' || event.type === 'tool/call' || event.type === 'turn/end') {
           touchWorkspaceActivity(rootIdForAct)
         }
         if (event.type === 'turn/start') {
+          recordLiveToolActivity(rootIdForAct, id, event)
           clearMidTurnSpin(id)
           if (id === rootIdForAct) clearPeerDropState(rootIdForAct)
           else reactivateArchivedSubagentIfRunning(rootIdForAct, id)
@@ -1018,6 +1143,7 @@ export function createRuntimeHooks(deps) {
         } else if (event.type === 'approval/request' || event.type === 'user-questions/request') {
           noteExternalWait(id, event.data && event.data.turn)
         } else if (event.type === 'tool/call' && event.data) {
+          recordLiveToolActivity(rootIdForAct, id, event)
           const turn = event.data.turn
           noteToolCall(id, turn)
           if (isPlanWrite(event.data.name, event.data.arguments)) notePlanWrite(id, turn)
@@ -1025,12 +1151,14 @@ export function createRuntimeHooks(deps) {
           noteCallTrail(id, event.data.name, event.data.arguments)
           handleMidTurnSpinCheck(id, rootIdForAct)
         } else if (event.type === 'tool/result' && event.data) {
+          recordLiveToolActivity(rootIdForAct, id, event)
           noteCallResult(id, event.data)
           handleMidTurnSpinCheck(id, rootIdForAct)
         }
         autoContinue.onSessionEvent(session, event)
 
         if (event.type === 'turn/end') {
+          recordLiveToolActivity(rootIdForAct, id, event)
           const endNow = Date.now()
           if (deps.hostState && deps.hostState.lastModelTurnAt instanceof Map) {
             deps.hostState.lastModelTurnAt.set(id, endNow)
@@ -1331,7 +1459,7 @@ export function createRuntimeHooks(deps) {
 
     // Routes: the browser half of this same package calls them same-origin.
     ctx.inject(['webServer'], webCtx => {
-      for (const route of routeTable(runtime)) {
+      for (const route of routeTable(runtime, webCtx)) {
         webCtx.effect(() => webCtx.webServer.register(route), 'dsh-chief: route ' + route.path)
       }
     })

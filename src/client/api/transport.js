@@ -183,6 +183,7 @@ export function applySecView(viewData) {
       mailboxCount,
       linkedPeersCount,
       activeWork: viewData.activeWork !== undefined ? viewData.activeWork : (prevMeta.activeWork || null),
+      liveToolActivity: viewData.liveToolActivity !== undefined ? viewData.liveToolActivity : (prevMeta.liveToolActivity || null),
     },
   }
   const nextHazard = viewData.runtimeGuard && viewData.runtimeGuard.hazardAlert

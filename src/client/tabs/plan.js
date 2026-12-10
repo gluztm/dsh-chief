@@ -348,6 +348,7 @@ export function PlanTab({
       const totalTasks = bentoMeta ? Number(bentoMeta.totalTasks || 0) : 0
       const doneTasks = bentoMeta ? Number(bentoMeta.doneTasks || 0) : 0
       const blockedTasks = bentoMeta ? Number(bentoMeta.blockedTasks || 0) : 0
+      const waitingTasks = bentoMeta ? Number(bentoMeta.waitingTasks || 0) : 0
       const runningAgents = bentoMeta ? Number(bentoMeta.runningAgents || 0) : 0
       const ratio = totalSteps > 0
         ? doneSteps / totalSteps
@@ -624,16 +625,17 @@ export function PlanTab({
                   { className: 'dnb-bento-stats' },
                   h('div', { className: 'dnb-bento-stat-main' },
                     totalSteps > 0
-                      ? bi(`已完成 ${doneSteps} / ${totalSteps} 步`, `${doneSteps} / ${totalSteps} steps`)
-                      : bi(`已完成 ${doneTasks} / ${totalTasks} 项`, `${doneTasks} / ${totalTasks} tasks`),
+                      ? bi(`计划 ${doneSteps} / ${totalSteps} 步`, `Plan ${doneSteps} / ${totalSteps}`)
+                      : bi(`任务 ${doneTasks} / ${totalTasks} 项`, `Tasks ${doneTasks} / ${totalTasks}`),
                   ),
                   h(
                     'div',
                     { className: 'dnb-bento-stat-sub' },
                     [
-                      totalTasks > 0 ? bi(`${totalTasks} 子任务`, `${totalTasks} tasks`) : '',
+                      totalTasks > 0 ? bi(`任务 ${doneTasks}/${totalTasks} 完成`, `${doneTasks}/${totalTasks} tasks`) : '',
                       runningAgents > 0 ? bi(`${runningAgents} 代理在忙`, `${runningAgents} agents`) : '',
-                      blockedTasks > 0 ? bi(`${blockedTasks} 卡住`, `${blockedTasks} blocked`) : '',
+                      blockedTasks > 0 ? bi(`${blockedTasks} 受阻`, `${blockedTasks} blocked`) : '',
+                      waitingTasks > 0 ? bi(`${waitingTasks} 待前置`, `${waitingTasks} waiting`) : '',
                     ].filter(Boolean).join(' · ') || bi('按步骤稳步推进', 'Stepping cleanly'),
                   ),
                   activeStage

@@ -17,6 +17,7 @@ import { PlanTab } from './plan.js'
 import { TaskInspectorDrawer, explainTaskMeaning, AddTask } from './tasks-widgets.js'
 import { cuiThemeFromSkin } from '../v3/themes.js'
 import { CuiPageLeadBand } from '../v3/page-chrome.js'
+import { isTrulyBlockedTask } from '../v3/blocker-bar.js'
 
 export function TasksTab({ board, view = null, themeId = '' }) {
   const resolvedTheme = themeId || cuiThemeFromSkin((view && view.uiSkin) || store.uiSkin || 'glass')
@@ -34,7 +35,15 @@ export function TasksTab({ board, view = null, themeId = '' }) {
       const rawOwner = t.subagent || t.owner || ''
       if ((hit ? hit.name : rawOwner) !== filterAgent) return false
     }
-    if (statusFilter !== 'all' && t.status !== statusFilter) return false
+    if (statusFilter !== 'all') {
+      if (statusFilter === 'blocked') {
+        if (!isTrulyBlockedTask(t, allTasks)) return false
+      } else if (statusFilter === 'waiting') {
+        if (t.status !== 'blocked' || isTrulyBlockedTask(t, allTasks)) return false
+      } else if (t.status !== statusFilter) {
+        return false
+      }
+    }
     return true
   })
 
@@ -85,6 +94,8 @@ export function TasksTab({ board, view = null, themeId = '' }) {
   const doneTotal = allTasks.filter(t => t && t.status === 'done').length
   const doingTotal = allTasks.filter(t => t && t.status === 'doing').length
   const blockedTotal = allTasks.filter(t => t && t.status === 'blocked').length
+  const trulyBlockedTotal = allTasks.filter(t => isTrulyBlockedTask(t, allTasks)).length
+  const waitingDepsTotal = Math.max(0, blockedTotal - trulyBlockedTotal)
   const todoTotal = allTasks.filter(t => t && t.status === 'todo').length
 
   const triggerAiPlanGraph = () => {
@@ -96,7 +107,8 @@ export function TasksTab({ board, view = null, themeId = '' }) {
   const STATUS_FILTERS = [
     { key: 'all', label: bi('全部', 'All'), count: allTasks.length },
     { key: 'doing', label: statusLabel('doing'), count: doingTotal, color: 'var(--dnb-accent, #9f8eff)' },
-    { key: 'blocked', label: statusLabel('blocked'), count: blockedTotal, color: 'var(--dnb-coral, #f28b88)' },
+    { key: 'blocked', label: statusLabel('blocked'), count: trulyBlockedTotal, color: 'var(--dnb-coral, #f28b88)' },
+    ...(waitingDepsTotal > 0 ? [{ key: 'waiting', label: bi('待前置', 'Waiting'), count: waitingDepsTotal, color: 'var(--dnb-amber, #f59e0b)' }] : []),
     { key: 'todo', label: statusLabel('todo'), count: todoTotal, color: 'var(--dnb-text-3, #8e8e93)' },
     { key: 'done', label: statusLabel('done'), count: doneTotal, color: 'var(--dnb-sage, #63d1b0)' },
   ]
@@ -131,7 +143,8 @@ export function TasksTab({ board, view = null, themeId = '' }) {
     doneSteps: flowStages.length > 0 ? flowStages.filter(s => s.status === 'done').length : planDoneCount,
     totalTasks: allTasks.length,
     doneTasks: doneTotal,
-    blockedTasks: blockedTotal,
+    blockedTasks: trulyBlockedTotal,
+    waitingTasks: waitingDepsTotal,
     runningAgents: runningAgentsCount,
     activeStage: activeFlowStage,
     onJumpActive: stageId => jumpToBoardStage(stageId),
@@ -140,12 +153,11 @@ export function TasksTab({ board, view = null, themeId = '' }) {
   // ==================== Unified Task Flow Canvas Board ====================
   const renderUnifiedBoard = stepApi => {
     const taskMetaParts = []
-    if (blockedTotal > 0) taskMetaParts.push(bi(`${blockedTotal} 卡住`, `${blockedTotal} blocked`))
+    if (allTasks.length > 0) taskMetaParts.push(bi(`任务 ${doneTotal}/${allTasks.length}`, `${doneTotal}/${allTasks.length} tasks`))
+    if (trulyBlockedTotal > 0) taskMetaParts.push(bi(`${trulyBlockedTotal} 受阻`, `${trulyBlockedTotal} blocked`))
     if (doingTotal > 0) taskMetaParts.push(bi(`${doingTotal} 进行中`, `${doingTotal} active`))
-    if (doneTotal > 0) taskMetaParts.push(bi(`${doneTotal} 完成`, `${doneTotal} done`))
-    const taskCountLabel = taskMetaParts.length > 0
-      ? taskMetaParts.join(' · ')
-      : (allTasks.length ? bi(`${doneTotal}/${allTasks.length} 任务`, `${doneTotal}/${allTasks.length} tasks`) : '')
+    if (waitingDepsTotal > 0) taskMetaParts.push(bi(`${waitingDepsTotal} 待前置`, `${waitingDepsTotal} waiting`))
+    const taskCountLabel = taskMetaParts.join(' · ')
 
     return h(
       'div',
@@ -191,7 +203,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
                 : null,
             )
           : null,
-        count: [planSteps.length > 0 ? bi(`${planDoneCount}/${planSteps.length} 步`, `${planDoneCount}/${planSteps.length} steps`) : '', taskCountLabel].filter(Boolean).join(' · '),
+        count: [planSteps.length > 0 ? bi(`计划 ${planDoneCount}/${planSteps.length} 步`, `${planDoneCount}/${planSteps.length} steps`) : '', taskCountLabel].filter(Boolean).join(' · '),
         badges: runningAgentsCount > 0
           ? h('span', { className: 'dnb-acc-badge', 'data-tone': 'accent' }, bi(`${runningAgentsCount} 个在忙`, `${runningAgentsCount} active`))
           : null,
@@ -208,15 +220,17 @@ export function TasksTab({ board, view = null, themeId = '' }) {
         }, h(Icon, { name: 'plus', size: 10.5 }), addTaskOpen ? bi('收起', 'Close') : bi('新建任务', 'New Task')),
       },
       focusedTask
-        ? h(
+        ? (() => {
+            const focusedIsTrulyBlocked = isTrulyBlockedTask(focusedTask, allTasks)
+            return h(
             'div',
-            { className: 'dnb-focus-banner', 'data-blocked': focusedTask.status === 'blocked' ? '1' : '0', style: { marginBottom: 8 } },
+            { className: 'dnb-focus-banner', 'data-blocked': focusedIsTrulyBlocked ? '1' : '0', style: { marginBottom: 8 } },
             h(
               'div',
               { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
               h(Icon, { name: 'target', size: 13 }),
               h('span', { style: { wordBreak: 'break-word' } },
-                (focusedTask.status === 'blocked' ? bi('已高亮卡住的代理：', 'Highlighted blocked: ') : bi('已高亮正在做的子代理：', 'Highlighted active: '))
+                (focusedIsTrulyBlocked ? bi('已高亮卡住的代理：', 'Highlighted blocked: ') : bi('已高亮相关代理：', 'Highlighted: '))
                 + (focusInfo && focusInfo.agentNames.length
                     ? focusInfo.agentNames.map(n => '@' + shortAgentName(n, true)).join(bi('、', ', '))
                     : bi('@主代理', '@Lead'))),
@@ -238,6 +252,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
               }, bi('取消高亮 ×', 'Clear ×')),
             ),
           )
+          })()
         : null,
 
       addTaskOpen ? h(AddTask, { board }) : null,
@@ -318,8 +333,12 @@ export function TasksTab({ board, view = null, themeId = '' }) {
         ? `${runningAgentsCount} 个子代理在忙`
         : (planSteps.length > 0 ? `共 ${planSteps.length} 个阶段步骤` : '把目标拆解成清晰流水线'),
       subEn: runningAgentsCount > 0 ? `${runningAgentsCount} workers running` : 'Structured execution flow',
-      metaText: `${doneTotal}/${allTasks.length} ${bi('完成', 'done')}${blockedTotal > 0 ? ` · ${blockedTotal} !` : ''}`,
-      tone: blockedTotal > 0 ? 'warn' : (runningAgentsCount > 0 ? 'accent' : 'ok'),
+      metaText: [
+        flowStages.length > 0 ? bi(`步骤 ${bentoMeta.doneSteps}/${flowStages.length}`, `${bentoMeta.doneSteps}/${flowStages.length} steps`) : '',
+        allTasks.length > 0 ? bi(`任务 ${doneTotal}/${allTasks.length}`, `${doneTotal}/${allTasks.length} tasks`) : (flowStages.length === 0 ? bi('任务 0/0', '0/0 tasks') : ''),
+        trulyBlockedTotal > 0 ? bi(`${trulyBlockedTotal} 受阻`, `${trulyBlockedTotal} blocked`) : '',
+      ].filter(Boolean).join(' · '),
+      tone: trulyBlockedTotal > 0 ? 'warn' : (runningAgentsCount > 0 ? 'accent' : 'ok'),
     }),
     h(PlanTab, {
       board,

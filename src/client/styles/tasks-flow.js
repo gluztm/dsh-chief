@@ -123,6 +123,10 @@ export const CSS_TASKS_FLOW = `
     background: rgba(239, 68, 68, 0.2);
     color: #fca5a5;
   }
+  .dnb-flow-status-pill[data-status="waiting"] {
+    background: rgba(245, 158, 11, 0.14);
+    color: #fbbf24;
+  }
   .dnb-flow-dot {
     width: 6px;
     height: 6px;
@@ -390,6 +394,9 @@ export const CSS_TASKS_FLOW = `
   .dnb-flow-task-row[data-status="blocked"] {
     border-color: rgba(239, 68, 68, 0.42);
   }
+  .dnb-flow-task-row[data-status="waiting"] {
+    border-color: rgba(245, 158, 11, 0.30);
+  }
   .dnb-flow-task-title {
     font-size: 12px;
     font-weight: 500;
@@ -577,6 +584,10 @@ export const CSS_TASKS_FLOW = `
   html[data-ds-theme="light"] .dnb-flow-return-badge[data-status="blocked"] {
     color: #b91c1c;
   }
+  html[data-ds-theme-source="light"] .dnb-flow-status-pill[data-status="waiting"] {
+    background: rgba(245, 158, 11, 0.14);
+    color: #b45309;
+  }
   html[data-ds-theme-source="light"] .dnb-flow-agent-card,
   html[data-ds-theme="light"] .dnb-flow-agent-card {
     background: #ffffff;
@@ -728,6 +739,11 @@ export const CSS_TASKS_FLOW = `
     background: rgba(239, 68, 68, 0.22);
     border-color: #f87171;
     color: #fca5a5;
+  }
+  .dnb-acc-mini-mile[data-status="waiting"] {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.55);
+    color: #fbbf24;
   }
   .dnb-acc-mini-link {
     width: 10px;

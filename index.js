@@ -56,6 +56,8 @@ const hostState = {
   lastExtContextReport: new Map(),
   // Concurrency guard for cold-resume compaction per root session
   coldCompactInFlight: new Set(),
+  // In-memory zero-token, zero-disk live tool activity heartbeat keyed by root session id
+  liveToolActivity: new Map(),
 }
 
 /**
