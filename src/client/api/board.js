@@ -392,6 +392,37 @@ export async function toggleBoundPause(field, item, paused) {
   return res
 }
 
+export async function setBoundScope(field, item, targetScope, { isPinned = false, isPaused = false } = {}) {
+  const val = String(item || '').trim()
+  if (!field || !val) return null
+  if (targetScope === 'paused') {
+    if (isPaused) return { ok: true }
+    const res = await act({ action: 'bounds.pin', field, item: val, paused: true })
+    if (res && res.ok) patch({ notice: '⏸ 已暂挂该条规矩（不再生效，可随时切回全局或本对话）' })
+    return res
+  }
+  const wantPinned = targetScope === 'global'
+  if (isPaused) {
+    const resResume = await act({ action: 'bounds.pin', field, item: val, paused: false })
+    if (!resResume || !resResume.ok) return resResume
+    if (Boolean(isPinned) !== wantPinned) {
+      const resPin = await act({ action: 'bounds.pin', field, item: val, pinned: wantPinned })
+      if (!resPin || !resPin.ok) return resPin
+    }
+  } else if (Boolean(isPinned) !== wantPinned) {
+    const resPin = await act({ action: 'bounds.pin', field, item: val, pinned: wantPinned })
+    if (!resPin || !resPin.ok) return resPin
+  } else {
+    return { ok: true }
+  }
+  patch({
+    notice: wantPinned
+      ? '🌐 已设为全局生效（所有对话通用）'
+      : '💬 已设为仅本对话生效',
+  })
+  return { ok: true }
+}
+
 export async function removeBoundRule(field, item) {
   const nextSel = { ...(store.boundSelected || { allowed: [], forbidden: [], notes: [] }) }
   if (Array.isArray(nextSel[field])) {

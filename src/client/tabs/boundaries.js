@@ -15,6 +15,7 @@ import {
   addBoundRule,
   toggleBoundPin,
   toggleBoundPause,
+  setBoundScope,
   removeBoundRule,
   editBoundRule,
   toggleBoundSelect,
@@ -775,7 +776,7 @@ function BoundCard({ field, label, dot, items, pinnedItems, pausedItems, pausedP
           },
         }, bi(
           '启用「安全拦截」时会强制执行下列规矩；点「暂挂」停用或 × 删除。',
-          'Note: Active rules here are enforced; check "Pause" to suspend temporarily or click × to remove anytime.',
+          'Note: Active rules here are enforced; click "Paused" to suspend temporarily or × to remove anytime.',
         ))
       : null,
     combinedEntries.length === 0
@@ -785,126 +786,110 @@ function BoundCard({ field, label, dot, items, pinnedItems, pausedItems, pausedP
           const isPinned = isPaused ? pausedPinnedSet.has(item) : pinnedSet.has(item)
           const isChecked = !isPaused && selected.includes(item)
           const isRowEditing = editingItem === item
+          const currentScope = isPaused ? 'paused' : (isPinned ? 'global' : 'session')
 
           return h(
             'div',
             {
               key: (isPaused ? 'p:' : 'a:') + idx + ':' + item,
-              className: 'dnb-cell dnb-cell-hover',
+              className: 'dnb-wall-item dnb-bound-item',
               style: {
-                justifyContent: 'space-between',
-                gap: 8,
-                opacity: isPaused ? 0.65 : 1,
+                opacity: isPaused ? 0.62 : 1,
                 boxShadow: !isPaused && isPinned ? 'inset 2.5px 0 0 var(--dnb-amber, #f3be6d)' : undefined,
               },
             },
-            // Front Pushpin Stamp
-            h('button', {
-              className: 'dnb-pin-stamp',
-              'data-pinned': isPinned ? '1' : '0',
-              disabled: isPaused,
-              style: isPaused ? { opacity: 0.4, cursor: 'not-allowed' } : undefined,
-              title: isPaused
-                ? bi('已暂挂，取消暂挂后可切换全局/本任务', 'Paused; resume first to change scope')
-                : (isPinned
-                    ? '已固定到全局，点一下改回仅本次有效'
-                    : '仅本次有效，点一下固定到全局'),
-              onClick: () => { if (!isPaused) void toggleBoundPin(field, item, !isPinned) },
-            }, h(Icon, { name: 'pinStamp', size: 13 })),
-
-            isRowEditing
-              ? h('input', {
-                  className: 'dnb-input',
-                  style: { flex: 1, height: 26, fontSize: 12, padding: '0 7px' },
-                  autoFocus: true,
-                  value: editingVal,
-                  onChange: e => setEditingVal(e.target.value),
-                  onBlur: saveInlineEdit,
-                  onKeyDown: e => {
-                    if (e.key === 'Enter') saveInlineEdit()
-                    else if (e.key === 'Escape') {
-                      setEditingItem('')
-                      setEditingVal('')
-                    }
-                  },
-                })
-              : h(
-                  'div',
-                  {
-                    style: { display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 } },
+              isRowEditing
+                ? h('input', {
+                    className: 'dnb-input',
+                    style: { flex: 1, height: 26, fontSize: 12, padding: '0 7px' },
+                    autoFocus: true,
+                    value: editingVal,
+                    onChange: e => setEditingVal(e.target.value),
+                    onBlur: saveInlineEdit,
+                    onKeyDown: e => {
+                      if (e.key === 'Enter') saveInlineEdit()
+                      else if (e.key === 'Escape') {
+                        setEditingItem('')
+                        setEditingVal('')
+                      }
+                    },
+                  })
+                : h('span', {
+                    style: {
+                      fontSize: 12.5,
+                      lineHeight: 1.5,
+                      wordBreak: 'break-word',
+                      flex: 1,
+                      minWidth: 0,
+                      fontWeight: isPinned && !isPaused ? 500 : 400,
+                      textDecoration: isPaused ? 'line-through' : 'none',
+                      color: isPaused ? 'var(--dnb-text-3)' : 'var(--dnb-text)',
+                      cursor: 'text',
+                    },
+                    title: bi('双击直接修改内容', 'Double-click to edit'),
                     onDoubleClick: () => {
                       setEditingItem(item)
                       setEditingVal(item)
                     },
-                  },
-                  isPinned ? h('span', { className: 'dnb-pin-badge' }, '全局') : null,
-                  isPaused
-                    ? h('span', {
-                        className: 'dnb-acc-badge',
-                        'data-tone': 'amber',
-                        style: { fontSize: 10, flexShrink: 0 },
-                      }, bi('已暂挂', 'Paused'))
-                    : null,
-                  h('span', {
-                    style: {
-                      fontSize: 12.5,
-                      wordBreak: 'break-word',
-                      flex: 1,
-                      fontWeight: isPinned && !isPaused ? 500 : 400,
-                      textDecoration: isPaused ? 'line-through' : 'none',
-                      color: isPaused ? 'var(--dnb-text-3)' : 'var(--dnb-text)',
-                    },
                   }, item),
-                ),
-
-            h(
-              'div',
-              { style: { display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 } },
-              !isPaused && activeList.length >= 2 && !isRowEditing
-                ? h('button', {
-                    className: 'dnb-bound-check',
-                    'data-checked': isChecked ? '1' : '0',
-                    title: isChecked ? '已勾选，可合并成一条' : '勾选多条规则后合并成一条',
-                    onClick: () => toggleBoundSelect(field, item),
-                  }, h(Icon, { name: 'check', size: 10.5 }))
-                : null,
-              !isRowEditing
-                ? h('label', {
-                    className: 'dnb-bound-pause-toggle',
-                    'data-paused': isPaused ? '1' : '0',
-                    title: isPaused
-                      ? bi('已暂挂（当前不生效），取消勾选立即恢复', 'Paused; uncheck to resume immediately')
-                      : bi('勾选后暂挂此条边界（停用生效但不删除，可随时恢复）', 'Check to pause this rule temporarily'),
-                    onClick: e => e.stopPropagation(),
-                  },
-                    h('input', {
-                      type: 'checkbox',
-                      checked: isPaused,
-                      onChange: () => void toggleBoundPause(field, item, !isPaused),
-                    }),
-                    h('span', null, bi('暂挂', 'Pause')),
-                  )
-                : null,
-              !isRowEditing
-                ? h('button', {
-                    type: 'button',
-                    className: 'dnb-icon-btn',
-                    style: { width: 22, height: 22, opacity: 0.78 },
-                    title: '编辑',
-                    onClick: () => {
-                      setEditingItem(item)
-                      setEditingVal(item)
-                    },
-                  }, h(Icon, { name: 'edit', size: 11.5 }))
-                : null,
-              h('button', {
-                type: 'button',
-                className: 'dnb-icon-btn',
-                style: { width: 22, height: 22, opacity: 0.85, color: 'var(--dnb-coral, #f28b88)' },
-                title: bi('彻底删除这条规则', 'Delete this rule'),
-                onClick: () => void removeBoundRule(field, item),
-              }, h(Icon, { name: 'x', size: 12 })),
+              h(
+                'div',
+                { style: { display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 } },
+                !isPaused && activeList.length >= 2 && !isRowEditing
+                  ? h('button', {
+                      type: 'button',
+                      className: 'dnb-bound-check',
+                      'data-checked': isChecked ? '1' : '0',
+                      title: isChecked ? bi('已勾选，可合并成一条', 'Selected; click top-right to merge') : bi('勾选多条规则后合并成一条', 'Select multiple rules to merge'),
+                      onClick: () => toggleBoundSelect(field, item),
+                    }, h(Icon, { name: 'check', size: 10.5 }))
+                  : null,
+                !isRowEditing
+                  ? h('button', {
+                      type: 'button',
+                      className: 'dnb-icon-btn',
+                      style: { width: 20, height: 20, color: 'var(--dnb-text-3)' },
+                      title: bi('编辑', 'Edit'),
+                      onClick: () => {
+                        setEditingItem(item)
+                        setEditingVal(item)
+                      },
+                    }, h(Icon, { name: 'edit', size: 11 }))
+                  : null,
+                h('button', {
+                  type: 'button',
+                  className: 'dnb-icon-btn',
+                  style: { width: 20, height: 20, color: 'var(--dnb-text-3)' },
+                  title: bi('彻底删除这条规则', 'Delete this rule'),
+                  onClick: () => void removeBoundRule(field, item),
+                }, h(Icon, { name: 'x', size: 11 })),
+              ),
             ),
+            !isRowEditing
+              ? h(
+                  'div',
+                  { className: 'dnb-wall-actions-row' },
+                  [
+                    { key: 'global', label: bi('全局', 'Global'), tone: 'amber', title: bi('所有对话通用生效', 'Active across all chats') },
+                    { key: 'session', label: bi('本对话', 'This Chat'), tone: 'accent', title: bi('仅当前对话生效', 'Active in this chat only') },
+                    { key: 'paused', label: bi('暂挂', 'Paused'), tone: 'coral', title: bi('暂停生效但不删除，随时可切回', 'Paused temporarily; switch back anytime') },
+                  ].map(opt =>
+                    h('button', {
+                      key: opt.key,
+                      type: 'button',
+                      className: 'dnb-wall-scope-btn',
+                      'data-active': currentScope === opt.key ? '1' : '0',
+                      'data-scope-tone': opt.tone,
+                      title: opt.title,
+                      onClick: () => {
+                        if (currentScope !== opt.key) void setBoundScope(field, item, opt.key, { isPinned, isPaused })
+                      },
+                    }, opt.label)),
+                )
+              : null,
           )
         }),
   )

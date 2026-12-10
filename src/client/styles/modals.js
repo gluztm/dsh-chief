@@ -884,6 +884,16 @@ export const CSS_MODALS = `
     color: #f87171;
     font-weight: 600;
   }
+  .dnb-wall-scope-btn[data-active="1"][data-scope-tone="amber"] {
+    border-color: rgba(243, 190, 109, 0.45);
+    background: var(--dnb-amber-soft, rgba(245, 158, 11, 0.12));
+    color: var(--dnb-amber, #f3be6d);
+  }
+  .dnb-wall-scope-btn[data-active="1"][data-scope-tone="accent"] {
+    border-color: color-mix(in srgb, var(--dnb-accent, #8b7cf6) 45%, transparent);
+    background: var(--dnb-accent-soft, rgba(139, 124, 246, 0.14));
+    color: var(--dnb-accent, #9f8eff);
+  }
   .dnb-receipt-badge {
     display: inline-flex;
     align-items: center;
