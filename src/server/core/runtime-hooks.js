@@ -1036,7 +1036,7 @@ export function createRuntimeHooks(deps) {
             || (Array.isArray(argsObj.edits) && argsObj.edits[0] && argsObj.edits[0].path)
             || '',
           ).trim()
-          const baseName = rawPath ? path.basename(rawPath) : ''
+          const baseName = rawPath ? path.posix.basename(rawPath.replace(/\\/g, '/')) : ''
           if (/write|edit|patch|replace|create_file|multi_edit|str_replace|apply_edits/i.test(toolName)) {
             if (baseName) {
               if (!entry.editedFiles.includes(baseName) && entry.editedFiles.length < 30) {
