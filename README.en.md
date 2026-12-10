@@ -144,11 +144,11 @@ Open top-bar `⋯` → Settings (or native DSH Settings) to switch presets (`L0�
 ## Deep Dive
 
 <details>
-<summary>What Changed in v2.6.0 (Long-Horizon Hygiene · Extension Bus · 0.2.3+ Compat · Non-Intrusive UX Polish)</summary>
+<summary>What Changed in v2.6.0 (Overnight Hygiene · Companion Bus · 0.2.3+ Compat · Long-Run UX)</summary>
 
-- **🧊 Long-Horizon Hygiene & 2-Way Compaction Controls**: Streamlined `+` control menu to **Smart Compact** vs. **Quota Compact**, moving Cold-Resume Compact to lightweight dock reminders and Settings (KV-cache safe, exact post-compaction boundary cutoffs, mild `noop` handling for `/compact` skips); any successful compaction automatically retires idle subagents with zero edits to host JSONL logs; renders a minimalist collapsed compaction divider inline in Chief-enabled main chats.
-- **🔌 Phase 2 Extension Bus (`dsh-chief.extension/v1`) & GPU Stability**: Exposes Pipe A engineering context slots, Pipe B isolated persona & `vibe` lane, 13 redacted lifecycle events, and official Child Slots (100% standalone when unused); consolidates `hostGlass` and `Glass` blurs into a single static `::before` pass with ordered singleton `<head>` styles to eliminate Chromium GPU tile drops.
-- **🛡️ DSH `0.2.3+` Compat (Issue #11) & Long-Run UX Polish**: Declares `kind: 'exact'` / `auth: 'required'` across all 36 HTTP routes with 3-tier fail-closed guards and reload-safe `sidebarRightTabs` registration; separates queued DAG `waiting` nodes (amber) from true `blocked` alerts (red), aligns step/task counters, adds zero-token in-memory `liveToolActivity` status, clarifies L0 read-only patrol notices, and unifies rule cards to `Global | This Chat | Paused`.
+- **🧊 Smarter Long-Chat Hygiene**: Streamlined the `+` menu to **Smart vs. Quota Compact**; idle overnight chats offer gentle 1-click trimming without hurting warm prompt caches, automatically fold finished subagents into a restorable drawer, add a clean collapsible compaction divider in main chats, and eliminate false red warnings.
+- **🔌 Companion Extension Bus & Crisp Glass**: Opens an official plugin bus with per-companion toggles and a 1-click Disconnect-All switch (100% standalone when unused); flattens frosted glass into a single static pass to fix Chromium GPU tile drops.
+- **🛡️ DSH `0.2.3+` Compat (Issue #11) & Clearer Long-Run Board**: Supports newer DSH auth and reload-safe sidebar mounting; distinguishes queued **Waiting** steps (amber) from real **Blocked** issues (red), aligns step/task counts, adds a zero-token live tool activity strip, clarifies L0 read-only notices, and unifies rule cards to `Global | This Chat | Paused`.
 
 Read the full `v1.0.0` – `v2.6.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
 
