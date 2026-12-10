@@ -5,27 +5,38 @@ All notable changes to **`dsh-chief`** (**DSH 参谋长**) will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.6.0] - 2026-12-09
+## [2.6.0] - 2026-12-10
 
-> 大版本升级：合并 **长程防膨胀与省钱保脑包**（冷缓存唤醒三阶段瘦身 + 已完成子代理零破坏沉淀归档 + 三域轻量体积体检）与 **Phase 2 Core 扩展总线（`dsh-chief.extension/v1`）**（Pipe A/B 双管道隔离、13 类脱敏生命周期事件、`chief.*` 命名子插槽、`dshChiefUi` 前端桥与「扩展伴侣与插件总线」总控面板）。
+> 大版本升级：合并 **长程防膨胀与省钱保脑包**（隔夜冷对话三阶段压缩 + 已完成子代理联动归档 + 三域轻量体积体检 + 极简 2 选 1 压控）、**Phase 2 Core 扩展总线（`dsh-chief.extension/v1`）**（Pipe A/B 双管道隔离、13 类脱敏生命周期事件、`chief.*` 命名子插槽、`dshChiefUi` 前端桥与「扩展伴侣与插件总线」总控面板）、**DSH `0.2.3+` 跨代鉴权与侧栏幂等兼容（修复 Issue #11）**，以及 **零主会话干涉的长程实测体验打磨**。
 
-### 🧊 一、长程防膨胀与省钱保脑包
-- **冷缓存唤醒瘦身（Cold-Resume Compact）**：严格保护热 KV 前缀缓存（热窗口内自动跳过绝不硬压）；仅在闲置超过 `coldCacheTtlMin` 且上下文达到 `coldResumeMinTokens` 且处于非运行态时，依次执行「宿主机 `toolResultPruner.pruneSession` 剪枝旧大块工具输出 → 抢救关键工程细节入本会话档案柜 → 宿主合规 `/compact`」。L0/L1 在阻塞队列条呈递轻提示 `cold_resume` 一键触发；L2/L3 可勾选在 `watchdogTimer` 中静默自动执行。
-- **已完成子代理自动沉淀收纳（零破坏宿主日志）**：在「协同」页签与后台 `watchdogTimer` 中，对已完工并超出等待窗口的子代理提炼交付摘要与避坑经验写入本会话档案柜，将其从主活跃区收纳进可折叠的 `[已沉淀归档子代理]` 抽屉（支持跳档与一键还原），并清理参谋侧临时缓存；**绝不修改、移动或删除 `%DSH_HOME%/sessions/` 下任何 DSH 原生 JSONL 日志**。
-- **三域轻量体积体检**：在迁移概览条实时汇报参谋存储字节、可归档/已归档子代理数及前缀缓存冷热状态，配备「📦 沉淀子代理」「🧊 冷瘦身」快捷按钮，并在设置「安全」页新增折叠配置卡。
-- **进展摘要本局隔离与实时对话流感知（`v6-live-session-scoped`）**：在无环叶子模块 `turn-digest.js` 中补全 `collectLiveConversationsDigest` 对初始任务指令与最近推进工具/回复的完整采集并接入 `buildNarrativeInput`；摘要生成与离线兜底严格隔离当前会话专属目标/边界/锚点与本局/已上桌档案，禁止无关跨会话全局钩子 `globalHookIndex`、全局共享 `pinnedBounds` 与全局继承目标污染新会话摘要；同时修复极简战报误把反引号短词和短文件名替换成「对应能力」「相关模块」的问题，新增永久回归门禁 `H8`。
-- **冷瘦身 / 沉淀 / 冷藏全链路交互反馈修复**：修复 `PortabilityPanel.js` 调用未定义 `flashStatus` 导致的静默无反馈吞错，以及 `docs-view.js` `precipitateConfirm` 键名拼写错误导致资料卡片点击「🧊 冷藏」无响应（同步支持本局档案一键引导至全局提炼）；为迁移面板、主对话/助手阻塞条及协同子代理抽屉统一补齐按钮忙碌态、内联结构化回执、热缓存跳过时的「仍要立即强压」入口及还原反馈，新增静态/集成门禁 `H9`。
-- **主对话极简压缩分割线与压控入口统一**：通过 `conversation.chat.node`（`compaction` / `manual-compaction`，`priority: -10`）仅对开启参谋长的主对话渲染默认折叠的居中横线「以上内容已压缩为摘要」（点击展开极简摘要卡，诚实说明以上消息不再发给模型、仍可向上翻看，附轻复制与 Markdown 渲染；普通对话与子代理走原生等价极简兜底）；在主面板输入框快捷条与 `+` 控制面板前置「✦ 智选压缩」，统一「✦ 智选压缩 / 📏 定额自动压缩 / 🧊 裁剪冷缓存」命名并补齐悬停说明卡，新增回归门禁 `H10`。
-- **语音手记箱精准计数、主对话原生一体「裁剪冷缓存」挂件、控制面板重分层与 L3 专属自动裁剪**：修复顶栏语音手记角标首次空白挂载和跨会话未重置导致的条数不准问题，并在语音手记箱新增「本对话 / 全部」一键切换；统一全站名称为 **「🧊 裁剪冷缓存」**，将主对话 `HostBlockerDock` 重构为紧贴输入框上沿的主对话一体紧凑挂耳（复刻宿主 `--dsw-specific-menu` 与主题色调、人性化闲置时长、紧凑居中科普气泡讲解“为什么要等冷了再剪”及原地等待阈值设置）；在 `+` 控制面板让「🧊 裁剪冷缓存」1:1 对齐「活跃期自动压缩」的开关+双模式+等待预设交互，将常用纯开关（安全拦截 / 长期记忆 / 完工核实 / 极简汇报）收为 2×2 快捷格，将精细调参项（强介入轮数与思考强度）收敛进「高级控制选项」；同步严格落实四级权限，后台静默自动裁剪仅在「L3 参谋长模式 + 到点自动裁剪」下生效（L0–L2 最多只给建议），新增回归门禁 `H11`。
+### 🧊 一、长程防膨胀、极简压控与防重闭环
+- **隔夜冷对话压缩（Cold-Resume Compact）**：严格保护热 KV 前缀缓存（热窗口内自动跳过绝不硬压）；仅在闲置超过 `coldCacheTtlMin` 且上下文达到 `coldResumeMinTokens` 且处于非运行态时，依次执行「宿主机 `toolResultPruner.pruneSession` 剪枝旧大块工具输出 → 抢救关键工程细节入本会话档案柜 → 宿主合规 `/compact`」。L0–L2 仅在阻塞队列条呈递轻提醒 **`🧊 闲置冷对话` + `立即压缩`**；仅 L3 参谋长模式支持在 `watchdogTimer` 中静默自动执行。
+- **控制面板极简 2 选 1 与冷压联动归档**：将 `+` 控制面板压控收口为直观 2 选 1（`✦ 智选压缩` / `📏 定额压缩`），把常用纯开关收为 2×2 快捷格，精细调参收纳至「高级控制选项」；隔夜冷对话设置收敛至设置「安全」页与轻提醒卡片（不再与智选/定额互斥冲突）；**任何上下文压缩成功后联动归档已冷掉的子代理**（绝不改写 `%DSH_HOME%/sessions/` 下任何 DSH 原生 JSONL 日志）。
+- **冷压边界防重、1M 窗口防误切与 `/compact` 跳过兜底**：
+  - 修复 1M 长窗口（如 `180K` / `18%`）被低占比规则误判为高压力的问题，改为严格按百分比阈值触发，并补齐看门狗运行中子代理 `!hasRunningChild` 护栏；
+  - 从压缩分割线（`compaction/summary` / `compaction/applied`）精确截断历史 token 扫描并持久化 `lastCompactedAt` / `lastCompactedSeq`，叠加极短消息区防护（`messageTokens < 12K`），避免“压后仅 1 条 2.8K 摘要又被提醒再压”；
+  - 将宿主 `/compact` 温和跳过提示（`could not produce a useful summary` / `could not produce a smaller summary`）正常归为 `noop` 并写入冷却时间戳，彻底消除红框误报与重复抢救归档。
+- **已完成子代理零破坏归档（可折叠还原）**：在「协同」页签与后台 `watchdogTimer` 中，对已完工并超出等待窗口的子代理提炼交付摘要写入本会话档案柜，将其收纳进可折叠的 `[已沉淀归档子代理]` 抽屉（支持跳档与一键还原）。
+- **三域轻量体积体检与全链路反馈**：在迁移概览条实时汇报参谋存储字节、可归档/已归档子代理数及前缀缓存冷热状态，补齐阻塞条/迁移卡/协同抽屉的忙碌态、内联结构化回执与热缓存二次强压确认。
+- **进展摘要本局隔离与实时对话流感知（`v6-live-session-scoped`）**：`turn-digest.js` 严格隔离当前会话专属目标/边界/锚点与本局档案，禁止跨会话全局继承目标污染新会话摘要；修复极简战报误替换反引号短词与短文件名，新增回归门禁 `H8`。
+- **主对话极简压缩分割线与语音手记精准计数**：通过 `conversation.chat.node`（`compaction` / `manual-compaction`，`priority: -10`）仅对开启参谋长的主对话渲染默认折叠的居中横线「以上内容已压缩为摘要」（点击展开极简摘要卡并附轻复制）；修复顶栏语音手记角标首次空白挂载与跨会话计数问题，新增「本对话 / 全部」一键切换，主对话输入区集成紧贴主题的 `HostBlockerDock` 轻挂耳。
 
-### 🔌 二、Phase 2 Core 扩展总线（`dsh-chief.extension/v1`）
-- **后端服务契约（`ctx.provide('dshChief', busApi)`，Core 扩展增量总计 40,070 B ≤ 40 KB）**：
+### 🔌 二、Phase 2 Core 扩展总线、渲染根治与 `0.2.3+` 兼容
+- **后端服务契约（`ctx.provide('dshChief', busApi)`，Core 扩展增量 40,016 B ≤ 40 KB）**：
   - **伴侣注册与总闸控制**：提供 `registerSatellite` / `listSatellites`、单伴侣热启停与全量总开关 `allDisconnected`（持久化至 `cfg.extensions`），并新增 4 条 fail-closed POST HTTP 路由（`/hygiene/cold-compact`、`/hygiene/retire-subagents`、`/extensions/status`、`/extensions/control`，合计 36 条路由）。
-  - **Pipe A（`registerContextProvider`，严格 0-byte 隔离）**：白名单限定工程类上下文（`engineering`/`knowledge`/`telemetry`/`status`/`workspace`，拒绝娱乐/情绪类别），单源 600ms 超时与 3 次连续失败熔断，按 `${agentId}::${providerId}` 计算 SHA-1 去重并以 `dsh-chief-ext-context` 信封增量注入 `agent/pre-step`（默认 1500T / 上限 3000T，`auto-continue` 自动忽略回声）；未启用会话严格保持 0 字节不注入。
-  - **Pipe B（`chiefPersona`，完全隔离于 `@lead` 对话）**：提供 `say` / `remember` / `retract` / `complete`，内置凭据密钥硬拒绝、仅写入 `category: 'vibe'`（`source: 'satellite:<id>'`, `weight: 'low'`，前端归入 `bond` 簇）、共享每日娱乐预算 `entertainmentLedger` 以及托管/免打扰（`dnd`）自动降级。
-  - **`chiefEvents` & Presence 推导**：覆蓋 `turn-start` / `turn-end` / `digest-updated` / `approval-*` / `guard-blocked` / `session-compact` / `task-done` / `advisor-state` / `dream-state` / `voice-state` / `speak` / `presence-mode` 共 13 类全脱敏事件流与 `dnd / away / working / casual` 状态推导，10 个安全内核 MD5 锁定文件零变动。
-- **前端 `dshChiefUi` 与官方子插槽**：通过 `children` 规范暴露 `chief.panel.{tabs,statusBadges}`、`chief.conv.{tabs,statusBadges}` 与 `chief.settings.extensions`，在 DSH 原生设置与主面板迁移卡挂载 `CuiSatellitesCard`。
-- **单层静态毛玻璃与渲染稳定性根治**：将跟随壁纸通透（`hostGlass`）与「晨雾琉璃」主舞台的多层/逐卡 `backdrop-filter` 收敛为容器外层单通道静态 `::before` 模糊，消除滚动容器内数十张记忆/资料卡并发合成导致的 Chromium ANGLE RenderPass 丢图与横纹撕裂；同时将 `<Style>` / `<CuiStyle>` 改为 `<head>` 单例按序注入（`dnb-chief-base-style` → `dnb-chief-v3-style`）并回收闲置 `will-change` 与滚动阶段合成隔离，新增 `H7` 渲染防退化门禁。
+  - **Pipe A（`registerContextProvider`，严格 0-byte 隔离）**：白名单限定工程类上下文（`engineering`/`knowledge`/`telemetry`/`status`/`workspace`），单源 600ms 超时与 3 次连续失败熔断，按 `${agentId}::${providerId}` 计算 SHA-1 去重并以 `dsh-chief.extension/v1` 信封增量注入 `agent/pre-step`（默认 1500T / 上限 3000T）；未启用会话严格保持 0 字节不注入。
+  - **Pipe B（`chiefPersona`，完全隔离于 `@lead` 对话）**：提供 `say` / `remember` / `retract` / `complete`，内置凭据密钥硬拒绝、仅写入 `category: 'vibe'`（`weight: 'low'`）、共享每日娱乐预算 `entertainmentLedger` 以及托管/免打扰自动降级。
+  - **`chiefEvents` & Presence 推导**：覆盖 13 类全脱敏事件流与 `dnd / away / working / casual` 状态推导，10 个安全内核 MD5 锁定文件零变动。
+- **DSH `0.2.3+` 跨代鉴权与侧栏幂等容错（修复 Issue #11）**：
+  - 36 条 HTTP 路由统一显式声明 `kind: 'exact'`、`auth: 'required'`，并将 `guard()` 升级为严格 fail-closed 三级兼容（`WebServer` 3rd-arg `peer` + `connection.requestRejection` + `connection.admit` + `webCtx.root` 兜底探测）；
+  - `entry.js` 注册 `sidebarRightTabs` 前预检 `tabs.get(SIDE_ID)` 并捕获 `already registered`，防止热重载或重复挂载中断后续 13 个 UI 插槽（新增门禁 `S10`）。
+- **单层静态毛玻璃与渲染稳定性根治**：将跟随壁纸通透（`hostGlass`）与「晨雾琉璃」主舞台的多层/逐卡 `backdrop-filter` 收敛为容器外层单通道静态 `::before` 模糊，消除 Chromium ANGLE RenderPass 丢图；`<Style>` / `<CuiStyle>` 改为 `<head>` 单例按序注入并回收闲置 `will-change`，新增 `H7` 门禁。
+
+### 🎯 三、零主会话干涉的长程实测体验打磨
+- **串行排队与真实受阻分流**：`tasks-flow.js` 与 `tasks.js` 引入 `isTrulyBlockedTask` 与 `resolveTaskVisualStatus`，将正常依赖 `blockedBy` 排队的下游节点、连线与筛选胶囊清晰标记为中性琥珀色 **`waiting`（待前置 / 排队中）**，仅真正卡点/带 `blockedReason` 才标红 **`受阻`**。
+- **统一面板“步骤 / 任务”计数口径**：`CuiPageLeadBand`、任务关系图折叠头与 Bento 进度圆环统一带主语展示 **`计划 X/Y 步`** 与 **`任务 A/B`**（及受阻/待前置计数），消除指标口径打架。
+- **零 Token、零磁盘 IO 内存工具脉搏（`liveToolActivity`）**：在 `hostState` 记录已启用会话主代理 `turn/start` → `tool/call` → `tool/result` → `turn/end` 的轻量活动状态（未启用会话 0 字节隔离、不落盘、不改看板、不发 LLM 请求），通过 `/snapshot` 只读同步至侧栏顶部单行轻量状态条，解决主代理沉默执行几十轮期间的面板停滞感。
+- **L0 巡检预期清晰化 & 克制提权**：L0 切换巡检明确提示「当前 L0 仅观察提醒；如需自动整理看板/档案，请切至 L1/L2」；常规问答收尾或主对话同步汇报不再事后突兀弹出阻塞型 `L0 -> L1` 提权弹窗（新增门禁 `H12`）。
 
 ## [2.5.0] - 2026-12-09
 
