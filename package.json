@@ -3,7 +3,7 @@
   "version": "3.0.0",
   "icon": "icon.svg",
   "type": "module",
-  "description": "A quiet sidekick beside DeepSeek Harness: stays out of the way in plain chats, chimes in with tips and safety checks while you're here, and takes over when you step away.",
+  "description": "Your AI helper for DeepSeek Harness: sits outside the chat, quietly looking after the AI doing the work.",
   "author": "gluztm",
   "license": "AGPL-3.0-only",
   "repository": {
