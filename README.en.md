@@ -94,67 +94,84 @@ Pick your posture directly from the bottom-left composer switcher (Expert Mode a
 
 ## Interface at a Glance
 
+Captured in DSH Web with Chief v3.0.0 using a fictional bookstore project. Select any screenshot for the full-size image.
+
+<div align="center">
+<a href="assets/readme/09-v3-task-lines.webp"><img src="assets/readme/09-v3-task-lines.webp" width="100%" alt="Linen · Task line handoff · The first chat is read-only. The second opens with the same three of seven steps complete." /></a><br />
+<b>Linen · Task line handoff</b><br />
+<sub>The first chat is read-only. The second opens with the same three of seven steps complete.</sub>
+</div>
+
 <table>
 <tr>
 <td width="50%" align="center">
-<img src="assets/readme/09-v3-task-lines.webp" width="100%" alt="09 - v3.0.0 Task Lines Cross-Chat Relay" /><br />
-<b>Task Lines: Continue in New Chat (`v3.0.0`)</b><br />
-<sub>Boards &amp; dossiers travel with the Task Line; start a fresh 0-history chat anytime while locking the old one read-only</sub>
+<a href="assets/readme/01-chief-cockpit.webp"><img src="assets/readme/01-chief-cockpit.webp" width="100%" alt="Classic · Simple mode · Three of seven steps are done. Eight boundary tests come next." /></a><br />
+<b>Classic · Simple mode</b><br />
+<sub>Three of seven steps are done. Eight boundary tests come next.</sub>
 </td>
 <td width="50%" align="center">
-<img src="assets/readme/06-safety-guards.webp" width="100%" alt="06 - v3.0.0 Safety Block and Rules for AI" /><br />
-<b>Pre-Execute Safety Block &amp; Rules for AI (`v3.0.0`)</b><br />
-<sub>Built-in mistake protection + on-demand Workshop Guard Walls + equal-height 3-state cards &amp; flat merged titles</sub>
+<a href="assets/readme/02-tasks-flow.webp"><img src="assets/readme/02-tasks-flow.webp" width="100%" alt="Prism · Task flow · Follow the path from completed work to the current step and the queue." /></a><br />
+<b>Prism · Task flow</b><br />
+<sub>Follow the path from completed work to the current step and the queue.</sub>
 </td>
 </tr>
 <tr>
 <td width="50%" align="center">
-<img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - v3.0.0 Five Fixed Themes and Video Wallpaper DIY" /><br />
-<b>Five Fixed Themes &amp; Video Wallpaper DIY (`v3.0.0`)</b><br />
-<sub>Classic / Slate / Linen / Glass / Prism in fixed order, with local image &amp; video wallpapers</sub>
+<a href="assets/readme/03-archives-desktop.webp"><img src="assets/readme/03-archives-desktop.webp" width="100%" alt="Slate · Project notes · Keep the regression checklist on the desk and the pricing rules in the archive." /></a><br />
+<b>Slate · Project notes</b><br />
+<sub>Keep the regression checklist on the desk and the pricing rules in the archive.</sub>
 </td>
 <td width="50%" align="center">
-<img src="assets/readme/03-archives-desktop.webp" width="100%" alt="03 - Cognitive Desktop and Near-to-Far Archive Vaults" /><br />
-<b>Cognitive Desktop &amp; Memory / Archive Split</b><br />
-<sub><code>2,400T</code> pin ceiling, CJK+Latin BM25, 5-version rollback, and 0-byte Cold vault</sub>
+<a href="assets/readme/08-v3-themes.webp"><img src="assets/readme/08-v3-themes.webp" width="100%" alt="Glass · Theme preview · A floating sidebar and separate composer, with five layouts to choose from." /></a><br />
+<b>Glass · Theme preview</b><br />
+<sub>A floating sidebar and separate composer, with five layouts to choose from.</sub>
 </td>
 </tr>
 </table>
 
 <details>
-<summary>Expand More Screenshots (Beam Task Flow · Memory Starfield · Collab 2.0 · 6-Channel Pager · 10s Compare)</summary>
+<summary>More screenshots · Linked chats, memory, safety, alerts and DIY</summary>
 
 <table>
 <tr>
 <td width="50%" align="center">
-<img src="assets/readme/02-tasks-flow.webp" width="100%" alt="02 - Objective Ring and Serpentine Beam Flow" /><br />
-<b>Objective Ring &amp; Serpentine Flow</b><br />
-<sub>Separates queued Waiting steps from real Blocked items; click Explain or export handoffs</sub>
+<a href="assets/readme/04-memory-studio.webp"><img src="assets/readme/04-memory-studio.webp" width="100%" alt="Linen · Project memory · Separate general preferences from the bookstore’s pricing rules." /></a><br />
+<b>Linen · Project memory</b><br />
+<sub>Separate general preferences from the bookstore’s pricing rules.</sub>
 </td>
 <td width="50%" align="center">
-<img src="assets/readme/04-memory-studio.webp" width="100%" alt="04 - Memory Studio and 2D/3D Starfield" /><br />
-<b>Memory Studio &amp; 2D/3D Starfield</b><br />
-<sub>Global &amp; Project memory stay physically isolated at 0 bytes from main chat; 1-click promote to Docs</sub>
+<a href="assets/readme/10-memory-map.webp"><img src="assets/readme/10-memory-map.webp" width="100%" alt="Slate · Memory map · Explore two preferences and three project lessons on the map." /></a><br />
+<b>Slate · Memory map</b><br />
+<sub>Explore two preferences and three project lessons on the map.</sub>
 </td>
 </tr>
 <tr>
 <td width="50%" align="center">
-<img src="assets/readme/05-collab-2.webp" width="100%" alt="05 - Collaboration 2.0 and Local CLIs" /><br />
-<b>Collaboration 2.0 &amp; Local CLI Relays</b><br />
-<sub>Direct Codex (read-only by default) / Claude Code / Gemini CLI dispatch + cross-window mailbox (HTTP 409 lock)</sub>
+<a href="assets/readme/05-collab-2.webp"><img src="assets/readme/05-collab-2.webp" width="100%" alt="Slate · Linked chats · The lead chat links two more chats for regression testing and copy review." /></a><br />
+<b>Slate · Linked chats</b><br />
+<sub>The lead chat links two more chats for regression testing and copy review.</sub>
 </td>
 <td width="50%" align="center">
-<img src="assets/readme/07-settings-pager.webp" width="100%" alt="07 - Settings, Open STT and 6-Channel Mobile Pager" /><br />
-<b>Settings · Open STT · 6-Channel Mobile Pager</b><br />
-<sub>5+1 STT engines + redacted push alerts to Feishu, DingTalk, WeCom, Telegram, Discord, or Webhook</sub>
+<a href="assets/readme/06-safety-guards.webp"><img src="assets/readme/06-safety-guards.webp" width="100%" alt="Classic · Safety rules · Review separate rules for production settings, signing files and order history." /></a><br />
+<b>Classic · Safety rules</b><br />
+<sub>Review separate rules for production settings, signing files and order history.</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/07-settings-pager.webp"><img src="assets/readme/07-settings-pager.webp" width="100%" alt="Slate · Notifications · Explore desktop alerts and six mobile channels. No accounts are connected." /></a><br />
+<b>Slate · Notifications</b><br />
+<sub>Explore desktop alerts and six mobile channels. No accounts are connected.</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/readme/11-workshop.webp"><img src="assets/readme/11-workshop.webp" width="100%" alt="Slate · DIY workshop · Choose a layout, set a wallpaper and adjust colors in one place." /></a><br />
+<b>Slate · DIY workshop</b><br />
+<sub>Choose a layout, set a wallpaper and adjust colors in one place.</sub>
 </td>
 </tr>
 </table>
 
-<div align="center">
-<img src="assets/chief-10s-compare.gif?v=2.0.1" width="90%" alt="Plain long session vs dsh-chief comparison" /><br />
-<sub>10-second comparison: silent in plain chats vs. safety blocks, anti-amnesia saves, and multi-window sync</sub>
-</div>
+[Earlier demo · v2.0 comparison animation](assets/chief-10s-compare.gif)
 
 </details>
 

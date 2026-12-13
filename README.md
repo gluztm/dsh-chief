@@ -94,67 +94,84 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 ## 核心界面一览
 
+以下是 DSH 网页端运行参谋长 v3.0.0 的实机截图，使用虚构的「海岛书店」示例项目。点击图片可查看原图。
+
+<div align="center">
+<a href="assets/readme/09-v3-task-lines.webp"><img src="assets/readme/09-v3-task-lines.webp" width="100%" alt="亚麻 · 任务线接力 · 第一段对话已转为只读，第二段已打开，任务进度仍是 3/7。" /></a><br />
+<b>亚麻 · 任务线接力</b><br />
+<sub>第一段对话已转为只读，第二段已打开，任务进度仍是 3/7。</sub>
+</div>
+
 <table>
 <tr>
 <td width="50%" align="center">
-<img src="assets/readme/09-v3-task-lines.webp" width="100%" alt="09 - v3.0.0 任务线跨对话接力" /><br />
-<b>任务线：在新对话中继续 (`v3.0.0`)</b><br />
-<sub>看板与档案随任务线走，一键开启 0 历史新对话原地接力，旧对话只读归档</sub>
+<a href="assets/readme/01-chief-cockpit.webp"><img src="assets/readme/01-chief-cockpit.webp" width="100%" alt="经典 · 精简主页 · 7 步已完成 3 步，下一步补齐 8 组边界用例。" /></a><br />
+<b>经典 · 精简主页</b><br />
+<sub>7 步已完成 3 步，下一步补齐 8 组边界用例。</sub>
 </td>
 <td width="50%" align="center">
-<img src="assets/readme/06-safety-guards.webp" width="100%" alt="06 - v3.0.0 安全拦截与给 AI 的规矩" /><br />
-<b>执行前安全拦截 &amp; 给 AI 的规矩 (`v3.0.0`)</b><br />
-<sub>内置防删盘泄密 + 工坊按需装拦截墙 + 等高三态卡片与合并规则去套娃</sub>
+<a href="assets/readme/02-tasks-flow.webp"><img src="assets/readme/02-tasks-flow.webp" width="100%" alt="棱镜 · 横向任务流 · 沿连线查看已完成、进行中和待办步骤。" /></a><br />
+<b>棱镜 · 横向任务流</b><br />
+<sub>沿连线查看已完成、进行中和待办步骤。</sub>
 </td>
 </tr>
 <tr>
 <td width="50%" align="center">
-<img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - v3.0.0 五套固定主题与壁纸 DIY" /><br />
-<b>五套固定主题体系 &amp; 动态壁纸 DIY (`v3.0.0`)</b><br />
-<sub>经典 / 岩板 / 亚麻 / 琉璃 / 棱镜位置固定不跳位，支持本地图片与动态视频壁纸</sub>
+<a href="assets/readme/03-archives-desktop.webp"><img src="assets/readme/03-archives-desktop.webp" width="100%" alt="岩板 · 工程档案 · 把回归检查清单放上桌面，计价规则和接口约定留在档案柜。" /></a><br />
+<b>岩板 · 工程档案</b><br />
+<sub>把回归检查清单放上桌面，计价规则和接口约定留在档案柜。</sub>
 </td>
 <td width="50%" align="center">
-<img src="assets/readme/03-archives-desktop.webp" width="100%" alt="03 - 认知桌面与三层工程档案柜" /><br />
-<b>认知桌面 &amp; 记忆 / 档案正交分家</b><br />
-<sub><code>2,400T</code> 置顶上限、中英双语检索、5 版回滚与 0 字节冷库</sub>
+<a href="assets/readme/08-v3-themes.webp"><img src="assets/readme/08-v3-themes.webp" width="100%" alt="琉璃 · 主题预览 · 悬浮侧栏和独立输入区，五套布局可以随时切换。" /></a><br />
+<b>琉璃 · 主题预览</b><br />
+<sub>悬浮侧栏和独立输入区，五套布局可以随时切换。</sub>
 </td>
 </tr>
 </table>
 
 <details>
-<summary>展开更多界面截图（任务流光图 · 记忆星图 · 协同 2.0 · 6 通道传呼 · 10 秒对比动图）</summary>
+<summary>查看更多实机图 · 跨窗口协同、记忆、拦截规则、通知和 DIY 工坊</summary>
 
 <table>
 <tr>
 <td width="50%" align="center">
-<img src="assets/readme/02-tasks-flow.webp" width="100%" alt="02 - 目标圆环与蛇形任务流" /><br />
-<b>目标圆环 &amp; 蛇形任务流</b><br />
-<sub>区分「待前置」与真「受阻」，点击步骤就地大白话解释，一键导出交接单</sub>
+<a href="assets/readme/04-memory-studio.webp"><img src="assets/readme/04-memory-studio.webp" width="100%" alt="亚麻 · 项目记忆 · 顶部切换全局和本项目，分开保存工作习惯与书店的计价规则。" /></a><br />
+<b>亚麻 · 项目记忆</b><br />
+<sub>顶部切换全局和本项目，分开保存工作习惯与书店的计价规则。</sub>
 </td>
 <td width="50%" align="center">
-<img src="assets/readme/04-memory-studio.webp" width="100%" alt="04 - 专属记忆工作台与 2D/3D 星图" /><br />
-<b>专属记忆工作台 &amp; 2D/3D 星图</b><br />
-<sub>全局记忆与本项目记忆物理隔离，对主对话 0 字节打扰，线索一键沉淀为档案</sub>
+<a href="assets/readme/10-memory-map.webp"><img src="assets/readme/10-memory-map.webp" width="100%" alt="岩板 · 记忆星图 · 用星图查看两条偏好和三条项目经验。" /></a><br />
+<b>岩板 · 记忆星图</b><br />
+<sub>用星图查看两条偏好和三条项目经验。</sub>
 </td>
 </tr>
 <tr>
 <td width="50%" align="center">
-<img src="assets/readme/05-collab-2.webp" width="100%" alt="05 - 协同系统 2.0 与本机外协直连" /><br />
-<b>协同系统 2.0 &amp; 本机外协直连</b><br />
-<sub>直连 Codex（默认只读护栏）/ Claude Code / Gemini CLI 与跨窗信箱，工作态 409 锁编</sub>
+<a href="assets/readme/05-collab-2.webp"><img src="assets/readme/05-collab-2.webp" width="100%" alt="岩板 · 跨窗口协同 · 主对话联动订单页回归测试和结算文案复核两个窗口。" /></a><br />
+<b>岩板 · 跨窗口协同</b><br />
+<sub>主对话联动订单页回归测试和结算文案复核两个窗口。</sub>
 </td>
 <td width="50%" align="center">
-<img src="assets/readme/07-settings-pager.webp" width="100%" alt="07 - 设置页、开放语音与 6 通道传呼" /><br />
-<b>顶栏设置 · 开放语音 · 6 通道手机传呼</b><br />
-<sub>支持 5+1 类语音识别引擎与飞书 / 钉钉 / 企微 / Telegram / Discord / Webhook 脱敏推送</sub>
+<a href="assets/readme/06-safety-guards.webp"><img src="assets/readme/06-safety-guards.webp" width="100%" alt="经典 · 安全边界 · 分别管理生产配置、签名文件和历史订单的保护规则。" /></a><br />
+<b>经典 · 安全边界</b><br />
+<sub>分别管理生产配置、签名文件和历史订单的保护规则。</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/07-settings-pager.webp"><img src="assets/readme/07-settings-pager.webp" width="100%" alt="岩板 · 通知设置 · 查看桌面提醒和六种手机推送渠道。示例未连接外部账号。" /></a><br />
+<b>岩板 · 通知设置</b><br />
+<sub>查看桌面提醒和六种手机推送渠道。示例未连接外部账号。</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/readme/11-workshop.webp"><img src="assets/readme/11-workshop.webp" width="100%" alt="岩板 · DIY 工坊 · 在同一页选布局、设置壁纸和调整配色。" /></a><br />
+<b>岩板 · DIY 工坊</b><br />
+<sub>在同一页选布局、设置壁纸和调整配色。</sub>
 </td>
 </tr>
 </table>
 
-<div align="center">
-<img src="assets/chief-10s-compare.gif?v=2.0.1" width="90%" alt="原生长会话与挂载 dsh-chief 对比" /><br />
-<sub>10 秒对比：普通窗口零介入 vs. 启用后的防误删、防压缩失忆与跨窗协同</sub>
-</div>
+[早期演示 · v2.0 功能对比动图](assets/chief-10s-compare.gif)
 
 </details>
 
