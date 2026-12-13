@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 🎨 投稿主题 / 壁纸 / 拦截墙预设包 (dsh-chief-hub)
+    url: https://github.com/gluztm/dsh-chief-hub/issues/new/choose
+    about: 社区皮肤、动态壁纸、提示词与拦截墙预设包请直接投稿到静态社区仓 dsh-chief-hub
+  - name: 📜 公共扩展契约文档 (docs/contracts)
+    url: https://github.com/gluztm/dsh-chief/blob/main/docs/contracts/README.md
+    about: 开发卫星插件、语音引擎适配器或皮肤资产包前请先查阅 v3.0.0 冻结契约
