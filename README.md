@@ -2,7 +2,7 @@
 
 # DSH 参谋长 (`dsh-chief`)
 
-**你的 AI 小助手：待在对话之外，替你照看好正在干活的 AI。**
+**对话可以换，任务接着做。**
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/zh/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
@@ -17,13 +17,17 @@
 
 ---
 
-## 这是什么？
+## v3.0.0 的范式革命：从管理对话到管理任务
 
-在 DeepSeek Harness（DSH）里，主对话专心写代码、改文件、跑命令；**`dsh-chief`** 安安静静待在主对话之外，不占上下文、不改原始聊天记录，只在你需要时替你盯住三件事：
+在 DeepSeek Harness（DSH）里，一件事可能要聊好几轮。**参谋长用一条「任务线」把这些对话串起来。** 目标、任务板和工程档案跟着任务走，每段对话负责其中一段工作。
 
-- **做到哪了？** 在「主页」一眼看清进度、阻塞点和下一步。
-- **有没有风险？** 点「检查风险」，让独立只读顾问替你再看一遍；危险命令与偷读密钥在执行前直接硬拦。
-- **聊太长了怎么办？** 打开「任务线」，一键 **「在新对话中继续」**，带着已保存的进度和档案原地换新局，旧对话自动锁定只读可回看。
+比如你在修运费计算。第一段对话查明了「超出首重不足 500 克也要按 500 克计费」，改好了代码，还差边界测试。以前换个窗口，你得把计费规则、改动和待办再讲一遍。
+
+现在，把规则记进工程档案，把「验证 1000、1001、1500、1501 克」留在任务板上。打开 **「任务线」→「在新对话中继续」**，新对话就能接着做这四个测试。旧对话锁定为只读，随时可以回看当时的判断。
+
+第一次用，精简模式的「主页」就能看进度和卡点。想让另一个模型复核，点「检查风险」请只读顾问看一遍。需要细调权限和记忆时，再切到专家模式。
+
+[查看 v3.0.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0)
 
 > **权限边界**：小助手的权限设置只约束它自己；主对话、子代理和外部工具各自保留独立权限。未启用助手的普通对话保持严格 **0 字节、0 界面、0 拦截** 隔离。
 

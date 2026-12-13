@@ -2,7 +2,7 @@
 
 # DSH Chief (`dsh-chief`)
 
-**Your AI helper: sits outside the chat, quietly looking after the AI doing the work.**
+**Start a fresh chat. Keep working on the same task.**
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
@@ -17,13 +17,17 @@
 
 ---
 
-## What is this?
+## v3.0.0 puts tasks at the center of collaboration
 
-In DeepSeek Harness (DSH), the main chat focuses on reading code, editing files, and running commands. **`dsh-chief`** stays quietly outside your main chat—never bloating prompts or touching native logs—stepping in only when you need help with three things:
+A single job in DeepSeek Harness (DSH) can span several chats. **A Task Line keeps the goal, board and project notes together across those chats.** Each chat handles one part of the job.
 
-- **Where are we?** Check progress, blockers, and next steps on **Home**.
-- **Anything risky?** Click **Check Risks** for an independent read-only review; destructive commands and secret reads are code-blocked before execution.
-- **Chat getting too long?** Open **Task Lines** and click **Continue in New Chat** to carry your board and dossiers into a fresh zero-history chat while locking the old one read-only.
+Suppose you fix a shipping calculator. The first chat establishes that every fraction of an extra 500 g counts as a full unit. The code is ready, but the boundary tests are still on your list.
+
+Save the rule in your project notes and put “Test 1000, 1001, 1500 and 1501 g” on the board. Choose **Task Lines → Continue in New Chat**. The next chat can pick up those four tests without a recap. The old chat stays available for read-only review.
+
+Start on **Home** in simple mode to see progress and blockers. Choose **Check Risks** for an independent read-only review, or switch to expert mode to adjust permissions and memory.
+
+[Read the v3.0.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0)
 
 > **Permission boundary**: Chief's permissions govern Chief only. Your main chat, subagents, and external CLI tools keep their own permissions. Casual chats where Chief is not enabled remain strictly **0-byte, 0-UI, and 0-block** isolated.
 
