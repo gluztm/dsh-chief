@@ -6,8 +6,7 @@
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/zh/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
-<!-- HERO_BANNER_SLOT: replace this image when the next-gen custom hero artwork is ready -->
-<img src="assets/hero-banner.webp?v=3.0.0" alt="dsh-chief v3.0.0 深海琉璃虎鲸与棱镜安全护盾主视觉" width="100%" />
+<img src="assets/hero-banner.webp?v=3.0.0-taskline" alt="DSH Chief · 对话可以换，任务接着做。琉璃虎鲸穿过同一条任务线串起的三扇对话窗。" width="100%" />
 
 <sub>普通对话零介入 · 新会话默认 L0 只读 · 0 外部依赖 · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">B 站实机演示 (BV1Fksq6iEw8)</a></sub>
 
