@@ -77963,7 +77963,7 @@ window.__ModuleLoader__.load({
     const CUI_DIY_COMMUNITY_REPO_URL = 'https://github.com/gluztm/dsh-chief-hub'
     const CUI_DIY_COMMUNITY_INDEX_URL = 'https://raw.githubusercontent.com/gluztm/dsh-chief-hub/main/registry/index.json'
 
-    const CUI_HUB_CACHE_KEY = 'dsh-chief-hub-index-v4'
+    const CUI_HUB_CACHE_KEY = 'dsh-chief-hub-index-v5'
     const CUI_HUB_CACHE_TTL_MS = 5 * 60 * 1000
     const CUI_HUB_PREFS_KEY = 'dsh-chief-hub-prefs-v1'
 
@@ -78141,26 +78141,7 @@ window.__ModuleLoader__.load({
             discussionUrl: 'https://github.com/gluztm/dsh-chief-hub/discussions/5',
           },
         ],
-        plugins: [
-          {
-            id: 'memory-keeper-vault-readonly',
-            slug: 'memory-keeper-vault-readonly',
-            name: 'dsh-memory-keeper 只读挂给参谋长（不挂主对话）',
-            nameEn: 'dsh-memory-keeper Vault Bridge (Chief-Only)',
-            official: true,
-            author: '@gluztm',
-            schema: 'dsh-chief.provider/v1',
-            version: '1.0.0',
-            repo: 'https://github.com/flywalker68/dsh-memory-keeper',
-            connector: 'markdown-vault',
-            vaultPath: '~/.dsh/memory',
-            readOnly: true,
-            description: '在参谋长「记忆 → 外接记忆」选 markdown-vault 并指向 ~/.dsh/memory，让参谋长只读检索原文库，主对话 @lead 保持 0 字节隔离',
-            path: 'registry/memory-keeper-vault-readonly.json',
-            rawUrl: 'https://raw.githubusercontent.com/gluztm/dsh-chief-hub/main/registry/memory-keeper-vault-readonly.json',
-            discussionUrl: 'https://github.com/gluztm/dsh-chief-hub/discussions',
-          },
-        ],
+        plugins: [],
       }
     }
 
