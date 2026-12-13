@@ -94,26 +94,26 @@ Pick your posture directly from the bottom-left composer switcher (Expert Mode a
 <table>
 <tr>
 <td width="50%" align="center">
-<img src="assets/readme/01-chief-cockpit.webp" width="100%" alt="01 - Cockpit and Inline Voice Stage" /><br />
-<b>Cockpit &amp; Inline Voice Stage</b><br />
-<sub><code>Alt+V</code> denoised wake commands, plain-text dispatch, and instant red Halt</sub>
+<img src="assets/readme/09-v3-task-lines.webp" width="100%" alt="09 - v3.0.0 Task Lines Cross-Chat Relay" /><br />
+<b>Task Lines: Continue in New Chat (`v3.0.0`)</b><br />
+<sub>Boards &amp; dossiers travel with the Task Line; start a fresh 0-history chat anytime while locking the old one read-only</sub>
+</td>
+<td width="50%" align="center">
+<img src="assets/readme/06-safety-guards.webp" width="100%" alt="06 - v3.0.0 Safety Block and Rules for AI" /><br />
+<b>Pre-Execute Safety Block &amp; Rules for AI (`v3.0.0`)</b><br />
+<sub>Built-in mistake protection + on-demand Workshop Guard Walls + equal-height 3-state cards &amp; flat merged titles</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - v3.0.0 Five Fixed Themes and Video Wallpaper DIY" /><br />
+<b>Five Fixed Themes &amp; Video Wallpaper DIY (`v3.0.0`)</b><br />
+<sub>Classic / Slate / Linen / Glass / Prism in fixed order, with local image &amp; video wallpapers</sub>
 </td>
 <td width="50%" align="center">
 <img src="assets/readme/03-archives-desktop.webp" width="100%" alt="03 - Cognitive Desktop and Near-to-Far Archive Vaults" /><br />
 <b>Cognitive Desktop &amp; Memory / Archive Split</b><br />
 <sub><code>2,400T</code> pin ceiling, CJK+Latin BM25, 5-version rollback, and 0-byte Cold vault</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-<img src="assets/readme/06-safety-guards.webp" width="100%" alt="06 - Safety Block and Rules for AI" /><br />
-<b>Pre-Execute Safety Block &amp; Rules for AI</b><br />
-<sub>Built-in mistake protection + on-demand Workshop Guard Walls + unified <code>Global | Project | Paused</code> cards</sub>
-</td>
-<td width="50%" align="center">
-<img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - Five Fixed Themes and Video Wallpaper DIY" /><br />
-<b>Five Fixed Themes &amp; Video Wallpaper DIY</b><br />
-<sub>Classic / Slate / Linen / Glass / Prism in fixed order, with local image &amp; video wallpapers</sub>
 </td>
 </tr>
 </table>
@@ -213,7 +213,7 @@ Read the full `v1.0.0` – `v3.0.0` history in 👉 **[Changelog (`CHANGELOG.md`
 | `chief_handoff` | Preview and emit self-contained cross-session Markdown handoff packets | `preview` / session handoff |
 
 <div align="center">
-<img src="assets/evolution-roadmap-en.gif?v=2.0.1" width="90%" alt="dsh-chief evolution from sidebar notepad to dual-track multi-agent hub" />
+<img src="assets/evolution-roadmap-en.gif?v=3.0.0" width="90%" alt="dsh-chief 30-day evolution from sidebar notepad to v3.0.0 dual-track multi-agent hub" />
 </div>
 
 </details>

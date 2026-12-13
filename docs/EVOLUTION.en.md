@@ -8,16 +8,16 @@ If you check `dsh-chief`'s CSS classes, almost all of them start with `dnb-`. On
 
 `dnb` stands for **DSH Notebook**.
 
-What now runs as **74 backend modules (9 in `safety/`) + 87 frontend modules + 36 same-origin loopback routes**—handling speaker-out Voice Chief alerts & denoised wake commands, a 6-channel mobile pager, five polished V3 themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the Phase 2 dual-pipe extension bus, L0 synchronous advisor consultations (`chief.consult`), and pre-execute safety checks—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
+What now runs as **76 backend modules (9 in `safety/`) + 92 frontend modules + 38 same-origin loopback routes**—handling Simple/Expert dual-track UI, cross-chat Task Lines (`Continue in New Chat`), Open STT 5+1 routing & separate wake lane, DIY Workshop with video wallpapers, 6-channel mobile pager, five fixed-order themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the 15-event satellite extension bus with frozen public contracts, L0 standalone advisor consultations, and pre-execute safety checks—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
 
-From `v1.0.0` on November 14, 2026 through `v2.6.0` on December 10, 2026 (27 days, 15 stages of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
+From `v1.0.0` on November 14, 2026 through `v3.0.0` on December 13, 2026 (30 days, 16 stages of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
 
 ---
 
-## Architecture Evolution (`v1.0` → `v2.6`)
+## Architecture Evolution (`v1.0` → `v3.0`)
 
 <div align="center">
-  <img src="../assets/evolution-roadmap-en.gif?v=2.0.1" alt="dsh-chief architecture evolution animation" width="900" />
+  <img src="../assets/evolution-roadmap-en.gif?v=3.0.0" alt="dsh-chief architecture evolution animation" width="900" />
 </div>
 
 ```mermaid
@@ -262,11 +262,22 @@ With the core capabilities in place, multi-hour live runs and host upgrades expo
 
 ---
 
+## 16. Simple/Expert Dual UI, Task Lines, Open STT & Frozen Contracts (`v3.0.0`)
+
+At the one-month mark, the two remaining bottlenecks were first-run clarity and long-project continuity: newcomers faced a dense expert cockpit on day one, starting a fresh chat dropped boards and vaults tied to the old session, and STT/community packs lacked stable public contracts. `v3.0.0` (`76 backend + 92 frontend + 38 routes`) closed all three:
+
+- **Simple / Expert Dual-Track UI**: Opens in a clean **Simple Mode** by default (Home / Tasks / Task Lines + bottom-left posture switcher), with 1-click switching to **Expert Mode**; locks the 5 base themes in fixed order, adds live drag-to-reorder sidebar icons, and requests screen wake-lock during Away Mode.
+- **Task Lines (`ADR-08` · `mission-store.js`)**: Decouples persistent boards, 3-tier archives, and helper logs from single chats; **Continue in New Chat** pins a handoff summary into a fresh 0-history chat while locking the old chat read-only without mutating native JSONL logs.
+- **Open STT & DIY Workshop (`ADR-09` · `chief-stt.js`)**: Opens a 5+1 STT provider chain with a separate low-cost wake-word lane and live probing; unifies the 3-tab DIY Workshop (Community / Skin & Wallpaper / Plugins) with 1-click desktop satellite install, video wallpapers (with optional sound/volume), and physical Global vs. Project `MEMORY.md` isolation.
+- **Safety & Guard Wall Overhaul + Frozen Contracts (`docs/contracts/`)**: Defaults direct Codex dispatches to read-only (refusing unsupported hosts), moves guard-wall presets to on-demand Workshop installs, flattens merged rule names into equal-height cards, expands the event bus to 15 types, and freezes public contracts for extensions, STT, prompts, and asset packs.
+
+---
+
 ## Before vs. After
 
 ```mermaid
 flowchart TB
-  subgraph Early["Early Companion (v1.0)"]
+  subgraph Early["Early Helper (v1.0)"]
     E1["Surface: Narrow right sidebar only"]
     E2["Scope: Inside a single chat window"]
     E3["Memory: Manual cold archive pulls"]
@@ -274,25 +285,25 @@ flowchart TB
     E1 --> E2 --> E3 --> E4
   end
 
-  subgraph Current["Current Hub (v2.6.0)"]
-    C1["Interaction: Quiet Defaults · 5 Single-Pass Glass Themes · Compact Divider · 3-State Rule Cards · Alt+K"]
-    C2["Coordination: Main chat + Retired Subagents + Peers + Local CLIs + L0 Advisor + Zero-Token Tool Pulse"]
-    C3["Memory & Portability: Cognitive Desktop + Dream Wiki 2.0 + 3-Domain Bundles & 3-Slot Rollback"]
-    C4["Safety & Bus: 10-File MD5 Kernel · 3-Gen 36-Route Auth · 40KB Dual-Pipe Extension Bus"]
+  subgraph Current["Current Hub (v3.0.0)"]
+    C1["Interaction: Simple/Expert Dual UI · 5 Fixed Themes & Video Wallpapers · DIY Workshop · Alt+K"]
+    C2["Coordination: Cross-Chat Task Lines + Retired Subagents + Peers + Read-Only Default CLIs + L0 Advisor"]
+    C3["Memory & Voice: Global/Project Isolation + Cognitive Desktop + Open 5+1 STT + 3-Domain Bundles"]
+    C4["Safety & Bus: 10-File MD5 Kernel · 38-Route Auth · 15-Event Satellite Bus & Frozen Contracts"]
     C1 --> C2 --> C3 --> C4
   end
 
-  Early -.->|"27 days · continuous evolution to v2.6.0"| Current
+  Early -.->|"30 days · 16 stages to v3.0.0"| Current
 ```
 
 ---
 
-## Four Lessons From These Releases
+## Four Lessons From This Month
 
-Looking back across the evolution from `v1.0` to `v2.6`, four engineering principles still hold everything together:
+Looking back across the evolution from `v1.0` to `v3.0`, four engineering principles still hold everything together:
 
 1. **Memory is there to save prompt tokens, not stuff every turn.**  
-   Whether via the `2,400`-token Cognitive Desktop + BM25/`[[WikiLink]]` pulls, zero-byte `@lead` isolation for Memory Studio, Voice Notes, and Pipe B satellites, or KV-safe Cold-Resume pruning, keep main chat context clean.
+   Whether via the `2,400`-token Cognitive Desktop + BM25/`[[WikiLink]]` pulls, zero-byte `@lead` isolation for Global/Project Memory, Voice Notes, and Pipe B satellites, or KV-safe Cold-Resume pruning, keep main chat context clean.
 
 2. **Put brakes and confirmations in place before giving tools.**  
    Starting read-only at `L0`, gating dispatch behind real L0–L3 approvals, and enforcing the 9-module `tools/pre-execute` kernel stop accidents without trapping normal workflows.

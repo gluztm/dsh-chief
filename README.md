@@ -94,26 +94,26 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 <table>
 <tr>
 <td width="50%" align="center">
-<img src="assets/readme/01-chief-cockpit.webp" width="100%" alt="01 - 主控台与行内语音舞台" /><br />
-<b>主控台 &amp; 行内语音舞台</b><br />
-<sub><code>Alt+V</code> 降噪唤醒发令、大白话派单、摸头调频率与一键急停</sub>
+<img src="assets/readme/09-v3-task-lines.webp" width="100%" alt="09 - v3.0.0 任务线跨对话接力" /><br />
+<b>任务线：在新对话中继续 (`v3.0.0`)</b><br />
+<sub>看板与档案随任务线走，一键开启 0 历史新对话原地接力，旧对话只读归档</sub>
+</td>
+<td width="50%" align="center">
+<img src="assets/readme/06-safety-guards.webp" width="100%" alt="06 - v3.0.0 安全拦截与给 AI 的规矩" /><br />
+<b>执行前安全拦截 &amp; 给 AI 的规矩 (`v3.0.0`)</b><br />
+<sub>内置防删盘泄密 + 工坊按需装拦截墙 + 等高三态卡片与合并规则去套娃</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - v3.0.0 五套固定主题与壁纸 DIY" /><br />
+<b>五套固定主题体系 &amp; 动态壁纸 DIY (`v3.0.0`)</b><br />
+<sub>经典 / 岩板 / 亚麻 / 琉璃 / 棱镜位置固定不跳位，支持本地图片与动态视频壁纸</sub>
 </td>
 <td width="50%" align="center">
 <img src="assets/readme/03-archives-desktop.webp" width="100%" alt="03 - 认知桌面与三层工程档案柜" /><br />
 <b>认知桌面 &amp; 记忆 / 档案正交分家</b><br />
 <sub><code>2,400T</code> 置顶上限、中英双语检索、5 版回滚与 0 字节冷库</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-<img src="assets/readme/06-safety-guards.webp" width="100%" alt="06 - 安全拦截与给 AI 的规矩" /><br />
-<b>执行前安全拦截 &amp; 给 AI 的规矩</b><br />
-<sub>内置防删盘泄密 + 工坊按需装拦截墙 + 统一「全局 | 仅本工程 | 已暂停」三态卡片</sub>
-</td>
-<td width="50%" align="center">
-<img src="assets/readme/08-v3-themes.webp" width="100%" alt="08 - 五套视觉主题与护眼浅色" /><br />
-<b>五套固定主题体系 &amp; 动态壁纸 DIY</b><br />
-<sub>经典 / 岩板 / 亚麻 / 琉璃 / 棱镜位置固定不跳位，支持本地图片与动态视频壁纸</sub>
 </td>
 </tr>
 </table>
@@ -213,7 +213,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 | `chief_handoff` | 预览并生成自包含跨窗口 Markdown 交接单 | `preview` / 会话接力 |
 
 <div align="center">
-<img src="assets/evolution-roadmap.gif?v=2.0.1" width="90%" alt="dsh-chief 从右侧记事本到双轨多智能体控制中心的演进路线" />
+<img src="assets/evolution-roadmap.gif?v=3.0.0" width="90%" alt="dsh-chief 30 天从右侧记事本到 v3.0.0 双轨多智能体控制中心的演进路线" />
 </div>
 
 </details>

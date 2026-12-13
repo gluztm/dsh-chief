@@ -39,7 +39,9 @@ const MILESTONES = {
     { ver: 'v1.5–1.6', label: '认知桌' },
     { ver: 'v1.7', label: '主屏协同' },
     { ver: 'v1.8–1.9', label: '主题记忆' },
-    { ver: 'v2.0', label: '语音传呼' },
+    { ver: 'v2.0–2.2', label: '语音加固' },
+    { ver: 'v2.3–2.6', label: '顾问总线' },
+    { ver: 'v3.0', label: '双轨任务线' },
   ],
   en: [
     { ver: 'v1.0–1.1', label: 'Co-Pilot' },
@@ -49,7 +51,9 @@ const MILESTONES = {
     { ver: 'v1.5–1.6', label: 'Desktop' },
     { ver: 'v1.7', label: 'Main Hub' },
     { ver: 'v1.8–1.9', label: 'Studio' },
-    { ver: 'v2.0', label: 'Voice Hub' },
+    { ver: 'v2.0–2.2', label: 'Voice' },
+    { ver: 'v2.3–2.6', label: 'Advisor' },
+    { ver: 'v3.0', label: 'Dual Hub' },
   ],
 }
 
@@ -57,7 +61,7 @@ const SCENES = {
   zh: [
     {
       id: 1,
-      frames: 34,
+      frames: 26,
       chip: 'v1.0–1.1 · 8 文件',
       tone: 'info',
       title: 'v1.0–1.1 · 右侧记事本长成副驾',
@@ -65,7 +69,7 @@ const SCENES = {
     },
     {
       id: 2,
-      frames: 34,
+      frames: 26,
       chip: 'v1.2–1.2.1 · 10 巨石!',
       tone: 'warn',
       title: 'v1.2–1.2.1 · 装上执行手，立刻造好笼子',
@@ -73,7 +77,7 @@ const SCENES = {
     },
     {
       id: 3,
-      frames: 34,
+      frames: 26,
       chip: 'v1.3 · 45 模块',
       tone: 'ok',
       title: 'v1.3 · 拆掉万行巨石，换上工程底座',
@@ -81,7 +85,7 @@ const SCENES = {
     },
     {
       id: 4,
-      frames: 34,
+      frames: 26,
       chip: 'v1.4 · 54 模块',
       tone: 'ok',
       title: 'v1.4 · 执行前立物理墙，不抢主对话活',
@@ -89,7 +93,7 @@ const SCENES = {
     },
     {
       id: 5,
-      frames: 34,
+      frames: 26,
       chip: 'v1.5–1.6 · 58 模块',
       tone: 'ok',
       title: 'v1.5–1.6 · 2400T 认知桌面 · 硬预算熔断',
@@ -97,7 +101,7 @@ const SCENES = {
     },
     {
       id: 6,
-      frames: 34,
+      frames: 26,
       chip: 'v1.7 · 83 模块',
       tone: 'ok',
       title: 'v1.7 · 主页面大屏 · 本机外协 · 按需启用',
@@ -105,25 +109,41 @@ const SCENES = {
     },
     {
       id: 7,
-      frames: 38,
+      frames: 28,
       chip: 'v1.8–1.9 · 95 模块',
       tone: 'ok',
-      title: 'v1.8–1.9 · DIY 主题与 0 字节参谋记忆工坊',
-      sub: '5+1 自适应皮肤 · Bento 流光图 · Gemini CLI · 2D/3D 星图 + 外挂桥',
+      title: 'v1.8–1.9 · DIY 主题与 0 字节记忆工坊',
+      sub: '5+1 自适应皮肤 · Bento 流光图 · Gemini CLI · 2D/3D 星图',
     },
     {
       id: 8,
-      frames: 52,
-      chip: 'v2.0 · 101 模块 · 0 依赖',
+      frames: 28,
+      chip: 'v2.0–2.2 · 112 模块',
+      tone: 'ok',
+      title: 'v2.0–2.2 · 语音外放 · 6 通道传呼 · 30 项审计加固',
+      sub: '音箱急报 + 唤醒发令 · BM25 双链回滚 · 宿主毛玻璃与原生设置',
+    },
+    {
+      id: 9,
+      frames: 34,
+      chip: 'v2.3–2.6 · 161 模块',
+      tone: 'ok',
+      title: 'v2.3–2.6 · 独立 L0 顾问 · KV 缓存守卫 · 卫星总线',
+      sub: '三域安全迁移 · 原生 Markdown · 隔夜冷压防膨胀 · 40KB 双管道总线',
+    },
+    {
+      id: 10,
+      frames: 48,
+      chip: 'v3.0.0 · 168 模块 · 0 依赖',
       tone: 'good',
-      title: 'v2.0 · 语音参谋外放 · 6 通道传呼 · 三协议向量',
-      sub: '音箱急报 + 唤醒发令 + BM25 / 双链回滚 · 53 后端 + 48 前端零外部依赖',
+      title: 'v3.0.0 · 精简/专家双轨 · 任务线接力 · 开放 STT',
+      sub: '在新对话中继续不丢进度 · 5+1 语音与视频壁纸 DIY · 76 后端 + 92 前端',
     },
   ],
   en: [
     {
       id: 1,
-      frames: 34,
+      frames: 26,
       chip: 'v1.0–1.1 · 8 files',
       tone: 'info',
       title: 'v1.0–1.1 · From Notepad to Co-Pilot',
@@ -131,7 +151,7 @@ const SCENES = {
     },
     {
       id: 2,
-      frames: 34,
+      frames: 26,
       chip: 'v1.2–1.2.1 · 10 monoliths!',
       tone: 'warn',
       title: 'v1.2–1.2.1 · Add Hands, Build a Cage',
@@ -139,7 +159,7 @@ const SCENES = {
     },
     {
       id: 3,
-      frames: 34,
+      frames: 26,
       chip: 'v1.3 · 45 modules',
       tone: 'ok',
       title: 'v1.3 · Split Monoliths Into 45 Modules',
@@ -147,7 +167,7 @@ const SCENES = {
     },
     {
       id: 4,
-      frames: 34,
+      frames: 26,
       chip: 'v1.4 · 54 modules',
       tone: 'ok',
       title: 'v1.4 · Hold Execution, Stop Edit Stealing',
@@ -155,7 +175,7 @@ const SCENES = {
     },
     {
       id: 5,
-      frames: 34,
+      frames: 26,
       chip: 'v1.5–1.6 · 58 modules',
       tone: 'ok',
       title: 'v1.5–1.6 · 2,400T Desktop & Hard Cap',
@@ -163,7 +183,7 @@ const SCENES = {
     },
     {
       id: 6,
-      frames: 34,
+      frames: 26,
       chip: 'v1.7 · 83 modules',
       tone: 'ok',
       title: 'v1.7 · Main Tab, Local CLIs & Opt-In',
@@ -171,19 +191,35 @@ const SCENES = {
     },
     {
       id: 7,
-      frames: 38,
+      frames: 28,
       chip: 'v1.8–1.9 · 95 modules',
       tone: 'ok',
       title: 'v1.8–1.9 · Theme Studio & 0-Byte Memory Hub',
-      sub: '5+1 DIY skins · Bento Beam Flow · Gemini CLI · 2D/3D Starfield & Bridges',
+      sub: '5+1 DIY skins · Bento Beam Flow · Gemini CLI · 2D/3D Starfield',
     },
     {
       id: 8,
-      frames: 52,
-      chip: 'v2.0 · 101 modules · 0 deps',
+      frames: 28,
+      chip: 'v2.0–2.2 · 112 modules',
+      tone: 'ok',
+      title: 'v2.0–2.2 · Voice Pager & 30-Item Audit Hardening',
+      sub: 'Speaker alerts · 6-ch pager · BM25/Links/Rollback · Native glass UI',
+    },
+    {
+      id: 9,
+      frames: 34,
+      chip: 'v2.3–2.6 · 161 modules',
+      tone: 'ok',
+      title: 'v2.3–2.6 · L0 Advisor, KV Cache Guard & Satellite Bus',
+      sub: '3-domain ZIP migration · Native Markdown · Cold Compact · 40KB Bus v1',
+    },
+    {
+      id: 10,
+      frames: 48,
+      chip: 'v3.0.0 · 168 modules · 0 deps',
       tone: 'good',
-      title: 'v2.0 · Voice Chief, Mobile Pager & 3-Protocol Vector',
-      sub: 'Speaker alerts · 6-ch pager · BM25/Links/Rollback · 53 backend + 48 frontend',
+      title: 'v3.0.0 · Simple/Expert UI, Task Lines & Open STT',
+      sub: 'Continue in New Chat · 5+1 STT & Video Wallpapers · 76 backend + 92 frontend',
     },
   ],
 }
@@ -738,7 +774,73 @@ function svgScene8(u) {
   </svg>\`;
 }
 
-const RENDERERS = [svgScene1, svgScene2, svgScene3, svgScene4, svgScene5, svgScene6, svgScene7, svgScene8];
+function svgScene9(u) {
+  const pulse = (Math.sin(u * Math.PI * 4) * 0.5 + 0.5).toFixed(2);
+  const flowX = lerp(110, 340, (u * 2.5) % 1);
+  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
+    <rect x="18" y="14" width="384" height="176" rx="12" fill="#101b30" stroke="#38bdf8" stroke-width="2"/>
+    <text x="38" y="42" fill="#7dd3fc" font-size="15" font-weight="700">\${IS_EN ? 'Standalone L0 Advisor &amp; KV Cache Guard' : '独立 L0 只读顾问 &amp; KV 前缀缓存守卫'}</text>
+    <rect x="38" y="58" width="144" height="44" rx="8" fill="#132b3d" stroke="#38bdf8"/>
+    <text x="110" y="85" text-anchor="middle" fill="#e0f2fe" font-size="12" font-weight="700">\${IS_EN ? 'chief_advisor' : '🩺 独立把关'}</text>
+    <path d="M 182 80 L 232 80" stroke="#38bdf8" stroke-width="2.5"/>
+    <circle cx="\${flowX.toFixed(1)}" cy="80" r="4.5" fill="#67e8f9"/>
+    <rect x="232" y="58" width="150" height="44" rx="8" fill="#0f2c27" stroke="#34d399"/>
+    <text x="307" y="85" text-anchor="middle" fill="#a7f3d0" font-size="12" font-weight="700">\${IS_EN ? 'Static Prefix Pin' : '静态前缀零抖动'}</text>
+    <rect x="38" y="118" width="344" height="54" rx="8" fill="#0d172a" stroke="#334155"/>
+    <text x="52" y="140" fill="#cbd5e1" font-size="11.5">\${IS_EN ? '3-domain redacted ZIP migration + 3 rollback slots' : '三域脱敏 ZIP 一键迁移 + 3 份自动回滚'}</text>
+    <text x="52" y="160" fill="#94a3b8" font-size="11">\${IS_EN ? 'Alt+K command palette · Zero-dep native Markdown' : 'Alt+K 命令面板 · 零依赖原生 Markdown 渲染'}</text>
+
+    <rect x="418" y="14" width="384" height="176" rx="12" fill="#141832" stroke="#a78bfa" stroke-width="2"/>
+    <text x="438" y="42" fill="#ddd6fe" font-size="15" font-weight="700">\${IS_EN ? 'Long-Run Hygiene &amp; Satellite Bus v1' : '长程防膨胀闭环 &amp; 卫星扩展总线 v1'}</text>
+    <rect x="438" y="58" width="344" height="36" rx="8" fill="#1e2444" stroke="#6366f1"/>
+    <text x="452" y="81" fill="#e0e7ff" font-size="12">\${IS_EN ? 'Cold-Resume Compact (KV-warm safe) + Subagent Retire' : '隔夜冷对话三阶段瘦身（护热缓存）+ 子代理归档'}</text>
+    <rect x="438" y="104" width="344" height="34" rx="8" fill="#132b3d" stroke="#22d3ee"/>
+    <text x="452" y="126" fill="#cffafe" font-size="11.5">\${IS_EN ? 'Pipe A (eng) / Pipe B (0B isolated) · <=40KB core' : 'Pipe A 工程槽 / Pipe B 0B 隔离 · <=40KB 增量红线'}</text>
+    <rect x="438" y="146" width="344" height="32" rx="8" fill="#0f2c27" stroke="#34d399"/>
+    <text x="452" y="166" fill="#a7f3d0" font-size="11.5">\${IS_EN ? 'Single-pass glass GPU fix · DSH 0.2.3+ auth compat' : '单层静态毛玻璃根治掉块 · DSH 0.2.3+ 鉴权兼容'}</text>
+
+    <rect x="18" y="206" width="784" height="72" rx="12" fill="#0f212c" stroke="#38bdf8" stroke-width="2"/>
+    <circle cx="48" cy="242" r="7" fill="#38bdf8" opacity="\${pulse}"/>
+    <text x="68" y="236" fill="#7dd3fc" font-size="14.5" font-weight="700">\${IS_EN ? 'v2.3 -> v2.6: Quiet Defaults, Long-Run Hygiene &amp; Open Satellite Bus' : 'v2.3 → v2.6：默认静默减噪 · 长跑防膨胀 · 开放卫星扩展总线'}</text>
+    <text x="68" y="259" fill="#cbd5e1" font-size="12">\${IS_EN ? '74 backend + 87 frontend modules · 36 fail-closed routes · 10-file MD5 safety kernel locked' : '74 后端 + 87 前端模块 · 36 条鉴权路由 · 10 文件安全内核 MD5 锁定'}</text>
+  </svg>\`;
+}
+
+function svgScene10(u) {
+  const pulse = (Math.sin(u * Math.PI * 4) * 0.5 + 0.5).toFixed(2);
+  const relayX = lerp(128, 258, (u * 2.2) % 1);
+  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
+    <rect x="18" y="14" width="384" height="176" rx="12" fill="#0f2230" stroke="#34d399" stroke-width="2.2"/>
+    <text x="38" y="42" fill="#6ee7b7" font-size="15" font-weight="700">\${IS_EN ? 'Task Lines: Continue in New Chat' : '🧵 任务线：在新对话中继续'}</text>
+    <rect x="38" y="58" width="96" height="44" rx="8" fill="#1e293b" stroke="#64748b"/>
+    <text x="86" y="78" text-anchor="middle" fill="#cbd5e1" font-size="11.5" font-weight="700">\${IS_EN ? 'Chat #1' : '旧对话'}</text>
+    <text x="86" y="94" text-anchor="middle" fill="#94a3b8" font-size="10">\${IS_EN ? 'Read-Only' : '只读归档'}</text>
+    <path d="M 134 80 L 254 80" stroke="#34d399" stroke-width="2.5" stroke-dasharray="6 4"/>
+    <circle cx="\${relayX.toFixed(1)}" cy="80" r="5" fill="#6ee7b7"/>
+    <rect x="254" y="58" width="128" height="44" rx="8" fill="#0b352a" stroke="#34d399" stroke-width="1.8"/>
+    <text x="318" y="78" text-anchor="middle" fill="#d1fae5" font-size="11.5" font-weight="700">\${IS_EN ? 'Fresh Chat #2' : '0 历史新对话'}</text>
+    <text x="318" y="94" text-anchor="middle" fill="#6ee7b7" font-size="10">\${IS_EN ? 'Pinned Handoff' : '进度档案原地接力'}</text>
+    <rect x="38" y="118" width="344" height="54" rx="8" fill="#0d172a" stroke="#24385c"/>
+    <text x="52" y="140" fill="#e2e8f0" font-size="12" font-weight="600">\${IS_EN ? '✨ Simple (default)  ×  ⚡ Expert Dual-Track UI' : '✨ 精简模式（默认） × ⚡ 专家模式 双轨界面'}</text>
+    <text x="52" y="160" fill="#94a3b8" font-size="11">\${IS_EN ? '5 fixed-order themes · Zero mutation of native JSONL logs' : '五套主题位置固定 · 绝不改写宿主原生 JSONL 聊天日志'}</text>
+
+    <rect x="418" y="14" width="384" height="176" rx="12" fill="#191630" stroke="#c084fc" stroke-width="2.2"/>
+    <text x="438" y="42" fill="#e9d5ff" font-size="15" font-weight="700">\${IS_EN ? 'Open STT, DIY Workshop &amp; Contracts' : '开放语音 · DIY 工坊 · 冻结对外契约'}</text>
+    <rect x="438" y="58" width="344" height="36" rx="8" fill="#231c42" stroke="#a78bfa"/>
+    <text x="452" y="81" fill="#ede9fe" font-size="11.5">\${IS_EN ? '🎤 5+1 Open STT Chain + Separate Low-Cost Wake Engine' : '🎤 5+1 开放语音识别 + 唤醒监听独立轻量分流'}</text>
+    <rect x="438" y="104" width="344" height="34" rx="8" fill="#132b3d" stroke="#38bdf8"/>
+    <text x="452" y="126" fill="#bae6fd" font-size="11.5">\${IS_EN ? '🎨 Video Wallpapers · Workshop Walls · Isolated Mem' : '🎨 视频壁纸 · 工坊按需装拦截墙 · 全局/项目记忆隔离'}</text>
+    <rect x="438" y="146" width="344" height="32" rx="8" fill="#122822" stroke="#34d399"/>
+    <text x="452" y="166" fill="#a7f3d0" font-size="11.5">\${IS_EN ? '📜 Frozen docs/contracts/ · 15 Bus Events · Codex Read-Only' : '📜 冻结 docs/contracts/ · 15 类事件 · Codex 默认只读'}</text>
+
+    <rect x="18" y="206" width="784" height="72" rx="12" fill="#0b2821" stroke="#34d399" stroke-width="2.4"/>
+    <circle cx="48" cy="242" r="7.5" fill="#34d399" opacity="\${pulse}"/>
+    <text x="68" y="236" fill="#6ee7b7" font-size="15" font-weight="700">\${IS_EN ? 'dsh-chief v3.0.0 — Your AI Helper Outside the Chat (30 Days · 16 Stages)' : 'dsh-chief v3.0.0 — 你的 AI 小助手：待在对话之外，照看好干活的 AI（30 天 · 16 阶段）'}</text>
+    <text x="68" y="259" fill="#d1fae5" font-size="12">\${IS_EN ? '76 backend (9 safety) + 92 frontend modules · 38 fail-closed routes · 0 external deps · Relay by Gemini / Codex / Claude' : '76 后端 (9 安全内核) + 92 前端模块 · 38 条鉴权路由 · 0 外部依赖 · Gemini / Codex / Claude 接力'}</text>
+  </svg>\`;
+}
+
+const RENDERERS = [svgScene1, svgScene2, svgScene3, svgScene4, svgScene5, svgScene6, svgScene7, svgScene8, svgScene9, svgScene10];
 
 function renderNodes(sIdx) {
   const wrap = document.getElementById('nodes');
@@ -1084,8 +1186,23 @@ async function generateGif(lang, keepSamplesDir) {
     'utf8'
   )
 
-  const pyOut = execFileSync(PYTHON, [pyPath, manifestPath], { encoding: 'utf8' }).trim()
-  const stats = JSON.parse(pyOut.split(/\r?\n/).pop())
+  let stats = null
+  try {
+    const pyOut = execFileSync(PYTHON, [pyPath, manifestPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    stats = JSON.parse(pyOut.split(/\r?\n/).pop())
+  } catch {
+    // Fallback to ffmpeg palettegen/paletteuse when Python Pillow is not installed
+    const FFMPEG = process.env.FFMPEG_PATH ?? 'ffmpeg'
+    const framePattern = path.join(tmpDir, 'f%03d.png')
+    const ffOpts = { stdio: 'ignore', shell: process.platform === 'win32' }
+    execFileSync(FFMPEG, ['-y', '-framerate', String(Math.round(1000 / FPS_DELAY)), '-i', `"${framePattern}"`, '-lavfi', '"split[a][b];[a]palettegen=max_colors=255:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"', '-loop', '0', `"${outGif}"`], ffOpts)
+    let size = fs.statSync(outGif).size
+    if (size > MAX_BYTES) {
+      execFileSync(FFMPEG, ['-y', '-framerate', String(Math.round(1000 / FPS_DELAY)), '-i', `"${framePattern}"`, '-lavfi', '"split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"', '-loop', '0', `"${outGif}"`], ffOpts)
+      size = fs.statSync(outGif).size
+    }
+    stats = { n_frames: framePaths.length, total_ms: framePaths.length * FPS_DELAY, bytes: size, max_diff: 0 }
+  }
   fs.rmSync(tmpDir, { recursive: true, force: true })
 
   console.log(
