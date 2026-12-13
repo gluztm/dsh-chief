@@ -82592,6 +82592,14 @@ window.__ModuleLoader__.load({
                               else patch({ voiceModeActive: true, voiceStageMinimized: false })
                             },
                           }, h(Icon, { name: 'mic', size: 12.5 })),
+                          h('button', {
+                            type: 'button',
+                            className: 'cui-sq-btn',
+                            style: { width: 26, height: 26 },
+                            'aria-label': bi('展开对话输入', 'Open Composer'),
+                            'data-cui-tip': bi('展开完整输入框，支持 @指定目标与快捷指令', 'Expand full composer'),
+                            onClick: () => setComposerExpanded(true),
+                          }, '↑'),
                         ),
                       ),
                     ),
