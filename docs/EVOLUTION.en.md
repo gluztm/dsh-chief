@@ -38,8 +38,9 @@ flowchart TD
   S13["Stage 13 · v2.4.0\nStandalone L0 Advisor chief_advisor · Support Requests · Interruptible 2-Surface Progress\nZero-Cache GitHub Star Sync · Prefix-Cache Pinning (PR #10 / ADR-02) · 66 + 80"]
   S14["Stage 14 · v2.5.0\n3-Domain Safe Migration · Blocker Dock & Quote-to-Steer · Alt+K Command Palette\nZero-Dep Native Markdown · 5-Theme Dark/Light Tactile Parity · 70 + 85"]
   S15["Stage 15 · v2.6.0\nLong-Run Hygiene (2-Way Controls / Cold Compact / Subagent Retire / Divider) · Ext Bus v1\nSingle-Pass Glass GPU Fix · DSH 0.2.3+ Auth · Non-Intrusive Long-Run Polish · 74 + 87"]
+  S16["Stage 16 · v3.0.0\nSimple/Expert Dual UI · Task Line Handoff (ADR-08) · Open STT 5+1 (ADR-09)\nFrozen Public DIY Contracts (docs/contracts) · Guard-Wall Card Overhaul · 76 + 92 + 38 API"]
 
-  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15
+  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15 --> S16
 ```
 
 ### Size and Focus by Stage
@@ -61,6 +62,7 @@ flowchart TD
 | Stage 13 | `v2.4.0`<br>Dec 7 | 66 backend (9 safety) + 80 frontend | Standalone Advisor & Prefix-Cache Guard | Needed `chief_advisor` outside board mutations (3 context tiers, vision passthrough, support requests); dynamic system prompts and host `runtime-context` broke KV prefix cache (absorbed PR #10 / ADR-02); Star needed zero-cache verification |
 | Stage 14 | `v2.5.0`<br>Dec 9 | 70 backend (9 safety) + 85 frontend | 3-Domain Migration, Productivity & Native Markdown | Machine migration & diagnostics lacked redacted 3-domain bundles (`.chief-bundle.zip` / 3 rollback slots); steering, keyboard flow & rich card typography lagged; 5 themes had unharmonized raw surfaces across light/dark modes |
 | Stage 15 | `v2.6.0`<br>Dec 10 | **74 backend (9 safety) + 87 frontend** | **Long-Run Hygiene, Extension Bus & Polish** | Multi-hour runs bloated context or hurt warm caches (2-way controls, KV-safe Cold Compact + `noop` cooldown, subagent retirement); satellite plugins needed a <=40KB dual-pipe bus; Chromium ANGLE dropped multi-layer blurs; DSH `0.2.3+` auth changes (Issue #11) & 2h live UX gaps |
+| Stage 16 | `v3.0.0`<br>Dec 13 | **76 backend (9 safety) + 92 frontend** | **Simple/Expert Dual UI, Task Lines, Open STT & Open Contracts** | Continuing long work in a new chat previously dropped boards, vaults & Chief logs, and STT was bound to built-in engines; decoupled Task Lines (`Continue in New Chat` with read-only archival and zero native JSONL mutation), opened 5+1 STT & separate wake engine, added Simple/Expert dual UI, DIY Workshop & per-project `MEMORY.md` isolation, flattened merged guard-wall titles & redesigned wall cards, and froze `docs/contracts/` |
 
 ---
 
@@ -303,9 +305,10 @@ Looking back across the evolution from `v1.0` to `v2.6`, four engineering princi
 
 ---
 
-## What's Next (`v3.0.0`): Core Feature Freeze & Open Contracts
+## Core Milestone Reached (`v3.0.0`) & Next Steps
 
-With `v2.6.0` completing the main companion feature set, `v3.0.0` is planned as the capstone release before moving `dsh-chief` Core into low-frequency maintenance:
+`v3.0.0` marks the core feature-freeze and open-contracts milestone, paired with first-run clarity and safety polish:
 
-- **Persistent `Mission` Slot × Disposable `@lead` Sandbox (`ADR-08` Draft)**: Decouple long-lived project boards, goals, vaults, and Chief chat from disposable main chat windows so `@lead` acts as a swappable battery—enabling 1-click **"fresh brain" pit-stop swaps** with a single-active-writer lock and zero mutation of host JSONL logs.
-- **Open DIY Contracts & Heavy Editor Split**: Document and stabilize schemas for prompt presets, `dsh-chief.extension/v1`, theme JSON, pet/tavern packs, and open **local/cloud STT transcription interfaces** (mirroring the 3-provider TTS architecture), while moving heavy visual editors out into `chief-studio` and static community packs into `chief-hub`.
+- **Simple/Expert Dual UI & Task Line Handoff (`ADR-08`)**: Ships a clean Simple Mode by default with 1-click switching to Expert Mode, plus logical Task Lines that let you **Continue in New Chat** with a pinned handoff summary while locking old chats read-only without mutating native JSONL logs.
+- **Open STT & Frozen DIY Contracts**: Opens the `5+1` STT provider chain with a separate low-cost wake-word lane, publishes stable `docs/contracts/` schemas for extensions, themes, prompts, and pet/tavern packs, enforces read-only defaults for direct Codex dispatches, moves guard-wall presets to the Workshop, and refreshes the guard-wall card grid.
+- **Next (`v3.1`, see `PLAN`)**: Transparent external tool connection/permission status, end-to-end dispatch tracking with server deduplication, least-privilege credential forwarding, and pre-handoff change checklists.

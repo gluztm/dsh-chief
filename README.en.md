@@ -2,7 +2,7 @@
 
 # DSH Chief (`dsh-chief`)
 
-**Safety gate & sidekick for DeepSeek Harness (DSH): ships with one-click ✨ Simple (default) & ⚡ Expert dual-track UI, read-only by default, a dedicated Threads tab for zero-loss chat continuation, hard pre-execute walls, memory/archive split, and voice or 6-channel pager alerts.**
+**Safety gate & sidekick for DeepSeek Harness (DSH): ships with one-click ✨ Simple (default) & ⚡ Expert dual-track UI, read-only by default, dedicated Task Lines for continuing work in a new chat, hard pre-execute walls, memory/archive split, and voice or 6-channel pager alerts.**
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
@@ -19,10 +19,10 @@
 
 ## What is this?
 
-In DeepSeek Harness (DSH), the main chat AI reads code, edits files, and runs commands. **`DSH Chief`** sits in the right sidebar or top tab as a quiet **safety gate and long-task supervisor** without hijacking your main thread.
+In DeepSeek Harness (DSH), the main chat AI reads code, edits files, and runs commands. **`DSH Chief`** sits in the right sidebar or top tab as a quiet **safety gate and long-task supervisor** without hijacking your main chat.
 
-- **Dual-Track UI: ✨ Simple (default) × ⚡ Expert (`v3.0.0`)**: Starts in a clean, plain-language Simple Mode (Home / Tasks / Threads + one bottom-left posture switcher); click the top-bar pill anytime to unlock Expert Mode with L0–L3 fine-grained tiers, guard walls, live-swap sidebar icon DIY, and full controls.
-- **Dedicated Threads Tab & Zero-Loss Continuation (`v3.0.0`)**: Bind persistent boards, 3-tier archives, and Chief chat to logical Task Lines with 3-tier visual cards (goal progress → multi-chat relay timeline → peer topology); swap to a fresh 0-history main chat anytime while locking the old chat read-only without altering native JSONL logs.
+- **Dual-Track UI: ✨ Simple (default) × ⚡ Expert (`v3.0.0`)**: Starts in a clean, plain-language Simple Mode (Home / Tasks / Task Lines + one bottom-left posture switcher); click the top-bar pill anytime to unlock Expert Mode with L0–L3 fine-grained tiers, guard walls, live-swap sidebar icon DIY, and full controls.
+- **Task Lines: Continue in New Chat (`v3.0.0`)**: Bind persistent boards, 3-tier archives, and Chief chat to logical Task Lines with 3-tier visual cards (goal progress → multi-chat relay timeline → peer topology); swap to a new 0-history main chat anytime while locking the old chat read-only without altering native JSONL logs.
 - **Open STT (`v3.0.0`)**: Pluggable `dsh-local` / `openai-compatible` / `local-http` / `deepseek` / `extension` / `browser` & `auto` fallback chain, plus a separate low-cost wake-word engine and live probing (see [docs/contracts/](docs/contracts/README.md)).
 - **External & DIY Workshop, Live-Swap Sidebar DIY & Memory Isolation (`v3.0.0`)**: Unified 3-column workshop (Extensions & Community / 10 Visual Palettes / Skin DIY) with 1-click desktop companion install and smooth drag-to-reorder sidebar icons across all 5 themes; toggling Memory off also pauses `@lead` digest memory injection, and the built-in notebook physically isolates `MEMORY.md` (Global) from `projects/<projectKey>/MEMORY.md` (Project).
 - **Silent in plain chats**: Never injects prompts, touches board files, or blocks casual sessions unless you click Enable.
