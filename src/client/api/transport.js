@@ -208,19 +208,22 @@ export function applySecView(viewData) {
   const localCustom = store.customSkin || null
   const localCustomTs = Number(localCustom && localCustom.updatedAt) || 0
   const srvCustomTs = Number(srvCustom && srvCustom.updatedAt) || 0
-  if (srvCustom && (srvCustomTs > localCustomTs || localCustomTs === 0)) {
-    saveCustomSkin(srvCustom, { activate: false, syncServer: false })
-  }
-  if (srvSkin && srvSkin !== store.uiSkin) {
-    saveUiSkin(srvSkin, { syncServer: false })
-  } else if (!themeMigratedToServer && !srvSkin && !srvCustom) {
-    const hasCustomLocal = Boolean(localCustomTs > 0 || (store.uiSkin && store.uiSkin !== DEFAULT_UI_SKIN))
-    if (hasCustomLocal && typeof runtimeRefs.syncThemeToServer === 'function') {
-      themeMigratedToServer = true
-      runtimeRefs.syncThemeToServer({
-        ...(store.uiSkin && store.uiSkin !== DEFAULT_UI_SKIN ? { uiSkin: store.uiSkin } : {}),
-        ...(localCustomTs > 0 ? { customSkin: buildServerSafeCustomSkin(localCustom) } : {}),
-      })
+  const localSkinGrace = Date.now() - (runtimeRefs.localSkinChangedAt || 0) < 5000
+  if (!localSkinGrace) {
+    if (srvCustom && (srvCustomTs > localCustomTs || localCustomTs === 0)) {
+      saveCustomSkin(srvCustom, { activate: false, syncServer: false })
+    }
+    if (srvSkin && srvSkin !== store.uiSkin) {
+      saveUiSkin(srvSkin, { syncServer: false })
+    } else if (!themeMigratedToServer && !srvSkin && !srvCustom) {
+      const hasCustomLocal = Boolean(localCustomTs > 0 || (store.uiSkin && store.uiSkin !== DEFAULT_UI_SKIN))
+      if (hasCustomLocal && typeof runtimeRefs.syncThemeToServer === 'function') {
+        themeMigratedToServer = true
+        runtimeRefs.syncThemeToServer({
+          ...(store.uiSkin && store.uiSkin !== DEFAULT_UI_SKIN ? { uiSkin: store.uiSkin } : {}),
+          ...(localCustomTs > 0 ? { customSkin: buildServerSafeCustomSkin(localCustom) } : {}),
+        })
+      }
     }
   }
 

@@ -2864,6 +2864,14 @@ export function CuiWorkbench({
                 else patch({ voiceModeActive: true, voiceStageMinimized: false })
               },
             }, h(Icon, { name: 'mic', size: 13 })),
+            h('button', {
+              type: 'button',
+              className: 'cui-sq-btn',
+              style: { width: 30, height: 30 },
+              'aria-label': bi('展开对话输入', 'Open Composer'),
+              'data-cui-tip': bi('展开完整输入框，支持 @指定目标与快捷指令', 'Expand full composer'),
+              onClick: () => setComposerExpanded(true),
+            }, '↑'),
           ),
         ),
     renderPatOverlay(),

@@ -508,6 +508,15 @@ try {
     assert.ok(findNode(wb, n => n.props && n.props['data-cui-blocker-bar'] === 'full'), `Q4 ${tid} renders unified .cui-blocker-bar`)
   }
   storeMod.patch({ secQuoteTask: null })
+  const transportMod = await import(modUrl('src/client/api/transport.js'))
+  const prevSkinQ4 = storeMod.store.uiSkin
+  storeMod.saveUiSkin('editorial')
+  assert.equal(storeMod.store.uiSkin, 'editorial')
+  assert.ok(Date.now() - (storeMod.runtimeRefs.localSkinChangedAt || 0) < 5000, 'Q4 saveUiSkin records localSkinChangedAt grace window')
+  transportMod.applySecView({ config: { uiSkin: 'classic' } })
+  assert.equal(storeMod.store.uiSkin, 'editorial', 'Q4 applySecView does not overwrite local theme during grace window')
+  storeMod.saveUiSkin(prevSkinQ4, { syncServer: false })
+  storeMod.runtimeRefs.localSkinChangedAt = 0
   console.log('[Q4 PASS] 5-theme CSS hygiene, semantic token fallback & full workbench render verified')
 
   // =========================================================================

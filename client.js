@@ -2934,8 +2934,11 @@ window.__ModuleLoader__.load({
         }
       } catch {}
       patch({ uiSkin: clean })
-      if (syncServer && typeof runtimeRefs.syncThemeToServer === 'function') {
-        runtimeRefs.syncThemeToServer({ uiSkin: clean })
+      if (syncServer !== false) {
+        runtimeRefs.localSkinChangedAt = Date.now()
+        if (typeof runtimeRefs.syncThemeToServer === 'function') {
+          runtimeRefs.syncThemeToServer({ uiSkin: clean })
+        }
       }
       return clean
     }
@@ -3180,11 +3183,14 @@ window.__ModuleLoader__.load({
       applyCustomSkinStyle(clean)
       patch({ customSkin: clean })
       if (activate) saveUiSkin('custom', { syncServer: false })
-      if (syncServer && typeof runtimeRefs.syncThemeToServer === 'function') {
-        runtimeRefs.syncThemeToServer({
-          customSkin: buildServerSafeCustomSkin(clean),
-          ...(activate ? { uiSkin: 'custom' } : {}),
-        })
+      if (syncServer) {
+        runtimeRefs.localSkinChangedAt = Date.now()
+        if (typeof runtimeRefs.syncThemeToServer === 'function') {
+          runtimeRefs.syncThemeToServer({
+            customSkin: buildServerSafeCustomSkin(clean),
+            ...(activate ? { uiSkin: 'custom' } : {}),
+          })
+        }
       }
 
       if (wallpaperBlob && typeof Blob !== 'undefined' && wallpaperBlob instanceof Blob) {
@@ -5436,19 +5442,22 @@ window.__ModuleLoader__.load({
       const localCustom = store.customSkin || null
       const localCustomTs = Number(localCustom && localCustom.updatedAt) || 0
       const srvCustomTs = Number(srvCustom && srvCustom.updatedAt) || 0
-      if (srvCustom && (srvCustomTs > localCustomTs || localCustomTs === 0)) {
-        saveCustomSkin(srvCustom, { activate: false, syncServer: false })
-      }
-      if (srvSkin && srvSkin !== store.uiSkin) {
-        saveUiSkin(srvSkin, { syncServer: false })
-      } else if (!themeMigratedToServer && !srvSkin && !srvCustom) {
-        const hasCustomLocal = Boolean(localCustomTs > 0 || (store.uiSkin && store.uiSkin !== DEFAULT_UI_SKIN))
-        if (hasCustomLocal && typeof runtimeRefs.syncThemeToServer === 'function') {
-          themeMigratedToServer = true
-          runtimeRefs.syncThemeToServer({
-            ...(store.uiSkin && store.uiSkin !== DEFAULT_UI_SKIN ? { uiSkin: store.uiSkin } : {}),
-            ...(localCustomTs > 0 ? { customSkin: buildServerSafeCustomSkin(localCustom) } : {}),
-          })
+      const localSkinGrace = Date.now() - (runtimeRefs.localSkinChangedAt || 0) < 5000
+      if (!localSkinGrace) {
+        if (srvCustom && (srvCustomTs > localCustomTs || localCustomTs === 0)) {
+          saveCustomSkin(srvCustom, { activate: false, syncServer: false })
+        }
+        if (srvSkin && srvSkin !== store.uiSkin) {
+          saveUiSkin(srvSkin, { syncServer: false })
+        } else if (!themeMigratedToServer && !srvSkin && !srvCustom) {
+          const hasCustomLocal = Boolean(localCustomTs > 0 || (store.uiSkin && store.uiSkin !== DEFAULT_UI_SKIN))
+          if (hasCustomLocal && typeof runtimeRefs.syncThemeToServer === 'function') {
+            themeMigratedToServer = true
+            runtimeRefs.syncThemeToServer({
+              ...(store.uiSkin && store.uiSkin !== DEFAULT_UI_SKIN ? { uiSkin: store.uiSkin } : {}),
+              ...(localCustomTs > 0 ? { customSkin: buildServerSafeCustomSkin(localCustom) } : {}),
+            })
+          }
         }
       }
 
@@ -82862,6 +82871,14 @@ window.__ModuleLoader__.load({
                     else patch({ voiceModeActive: true, voiceStageMinimized: false })
                   },
                 }, h(Icon, { name: 'mic', size: 13 })),
+                h('button', {
+                  type: 'button',
+                  className: 'cui-sq-btn',
+                  style: { width: 30, height: 30 },
+                  'aria-label': bi('展开对话输入', 'Open Composer'),
+                  'data-cui-tip': bi('展开完整输入框，支持 @指定目标与快捷指令', 'Expand full composer'),
+                  onClick: () => setComposerExpanded(true),
+                }, '↑'),
               ),
             ),
         renderPatOverlay(),

@@ -990,8 +990,11 @@ export function saveUiSkin(nextSkin, { syncServer = true } = {}) {
     }
   } catch {}
   patch({ uiSkin: clean })
-  if (syncServer && typeof runtimeRefs.syncThemeToServer === 'function') {
-    runtimeRefs.syncThemeToServer({ uiSkin: clean })
+  if (syncServer !== false) {
+    runtimeRefs.localSkinChangedAt = Date.now()
+    if (typeof runtimeRefs.syncThemeToServer === 'function') {
+      runtimeRefs.syncThemeToServer({ uiSkin: clean })
+    }
   }
   return clean
 }
@@ -1236,11 +1239,14 @@ export function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = u
   applyCustomSkinStyle(clean)
   patch({ customSkin: clean })
   if (activate) saveUiSkin('custom', { syncServer: false })
-  if (syncServer && typeof runtimeRefs.syncThemeToServer === 'function') {
-    runtimeRefs.syncThemeToServer({
-      customSkin: buildServerSafeCustomSkin(clean),
-      ...(activate ? { uiSkin: 'custom' } : {}),
-    })
+  if (syncServer) {
+    runtimeRefs.localSkinChangedAt = Date.now()
+    if (typeof runtimeRefs.syncThemeToServer === 'function') {
+      runtimeRefs.syncThemeToServer({
+        customSkin: buildServerSafeCustomSkin(clean),
+        ...(activate ? { uiSkin: 'custom' } : {}),
+      })
+    }
   }
 
   if (wallpaperBlob && typeof Blob !== 'undefined' && wallpaperBlob instanceof Blob) {
