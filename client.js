@@ -14002,6 +14002,9 @@ window.__ModuleLoader__.load({
         cursor: default;
       }
       .dnb-sec-reply {
+        max-height: 40vh;
+        overflow-y: auto;
+        overflow-wrap: anywhere;
         margin-bottom: 7px;
         padding: 8px 10px;
         border-radius: 12px;
@@ -14528,7 +14531,7 @@ window.__ModuleLoader__.load({
 
       .dnb-ledger-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
         gap: 6px;
         margin: 6px 0 8px;
       }
@@ -50581,6 +50584,7 @@ window.__ModuleLoader__.load({
               { key: 'chat', label: bi('你问助手', 'Q&A'), item: byCat.chat || {} },
               { key: 'review', label: bi('巡检 / 盯着做', 'Patrol'), item: byCat.review || {} },
               { key: 'dream', label: bi('梦境漫游 / 整理档案', 'Dream Roam'), item: byCat.dream || {} },
+              { key: 'other', label: bi('其他', 'Other'), item: byCat.other || {} },
             ].map(cat =>
               h(
                 'div',
@@ -57115,7 +57119,7 @@ window.__ModuleLoader__.load({
      * ChiefComposerBar component extracted from tabs/chief.js.
      */
 
-    function ChiefComposerBar({ view, barRef, board = null }) {
+    function ChiefComposerBar({ view, barRef, board = null, usageOpen = false }) {
       const fileInputRef = React.useRef(null)
       const [composerFocused, setComposerFocused] = React.useState(false)
       const [composerMultiline, setComposerMultiline] = React.useState(false)
@@ -57557,7 +57561,7 @@ window.__ModuleLoader__.load({
 
 
         // Dismissible Structured Latest Reply Bubble
-        view.secLatestReply
+        !usageOpen && view.secLatestReply
           ? h(
               'div',
               { className: 'dnb-sec-reply' },
@@ -57868,6 +57872,12 @@ window.__ModuleLoader__.load({
             )
           : null,
 
+        h('div', { className: 'dnb-sec-usage-note', style: { fontSize: 11, lineHeight: 1.5, color: 'var(--dnb-text-2)', marginBottom: 4 } },
+          activeTarget === 'lead'
+            ? bi('主对话按宿主权限执行，可能修改文件并消耗模型额度。', 'The main chat uses host permissions and may edit files and consume model credits.')
+            : activeTarget === 'auto'
+              ? bi('提问会消耗模型额度，自动摘要可能额外计费。', 'Questions use model credits. Automatic summaries may cost extra.')
+              : bi('接收方可能调用模型并按自身权限执行任务。', 'Recipients may use model credits and act with their own permissions.')),
         // Compact Target, Permission & Posture Strip (Simple unified posture vs Expert full chips)
         (() => {
           const hasRunningSubagent = targetChips.some(p => p.key !== 'lead' && p.status === 'running')
@@ -82380,7 +82390,7 @@ window.__ModuleLoader__.load({
             stageNode,
           ),
           showFullComposer
-            ? h('div', { className: 'cui-ed-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
+            ? h('div', { className: 'cui-ed-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen }))
             : h(
                 React.Fragment,
                 null,
@@ -82475,7 +82485,7 @@ window.__ModuleLoader__.load({
             ),
           ),
           showFullComposer
-            ? h(ChiefComposerBar, { view, barRef: secBarRef, board })
+            ? h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen })
             : h(
                 React.Fragment,
                 null,
@@ -82561,7 +82571,7 @@ window.__ModuleLoader__.load({
                 bannersNode,
                 stageNode,
                 showFullComposer
-                  ? h('div', { className: 'cui-prm-rim cui-prm-composer-wrap' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
+                  ? h('div', { className: 'cui-prm-rim cui-prm-composer-wrap' }, h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen }))
                   : h(
                       React.Fragment,
                       null,
@@ -82769,7 +82779,7 @@ window.__ModuleLoader__.load({
             stageNode,
           ),
           showFullComposer
-            ? h('div', { className: 'cui-cls-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
+            ? h('div', { className: 'cui-cls-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen }))
             : h(
                 React.Fragment,
                 null,
@@ -82851,7 +82861,7 @@ window.__ModuleLoader__.load({
           ),
         ),
         showFullComposer
-          ? h(ChiefComposerBar, { view, barRef: secBarRef, board })
+          ? h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen })
           : h(
               React.Fragment,
               null,

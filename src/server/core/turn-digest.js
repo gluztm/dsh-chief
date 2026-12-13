@@ -415,7 +415,13 @@ export function collectLiveConversationsDigest(deps, rootId, directory) {
 
       if (m.role === 'assistant') {
         const txt = extractCleanText(m)
-        if (txt) recentAssistant.push(clamp(txt, 380))
+        if (txt) {
+          const limit = peer.kind === 'lead' ? 1600 : 380
+          const head = Math.floor(limit * 0.6)
+          recentAssistant.push(txt.length <= limit
+            ? txt
+            : txt.slice(0, head) + '…[中间内容已省略]…' + txt.slice(head - limit))
+        }
       }
     }
 

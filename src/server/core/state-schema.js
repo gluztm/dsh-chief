@@ -246,6 +246,9 @@ export function classifyChiefLlmCategory(reasonKind = '') {
   }
   if (
     rk === 'ask_chief'
+    || rk === 'ask_chat'
+    || rk === 'voice_chat'
+    || rk === 'quick_status'
     || rk === 'consult_chief'
     || rk === 'blank_explore'
     || rk === 'craft_wall'

@@ -409,6 +409,23 @@ try {
     await new Promise(r => setTimeout(r, 60))
     assert.equal(spawnedRuns.length, idxFail + 1, 'B7 failed Hop 1 must NOT trigger Hop 2 chain relay')
 
+    for (const diagnostic of ['Not logged in', 'Network connection interrupted']) {
+      const start = spawnedRuns.length
+      const run = await netMod.dispatchBubbleHarness(depsMock, {
+        rootId: sidB10, provider: 'codex', text: 'Review the sample', readOnly: true,
+      })
+      assert.equal(run.sandbox, 'read-only')
+      spawnedRuns[start].stderr.pushChunk(diagnostic)
+      spawnedRuns[start].resolveDone({ exitCode: 1 })
+      await new Promise(resolve => setImmediate(resolve))
+      const receipts = depsMock.hostState.recentBubbleRuns.filter(item => item.runId === run.runId)
+      assert.equal(receipts.length, 1)
+      assert.equal(receipts[0].status, 'error')
+      assert.ok(receipts[0].tail.includes(diagnostic))
+      assert.equal(depsMock.hostState.activeBubbleRuns.has(run.runId), false)
+      assert.equal(spawnedRuns.length, start + 1)
+    }
+
     const dDepth = await netMod.dispatchBubbleHarness(depsMock, {
       rootId: sidB10,
       provider: 'codex',

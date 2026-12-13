@@ -319,8 +319,9 @@ export async function askOrCommandChief(deps, {
       imageBlocks,
       savedImagePaths,
     })
+    const recipient = delivery.target || forcedTarget
     const reply = delivery.ok
-      ? `已按你的指定向 ${delivery.target || forcedTarget} ${forcedMode === 'steer' ? '插话' : forcedMode === 'silent' ? '投递备忘纸条' : '递话'}${effectiveImgCount ? `（附带 ${effectiveImgCount} 张图片，原图已落盘）` : ''}${delivery.note ? '（' + delivery.note + '）' : '。'}`
+      ? `已按你的指定向 ${recipient === 'lead' ? '主对话' : recipient} ${forcedMode === 'steer' ? '插话' : forcedMode === 'silent' ? '投递备忘纸条' : '递话'}${effectiveImgCount ? `（附带 ${effectiveImgCount} 张图片，原图已落盘）` : ''}${delivery.note ? '（' + delivery.note + '）' : '。'}`
       : `投递失败：${delivery.error}`
 
     mutateChiefState((s) => {

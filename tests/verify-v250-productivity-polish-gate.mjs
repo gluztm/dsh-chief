@@ -186,6 +186,27 @@ try {
   assert.equal(storeMod.store.secMode, 'followup', 'Q2 non-doing task defaults to followup mode')
 
   const compTree = composerMod.ChiefComposerBar({ view: storeMod.store, board: { tasks: [] } })
+  const { classifyChiefLlmCategory } = await import(modUrl('src/server/core/state-schema.js'))
+  for (const kind of ['ask_chat', 'voice_chat', 'quick_status', 'ask_chief']) {
+    assert.equal(classifyChiefLlmCategory(kind), 'chat')
+  }
+  assert.equal(classifyChiefLlmCategory('chat_summary'), 'review')
+  assert.equal(classifyChiefLlmCategory('unknown'), 'other')
+  const { collectLiveConversationsDigest } = await import(modUrl('src/server/core/turn-digest.js'))
+  const digest = content => collectLiveConversationsDigest({
+    runtime: { get: () => ({ get: () => ({ session: { deriveMessages: () => [{ role: 'assistant', content }] } }) }) },
+  }, 'lead', { targets: [] }).summaryLines.join('')
+  const receipt = '已写入。'.repeat(120) + '[10000, 2, 18800]'
+  assert.ok(digest(receipt).includes(receipt))
+  assert.match(digest('开头' + '记录'.repeat(1800) + '结尾'), /开头.*中间内容已省略.*结尾/s)
+  const replyView = { ...storeMod.store, secTarget: 'auto', secLatestReply: { text: '审查结果' } }
+  const renderBar = (usageOpen, view = replyView) => composerMod.ChiefComposerBar({ view, usageOpen, board: { tasks: [] } })
+  const hasReply = tree => Boolean(findNode(tree, n => n.props?.className === 'dnb-sec-reply'))
+  assert.ok(hasReply(renderBar(false)))
+  assert.ok(!hasReply(renderBar(true)))
+  assert.ok(hasReply(renderBar(false)))
+  assert.match(nodeText(renderBar(false)), /消耗模型额度/)
+  assert.match(nodeText(renderBar(false, { ...replyView, secTarget: 'lead' })), /宿主权限/)
   const quotePill = findNode(compTree, n => n.props && n.props['data-cui-quote-pill'] === '1')
   assert.ok(quotePill, 'Q2 ChiefComposerBar renders .cui-quote-pill when secQuoteTask is set')
   const quoteTxt = nodeText(quotePill)

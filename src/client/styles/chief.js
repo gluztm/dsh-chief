@@ -359,6 +359,9 @@ export const CSS_CHIEF = `
     cursor: default;
   }
   .dnb-sec-reply {
+    max-height: 40vh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
     margin-bottom: 7px;
     padding: 8px 10px;
     border-radius: 12px;
@@ -885,7 +888,7 @@ export const CSS_CHIEF = `
 
   .dnb-ledger-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
     gap: 6px;
     margin: 6px 0 8px;
   }

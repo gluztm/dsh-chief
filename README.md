@@ -45,7 +45,7 @@
 
 ## 30 秒上手
 
-1. **安装插件**（在 [DSH 插件市场](https://www.dsh.so/zh/artifact/dsh-chief/) 搜 **`dsh-chief`** 一键安装，或运行下方命令；网页版把 `desktop` 换成 `web`）：
+1. **安装插件**（在 [DSH 插件市场](https://www.dsh.so/zh/artifact/dsh-chief/) 搜 **`dsh-chief`** 一键安装）。以下命令适用于桌面版自带的 CLI。通过 npm 安装的独立 CLI 不能管理桌面配置，网页版可将 `desktop` 换成 `web`。
    ```bash
    dsh plugin --profile desktop add dsh-chief
    ```

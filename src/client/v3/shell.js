@@ -2373,7 +2373,7 @@ export function CuiWorkbench({
         stageNode,
       ),
       showFullComposer
-        ? h('div', { className: 'cui-ed-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
+        ? h('div', { className: 'cui-ed-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen }))
         : h(
             React.Fragment,
             null,
@@ -2468,7 +2468,7 @@ export function CuiWorkbench({
         ),
       ),
       showFullComposer
-        ? h(ChiefComposerBar, { view, barRef: secBarRef, board })
+        ? h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen })
         : h(
             React.Fragment,
             null,
@@ -2554,7 +2554,7 @@ export function CuiWorkbench({
             bannersNode,
             stageNode,
             showFullComposer
-              ? h('div', { className: 'cui-prm-rim cui-prm-composer-wrap' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
+              ? h('div', { className: 'cui-prm-rim cui-prm-composer-wrap' }, h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen }))
               : h(
                   React.Fragment,
                   null,
@@ -2762,7 +2762,7 @@ export function CuiWorkbench({
         stageNode,
       ),
       showFullComposer
-        ? h('div', { className: 'cui-cls-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board }))
+        ? h('div', { className: 'cui-cls-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen }))
         : h(
             React.Fragment,
             null,
@@ -2844,7 +2844,7 @@ export function CuiWorkbench({
       ),
     ),
     showFullComposer
-      ? h(ChiefComposerBar, { view, barRef: secBarRef, board })
+      ? h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen })
       : h(
           React.Fragment,
           null,

@@ -202,6 +202,7 @@ export async function buildChiefAskPromptContext({
           ]
         : []
     })(),
+    '复核时区分原始输入、计算结果和预期值。逐项核对完整回执，省略处的信息只能标为未知。用例须符合实际接口。文件回读仅证明已写入，只有明确的测试执行结果才能证明测试通过。',
     '## 用户刚刚对你说的话：',
     input,
     ...(_resumeCtx && _resumeCtx.resumeTaskId

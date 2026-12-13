@@ -1684,6 +1684,7 @@ export function HandoffTab({ view, themeId = '' }) {
           { key: 'chat', label: bi('你问助手', 'Q&A'), item: byCat.chat || {} },
           { key: 'review', label: bi('巡检 / 盯着做', 'Patrol'), item: byCat.review || {} },
           { key: 'dream', label: bi('梦境漫游 / 整理档案', 'Dream Roam'), item: byCat.dream || {} },
+          { key: 'other', label: bi('其他', 'Other'), item: byCat.other || {} },
         ].map(cat =>
           h(
             'div',

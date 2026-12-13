@@ -45,7 +45,7 @@ In DeepSeek Harness (DSH), the main chat focuses on reading code, editing files,
 
 ## Quick Start (30s)
 
-1. **Install the plugin** (search **`dsh-chief`** in the [DSH Plugin Market](https://www.dsh.so/artifact/dsh-chief/), or run below; replace `desktop` with `web` for the web profile):
+1. **Install the plugin** (search **`dsh-chief`** in the [DSH Plugin Market](https://www.dsh.so/artifact/dsh-chief/)). The commands below require the CLI installed by the desktop app. The standalone npm CLI cannot manage the desktop profile. For the web profile, replace `desktop` with `web`.
    ```bash
    dsh plugin --profile desktop add dsh-chief
    ```

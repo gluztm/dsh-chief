@@ -19,7 +19,7 @@ import { Icon, renderStructuredText } from '../components/common.js'
 import { ChiefTacticalMenu } from './chief-tactical-menu.js'
 import { ChiefBlockerBar } from '../v3/blocker-bar.js'
 
-export function ChiefComposerBar({ view, barRef, board = null }) {
+export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false }) {
   const fileInputRef = React.useRef(null)
   const [composerFocused, setComposerFocused] = React.useState(false)
   const [composerMultiline, setComposerMultiline] = React.useState(false)
@@ -461,7 +461,7 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
 
 
     // Dismissible Structured Latest Reply Bubble
-    view.secLatestReply
+    !usageOpen && view.secLatestReply
       ? h(
           'div',
           { className: 'dnb-sec-reply' },
@@ -772,6 +772,12 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
         )
       : null,
 
+    h('div', { className: 'dnb-sec-usage-note', style: { fontSize: 11, lineHeight: 1.5, color: 'var(--dnb-text-2)', marginBottom: 4 } },
+      activeTarget === 'lead'
+        ? bi('主对话按宿主权限执行，可能修改文件并消耗模型额度。', 'The main chat uses host permissions and may edit files and consume model credits.')
+        : activeTarget === 'auto'
+          ? bi('提问会消耗模型额度，自动摘要可能额外计费。', 'Questions use model credits. Automatic summaries may cost extra.')
+          : bi('接收方可能调用模型并按自身权限执行任务。', 'Recipients may use model credits and act with their own permissions.')),
     // Compact Target, Permission & Posture Strip (Simple unified posture vs Expert full chips)
     (() => {
       const hasRunningSubagent = targetChips.some(p => p.key !== 'lead' && p.status === 'running')
