@@ -25,6 +25,11 @@ const NAV_LAYOUT_STORAGE_KEY = 'dsh-chief:nav-layout'
 const HOST_GLASS_STORAGE_KEY = 'dsh-chief:host-glass'
 const FONT_SCALE_STORAGE_KEY = 'dsh-chief:font-scale'
 const CLAUDE_FONT_STORAGE_KEY = 'dsh-chief:claude-font'
+const UI_EXPERIENCE_MODE_KEY = 'dsh-chief:ui-experience-mode'
+const CUSTOM_NAV_ICONS_KEY = 'dsh-chief:custom-nav-icons'
+
+export const CUI_ALL_PRIMARY_NAV_KEYS = ['chief', 'tasks', 'missions', 'peers', 'archive', 'extmem']
+export const CUI_ALL_TOOL_NAV_KEYS = ['boundaries', 'extensions', 'portability', 'theme', 'settings']
 
 export function readSavedHostGlass() {
   try {
@@ -63,6 +68,50 @@ export function readSavedClaudeFont() {
     }
   } catch {}
   return 'official'
+}
+
+export function normalizeUiExperienceMode(raw) {
+  return String(raw || '').trim().toLowerCase() === 'expert' ? 'expert' : 'simple'
+}
+
+export function readSavedUiExperienceMode() {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      const raw = localStorage.getItem(UI_EXPERIENCE_MODE_KEY)
+      if (raw) return normalizeUiExperienceMode(raw)
+    }
+  } catch {}
+  return 'simple'
+}
+
+export function normalizeCustomNavIcons(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const rawPrimary = Array.isArray(raw.primary) ? raw.primary : []
+  const rawTools = Array.isArray(raw.tools) ? raw.tools : []
+  const primarySet = new Set(CUI_ALL_PRIMARY_NAV_KEYS)
+  const toolSet = new Set(CUI_ALL_TOOL_NAV_KEYS)
+  const primary = []
+  for (const k of rawPrimary) {
+    const clean = String(k || '').trim()
+    if (primarySet.has(clean) && !primary.includes(clean)) primary.push(clean)
+  }
+  if (!primary.includes('chief')) primary.unshift('chief')
+  const tools = []
+  for (const k of rawTools) {
+    const clean = String(k || '').trim()
+    if (toolSet.has(clean) && !tools.includes(clean)) tools.push(clean)
+  }
+  return { primary, tools }
+}
+
+export function readSavedCustomNavIcons() {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      const raw = localStorage.getItem(CUSTOM_NAV_ICONS_KEY)
+      if (raw) return normalizeCustomNavIcons(JSON.parse(raw))
+    }
+  } catch {}
+  return null
 }
 
 export function normalizeNavLayout(raw) {
@@ -252,6 +301,8 @@ export const store = {
       handsFreeVad: false,
       vadSilenceMs: 1300,
     },
+    stt: null,
+    missionMeta: null,
     remotePager: {
       enabled: false,
       channel: 'feishu',
@@ -399,17 +450,28 @@ export const store = {
   autoPilotConfirmOpen: false,
   awayPresetModalOpen: false,
   awayPresetAgreed: false,
+  missionSwapModalOpen: false,
+  missionsCatalog: [],
+  liveSessionsPulse: [],
+  missionNewOpen: false,
+  missionNewTitle: '',
+  missionNewCwd: '',
+  missionNewObj: '',
+  missionClaimDismissed: {},
+  mainPageMode: 'workbench',
   uiLangPref: readSavedUiLang(),
   uiSkin: readSavedUiSkin(),
   navLayout: readSavedNavLayout(),
   hostGlass: readSavedHostGlass(),
   fontScale: readSavedFontScale(),
   claudeFont: readSavedClaudeFont(),
+  uiExperienceMode: readSavedUiExperienceMode(),
+  customNavIcons: readSavedCustomNavIcons(),
   chiefSubTab: 'all',
   tasksSubTab: 'plan',
-  peersSubTab: 'all',
   boundSubTab: 'walls',
   extMemSubTab: 'book',
+  diyLocalPage: 'skin',
   customSkin: readSavedCustomSkin(),
   customThemeModalOpen: false,
   skinMenuOpen: false,
@@ -419,6 +481,7 @@ export const store = {
   settingsOpen: false,
   themeOpen: false,
   themeStudioTab: 'presets',
+  diyWorkshopTab: 'hub',
   chiefRiskModalOpen: false,
   chiefRiskAgreed: false,
   chiefRiskBusy: false,
@@ -933,6 +996,139 @@ export function saveUiSkin(nextSkin, { syncServer = true } = {}) {
   return clean
 }
 
+export function saveUiExperienceMode(mode, { silent = false } = {}) {
+  const next = normalizeUiExperienceMode(mode)
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(UI_EXPERIENCE_MODE_KEY, next)
+    }
+  } catch {}
+  patch({
+    uiExperienceMode: next,
+    ...(silent
+      ? {}
+      : {
+          notice: next === 'expert'
+            ? '已切到专家模式，权限不变'
+            : '已切到精简模式，权限不变',
+        }),
+  })
+  return next
+}
+
+export function saveCustomNavIcons(next, { silent = false, noticeText = '' } = {}) {
+  if (next == null) {
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
+        localStorage.removeItem(CUSTOM_NAV_ICONS_KEY)
+      }
+    } catch {}
+    patch({
+      customNavIcons: null,
+      ...(silent ? {} : { notice: noticeText || '✦ 边栏图标已恢复默认（自动跟随精简/专家视图）' }),
+    })
+    return null
+  }
+  const clean = normalizeCustomNavIcons(next)
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(CUSTOM_NAV_ICONS_KEY, JSON.stringify(clean))
+    }
+  } catch {}
+  patch({
+    customNavIcons: clean,
+    ...(silent ? {} : { notice: noticeText || '✦ 已更新自定义边栏图标' }),
+  })
+  return clean
+}
+
+export function toggleCustomNavIcon(group, key, fallbackCurrent = null, label = '') {
+  const grp = group === 'tools' ? 'tools' : 'primary'
+  const cleanKey = String(key || '').trim()
+  if (grp === 'primary' && cleanKey === 'chief') return store.customNavIcons
+  const base = store.customNavIcons
+    ? { primary: [...store.customNavIcons.primary], tools: [...store.customNavIcons.tools] }
+    : normalizeCustomNavIcons(fallbackCurrent || { primary: ['chief', 'tasks', 'missions'], tools: ['settings'] })
+  const list = base[grp]
+  const idx = list.indexOf(cleanKey)
+  const tag = label ? `「${label}」` : ''
+  let noticeText = ''
+  if (idx >= 0) {
+    list.splice(idx, 1)
+    noticeText = `已将${tag}从边栏收进「更多功能」抽屉`
+  } else {
+    list.push(cleanKey)
+    noticeText = `✦ 已将${tag}放到边栏`
+  }
+  return saveCustomNavIcons(base, { noticeText })
+}
+
+export function reorderCustomNavIcon(group, sourceKey, targetKey, fallbackCurrent = null, { silent = true } = {}) {
+  const grp = group === 'tools' ? 'tools' : 'primary'
+  const src = String(sourceKey || '').trim()
+  const tgt = String(targetKey || '').trim()
+  if (!src || src === tgt) return store.customNavIcons
+  if (grp === 'primary' && src === 'chief') return store.customNavIcons
+  const validSet = new Set(grp === 'tools' ? CUI_ALL_TOOL_NAV_KEYS : CUI_ALL_PRIMARY_NAV_KEYS)
+  if (!validSet.has(src)) return store.customNavIcons
+  const base = store.customNavIcons
+    ? { primary: [...store.customNavIcons.primary], tools: [...store.customNavIcons.tools] }
+    : normalizeCustomNavIcons(fallbackCurrent || { primary: ['chief', 'tasks', 'missions'], tools: ['settings'] })
+  const prev = base[grp]
+  const srcIdx = prev.indexOf(src)
+  const tgtIdx = tgt ? prev.indexOf(tgt) : -1
+  const list = [...prev]
+  if (srcIdx >= 0 && tgtIdx >= 0) {
+    const pos = grp === 'primary' ? Math.max(1, tgtIdx) : tgtIdx
+    if (pos === srcIdx) return store.customNavIcons
+    list.splice(srcIdx, 1)
+    list.splice(pos, 0, src)
+  } else {
+    if (srcIdx >= 0) list.splice(srcIdx, 1)
+    const rawPos = tgtIdx >= 0 ? tgtIdx : list.length
+    const pos = grp === 'primary' ? Math.max(1, rawPos) : rawPos
+    list.splice(pos, 0, src)
+  }
+  base[grp] = list
+  return saveCustomNavIcons(base, {
+    silent,
+    noticeText: silent ? '' : '✦ 已拖动调整边栏图标顺序',
+  })
+}
+
+export function pinCustomNavIconAt(group, key, targetIndex = -1, fallbackCurrent = null, label = '') {
+  const grp = group === 'tools' ? 'tools' : 'primary'
+  const cleanKey = String(key || '').trim()
+  const validSet = new Set(grp === 'tools' ? CUI_ALL_TOOL_NAV_KEYS : CUI_ALL_PRIMARY_NAV_KEYS)
+  if (!validSet.has(cleanKey)) return store.customNavIcons
+  const base = store.customNavIcons
+    ? { primary: [...store.customNavIcons.primary], tools: [...store.customNavIcons.tools] }
+    : normalizeCustomNavIcons(fallbackCurrent || { primary: ['chief', 'tasks', 'missions'], tools: ['settings'] })
+  const list = base[grp].filter(k => k !== cleanKey)
+  let pos = Number.isFinite(targetIndex) && targetIndex >= 0 ? Math.min(list.length, Math.round(targetIndex)) : list.length
+  if (grp === 'primary') pos = Math.max(1, pos)
+  list.splice(pos, 0, cleanKey)
+  base[grp] = list
+  const tag = label ? `「${label}」` : ''
+  return saveCustomNavIcons(base, { noticeText: `✦ 已将${tag}拖入边栏` })
+}
+
+export function unpinCustomNavIcon(group, key, fallbackCurrent = null, label = '') {
+  const grp = group === 'tools' ? 'tools' : 'primary'
+  const cleanKey = String(key || '').trim()
+  if (grp === 'primary' && cleanKey === 'chief') return store.customNavIcons
+  const base = store.customNavIcons
+    ? { primary: [...store.customNavIcons.primary], tools: [...store.customNavIcons.tools] }
+    : normalizeCustomNavIcons(fallbackCurrent || { primary: ['chief', 'tasks', 'missions'], tools: ['settings'] })
+  base[grp] = base[grp].filter(k => k !== cleanKey)
+  const tag = label ? `「${label}」` : ''
+  return saveCustomNavIcons(base, { noticeText: `已将${tag}从边栏收进「更多功能」抽屉` })
+}
+
+export function resetCustomNavIcons() {
+  return saveCustomNavIcons(null)
+}
+
 let wallpaperHydrating = false
 
 export async function hydrateCustomSkinWallpaper() {
@@ -947,7 +1143,12 @@ export async function hydrateCustomSkinWallpaper() {
     if (latest.bgImageStorage !== 'idb' || latest.bgImageUrl) return latest
     const objUrl = createManagedWallpaperUrl(blob)
     if (!objUrl) return latest
-    const hydrated = normalizeCustomSkinConfig({ ...latest, bgImageUrl: objUrl, bgImageStorage: 'idb' })
+    const hydrated = normalizeCustomSkinConfig({
+      ...latest,
+      bgImageUrl: objUrl,
+      bgImageStorage: 'idb',
+      bgMediaType: (blob.type && blob.type.startsWith('video/')) ? 'video' : (latest.bgMediaType || 'image'),
+    })
     applyCustomSkinStyle(hydrated)
     patch({ customSkin: hydrated })
     return hydrated
@@ -961,17 +1162,23 @@ export async function hydrateCustomSkinWallpaper() {
 export function buildServerSafeCustomSkin(skin) {
   if (!skin || typeof skin !== 'object') return null
   const isInlineImg = skin.bgImageStorage === 'inline' && typeof skin.bgImageUrl === 'string' && skin.bgImageUrl.startsWith('data:image/')
+  const isHttpsMedia = skin.bgImageStorage === 'https' && typeof skin.bgImageUrl === 'string' && skin.bgImageUrl.startsWith('https://')
   return {
     name: skin.name || '流光定制',
     accentHex: skin.accentHex,
     secondaryHex: skin.secondaryHex,
     warmHex: skin.warmHex,
     bgTintHex: skin.bgTintHex,
-    bgImageUrl: isInlineImg ? skin.bgImageUrl : '',
-    bgImageStorage: isInlineImg ? 'inline' : '',
+    bgImageUrl: (isInlineImg || isHttpsMedia) ? skin.bgImageUrl : '',
+    bgImageStorage: isInlineImg ? 'inline' : (isHttpsMedia ? 'https' : ''),
+    bgMediaType: skin.bgMediaType === 'video' ? 'video' : 'image',
+    bgVideoMuted: skin.bgVideoMuted !== false,
+    bgVideoVolume: Number(skin.bgVideoVolume ?? 0.35),
     bgImageEnabled: skin.bgImageEnabled !== false,
     bgImageOpacity: skin.bgImageOpacity,
     bgImageBlur: skin.bgImageBlur,
+    bgImageDim: skin.bgImageDim,
+    bgImageFit: skin.bgImageFit,
     ambientGlow: skin.ambientGlow !== false,
     radius: skin.radius,
     serifTitle: Boolean(skin.serifTitle),
@@ -979,6 +1186,40 @@ export function buildServerSafeCustomSkin(skin) {
     source: skin.source || 'manual',
     updatedAt: Number(skin.updatedAt) || Date.now(),
   }
+}
+
+export function bridgeOptionalHostPluginFaces(ctx) {
+  if (!ctx || typeof ctx.inject !== 'function') return
+  try {
+    ctx.inject(['remote.pluginManager'], sub => {
+      const pm = (sub && sub.remote && sub.remote.pluginManager)
+        || (sub && typeof sub.get === 'function' && sub.get('remote.pluginManager'))
+        || null
+      if (pm && typeof pm.installBundle === 'function') {
+        runtimeRefs.pluginManager = pm
+        if (typeof sub.effect === 'function') {
+          sub.effect(() => () => {
+            if (runtimeRefs.pluginManager === pm) runtimeRefs.pluginManager = null
+          })
+        }
+      }
+    })
+  } catch {}
+  try {
+    ctx.inject(['pluginNavigation'], sub => {
+      const nav = (sub && sub.pluginNavigation)
+        || (sub && typeof sub.get === 'function' && sub.get('pluginNavigation'))
+        || null
+      if (nav && typeof nav.openBundle === 'function') {
+        runtimeRefs.pluginNavigation = nav
+        if (typeof sub.effect === 'function') {
+          sub.effect(() => () => {
+            if (runtimeRefs.pluginNavigation === nav) runtimeRefs.pluginNavigation = null
+          })
+        }
+      }
+    })
+  } catch {}
 }
 
 export function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = undefined, syncServer = true } = {}) {
@@ -1005,6 +1246,7 @@ export function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = u
   if (wallpaperBlob && typeof Blob !== 'undefined' && wallpaperBlob instanceof Blob) {
     void saveCustomWallpaperBlob(wallpaperBlob).then(async idbRes => {
       if (idbRes && idbRes.ok) return
+      if (String(wallpaperBlob.type || '').startsWith('video/')) return
       const inlineUrl = await buildInlineWallpaperFallback(wallpaperBlob)
       if (!inlineUrl) return
       const fallbackCfg = writeSavedCustomSkin({
@@ -1041,7 +1283,27 @@ export function openThemeStudio(subTab = '') {
 }
 
 export function openCustomThemeModal() {
-  openThemeStudio('diy')
+  openDiyWorkshop('skin-diy', 'skin')
+}
+
+export function openDiyWorkshop(subTab = 'hub', localPage = '') {
+  applyCustomSkinStyle(store.customSkin)
+  void hydrateCustomSkinWallpaper()
+  const targetSub = (subTab === 'skin-diy' || subTab === 'plugins') ? subTab : 'hub'
+  const validLocal = ['skin', 'prompts', 'walls'].includes(localPage) ? localPage : ''
+  patch({
+    tab: 'extensions',
+    diyWorkshopTab: targetSub,
+    ...(validLocal ? { diyLocalPage: validLocal } : {}),
+    settingsOpen: false,
+    themeOpen: false,
+    skinMenuOpen: false,
+    customThemeModalOpen: false,
+    secModelMenuOpen: false,
+    secPaceMenuOpen: false,
+    secPermMenuOpen: false,
+    tacticalMenuOpen: false,
+  })
 }
 
 export function saveNavLayout(nextLayout) {

@@ -276,12 +276,20 @@ export const CSS_CUI_LINEN = `
     height: 40px;
     display: flex;
     align-items: stretch;
-    gap: 20px;
+    gap: 14px;
     overflow-x: auto;
     scrollbar-width: none;
   }
   .cui-ed-nav-tabs::-webkit-scrollbar {
     display: none;
+  }
+  .cui-ed-nav-tools {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+    padding-left: 8px;
   }
   .cui-ed-tab {
     position: relative;
@@ -303,6 +311,12 @@ export const CSS_CUI_LINEN = `
   .cui-ed-tab:hover {
     color: var(--cui-text);
   }
+  .cui-ed-tab:focus-visible {
+    outline: none;
+    color: var(--cui-text);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
   .cui-ed-tab[data-active="1"] {
     color: var(--cui-text);
     font-weight: 600;
@@ -319,17 +333,24 @@ export const CSS_CUI_LINEN = `
   }
   .cui-ed-tab-cnt {
     font-family: var(--cui-font-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 10.5px;
     color: var(--cui-accent);
   }
-  .cui-ed-tab-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--cui-green);
+  .cui-ed-tab[data-mem-off="1"] {
+    color: var(--cui-faint);
+    opacity: 0.46;
+    filter: grayscale(1);
   }
-  .cui-ed-tab-dot[data-tone="warn"] {
-    background: var(--cui-red);
+  .cui-ed-tab[data-mem-off="1"]:hover {
+    opacity: 0.76;
+  }
+  .cui-ed-tab[data-mem-off="1"][data-active="1"] {
+    color: var(--cui-muted);
+    opacity: 0.68;
+  }
+  .cui-ed-tab[data-mem-off="1"][data-active="1"]::after {
+    background: var(--cui-muted);
   }
   .cui-ed-shell .cui-stage {
     padding: 14px 18px 68px;
@@ -338,7 +359,7 @@ export const CSS_CUI_LINEN = `
   /* Jade / Warm-Stone Slider Segmented Control */
   .cui-ed-seg {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--cui-seg-cols, 2), minmax(0, 1fr));
     gap: 3px;
     padding: 3.5px;
     border-radius: 999px;
@@ -349,7 +370,7 @@ export const CSS_CUI_LINEN = `
     border-radius: 999px;
     height: 31px;
     font-family: var(--cui-font-sans);
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--cui-muted);
   }

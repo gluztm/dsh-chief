@@ -13,6 +13,8 @@
  */
 
 import { createBoardStore } from './src/server/board/board-store.js'
+import { createMissionStore } from './src/server/board/mission-store.js'
+import { registerMissionIdResolver, registerRetiredSessionChecker } from './src/server/core/chief-state.js'
 import { createModelTools } from './src/server/core/model-tools.js'
 import { createApiRoutes } from './src/server/core/api-routes.js'
 import { createBoardActions } from './src/server/board/board-actions.js'
@@ -81,6 +83,12 @@ const deps = {
 // 1) Storage layer: single `caches` Map and `heldLocks` Set for the process
 const boardStore = createBoardStore(deps)
 Object.assign(deps, boardStore)
+
+// 1b) Mission store: logical Mission <-> disposable Session pointer layer (ADR-08)
+const missionStore = createMissionStore(deps)
+Object.assign(deps, missionStore)
+registerMissionIdResolver(missionStore.resolveMissionId)
+registerRetiredSessionChecker(missionStore.isRetiredSession)
 
 // 2) Subagent & workspace runtime bridge
 const subagentRuntime = createSubagentRuntime(deps)

@@ -20,6 +20,8 @@ import {
   computeClusterSig,
   emptyWorkspace,
   ensureWorkspace,
+  ensureMissionWorkspace,
+  getMissionWorkspace,
   clusterView,
   shortAgentBriefName,
   stripCheckpointNoise,
@@ -30,7 +32,7 @@ import {
   summarizeLlmLedger,
   stripModelControlMarkup,
 } from './chief-state.js'
-import { redactExternalMemoryConfigForUi, redactTtsConfigForUi, redactPagerConfigForUi } from './state-schema.js'
+import { redactExternalMemoryConfigForUi, redactTtsConfigForUi, redactSttConfigForUi, redactPagerConfigForUi } from './state-schema.js'
 import { resolveProjectKey } from '../memory/archives.js'
 import { getExternalMemoryRuntimeStatus } from '../memory/external-memory.js'
 import { listChiefModels, callChiefLlm } from './chief-models.js'
@@ -415,6 +417,111 @@ function buildFallbackNarrative({ board, facts, targets, peerProgress = [], conc
 
 export const summarizingLocks = new Map()
 
+const PROGRESS_TITLE_PLACEHOLDERS = [
+  /^尚无沉淀摘要/,
+  /^当前会话刚启动/,
+  /^按你的当前指令推进任务/,
+  /^未命名/,
+]
+
+function cleanProgressTitleCandidate(raw) {
+  let s = String(raw || '')
+    .replace(/\r/g, '')
+    .trim()
+    .replace(/^[-*•·]\s+/, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^【[^】]{1,16}】\s*[：:]?\s*/, '')
+    .replace(/^(?:已全部完成|已完成|推进中|核心进展|最新进展|总目标|当前状态|当前阶段|关键结论|协同通过|认知已修正|勘误已闭环)\s*[：:]\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!s) return ''
+  // Prefer the first concise clause when separated by full-stop / semicolon / em-dash
+  const clause = s.split(/[。；;\n]|——/)[0].trim()
+  if (clause.length >= 6) s = clause
+  s = s.replace(/[，,、：:；;。.\-—\s]+$/, '').trim()
+  if (!s || s.length < 2) return ''
+  if (PROGRESS_TITLE_PLACEHOLDERS.some(re => re.test(s))) return ''
+  return s.length > 28 ? `${s.slice(0, 27).trim()}…` : s
+}
+
+/** Derive a concise, up-to-date conversation title from the latest refreshed progress summary. */
+export function deriveSessionTitleFromProgress({ narrativeText = '', board = null, liveDigest = null } = {}) {
+  const lines = String(narrativeText || '').replace(/\r\n/g, '\n').split('\n')
+  const preferredBullets = []
+  const otherBullets = []
+  let inPreferredSection = false
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    if (!line) continue
+    if (/^#{1,3}\s+/.test(line)) {
+      inPreferredSection = /(?:核心进展|核心目标|当前阶段|当前进展|关键结论|总目标)/.test(line)
+      continue
+    }
+    if (/^[-*•]\s+/.test(line)) {
+      const cleaned = cleanProgressTitleCandidate(line)
+      if (!cleaned) continue
+      if (inPreferredSection) preferredBullets.push(cleaned)
+      else otherBullets.push(cleaned)
+    }
+  }
+  if (preferredBullets.length > 0) return preferredBullets[0]
+  if (otherBullets.length > 0) return otherBullets[0]
+
+  const obj = cleanProgressTitleCandidate(resolveEffectiveSessionObjective(board))
+  if (obj) return obj
+
+  const tasks = Array.isArray(board && board.tasks) ? board.tasks : []
+  const activeTask = tasks.find(t => t && (t.status === 'doing' || t.status === 'blocked')) || tasks.find(t => t && t.status === 'todo')
+  const taskTitle = cleanProgressTitleCandidate(activeTask && activeTask.title)
+  if (taskTitle) return taskTitle
+
+  const leadLive = Array.isArray(liveDigest && liveDigest.entries)
+    ? (liveDigest.entries.find(e => e && e.kind === 'lead') || liveDigest.entries[0] || null)
+    : null
+  const liveTitle = cleanProgressTitleCandidate(leadLive && (leadLive.lastUser || leadLive.openingUser))
+  if (liveTitle) return liveTitle
+  return ''
+}
+
+/** Rename the live DSH host session on every progress refresh so the left sidebar title stays fresh. */
+async function syncHostSessionTitleFromProgress(deps, rootId, { narrativeText = '', board = null, liveDigest = null } = {}) {
+  try {
+    const sid = String(rootId || '').trim()
+    if (!sid || sid === 'global') return false
+    const runtime = deps && deps.runtime
+    if (!runtime || typeof runtime.get !== 'function') return false
+    const titleSvc = runtime.get('sessionTitle')
+    if (!titleSvc || typeof titleSvc.rename !== 'function') return false
+
+    const nextTitle = deriveSessionTitleFromProgress({ narrativeText, board, liveDigest })
+    if (!nextTitle) return false
+
+    let sessionObj = null
+    const agents = runtime.get('agents')
+    const directAgent = agents && typeof agents.get === 'function' ? agents.get(sid) : null
+    if (directAgent && directAgent.session) {
+      sessionObj = directAgent.session
+    } else {
+      const sc = runtime.get('sessionController')
+      if (sc && typeof sc.resolveAgent === 'function') {
+        const resolved = await sc.resolveAgent(sid).catch(() => null)
+        if (resolved && resolved.session) sessionObj = resolved.session
+      }
+    }
+    if (!sessionObj) return false
+
+    const curSnap = typeof titleSvc.get === 'function' ? titleSvc.get(sessionObj) : null
+    const curTitle = String((curSnap && curSnap.title) || '').trim()
+    if (curTitle === nextTitle) return false
+
+    await Promise.resolve(titleSvc.rename(sessionObj, nextTitle))
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function getChiefView(deps, sessionId, { regenerate = false, autoSummarize = false, chatTriggered = false, syncHandoff = undefined, _skipAutoPilotCheck = false } = {}) {
   const rootId = deps.resolveRootSessionId(sessionId) || String(sessionId || 'global')
   const directory = await listPeerDirectory(deps, rootId)
@@ -485,7 +592,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
       if (res.ok && res.text) {
         const finalNarText = isConciseBrief ? sanitizeConciseBriefText(res.text) : res.text
         mutateChiefState((s) => {
-          const ws = ensureWorkspace(s, rootId)
+          const ws = ensureMissionWorkspace(s, rootId)
           ws.narrative = {
             hash: inputHash,
             text: finalNarText,
@@ -495,6 +602,11 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
             formatRev: SUMMARY_FORMAT_REV,
             conciseBrief: isConciseBrief,
           }
+        })
+        await syncHostSessionTitleFromProgress(deps, rootId, {
+          narrativeText: finalNarText,
+          board,
+          liveDigest,
         })
       }
     })().finally(() => {
@@ -515,6 +627,14 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
   const narrativeText = canUseSavedNarrative
     ? (isConciseBrief ? sanitizeConciseBriefText(latestView.narrative.text) : latestView.narrative.text)
     : buildFallbackNarrative({ board, facts: latestView.facts, targets: directory.targets, peerProgress, conciseBrief: isConciseBrief, suggestions: latestView.suggestions, liveDigest })
+
+  if (regenerate) {
+    await syncHostSessionTitleFromProgress(deps, rootId, {
+      narrativeText,
+      board,
+      liveDigest,
+    })
+  }
 
   // Optional 1-click Handoff Packet Sync on Digest regeneration or explicit sync request (strictly blocked if pinned by human!)
   let handoffSyncResult = null
@@ -580,6 +700,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
   const finalState = loadChiefState()
   const finalView = clusterView(finalState, rootId)
   const ownWs = (finalState.workspaces && finalState.workspaces[rootId]) || emptyWorkspace()
+  const riverWs = getMissionWorkspace(finalState, rootId) || ownWs
   const effectiveConfig = resolveWorkspaceConfig(finalState, rootId)
   const wsCwd = resolveSessionWorkspaceCwd(deps, rootId)
   const extMemRedacted = redactExternalMemoryConfigForUi(effectiveConfig.externalMemory)
@@ -590,10 +711,10 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
   })
   const narrativeAt = hasLatestSaved
     ? (latestView.narrative.at || 0)
-    : (ownWs.narrative && ownWs.narrative.at ? ownWs.narrative.at : (board.updatedAt || 0))
-  const canUseFinalNarrative = Boolean(rawInput && ownWs.narrative && ownWs.narrative.text && isClusterSigValid(ownWs.narrative) && Boolean(ownWs.narrative.conciseBrief) === isConciseBrief)
+    : (riverWs.narrative && riverWs.narrative.at ? riverWs.narrative.at : (board.updatedAt || 0))
+  const canUseFinalNarrative = Boolean(rawInput && riverWs.narrative && riverWs.narrative.text && isClusterSigValid(riverWs.narrative) && Boolean(riverWs.narrative.conciseBrief) === isConciseBrief)
   const finalNarrativeText = canUseFinalNarrative
-    ? (isConciseBrief ? sanitizeConciseBriefText(ownWs.narrative.text) : ownWs.narrative.text)
+    ? (isConciseBrief ? sanitizeConciseBriefText(riverWs.narrative.text) : riverWs.narrative.text)
     : narrativeText
   const coldResume = rootId && rootId !== 'global'
     ? evaluateColdResumeStateSync(deps, { sessionId: rootId, state: finalState, board })
@@ -621,6 +742,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
       ...effectiveConfig,
       externalMemory: extMemRedacted,
       tts: redactTtsConfigForUi(effectiveConfig.tts),
+      stt: redactSttConfigForUi(effectiveConfig.stt),
       remotePager: redactPagerConfigForUi(effectiveConfig.remotePager),
       chiefName: effectiveConfig.chiefName || '',
     },
@@ -637,12 +759,12 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     narrative: {
       text: finalNarrativeText,
       at: narrativeAt,
-      byModel: hasLatestSaved ? (latestView.narrative.byModel || '') : ((ownWs.narrative && ownWs.narrative.byModel) || ''),
+      byModel: hasLatestSaved ? (latestView.narrative.byModel || '') : ((riverWs.narrative && riverWs.narrative.byModel) || ''),
       clusterSig: currentSig,
-      isLiveZeroToken: !hasLatestSaved && !(ownWs.narrative && ownWs.narrative.text),
-      hasUnsummarizedChanges: Boolean(rawInput && !latestFresh && !(ownWs.narrative && ownWs.narrative.hash === inputHash)),
+      isLiveZeroToken: !hasLatestSaved && !(riverWs.narrative && riverWs.narrative.text),
+      hasUnsummarizedChanges: Boolean(rawInput && !latestFresh && !(riverWs.narrative && riverWs.narrative.hash === inputHash)),
       summarizing: summarizingLocks.has(rootId),
-      fresh: latestFresh || Boolean(ownWs.narrative && ownWs.narrative.hash === inputHash),
+      fresh: latestFresh || Boolean(riverWs.narrative && riverWs.narrative.hash === inputHash),
     },
     ...(handoffSyncResult ? { handoffSyncResult } : {}),
     facts: finalView.facts.slice().reverse(),
@@ -659,7 +781,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     otherSessions: directory.otherSessions,
     cluster: directory.cluster,
     peerProgress,
-    flippedPrecipitatedIds: (ownWs.flippedPrecipitatedIds || []).slice(),
+    flippedPrecipitatedIds: (riverWs.flippedPrecipitatedIds || []).slice(),
     runtimeGuard: { ...ownWs.runtimeGuard },
     chiefRiskAck: ownWs.chiefRiskAck ? { ...ownWs.chiefRiskAck } : null,
     pendingApprovals: (Array.isArray(ownWs.pendingApprovals) ? ownWs.pendingApprovals : []).slice(-15).reverse(),

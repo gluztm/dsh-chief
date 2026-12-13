@@ -191,11 +191,20 @@ async function run() {
     assert.equal(blockedWatchdogL2.ok, false)
     assert.equal(blockedWatchdogL2.skipped, 'auto-silent-not-allowed', 'H1 watchdog_auto_silent must block non-L3 auto-trim')
 
+    assert.equal(coldMod.hasOpenTurnInSession(fakeAgent), false, 'H1 closed/idle session has no open turn')
+    assert.equal(coldMod.hasOpenTurnInSession({
+      session: { ownEvents: () => [{ type: 'turn/start' }, { type: 'tool/call' }] },
+    }), true, 'H1 active unclosed turn/start is detected as open turn')
+    assert.equal(coldMod.hasOpenTurnInSession({
+      session: { ownEvents: () => [{ type: 'turn/start' }, { type: 'turn/end' }] },
+    }), false, 'H1 turn/end closes turn and disallows post-turn pruning')
+
     const coldRun = await coldMod.executeColdResumeCompact(deps, { sessionId: sidOn, force: false })
     assert.equal(coldRun.ok, true, `H1 cold-resume compact should succeed: ${coldRun && coldRun.error}`)
-    assert.equal(pruneCalled, 1, 'H1 Stage 1 must invoke toolResultPruner.pruneSession')
-    assert.equal(coldRun.prunedCount, 2)
-    assert.equal(coldRun.charsRemoved, 4200)
+    assert.equal(pruneCalled, 0, 'H1 Stage 1 must skip toolResultPruner.pruneSession when no turn is open (prevents DSH V4 stored log is corrupt)')
+    assert.equal(coldRun.prunedCount, 0)
+    assert.equal(coldRun.charsRemoved, 0)
+    assert.equal(coldRun.prunerSkippedReason, 'no-open-turn-v4-safety')
     assert.ok(coldRun.harvestId, 'H1 Stage 2 must harvest archive into Session Cabinet')
     assert.equal(compactCalled, 1, 'H1 Stage 3 must run host compactSessionNow')
     assert.equal(coldRun.retiredSubagentCount, 1, 'H1 cold compact must cascade-retire idle completed subagent')
@@ -587,9 +596,31 @@ async function run() {
     const apiChiefSrc = readClient('api/chief.js')
 
     assert.equal(portabilitySrc.includes('flashStatus('), false, 'H9 PortabilityPanel must NOT reference undefined flashStatus()')
-    for (const marker of ['data-cui-hygiene-feedback', 'cuiFormatColdCompactFeedback', 'cuiFormatRetireSubagentsFeedback', 'data-cui-action-cold-compact-force', 'patch({ notice']) {
-      assert.ok(portabilitySrc.includes(marker), `H9 PortabilityPanel missing feedback contract: ${marker}`)
+    assert.equal(portabilitySrc.includes('data-cui-port-smart-compact'), false, 'H9 PortabilityPanel deduplicated: no duplicate compact toggle')
+    assert.equal(portabilitySrc.includes('data-cui-action-cold-compact'), false, 'H9 PortabilityPanel deduplicated: no duplicate cold compact button')
+    assert.equal(portabilitySrc.includes('data-cui-action-retire-subagents'), false, 'H9 PortabilityPanel deduplicated: no duplicate retire button')
+    assert.equal(portabilitySrc.includes('CuiSatellitesCard'), false, 'H9 PortabilityPanel deduplicated: satellites moved out to top-level Extensions view')
+    const settingsSrcH9 = readClient('tabs/settings.js')
+    const sttSettingsSrcH9 = readClient('v3/stt-settings.js')
+    const shellSrcH9 = readClient('v3/shell.js')
+    for (const marker of ['data-cui-hygiene-feedback', 'cuiFormatColdCompactFeedback', 'cuiFormatRetireSubagentsFeedback', 'data-cui-action-cold-compact-force', 'data-cui-hygiene-adv-toggle', "key: 'maintenance'", 'patch({ notice']) {
+      assert.ok(settingsSrcH9.includes(marker), `H9 settings.js missing slim/feedback contract: ${marker}`)
     }
+    assert.equal(settingsSrcH9.includes('CuiSatellitesCard'), false, 'H9 settings.js deduplicated: CuiSatellitesCard promoted to top-level rail tool')
+    assert.equal(settingsSrcH9.includes('PortabilityPanel'), false, 'H9 settings.js deduplicated: PortabilityPanel promoted to top-level rail tool')
+    for (const marker of ['CuiSatellitesCard', 'PortabilityPanel', "curTabKey === 'extensions'", "curTabKey === 'portability'", 'data-mem-off']) {
+      assert.ok(shellSrcH9.includes(marker), `H9 shell.js missing top-level tool or dimmed-tab contract: ${marker}`)
+    }
+    assert.equal(shellSrcH9.includes('cui-rail-dot'), false, 'H9 shell.js replaced static green dot')
+    assert.equal(shellSrcH9.includes('cui-ed-tab-dot'), false, 'H9 shell.js replaced static green tab dot')
+    assert.equal(shellSrcH9.includes('data-mem-active'), false, 'H9 shell.js keeps enabled memory tab uniform without shimmer glow')
+    const memViewSrcH9 = readClient('v3/memory-view.js')
+    const extMemSrcH9 = readClient('tabs/extmem.js')
+    assert.ok(memViewSrcH9.includes('data-cui-memory-master-bar') && memViewSrcH9.includes('记忆总开关'), 'H9 memory-view must expose prominent 记忆总开关')
+    assert.ok(extMemSrcH9.includes('记忆总开关') && extMemSrcH9.includes('data-cui-memory-master-switch'), 'H9 extmem must move 记忆总开关 to prominent top bar')
+    assert.equal(extMemSrcH9.includes("bi('记忆桥接'"), false, 'H9 extmem removed legacy bottom-left 记忆桥接 switch label')
+    assert.ok(sttSettingsSrcH9.includes('data-cui-stt-adv-toggle'), 'H9 stt-settings.js must fold advanced/wake options behind data-cui-stt-adv-toggle')
+    assert.equal(settingsSrcH9.includes('presenceDnd'), false, 'H9 settings.js deduplicated: presenceDnd lives solely in CuiSatellitesCard')
     assert.equal(docsViewSrc.includes('precipitateConfirm'), false, 'H9 docs-view must NOT contain dead typo precipitateConfirm')
     assert.ok(docsViewSrc.includes('precipitateModal:'), 'H9 docs-view must open precipitateModal for global items')
     assert.ok(docsViewSrc.includes('distillGlobalModal:'), 'H9 docs-view must guide session items to distillGlobalModal first')
@@ -625,7 +656,7 @@ async function run() {
 
     assert.ok(constantsSrc.includes('export const COMPACT_MODES_META'), 'H10 constants.js exports COMPACT_MODES_META')
     assert.ok(constantsSrc.includes('✦ 智选压缩') && constantsSrc.includes('📏 定额压缩') && constantsSrc.includes('🧊 隔夜冷压'), 'H10 COMPACT_MODES_META defines all 3 distinct labels')
-    assert.ok(constantsSrc.includes('tipWhyZh') && constantsSrc.includes('重啃一遍'), 'H10 COMPACT_MODES_META.cold concisely explains cold-cache re-read cost')
+    assert.ok(constantsSrc.includes('tipWhyZh') && constantsSrc.includes('重读一遍'), 'H10 COMPACT_MODES_META.cold concisely explains cold-cache re-read cost')
     assert.ok(composerSrc.includes('data-cui-quick-smart-compact') && composerSrc.includes('data-cui-tip-title'), 'H10 composer exposes accessible quick Smart Compact chip with hover tooltip')
     assert.ok(
       tacticalSrc.includes('data-cui-tactical-compact-card')
@@ -721,8 +752,13 @@ async function run() {
       assert.equal(src.includes('\u505a\u68a6'), false, 'H10 modified UI sources must not contain banned words')
     }
     assert.equal(cmpSrc.includes('\u505a\u68a6'), false, 'H10 compaction-divider.js must not contain banned words')
-    assert.ok(portabilitySrc.includes('data-cui-port-smart-compact') && portabilitySrc.includes('COMPACT_MODES_META.cold') && portabilitySrc.includes('data-cui-action-cold-compact'), 'H10 PortabilityPanel distinguishes Smart Compact and Cold Cache Trim')
-    assert.ok(settingsSrc.includes('data-cui-settings-smart-compact') && settingsSrc.includes('data-cui-settings-cold-compact'), 'H10 Settings tab distinguishes Smart Compact and Cold Cache Trim')
+    assert.ok(
+      settingsSrc.includes('data-cui-settings-smart-compact')
+      && settingsSrc.includes('data-cui-settings-cold-compact')
+      && settingsSrc.includes('COMPACT_MODES_META.cold')
+      && settingsSrc.includes('data-cui-action-cold-compact'),
+      'H10 Settings tab unifies Smart Compact and Cold Cache Trim without duplicating into Migration tab',
+    )
 
     const cmpStoreMod = await import(modUrl('src/client/store.js'))
     const cmpI18nMod = await import(modUrl('src/client/i18n.js'))
@@ -782,11 +818,30 @@ async function run() {
     assert.ok(expTxt.includes('已修完模块') && expTxt.includes('复制'), 'H10 expanded card renders markdown body and lightweight copy button')
     assert.equal(expTxt.includes('分叉'), false, 'H10 expanded card omits fork action')
 
+    assert.equal(cmpMod.cuiCmpExtractSummaryText({ summary: [{ type: 'text', text: '## 阶段摘要\n已保留核心上下文' }] }), '## 阶段摘要\n已保留核心上下文', 'H10 extracts ContentBlock[] summary cleanly')
+    assert.equal(cmpMod.cuiCmpExtractSummaryText({ summary: null }, { outcome: { kind: 'success', text: 'Compacted 12 items (~24K tokens).' } }), 'Compacted 12 items (~24K tokens).', 'H10 falls back to command.outcome.text when summary empty')
+
     const runTree = renderH10(cmpMod.ChiefManualCompactionNodeView({
       sessionId: 'sess-h10-on',
       node: { data: { command: { outcome: null }, compaction: null } },
     }))
     assert.ok(collectH10(runTree).some(n => n.props && n.props['data-cui-compaction-running'] === '1'), 'H10 running manual compaction renders progress divider')
+
+    const okOutcomeTree = renderH10(cmpMod.ChiefManualCompactionNodeView({
+      sessionId: 'sess-h10-on',
+      node: { data: { command: { outcome: { kind: 'success', text: 'Compacted 445 history items (~401561 tokens).' } }, compaction: null } },
+    }))
+    const okOutcomeNodes = collectH10(okOutcomeTree)
+    assert.ok(okOutcomeNodes.some(n => n.props && n.props['data-cui-compaction-outcome'] === 'ok'), 'H10 renders success command.outcome as ok')
+    assert.ok(textH10(okOutcomeTree).includes('Compacted 445 history items'), 'H10 displays outcome.text instead of discarding it')
+
+    const errOutcomeTree = renderH10(cmpMod.ChiefManualCompactionNodeView({
+      sessionId: 'sess-h10-on',
+      node: { data: { command: { outcome: { kind: 'error', text: 'No compactable history.' } }, compaction: null } },
+    }))
+    const errOutcomeNodes = collectH10(errOutcomeTree)
+    assert.ok(errOutcomeNodes.some(n => n.props && n.props['data-cui-compaction-outcome'] === 'error'), 'H10 maps command.outcome.kind === error properly')
+    assert.ok(textH10(errOutcomeTree).includes('No compactable history.'), 'H10 renders error outcome.text')
 
     cmpStoreMod.patch({ sessionId: 'sess-h10-off', chiefMeta: { ...(cmpStoreMod.store.chiefMeta || {}), sessionEnabled: false } })
     const offTree = renderH10(cmpMod.ChiefCompactionNodeView({
@@ -1360,7 +1415,127 @@ async function run() {
     }
 
     console.log('[H12 PASS] Waiting-vs-Blocked flow separation, liveToolActivity heartbeat & L0 quiet elevation verified')
-    console.log('V260_HYGIENE_GATE OK (H1-H12=12/12)')
+
+    // H13: Menu trigger propagation guards, deferred outside-click listeners & cold-compact summary receipt propagation
+    const clientMenuFiles = ['tabs/tasks-flow.js', 'tabs/plan.js', 'tabs/chief.js', 'tabs/tasks.js', 'tabs/archives.js', 'tabs/boundaries.js', 'tabs/chief-composer.js', 'v3/docs-view.js', 'v3/shell.js']
+    for (const rel of clientMenuFiles) {
+      const txt = readClient(rel)
+      const syncClickCloses = [...txt.matchAll(/^\s*document\.addEventListener\(['"]click['"],\s*close\)/gm)]
+      assert.equal(syncClickCloses.length, 0, `H13 ${rel} must defer document.addEventListener('click', close) via setTimeout(..., 0)`)
+    }
+    const flowSrc = readClient('tabs/tasks-flow.js')
+    const flowFnIdx = flowSrc.indexOf('function flowOpenStageMenu(')
+    assert.ok(flowFnIdx >= 0 && flowSrc.slice(flowFnIdx, flowFnIdx + 320).includes('stopPropagation'), 'H13 flowOpenStageMenu must call e.stopPropagation()')
+    for (const rel of ['tabs/plan.js', 'tabs/chief.js', 'tabs/boundaries.js']) {
+      const txt = readClient(rel)
+      const lines = txt.split(/\r?\n/)
+      lines.forEach((ln, idx) => {
+        if (ln.includes('dnb-more-wrap')) {
+          const slice = lines.slice(idx, idx + 10).join('\n')
+          assert.ok(slice.includes('stopPropagation'), `H13 ${rel}:${idx + 1} dnb-more-wrap menu trigger must stopPropagation`)
+        }
+      })
+    }
+    const commonSrc = readClient('components/common.js')
+    assert.ok(commonSrc.includes('FixedContextMenu') && commonSrc.includes('onClick: e => e.stopPropagation()'), 'H13 FixedContextMenu stops propagation')
+    assert.ok(readClient('tabs/plan.js').includes('FixedContextMenu'), 'H13 plan.js uses containing-block-safe FixedContextMenu')
+    assert.ok(readClient('tabs/tasks.js').includes('FixedContextMenu'), 'H13 tasks.js uses containing-block-safe FixedContextMenu')
+    assert.ok(readClient('v3/styles/pages-core.js').includes('.dnb-bento-hero:has(.dnb-more-menu)'), 'H13 prism cards allow overflowing .dnb-more-menu')
+    const planSrcH13 = readClient('tabs/plan.js')
+    for (const marker of ['data-cui-step-menu-subagent', 'data-cui-step-menu-toggle', 'data-cui-step-menu-delete', 'data-cui-step-subagent-submit', "action: 'task.dispatch'"]) {
+      assert.ok(planSrcH13.includes(marker), `H13 plan.js missing concise 3-action step menu or subagent dispatch marker: ${marker}`)
+    }
+    assert.equal(planSrcH13.includes('data-cui-step-menu-ask'), false, 'H13 plan.js removed duplicate Ask item from step menu')
+    assert.equal(planSrcH13.includes('这条是什么意思 / 为什么有这步'), false, 'H13 plan.js removed redundant explain menu item')
+    assert.equal(planSrcH13.includes('让 AI 检查并标完成'), false, 'H13 plan.js removed redundant verify-complete menu item')
+    assert.equal(flowSrc.includes('flowRenderInlineSubtaskAdder'), false, 'H13 tasks-flow.js removed obsolete inline subtask adder')
+    assert.equal(flowSrc.includes('flowSubmitStageSubtask'), false, 'H13 tasks-flow.js removed obsolete subtask submit helper')
+    const panelSrcH13 = readClient('components/Panel.js')
+    const panelInnerSlice = panelSrcH13.slice(0, panelSrcH13.indexOf('export function MainPanel('))
+    assert.ok(panelInnerSlice.includes("view.mainPageMode === 'missions'") && panelInnerSlice.includes('CuiMissionCommandRoom'), 'H13 PanelInner mounts CuiMissionCommandRoom for both MainPanel and ConversationChiefView')
+    assert.equal(planSrcH13.includes('换新窗口接着做'), false, 'H13 plan.js removed redundant legacy handoff UI card')
+    const missionRoomSrcH13 = readClient('v3/mission-room.js')
+    for (const marker of ['在新对话中继续', "bi('任务线', 'Task Lines')", '已归档只读']) {
+      assert.ok(shellSrc.includes(marker) || missionRoomSrcH13.includes(marker), `H13 missing clean plain naming marker: ${marker}`)
+    }
+    for (const oldTerm of ['续跑新对话', '换新对话续跑', '任务线续跑', '自动续跑', '任务线总览', '线程', '进站换胎', '换新脑子', '总司令室', '单活电池锁', '主力脑子']) {
+      assert.equal(shellSrc.includes(oldTerm), false, `H13 shell.js removed melodramatic term: ${oldTerm}`)
+      assert.equal(missionRoomSrcH13.includes(oldTerm), false, `H13 mission-room.js removed melodramatic term: ${oldTerm}`)
+    }
+    assert.ok(readClient('tabs/chief.js').includes('data-cui-receipt-archive-jump'), 'H13 chief.js receipt renders clickable archive jump pill')
+    const diyWorkshopSrcH13 = readClient('v3/diy-workshop.js')
+    for (const marker of ['CuiDiyWorkshopHub', 'CUI_DIY_COLOR_PRESETS', 'CUI_DIY_CONTRACTS', 'data-cui-diy-workshop', 'data-cui-diy-palette-grid', 'data-cui-diy-community-card', 'cui-diy-mini-preview', 'data-cui-diy-installer', 'remote.pluginManager', 'pluginNavigation']) {
+      assert.ok(diyWorkshopSrcH13.includes(marker), `H13 diy-workshop.js exposes ${marker}`)
+    }
+    assert.ok(shellSrc.includes('CuiDiyWorkshopHub') && shellSrc.includes('DIY 工坊') && !shellSrc.includes('外观与 DIY 主题工坊') && shellSrc.includes('cui-pop-item-main') && shellSrc.includes('data-cui-wake-lock'), 'H13 shell.js upgrades extensions rail entry, popover icon alignment & managed wake-lock')
+    assert.ok(readClient('tabs/plan.js').includes('data-cui-subagent-presets'), 'H13 plan.js provides reusable subagent role presets')
+    assert.equal(shellSrc.includes('📋 任务线'), false, 'H13 shell.js replaced raw clipboard emoji in popover with unified SVG Icon')
+
+    const commonMod = await import(modUrl('src/client/components/common.js'))
+    const panelMenuPos = commonMod.computeContainingBlockMenuPos({
+      x: 1860,
+      y: 880,
+      menuW: 214,
+      menuH: 250,
+      originX: 1480,
+      originY: 40,
+      bounds: { left: 1480, right: 1920, top: 40, bottom: 1040 },
+      vw: 1920,
+      vh: 1080,
+    })
+    assert.equal(panelMenuPos.left, 218, 'H13 FixedContextMenu converts viewport X into backdrop-filter containing-block coordinates (never 1694px offscreen)')
+    assert.equal(panelMenuPos.top, 602 - 40, 'H13 FixedContextMenu flips menu cleanly upward above bottom trigger button inside panel')
+
+    // Verify executeHostSessionCompaction & executeColdResumeCompact surface compaction/summary text + counts
+    const sidSum = 'sess-h13-cold-summary-' + Date.now().toString(36)
+    const sumAg = {
+      id: sidSum,
+      status: 'idle',
+      session: {
+        ownEvents: () => [
+          { seq: 1, type: 'user/message', data: { content: [{ type: 'text', text: 'check compact summary visibility' }] } },
+          {
+            seq: 2,
+            type: 'compaction/summary',
+            data: {
+              summary: [{ type: 'text', text: '## 阶段关键成果\n- 已修复冷压摘要与菜单冒泡问题' }],
+              shadowedSeqs: [1, 2, 3, 4],
+              shadowedTokenCount: 128000,
+            },
+          },
+          { seq: 3, type: 'compaction/end', data: {} },
+        ],
+      },
+    }
+    const sumCmdRt = {
+      get(name) {
+        if (name === 'agents') return { get: (id) => (id === sidSum ? sumAg : null) }
+        if (name === 'commands') {
+          return {
+            find: () => ({ name: 'compact' }),
+            execute: async () => ({ commandId: 'cmd-h13', result: { kind: 'success', text: 'Compacted 4 history items.', sourceEventSeq: 2 } }),
+          }
+        }
+        return null
+      },
+    }
+    const sumCmdRes = await rtBus.executeHostSessionCompaction(sumCmdRt, sidSum, 'cmd-h13')
+    assert.equal(sumCmdRes.ok, true)
+    assert.equal(sumCmdRes.summaryText, '## 阶段关键成果\n- 已修复冷压摘要与菜单冒泡问题', 'H13 executeHostSessionCompaction extracts summaryText')
+    assert.equal(sumCmdRes.shadowedItemCount, 4, 'H13 extracts shadowedItemCount')
+    assert.equal(sumCmdRes.shadowedTokenCount, 128000, 'H13 extracts shadowedTokenCount')
+
+    const formattedReceipt = compModH1.formatCompactionReceiptText('- 【🧊 隔夜冷压】完成（#arch-test-1）。', {
+      compactionSummary: sumCmdRes.summaryText,
+      harvestId: 'arch-test-1',
+      shadowedItemCount: sumCmdRes.shadowedItemCount,
+      shadowedTokenCount: sumCmdRes.shadowedTokenCount,
+    })
+    assert.ok(formattedReceipt.includes('### 本次压缩摘要') && formattedReceipt.includes('已修复冷压摘要与菜单冒泡问题'), 'H13 receipt embeds compaction summary')
+    assert.ok(formattedReceipt.includes('已压缩 4 条历史（约 128K）'), 'H13 receipt embeds compressed stats')
+    console.log('[H13 PASS] UI menu propagation guards & cold-compact summary extraction/receipt verified')
+
+    console.log('V260_HYGIENE_GATE OK (H1-H13=13/13)')
   } finally {
     try { unsub(); bus.dispose() } catch {}
     for (const [k, v] of Object.entries(prevEnv)) {

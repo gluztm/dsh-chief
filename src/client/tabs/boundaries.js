@@ -20,14 +20,13 @@ import {
   editBoundRule,
   toggleBoundSelect,
   saveGuardWallApi,
-  setGuardWallScopeApi,
   setAllGuardWallsScopeApi,
   removeGuardWallApi,
   toggleGuardWallSelect,
   mergeGuardWallsApi,
   updateSecConfig,
 } from '../api.js'
-import { Icon, AccCard, Switch } from '../components/common.js'
+import { Icon, AccCard, isWallPack, InstalledWallPacks, WallTile } from '../components/common.js'
 import { cuiThemeFromSkin } from '../v3/themes.js'
 import { CuiPageLeadBand } from '../v3/page-chrome.js'
 
@@ -39,58 +38,30 @@ const WALL_TYPE_META = {
   deny_tool: { label: '禁用工具', placeholder: '输入要禁用的工具名（如 run_command、write_file）…' },
 }
 
-const GUARD_WALL_PRESET_PACKS = [
-  {
-    id: 'preset-secret-files',
-    title: '涉密文件防泄露',
-    desc: '不让 AI 偷看或乱改密码、密钥和账号配置文件（.env、私钥、凭据等）',
-    ruleType: 'forbid_path',
-    defaultEnabled: true,
-    patterns: ['.env', '.env.*', '.npmrc', '.netrc', '*.pem', '*.key', 'id_rsa', 'id_ed25519', 'credentials.json', 'credentials.yaml', 'credentials.yml', 'secrets.*', '.aws/credentials'],
-    reason: '预设包：默认保护密码、密钥与凭据文件，防止 AI 误读泄露或误改',
-  },
-  {
-    id: 'preset-git-safety',
-    title: '高危操作防误删',
-    desc: '直接拦住强推覆盖、强行清空本地改动和强删分支等不可逆操作',
-    ruleType: 'forbid_cmd',
-    defaultEnabled: true,
-    patterns: ['git\\s+push.*--force', 'git\\s+push\\s+-f\\b', 'git\\s+reset\\s+--hard', 'git\\s+clean\\s+-f', 'git\\s+branch\\s+-D'],
-    reason: '预设包：拦截 git push -f / reset --hard / clean -f / branch -D 等不可逆破坏性命令',
-  },
-  {
-    id: 'preset-readonly-audit',
-    title: '只读看代码模式',
-    desc: '只想让 AI 看代码、查问题或出方案时打开，彻底禁止改文件和删文件',
-    ruleType: 'deny_tool',
-    defaultEnabled: false,
-    patterns: ['write_file', 'edit_file', 'write', 'edit', 'apply_patch', 'delete_file', 'remove_file'],
-    reason: '预设包：临时锁死所有写文件工具，确保只读审查期间源码零改动',
-  },
-]
-
 function GuardWallsCard({ view }) {
   const [wallMenuOpen, setWallMenuOpen] = React.useState(false)
-  const [tplOpen, setTplOpen] = React.useState(true)
-  const [presetBusy, setPresetBusy] = React.useState(false)
+  const [confirmDeleteWallId, setConfirmDeleteWallId] = React.useState('')
+
+  React.useEffect(() => {
+    if (!confirmDeleteWallId) return undefined
+    const t = setTimeout(() => setConfirmDeleteWallId(''), 3000)
+    return () => clearTimeout(t)
+  }, [confirmDeleteWallId])
   const wallImportRef = React.useRef(null)
   React.useEffect(() => {
-    if (!wallMenuOpen) return
+    if (!wallMenuOpen) return undefined
     const close = () => setWallMenuOpen(false)
-    document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
+    const timer = setTimeout(() => document.addEventListener('click', close), 0)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('click', close)
+    }
   }, [wallMenuOpen])
 
-  const walls = Array.isArray(view.guardWalls) ? view.guardWalls : []
-  const presetIdSet = new Set(GUARD_WALL_PRESET_PACKS.map(p => p.id))
-  const presetTitleSet = new Set(GUARD_WALL_PRESET_PACKS.map(p => p.title))
-  const findPresetWall = tpl => walls.find(w => w && (w.id === tpl.id || w.title === tpl.title))
-  const customWalls = walls.filter(w => w && !presetIdSet.has(w.id) && !presetTitleSet.has(w.title))
-  const activeCount = walls.filter(w => w && w.activeNow).length
-  const activePresetCount = GUARD_WALL_PRESET_PACKS.filter(tpl => {
-    const w = findPresetWall(tpl)
-    return w && w.activeNow
-  }).length
+  const allWalls = Array.isArray(view.guardWalls) ? view.guardWalls.filter(Boolean) : []
+  const walls = allWalls.filter(w => !isWallPack(w))
+  const packs = allWalls.filter(isWallPack)
+  const activeCount = walls.filter(w => w.activeNow).length
   const collapsed = Boolean(view.wallCollapsed)
   const formOpen = Boolean(view.wallFormOpen)
   const draftField = WALL_TYPE_META[view.wallDraftField] ? view.wallDraftField : 'forbid_cmd'
@@ -98,16 +69,16 @@ function GuardWallsCard({ view }) {
   const draftTitle = view.wallDraftTitle || ''
   const draftPattern = view.wallDraftPattern || ''
   const selectedIds = (Array.isArray(view.wallSelectedIds) ? view.wallSelectedIds : [])
-    .filter(id => customWalls.some(w => w && w.id === id))
+    .filter(id => walls.some(w => w && w.id === id))
   const selectedSet = new Set(selectedIds)
 
   const bucketCounts = {}
-  for (const w of customWalls) {
+  for (const w of walls) {
     if (!w || !w.ruleType) continue
     const k = (w.scope === 'paused' ? 'paused|' : 'active|') + w.ruleType
     bucketCounts[k] = (bucketCounts[k] || 0) + 1
   }
-  const hasMergeableWallGroup = Object.values(bucketCounts).some(c => c >= 2)
+  const hasMergeableWallGroup = !packs.length && Object.values(bucketCounts).some(c => c >= 2)
 
   const submitNewWall = () => {
     void saveGuardWallApi({
@@ -118,112 +89,14 @@ function GuardWallsCard({ view }) {
     })
   }
 
-  const togglePresetPack = async (tpl, nextOn) => {
-    if (!tpl || presetBusy) return
-    setPresetBusy(true)
-    try {
-      const existing = findPresetWall(tpl)
-      if (existing) {
-        const targetScope = nextOn
-          ? (existing.scope === 'workspace' ? 'workspace' : 'global')
-          : 'paused'
-        await setGuardWallScopeApi(existing.id, targetScope)
-      } else if (nextOn) {
-        await saveGuardWallApi({
-          id: tpl.id,
-          title: tpl.title,
-          ruleType: tpl.ruleType,
-          patterns: tpl.patterns,
-          scope: 'global',
-          reason: tpl.reason,
-          source: 'manual',
-        })
-      }
-    } finally {
-      setPresetBusy(false)
-    }
-  }
-
-  const changePresetScope = async (tpl, targetScope) => {
-    if (!tpl || !targetScope || presetBusy) return
-    setPresetBusy(true)
-    try {
-      const existing = findPresetWall(tpl)
-      if (existing) {
-        if (existing.scope !== targetScope) {
-          await setGuardWallScopeApi(existing.id, targetScope)
-        }
-      } else {
-        await saveGuardWallApi({
-          id: tpl.id,
-          title: tpl.title,
-          ruleType: tpl.ruleType,
-          patterns: tpl.patterns,
-          scope: targetScope,
-          reason: tpl.reason,
-          source: 'manual',
-        })
-      }
-    } finally {
-      setPresetBusy(false)
-    }
-  }
-
-  const restoreDefaultPresets = async () => {
-    if (presetBusy) return
-    setPresetBusy(true)
-    try {
-      for (const tpl of GUARD_WALL_PRESET_PACKS) {
-        const existing = findPresetWall(tpl)
-        if (tpl.defaultEnabled) {
-          if (existing) {
-            if (existing.scope === 'paused') {
-              await setGuardWallScopeApi(existing.id, 'global', { silent: true })
-            }
-          } else {
-            await saveGuardWallApi({
-              id: tpl.id,
-              title: tpl.title,
-              ruleType: tpl.ruleType,
-              patterns: tpl.patterns,
-              scope: 'global',
-              reason: tpl.reason,
-              source: 'manual',
-              silent: true,
-            })
-          }
-        } else if (existing && existing.scope !== 'paused') {
-          await setGuardWallScopeApi(existing.id, 'paused', { silent: true })
-        }
-      }
-      patch({ notice: bi('🛡️ 已恢复默认开启 2 套常用防泄密与防误删预设', '🛡️ Restored 2 default safety presets') })
-    } finally {
-      setPresetBusy(false)
-    }
-  }
-
-  const pauseAllPresets = async () => {
-    if (presetBusy) return
-    setPresetBusy(true)
-    try {
-      for (const tpl of GUARD_WALL_PRESET_PACKS) {
-        const existing = findPresetWall(tpl)
-        if (existing && existing.scope !== 'paused') {
-          await setGuardWallScopeApi(existing.id, 'paused', { silent: true })
-        }
-      }
-      patch({ notice: bi('⏸ 已暂停全部预设拦截包，随时可一键重新开启', '⏸ Paused all preset guard packs') })
-    } finally {
-      setPresetBusy(false)
-    }
-  }
-
   const exportWallsJson = () => {
-    const clean = walls.map(w => ({
+    const clean = allWalls.map(w => ({
+      ...(isWallPack(w) ? { packId: w.id } : {}),
       title: w.title,
       ruleType: w.ruleType,
       patterns: w.patterns,
-      scope: w.scope === 'workspace' ? 'workspace' : 'global',
+      scope: w.scope,
+      writeOnly: Boolean(w.writeOnly),
       reason: w.reason || '',
     }))
     const jsonText = JSON.stringify({ version: 1, guardWalls: clean }, null, 2)
@@ -255,15 +128,25 @@ function GuardWallsCard({ view }) {
       const parsed = JSON.parse(await file.text())
       const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed && parsed.guardWalls) ? parsed.guardWalls : [])
       let added = 0
+      const seen = new Set(walls.map(w => w.title))
+      const packIds = new Set(packs.map(w => w.id))
       for (const raw of arr.slice(0, 16)) {
         if (!raw || !raw.title || !Array.isArray(raw.patterns) || !raw.patterns.length) continue
-        if (walls.some(w => w && w.title === raw.title)) continue
-        await saveGuardWallApi({
+        const packId = typeof raw.packId === 'string' && raw.packId.length <= 64 && isWallPack({ id: raw.packId }) ? raw.packId : ''
+        if (packId ? packIds.has(packId) : seen.has(raw.title)) continue
+        const result = await saveGuardWallApi({
+          id: packId,
           title: String(raw.title),
           ruleType: WALL_TYPE_META[raw.ruleType] ? raw.ruleType : 'forbid_cmd',
-          pattern: raw.patterns.join(', '),
-          scope: raw.scope === 'workspace' ? 'workspace' : 'global',
+          patterns: raw.patterns,
+          scope: ['paused', 'workspace'].includes(raw.scope) ? raw.scope : 'global',
+          reason: raw.reason || '',
+          writeOnly: raw.writeOnly === true,
+          silent: true,
         })
+        if (!result?.ok) return
+        if (packId) packIds.add(packId)
+        else seen.add(raw.title)
         added += 1
       }
       patch({ notice: bi(`📥 已导入 ${added} 条自定义拦截规则（重复项已自动跳过）`, `📥 Imported ${added} custom rule(s) (duplicates skipped)`) })
@@ -302,25 +185,13 @@ function GuardWallsCard({ view }) {
               className: 'dnb-pill',
               style: { height: 22, padding: '0 8px', fontSize: 10.5 },
               title: activeCount > 0 ? bi('一键暂停所有自定义拦截规则', 'Pause all custom block rules') : bi('一键启用所有自定义拦截规则', 'Enable all custom block rules'),
-              onClick: () => void setAllGuardWallsScopeApi(activeCount > 0 ? 'paused' : 'global'),
+              onClick: () => void setAllGuardWallsScopeApi(activeCount > 0 ? 'paused' : 'global', walls.map(w => w.id)),
             }, h(Icon, { name: activeCount > 0 ? 'pause' : 'play', size: 10.5 }), activeCount > 0 ? bi('全部暂停', 'Pause All') : bi('全部启用', 'Enable All'))
           : null,
         h('button', {
           type: 'button',
           className: 'dnb-pill',
-          'data-active': tplOpen ? '1' : '0',
-          style: { height: 22, padding: '0 8px', fontSize: 10.5 },
-          title: bi('查看并一键开关预设安全拦截包与导出导入备份', 'Toggle built-in safety guard packs & import/export'),
-          onClick: () => {
-            const nextTpl = !tplOpen
-            setTplOpen(nextTpl)
-            if (nextTpl && collapsed) patch({ wallCollapsed: false })
-          },
-        }, h(Icon, { name: 'layers', size: 10.5 }), tplOpen ? bi('收起预设包', 'Hide Presets') : bi('预设包', 'Presets')),
-        h('button', {
-          type: 'button',
-          className: 'dnb-pill',
-          style: { height: 22, padding: '0 8px', fontSize: 10.5 },
+          style: { height: 22, padding: '0 8px', fontSize: 11 },
           onClick: () => {
             const nextOpen = !formOpen
             patch({ wallFormOpen: nextOpen, ...(nextOpen ? { wallCollapsed: false } : {}) })
@@ -328,7 +199,7 @@ function GuardWallsCard({ view }) {
         }, formOpen ? '收起' : '+ 加规则'),
         h(
           'div',
-          { className: 'dnb-more-wrap' },
+          { className: 'dnb-more-wrap', onClick: e => e.stopPropagation() },
           h('button', {
             type: 'button',
             className: 'dnb-pill',
@@ -340,6 +211,13 @@ function GuardWallsCard({ view }) {
               setWallMenuOpen(v => !v)
             },
           }, selectedIds.length >= 2 ? `⋯ (${selectedIds.length})` : '⋯'),
+          h('input', {
+            ref: wallImportRef,
+            type: 'file',
+            accept: '.json,application/json',
+            hidden: true,
+            onChange: e => void handleImportWalls(e),
+          }),
           wallMenuOpen
             ? h(
                 'div',
@@ -357,6 +235,23 @@ function GuardWallsCard({ view }) {
                     )
                   },
                 }, h('span', null, view.secBusy && view.chiefQuickAction === 'craft_wall' ? '⏳ 生成规则中…' : '✨ 让助手写规则')),
+                h('button', {
+                  type: 'button',
+                  className: 'dnb-more-item',
+                  onClick: () => {
+                    setWallMenuOpen(false)
+                    wallImportRef.current?.click()
+                  },
+                }, bi('导入规则', 'Import rules')),
+                h('button', {
+                  type: 'button',
+                  className: 'dnb-more-item',
+                  disabled: allWalls.length === 0,
+                  onClick: () => {
+                    setWallMenuOpen(false)
+                    exportWallsJson()
+                  },
+                }, bi('导出规则', 'Export rules')),
                 selectedIds.length >= 2
                   ? h('button', {
                       type: 'button',
@@ -403,132 +298,6 @@ function GuardWallsCard({ view }) {
           },
           h('span', null, view.wallMergeError),
           h('span', { style: { cursor: 'pointer', paddingLeft: 6, flexShrink: 0 }, onClick: () => patch({ wallMergeError: '', error: '' }) }, '×'),
-        )
-      : null,
-    tplOpen
-      ? h(
-          'div',
-          { className: 'dnb-tpl-drawer' },
-          h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
-            h('span', { style: { fontSize: 11.5, fontWeight: 600, color: 'var(--dnb-text)', display: 'inline-flex', alignItems: 'center', gap: 5 } },
-              h(Icon, { name: 'layers', size: 12, style: { color: 'var(--dnb-accent)' } }),
-              bi(
-                `快捷安全预设（默认开 2 项，随时切 · ${activePresetCount}/${GUARD_WALL_PRESET_PACKS.length} 生效）`,
-                `Quick Safety Presets (${activePresetCount}/${GUARD_WALL_PRESET_PACKS.length} active)`,
-              )),
-            h(
-              'div',
-              { style: { display: 'inline-flex', gap: 5, flexWrap: 'wrap' } },
-              h('button', {
-                type: 'button',
-                className: 'dnb-pill',
-                style: { height: 22, padding: '0 8px', fontSize: 10.5 },
-                disabled: presetBusy,
-                title: bi('一键恢复默认开启 2 套防泄密与防误删预设', 'Restore 2 default safety presets'),
-                onClick: () => void restoreDefaultPresets(),
-              }, h(Icon, { name: 'refresh', size: 10.5 }), bi('恢复默认', 'Restore Defaults')),
-              h('button', {
-                type: 'button',
-                className: 'dnb-pill',
-                style: { height: 22, padding: '0 8px', fontSize: 10.5 },
-                disabled: presetBusy || activePresetCount === 0,
-                title: bi('临时暂停全部预设拦截包', 'Pause all preset guard packs'),
-                onClick: () => void pauseAllPresets(),
-              }, h(Icon, { name: 'pause', size: 10.5 }), bi('全部暂停', 'Pause Presets')),
-              h('button', {
-                type: 'button',
-                className: 'dnb-pill',
-                style: { height: 22, padding: '0 8px', fontSize: 10.5 },
-                onClick: exportWallsJson,
-              }, h(Icon, { name: 'download', size: 10.5 }), bi('导出规则', 'Export')),
-              h('button', {
-                type: 'button',
-                className: 'dnb-pill',
-                style: { height: 22, padding: '0 8px', fontSize: 10.5 },
-                onClick: () => { if (wallImportRef.current) wallImportRef.current.click() },
-              }, h(Icon, { name: 'upload', size: 10.5 }), bi('导入规则', 'Import')),
-              h('input', {
-                ref: wallImportRef,
-                type: 'file',
-                accept: '.json,application/json',
-                style: { display: 'none' },
-                onChange: e => void handleImportWalls(e),
-              }),
-            ),
-          ),
-          h(
-            'div',
-            { className: 'dnb-tpl-grid' },
-            GUARD_WALL_PRESET_PACKS.map(tpl => {
-              const existing = findPresetWall(tpl)
-              const isOn = Boolean(existing && existing.scope !== 'paused')
-              const currentScope = existing ? existing.scope : 'paused'
-              const typeMeta = WALL_TYPE_META[tpl.ruleType] || { label: tpl.ruleType }
-              return h(
-                'div',
-                { key: tpl.id, className: 'dnb-tpl-card', 'data-active': isOn ? '1' : '0' },
-                h(
-                  'div',
-                  { className: 'dnb-tpl-head' },
-                  h(
-                    'div',
-                    { style: { display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, flexWrap: 'wrap' } },
-                    h('span', { className: 'dnb-tpl-title' }, tpl.title),
-                    h('span', { className: 'dnb-tag', style: { fontSize: 9.5 } }, typeMeta.label),
-                  ),
-                  h(Switch, {
-                    checked: isOn,
-                    small: true,
-                    disabled: presetBusy,
-                    title: isOn ? bi(`点击暂停「${tpl.title}」`, `Pause "${tpl.title}"`) : bi(`点击开启「${tpl.title}」`, `Enable "${tpl.title}"`),
-                    onChange: next => void togglePresetPack(tpl, next),
-                  }),
-                ),
-                h('div', { className: 'dnb-tpl-desc' }, tpl.desc),
-                h(
-                  'div',
-                  { className: 'dnb-tpl-foot' },
-                  h(
-                    'div',
-                    { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },
-                    [
-                      { key: 'global', label: bi('🌐 全局', '🌐 Global') },
-                      { key: 'workspace', label: bi('📁 仅本工程', '📁 Project') },
-                    ].map(opt =>
-                      h('button', {
-                        key: opt.key,
-                        type: 'button',
-                        className: 'dnb-wall-scope-btn',
-                        disabled: presetBusy,
-                        'data-active': isOn && currentScope === opt.key ? '1' : '0',
-                        onClick: () => void changePresetScope(tpl, opt.key),
-                      }, opt.label)),
-                  ),
-                  h(
-                    'span',
-                    {
-                      className: 'dnb-tag',
-                      style: {
-                        fontSize: 9.5,
-                        color: isOn ? 'var(--dnb-sage, #4ade80)' : 'var(--dnb-text-3)',
-                      },
-                    },
-                    isOn ? (tpl.defaultEnabled ? bi('默认开启', 'Default ON') : bi('已开启', 'Active')) : bi('已暂停', 'Paused'),
-                  ),
-                ),
-              )
-            }),
-          ),
-          h(
-            'div',
-            { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', paddingTop: 2 } },
-            bi(
-              '需要发版审批、CI 或细粒度路径规则时，可点右上角「+ 加规则」自定义。',
-              'Need finer publish, CI, or path rules? Click "+ Add Rule" above to craft your own.',
-            ),
-          ),
         )
       : null,
     formOpen
@@ -594,82 +363,30 @@ function GuardWallsCard({ view }) {
           ),
         )
       : null,
-    customWalls.length > 0
-      ? customWalls.map(w => {
-          const typeMeta = WALL_TYPE_META[w.ruleType] || { label: w.ruleType }
-          const patText = Array.isArray(w.patterns) ? w.patterns.join(' , ') : ''
-          const isChecked = selectedSet.has(w.id)
-          return h(
-            'div',
-            { key: w.id, className: 'dnb-wall-item', style: w.scope === 'paused' ? { opacity: 0.62 } : undefined },
-            h(
-              'div',
-              { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
-              h(
-                'div',
-                { style: { display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 } },
-                h('span', { style: { fontSize: 12, fontWeight: 600, color: w.activeNow ? 'var(--dnb-text)' : 'var(--dnb-text-2)' } }, w.title),
-                h('span', { className: 'dnb-tag', style: { fontSize: 10 } }, typeMeta.label),
-                w.source === 'chief_crafted'
-                  ? h('span', { className: 'dnb-tag', style: { fontSize: 10, color: 'var(--dnb-accent)' } }, '助手生成')
-                  : null,
-              ),
-              h(
-                'div',
-                { style: { display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 } },
-                customWalls.length >= 2
-                  ? h('button', {
-                      type: 'button',
-                      className: 'dnb-bound-check',
-                      'data-checked': isChecked ? '1' : '0',
-                      title: isChecked ? '已勾选，点右上角合并同类规则' : '勾选几条同类规则，可合并成一条',
-                      onClick: () => toggleGuardWallSelect(w.id),
-                    }, h(Icon, { name: 'check', size: 10.5 }))
-                  : null,
-                h('button', {
-                  type: 'button',
-                  className: 'dnb-icon-btn',
-                  style: { width: 20, height: 20, flexShrink: 0, color: 'var(--dnb-text-3)' },
-                  title: '删除这条规则（AI 无法自己删）',
-                  onClick: () => void removeGuardWallApi(w.id),
-                }, h(Icon, { name: 'x', size: 11 })),
-              ),
-            ),
-            h('code', {
-              style: {
-                display: 'block',
-                width: '100%',
-                fontSize: 11,
-                lineHeight: 1.45,
-                color: w.activeNow ? 'var(--dnb-coral, #f28b88)' : 'var(--dnb-text-3)',
-                fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-                wordBreak: 'break-all',
-              },
-            }, patText),
-            h(
-              'div',
-              { className: 'dnb-wall-actions-row' },
-              [
-                { key: 'global', label: bi('全局', 'Global') },
-                { key: 'workspace', label: bi('本工程', 'Project') },
-                { key: 'paused', label: bi('暂挂', 'Paused') },
-              ].map(opt =>
-                h('button', {
-                  key: opt.key,
-                  type: 'button',
-                  className: 'dnb-wall-scope-btn',
-                  'data-active': w.scope === opt.key ? '1' : '0',
-                  onClick: () => { if (w.scope !== opt.key) void setGuardWallScopeApi(w.id, opt.key) },
-                }, opt.label)),
-            ),
-          )
-        })
+    walls.length > 0
+      ? h('div', { className: 'cui-wall-grid cui-wall-custom' }, walls.map(w => {
+          const checked = selectedSet.has(w.id)
+          return h(WallTile, {
+            key: w.id, wall: w, busy: view.busy, confirm: confirmDeleteWallId === w.id,
+            selection: walls.length >= 2 && h('button', {
+              type: 'button', className: 'cui-wall-pick', 'aria-pressed': checked,
+              'aria-label': bi('选择合并 ', 'Select for merge ') + w.title,
+              'data-cui-tip': bi('勾选同类规则后可在更多菜单中合并', 'Select similar rules to merge'),
+              onClick: () => toggleGuardWallSelect(w.id),
+            }, h(Icon, { name: 'check', size: 12 })),
+            onRemove: () => {
+              if (confirmDeleteWallId !== w.id) return setConfirmDeleteWallId(w.id)
+              setConfirmDeleteWallId('')
+              void removeGuardWallApi(w.id)
+            },
+          })
+        }))
       : h(
           'div',
           { style: { padding: '10px 12px', fontSize: 11, color: 'var(--dnb-text-3)' } },
           bi(
-            '暂无手写规则（上方预设已覆盖常见拦截，也可点右上角「+ 加规则」添加）。',
-            'No extra custom rules yet. Built-in presets above already cover common pre-execute guards.',
+            '点「+ 加规则」设置要拦截的文件或命令。',
+            'Add a rule for files or commands.',
           ),
         ),
   )
@@ -691,6 +408,13 @@ function BoundCard({ field, label, dot, items, pinnedItems, pausedItems, pausedP
   const pausedPinnedSet = new Set(Array.isArray(pausedPinnedItems) ? pausedPinnedItems : [])
   const selected = ((store.boundSelected && store.boundSelected[field]) || []).filter(x => activeList.includes(x))
   const isConsolidatingCol = store.boundConsolidating === field
+  const [confirmDeleteBoundItem, setConfirmDeleteBoundItem] = React.useState('')
+
+  React.useEffect(() => {
+    if (!confirmDeleteBoundItem) return undefined
+    const t = setTimeout(() => setConfirmDeleteBoundItem(''), 3000)
+    return () => clearTimeout(t)
+  }, [confirmDeleteBoundItem])
 
   const saveInlineEdit = () => {
     const nextText = editingVal.trim()
@@ -862,10 +586,24 @@ function BoundCard({ field, label, dot, items, pinnedItems, pausedItems, pausedP
                 h('button', {
                   type: 'button',
                   className: 'dnb-icon-btn',
-                  style: { width: 20, height: 20, color: 'var(--dnb-text-3)' },
-                  title: bi('彻底删除这条规则', 'Delete this rule'),
-                  onClick: () => void removeBoundRule(field, item),
-                }, h(Icon, { name: 'x', size: 11 })),
+                  style: {
+                    width: confirmDeleteBoundItem === item ? 'auto' : 20,
+                    padding: confirmDeleteBoundItem === item ? '0 6px' : undefined,
+                    height: 20,
+                    fontSize: 10.5,
+                    color: confirmDeleteBoundItem === item ? 'var(--dnb-coral, #f28b88)' : 'var(--dnb-text-3)',
+                  },
+                  'aria-label': bi('彻底删除这条规则', 'Delete this rule'),
+                  'data-cui-tip': confirmDeleteBoundItem === item ? bi('再次点击永久删除这条规矩', 'Click again to permanently delete') : bi('彻底删除这条规矩（需二次确认）', 'Delete this rule'),
+                  onClick: () => {
+                    if (confirmDeleteBoundItem !== item) {
+                      setConfirmDeleteBoundItem(item)
+                      return
+                    }
+                    setConfirmDeleteBoundItem('')
+                    void removeBoundRule(field, item)
+                  },
+                }, confirmDeleteBoundItem === item ? bi('确认删?', 'Confirm?') : h(Icon, { name: 'x', size: 11 })),
               ),
             ),
             !isRowEditing
@@ -875,7 +613,7 @@ function BoundCard({ field, label, dot, items, pinnedItems, pausedItems, pausedP
                   [
                     { key: 'global', label: bi('全局', 'Global'), tone: 'amber', title: bi('所有对话通用生效', 'Active across all chats') },
                     { key: 'session', label: bi('本对话', 'This Chat'), tone: 'accent', title: bi('仅当前对话生效', 'Active in this chat only') },
-                    { key: 'paused', label: bi('暂挂', 'Paused'), tone: 'coral', title: bi('暂停生效但不删除，随时可切回', 'Paused temporarily; switch back anytime') },
+                    { key: 'paused', label: bi('暂停', 'Paused'), tone: 'coral', title: bi('暂停生效但不删除，随时可切回', 'Paused temporarily; switch back anytime') },
                   ].map(opt =>
                     h('button', {
                       key: opt.key,
@@ -905,10 +643,13 @@ export function BoundariesTab({ store: view, themeId = '' }) {
     if (view && view.boundSubTab === 'env') setShowEnv(true)
   }, [view && view.boundSubTab])
   React.useEffect(() => {
-    if (!view.boundMoreMenuOpen) return
+    if (!view.boundMoreMenuOpen) return undefined
     const close = () => patch({ boundMoreMenuOpen: false })
-    document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
+    const timer = setTimeout(() => document.addEventListener('click', close), 0)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('click', close)
+    }
   }, [view.boundMoreMenuOpen])
 
   const bounds = (view.board && view.board.bounds) || {}
@@ -970,7 +711,7 @@ export function BoundariesTab({ store: view, themeId = '' }) {
       titleEn: 'Safety & Boundaries',
       subZh: safetyDisabled ? '自动防误操作已临时放行' : '工具执行前强制校验 + 对话规矩',
       subEn: safetyDisabled ? 'Built-in guardrails paused' : 'Pre-tool blocks & AI guidelines',
-      metaText: `${activeWallCount} ${bi('硬墙', 'walls')} · ${totalPinnedCount} ${bi('全局', 'pinned')}`,
+      metaText: `${activeWallCount} ${bi('条拦截规则', 'rules')} · ${totalPinnedCount} ${bi('全局', 'pinned')}`,
       tone: safetyDisabled ? 'warn' : 'ok',
     }),
     // Section 1: Safety Block (hard pre-tool blocking)
@@ -1031,6 +772,7 @@ export function BoundariesTab({ store: view, themeId = '' }) {
                     type: 'button',
                     className: 'dnb-pill',
                     style: { height: 26, padding: '0 10px', fontSize: 11, flexShrink: 0 },
+                    'data-cui-tip': bi('一键暂停所有自定义拦截规则', 'Pause all active custom rules'),
                     onClick: () => void setAllGuardWallsScopeApi('paused', wallsList.filter(w => w && w.activeNow).map(w => w.id)),
                   }, bi(`暂停剩余 ${activeWallCount} 条`, `Pause ${activeWallCount} Rules`))
                 : null,
@@ -1038,6 +780,7 @@ export function BoundariesTab({ store: view, themeId = '' }) {
                 type: 'button',
                 className: 'dnb-primary-btn',
                 style: { height: 26, padding: '0 10px', fontSize: 11, flexShrink: 0 },
+                'data-cui-tip': bi('恢复系统内置的高危删改防误操作保护', 'Re-enable built-in safety protection'),
                 onClick: () => void updateSecConfig(
                   !globalSafetyOn
                     ? { globalSafetyGuardEnabled: true, ...(!sessionSafetyOn ? { tacticalModes: { safetyGuardEnabled: true } } : {}) }
@@ -1049,6 +792,7 @@ export function BoundariesTab({ store: view, themeId = '' }) {
               type: 'button',
               className: 'dnb-pill',
               style: { height: 26, padding: '0 10px', fontSize: 11, flexShrink: 0 },
+              'data-cui-tip': bi('临时放行内置防误操作拦截（需弹出确认）', 'Temporarily disable built-in protection (confirmation required)'),
               onClick: () => patch({
                 safetyGuardModalOpen: true,
                 safetyGuardModalScope: 'session',
@@ -1057,6 +801,7 @@ export function BoundariesTab({ store: view, themeId = '' }) {
               }),
             }, bi('关闭', 'Turn Off')),
       ),
+      h(InstalledWallPacks, { packs: wallsList.filter(isWallPack), busy: view.busy }),
       h(GuardWallsCard, { view }),
     ),
     // Section 2: Guidelines for AI (prompt-injected rules)
@@ -1070,9 +815,9 @@ export function BoundariesTab({ store: view, themeId = '' }) {
         'div',
         {
           style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' },
-          title: bi(
-            `已固定 ${totalPinnedCount} 条全局规矩（点图钉切换）`,
-            `${totalPinnedCount} global rules pinned (click pin to toggle)`,
+          'data-cui-tip': bi(
+            `已固定 ${totalPinnedCount} 条全局规矩（下方可逐条切换 全局 / 本对话 / 暂挂）`,
+            `${totalPinnedCount} global rules pinned (switch Global / This Chat / Paused below)`,
           ),
         },
         h('span', { style: { fontSize: 12.5, fontWeight: 550, color: 'var(--dnb-text)', display: 'inline-flex', alignItems: 'center', gap: 5 } },

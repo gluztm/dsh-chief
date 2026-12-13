@@ -5,6 +5,34 @@ All notable changes to **`dsh-chief`** (**DSH 参谋长**) will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-12（本地全量自动化门禁与红队审计通过，封板候选态）
+
+> 架构大版本：**前端双轨体验（「✨ 精简模式（默认）」×「⚡ 专家模式」）**、**独立「线程」主 Tab 与常驻任务线（Mission）× 可弃置 `@lead` 主对话沙箱解耦（换新对话无损续跑）**、**边栏滑块平滑实时拖拽 DIY**、**开放语音识别（Open STT）5+1 引擎与唤醒独立轻量通道**、**外接 DIY 工坊（社区 / 皮肤壁纸 / 插件）与本地动态视频壁纸（含声音）**、**记忆总开关联动停注 + 全局/项目工作区双层物理隔离**，以及 **公共 DIY 扩展与外观契约文档化冻结（`docs/contracts/`）**。
+
+### ✨ 零、前端双轨体验（「✨ 精简模式（默认）」×「⚡ 专家模式」）与平滑实时拖拽 DIY
+- **开箱即用「✨ 精简模式（默认）」**：顶栏常驻 `✨ 精简 / ⚡ 专家` 一键切换胶囊；精简模式收敛为 3 个核心主导航（主页 / 任务 / 线程），空对话聚焦 2 个零门槛大按钮，工作方式收口到底栏左下角白话弹层（安静旁观 / 搭档协作 / 全权托管），隐藏专家级维护子页、`⊞` 边栏编辑器与冗余弹窗入口；切入「⚡ 专家模式」即开放全套 L0–L3 权限、拦截墙、档案记忆与 DIY 控制台。
+- **边栏滑块平滑实时换位 DIY（5 套主题统一）**：移除旧版双插入线，改为 `dragSessionRef` 驱动的边拖边排实时换位与平滑位移动画，支持 `⊞` 抽屉双分区跨区直拖并同步设置页。
+- **搜索命令面板与交互闭环**：`SearchDrawer` 增加捕获阶段外部点击关闭、全局 `Esc` 关闭、右侧 `×` 收起按钮与空输入二次点击折叠列表；统一底栏语音菜单单色 SVG 图标对齐。
+
+### 🏛️ 一、独立「线程」主 Tab、任务线（Mission）解耦与换新对话无损续跑
+- **双寻址尺与零迁移兼容（`mission-store.js`）**：引入 `%DSH_HOME%/chief/mission-bindings.json` 指针登记表，区分物理执行尺（当前在岗 `rootSid`）与逻辑资产尺（`resolveMissionId`，老对话未映射时原样回落 `rootSid`，零历史文件迁移成本）；绝不删改 `%DSH_HOME%/sessions/*.jsonl`。
+- **独立「线程」主导航与三层高可视卡片（`mission-room.js`）**：将「线程」提升为主导航核心入口，每条任务线卡片自上而下呈现「目标与分段进度条/卡点 → 多段对话接力时间线 → 团队权限/活跃子代理/跨窗协同拓扑」，并在底部收敛普通对话；补齐首次空状态白话引导。
+- **一键换新对话续跑与可逆归档联锁**：触发续跑后自动沉淀交班卡并置顶到认知桌面，在同工作区新建 0 历史空白主对话，原地 0 拷贝续接看板、三层档案柜、红线规则与参谋私聊长河（含协同窗口自动迁移与运行中子代理黄色提醒），旧对话锁定只读归档且支持可逆归档与同仓库认领横幅跨窗联动。
+
+### 🎤 二、开放语音识别接口（Open STT · 5+1 引擎与唤醒独立轻量通道）
+- **多协议可插拔识别（`chief-stt.js`）**：正式开放 `auto` 自动回落链、`dsh-local`（宿主 SenseVoice）、`openai-compatible`（OpenAI / Groq / 硅基流动 / 本机 `faster-whisper-server` 等）、`local-http`（自定义 Python/Node 服务，支持 `multipart` 与 `json-base64` 及点路径提取）、`deepseek`、`extension`（扩展总线插件注册）与 `browser`（浏览器听写）。
+- **唤醒检测双路分流与在线探测**：新增「免提唤醒使用独立轻量引擎（`wakeSeparateEngine`）」开关，可让高频唤醒检测走本机低开销模型、正式听写指令走高精模型；新增 `/api/dsh-chief/stt/probe`（带端点切换密钥隔离）与热词 `prompt` 输入框、1-Click 常用预设及写入只读 `SecretRedactor` 脱敏护栏。
+
+### 🎨 三、外接 DIY 工坊、记忆全局/工作区隔离与长程体验打磨
+- **外接 DIY 工坊（`diy-workshop.js`）重构与动态视频壁纸**：重构为 **社区 / 皮肤壁纸 / 插件** 三页签，接入 `dsh-chief-hub` 社区目录、收藏与行内投稿抽屉；新增本地静态图 / GIF / MP4·WebM 动态视频壁纸（IndexedDB 150MB 缓存、实时预览、可选声音开关与音量滑块、压暗/模糊/填充调节，并修复晨雾琉璃透底遮挡与多行输入框圆角裁切）；新增桌面端 Electron Cordis 4.2 `remote.pluginManager` 一键直装卫星插件桥接（旧宿主自动降级复制 `dsh plugin add` 命令）。
+- **记忆总开关联动停注 + 全局/项目工作区双层物理隔离**：关闭记忆页顶部总开关时同步停用主对话摘要里的记忆段落注入（彻底避免与第三方记忆插件冲突）；自带记事本拆分为全局 `MEMORY.md` + 工作区 `projects/<projectKey>/MEMORY.md`（切换项目严格隔离、命中按信号自动分流），界面提供「全部 / 全局 / 本项目」筛选与一键双向互转。
+- **离桌托管防休眠 + 子代理角色快选 + 导航收口**：托管模式接入零 `child_process` 的 W3C Screen Wake Lock API 自动守护防休眠；任务步骤派发新增 `代码审阅 (reviewer) / 测试验收 (tester) / 排障侦察 (scout)` 一键胶囊；`linen` / `class` 顶栏低频工具图标下沉至第二行主导航右侧，更多弹窗统一为 SVG 图标。
+
+### 📜 四、公共 DIY 扩展契约冻结（`docs/contracts/`）
+- 在 `pkg/docs/contracts/` 冻结并随包发布 `dsh-chief.extension/v1`、`dsh-chief.provider/v1`、`stt-provider/v1`、`PROMPTS.json`、`custom-skin-v1`、`chief-pet-pack/v1` 与 `chief-tavern-pack/v1` 契约规范（扩展总线事件升级至 15 类，新增 `chief:mission-switched` / `chief:mission-swapped`，Core 扩展总线严格守在 `<= 40KB`）。
+
+- 新增 `v3.0.0` 专项门禁 `verify-v300-mission-gate.mjs`（M1–M8）、`verify-v300-open-stt-gate.mjs`（T1–T8）及 `verify-v190-external-memory-gate.mjs` `M18`（记忆开关联动 + 全局/工作区隔离），全部 26 项版本门禁、8 项模块与动作面校验、REDTEAM 8/8 边界审计及 10 文件 MD5 安全内核锁全部保持通过。
+
 ## [2.6.0] - 2026-12-10
 
 > 大版本升级：**隔夜冷对话省钱防膨胀 + 已完工子代理自动收纳**、**开放伴侣扩展总线**、**毛玻璃稳帧与 DSH `0.2.3+` 兼容（修复 Issue #11）**，以及**长任务看板顺手度打磨**；普通对话与子代理会话依然保持严格 **0 字节 / 0 界面隔离**。

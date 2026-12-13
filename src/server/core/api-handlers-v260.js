@@ -70,7 +70,7 @@ export async function handleExtensionsControl(ctx, req, res) {
       bus?.setAllDisconnected ? bus.setAllDisconnected(disc) : updateChiefConfig({ extensions: { allDisconnected: disc } })
     } else if (action === 'toggle_satellite') {
       const satId = String(body?.id || body?.satelliteId || '').trim()
-      if (!satId) return sendJson(res, 400, { ok: false, error: '缺少伴侣 id' })
+      if (!satId) return sendJson(res, 400, { ok: false, error: '缺少卫星 id' })
       if (bus?.setSatelliteEnabled) bus.setSatelliteEnabled(satId, Boolean(body.enabled))
       else {
         const cur = normalizeExtensionsConfig(loadChiefState()?.config?.extensions), set = new Set(cur.disabledSatellites || [])

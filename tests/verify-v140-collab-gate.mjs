@@ -825,6 +825,29 @@ try {
     assert.ok(afterAuto.some(w => w.ruleType === 'forbid_path' && w.patterns.includes('.npmrc')))
     assert.ok(afterAuto.some(w => w.ruleType === 'forbid_cmd' && w.patterns.length === 1))
     assert.ok(afterAuto.some(w => w.ruleType === 'require_approval_cmd' && w.patterns.length === 5))
+
+    const tok = execMod.HUMAN_BOUNDS_CONFIRM_TOKEN
+    const s1 = c7RunWallAction('human_ui', 'wall.save', { _humanConfirmToken: tok, wall: { id: 'wm-n1', title: '禁碰路径合集（2 合 1）：A规则 + B规则', ruleType: 'forbid_path', patterns: ['secret-a'], scope: 'global' } })
+    const s2 = c7RunWallAction('human_ui', 'wall.save', { _humanConfirmToken: tok, wall: { id: 'wm-n2', title: 'C规则', ruleType: 'forbid_path', patterns: ['secret-b'], scope: 'global' } })
+    assert.equal(s1.ok && s2.ok, true, 'panel wall.save via action route must succeed with human token')
+    const m = c7RunWallAction('human_ui', 'wall.merge', { _humanConfirmToken: tok, wallIds: ['wm-n1', 'wm-n2'] })
+    assert.equal(m.ok, true, 'panel wall.merge via action route must succeed')
+    assert.equal(m.wall.title, '禁碰路径合集（2 合 1）：A规则 + B规则 + C规则', 'merged title flattens nested 合集 prefixes')
+    assert.equal((m.wall.title.match(/合集/g) || []).length, 1)
+    const longIds = []
+    for (let i = 0; i < 6; i += 1) {
+      const id = 'wm-l' + i
+      longIds.push(id)
+      assert.equal(c7RunWallAction('human_ui', 'wall.save', { _humanConfirmToken: tok, wall: { id, title: `第${i}条很长的保护规则名称用于截断测试`, ruleType: 'forbid_cmd', patterns: ['danger-cmd-' + i], scope: 'global' } }).ok, true)
+    }
+    const ml = c7RunWallAction('human_ui', 'wall.merge', { _humanConfirmToken: tok, wallIds: longIds })
+    assert.equal(ml.ok, true)
+    assert.ok(ml.wall.title.length <= 100 && ml.wall.title.endsWith(' 等'), 'long merged title stays <=100 and ends with 等 on whole-item boundary')
+    const sc = c7RunWallAction('human_ui', 'wall.setScope', { _humanConfirmToken: tok, wallId: m.wall.id, scope: 'paused' })
+    assert.equal(sc.ok, true, 'panel wall.setScope via action route must succeed')
+    const rm = c7RunWallAction('human_ui', 'wall.remove', { _humanConfirmToken: tok, wallId: m.wall.id })
+    assert.equal(rm.ok, true, 'panel wall.remove via action route must succeed')
+    assert.equal(execMod.listGuardWalls({ cwd: tmpWs }).some(w => w.id === m.wall.id), false)
   } finally {
     if (prevWallsEnv === undefined) delete process.env.DSH_CHIEF_WALLS_FILE
     else process.env.DSH_CHIEF_WALLS_FILE = prevWallsEnv

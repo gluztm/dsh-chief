@@ -49,6 +49,14 @@ import {
 import { CuiStyle } from './styles.js'
 import { CUI_THEMES, CUI_THEME_ORDER, cuiThemeFromSkin, cuiSkinFromTheme, cuiSaveTheme } from './themes.js'
 import { CuiSatellitesCard, renderChiefChildSlot } from './extension-slots.js'
+import { CuiSttSettingsPanel } from './stt-settings.js'
+import {
+  renderCuiNicknameEditorBlock,
+  renderCuiLanguageSelectorBlock,
+  renderCuiPlacementSelectorBlock,
+  renderCuiAdvisorSettingsBlock,
+  renderCuiManagedBudgetCapBlock,
+} from './settings-shared.js'
 
 function cuiNsFmtTok(n) {
   const val = Math.max(0, Math.round(Number(n) || 0))
@@ -94,8 +102,21 @@ export function ChiefSettingsSection(props = {}) {
     runtime: false,
   })
   const [nsExportBusy, setNsExportBusy] = React.useState('')
+  const [advDetailsOpen, setAdvDetailsOpen] = React.useState(false)
   const noteTimerRef = React.useRef(null)
   const nsExportPlan = cuiPortabilityPlanExport(nsExportScopes)
+
+  const jumpToNsSection = (id, openAdvanced = false) => e => {
+    if (e && e.preventDefault) e.preventDefault()
+    if (openAdvanced && !advDetailsOpen) setAdvDetailsOpen(true)
+    if (typeof document === 'undefined') return
+    setTimeout(() => {
+      const target = document.getElementById(id)
+      if (target && typeof target.scrollIntoView === 'function') {
+        try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }) } catch {}
+      }
+    }, openAdvanced ? 40 : 0)
+  }
 
   const flashNote = text => {
     setNoteMsg(text)
@@ -228,11 +249,12 @@ export function ChiefSettingsSection(props = {}) {
       h(
         'nav',
         { className: 'cui-ns-sticky-nav', 'aria-label': bi('设置分组导航', 'Settings Sections') },
-        h('a', { href: '#cui-ns-appearance' }, bi('外观与称呼', 'Appearance')),
-        h('a', { href: '#cui-ns-presets' }, bi('情景预设', 'Presets')),
-        h('a', { href: '#cui-ns-placement' }, bi('席位与入口', 'Placement')),
-        h('a', { href: '#cui-ns-alerts-safety' }, bi('语音 · 传呼 · 预算', 'Voice & Caps')),
-        h('a', { href: '#cui-ns-portability' }, bi('迁移与排障', 'Backup & Export')),
+        h('a', { href: '#cui-ns-appearance', onClick: jumpToNsSection('cui-ns-appearance') }, bi('外观与称呼', 'Appearance')),
+        h('a', { href: '#cui-ns-presets', onClick: jumpToNsSection('cui-ns-presets') }, bi('情景预设', 'Presets')),
+        h('a', { href: '#cui-ns-placement', onClick: jumpToNsSection('cui-ns-placement', true) }, bi('席位与入口', 'Placement')),
+        h('a', { href: '#cui-ns-alerts-safety', onClick: jumpToNsSection('cui-ns-alerts-safety', true) }, bi('语音 · 传呼 · 预算', 'Voice & Caps')),
+        h('a', { href: '#cui-ns-portability', onClick: jumpToNsSection('cui-ns-portability') }, bi('迁移与排障', 'Backup & Export')),
+        h('a', { href: '#cui-ns-extensions', onClick: jumpToNsSection('cui-ns-extensions') }, bi('卫星扩展', 'Extensions')),
       ),
 
       // 1. Identity, Theme & Host Transparency (Always Open)
@@ -241,53 +263,23 @@ export function ChiefSettingsSection(props = {}) {
         bi('身份与视觉质感', 'Identity & Visual Style'),
         bi('设置助手称呼、界面风格及宿主壁纸通透效果。', 'Configure Chief name, UI architecture, and frosted glass.'),
         [
-          h(
-            'div',
-            { key: 'name', className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
-            h('div', { className: 'cui-ns-row-text' },
-              h('span', { className: 'cui-ns-label' }, bi('自定义称呼', 'Nickname')),
-              h('span', { className: 'cui-ns-hint' }, bi('全局生效且仅自己可见；特定品牌昵称会联动对应主题。', 'Private across chats; brand nicknames auto-pair matching themes.'))),
-            h(
-              'div',
-              { className: 'cui-ns-input-row' },
-              h('input', {
-                className: 'cui-ns-input',
-                maxLength: 24,
-                placeholder: bi('如：小鲸鱼、贾维斯…', 'e.g. Chief, Jarvis…'),
-                value: nameDraft,
-                onChange: e => setNameDraft(e.target.value),
-                onKeyDown: e => {
-                  if (e.key === 'Enter') void saveSec({ chiefName: nameDraft.trim() }, '称呼已保存', 'Nickname saved')
-                },
-              }),
-              h('button', {
-                type: 'button',
-                className: 'cui-ns-chip',
-                title: bi('跨全部品牌随机抽一个昵称并切对应主题', 'Roll a nickname across all brands & sync theme'),
-                onClick: () => {
-                  const rolled = rollChiefBrandNickname('', nameDraft)
-                  setNameDraft(rolled)
-                  void saveSec({ chiefName: rolled }, `已切换称呼：${rolled}`, `Name: ${rolled}`)
-                },
-              }, bi('随一个', 'Roll')),
-              h('button', {
-                type: 'button',
-                className: 'cui-ns-chip',
-                'data-active': '1',
-                onClick: () => void saveSec({ chiefName: nameDraft.trim() }, '称呼已保存', 'Nickname saved'),
-              }, bi('保存', 'Save')),
-              savedName
-                ? h('button', {
-                    type: 'button',
-                    className: 'cui-ns-chip',
-                    onClick: () => {
-                      setNameDraft('')
-                      void saveSec({ chiefName: '' }, '已恢复默认称呼', 'Reset nickname')
-                    },
-                  }, bi('重置', 'Reset'))
-                : null,
-            ),
-          ),
+          renderCuiNicknameEditorBlock({
+            variant: 'native',
+            key: 'name',
+            draft: nameDraft,
+            savedName,
+            onDraftChange: setNameDraft,
+            onSave: () => void saveSec({ chiefName: nameDraft.trim() }, '称呼已保存', 'Nickname saved'),
+            onRoll: () => {
+              const rolled = rollChiefBrandNickname('', nameDraft)
+              setNameDraft(rolled)
+              void saveSec({ chiefName: rolled }, `已切换称呼：${rolled}`, `Name: ${rolled}`)
+            },
+            onReset: () => {
+              setNameDraft('')
+              void saveSec({ chiefName: '' }, '已恢复默认称呼', 'Reset nickname')
+            },
+          }),
 
           h(
             'div',
@@ -316,90 +308,13 @@ export function ChiefSettingsSection(props = {}) {
             ),
           ),
 
-          h(
-            'div',
-            { key: 'advisor-settings', 'data-cui-advisor-settings': '1', style: { display: 'grid', gap: 10, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--dnb-border)' } },
-            h(
-              'div',
-              { className: 'cui-ns-row' },
-              h('div', { className: 'cui-ns-row-text' },
-                h('span', { className: 'cui-ns-label' }, bi('🩺 顾问模式全局总开关', '🩺 Global Advisor Master Switch')),
-                h('span', { className: 'cui-ns-hint' }, bi('关闭会全局暂停 `chief_advisor` / `chief.consult` 顾问把关，但完整保留各对话原先选好的顾问模型。', 'Pauses advisor consultations globally while preserving all saved per-chat model selections.'))),
-              h(Switch, {
-                checked: meta.advisorEnabled !== false,
-                onChange: nextVal => void saveSec(
-                  { advisorEnabled: Boolean(nextVal) },
-                  nextVal ? '全局顾问总开关已开启' : '全局顾问总开关已关闭（各对话配置已保留）',
-                  nextVal ? 'Global advisor enabled' : 'Global advisor paused',
-                ),
-              }),
-            ),
-            h(
-              'div',
-              { className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
-              h('div', { className: 'cui-ns-row-text' },
-                h('span', { className: 'cui-ns-label' }, bi('全局默认顾问模型', 'Global Default Advisor Model')),
-                h('span', { className: 'cui-ns-hint' }, bi('新建或未单独指定顾问的对话默认使用此处选择的模型。', 'Used by chats without a per-chat advisor override.'))),
-              h(
-                'select',
-                {
-                  className: 'cui-ns-select',
-                  'data-cui-advisor-default-model': '1',
-                  value: String(meta.advisorDefaultModelRef || ''),
-                  onChange: e => void saveSec(
-                    { advisorScope: 'global', advisorDefaultModelRef: e.target.value },
-                    '全局默认顾问模型已保存',
-                    'Default advisor model saved',
-                  ),
-                },
-                h('option', { value: '' }, bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
-                ...((view.secModelsCatalog && Array.isArray(view.secModelsCatalog.models)) ? view.secModelsCatalog.models : []).map(m =>
-                  h('option', { key: m.ref, value: m.ref }, m.name || m.label || m.ref),
-                ),
-              ),
-            ),
-            h(
-              'div',
-              { className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
-              h('div', { className: 'cui-ns-row-text' },
-                h('span', { className: 'cui-ns-label' }, bi('顾问上下文窗口档位', 'Advisor Context Window')),
-                h('span', { className: 'cui-ns-hint' }, bi('控制发给顾问的上下文深度（精简 / 标准 / 宽窗）。', 'Controls conversation digest depth sent to the advisor.'))),
-              h(
-                'div',
-                { className: 'cui-ns-chip-row' },
-                [
-                  { key: 'compact', zh: '精简', en: 'Compact', tipZh: '顾问窗口：精简', tipEn: 'Advisor context: Compact' },
-                  { key: 'standard', zh: '标准', en: 'Standard', tipZh: '顾问窗口：标准', tipEn: 'Advisor context: Standard' },
-                  { key: 'wide', zh: '宽窗', en: 'Wide', tipZh: '顾问窗口：宽窗', tipEn: 'Advisor context: Wide' },
-                ].map(t => {
-                  const curTier = ['compact', 'standard', 'wide'].includes(meta.advisorContextTier) ? meta.advisorContextTier : 'standard'
-                  return h('button', {
-                    key: t.key,
-                    type: 'button',
-                    className: 'cui-ns-chip',
-                    'data-advisor-tier-opt': t.key,
-                    'data-active': curTier === t.key ? '1' : '0',
-                    onClick: () => void saveSec({ advisorContextTier: t.key }, t.tipZh, t.tipEn),
-                  }, bi(t.zh, t.en))
-                }),
-              ),
-            ),
-            h(
-              'div',
-              { className: 'cui-ns-row' },
-              h('div', { className: 'cui-ns-row-text' },
-                h('span', { className: 'cui-ns-label' }, bi('顾问视觉看图开关', 'Advisor Vision Screenshots')),
-                h('span', { className: 'cui-ns-hint' }, bi('把关时附带报错或界面截图；纯文本模型自动降级不报错。', 'Attaches recent images during advisor review; safely degrades to text-only if unsupported.'))),
-              h(Switch, {
-                checked: meta.advisorVision !== false,
-                onChange: nextVal => void saveSec(
-                  { advisorVision: Boolean(nextVal) },
-                  nextVal ? '已开启会诊带图' : '已关闭会诊带图',
-                  nextVal ? 'Advisor vision enabled' : 'Advisor vision disabled',
-                ),
-              }),
-            ),
-          ),
+          renderCuiAdvisorSettingsBlock({
+            variant: 'native',
+            key: 'advisor-settings',
+            meta,
+            modelsCatalog: view.secModelsCatalog,
+            onSave: saveSec,
+          }),
 
           h(
             'div',
@@ -512,28 +427,12 @@ export function ChiefSettingsSection(props = {}) {
             }),
           ),
 
-          h(
-            'div',
-            { key: 'lang', className: 'cui-ns-row' },
-            h('span', { className: 'cui-ns-label' }, bi('界面语言', 'Interface Language')),
-            h(
-              'div',
-              { className: 'cui-ns-chips' },
-              [
-                { key: 'auto', label: bi('自动', 'Auto') },
-                { key: 'zh', label: '简体中文' },
-                { key: 'en', label: 'English' },
-              ].map(opt =>
-                h('button', {
-                  key: opt.key,
-                  type: 'button',
-                  className: 'cui-ns-chip',
-                  'data-active': uiLangVal === opt.key ? '1' : '0',
-                  onClick: () => void saveSec({ uiLang: opt.key }, '语言偏好已更新', 'Language updated'),
-                }, opt.label),
-              ),
-            ),
-          ),
+          renderCuiLanguageSelectorBlock({
+            variant: 'native',
+            key: 'lang',
+            uiLangVal,
+            onSelect: k => void saveSec({ uiLang: k }, '语言偏好已更新', 'Language updated'),
+          }),
         ],
       ),
 
@@ -572,7 +471,11 @@ export function ChiefSettingsSection(props = {}) {
       // 3-5. Progressive Disclosure Folded Advanced Sections
       h(
         'details',
-        { className: 'cui-ns-details', id: 'cui-ns-placement' },
+        {
+          className: 'cui-ns-details',
+          open: advDetailsOpen,
+          onToggle: e => setAdvDetailsOpen(Boolean(e && e.currentTarget && e.currentTarget.open)),
+        },
         h(
           'summary',
           { className: 'cui-ns-details-sum' },
@@ -587,33 +490,15 @@ export function ChiefSettingsSection(props = {}) {
             bi('工作区席位与入口', 'Workspace Placement & Entry'),
             bi('设置助手显示在右侧栏还是顶栏主页面，以及新会话是否自动启用。', 'Choose whether Chief lives in the right sidebar, top tab, or both.'),
             [
-              h(
-                'div',
-                { key: 'place', className: 'cui-ns-grid-3' },
-                [
-                  { key: 'both', title: bi('右侧栏 + 主页面', 'Sidebar + Main'), hint: bi('默认。边聊边看或大屏整理随时切', 'Best of both worlds') },
-                  { key: 'topTab', title: bi('仅主页面（不占侧栏）', 'Main Tab Only'), hint: bi('对话顶栏「助手」标签页进入', 'Keeps sidebars clean') },
-                  { key: 'sidebar', title: bi('仅右侧栏', 'Sidebar Only'), hint: bi('始终作为右侧伴随边栏存在', 'Compact sidekick dock') },
-                ].map(opt =>
-                  h(
-                    'button',
-                    {
-                      key: opt.key,
-                      type: 'button',
-                      className: 'cui-ns-option',
-                      'data-active': placementMode === opt.key ? '1' : '0',
-                      onClick: () => {
-                        savePlacementPref({ placement: opt.key })
-                        flashNote(bi('席位布局已更新', 'Placement saved'))
-                      },
-                    },
-                    h('span', { className: 'cui-ns-radio', 'aria-hidden': 'true' }),
-                    h('span', { className: 'cui-ns-opt-body' },
-                      h('b', null, opt.title),
-                      h('span', null, opt.hint)),
-                  ),
-                ),
-              ),
+              renderCuiPlacementSelectorBlock({
+                variant: 'native',
+                key: 'place',
+                placementMode,
+                onSelect: k => {
+                  savePlacementPref({ placement: k })
+                  flashNote(bi('席位布局已更新', 'Placement saved'))
+                },
+              }),
 
               h(
                 'div',
@@ -818,6 +703,7 @@ export function ChiefSettingsSection(props = {}) {
               : null,
             ttsProbeMsg ? h('span', { className: 'cui-ns-hint' }, ttsProbeMsg) : null,
           ),
+          h(CuiSttSettingsPanel, { key: 'open-stt', view, flashNote }),
         ],
       ),
 
@@ -895,55 +781,17 @@ export function ChiefSettingsSection(props = {}) {
             }),
           ),
 
-          h(
-            'div',
-            { key: 'budget-calls', className: 'cui-ns-row' },
-            h('span', { className: 'cui-ns-label' }, bi('单轮托管调用上限 (0=不限)', 'Max managed calls per run (0=∞)')),
-            h(
-              'div',
-              { className: 'cui-ns-input-row' },
-              h('input', {
-                type: 'number',
-                className: 'cui-ns-input cui-ns-num',
-                min: 0,
-                max: 500,
-                value: callsDraft !== null ? callsDraft : String(maxCalls),
-                onChange: e => setCallsDraft(e.target.value),
-                onBlur: commitCalls,
-                onKeyDown: e => { if (e.key === 'Enter') commitCalls() },
-              }),
-              h('button', {
-                type: 'button',
-                className: 'cui-ns-chip',
-                onClick: () => void saveSec({ resetManagedBudget: true }, '本轮托管计数已清零', 'Budget reset'),
-              }, bi('清零计数', 'Reset')),
-            ),
-          ),
-
-          h(
-            'div',
-            { key: 'budget-tokens', className: 'cui-ns-row', style: { flexWrap: 'wrap' } },
-            h('span', { className: 'cui-ns-label' }, bi('Token 上限档位', 'Max Tokens Cap')),
-            h(
-              'div',
-              { className: 'cui-ns-chips' },
-              [
-                { val: 100_000, label: '100K' },
-                { val: 300_000, label: '300K' },
-                { val: 500_000, label: '500K' },
-                { val: 1_000_000, label: '1M' },
-                { val: 0, label: bi('不限', '∞') },
-              ].map(opt =>
-                h('button', {
-                  key: opt.label,
-                  type: 'button',
-                  className: 'cui-ns-chip',
-                  'data-active': maxTokens === opt.val ? '1' : '0',
-                  onClick: () => void saveSec({ managedBudgetMaxTokens: opt.val }, `Token 上限：${opt.label}`, `Max tokens: ${opt.label}`),
-                }, opt.label),
-              ),
-            ),
-          ),
+          renderCuiManagedBudgetCapBlock({
+            variant: 'native',
+            key: 'budget-caps',
+            maxCalls,
+            maxTokens,
+            callsDraft,
+            onCallsDraftChange: setCallsDraft,
+            onCommitCalls: commitCalls,
+            onSelectMaxTokens: (val, label) => void saveSec({ managedBudgetMaxTokens: val }, `Token 上限：${label}`, `Max tokens: ${label}`),
+            onResetBudget: () => void saveSec({ resetManagedBudget: true }, '本轮托管计数已清零', 'Budget reset'),
+          }),
 
           h(
             'div',
@@ -973,7 +821,7 @@ export function ChiefSettingsSection(props = {}) {
       cuiNsSection(
         'portability',
         bi('备份导出与 AI 快照', 'Backup Export & Snapshot'),
-        bi('选择导出范围一键下载（仅日志则导出无隐私排障包）；导入与回滚在「偏好设置 → 迁移」。', 'Pick domains to export (logs-only exports a zero-privacy zip). Import & rollback live in Chief Settings -> Data.'),
+        bi('选择导出范围一键下载（仅日志则导出无隐私排障包）；导入与回滚在右侧栏「备份与迁移」页签。', 'Pick domains to export (logs-only exports a zero-privacy zip). Import & rollback live in the Backup & Transfer tab.'),
         [
           h(
             'div',
@@ -1072,7 +920,7 @@ export function ChiefSettingsSection(props = {}) {
               type: 'button',
               className: 'cui-ns-chip',
               onClick: () => {
-                patch({ tab: 'settings', settingsOpen: true, settingsSubTab: 'data', themeOpen: false })
+                patch({ tab: 'portability', settingsOpen: false, themeOpen: false })
                 openChiefInMainPage()
               },
             }, bi('导入与回滚 →', 'Import & Rollback →')),
@@ -1094,8 +942,8 @@ export function ChiefSettingsSection(props = {}) {
 
       cuiNsSection(
         'extensions',
-        bi('扩展伴侣与插件总线', 'Companion Extensions'),
-        bi('遵循 dsh-chief.extension/v1 契约的伴侣插件、勿扰状态与统一总闸开关。', 'Manage dsh-chief.extension/v1 companion plugins, presence DnD, and master kill switch.'),
+        bi('卫星扩展与插件总线', 'Satellite Extensions'),
+        bi('遵循 dsh-chief.extension/v1 契约的卫星插件、勿扰状态与统一总闸开关。', 'Manage dsh-chief.extension/v1 satellite plugins, presence DnD, and master kill switch.'),
         [
           h(CuiSatellitesCard, { key: 'sat-card', view }),
           renderChiefChildSlot(props && props.renderSlot, 'chief.settings.extensions', {

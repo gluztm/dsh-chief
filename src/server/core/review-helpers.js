@@ -17,6 +17,7 @@ import {
   loadChiefState,
   mutateChiefState,
   ensureWorkspace,
+  ensureMissionWorkspace,
   clusterView,
   isInternalCheckpointNoise,
   updateChiefActiveWork,
@@ -654,8 +655,9 @@ export async function applyReviewCompactAndDispatches({
       }
       mutateChiefState((s) => {
         const ws = ensureWorkspace(s, rootId)
+        const rws = ensureMissionWorkspace(s, rootId)
         const turnIdx = ws.runtimeGuard.interventionTurns || 1
-        ws.chat.push({
+        rws.chat.push({
           id: nextId('chat'),
           role: 'chief',
           kind: 'receipt',
@@ -665,15 +667,16 @@ export async function applyReviewCompactAndDispatches({
           actions: [`⚡ 强介入督导 #${turnIdx}`],
           at: Date.now(),
         })
-        if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+        if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
       })
     } else {
       interventionDeliveredFailed = true
       const failReason = (delivRes && (delivRes.note || delivRes.error)) || '目标会话句柄不可用或离线排队'
       mutateChiefState((s) => {
         const ws = ensureWorkspace(s, rootId)
+        const rws = ensureMissionWorkspace(s, rootId)
         ws.runtimeGuard.interventionTurns = Math.max(0, (ws.runtimeGuard.interventionTurns || 0) - 1)
-        ws.chat.push({
+        rws.chat.push({
           id: nextId('chat'),
           role: 'chief',
           kind: 'receipt',
@@ -681,7 +684,7 @@ export async function applyReviewCompactAndDispatches({
           actions: ['⚠️ 强介入未送达'],
           at: Date.now(),
         })
-        if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+        if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
       })
       if (typeof deps.appendBoardLog === 'function' && rootId !== 'global') {
         deps.appendBoardLog(rootId, `⚠️ 强介入督导投递未物理唤醒 @lead：${clamp(failReason, 140)}`, 'chief')
@@ -773,7 +776,7 @@ export async function applyReviewCompactAndDispatches({
             summaries: batchOut.summaries || [],
           }
           mutateChiefState((s) => {
-            const ws = ensureWorkspace(s, rootId)
+            const ws = ensureMissionWorkspace(s, rootId)
             ws.chat.push({
               id: nextId('chat'),
               role: 'chief',
@@ -855,6 +858,7 @@ export async function applyReviewCompactAndDispatches({
           }
           mutateChiefState((s) => {
             const ws = ensureWorkspace(s, rootId)
+            const rws = ensureMissionWorkspace(s, rootId)
             pushAuditToWs(ws, {
               mode: permNow,
               stage: 'review',
@@ -866,7 +870,7 @@ export async function applyReviewCompactAndDispatches({
               outcome: 'ok',
               by: 'chief',
             }, rootId)
-            ws.chat.push({
+            rws.chat.push({
               id: nextId('chat'),
               role: 'chief',
               kind: 'receipt',
@@ -876,7 +880,7 @@ export async function applyReviewCompactAndDispatches({
               actions: [`📌 推档上桌 《${clamp(validatedArchivePin.title, 18)}》`],
               at: Date.now(),
             })
-            if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+            if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
           })
         }
       } catch {}

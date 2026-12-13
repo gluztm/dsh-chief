@@ -26,12 +26,11 @@ import {
   distillMemoryNowApi,
   mutateArchiveApi,
 } from '../api.js'
-import { Icon } from '../components/common.js'
+import { Icon, Switch } from '../components/common.js'
 import { ExtMemStarCanvas } from '../tabs/extmem-starfield.js'
 import { ExtMemProfileView } from '../tabs/extmem-studio.js'
 import { ExternalMemoryTab } from '../tabs/extmem.js'
 import { cuiSplitMemoryText, CUI_DEFAULT_THEME } from './themes.js'
-import { CuiPageLeadBand } from './page-chrome.js'
 import { CuiMemoryListRenderer, cuiMemBucket, cuiMemBucketMeta } from './item-renderers.js'
 
 const CUI_MEM_CAT_ORDER = ['preference', 'bond', 'clue']
@@ -50,8 +49,8 @@ const CUI_MEM_CAT_TIPS = {
     en: 'Quick directions & pitfall clues; promote verified workflows to Docs.',
   },
   all: {
-    zh: '全部有效的助手私密记忆（对主对话 0 字节隔离）。',
-    en: 'All active Chief-private memories (0-byte isolated from @lead).',
+    zh: '助手私下记住的你的习惯与偏好（不占用主对话上下文）。',
+    en: 'Private Chief preferences & clues (0-byte isolated from main chat).',
   },
 }
 
@@ -82,6 +81,8 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
   const [distilling, setDistilling] = React.useState(false)
 
   const [query, setQuery] = React.useState('')
+  const [scopeFilter, setScopeFilter] = React.useState('all')
+  const [activeProjectKey, setActiveProjectKey] = React.useState('')
   const [catFilter, setCatFilter] = React.useState('all')
   const [pinOnly, setPinOnly] = React.useState(false)
   const [expandedId, setExpandedId] = React.useState('')
@@ -90,6 +91,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
   const [addOpen, setAddOpen] = React.useState(false)
   const [addText, setAddText] = React.useState('')
   const [addCat, setAddCat] = React.useState('preference')
+  const [addScope, setAddScope] = React.useState('global')
   const [addPinned, setAddPinned] = React.useState(false)
   const [savingAdd, setSavingAdd] = React.useState(false)
 
@@ -106,6 +108,13 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
     if (!res) return
     if (Array.isArray(res.items)) setItems(res.items)
     if (typeof res.writable === 'boolean') setWritable(res.writable)
+    if (typeof res.projectKey === 'string') {
+      setActiveProjectKey(res.projectKey)
+      if (!res.projectKey) {
+        setScopeFilter(prev => (prev === 'workspace' ? 'all' : prev))
+        setAddScope(prev => (prev === 'workspace' ? 'global' : prev))
+      }
+    }
   }
 
   const refreshMemoryList = async () => {
@@ -171,6 +180,16 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
     }
   }, [activeItems.length, pinnedCount])
 
+  const scopeCounts = React.useMemo(() => {
+    let global = 0
+    let workspace = 0
+    for (const it of activeItems) {
+      if (it && it.scope === 'workspace') workspace += 1
+      else global += 1
+    }
+    return { all: activeItems.length, global, workspace }
+  }, [activeItems])
+
   const catCounts = React.useMemo(() => {
     const map = {}
     for (const c of CUI_MEM_CAT_ORDER) map[c] = 0
@@ -184,6 +203,8 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
   const filteredActive = React.useMemo(() => {
     const q = String(query || '').trim().toLowerCase()
     const list = activeItems.filter(it => {
+      if (scopeFilter === 'global' && it.scope === 'workspace') return false
+      if (scopeFilter === 'workspace' && it.scope !== 'workspace') return false
       if (pinOnly && !it.pinned) return false
       const cat = EXTMEM_CAT_META_SAFE(it.category)
       if (catFilter !== 'all' && cat !== catFilter) return false
@@ -193,7 +214,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
       return hay.includes(q)
     })
     return cuiSortMemories(list)
-  }, [activeItems, query, pinOnly, catFilter])
+  }, [activeItems, query, scopeFilter, pinOnly, catFilter])
 
   const profileSummary = React.useMemo(() => {
     const secMap = (profileData && profileData.sections) || {}
@@ -223,13 +244,18 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
         })
       }
       const backendCat = addCat === 'clue' ? 'lesson' : (addCat === 'bond' ? 'bond' : 'preference')
-      const res = await addExternalMemoryApi(text, { category: backendCat, pinned: addPinned })
+      const targetScope = addScope === 'workspace' && activeProjectKey ? 'workspace' : 'global'
+      const res = await addExternalMemoryApi(text, { category: backendCat, pinned: addPinned, scope: targetScope })
       if (res && res.ok) {
         applyList(res)
         setAddText('')
         setAddPinned(false)
         setAddOpen(false)
-        patch({ notice: bi('已记入助手记忆（主对话 0 字节隔离）', 'Saved to Chief Memory (isolated)') })
+        patch({
+          notice: targetScope === 'workspace'
+            ? bi('已记入本项目记忆（切换工作区自动隔离）', 'Saved to Project Memory (workspace-isolated)')
+            : bi('已记入全局记忆（主对话 0 字节隔离）', 'Saved to Global Memory (isolated)'),
+        })
       }
     } finally {
       setSavingAdd(false)
@@ -237,8 +263,24 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
   }
 
   const handleTogglePin = async it => {
-    const res = await updateExternalMemoryApi({ id: it.id, pinned: !it.pinned })
+    const curScope = it.scope === 'workspace' ? 'workspace' : 'global'
+    const res = await updateExternalMemoryApi({ id: it.id, pinned: !it.pinned, currentScope: curScope })
     if (res && res.ok) applyList(res)
+  }
+
+  const handleToggleScope = async it => {
+    if (!activeProjectKey) return
+    const curScope = it.scope === 'workspace' ? 'workspace' : 'global'
+    const nextScope = curScope === 'workspace' ? 'global' : 'workspace'
+    const res = await updateExternalMemoryApi({ id: it.id, currentScope: curScope, scope: nextScope })
+    if (res && res.ok) {
+      applyList(res)
+      patch({
+        notice: nextScope === 'workspace'
+          ? bi('已移入本项目记忆（仅当前工作区可见）', 'Moved to Project Memory')
+          : bi('已升为全局记忆（跨项目通用）', 'Promoted to Global Memory'),
+      })
+    }
   }
 
   const handleSaveEdit = async it => {
@@ -246,7 +288,8 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
     if (!text || savingEdit) return
     setSavingEdit(true)
     try {
-      const res = await updateExternalMemoryApi({ id: it.id, text })
+      const curScope = it.scope === 'workspace' ? 'workspace' : 'global'
+      const res = await updateExternalMemoryApi({ id: it.id, text, currentScope: curScope })
       if (res && res.ok) {
         applyList(res)
         setEditId('')
@@ -259,7 +302,8 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
   }
 
   const handleForget = async it => {
-    const res = await removeExternalMemoryApi(it.id)
+    const curScope = it.scope === 'workspace' ? 'workspace' : 'global'
+    const res = await removeExternalMemoryApi(it.id, { scope: curScope })
     if (res && res.ok) {
       applyList(res)
       if (expandedId === it.id) setExpandedId('')
@@ -424,28 +468,95 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
         h('span', { style: { fontSize: 11, color: 'var(--cui-faint)' } },
           mode === 'emotion' ? bi('情感记忆视图', 'Emotion Memory') : bi('记忆库连接、忘却曲线与调试', 'Vault Bridge & Settings')),
       ),
-      h(ExternalMemoryTab, { view }),
+      h(ExternalMemoryTab, { view, embedded: true }),
     )
   }
 
   // Primary CleanUI V3 Memory List View (Ordered Near -> Far, Small -> Large)
   const catOrder = emotionSplitOn ? CUI_MEM_CAT_ORDER.filter(c => c !== 'bond') : CUI_MEM_CAT_ORDER
+  const memSlot = (extCfg.memorySlot && typeof extCfg.memorySlot === 'object') ? extCfg.memorySlot : {}
+  const memMasterOn = Boolean(extCfg.enabled && memSlot.kind && memSlot.kind !== 'none')
+  const memSourceLabel = String(
+    memSlot.label || (memSlot.kind === 'builtin-md' || !memSlot.kind ? '自带记事本' : memSlot.kind),
+  ).trim() || bi('自带记事本', 'Built-in Notebook')
+  const toggleMemoryMaster = async (on) => {
+    const nextKind = on && (!memSlot.kind || memSlot.kind === 'none') ? 'builtin-md' : (memSlot.kind || 'builtin-md')
+    const nextCfg = {
+      ...extCfg,
+      enabled: Boolean(on),
+      memorySlot: {
+        ...memSlot,
+        enabled: true,
+        kind: nextKind,
+        label: nextKind === 'builtin-md' && !memSlot.label ? '自带记事本' : memSlot.label,
+      },
+    }
+    const res = await updateSecConfig({ externalMemory: nextCfg })
+    if (res && res.ok !== false) {
+      patch({
+        notice: on
+          ? bi('已开启助手记忆（不占主对话上下文，互不干扰）', 'Chief memory enabled (isolated from main chat)')
+          : bi('已关闭 · 助手与主对话摘要记忆均已停用（不影响主对话本身）', 'Chief memory off (digest capture paused; main chat unaffected)'),
+      })
+      if (on) void refreshMemoryList()
+    }
+  }
 
   return h(
     'div',
     { className: 'cui-page-wrap', 'data-cui-page': 'extmem', 'data-cui-theme': themeId },
-    h(CuiPageLeadBand, {
-      themeId,
-      code: '06 MEMO',
-      titleZh: '私密记忆',
-      titleEn: 'Private Memory',
-      subZh: '懂你这个人 · 偏好禁忌、相处默契与随手线索（0 字节隔离）',
-      subEn: 'Preferences, rapport & quick clues (0-byte isolated)',
-      metaText: bi(`${activeItems.length} 条 · ${pinnedCount} 常驻`, `${activeItems.length} · ${pinnedCount} pin`),
-      metaTipTitle: bi('私密记忆容量（对主对话 0 字节）', 'Private Memory (0-Byte Isolated)'),
-      metaTip: bi(`当前 ${activeItems.length} 条（${pinnedCount} 常驻），仅助手可见，索引上限 200 行。`, `${activeItems.length} active memories (${pinnedCount} pinned). Strictly invisible to @lead.`),
-      tone: 'ok',
-    }),
+    // Unified Memory header + master switch bar
+    h(
+      'div',
+      {
+        className: 'cui-card',
+        'data-cui-memory-master-bar': '1',
+        'data-on': memMasterOn ? '1' : '0',
+        'aria-label': bi('记忆总开关', 'Memory Master Switch'),
+        style: {
+          padding: '9px 11px',
+          marginBottom: 8,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          opacity: memMasterOn ? 1 : 0.78,
+        },
+      },
+      h(
+        'div',
+        { style: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 } },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' } },
+          h('span', { style: { fontSize: 13.5, fontWeight: 700, color: 'var(--cui-text)' } }, bi('记忆', 'Memory')),
+          h(
+            'span',
+            {
+              className: 'cui-cat-tag',
+              'data-cat': memMasterOn ? 'desktop' : undefined,
+              'data-cui-tip-title': bi('记忆容量（不占主对话额度）', 'Memory Capacity (Isolated)'),
+              'data-cui-tip': bi(`当前 ${activeItems.length} 条（${pinnedCount} 常驻），仅助手私下可见，索引上限 200 行。`, `${activeItems.length} active memories (${pinnedCount} pinned). Strictly invisible to main chat.`),
+            },
+            memMasterOn
+              ? bi(`${activeItems.length} 条 · ${pinnedCount} 常驻`, `${activeItems.length} · ${pinnedCount} pin`)
+              : bi('已关闭', 'Off'),
+          ),
+        ),
+        h('div', { style: { fontSize: 11, color: 'var(--cui-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+          memMasterOn
+            ? bi(`已开启 · ${memSourceLabel} · 仅助手记住你的偏好（不打扰主对话）`, `Enabled · ${memSourceLabel} · Private Chief memory (0-byte isolated)`)
+            : bi('已关闭 · 助手与主对话摘要记忆均已停用（不影响主对话本身）', 'Off · Chief memory & summary capture paused (main chat unaffected)')),
+      ),
+      h(Switch, {
+        checked: memMasterOn,
+        tipTitle: bi('记忆总开关', 'Memory Master Switch'),
+        tip: memMasterOn
+          ? bi('点击关闭助手跨对话记忆，避免与外部记忆插件重复记录', 'Turn off cross-chat Chief memory')
+          : bi('点击开启助手私密记忆，自动记住你的习惯、称呼和偏好', 'Turn on private Chief memory for habits & preferences'),
+        onChange: on => void toggleMemoryMaster(on),
+      }),
+    ),
 
     // Recessed search + compact square tools
     h(
@@ -493,6 +604,49 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
             onClick: () => setAddOpen(v => !v),
           }, h(Icon, { name: addOpen ? 'x' : 'plus', size: 13 }))
         : null,
+    ),
+
+    // Workspace vs Global scope strip
+    h(
+      'div',
+      { className: 'cui-chips', 'data-cui-memory-scope-bar': '1', style: { marginBottom: 4 } },
+      h('button', {
+        type: 'button',
+        className: 'cui-chip',
+        'data-active': scopeFilter === 'all' ? '1' : '0',
+        'data-cui-tip-title': bi('全部有效记忆', 'All Memories'),
+        'data-cui-tip': bi('同时查看跨项目全局记忆与当前工作区专属记忆。', 'Show both global preferences and current project memories.'),
+        onClick: () => {
+          setScopeFilter('all')
+          setAddScope('global')
+        },
+      }, `${bi('全部', 'All')} (${scopeCounts.all})`),
+      h('button', {
+        type: 'button',
+        className: 'cui-chip',
+        'data-active': scopeFilter === 'global' ? '1' : '0',
+        'data-cui-tip-title': bi('全局通用记忆 (MEMORY.md)', 'Global Memory (MEMORY.md)'),
+        'data-cui-tip': bi('跨项目通用偏好、称呼与习惯，所有工作区共享。', 'Cross-project preferences, tone & habits shared across workspaces.'),
+        onClick: () => {
+          setScopeFilter('global')
+          setAddScope('global')
+        },
+      }, `${bi('全局', 'Global')} (${scopeCounts.global})`),
+      h('button', {
+        type: 'button',
+        className: 'cui-chip',
+        'data-active': scopeFilter === 'workspace' ? '1' : '0',
+        disabled: !activeProjectKey,
+        'data-cui-tip-title': bi('当前项目工作区记忆', 'Project Workspace Memory'),
+        'data-cui-tip': activeProjectKey
+          ? bi(`仅当前工作区 (${activeProjectKey}) 可见，切换项目自动物理隔离。`, `Scoped strictly to workspace (${activeProjectKey}); isolated across projects.`)
+          : bi('当前对话尚未绑定项目工作区，暂仅支持全局记忆。', 'No workspace bound to this chat yet.'),
+        onClick: () => {
+          if (!activeProjectKey) return
+          setScopeFilter('workspace')
+          setAddScope('workspace')
+        },
+      }, `${bi('本项目', 'Project')} (${scopeCounts.workspace})`),
     ),
 
     // Single-line category strip (auto-hidden when < 5 items & unfiltered)
@@ -560,6 +714,22 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
                   onClick: () => setAddCat(cat),
                 }, bi(cm.labelZh, cm.labelEn))
               }),
+              h('span', { style: { width: 1, height: 14, background: 'var(--cui-line)', margin: '0 2px' }, 'aria-hidden': 'true' }),
+              h('button', {
+                type: 'button',
+                className: 'cui-chip',
+                'data-active': addScope === 'global' ? '1' : '0',
+                'data-cui-tip': bi('保存到跨项目全局记忆，所有项目通用', 'Save to cross-project global memory'),
+                onClick: () => setAddScope('global'),
+              }, bi('全局', 'Global')),
+              h('button', {
+                type: 'button',
+                className: 'cui-chip',
+                'data-active': addScope === 'workspace' ? '1' : '0',
+                disabled: !activeProjectKey,
+                'data-cui-tip': activeProjectKey ? bi('仅在当前项目文件夹生效，不污染其他项目', 'Scoped only to current project workspace') : bi('当前对话尚未绑定项目工作区', 'No workspace bound to this chat'),
+                onClick: () => { if (activeProjectKey) setAddScope('workspace') },
+              }, bi('本项目', 'Project')),
             ),
             h(
               'div',
@@ -739,6 +909,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
             editDraft,
             savingEdit,
             writable,
+            canWorkspaceScope: Boolean(activeProjectKey),
             onToggleExpand: cardId => setExpandedId(prev => (prev === cardId ? '' : cardId)),
             onStartEdit: (cardId, fullText) => {
               setEditId(cardId)
@@ -751,6 +922,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
             onChangeDraft: val => setEditDraft(val),
             onSaveEdit: it => handleSaveEdit(it),
             onTogglePin: it => handleTogglePin(it),
+            onToggleScope: it => handleToggleScope(it),
             onPromoteToArchive: it => handlePromoteToArchive(it),
             onForget: it => handleForget(it),
           }),

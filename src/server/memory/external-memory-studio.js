@@ -406,7 +406,7 @@ export const DEFAULT_MEMORY_PROMPTS = {
       '已有记忆（请勿重复记入）：{{existing_memories}}',
       '',
       '判断标准只有一个：这段信息能否真实改变未来会话里的判断、帮你避开重复踩坑，或记录用户明确托付的偏好/红线？',
-      '请自主甄别提炼 0-3 条精炼陈述句（自动剥离“记住/我习惯：”等口语前缀），输出到 `memories`: [{ "text": "...", "category": "preference|rule|decision|lesson|bond", "pinned": false }]。遇到寒暄、例行压缩或无实质增量时返回空数组 []，严禁保存任何密钥或编造事实。',
+      '请自主甄别提炼 0-3 条精炼陈述句（自动剥离“记住/我习惯：”等口语前缀），输出到 `memories`: [{ "text": "...", "category": "preference|rule|decision|lesson|bond", "pinned": false, "scope": "global|workspace" }]（个人通用偏好填 "global"，仅明确指向当前项目或仓库才填 "workspace"）。遇到寒暄、例行压缩或无实质增量时返回空数组 []，严禁保存任何密钥或编造事实。',
     ].join('\n'),
   },
   diary_write: {
@@ -1045,6 +1045,7 @@ export async function distillMemoryBatch({
   rawCfg = {},
   turns = [],
   sessionId = '',
+  projectKey = '',
   customDir = '',
   callLlm = null,
   forceHeuristic = false,
@@ -1070,7 +1071,7 @@ export async function distillMemoryBatch({
   const conversationText = cleanTurns
     .map((t, idx) => `[#${idx + 1}] 用户: ${t.userText}\n助手: ${t.chiefReply}`)
     .join('\n\n')
-  const existingMemories = listBuiltinMemoryItems(dir, { halfLifeDays: slot.decayHalfLifeDays || 21 })
+  const existingMemories = listBuiltinMemoryItems(dir, { halfLifeDays: slot.decayHalfLifeDays || 21, projectKey, scope: 'all' })
     .slice(0, 12)
     .map(it => `- ${it.text}`)
     .join('\n') || '（暂无）'
@@ -1130,9 +1131,13 @@ export async function distillMemoryBatch({
       const txt = distillOralMemoryText(rawTxt)
       if (!txt || String(txt).trim().length < 4 || isSystemMaintenanceNoise(txt)) continue
       const cat = typeof row === 'object' && EXT_MEM_CATEGORIES.includes(row.category) ? row.category : ''
+      const explicitScope = typeof row === 'object' && (row.scope === 'workspace' || row.scope === 'global') ? row.scope : ''
+      const inferredScope = explicitScope || (projectKey && /(?:本项目|这个项目|本仓库|这个仓库|当前项目|当前仓库|此项目|此仓库|this\s+repo|this\s+project|this\s+workspace)/i.test(txt) ? 'workspace' : 'global')
       const res = addBuiltinMemoryItem(txt, dir, {
         category: cat,
         pinned: Boolean(typeof row === 'object' && row.pinned),
+        scope: inferredScope,
+        projectKey,
         halfLifeDays: slot.decayHalfLifeDays || 21,
       })
       if (res && res.ok && res.item && !res.deduplicated) {
@@ -1240,6 +1245,7 @@ export async function maybeAutoDistillTurnAsync({
       rawCfg: cfg,
       turns: snapshot,
       sessionId: sid,
+      projectKey,
       callLlm,
       skipDiary: true,
     })

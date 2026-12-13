@@ -9,7 +9,18 @@ import {
   presetList,
   chiefDisplayName,
 } from '../i18n.js'
-import { patch, savePlacementPref, openThemeStudio } from '../store.js'
+import {
+  store,
+  patch,
+  savePlacementPref,
+  openThemeStudio,
+  CUI_ALL_PRIMARY_NAV_KEYS,
+  CUI_ALL_TOOL_NAV_KEYS,
+  normalizeCustomNavIcons,
+  saveCustomNavIcons,
+  toggleCustomNavIcon,
+  resetCustomNavIcons,
+} from '../store.js'
 import { clampTitle, rollChiefBrandNickname } from '../utils.js'
 import {
   call,
@@ -17,6 +28,10 @@ import {
   applyScenarioPreset,
   act,
   loadTargets,
+  retireSubagentsApi,
+  runColdCompactApi,
+  cuiFormatColdCompactFeedback,
+  cuiFormatRetireSubagentsFeedback,
   fetchChiefTtsStatusApi,
   probeChiefTtsApi,
   fetchRemotePagerStatusApi,
@@ -37,9 +52,16 @@ import {
   stopChiefSpeech,
 } from '../tts.js'
 import { Icon, Switch, AccCard } from '../components/common.js'
-import { PortabilityPanel } from '../components/PortabilityPanel.js'
 import { cuiThemeFromSkin } from '../v3/themes.js'
 import { cuiSegClassForTheme } from '../v3/page-chrome.js'
+import { CuiSttSettingsPanel } from '../v3/stt-settings.js'
+import {
+  renderCuiNicknameEditorBlock,
+  renderCuiLanguageSelectorBlock,
+  renderCuiPlacementSelectorBlock,
+  renderCuiAdvisorSettingsBlock,
+  renderCuiManagedBudgetCapBlock,
+} from '../v3/settings-shared.js'
 
 /* -------------------------------------- Settings & Configuration Tab (设置页) */
 
@@ -50,22 +72,31 @@ export function HandoffTab({ view, themeId = '' }) {
   const byCat = ledger.byCategory || {}
   const mr = ledger.managedRun || {}
 
+  const isSimpleMode = (view.uiExperienceMode || store.uiExperienceMode || 'simple') !== 'expert'
   const rawSettingsTab = (view && view.settingsSubTab) || 'basics'
-  const settingsTab = ['basics', 'voice', 'notify', 'safety', 'data'].includes(rawSettingsTab) ? rawSettingsTab : 'basics'
+  const allowedSettingsTabs = isSimpleMode
+    ? ['basics', 'voice', 'notify', 'safety']
+    : ['basics', 'voice', 'notify', 'maintenance', 'safety']
+  const settingsTab = allowedSettingsTabs.includes(rawSettingsTab) ? rawSettingsTab : 'basics'
   const setSettingsTab = next => patch({ settingsSubTab: next })
 
   const [appearanceOpen, setAppearanceOpen] = React.useState(true)
   const [presetsOpen, setPresetsOpen] = React.useState(true)
-  const [placementOpen, setPlacementOpen] = React.useState(true)
+  const [placementOpen, setPlacementOpen] = React.useState(false)
+  const [ttsOpen, setTtsOpen] = React.useState(true)
+  const [sttOpen, setSttOpen] = React.useState(false)
   const [safetyOpen, setSafetyOpen] = React.useState(true)
-  const [hygieneOpen, setHygieneOpen] = React.useState(false)
+  const [hygieneOpen, setHygieneOpen] = React.useState(true)
+  const [hygieneAdvOpen, setHygieneAdvOpen] = React.useState(false)
+  const [hygieneBusy, setHygieneBusy] = React.useState('')
+  const [hygieneFeedback, setHygieneFeedback] = React.useState(null)
   const [notifyOpen, setNotifyOpen] = React.useState(true)
   const [ttsDraft, setTtsDraft] = React.useState(null)
   const [ttsAdvOpen, setTtsAdvOpen] = React.useState(false)
   const [ttsProbeBusy, setTtsProbeBusy] = React.useState(false)
   const [ttsProbeMsg, setTtsProbeMsg] = React.useState('')
   const [browserVoices, setBrowserVoices] = React.useState(() => listBrowserSpeechVoices())
-  const [pagerOpen, setPagerOpen] = React.useState(true)
+  const [pagerOpen, setPagerOpen] = React.useState(() => Boolean(meta.remotePager && meta.remotePager.enabled))
   const [pagerDraft, setPagerDraft] = React.useState(null)
   const [pagerBusy, setPagerBusy] = React.useState(false)
   const [pagerMsg, setPagerMsg] = React.useState('')
@@ -73,14 +104,21 @@ export function HandoffTab({ view, themeId = '' }) {
   const [showPagerSecret, setShowPagerSecret] = React.useState(false)
   const [showTgToken, setShowTgToken] = React.useState(false)
   const [tabBadgeOn, setTabBadgeOn] = React.useState(() => isTabTitleBadgeEnabled())
-  const [ledgerOpen, setLedgerOpen] = React.useState(true)
+  const [ledgerOpen, setLedgerOpen] = React.useState(false)
   const [guardPrefOpen, setGuardPrefOpen] = React.useState(false)
   const [notifPerm, setNotifPerm] = React.useState(() => getNotificationPermissionState())
   const [callsDraft, setCallsDraft] = React.useState(null)
+  const [confirmClearKey, setConfirmClearKey] = React.useState('')
   const savedChiefName = String(
     (view.chiefMeta && view.chiefMeta.chiefName) || '',
   ).trim()
   const [chiefNameDraft, setChiefNameDraft] = React.useState(savedChiefName)
+
+  React.useEffect(() => {
+    if (!confirmClearKey) return undefined
+    const t = setTimeout(() => setConfirmClearKey(''), 3000)
+    return () => clearTimeout(t)
+  }, [confirmClearKey])
 
   React.useEffect(() => {
     setChiefNameDraft(savedChiefName)
@@ -160,11 +198,11 @@ export function HandoffTab({ view, themeId = '' }) {
     : (placementMode === 'sidebar' ? bi('仅右侧栏', 'Sidebar Only') : bi('右侧栏 + 主页面', 'Sidebar + Main Tab'))
 
   const settingsTabs = [
-    { key: 'basics', label: bi('常规', 'Basics'), tip: bi('称呼、外观主题与面板布局', 'Name, theme & placement') },
-    { key: 'voice', label: bi('语音', 'Voice'), tip: bi('语音播报与连聊唤醒设置', 'TTS playback & VAD') },
-    { key: 'notify', label: bi('通知', 'Alerts'), tip: bi('桌面提醒与手机远程传呼', 'Alerts & remote pager') },
-    { key: 'safety', label: bi('安全', 'Safety'), tip: bi('拦截总开关、预算与防线阈值', 'Guards, budget & thresholds') },
-    { key: 'data', label: bi('迁移', 'Data'), tip: bi('备份导出、换机导入与回滚快照', 'Backup export, import & rollbacks') },
+    { key: 'basics', icon: 'sliders', label: bi('常规', 'Basics'), tip: bi('称呼、语言、场景预设与面板布局', 'Name, language, presets & placement') },
+    { key: 'voice', icon: 'mic', label: bi('语音', 'Voice'), tip: bi('语音播报与开放语音识别引擎', 'TTS playback & Open STT') },
+    { key: 'notify', icon: 'mail', label: bi('通知', 'Alerts'), tip: bi('桌面提醒与手机远程传呼', 'Alerts & remote pager') },
+    ...(!isSimpleMode ? [{ key: 'maintenance', icon: 'refresh', label: bi('维护', 'Upkeep'), tip: bi('上下文压缩、子代理沉淀与自动化设置', 'Context compaction, subagent retire & automation') }] : []),
+    { key: 'safety', icon: 'shield', label: bi('安全', 'Safety'), tip: bi('安全拦截总开关、花费统计与托管上限', 'Safety guards, usage & budget cap') },
   ]
 
   return h(
@@ -178,20 +216,26 @@ export function HandoffTab({ view, themeId = '' }) {
     h(
       'div',
       {
+        role: 'tablist',
+        'aria-label': bi('偏好设置分区', 'Settings Sections'),
         className: `dnb-seg ${cuiSegClassForTheme(resolvedTheme)} cui-settings-seg`,
-        style: { padding: 3 },
+        style: { padding: 3, '--cui-settings-cols': settingsTabs.length, '--cui-seg-cols': settingsTabs.length },
       },
       settingsTabs.map(t =>
         h('button', {
           key: t.key,
           type: 'button',
+          role: 'tab',
+          'aria-selected': settingsTab === t.key ? 'true' : 'false',
           className: 'dnb-seg-btn cui-seg-btn',
           'data-settings-tab': t.key,
           'data-cui-tip': t.tip,
           style: { padding: '5px 4px', fontSize: 11.5, whiteSpace: 'nowrap', minWidth: 0 },
           'data-active': settingsTab === t.key ? '1' : '0',
           onClick: () => setSettingsTab(t.key),
-        }, t.label),
+        },
+        h(Icon, { name: t.icon, size: 12 }),
+        h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, t.label)),
       ),
     ),
 
@@ -213,57 +257,23 @@ export function HandoffTab({ view, themeId = '' }) {
               bodyStyle: { padding: '8px 11px 10px', display: 'flex', flexDirection: 'column', gap: 10 },
             },
       // Chief Name
-      h(
-        'div',
-        null,
-        h('div', { style: { fontSize: 11.5, fontWeight: 500, color: 'var(--dnb-text-2)', marginBottom: 5 } },
-          bi('助手称呼（仅自己可见，全局生效，不打扰主对话）', 'Chief Name (private to you, global across chats)')),
-        h(
-          'div',
-          { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
-          h('input', {
-            className: 'dnb-input',
-            style: { flex: 1, minWidth: 150, height: 28, fontSize: 12 },
-            maxLength: 24,
-            placeholder: bi('起个专属名字（如：小鲸鱼、贾维斯）…', 'Name your Chief (e.g. Jarvis, Nova)…'),
-            value: chiefNameDraft,
-            onChange: e => setChiefNameDraft(e.target.value),
-            onKeyDown: e => {
-              if (e.key === 'Enter') {
-                void updateSecConfig({ chiefName: chiefNameDraft.trim() })
-              }
-            },
-          }),
-          h('button', {
-            type: 'button',
-            className: 'dnb-pill',
-            style: { height: 28, padding: '0 9px', fontSize: 11 },
-            title: bi('跨全部品牌随机抽一个昵称并切对应主题', 'Roll a nickname across all brands & sync theme'),
-            onClick: () => {
-              const rolled = rollChiefBrandNickname('', chiefNameDraft)
-              setChiefNameDraft(rolled)
-              void updateSecConfig({ chiefName: rolled })
-            },
-          }, bi('随一个', 'Roll')),
-          h('button', {
-            type: 'button',
-            className: 'dnb-primary-btn',
-            style: { height: 28, padding: '0 10px', fontSize: 11 },
-            onClick: () => void updateSecConfig({ chiefName: chiefNameDraft.trim() }),
-          }, bi('保存', 'Save')),
-          savedChiefName
-            ? h('button', {
-                type: 'button',
-                className: 'dnb-pill',
-                style: { height: 28, padding: '0 9px', fontSize: 11 },
-                onClick: () => {
-                  setChiefNameDraft('')
-                  void updateSecConfig({ chiefName: '' })
-                },
-              }, bi('恢复默认', 'Reset'))
-            : null,
-        ),
-      ),
+      renderCuiNicknameEditorBlock({
+        variant: 'panel',
+        key: 'basics-nickname',
+        draft: chiefNameDraft,
+        savedName: savedChiefName,
+        onDraftChange: setChiefNameDraft,
+        onSave: () => void updateSecConfig({ chiefName: chiefNameDraft.trim() }),
+        onRoll: () => {
+          const rolled = rollChiefBrandNickname('', chiefNameDraft)
+          setChiefNameDraft(rolled)
+          void updateSecConfig({ chiefName: rolled })
+        },
+        onReset: () => {
+          setChiefNameDraft('')
+          void updateSecConfig({ chiefName: '' })
+        },
+      }),
       // Dedicated Theme Studio entry
       h(
         'div',
@@ -279,40 +289,22 @@ export function HandoffTab({ view, themeId = '' }) {
           },
         },
         h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', lineHeight: 1.45 } },
-          bi('切换预设主题或进入 DIY 工坊（主题多端同步）。',
-            'Switch theme presets or open the DIY Workshop (synced across devices).')),
+          bi('预览并切换界面主题。',
+            'Preview and switch themes.')),
         h('button', {
           type: 'button',
           className: 'dnb-pill',
           style: { height: 26, padding: '0 10px', fontSize: 11 },
           onClick: () => openThemeStudio(),
-        }, bi('打开外观与 DIY 工坊 →', 'Open Theme Studio →')),
+        }, bi('预览主题', 'Preview themes')),
       ),
       // Interface Language
-      h(
-        'div',
-        { style: { paddingTop: 8, borderTop: '1px solid var(--dnb-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
-        h('span', { style: { fontSize: 11.5, fontWeight: 500, color: 'var(--dnb-text-2)' } },
-          bi('界面语言 / Language', 'Interface Language / 语言')),
-        h(
-          'div',
-          { className: 'dnb-seg', style: { padding: 2 } },
-          [
-            { key: 'auto', label: bi('自动 Auto', 'Auto') },
-            { key: 'zh', label: '简体中文' },
-            { key: 'en', label: 'English' },
-          ].map(opt =>
-            h('button', {
-              key: opt.key,
-              type: 'button',
-              className: 'dnb-seg-btn',
-              style: { padding: '4px 9px', fontSize: 11 },
-              'data-active': uiLangVal === opt.key ? '1' : '0',
-              onClick: () => void updateSecConfig({ uiLang: opt.key }),
-            }, opt.label),
-          ),
-        ),
-      ),
+      renderCuiLanguageSelectorBlock({
+        variant: 'panel',
+        key: 'basics-lang',
+        uiLangVal,
+        onSelect: k => void updateSecConfig({ uiLang: k }),
+      }),
     ),
 
     // 2. Scenario Presets (Default Expanded)
@@ -353,7 +345,7 @@ export function HandoffTab({ view, themeId = '' }) {
       ),
     ),
 
-    // 3. Panel Placement Mode & Session Opt-In (Default Expanded)
+    // 3. Panel Placement Mode & Session Opt-In (Collapsed by default)
     h(
       AccCard,
       {
@@ -363,30 +355,21 @@ export function HandoffTab({ view, themeId = '' }) {
         icon: h(Icon, { name: 'sidebarRight', size: 13.5, style: { color: 'var(--dnb-accent)' } }),
         title: bi('面板显示位置与会话开关', 'Placement & Session Opt-In'),
         badges: h('span', { className: 'dnb-acc-badge', 'data-tone': 'accent' }, placementLabel),
-        preview: bi('主页面 / 右侧栏与新会话自动启用控制', 'Main tab vs sidebar and per-session opt-in'),
+        preview: bi(
+          `${meta.sessionEnabled !== false ? '本对话已启用' : '本对话未启用'} · 新会话${meta.defaultAutoEnableSessions ? '自动开' : '默认关'}`,
+          `${meta.sessionEnabled !== false ? 'Session ON' : 'Session OFF'} · New chats ${meta.defaultAutoEnableSessions ? 'Auto' : 'Manual'}`,
+        ),
         bodyStyle: { padding: '8px 11px 10px' },
       },
-      h(
-        'div',
-        { className: 'dnb-seg', style: { padding: 2, marginBottom: 8 } },
-        [
-          { key: 'both', label: bi('右侧栏 + 主页面', 'Sidebar + Main Tab') },
-          { key: 'topTab', label: bi('仅主页面', 'Main Tab Only') },
-          { key: 'sidebar', label: bi('仅右侧栏', 'Sidebar Only') },
-        ].map(opt =>
-          h('button', {
-            key: opt.key,
-            type: 'button',
-            className: 'dnb-seg-btn',
-            style: { padding: '4px 8px', fontSize: 11.5 },
-            'data-active': placementMode === opt.key ? '1' : '0',
-            onClick: () => {
-              savePlacementPref({ placement: opt.key })
-              patch({ notice: bi('已切换显示位置：', 'Updated placement: ') + opt.label })
-            },
-          }, opt.label),
-        ),
-      ),
+      renderCuiPlacementSelectorBlock({
+        variant: 'panel',
+        key: 'basics-placement',
+        placementMode,
+        onSelect: (k, label) => {
+          savePlacementPref({ placement: k })
+          patch({ notice: bi('已切换显示位置：', 'Updated placement: ') + label })
+        },
+      }),
       h(
         'div',
         { className: 'dnb-cell', style: { justifyContent: 'space-between', padding: '7px 2px' } },
@@ -472,6 +455,108 @@ export function HandoffTab({ view, themeId = '' }) {
         { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', lineHeight: 1.45, marginTop: 4 } },
         bi('修改后立即同步顶部入口与侧栏，无需重启。', 'Updates top tab and sidebar immediately.'),
       ),
+      (() => {
+        const customNavCfg = normalizeCustomNavIcons(
+          view && view.customNavIcons !== undefined ? view.customNavIcons : store.customNavIcons,
+        )
+        const isCustomNav = Boolean(customNavCfg)
+        const isExpert = (view && view.uiExperienceMode ? view.uiExperienceMode : store.uiExperienceMode) === 'expert'
+        const fallbackDiy = {
+          primary: isExpert ? [...CUI_ALL_PRIMARY_NAV_KEYS] : ['chief', 'tasks', 'missions'],
+          tools: isExpert ? [...CUI_ALL_TOOL_NAV_KEYS] : ['settings'],
+        }
+        const pinnedPrimary = new Set(customNavCfg ? customNavCfg.primary : fallbackDiy.primary)
+        const pinnedTools = new Set(customNavCfg ? customNavCfg.tools : fallbackDiy.tools)
+        const primaryOpts = [
+          { key: 'chief', zh: '主页', en: 'Home', locked: true },
+          { key: 'tasks', zh: '任务', en: 'Tasks' },
+          { key: 'missions', zh: '任务线', en: 'Task Lines' },
+          { key: 'peers', zh: '协同', en: 'Peers' },
+          { key: 'archive', zh: '资料', en: 'Docs' },
+          { key: 'extmem', zh: '记忆', en: 'Memory' },
+        ]
+        const toolOpts = [
+          { key: 'boundaries', zh: '安全边界', en: 'Guards' },
+          { key: 'extensions', zh: 'DIY 工坊', en: 'DIY Hub' },
+          { key: 'portability', zh: '备份迁移', en: 'Backup' },
+          { key: 'theme', zh: '主题预览', en: 'Theme' },
+          { key: 'settings', zh: '偏好设置', en: 'Settings' },
+        ]
+        return h(
+          'div',
+          { className: 'cui-settings-nav-diy', 'data-cui-settings-nav-diy': '1' },
+          h(
+            'div',
+            { className: 'cui-settings-nav-diy-hd' },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+              h('span', { style: { fontSize: 12, fontWeight: 600, color: 'var(--dnb-text)' } }, bi('自定义边栏', 'Customize Sidebar Icons')),
+              h('span', { className: 'dnb-acc-badge', 'data-tone': isCustomNav ? 'accent' : undefined },
+                isCustomNav ? bi('已自定义', 'Custom') : bi('自动跟随视图', 'Auto')),
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 4 } },
+              h('button', {
+                type: 'button',
+                className: 'dnb-mini-btn',
+                onClick: () => saveCustomNavIcons({
+                  primary: [...CUI_ALL_PRIMARY_NAV_KEYS],
+                  tools: [...CUI_ALL_TOOL_NAV_KEYS],
+                }, { noticeText: '✦ 已将全部功能图标放到边栏' }),
+              }, bi('全部放入', 'Pin All')),
+              isCustomNav
+                ? h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    onClick: () => resetCustomNavIcons(),
+                  }, bi('恢复默认', 'Reset'))
+                : null,
+            ),
+          ),
+          h('div', { className: 'cui-settings-nav-diy-sub' }, bi('主导航图标', 'Primary Nav')),
+          h(
+            'div',
+            { className: 'cui-settings-nav-chips' },
+            primaryOpts.map(opt => {
+              const pinned = pinnedPrimary.has(opt.key)
+              const label = bi(opt.zh, opt.en)
+              return h('button', {
+                key: opt.key,
+                type: 'button',
+                className: 'cui-nav-pin-btn',
+                disabled: Boolean(opt.locked),
+                'data-cui-settings-pin': opt.key,
+                'data-pinned': pinned ? '1' : '0',
+                onClick: () => toggleCustomNavIcon('primary', opt.key, fallbackDiy, label),
+              }, opt.locked ? `${label} · ${bi('常驻', 'Lock')}` : `${pinned ? '✓' : '+'} ${label}`)
+            }),
+          ),
+          h('div', { className: 'cui-settings-nav-diy-sub' }, bi('底部工具图标（或顶栏工具）', 'Tool Icons')),
+          h(
+            'div',
+            { className: 'cui-settings-nav-chips' },
+            toolOpts.map(opt => {
+              const pinned = pinnedTools.has(opt.key)
+              const label = bi(opt.zh, opt.en)
+              return h('button', {
+                key: opt.key,
+                type: 'button',
+                className: 'cui-nav-pin-btn',
+                'data-cui-settings-pin': opt.key,
+                'data-pinned': pinned ? '1' : '0',
+                onClick: () => toggleCustomNavIcon('tools', opt.key, fallbackDiy, label),
+              }, `${pinned ? '✓' : '+'} ${label}`)
+            }),
+          ),
+          h(
+            'div',
+            { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', lineHeight: 1.4, marginTop: 2 } },
+            bi('提示：点边栏左下角（或顶栏右侧）⊞ 图标，还可按住拖动调整图标排列顺序。', 'Tip: Open the ⊞ drawer on the sidebar or top nav to reorder icons as well.'),
+          ),
+        )
+      })(),
     ),
         )
       : null,
@@ -551,15 +636,31 @@ export function HandoffTab({ view, themeId = '' }) {
             ? `DeepSeek · ${ttsVoice}`
             : (ttsProv === 'openai-compat' ? `OpenAI · ${ttsVoice}` : bi('本机系统语音', 'System Voice'))
 
+          const sttMeta = (meta.stt && typeof meta.stt === 'object') ? meta.stt : {}
+          const sttProv = sttMeta.provider || 'auto'
+          const sttProvLabels = {
+            auto: bi('自动兜底', 'Auto Fallback'),
+            'dsh-local': bi('DSH 本机', 'DSH Local'),
+            deepseek: 'DeepSeek',
+            'openai-compatible': bi('OpenAI 兼容', 'OpenAI Compat'),
+            'local-http': bi('本地 HTTP', 'Local HTTP'),
+            extension: bi('扩展插件', 'Extension'),
+            browser: bi('浏览器', 'Browser'),
+          }
+          const sttLang = String(sttMeta.language || 'zh-CN').trim() || 'zh-CN'
+
           return h(
-            AccCard,
-            {
-              open: true,
-              onToggle: null,
-              tone: 'indigo',
-              icon: h(Icon, { name: 'volume', size: 13.5, style: { color: 'var(--dnb-accent)' } }),
-              title: bi('语音助手（TTS 播报与语音面聊）', 'Voice Chief (TTS & Voice Chat)'),
-              badges: h('span', { className: 'dnb-acc-badge', 'data-tone': effTts.enabled ? 'accent' : undefined }, provBadge),
+            React.Fragment,
+            null,
+            h(
+              AccCard,
+              {
+                open: ttsOpen,
+                onToggle: () => setTtsOpen(v => !v),
+                tone: 'indigo',
+                icon: h(Icon, { name: 'volume', size: 13.5, style: { color: 'var(--dnb-accent)' } }),
+                title: bi('语音播报（TTS 与免提连聊）', 'Voice Output (TTS & Auto-VAD)'),
+                badges: h('span', { className: 'dnb-acc-badge', 'data-tone': effTts.enabled ? 'accent' : undefined }, provBadge),
               preview: effTts.enabled
                 ? [
                     effTts.autoSpeakAlerts ? bi('重要提醒开口说', 'Spoken alerts') : '',
@@ -739,8 +840,14 @@ export function HandoffTab({ view, themeId = '' }) {
                         ? h('button', {
                             type: 'button',
                             className: 'dnb-mini-btn',
-                            onClick: () => void saveTtsNow({ apiKey: '', clearApiKey: true }),
-                          }, bi('清除', 'Clear'))
+                            style: confirmClearKey === 'tts1' ? { color: 'var(--dnb-coral, #f28b88)' } : undefined,
+                            'data-cui-tip': confirmClearKey === 'tts1' ? bi('再次点击永久清空语音 API Key', 'Click again to permanently clear API Key') : bi('清空已加密保存的语音 API Key', 'Clear saved TTS API Key'),
+                            onClick: () => {
+                              if (confirmClearKey !== 'tts1') { setConfirmClearKey('tts1'); return }
+                              setConfirmClearKey('')
+                              void saveTtsNow({ apiKey: '', clearApiKey: true })
+                            },
+                          }, confirmClearKey === 'tts1' ? bi('确认清空?', 'Confirm?') : bi('清除', 'Clear'))
                         : null,
                     ),
                   )
@@ -822,8 +929,14 @@ export function HandoffTab({ view, themeId = '' }) {
                     ? h('button', {
                         type: 'button',
                         className: 'dnb-mini-btn',
-                        onClick: () => void saveTtsNow({ apiKey: '', clearApiKey: true }),
-                      }, bi('清除', 'Clear'))
+                        style: confirmClearKey === 'tts2' ? { color: 'var(--dnb-coral, #f28b88)' } : undefined,
+                        'data-cui-tip': confirmClearKey === 'tts2' ? bi('再次点击永久清空语音 API Key', 'Click again to permanently clear API Key') : bi('清空已加密保存的语音 API Key', 'Clear saved TTS API Key'),
+                        onClick: () => {
+                          if (confirmClearKey !== 'tts2') { setConfirmClearKey('tts2'); return }
+                          setConfirmClearKey('')
+                          void saveTtsNow({ apiKey: '', clearApiKey: true })
+                        },
+                      }, confirmClearKey === 'tts2' ? bi('确认清空?', 'Confirm?') : bi('清除', 'Clear'))
                     : null,
                 ),
               ),
@@ -1023,7 +1136,23 @@ export function HandoffTab({ view, themeId = '' }) {
               }, ttsProbeMsg)
             : null,
         ),
-      )
+            ),
+            h(
+              AccCard,
+              {
+                open: sttOpen,
+                onToggle: () => setSttOpen(v => !v),
+                tone: 'sky',
+                icon: h(Icon, { name: 'mic', size: 13.5, style: { color: 'var(--dnb-accent)' } }),
+                title: bi('语音识别引擎（Open STT）', 'Speech Input (Open STT)'),
+                badges: h('span', { className: 'dnb-acc-badge', 'data-tone': sttProv === 'auto' ? undefined : 'accent' },
+                  sttProvLabels[sttProv] || sttProv),
+                preview: `${sttLang}${sttMeta.wakeSeparateEngine ? ` · ${bi('独立唤醒引擎开', 'Separate Wake On')}` : ''}`,
+                bodyStyle: { padding: '9px 11px 11px' },
+              },
+              h(CuiSttSettingsPanel, { view, compactHeader: true }),
+            ),
+          )
         })()
       : null,
 
@@ -1265,8 +1394,14 @@ export function HandoffTab({ view, themeId = '' }) {
                         ? h('button', {
                             type: 'button',
                             className: 'dnb-mini-btn',
-                            onClick: () => void savePagerNow({ telegramBotToken: '', clearTelegramBotToken: true }),
-                          }, bi('清除', 'Clear'))
+                            style: confirmClearKey === 'tg' ? { color: 'var(--dnb-coral, #f28b88)' } : undefined,
+                            'data-cui-tip': confirmClearKey === 'tg' ? bi('再次点击清空 Telegram Bot Token', 'Click again to clear Bot Token') : bi('清空已加密保存的 Telegram Bot Token', 'Clear saved Bot Token'),
+                            onClick: () => {
+                              if (confirmClearKey !== 'tg') { setConfirmClearKey('tg'); return }
+                              setConfirmClearKey('')
+                              void savePagerNow({ telegramBotToken: '', clearTelegramBotToken: true })
+                            },
+                          }, confirmClearKey === 'tg' ? bi('确认清空?', 'Confirm?') : bi('清除', 'Clear'))
                         : null,
                     ),
                     h('input', {
@@ -1301,8 +1436,14 @@ export function HandoffTab({ view, themeId = '' }) {
                         ? h('button', {
                             type: 'button',
                             className: 'dnb-mini-btn',
-                            onClick: () => void savePagerNow({ webhookUrl: '', clearWebhookUrl: true }),
-                          }, bi('清除', 'Clear'))
+                            style: confirmClearKey === 'webhook' ? { color: 'var(--dnb-coral, #f28b88)' } : undefined,
+                            'data-cui-tip': confirmClearKey === 'webhook' ? bi('再次点击清空推送地址', 'Click again to clear Webhook URL') : bi('清空已加密保存的推送地址', 'Clear saved Webhook URL'),
+                            onClick: () => {
+                              if (confirmClearKey !== 'webhook') { setConfirmClearKey('webhook'); return }
+                              setConfirmClearKey('')
+                              void savePagerNow({ webhookUrl: '', clearWebhookUrl: true })
+                            },
+                          }, confirmClearKey === 'webhook' ? bi('确认清空?', 'Confirm?') : bi('清除', 'Clear'))
                         : null,
                     ),
                     (ch === 'feishu' || ch === 'dingtalk' || ch === 'webhook')
@@ -1327,8 +1468,14 @@ export function HandoffTab({ view, themeId = '' }) {
                             ? h('button', {
                                 type: 'button',
                                 className: 'dnb-mini-btn',
-                                onClick: () => void savePagerNow({ secret: '', clearSecret: true }),
-                              }, bi('清除', 'Clear'))
+                                style: confirmClearKey === 'secret' ? { color: 'var(--dnb-coral, #f28b88)' } : undefined,
+                                'data-cui-tip': confirmClearKey === 'secret' ? bi('再次点击清空安全签名密钥', 'Click again to clear signing Secret') : bi('清空已加密保存的安全签名密钥', 'Clear saved Secret'),
+                                onClick: () => {
+                                  if (confirmClearKey !== 'secret') { setConfirmClearKey('secret'); return }
+                                  setConfirmClearKey('')
+                                  void savePagerNow({ secret: '', clearSecret: true })
+                                },
+                              }, confirmClearKey === 'secret' ? bi('确认清空?', 'Confirm?') : bi('清除', 'Clear'))
                             : null,
                         )
                       : null,
@@ -1409,11 +1556,19 @@ export function HandoffTab({ view, themeId = '' }) {
               tone: 'rose',
               icon: h(Icon, { name: effectiveSafetyOn ? 'shieldCheck' : 'shieldOff', size: 13.5, style: { color: effectiveSafetyOn ? 'var(--dnb-sage)' : 'var(--dnb-coral)' } }),
               title: bi('安全拦截（自动防误操作）', 'Safety Block (Auto Protection)'),
-              badges: h('span', { className: 'dnb-acc-badge', 'data-tone': effectiveSafetyOn ? 'green' : 'red' },
-                effectiveSafetyOn ? bi('保护开启', 'Active') : bi('已关闭', 'Disabled')),
+              badges: h(
+                'span',
+                {
+                  className: 'dnb-acc-badge',
+                  'data-tone': effectiveSafetyOn ? 'green' : (!globalSafetyOn ? 'red' : 'amber'),
+                },
+                effectiveSafetyOn
+                  ? bi('保护开启', 'Active')
+                  : (!globalSafetyOn ? bi('全局已关', 'Global Off') : bi('本对话关 · 全局开', 'Chat Off · Global On')),
+              ),
               preview: effectiveSafetyOn
                 ? bi('默认开启，防删文件、越界与读密钥', 'Active by default')
-                : (!globalSafetyOn ? bi('全部对话已关闭', 'Disabled for all chats') : bi('当前对话已关闭', 'Disabled in this chat')),
+                : (!globalSafetyOn ? bi('全部对话已关闭', 'Disabled for all chats') : bi('仅当前对话已关，全局总开关仍开启', 'Disabled for this chat only; global switch is ON')),
               bodyStyle: { padding: 0 },
             },
             view && view.sessionId
@@ -1446,6 +1601,13 @@ export function HandoffTab({ view, themeId = '' }) {
                   }),
                 )
               : null,
+            renderCuiAdvisorSettingsBlock({
+              variant: 'panel',
+              key: 'safety-advisor',
+              meta,
+              modelsCatalog: view.secModelsCatalog,
+              onSave: payload => updateSecConfig(payload),
+            }),
             h(
               'div',
               { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
@@ -1472,188 +1634,11 @@ export function HandoffTab({ view, themeId = '' }) {
             ),
           ),
 
-          (() => {
-            const tact = meta.tacticalModes || {}
-            const extCfg = meta.extensions || meta.extensionsMeta || {}
-            const activePolicy = tact.autoCompact
-              ? (tact.smartCompact ? 'smart' : 'threshold')
-              : 'off'
-            const coldOn = tact.coldResumeEnabled !== false
-            const coldAuto = Boolean(tact.coldResumeAutoSilent)
-            const ttlMin = Number(tact.coldCacheTtlMin) || 60
-            const minTok = Number(tact.coldResumeMinTokens) || 60000
-            const retireOn = tact.subagentAutoRetireEnabled !== false
-            const retireMin = Number(tact.subagentRetireAfterMin) || 10
-            const presDnd = Boolean(extCfg.presenceDnd)
-            const smartMeta = COMPACT_MODES_META.smart
-            const thresholdMeta = COMPACT_MODES_META.threshold
-            const activeLabelZh = activePolicy === 'smart'
-              ? '✦ 智选压缩'
-              : activePolicy === 'threshold'
-                ? '📏 定额压缩'
-                : '活跃压缩关'
-            const setActivePolicy = (modeKey) => {
-              if (modeKey === 'smart') {
-                void updateSecConfig({ tacticalModes: { autoCompact: true, smartCompact: true } })
-              } else if (modeKey === 'threshold') {
-                void updateSecConfig({ tacticalModes: { autoCompact: true, smartCompact: false } })
-              } else {
-                void updateSecConfig({ tacticalModes: { autoCompact: false, smartCompact: false } })
-              }
-            }
-            return h(
-              AccCard,
-              {
-                open: hygieneOpen,
-                onToggle: () => setHygieneOpen(v => !v),
-                tone: 'slate',
-                'data-cui-hygiene-card': '1',
-                icon: h(Icon, { name: 'archive', size: 13.5, style: { color: 'var(--dnb-text-2)' } }),
-                title: bi('长程防膨胀与伴侣勿扰', 'Bloat Prevention & Companion Hygiene'),
-                badges: h('span', { className: 'dnb-acc-badge', 'data-tone': (activePolicy !== 'off' || coldOn) ? 'green' : 'muted' },
-                  (activePolicy !== 'off' || coldOn) ? bi('防膨胀开启', 'Hygiene On') : bi('已关闭', 'Off')),
-                preview: bi(`${activeLabelZh} · 隔夜提醒${coldOn ? ` ≥${ttlMin}m` : '关'} · 子代理 ≥${retireMin}m 沉淀`, `${activeLabelZh} · Cold Reminder ${coldOn ? `>=${ttlMin}m` : 'Off'} · Retire >=${retireMin}m`),
-                bodyStyle: { padding: 0 },
-              },
-              h('div', {
-                className: 'dnb-cell',
-                style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-              },
-                h('div', { style: { minWidth: 0, flex: '1 1 200px' } },
-                  h('div', { style: { fontSize: 12 } }, bi('活跃期自动压缩', 'Active Auto Compaction')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                    activePolicy === 'smart'
-                      ? bi('阶段完成后自动存档、压缩并归档冷子代理（需 L2/L3 权限）', 'Archives, compacts & retires idle subagents on wrap-up (L2/L3)')
-                      : activePolicy === 'threshold'
-                        ? bi('达到设定比例或 Token 上限时先存档再压缩，并归档冷子代理', 'Archives, compacts & retires idle subagents at fixed % or token cap')
-                        : bi('活跃期不自动压缩（不影响下方隔夜冷对话提醒）', 'Active auto-compaction off (idle reminder below is independent)'))),
-                h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', flexShrink: 0 } },
-                  h('button', {
-                    type: 'button',
-                    className: 'dnb-mini-btn',
-                    'data-cui-settings-smart-compact': '1',
-                    'data-tone': activePolicy === 'smart' ? 'accent' : undefined,
-                    'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
-                    'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
-                    'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
-                    onClick: () => setActivePolicy('smart'),
-                  }, bi('✦ 智选', '✦ Smart')),
-                  h('button', {
-                    type: 'button',
-                    className: 'dnb-mini-btn',
-                    'data-cui-settings-threshold-compact': '1',
-                    'data-tone': activePolicy === 'threshold' ? 'accent' : undefined,
-                    'data-cui-tip-title': bi(thresholdMeta.tipTitleZh, thresholdMeta.tipTitleEn),
-                    'data-cui-tip-meta': bi(thresholdMeta.tipMetaZh, thresholdMeta.tipMetaEn),
-                    'data-cui-tip': bi(thresholdMeta.tipZh, thresholdMeta.tipEn),
-                    onClick: () => setActivePolicy('threshold'),
-                  }, bi('📏 定额', '📏 Quota')),
-                  h('button', {
-                    type: 'button',
-                    className: 'dnb-mini-btn',
-                    'data-cui-settings-compact-off': '1',
-                    'data-tone': activePolicy === 'off' ? 'accent' : undefined,
-                    onClick: () => setActivePolicy('off'),
-                  }, bi('关闭', 'Off')),
-                )),
-              h('div', {
-                className: 'dnb-cell',
-                style: { justifyContent: 'space-between', gap: 8 },
-                'data-cui-settings-cold-compact': '1',
-              },
-                h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('隔夜冷对话提醒（不与智选/定额打架）', 'Overnight Cold Chat Reminder')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                    bi('平时隐形，仅在老对话闲置变冷且占比较高时轻提醒；压缩时一并归档冷掉的子代理', 'Hidden while warm; reminds only when an idle chat exceeds TTL & tokens (also archives idle subagents)'))),
-                h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) })),
-              coldOn
-                ? h(
-                    React.Fragment,
-                    null,
-                    h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
-                      h('span', { style: { fontSize: 12 } }, bi('闲置时长 (分) / 门槛 (Tokens)', 'Idle TTL (min) / Min Tokens')),
-                      h('div', { style: { display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' } },
-                        [15, 30, 60, 120].map(m =>
-                          h('button', {
-                            key: m,
-                            type: 'button',
-                            className: 'dnb-mini-btn',
-                            'data-tone': ttlMin === m ? 'accent' : undefined,
-                            onClick: () => void updateSecConfig({ tacticalModes: { coldCacheTtlMin: m } }),
-                          }, m >= 60 ? `${m / 60}h` : `${m}m`),
-                        ),
-                        h('input', {
-                          type: 'number',
-                          min: 5,
-                          max: 720,
-                          className: 'dnb-input',
-                          style: { width: 64, height: 24, fontSize: 11.5 },
-                          defaultValue: ttlMin,
-                          onBlur: e => {
-                            const v = Math.min(720, Math.max(5, Math.round(Number(e.target.value) || 60)))
-                            if (v !== ttlMin) void updateSecConfig({ tacticalModes: { coldCacheTtlMin: v } })
-                          },
-                        }),
-                        h('input', {
-                          type: 'number',
-                          min: 5000,
-                          max: 200000,
-                          step: 5000,
-                          className: 'dnb-input',
-                          style: { width: 84, height: 24, fontSize: 11.5 },
-                          defaultValue: minTok,
-                          onBlur: e => {
-                            const v = Math.min(200000, Math.max(5000, Math.round(Number(e.target.value) || 60000)))
-                            if (v !== minTok) void updateSecConfig({ tacticalModes: { coldResumeMinTokens: v } })
-                          },
-                        }))),
-                    h('div', {
-                      className: 'dnb-cell',
-                      style: { justifyContent: 'space-between', gap: 8 },
-                      'data-cui-settings-cold-auto-trim': '1',
-                      'data-cui-tip-title': bi('到点自动压缩（仅 L3 生效）', 'Auto-Compact on Idle (L3 Only)'),
-                      'data-cui-tip-meta': bi('仅 L3 自动 · 默认关', 'L3 Guarded · Default Off'),
-                      'data-cui-tip': bi('仅 L3 参谋长模式 + 本开关开启时才会到点静默压缩；L0–L2 一律仅提醒。', 'Auto-compacts ONLY in L3 Chief mode when enabled; L0–L2 always suggest only.'),
-                    },
-                      h('div', { style: { minWidth: 0 } },
-                        h('div', { style: { fontSize: 12 } }, bi('到点自动压缩（仅 L3 生效，默认关）', 'Auto-Compact on Idle (L3 Only, Default Off)')),
-                        h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                          bi('仅 L3 参谋长 + 本开关开启才静默执行，L0–L2 只在输入框上方轻提醒', 'Runs automatically only in L3 Chief; L0–L2 show a gentle reminder only'))),
-                      h(Switch, { checked: coldAuto, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeAutoSilent: on } }) })),
-                  )
-                : null,
-              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
-                h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('冷掉子代理自动沉淀（不删原日志）', 'Auto-Archive Cold Subagents')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('完工子代理结论写入本局档案柜并从主队列收纳，执行上下文压缩时也会一并归档冷掉的子代理（绝不改原生 JSONL）', 'Distills completed subagents into Cabinet (also runs on context compaction) without touching host JSONL'))),
-                h(Switch, { checked: retireOn, onChange: on => void updateSecConfig({ tacticalModes: { subagentAutoRetireEnabled: on } }) })),
-              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
-                h('span', { style: { fontSize: 12 } }, bi('子代理完工后自动收纳等待（分钟）', 'Retire Delay After Completion (min)')),
-                h('input', {
-                  type: 'number',
-                  min: 1,
-                  max: 1440,
-                  className: 'dnb-input',
-                  style: { width: 72, height: 24, fontSize: 11.5 },
-                  defaultValue: retireMin,
-                  onBlur: e => {
-                    const v = Math.min(1440, Math.max(1, Math.round(Number(e.target.value) || 10)))
-                    if (v !== retireMin) void updateSecConfig({ tacticalModes: { subagentRetireAfterMin: v } })
-                  },
-                })),
-              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
-                h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontSize: 12 } }, bi('伴侣拓展全局勿扰模式 (Presence DnD)', 'Companion Extensions Do-Not-Disturb')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('开启后伴侣扩展停止闲聊发言并广播 dnd', 'Silences companion chatter and broadcasts presenceMode=dnd'))),
-                h(Switch, { checked: presDnd, onChange: on => void updateSecConfig({ extensions: { presenceDnd: on } }) })),
-            )
-          })(),
-
-    // 6. Chief LLM Ledger & Hard Budget Circuit Breaker (Default Collapsed unless Tripped)
+    // 2. Chief LLM Ledger & Hard Budget Circuit Breaker (Default Collapsed unless Tripped)
     h(
       AccCard,
       {
-        open: ledgerOpen,
+        open: ledgerOpen || Boolean(mr.tripped),
         onToggle: () => setLedgerOpen(v => !v),
         tone: 'violet',
         title: bi('助手花费统计与托管上限', 'Chief Usage & Budget Cap'),
@@ -1740,49 +1725,312 @@ export function HandoffTab({ view, themeId = '' }) {
           }),
         ),
       ),
-      h(
-        'div',
-        { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 6, flexWrap: 'wrap' } },
-        h('span', { style: { fontSize: 11.5, color: 'var(--dnb-text-2)' } }, bi('每次托管最多调用几次 (0=不限)', 'Max calls per run (0=∞)')),
-        h('input', {
-          type: 'number',
-          className: 'dnb-input',
-          style: { width: 70, height: 24, textAlign: 'right', padding: '0 7px', borderRadius: 7, fontSize: 11.5 },
-          min: 0,
-          max: 500,
-          value: callsDraft !== null ? callsDraft : String(maxCalls),
-          onChange: e => setCallsDraft(e.target.value),
-          onBlur: commitCallsCap,
-          onKeyDown: e => { if (e.key === 'Enter') commitCallsCap() },
-        }),
-      ),
-      h(
-        'div',
-        { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 6, flexWrap: 'wrap' } },
-        h('span', { style: { fontSize: 11.5, color: 'var(--dnb-text-2)' } }, bi('Token 最多用多少', 'Max Tokens')),
-        h(
-          'div',
-          { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
-          [
-            { val: 100_000, label: '100K' },
-            { val: 300_000, label: '300K' },
-            { val: 500_000, label: '500K' },
-            { val: 1_000_000, label: '1M' },
-            { val: 0, label: bi('不限', '∞') },
-          ].map(opt =>
-            h('button', {
-              key: opt.label,
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-tone': maxTokens === opt.val ? 'accent' : undefined,
-              onClick: () => void updateSecConfig({ managedBudgetMaxTokens: opt.val }),
-            }, opt.label),
-          ),
-        ),
-      ),
+      renderCuiManagedBudgetCapBlock({
+        variant: 'panel',
+        key: 'safety-budget-caps',
+        maxCalls,
+        maxTokens,
+        callsDraft,
+        onCallsDraftChange: setCallsDraft,
+        onCommitCalls: commitCallsCap,
+        onSelectMaxTokens: val => void updateSecConfig({ managedBudgetMaxTokens: val }),
+      }),
     ),
+        )
+      : null,
 
-    // 7. Automation Guard Preferences (Default Collapsed)
+    // ---------------- TAB 4: MAINTENANCE & AUTOMATION ----------------
+    settingsTab === 'maintenance'
+      ? h(
+          React.Fragment,
+          null,
+          (() => {
+            const tact = meta.tacticalModes || {}
+            const activePolicy = tact.autoCompact
+              ? (tact.smartCompact ? 'smart' : 'threshold')
+              : 'off'
+            const coldOn = tact.coldResumeEnabled !== false
+            const coldAuto = Boolean(tact.coldResumeAutoSilent)
+            const ttlMin = Number(tact.coldCacheTtlMin) || 60
+            const minTok = Number(tact.coldResumeMinTokens) || 60000
+            const retireOn = tact.subagentAutoRetireEnabled !== false
+            const retireMin = Number(tact.subagentRetireAfterMin) || 10
+            const smartMeta = COMPACT_MODES_META.smart
+            const thresholdMeta = COMPACT_MODES_META.threshold
+            const coldMeta = COMPACT_MODES_META.cold
+            const sessionId = (view && view.sessionId) || ''
+            const activeLabelZh = activePolicy === 'smart'
+              ? '✦ 智选压缩'
+              : activePolicy === 'threshold'
+                ? '📏 定额压缩'
+                : '活跃压缩关'
+            const setActivePolicy = (modeKey) => {
+              if (modeKey === 'smart') {
+                void updateSecConfig({ tacticalModes: { autoCompact: true, smartCompact: true } })
+              } else if (modeKey === 'threshold') {
+                void updateSecConfig({ tacticalModes: { autoCompact: true, smartCompact: false } })
+              } else {
+                void updateSecConfig({ tacticalModes: { autoCompact: false, smartCompact: false } })
+              }
+            }
+            const reportHygieneAction = (tone, text, canForceColdCompact = false) => {
+              const cleanText = String(text || '').trim()
+              setHygieneFeedback({
+                tone: tone || 'ok',
+                text: cleanText,
+                canForceColdCompact: Boolean(canForceColdCompact),
+              })
+              if (cleanText) patch({ notice: cleanText })
+            }
+            const runColdNow = async (forceFlag = false) => {
+              setHygieneBusy(forceFlag ? 'cold-compact-force' : 'cold-compact')
+              try {
+                const res = await runColdCompactApi({
+                  sessionId,
+                  force: Boolean(forceFlag),
+                  trigger: forceFlag ? 'settings_force_btn' : 'settings_btn',
+                })
+                const fb = cuiFormatColdCompactFeedback(res)
+                reportHygieneAction(fb.tone, fb.text, fb.canForce)
+              } finally {
+                setHygieneBusy('')
+              }
+            }
+            return h(
+              AccCard,
+              {
+                open: hygieneOpen,
+                onToggle: () => setHygieneOpen(v => !v),
+                tone: 'slate',
+                'data-cui-hygiene-card': '1',
+                icon: h(Icon, { name: 'archive', size: 13.5, style: { color: 'var(--dnb-text-2)' } }),
+                title: bi('上下文与长程维护', 'Context & Long-Session Maintenance'),
+                badges: h('span', { className: 'dnb-acc-badge', 'data-tone': (activePolicy !== 'off' || coldOn) ? 'green' : 'muted' },
+                  (activePolicy !== 'off' || coldOn) ? bi('已开启', 'Active') : bi('已关闭', 'Off')),
+                preview: bi(`${activeLabelZh} · 冷对话提醒${coldOn ? ` ≥${ttlMin}m` : '关'} · 子代理${retireOn ? ` ≥${retireMin}m 沉淀` : '关'}`, `${activeLabelZh} · Cold ${coldOn ? `>=${ttlMin}m` : 'Off'} · Subagents ${retireOn ? `>=${retireMin}m` : 'Off'}`),
+                bodyStyle: { padding: 0 },
+              },
+              h('div', {
+                className: 'dnb-cell',
+                style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+              },
+                h('div', { style: { minWidth: 0, flex: '1 1 200px' } },
+                  h('div', { style: { fontSize: 12 } }, bi('活跃期自动压缩', 'Active Auto Compaction')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
+                    activePolicy === 'smart'
+                      ? bi('阶段收口自动存档压缩并收纳冷子代理（L2/L3）', 'Auto-archives, compacts & retires cold subagents on wrap-up')
+                      : activePolicy === 'threshold'
+                        ? bi('达到比例或 Token 上限自动存档压缩', 'Auto-compacts at fixed % or token cap')
+                        : bi('活跃期不自动压缩', 'Active auto-compaction disabled'))),
+                h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', flexShrink: 0 } },
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    'data-cui-settings-smart-compact': '1',
+                    'data-tone': activePolicy === 'smart' ? 'accent' : undefined,
+                    'data-cui-tip-title': bi(smartMeta.tipTitleZh, smartMeta.tipTitleEn),
+                    'data-cui-tip-meta': bi(smartMeta.tipMetaZh, smartMeta.tipMetaEn),
+                    'data-cui-tip': bi(smartMeta.tipZh, smartMeta.tipEn),
+                    onClick: () => setActivePolicy('smart'),
+                  }, bi('✦ 智选', '✦ Smart')),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    'data-cui-settings-threshold-compact': '1',
+                    'data-tone': activePolicy === 'threshold' ? 'accent' : undefined,
+                    'data-cui-tip-title': bi(thresholdMeta.tipTitleZh, thresholdMeta.tipTitleEn),
+                    'data-cui-tip-meta': bi(thresholdMeta.tipMetaZh, thresholdMeta.tipMetaEn),
+                    'data-cui-tip': bi(thresholdMeta.tipZh, thresholdMeta.tipEn),
+                    onClick: () => setActivePolicy('threshold'),
+                  }, bi('📏 定额', '📏 Quota')),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    'data-cui-settings-compact-off': '1',
+                    'data-tone': activePolicy === 'off' ? 'accent' : undefined,
+                    onClick: () => setActivePolicy('off'),
+                  }, bi('关闭', 'Off')),
+                )),
+              h('div', {
+                className: 'dnb-cell',
+                style: { justifyContent: 'space-between', gap: 8 },
+                'data-cui-settings-cold-compact': '1',
+              },
+                h('div', { style: { minWidth: 0 } },
+                  h('div', { style: { fontSize: 12 } }, bi('隔夜冷对话提醒', 'Overnight Cold Chat Reminder')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
+                    bi('仅在老对话变冷且占比较高时轻提醒（不打扰热缓存）', 'Reminds only when idle chat grows cold and large'))),
+                h(Switch, { checked: coldOn, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeEnabled: on } }) })),
+              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+                h('div', { style: { minWidth: 0 } },
+                  h('div', { style: { fontSize: 12 } }, bi('冷掉子代理自动沉淀', 'Auto-Archive Cold Subagents')),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } }, bi('完工结论写入档案并从主队列收纳（不改原生日志）', 'Saves completed summaries & folds queue without touching JSONL'))),
+                h(Switch, { checked: retireOn, onChange: on => void updateSecConfig({ tacticalModes: { subagentAutoRetireEnabled: on } }) })),
+              h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+                h('button', {
+                  type: 'button',
+                  className: 'dnb-mini-btn',
+                  'data-cui-hygiene-adv-toggle': '1',
+                  style: { width: '100%', justifyContent: 'space-between', padding: '5px 9px' },
+                  onClick: () => setHygieneAdvOpen(v => !v),
+                },
+                  h('span', null, bi(
+                    `${hygieneAdvOpen ? '▾' : '▸'} 调整阈值与立即执行（闲置 ${ttlMin}m · ${Math.round(minTok / 1000)}K · 子代理 ${retireMin}m）`,
+                    `${hygieneAdvOpen ? '▾' : '▸'} Thresholds & Run Now (TTL ${ttlMin}m · ${Math.round(minTok / 1000)}K · Retire ${retireMin}m)`,
+                  )),
+                  h('span', { style: { fontSize: 10.5, opacity: 0.72 } }, hygieneAdvOpen ? bi('收起', 'Hide') : bi('展开', 'Expand')),
+                )),
+              hygieneAdvOpen
+                ? h(
+                    React.Fragment,
+                    null,
+                    coldOn
+                      ? h(
+                          React.Fragment,
+                          null,
+                          h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
+                            h('span', { style: { fontSize: 12 } }, bi('闲置时长 (分) / 门槛 (Tokens)', 'Idle TTL (min) / Min Tokens')),
+                            h('div', { style: { display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' } },
+                              [15, 30, 60, 120].map(m =>
+                                h('button', {
+                                  key: m,
+                                  type: 'button',
+                                  className: 'dnb-mini-btn',
+                                  'data-tone': ttlMin === m ? 'accent' : undefined,
+                                  onClick: () => void updateSecConfig({ tacticalModes: { coldCacheTtlMin: m } }),
+                                }, m >= 60 ? `${m / 60}h` : `${m}m`),
+                              ),
+                              h('input', {
+                                key: 'ttl-' + ttlMin,
+                                type: 'number',
+                                min: 5,
+                                max: 720,
+                                className: 'dnb-input',
+                                style: { width: 64, height: 24, fontSize: 11.5 },
+                                defaultValue: ttlMin,
+                                'data-cui-tip': bi('闲置多久后视为旧对话（分钟）', 'Idle minutes before flagging cold'),
+                                onBlur: e => {
+                                  const v = Math.min(720, Math.max(5, Math.round(Number(e.target.value) || 60)))
+                                  if (v !== ttlMin) void updateSecConfig({ tacticalModes: { coldCacheTtlMin: v } })
+                                },
+                              }),
+                              h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi('分', 'm')),
+                              h('input', {
+                                key: 'tok-' + minTok,
+                                type: 'number',
+                                min: 5000,
+                                max: 200000,
+                                step: 5000,
+                                className: 'dnb-input',
+                                style: { width: 84, height: 24, fontSize: 11.5 },
+                                defaultValue: minTok,
+                                'data-cui-tip': bi('对话超过多少 Token 才提醒整理', 'Min tokens before suggesting compaction'),
+                                onBlur: e => {
+                                  const v = Math.min(200000, Math.max(5000, Math.round(Number(e.target.value) || 60000)))
+                                  if (v !== minTok) void updateSecConfig({ tacticalModes: { coldResumeMinTokens: v } })
+                                },
+                              }),
+                              h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, 'T'))),
+                          h('div', {
+                            className: 'dnb-cell',
+                            style: { justifyContent: 'space-between', gap: 8 },
+                            'data-cui-settings-cold-auto-trim': '1',
+                            'data-cui-tip-title': bi('到点自动压缩（仅 L3 生效）', 'Auto-Compact on Idle (L3 Only)'),
+                            'data-cui-tip-meta': bi('仅 L3 自动 · 默认关', 'L3 Guarded · Default Off'),
+                            'data-cui-tip': bi('仅 L3 参谋长模式 + 本开关开启时才会到点静默压缩；L0–L2 一律仅提醒。', 'Auto-compacts ONLY in L3 Chief mode when enabled; L0–L2 always suggest only.'),
+                          },
+                            h('div', { style: { minWidth: 0 } },
+                              h('div', { style: { fontSize: 12 } }, bi('到点自动压缩（仅 L3 生效，默认关）', 'Auto-Compact on Idle (L3 Only, Default Off)')),
+                              h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
+                                bi('L0–L2 仅轻提醒，不静默修改冷对话', 'L0–L2 always remind only'))),
+                            h(Switch, { checked: coldAuto, onChange: on => void updateSecConfig({ tacticalModes: { coldResumeAutoSilent: on } }) })),
+                        )
+                      : null,
+                    h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8 } },
+                      h('span', { style: { fontSize: 12 } }, bi('子代理完工后自动收纳等待（分钟）', 'Retire Delay After Completion (min)')),
+                      h('input', {
+                        key: 'ret-' + retireMin,
+                        type: 'number',
+                        min: 1,
+                        max: 1440,
+                        className: 'dnb-input',
+                        style: { width: 72, height: 24, fontSize: 11.5 },
+                        defaultValue: retireMin,
+                        'data-cui-tip': bi('子代理完工后闲置多少分钟自动归档收起', 'Idle minutes before auto-archiving completed subagents'),
+                        onBlur: e => {
+                          const v = Math.min(1440, Math.max(1, Math.round(Number(e.target.value) || 10)))
+                          if (v !== retireMin) void updateSecConfig({ tacticalModes: { subagentRetireAfterMin: v } })
+                        },
+                      })),
+                    h('div', { className: 'dnb-cell', style: { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
+                      h('span', { style: { fontSize: 11.5, color: 'var(--dnb-text-2)' } }, bi('立即执行本对话维护', 'Run Maintenance Now')),
+                      h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                        h('button', {
+                          type: 'button',
+                          className: 'dnb-mini-btn',
+                          'data-cui-action-retire-subagents': '1',
+                          'data-cui-tip-title': bi('📦 沉淀已完成子代理', '📦 Archive Completed Subagents'),
+                          'data-cui-tip': bi('提炼完工子代理结论写入本局档案并收纳，不改原生日志。', 'Distills completed subagents into Cabinet without touching host JSONL.'),
+                          disabled: Boolean(hygieneBusy),
+                          onClick: async () => {
+                            setHygieneBusy('retire')
+                            try {
+                              const res = await retireSubagentsApi({ sessionId })
+                              const fb = cuiFormatRetireSubagentsFeedback(res)
+                              reportHygieneAction(fb.tone, fb.text)
+                            } finally { setHygieneBusy('') }
+                          },
+                        }, hygieneBusy === 'retire' ? bi('沉淀中…', 'Archiving…') : bi('📦 沉淀子代理', '📦 Archive Subagents')),
+                        h('button', {
+                          type: 'button',
+                          className: 'dnb-mini-btn',
+                          'data-cui-action-cold-compact': '1',
+                          'data-cui-tip-title': bi(coldMeta.tipTitleZh, coldMeta.tipTitleEn),
+                          'data-cui-tip-meta': bi(coldMeta.tipMetaZh, coldMeta.tipMetaEn),
+                          'data-cui-tip': bi(coldMeta.tipZh, coldMeta.tipEn),
+                          disabled: Boolean(hygieneBusy),
+                          onClick: () => void runColdNow(false),
+                        }, (hygieneBusy === 'cold-compact' || hygieneBusy === 'cold-compact-force')
+                          ? bi('压缩中…', 'Compacting…')
+                          : bi(coldMeta.labelZh, coldMeta.labelEn)),
+                      )),
+                    hygieneFeedback && hygieneFeedback.text
+                      ? h(
+                          'div',
+                          {
+                            className: 'cui-port-hygiene-feedback',
+                            'data-cui-hygiene-feedback': '1',
+                            'data-tone': hygieneFeedback.tone || 'ok',
+                          },
+                          h('span', { className: 'cui-port-hygiene-feedback-text' }, hygieneFeedback.text),
+                          h(
+                            'div',
+                            { className: 'cui-port-hygiene-feedback-actions' },
+                            hygieneFeedback.canForceColdCompact
+                              ? h('button', {
+                                  type: 'button',
+                                  className: 'dnb-mini-btn',
+                                  'data-tone': 'accent',
+                                  'data-cui-action-cold-compact-force': '1',
+                                  disabled: Boolean(hygieneBusy),
+                                  onClick: () => void runColdNow(true),
+                                }, hygieneBusy === 'cold-compact-force' ? bi('强压中…', 'Compacting…') : bi('仍要立即强压', 'Force Now'))
+                              : null,
+                            h('button', {
+                              type: 'button',
+                              className: 'cui-port-toast-close',
+                              'aria-label': bi('关闭操作反馈', 'Dismiss feedback'),
+                              onClick: () => setHygieneFeedback(null),
+                            }, h(Icon, { name: 'x', size: 11.5 })),
+                          ),
+                        )
+                      : null,
+                  )
+                : null,
+            )
+          })(),
+
+    // 2. Automation Guard Preferences (Default Collapsed)
     h(
       AccCard,
       {
@@ -1795,8 +2043,6 @@ export function HandoffTab({ view, themeId = '' }) {
           view.autoInject ? bi('自动附带摘要', 'Auto-summary on') : bi('摘要手动附带', 'Auto-summary off'),
           view.guardIdle ? bi('防卡住提醒开', 'Idle guard on') : bi('防卡住提醒关', 'Idle guard off'),
         ].join(' · '),
-        headerExtra: h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', fontWeight: 400 } },
-          bi('交接单在任务页底', 'Handoff is at bottom of Tasks')),
         bodyStyle: { padding: 0 },
       },
       h(
@@ -1871,11 +2117,6 @@ export function HandoffTab({ view, themeId = '' }) {
       ),
     ),
         )
-      : null,
-
-    // ---------------- TAB 5: DATA & PORTABILITY ----------------
-    settingsTab === 'data'
-      ? h(PortabilityPanel, { view, themeId: resolvedTheme })
       : null,
   )
 }

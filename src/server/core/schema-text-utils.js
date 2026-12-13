@@ -384,4 +384,35 @@ export function stripModelControlMarkup(rawText) {
   return s.replace(/\n{3,}/g, '\n\n').trim()
 }
 
+export function formatCompactionReceiptText(headerLine, {
+  compactionSummary = '',
+  harvestSummary = '',
+  harvestId = '',
+  shadowedItemCount = 0,
+  shadowedTokenCount = 0,
+} = {}) {
+  const head = String(headerLine || '').trim()
+  const rawSummary = String(compactionSummary || harvestSummary || '').trim()
+  const items = Math.max(0, Math.round(Number(shadowedItemCount) || 0))
+  const tokens = Math.max(0, Math.round(Number(shadowedTokenCount) || 0))
+  const statsParts = []
+  if (items > 0) statsParts.push(`已压缩 ${items} 条历史`)
+  if (tokens > 0) statsParts.push(`约 ${formatCompactTokenShort(tokens)}`)
+  if (!rawSummary && !statsParts.length) return head
+
+  const lines = [head]
+  if (statsParts.length) {
+    lines.push(`> ${statsParts.join('（')}${tokens > 0 && items > 0 ? '）' : ''} · 若左侧主对话尚未显示分隔线，切换会话或刷新后即可看到宿主压缩节点`)
+  }
+  if (rawSummary) {
+    const cleanBody = rawSummary.trim()
+    const maxBody = 1480
+    const excerpt = cleanBody.length > maxBody
+      ? `${cleanBody.slice(0, maxBody).trimEnd()}\n…（摘要已截断，完整细节见档案柜${harvestId ? ` #${harvestId}` : ''}）`
+      : cleanBody
+    lines.push('### 本次压缩摘要', excerpt)
+  }
+  return clamp(lines.join('\n'), 1980)
+}
+
 

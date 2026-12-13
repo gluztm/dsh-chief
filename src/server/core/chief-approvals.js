@@ -37,6 +37,7 @@ import {
   mutateChiefState,
   getLinkedCluster,
   ensureWorkspace,
+  ensureMissionWorkspace,
   updateChiefConfig,
   beginChiefActiveWork,
   endChiefActiveWork,
@@ -198,8 +199,9 @@ export async function handleSuggestionDecision(deps, { sessionId, suggestionId, 
     }
     mutateChiefState((state) => {
       const ws = ensureWorkspace(state, rootId)
+      const rws = ensureMissionWorkspace(state, rootId)
       if (!_suppressChatReceipt) {
-        ws.chat.push({
+        rws.chat.push({
           id: nextId('chat'),
           role: 'chief',
           kind: 'receipt',
@@ -207,7 +209,7 @@ export async function handleSuggestionDecision(deps, { sessionId, suggestionId, 
           actions: ['启用自定义拦截规则'],
           at: Date.now(),
         })
-        if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+        if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
       }
       pushAuditToWs(ws, {
         mode: resolveWorkspaceConfig(state, rootId).permissionMode,
@@ -252,8 +254,9 @@ export async function handleSuggestionDecision(deps, { sessionId, suggestionId, 
     const actVerb = opType === 'remove' ? '删除移除' : '暂停休眠'
     mutateChiefState((state) => {
       const ws = ensureWorkspace(state, rootId)
+      const rws = ensureMissionWorkspace(state, rootId)
       if (!_suppressChatReceipt) {
-        ws.chat.push({
+        rws.chat.push({
           id: nextId('chat'),
           role: 'chief',
           kind: 'receipt',
@@ -261,7 +264,7 @@ export async function handleSuggestionDecision(deps, { sessionId, suggestionId, 
           actions: [`已${actVerb}拦截规则`],
           at: Date.now(),
         })
-        if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+        if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
       }
       pushAuditToWs(ws, {
         mode: resolveWorkspaceConfig(state, rootId).permissionMode,
@@ -587,6 +590,7 @@ export async function executeBatchSuggestions(deps, {
 
   mutateChiefState((st) => {
     const ws = ensureWorkspace(st, rootId)
+    const rws = ensureMissionWorkspace(st, rootId)
     pushAuditToWs(ws, {
       mode: permMode,
       stage: 'executor',
@@ -601,7 +605,7 @@ export async function executeBatchSuggestions(deps, {
       const header = `- 【📋 统一执行助手建议回执】完成 ${executed.length} 项${blocked.length ? ` · 拦截 ${blocked.length} 项` : ''}${failed.length ? ` · 异常 ${failed.length} 项` : ''}${skippedGoals.length ? ` · 保留需单独拍板项 ${skippedGoals.length} 项` : ''}`
       const actionTags = [`📋 执行建议 ×${executed.length}`]
       if (blocked.length) actionTags.push(`🛡️ 红线拦截 ×${blocked.length}`)
-      ws.chat.push({
+      rws.chat.push({
         id: nextId('chat'),
         role: 'chief',
         kind: 'receipt',
@@ -609,7 +613,7 @@ export async function executeBatchSuggestions(deps, {
         actions: actionTags,
         at: Date.now(),
       })
-      if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+      if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
     }
   })
 
@@ -647,6 +651,7 @@ export async function handleApprovalDecision(deps, {
 
   mutateChiefState((state) => {
     const ws = ensureWorkspace(state, rootId)
+    const rws = ensureMissionWorkspace(state, rootId)
     const ackOk = hasValidChiefRiskAck(ws)
     const eff = resolveWorkspaceConfig(state, rootId)
     currentMode = normalizePermissionMode(eff.permissionMode, { requireAck: true, hasChiefRiskAck: ackOk })
@@ -699,7 +704,7 @@ export async function handleApprovalDecision(deps, {
         outcome: 'rejected',
         by: 'safety_guard',
       }, rootId)
-      ws.chat.push({
+      rws.chat.push({
         id: nextId('chat'),
         role: 'chief',
         kind: 'receipt',
@@ -707,7 +712,7 @@ export async function handleApprovalDecision(deps, {
         actions: ['🛡️ 载荷篡改拦截'],
         at: Date.now(),
       })
-      if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+      if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
       return
     }
 
@@ -799,7 +804,7 @@ export async function handleApprovalDecision(deps, {
         outcome: 'rejected',
         by: 'operator',
       }, rootId)
-      ws.chat.push({
+      rws.chat.push({
         id: nextId('chat'),
         role: 'chief',
         kind: 'receipt',
@@ -807,7 +812,7 @@ export async function handleApprovalDecision(deps, {
         actions: ['⛔ 用户拒绝操作'],
         at: Date.now(),
       })
-      if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+      if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
     } else {
       item.status = 'approved'
       item.resolvedAt = Date.now()
@@ -1019,10 +1024,10 @@ export async function handleApprovalDecision(deps, {
       if (deps && typeof deps.triggerAutoContinueNow === 'function') {
         execRes = await deps.triggerAutoContinueNow(payload.sessionId || rootId, payload.trigger || 'turn/end:approved', { detail: payload.detail || '' })
         execOk = Boolean(execRes && execRes.ok)
-        resultMsg = execOk ? '已触发主对话断线续跑' : ((execRes && execRes.error) || '断线续跑未触发')
+        resultMsg = execOk ? '已触发主对话断线恢复' : ((execRes && execRes.error) || '断线恢复未触发')
       } else {
         execOk = false
-        resultMsg = '当前宿主未提供续跑回调接口'
+        resultMsg = '当前宿主未提供恢复回调接口'
       }
       appendChiefAuditLog(rootId, { mode: currentMode, stage: 'executor', rule: 'approved_once', decision: 'executed_approved', operation: found.operationLabel, target: found.targetLabel, reason: clamp(resultMsg, 120), outcome: execOk ? 'ok' : 'error', by: 'operator' })
     }
@@ -1039,13 +1044,14 @@ export async function handleApprovalDecision(deps, {
   const linkedTaskId = found.taskId || found.resumeTaskId || ''
   mutateChiefState((state) => {
     const ws = ensureWorkspace(state, rootId)
+    const rws = ensureMissionWorkspace(state, rootId)
     const item = (ws.pendingApprovals || []).find(a => a && a.id === approvalId)
     if (item) {
       item.status = execOk ? 'executed' : 'failed'
       item.resultMessage = clamp(resultMsg, 260)
       updatedApproval = { ...item }
     }
-    ws.chat.push({
+    rws.chat.push({
       id: nextId('chat'),
       role: 'chief',
       kind: 'receipt',
@@ -1056,7 +1062,7 @@ export async function handleApprovalDecision(deps, {
       actions: [execOk ? '✅ 逐项授权执行' : '⚠️ 授权执行异常'],
       at: Date.now(),
     })
-    if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+    if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
 
     const ledgerList = Array.isArray(ws.taskLedger) ? ws.taskLedger : (Array.isArray(ws.resumeTasks) ? ws.resumeTasks : [])
     if (linkedTaskId) {
@@ -1246,7 +1252,8 @@ export async function handleElevationDecision(deps, {
         outcome: 'rejected',
         by: 'operator',
       }, rootId)
-      ws.chat.push({
+      const rws = ensureMissionWorkspace(s, rootId)
+      rws.chat.push({
         id: nextId('chat'),
         role: 'chief',
         kind: 'receipt',
@@ -1254,7 +1261,7 @@ export async function handleElevationDecision(deps, {
         actions: ['🔒 拒绝提权'],
         at: Date.now(),
       })
-      if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+      if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
       return
     }
     const requestedMode = normalizePermissionMode(targetMode || elev.targetMode)
@@ -1308,6 +1315,7 @@ export async function handleElevationDecision(deps, {
   const elevTaskId = elev.taskId || elev.resumeTaskId || ''
   mutateChiefState((s) => {
     const ws = ensureWorkspace(s, rootId)
+    const rws = ensureMissionWorkspace(s, rootId)
     pushAuditToWs(ws, {
       mode: chosenMode,
       stage: 'permission_gate',
@@ -1320,7 +1328,7 @@ export async function handleElevationDecision(deps, {
       by: 'operator',
     }, rootId)
     const meta = CHIEF_PERMISSION_META[chosenMode]
-    ws.chat.push({
+    rws.chat.push({
       id: nextId('chat'),
       role: 'chief',
       kind: 'receipt',
@@ -1329,7 +1337,7 @@ export async function handleElevationDecision(deps, {
       actions: [`🔐 升至 ${meta.level}`],
       at: Date.now(),
     })
-    if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+    if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
 
     const ledgerList = Array.isArray(ws.taskLedger) ? ws.taskLedger : (ws.resumeTasks || [])
     if (elevTaskId) {
@@ -1376,7 +1384,7 @@ export async function handleElevationDecision(deps, {
           task.status = 'verifying'
           task.updatedAt = Date.now()
           task.status = resumeOut && resumeOut.ok !== false ? 'completed' : 'failed'
-          task.lastReceipt = clamp((resumeOut && (resumeOut.reply || resumeOut.error)) || `提权至 ${meta.level} 后已自动续跑`, 260)
+          task.lastReceipt = clamp((resumeOut && (resumeOut.reply || resumeOut.error)) || `提权至 ${meta.level} 后已自动恢复`, 260)
           task.resolvedAt = Date.now()
         }
       })

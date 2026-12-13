@@ -54,6 +54,9 @@ import {
   mutateChiefState,
   setPeerLink,
   ensureWorkspace,
+  ensureMissionWorkspace,
+  getMissionWorkspace,
+  resolveMissionKey,
   clusterView,
   extractJsonObject,
   stripModelControlMarkup,
@@ -150,6 +153,7 @@ export async function askOrCommandChief(deps, {
   const effCfg = resolveWorkspaceConfig(state, rootId)
   const policyPlugins = Array.isArray(effCfg.policyPlugins) ? effCfg.policyPlugins : []
   const ownWs = ensureWorkspace(state, rootId)
+  const riverOwnWs = ensureMissionWorkspace(state, rootId)
   const hasChiefRiskAck = hasValidChiefRiskAck(ownWs)
   const permissionMode = normalizePermissionMode(effCfg.permissionMode || DEFAULT_CHIEF_PERMISSION_MODE, {
     requireAck: true,
@@ -174,14 +178,15 @@ export async function askOrCommandChief(deps, {
     thinkingEffortMode = '',
     memoryRecall = null,
     moodBadge = null,
-  }) => {
+  }, riverWs = null) => {
+    const rws = riverWs || ws
     const cleanActions = Array.isArray(actions) ? actions.filter(Boolean) : []
     const isReceipt = Boolean(isResumeTurn || _fromLeadRequest || forceReceipt || elevationObj || pendingApprovalList.length > 0 || cleanActions.length > 0)
     const finalActions = isResumeTurn
-      ? [...new Set(['⚡ 授权自动续跑', ...cleanActions])].slice(0, 8)
+      ? [...new Set(['⚡ 授权自动恢复', ...cleanActions])].slice(0, 8)
       : cleanActions.slice(0, 8)
     if (!isResumeTurn && !_fromLeadRequest) {
-      ws.chat.push({
+      rws.chat.push({
         id: nextId('chat'),
         role: 'user',
         text: userDisplayText,
@@ -244,7 +249,7 @@ export async function askOrCommandChief(deps, {
         }
       }
     }
-    ws.chat.push({
+    rws.chat.push({
       id: nextId('chat'),
       role: 'chief',
       kind: isReceipt ? 'receipt' : 'qa',
@@ -257,7 +262,7 @@ export async function askOrCommandChief(deps, {
       actions: finalActions,
       at: Date.now(),
     })
-    if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+    if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
     return attachedTaskId
   }
 
@@ -282,12 +287,13 @@ export async function askOrCommandChief(deps, {
     const denyReply = `- 【🔒 权限受限（当前 L0 顾问只读）】${reasonText}\n- 【🔐 已发起提权请示】请点击顶部「🔐 同意提权至 L1 · 助手模式」弹窗后再执行助手系统维护。`
     mutateChiefState((s) => {
       const ws = ensureWorkspace(s, rootId)
+      const rws = ensureMissionWorkspace(s, rootId)
       persistTurnChatAndResume(ws, {
         chiefText: denyReply,
         actions: ['🔒 L0 顾问只读', ...(elev ? ['🔐 请示提权 L1'] : [])],
         elevationObj: elev,
         forceReceipt: true,
-      })
+      }, rws)
     })
     return {
       ok: true,
@@ -319,12 +325,13 @@ export async function askOrCommandChief(deps, {
 
     mutateChiefState((s) => {
       const ws = ensureWorkspace(s, rootId)
+      const rws = ensureMissionWorkspace(s, rootId)
       persistTurnChatAndResume(ws, {
         chiefText: reply,
         target: forcedTarget,
         actions: [delivery.ok ? `→ ${delivery.target || forcedTarget}` : '投递失败'],
         forceReceipt: true,
-      })
+      }, rws)
     })
 
     return {
@@ -365,11 +372,12 @@ export async function askOrCommandChief(deps, {
         if (isResumeTurn) {
           mutateChiefState((s) => {
             const ws = ensureWorkspace(s, rootId)
+            const rws = ensureMissionWorkspace(s, rootId)
             persistTurnChatAndResume(ws, {
               chiefText: orgRes.reply,
               actions: [`收纳档案 ${orgRes.updatedCount} 卷`],
               forceReceipt: true,
-            })
+            }, rws)
           })
         }
         return {
@@ -386,11 +394,12 @@ export async function askOrCommandChief(deps, {
   }
 
   // 0-Token Precipitated Vault Contract: ONLY read precipitated vault if this session EXPLICITLY flipped entries out!
-  const flippedIds = Array.isArray(ownWs.flippedPrecipitatedIds) ? ownWs.flippedPrecipitatedIds : []
+  const flippedIds = Array.isArray(riverOwnWs.flippedPrecipitatedIds) ? riverOwnWs.flippedPrecipitatedIds : []
   const flippedVaultLines = []
   if (flippedIds.length > 0) {
     const projectKey = resolveProjectKey(targetOpt.cwd)
-    const flippedItems = getFlippedOutPrecipitatedForSession(projectKey, rootId, true, targetOpt)
+    const logicalSid = rootId ? resolveMissionKey(rootId) : ''
+    const flippedItems = getFlippedOutPrecipitatedForSession(projectKey, logicalSid || rootId, true, targetOpt)
     if (flippedItems.length > 0) {
       flippedVaultLines.push('', '## 8. 本会话已显式翻出的跨会话沉淀经验（仅包含用户显式翻出授权的条目）')
       for (const entry of flippedItems) {
@@ -450,7 +459,7 @@ export async function askOrCommandChief(deps, {
         }
         onDemandArchiveLines.push(`- 📎 [${hit._scopeLabel}/${hit.folderLabel}] 《${hit.title}》：${hit.summary}`)
         if (i < 3) {
-          const det = getArchiveDetail(hit.id, rootId, hit._target)
+          const det = getArchiveDetail(hit.id, (rootId ? resolveMissionKey(rootId) : rootId), hit._target)
           if (det.ok && det.item && Array.isArray(det.item.points)) {
             for (const pt of det.item.points.slice(0, 4)) {
               onDemandArchiveLines.push(`    * ${pt.title}：${clamp(pt.detail || pt.cue, 180)}`)
@@ -664,11 +673,12 @@ export async function askOrCommandChief(deps, {
         : `- 【投递失败】未找到目标 ${targetName}（${delivery.error}）`
       mutateChiefState((s) => {
         const ws = ensureWorkspace(s, rootId)
+        const rws = ensureMissionWorkspace(s, rootId)
         persistTurnChatAndResume(ws, {
           chiefText: fallbackReply,
           actions: [delivery.ok ? `→ ${delivery.target || targetName}` : '投递失败'],
           forceReceipt: true,
-        })
+        }, rws)
       })
       return {
         ok: delivery.ok,
@@ -695,11 +705,12 @@ export async function askOrCommandChief(deps, {
       if (consRes.ok) {
         mutateChiefState((s) => {
           const ws = ensureWorkspace(s, rootId)
+          const rws = ensureMissionWorkspace(s, rootId)
           persistTurnChatAndResume(ws, {
             chiefText: consRes.reply,
             actions: ['呈批浓缩边界'],
             forceReceipt: true,
-          })
+          }, rws)
         })
         return {
           ok: true,
@@ -725,11 +736,12 @@ export async function askOrCommandChief(deps, {
       if (distRes.ok) {
         mutateChiefState((s) => {
           const ws = ensureWorkspace(s, rootId)
+          const rws = ensureMissionWorkspace(s, rootId)
           persistTurnChatAndResume(ws, {
             chiefText: distRes.reply,
             actions: [`提炼入全局 ×${distRes.createdCount || 0}`],
             forceReceipt: true,
-          })
+          }, rws)
         })
         return {
           ok: true,
@@ -755,11 +767,12 @@ export async function askOrCommandChief(deps, {
         const msg = '- 【已重设任务看板】已按你的要求清空重设本会话任务列表。'
         mutateChiefState((s) => {
           const ws = ensureWorkspace(s, rootId)
+          const rws = ensureMissionWorkspace(s, rootId)
           persistTurnChatAndResume(ws, {
             chiefText: msg,
             actions: ['重设任务看板'],
             forceReceipt: true,
-          })
+          }, rws)
         })
         return {
           ok: true,
@@ -793,11 +806,12 @@ export async function askOrCommandChief(deps, {
           const msg = `- 【已断开协同网络】${badges.join('；')}`
           mutateChiefState((s) => {
             const ws = ensureWorkspace(s, rootId)
+            const rws = ensureMissionWorkspace(s, rootId)
             persistTurnChatAndResume(ws, {
               chiefText: msg,
               actions: badges,
               forceReceipt: true,
-            })
+            }, rws)
           })
           return {
             ok: true,
@@ -835,6 +849,7 @@ export async function askOrCommandChief(deps, {
       }
       mutateChiefState((s) => {
         const ws = ensureWorkspace(s, rootId)
+        const rws = ensureMissionWorkspace(s, rootId)
         persistTurnChatAndResume(ws, {
           chiefText: compactMsg,
           actions: loopBadges,
@@ -843,7 +858,7 @@ export async function askOrCommandChief(deps, {
           forceReceipt: true,
           thinkingEffort: llmRes.thinkingEffort || '',
           thinkingEffortMode: llmRes.thinkingEffortMode || effCfg.thinkingEffort || 'auto',
-        })
+        }, rws)
       })
       return {
         ok: true,
@@ -903,6 +918,7 @@ export async function askOrCommandChief(deps, {
 
     mutateChiefState((s) => {
       const ws = ensureWorkspace(s, rootId)
+      const rws = ensureMissionWorkspace(s, rootId)
       const existingFb = (board && board.bounds) || { allowed: [], forbidden: [], notes: [] }
       for (const fb of fallbackBounds) {
         const col = ['forbidden', 'allowed', 'notes'].includes(fb.field) ? fb.field : 'forbidden'
@@ -939,7 +955,7 @@ export async function askOrCommandChief(deps, {
         thinkingEffortMode: llmRes.thinkingEffortMode || effCfg.thinkingEffort || 'auto',
         memoryRecall: extMem && extMem.recallMeta ? extMem.recallMeta : null,
         moodBadge: extMem && extMem.moodBadge ? extMem.moodBadge : null,
-      })
+      }, rws)
     })
     if (!isResumeTurn && !_fromLeadRequest && createdFallbackBounds.length === 0 && replyText) {
       void syncChiefTurnAsync(effCfg.externalMemory, {

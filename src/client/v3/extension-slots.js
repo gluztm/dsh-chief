@@ -98,7 +98,7 @@ export function CuiSatellitesCard({ view }) {
       'div',
       { className: 'cui-ext-head' },
       h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
-        h('span', { style: { fontSize: 12.5, fontWeight: 600, color: 'var(--cui-text, var(--dnb-text))' } }, bi('扩展伴侣与插件总线', 'Companion Extension Bus')),
+        h('span', { style: { fontSize: 12.5, fontWeight: 600, color: 'var(--cui-text, var(--dnb-text))' } }, bi('卫星扩展与插件总线', 'Satellite Extension Bus')),
         h('span', { className: 'cui-ext-pill' }, 'dsh-chief.extension/v1'),
         h('span', { className: 'cui-ext-pill', 'data-tone': presMode === 'dnd' ? 'warn' : 'ok' }, cuiExtPresenceLabel(presMode)),
       ),
@@ -109,7 +109,7 @@ export function CuiSatellitesCard({ view }) {
           'data-cui-ext-dnd-btn': '1',
           disabled: Boolean(busyKey),
           onClick: () => void runAction('dnd', { action: 'set_dnd', enabled: !presDnd }),
-        }, presDnd ? bi('取消勿扰', 'Disable DnD') : bi('伴侣勿扰', 'Partner DnD')),
+        }, presDnd ? bi('取消勿扰', 'Disable DnD') : bi('卫星勿扰', 'Satellite DnD')),
         h('button', {
           type: 'button',
           className: 'dnb-mini-btn',
@@ -121,7 +121,7 @@ export function CuiSatellitesCard({ view }) {
       ),
     ),
     sats.length === 0
-      ? h('div', { className: 'cui-ext-empty' }, bi('未接入外部伴侣插件；安装 dsh-chief.extension/v1 扩展包后自动显示。', 'No companion plugins connected yet. Any satellite implementing dsh-chief.extension/v1 will appear here automatically.'))
+      ? h('div', { className: 'cui-ext-empty' }, bi('未接入外部卫星插件；安装 dsh-chief.extension/v1 扩展包后自动显示。', 'No satellite plugins connected yet. Any satellite implementing dsh-chief.extension/v1 will appear here automatically.'))
       : h(
           'div',
           { className: 'cui-ext-list' },

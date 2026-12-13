@@ -38,6 +38,32 @@ export function ChiefVoiceController({ view }) {
   const voiceUseBrowserSttRef = React.useRef(false)
   const voiceSttErrorStreakRef = React.useRef(0)
   const voiceToggleSeqRef = React.useRef(0)
+  const sttRaw = (view && view.chiefMeta && view.chiefMeta.stt) || (store.chiefMeta && store.chiefMeta.stt) || null
+  const sttSig = sttRaw && typeof sttRaw === 'object'
+    ? [
+        sttRaw.provider || '',
+        sttRaw.baseUrl || '',
+        sttRaw.model || '',
+        sttRaw.extensionProviderId || '',
+        sttRaw.wakeSeparateEngine ? '1' : '0',
+        sttRaw.wakeProvider || '',
+        sttRaw.wakeBaseUrl || '',
+        sttRaw.wakeModel || '',
+      ].join('|')
+    : ''
+  React.useEffect(() => {
+    voiceUseBrowserSttRef.current = false
+    voiceSttErrorStreakRef.current = 0
+  }, [sttSig])
+  const resolveBrowserSttPref = (forWake = false) => {
+    const s = (store.chiefMeta && store.chiefMeta.stt) || sttRaw || {}
+    if (forWake && s.wakeSeparateEngine) return s.wakeProvider === 'browser'
+    return s.provider === 'browser'
+  }
+  const resolveSttLang = () => {
+    const s = (store.chiefMeta && store.chiefMeta.stt) || sttRaw || {}
+    return String(s.language || '').trim() || 'zh-CN'
+  }
 
   const getWakeNames = () => {
     const meta = store.chiefMeta || {}
@@ -163,7 +189,7 @@ export function ChiefVoiceController({ view }) {
       if (!res || !res.ok || !res.text) {
         const errCode = String((res && res.code) || '').trim()
         const isEmptyRes = Boolean(res && (res.empty || errCode === 'EMPTY_TRANSCRIPT' || errCode === 'EMPTY_AUDIO'))
-        const isHardSttUnavailable = Boolean(/^(?:STT_UNAVAILABLE|NO_API_KEY|UNAUTHORIZED|UNSUPPORTED|DISABLED)/i.test(errCode))
+        const isHardSttUnavailable = Boolean((res && res.useBrowser === true) || /^(?:BROWSER_STT_ONLY|STT_UNAVAILABLE|NO_API_KEY|UNAUTHORIZED|UNSUPPORTED|DISABLED)/i.test(errCode))
         if (!isEmptyRes) {
           voiceSttErrorStreakRef.current += 1
           if (voiceRecHasBrowserStt() && (isHardSttUnavailable || voiceSttErrorStreakRef.current >= 2)) {
@@ -242,7 +268,7 @@ export function ChiefVoiceController({ view }) {
     const vadSilenceMs = Number(meta.tts && meta.tts.vadSilenceMs) || 1300
     const recSeq = ++recStartSeqRef.current
 
-    if (voiceRecCanRecord() && !voiceUseBrowserSttRef.current) {
+    if (voiceRecCanRecord() && !voiceUseBrowserSttRef.current && !resolveBrowserSttPref(false)) {
       try {
         patch({
           voiceRecState: 'recording',
@@ -331,7 +357,7 @@ export function ChiefVoiceController({ view }) {
         voiceHandsFreeStandby: false,
       })
       browserRecCtrlRef.current = startBrowserSpeechDictation({
-        lang: 'zh-CN',
+        lang: resolveSttLang(),
         onInterim: t => {
           patch({ voiceInterimText: t })
         },
@@ -481,7 +507,7 @@ export function ChiefVoiceController({ view }) {
       }
     }
     wakeRecCtrlRef.current = startBrowserSpeechDictation({
-      lang: 'zh-CN',
+      lang: resolveSttLang(),
       continuous: true,
       onInterim: handleWakeTranscript,
       onResult: handleWakeTranscript,
@@ -653,7 +679,7 @@ export function ChiefVoiceController({ view }) {
       })
       return
     }
-    if (voiceRecCanRecord()) {
+    if (voiceRecCanRecord() && !resolveBrowserSttPref(true)) {
       wakeLoopActiveRef.current = true
       wakeFailCountRef.current = 0
       const wakeShort = chiefShortName(store || view)

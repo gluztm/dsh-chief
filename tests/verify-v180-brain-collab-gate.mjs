@@ -82,8 +82,8 @@ try {
     "provider === 'gemini'",
     'dnb-stream-box',
     'dnb-chain-row',
-    'GUARD_WALL_PRESET_PACKS',
-    'dnb-tpl-drawer',
+    'removeGuardWallApi',
+    'dnb-wall-item',
     'dnb-skin-card',
     'dnb-skin-pop',
     'data-dnb-skin',
@@ -286,7 +286,7 @@ try {
   }
 
   idxMod.apply(fakeCtx)
-  assert.equal(routes.size, 36, `B1 route count invariant violated: expected 36, got ${routes.size}`)
+  assert.equal(routes.size, 38, `B1 route count invariant violated: expected 38, got ${routes.size}`)
 
   function invokeRoute(routePath, { method = 'GET', query = '', body = null } = {}) {
     return new Promise((resolve, reject) => {
@@ -374,6 +374,7 @@ try {
 
     spawnedRuns[0].stdout.pushChunk('step1 ok\nTOKEN=sk-secret9999888877776666\nREADY_FOR_REVIEW')
     const midBubble = netMod.computeBubbleState(depsMock, sidB10, stateMod.loadChiefState(), { cluster: [sidB10], targets: [] })
+    assert.equal(midBubble.supportsCodexReadOnly, true)
     assert.equal(midBubble.liveStreams.length, 1)
     assert.ok(midBubble.liveStreams[0].tail.includes('[REDACTED]'), 'B6 live stream must redact secrets')
     assert.ok(!midBubble.liveStreams[0].tail.includes('sk-secret9999888877776666'))
@@ -420,6 +421,50 @@ try {
     spawnedRuns[idxDepth].resolveDone({ exitCode: 0 })
     await new Promise(r => setTimeout(r, 60))
     assert.equal(spawnedRuns.length, idxDepth + 1, 'B7 _chainDepth=1 must prevent unbounded chain recursion')
+    const placeholder = { name: 'codex', source: 'board-task', id: '', stale: true, verifiedInstance: false }
+    const routeDeps = {
+      ...depsMock,
+      appendBoardLog: () => {},
+      resolveRootSessionId: id => id,
+      sessionName: () => 'lead',
+      refreshSubagentTree: async () => [{ name: 'lead' }, placeholder],
+    }
+    const send = (target) => netMod.deliverCrossMessage(routeDeps, {
+      fromSession: 'sess-shadow', target, text: 'Inspect the project',
+    })
+    const before = spawnedRuns.length
+    const rejected = await send('stale:codex')
+    assert.equal(rejected.routedStatus, 'stale_target')
+    assert.equal(rejected.mail.toRootId, '')
+    assert.ok(!rejected.mail.channelType)
+    const unavailable = await netMod.dispatchBubbleHarness({
+      runtime: { get: key => key === 'subagents' ? { getProvider: () => ({}), startActivation: assert.fail } : null },
+    }, { rootId: 'sess-shadow', provider: 'codex', text: '只读验证' })
+    assert.equal(unavailable.ok, false)
+    assert.match(unavailable.error, /CLI/)
+    placeholder.source = 'diagnostic'
+    assert.equal((await send('codex')).routedStatus, 'stale_target')
+    placeholder.source = 'board-task'
+    assert.equal(spawnedRuns.length, before)
+    stateMod.setBubbleManualLock('sess-shadow', { locked: true })
+    assert.equal((await send('codex')).locked, true)
+    assert.equal(spawnedRuns.length, before)
+    stateMod.setBubbleManualLock('sess-shadow', { locked: false })
+    const routed = await send('@Codex')
+    assert.equal(routed.deliveryMode, 'bubble-harness', JSON.stringify(routed))
+    assert.equal(routed.routedStatus, 'delivered')
+    assert.equal(routed.sandbox, 'read-only')
+    assert.equal(spawnedRuns.length, before + 1)
+    assert.match(JSON.stringify(spawnedRuns[before].spec.argv), /read-only/)
+    assert.equal(spawnedRuns[before].spec.env.OPENAI_API_KEY, '')
+    assert.equal(spawnedRuns[before].spec.env.AZURE_OPENAI_API_KEY, '')
+    assert.match(JSON.stringify(spawnedRuns[0].spec.argv), /workspace-write/)
+    spawnedRuns[before].stdout.pushChunk('probe completed')
+    spawnedRuns[before].resolveDone({ exitCode: 0 })
+    await new Promise(r => setTimeout(r, 60))
+    const receipts = stateMod.loadChiefState().workspaces['sess-shadow'].mailbox
+    assert.ok(receipts.some(m => m.fromRootId === 'harness:codex' && m.toRootId === 'sess-shadow'
+      && m.subject.includes('sandbox=read-only') && m.text.includes('probe completed')))
     console.log('[B6 & B7 PASS] Gemini CLI probe, redacted live streams, 2-hop chain relay & safety guards verified')
   } finally {
     delete process.env.DSH_CHIEF_GEMINI_BIN
@@ -756,6 +801,7 @@ try {
     assert.equal(phantomPeer.kind, 'stale', 'B13.1 listPeerDirectory must mark unbacked task owner as kind=stale')
     assert.equal(phantomPeer.id, '')
     assert.equal(phantomPeer.routable, false)
+    assert.equal(phantomPeer.placeholder, true)
 
     const phantomSend = await netMod.deliverCrossMessage(b13Deps, {
       fromSession: leadRootId,

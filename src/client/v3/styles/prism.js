@@ -227,11 +227,15 @@ export const CSS_CUI_PRISM = `
     background: transparent;
     color: var(--cui-muted);
   }
-  .cui-prm-rail-btn > svg,
-  .cui-prm-rail-btn > .cui-rail-cnt,
-  .cui-prm-rail-btn > .cui-rail-dot {
+  .cui-prm-rail-btn > svg {
     position: relative;
     z-index: 1;
+  }
+  .cui-prm-rail-btn > .cui-rail-cnt {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 2;
   }
   .cui-prm-rail-btn:hover {
     background: rgba(255, 255, 255, 0.055);
@@ -282,7 +286,7 @@ export const CSS_CUI_PRISM = `
   }
   .cui-prm-seg {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--cui-seg-cols, 2), minmax(0, 1fr));
     border-radius: 6px;
     border: 1px solid var(--cui-border);
     background: var(--cui-well);
@@ -292,10 +296,16 @@ export const CSS_CUI_PRISM = `
     position: relative;
     border-radius: 0;
     border: none;
-    height: 28px;
+    height: 29px;
   }
-  .cui-prm-seg .cui-seg-btn:first-child {
+  .cui-prm-seg .cui-seg-btn:not(:last-child) {
     border-right: 1px solid var(--cui-border);
+  }
+  .cui-prm-seg .cui-seg-btn:hover:not([data-active="1"]) {
+    background: color-mix(in srgb, var(--cui-card-hover) 55%, transparent);
+  }
+  .cui-prm-seg .cui-seg-btn:active {
+    transform: none;
   }
   .cui-prm-seg .cui-seg-btn[data-active="1"] {
     background: var(--cui-card-hover);

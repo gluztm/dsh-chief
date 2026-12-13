@@ -249,7 +249,20 @@ export const CSS_CUI_CLASS = `
     border-color: var(--cui-accent-border);
     color: var(--cui-accent-hi);
   }
+  .cui-cls-nav-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cui-cls-nav-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+  }
   .cui-cls-seg-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 3px;
@@ -266,7 +279,7 @@ export const CSS_CUI_CLASS = `
   .cui-cls-seg-tab {
     flex: 1 0 auto;
     height: 28px;
-    padding: 0 10px;
+    padding: 0 8px;
     border-radius: 6px;
     border: 1px solid transparent;
     background: transparent;
@@ -282,8 +295,13 @@ export const CSS_CUI_CLASS = `
     white-space: nowrap;
     transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
   }
-  .cui-cls-seg-tab:hover {
+  .cui-cls-seg-tab:hover:not([data-active="1"]) {
     color: var(--cui-text);
+    background: color-mix(in srgb, var(--cui-accent) 7%, transparent);
+  }
+  .cui-cls-seg-tab:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--cui-accent-soft);
   }
   .cui-cls-seg-tab[data-active="1"] {
     background: var(--cui-card);
@@ -294,11 +312,52 @@ export const CSS_CUI_CLASS = `
   }
   .cui-cls-seg-cnt {
     font-family: var(--cui-font-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 10px;
     padding: 0 5px;
     border-radius: 999px;
     background: var(--cui-accent-soft);
     color: var(--cui-accent-hi);
+  }
+  .cui-cls-seg {
+    display: grid;
+    grid-template-columns: repeat(var(--cui-seg-cols, 2), minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--cui-well);
+    border: 1px solid var(--cui-border);
+  }
+  .cui-cls-seg .cui-seg-btn {
+    height: 29px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .cui-cls-seg .cui-seg-btn[data-active="1"] {
+    background: var(--cui-card);
+    border-color: var(--cui-border-strong);
+    color: var(--cui-text);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.09);
+  }
+  html[data-ds-theme-source="light"] .cui-cls-seg .cui-seg-btn[data-active="1"] {
+    background: #ffffff;
+    border-color: var(--cui-border-strong);
+    color: var(--cui-text);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+  .cui-cls-seg-tab[data-mem-off="1"] {
+    color: var(--cui-faint);
+    opacity: 0.46;
+    filter: grayscale(1);
+  }
+  .cui-cls-seg-tab[data-mem-off="1"]:hover {
+    opacity: 0.76;
+  }
+  .cui-cls-seg-tab[data-mem-off="1"][data-active="1"] {
+    color: var(--cui-muted);
+    opacity: 0.72;
   }
   .cui-cls-composer-bar {
     flex-shrink: 0;
@@ -696,7 +755,15 @@ export const CSS_CUI_CLASS = `
     background: transparent;
   }
 
-  /* Ensure editorial / codex controls adapt smoothly when recolored by tide or custom DIY */
+  /* Keep composer shells above body scroll layer whenever a popover (.dnb-menu) is open */
+  .cui-ed-composer-wrap:has(.dnb-menu),
+  .cui-ed-composer-shell:has(.dnb-menu),
+  .cui-cls-composer-shell:has(.dnb-menu),
+  .cui-cdx-composer-dock:has(.dnb-menu),
+  .dnb-sec-bar:has(.dnb-menu) {
+    position: relative;
+    z-index: 60 !important;
+  }
   .dnb-panel.cui-v3-host[data-dnb-skin="tide"] .cui-ed-seg .cui-seg-btn[data-active="1"],
   .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-ed-seg .cui-seg-btn[data-active="1"] {
     background: var(--cui-card);

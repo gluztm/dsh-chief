@@ -21,6 +21,7 @@ const React = (typeof globalThis !== 'undefined' && globalThis.__DSH_CLIENT_REAC
   Fragment: 'Fragment',
   useState: (init) => [typeof init === 'function' ? init() : init, noop],
   useEffect: noop,
+  useLayoutEffect: noop,
   useRef: (init) => ({ current: init }),
   useMemo: (fn) => fn(),
   useCallback: (fn) => fn,

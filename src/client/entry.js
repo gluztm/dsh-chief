@@ -13,7 +13,7 @@
 
 import { SIDE_ID, BRAND_NAME } from './constants.js'
 import { bi } from './i18n.js'
-import { store, patch, subscribe, service, seedRightbarIfEmpty, runtimeRefs } from './store.js'
+import { store, patch, subscribe, service, seedRightbarIfEmpty, bridgeOptionalHostPluginFaces, runtimeRefs } from './store.js'
 import { refresh } from './api.js'
 import { disposeChiefTtsClient } from './tts.js'
 import { Panel, SessionProbe, ChiefIcon, ComposerEntry, CornerTrigger, MainPanel, ConversationChiefView, SidebarChiefTab } from './components/Panel.js'
@@ -32,6 +32,7 @@ export function createClientPlugin() {
       runtimeRefs.hostCtx = ctx
       runtimeRefs.navigation = ctx.uiWorkspace || null
       runtimeRefs.layout = ctx.layout || null
+      bridgeOptionalHostPluginFaces(ctx)
       try { if (typeof ctx.provide === 'function') ctx.provide('dshChiefUi', createChiefUiBus()) } catch {}
 
       ctx.effect(() => () => {

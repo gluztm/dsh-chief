@@ -16,6 +16,7 @@
 
 import crypto from 'node:crypto'
 import { normalizeTtsConfig, redactTtsConfigForUi, normalizeHttpEndpointUrl, isAllowedCredentialEnvName, emitChiefLifecycleEvent } from '../core/state-schema.js'
+import { registerSttDeepSeekBridge, transcribeChiefAudioV3 } from './chief-stt.js'
 
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024
 const MAX_STT_AUDIO_BYTES = 7 * 1024 * 1024
@@ -1132,6 +1133,13 @@ export async function probeChiefTts(
   }
 }
 
+registerSttDeepSeekBridge({
+  resolveHostDeepSeekTtsContext,
+  resolveDeepSeekAuthCandidates,
+  buildDeepSeekAsrEndpoint,
+  stats: ttsRuntimeStats,
+})
+
 export async function transcribeChiefAudio(
   runtime,
   rawTtsCfg = null,
@@ -1141,181 +1149,15 @@ export async function transcribeChiefAudio(
     mimeType = 'audio/wav',
     prefer = 'auto',
     language = '',
+    mode = 'dictation',
+    sttCfg = null,
+    extensionBus = null,
     fetchImpl = globalThis.fetch,
   } = {},
 ) {
-  let audioBuf = Buffer.isBuffer(buffer)
-    ? buffer
-    : (buffer instanceof Uint8Array ? Buffer.from(buffer) : null)
-
-  if (!audioBuf && typeof audioBase64 === 'string' && audioBase64.trim()) {
-    const rawB64 = audioBase64.trim().replace(/^data:audio\/[^;]+;base64,/i, '')
-    try {
-      audioBuf = Buffer.from(rawB64, 'base64')
-    } catch {
-      return { ok: false, code: 'INVALID_AUDIO', error: '录音数据编码无效' }
-    }
-  }
-
-  if (!audioBuf || audioBuf.length < 46) {
-    return { ok: false, code: 'EMPTY_AUDIO', error: '录音时长过短或音频为空' }
-  }
-  if (audioBuf.length > MAX_STT_AUDIO_BYTES) {
-    return { ok: false, code: 'AUDIO_TOO_LARGE', error: '录音音频超过 7 MiB 上限，请分段录制' }
-  }
-
-  const startedAt = Date.now()
-  const cleanPrefer = prefer === 'local' || prefer === 'cloud' ? prefer : 'auto'
-  const cleanLang = typeof language === 'string' ? language.trim() : ''
-  const localInfo = probeHostSpeechToText(runtime)
-
-  if (cleanPrefer !== 'cloud' && localInfo.ready) {
-    const speech = runtime && typeof runtime.get === 'function' ? runtime.get('speechToText') : null
-    if (speech && typeof speech.resolve === 'function' && typeof speech.transcribe === 'function') {
-      const ac = new AbortController()
-      const timer = setTimeout(() => {
-        try { ac.abort(new Error('timeout')) } catch {}
-      }, 25000)
-      if (timer && typeof timer.unref === 'function') timer.unref()
-      try {
-        const audioBytes = new Uint8Array(audioBuf)
-        const langSupported = Boolean(
-          cleanLang
-          && (!Array.isArray(localInfo.languages) || localInfo.languages.length === 0 || localInfo.languages.includes(cleanLang)),
-        )
-        let spec
-        if (langSupported) {
-          try {
-            spec = speech.resolve({ audio: audioBytes, language: cleanLang })
-          } catch {
-            spec = speech.resolve({ audio: audioBytes })
-          }
-        } else {
-          spec = speech.resolve({ audio: audioBytes })
-        }
-        const res = await speech.transcribe(spec, ac.signal)
-        const text = String((res && res.text) || '').trim()
-        if (text) {
-          const latencyMs = Math.max(1, Date.now() - startedAt)
-          ttsRuntimeStats.sttCount += 1
-          ttsRuntimeStats.lastSttProvider = 'dsh-local'
-          ttsRuntimeStats.lastSttError = ''
-          return {
-            ok: true,
-            text,
-            provider: 'dsh-local',
-            providerId: localInfo.providerId || 'sensevoice',
-            latencyMs,
-          }
-        }
-        return { ok: false, code: 'EMPTY_TRANSCRIPT', error: '未识别到有效语音内容' }
-      } catch (err) {
-        const msg = redactKeyFromErrorText(err && err.message ? err.message : err)
-        ttsRuntimeStats.lastSttError = msg
-        if (cleanPrefer === 'local') {
-          return { ok: false, code: 'LOCAL_STT_ERROR', error: `本地语音识别失败：${msg}` }
-        }
-      } finally {
-        clearTimeout(timer)
-      }
-    }
-  }
-
-  if (cleanPrefer === 'local') {
-    return {
-      ok: false,
-      code: 'LOCAL_STT_UNAVAILABLE',
-      error: localInfo.available ? '本地 SenseVoice 语音识别模型尚未就绪' : 'DSH 本地语音识别服务不可用',
-    }
-  }
-
-  const cfg = normalizeTtsConfig(rawTtsCfg)
-  const hostCtx = await resolveHostDeepSeekTtsContext(runtime)
-  const isDeepSeekTtsCfg = cfg.provider === 'deepseek'
-  const asrBaseUrl = (isDeepSeekTtsCfg && cfg.baseUrl)
-    ? cfg.baseUrl
-    : (hostCtx.baseUrl || 'https://api.deepseek.com')
-  const endpoint = buildDeepSeekAsrEndpoint(asrBaseUrl)
-  const dsCandidates = await resolveDeepSeekAuthCandidates(runtime, isDeepSeekTtsCfg ? cfg : null, hostCtx, endpoint)
-  if (!dsCandidates.length) {
-    return {
-      ok: false,
-      code: 'MISSING_STT_CREDENTIAL',
-      error: '本地离线语音模型未就绪，且未检测到 DeepSeek 官方登录态或 API Key。',
-    }
-  }
-  if (typeof fetchImpl !== 'function' || typeof FormData !== 'function' || typeof Blob !== 'function') {
-    return { ok: false, code: 'FETCH_UNAVAILABLE', error: '当前运行环境不支持云端 ASR 请求' }
-  }
-
-  const ac = new AbortController()
-  const timer = setTimeout(() => {
-    try { ac.abort(new Error('timeout')) } catch {}
-  }, Math.max(cfg.timeoutMs || 15000, 20000))
-  if (timer && typeof timer.unref === 'function') timer.unref()
-
-  let lastSecret = dsCandidates[0].secret || ''
-  let usedAuthMode = dsCandidates[0].authMode || 'dsh-account'
-  try {
-    const cleanMime = String(mimeType || 'audio/wav').split(';')[0].trim() || 'audio/wav'
-    let resp = null
-    for (let i = 0; i < dsCandidates.length; i += 1) {
-      const cand = dsCandidates[i]
-      lastSecret = cand.secret || ''
-      usedAuthMode = cand.authMode || ''
-      const form = new FormData()
-      form.append('file', new Blob([audioBuf], { type: cleanMime }), 'speech.wav')
-      resp = await fetchImpl(endpoint, {
-        method: 'POST',
-        headers: { [cand.headerName]: cand.headerValue },
-        body: form,
-        signal: ac.signal,
-      })
-      const st = resp ? resp.status : 0
-      if ((st === 401 || st === 403) && i + 1 < dsCandidates.length) {
-        continue
-      }
-      break
-    }
-    if (!resp || !resp.ok) {
-      const status = resp ? resp.status : 0
-      let rawErr = ''
-      try { rawErr = resp ? await resp.text() : '' } catch {}
-      const cleanErr = redactKeyFromErrorText(rawErr, lastSecret)
-      const errMsg = status === 401 || status === 403
-        ? `语音识别鉴权失败（HTTP ${status}），请检查 DSH 登录状态或 API Key。`
-        : `语音识别接口异常（HTTP ${status || 'network'}）${cleanErr ? `：${cleanErr}` : ''}`
-      ttsRuntimeStats.lastSttProvider = 'deepseek-asr'
-      ttsRuntimeStats.lastSttError = errMsg
-      return { ok: false, code: 'UPSTREAM_ERROR', status, error: errMsg }
-    }
-    const payload = await resp.json().catch(() => null)
-    const text = String((payload && payload.text) || '').trim()
-    if (!text) {
-      return { ok: false, code: 'EMPTY_TRANSCRIPT', error: '未识别出清晰的语音内容，请再说一次' }
-    }
-    const latencyMs = Math.max(1, Date.now() - startedAt)
-    ttsRuntimeStats.sttCount += 1
-    ttsRuntimeStats.lastSttProvider = 'deepseek-asr'
-    ttsRuntimeStats.lastSttError = ''
-    return {
-      ok: true,
-      text,
-      provider: 'deepseek-asr',
-      authMode: usedAuthMode,
-      latencyMs,
-    }
-  } catch (err) {
-    const isTimeout = Boolean(ac.signal.aborted) || /abort|timeout/i.test(String(err && err.message || err))
-    const epLabel = safeEndpointLabel(endpoint)
-    const detail = formatNetworkErrorDetail(err, lastSecret)
-    const errMsg = isTimeout
-      ? '语音识别请求超时'
-      : (epLabel ? `语音识别请求失败（${epLabel}）：${detail}` : `语音识别请求失败：${detail}`)
-    ttsRuntimeStats.lastSttProvider = 'deepseek-asr'
-    ttsRuntimeStats.lastSttError = errMsg
-    return { ok: false, code: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR', error: errMsg }
-  } finally {
-    clearTimeout(timer)
-  }
+  return transcribeChiefAudioV3(
+    runtime,
+    { ttsCfg: rawTtsCfg, sttCfg, extensionBus },
+    { audioBase64, buffer, mimeType, prefer, language, mode, fetchImpl },
+  )
 }

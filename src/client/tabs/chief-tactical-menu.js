@@ -107,6 +107,8 @@ export function ChiefTacticalMenu({
         type: 'button',
         className: 'dnb-icon-btn',
         style: { width: 20, height: 20 },
+        'aria-label': bi('关闭控制面板', 'Close Control Panel'),
+        'data-cui-tip': bi('收起控制面板', 'Close Control Panel'),
         onClick: () => patch({ tacticalMenuOpen: false }),
       }, h(Icon, { name: 'x', size: 12 })),
     ),
@@ -133,12 +135,12 @@ export function ChiefTacticalMenu({
               bi('上下文压缩', 'Context Compaction')),
             h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginTop: 1, lineHeight: 1.4 } },
               activePolicy === 'off'
-                ? bi('已关闭，点下方模式开启', 'Off — select a mode below')
+                ? bi('已关闭', 'Off')
                 : activePolicy === 'smart'
-                  ? bi(`✦ 智选 · 事毕自动存档压缩，并归档冷子代理${(permMode === 'advisor' || permMode === 'assistant') ? '（切 L2/L3 生效）' : ''}`, `✦ Smart · Auto-compacts & archives idle subagents${(permMode === 'advisor' || permMode === 'assistant') ? ' (L2/L3)' : ''}`)
+                  ? bi(`✦ 智选 · 阶段结束自动归档压缩${(permMode === 'advisor' || permMode === 'assistant') ? '（需 L2/L3）' : ''}`, `✦ Smart · Auto-compact after milestones${(permMode === 'advisor' || permMode === 'assistant') ? ' (L2/L3)' : ''}`)
                   : (thresholdMode === 'tokens'
-                      ? bi(`📏 定额 · 达 ${thresholdInputVal} 自动存档压缩，并归档冷子代理`, `📏 Quota · Auto-compacts & retires idle subagents at ${thresholdInputVal}`)
-                      : bi(`📏 定额 · 达 ${pct}% 自动存档压缩，并归档冷子代理`, `📏 Quota · Auto-compacts & retires idle subagents at ${pct}%`))),
+                      ? bi(`📏 定额 · 满 ${thresholdInputVal} 自动压缩`, `📏 Quota · Auto-compact at ${thresholdInputVal}`)
+                      : bi(`📏 定额 · 满 ${pct}% 自动压缩`, `📏 Quota · Auto-compact at ${pct}%`))),
           ),
           h(
             'div',
@@ -402,6 +404,8 @@ export function ChiefTacticalMenu({
                 type: 'button',
                 className: 'dnb-mini-btn',
                 style: { padding: '0 4px', height: 16, fontSize: 9.5, lineHeight: 1 },
+                'aria-label': bi('打开记忆页面', 'Open Memory tab'),
+                'data-cui-tip': bi('前往「记忆」页查看与管理详情', 'Open the Memory tab'),
                 onClick: () => patch({ tacticalMenuOpen: false, settingsOpen: false, tab: 'extmem' }),
               }, '↗')),
             h('div', { style: { fontSize: 10, color: 'var(--dnb-text-3)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } },
@@ -514,6 +518,10 @@ export function ChiefTacticalMenu({
                       type: 'button',
                       disabled: !isUnlimitedTurns && maxTurns >= 30,
                       style: (!isUnlimitedTurns && maxTurns >= 30) ? { opacity: 0.35, cursor: 'not-allowed' } : undefined,
+                      'aria-label': bi('增加轮数上限', 'Increase max turns'),
+                      'data-cui-tip': isUnlimitedTurns
+                        ? bi('从不限轮数切换回 1 轮上限', 'Switch from unlimited back to 1 turn')
+                        : (maxTurns >= 30 ? bi('已达单次最大 30 轮上限', 'Reached 30-turn cap') : bi('增加连续推动轮数上限', 'Increase max consecutive turns')),
                       onClick: () => {
                         if (isUnlimitedTurns) toggleTacticalField('maxInterventionTurns', 1)
                         else toggleTacticalField('maxInterventionTurns', Math.min(30, maxTurns + 1))

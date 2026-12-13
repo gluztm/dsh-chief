@@ -14,6 +14,7 @@ export const CSS_BUBBLE = `
   /* Unified Collaboration System Canvas (VisionOS Glass Style) */
   .dnb-liquid-canvas {
     position: relative;
+    container-type: inline-size;
     padding: 10px 14px 14px;
     border-radius: 26px;
     corner-shape: round;
@@ -198,12 +199,43 @@ export const CSS_BUBBLE = `
     gap: 44px;
     padding: 0;
   }
-  @media (max-width: 520px) {
+  @container (max-width: 500px) {
+    .dnb-liquid-membrane {
+      padding: 12px 10px;
+    }
     .dnb-liquid-body[data-dual="1"] {
       flex-direction: column;
-      align-items: center;
-      gap: 24px;
+      align-items: stretch;
+      gap: 16px;
     }
+    .dnb-liquid-lead-cluster[data-dual="1"] {
+      max-width: 100%;
+      align-items: center;
+    }
+    .dnb-liquid-ally-cluster {
+      min-width: 0;
+      max-width: 100%;
+      width: 100%;
+      flex-shrink: 1;
+    }
+  }
+  .dnb-panel.dnb-dock .dnb-liquid-membrane {
+    padding: 12px 10px;
+  }
+  .dnb-panel.dnb-dock .dnb-liquid-body[data-dual="1"] {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+  .dnb-panel.dnb-dock .dnb-liquid-lead-cluster[data-dual="1"] {
+    max-width: 100%;
+    align-items: center;
+  }
+  .dnb-panel.dnb-dock .dnb-liquid-ally-cluster {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    flex-shrink: 1;
   }
 
   /* Left Primary Lead Core & Satellite Pearls */
@@ -352,6 +384,8 @@ export const CSS_BUBBLE = `
       0 5px 16px rgba(0, 0, 0, 0.20);
     cursor: grab;
     min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
   }
   .dnb-liquid-ally-pill:active {
     cursor: grabbing;

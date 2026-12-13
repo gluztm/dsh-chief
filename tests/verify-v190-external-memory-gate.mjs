@@ -341,7 +341,7 @@ try {
   bus.apply(fakeCtx)
   const runtimeLocator = fakeCtx
   registeredRoutes = bus.routeTable(runtimeLocator)
-  assert.equal(registeredRoutes.length, 36, 'M1 api-routes must preserve exact 36 routes')
+  assert.equal(registeredRoutes.length, 38, 'M1 api-routes must preserve exact 38 routes')
   assert.ok(providedChiefMemoryHost && typeof providedChiefMemoryHost.registerProvider === 'function', 'M1 must provide chiefMemoryHost service')
 
   const invokeRoute = async (routePath, { method = 'GET', query = '', body = null } = {}) => {
@@ -1495,7 +1495,7 @@ try {
   // M17: Out-of-the-box Guard Wall Preset Packs (3 streamlined packs + v1->v2 cleanup)
   // =========================================================================
   {
-    const presetsMod = await import(modUrl('src/server/core/guard-wall-presets.js'))
+    const presetsMod = await import(modUrl('tests/fixtures/legacy-guard-wall-presets.mjs'))
     const execMod17 = await import(modUrl('src/server/chief-executor.js'))
     const prevWallsEnv = process.env.DSH_CHIEF_WALLS_FILE
     const m17WallsFile = path.join(tmpRoot, 'walls-m17.json')
@@ -1626,22 +1626,107 @@ try {
       assert.ok(afterUpgrade.some(w => w.id === 'preset-git-safety'))
 
       const clientBundle17 = fs.readFileSync(path.join(PKG, 'client.js'), 'utf8')
-      for (const marker of ['preset-secret-files', 'preset-git-safety', 'preset-readonly-audit', 'dnb-tpl-card', '恢复默认']) {
-        assert.ok(clientBundle17.includes(marker), `M17 client.js must contain ${marker}`)
+      for (const marker of ['GUARD_WALL_PRESET_PACKS', 'dnb-tpl-card', '快捷安全预设', ...presetsMod.DEFAULT_GUARD_WALL_PRESETS.map(w => w.id)]) {
+        assert.equal(clientBundle17.includes(marker), false, 'Removed fixed wall preset: ' + marker)
       }
+      for (const wallId of ['preset-secret-files', 'preset-git-safety']) {
+        assert.equal(execMod17.mutateGuardWalls({ op: 'remove', wallId, cwd: wsDir }).ok, false)
+        const removed = execMod17.mutateGuardWalls({
+          op: 'remove', wallId, cwd: wsDir, callerOrigin: 'human_ui',
+          humanConfirmToken: execMod17.HUMAN_BOUNDS_CONFIRM_TOKEN,
+        })
+        assert.equal(removed.ok, true)
+        assert.equal(execMod17.listGuardWalls({ cwd: wsDir }).some(w => w.id === wallId), false)
+      }
+      assert.ok(execMod17.listGuardWalls({ cwd: wsDir }).some(w => w.id === 'wall-user-keep'))
       for (const removedMarker of ['preset-db-prod', 'preset-ci-workflow']) {
         assert.equal(clientBundle17.includes(removedMarker), false, `M17 client.js must not contain removed ${removedMarker}`)
       }
       const hooksSrc17 = fs.readFileSync(path.join(PKG, 'src/server/core/runtime-hooks.js'), 'utf8')
       assert.equal(hooksSrc17.includes('上下文压力：干预计数耗尽，交接单已自动生成并放入待领取'), false, 'M17 idle-guard exhaustion must NOT silently enqueue global pending-transfer')
       assert.ok(hooksSrc17.includes('交接单已保存至本会话看板'), 'M17 idle-guard exhaustion must back up handoff inside session board only')
-      console.log('[M17 PASS] Guard wall 3-preset streamlining, v1->v2 cleanup, pre-execute block & UI markers verified')
+      console.log('[M17 PASS] Legacy wall compatibility, manual removal and no bundled presets verified')
     } finally {
       if (prevWallsEnv === undefined) delete process.env.DSH_CHIEF_WALLS_FILE
       else process.env.DSH_CHIEF_WALLS_FILE = prevWallsEnv
     }
   }
-  console.log('\nALL V1.9.0 EXTERNAL MEMORY BRIDGE, EASTER EGG, DESKTOP & STUDIO GATES PASSED (M1–M17)')
+
+  // =========================================================================
+  // M18: Master memory switch <-> @lead digest suppression + builtin global/workspace isolation
+  // =========================================================================
+  {
+    const digestMod18 = await import(modUrl('src/server/memory/digest.js'))
+    const connMod18 = await import(modUrl('src/server/memory/external-memory-connectors.js'))
+    const board18 = {
+      objective: '完成 M18 记忆开关与隔离验证',
+      plan: [{ text: '核验摘要开关与双层记忆文件隔离', done: false }],
+      tasks: [{ id: 't1', title: '核验任务', status: 'doing' }],
+      bounds: { forbidden: [], allowed: [], notes: [] },
+      notes: [],
+      memory: [
+        { section: 'decision', title: '确认保留独立工作区记忆文件', text: '确认保留独立工作区记忆文件' },
+      ],
+      log: [],
+    }
+    const digestOn = digestMod18.renderDigest(board18, {})
+    assert.ok(digestOn.includes('记忆（本对话最近的结论'), 'M18 renderDigest must include memoryLines when enabled')
+    const digestOff = digestMod18.renderDigest(board18, { disableMemoryDigest: true })
+    assert.equal(digestOff.includes('记忆（本对话最近的结论'), false, 'M18 renderDigest must omit memoryLines when disableMemoryDigest=true')
+    assert.ok(digestOff.includes('完成 M18 记忆开关与隔离验证'), 'M18 renderDigest must still keep objective when memory digest is disabled')
+    const hooksSrc18 = fs.readFileSync(path.join(PKG, 'src/server/core/runtime-hooks.js'), 'utf8')
+    assert.ok(hooksSrc18.includes('disableMemoryDigest'), 'M18 runtime-hooks.js must wire disableMemoryDigest into renderDigest extras')
+
+    const sanitizedKey18 = connMod18.sanitizeMemoryProjectKey('../../etc/passwd')
+    assert.equal(sanitizedKey18.includes('..'), false, 'M18 sanitizeMemoryProjectKey must reject path traversal')
+    assert.equal(/[/\\]/.test(sanitizedKey18), false, 'M18 sanitizeMemoryProjectKey must strip path separators')
+
+    const m18Dir = path.join(tmpRoot, 'm18-builtin-vault')
+    fs.mkdirSync(m18Dir, { recursive: true })
+    const gAdd = connMod18.addBuiltinMemoryItem('全局偏好：输出保持简明扼要', m18Dir, { scope: 'global', projectKey: 'proj-alpha' })
+    const aAdd = connMod18.addBuiltinMemoryItem('Alpha 测试项目专属规则：发布前清理缓存', m18Dir, { scope: 'workspace', projectKey: 'proj-alpha' })
+    const bAdd = connMod18.addBuiltinMemoryItem('Beta 测试项目专属规则：只跑轻量检查', m18Dir, { scope: 'workspace', projectKey: 'proj-beta' })
+    assert.equal(gAdd.ok, true)
+    assert.equal(aAdd.ok, true)
+    assert.equal(bAdd.ok, true)
+    assert.equal(gAdd.item.scope, 'global')
+    assert.equal(aAdd.item.scope, 'workspace')
+    assert.equal(bAdd.item.scope, 'workspace')
+
+    const alphaItems = connMod18.listBuiltinMemoryItems(m18Dir, { projectKey: 'proj-alpha' })
+    assert.ok(alphaItems.some(it => it.id === gAdd.item.id), 'M18 proj-alpha list must include global memory')
+    assert.ok(alphaItems.some(it => it.id === aAdd.item.id), 'M18 proj-alpha list must include proj-alpha memory')
+    assert.equal(alphaItems.some(it => it.id === bAdd.item.id), false, 'M18 proj-alpha list must NEVER leak proj-beta memory')
+
+    const prefetchAlpha = connMod18.builtinMarkdownPrefetch(
+      { vaultPath: m18Dir, topK: 5, decayHalfLifeDays: 21 },
+      { query: '测试项目专属规则', projectKey: 'proj-alpha', topK: 5 },
+    )
+    assert.ok(prefetchAlpha.items.some(it => it.id === aAdd.item.id), 'M18 prefetch for proj-alpha must recall proj-alpha item')
+    assert.equal(prefetchAlpha.items.some(it => it.id === bAdd.item.id), false, 'M18 prefetch for proj-alpha must NEVER leak proj-beta item')
+
+    const toGlobal = connMod18.updateBuiltinMemoryItem(aAdd.item.id, { scope: 'global' }, m18Dir, { projectKey: 'proj-alpha', currentScope: 'workspace' })
+    assert.equal(toGlobal.ok, true)
+    assert.equal(toGlobal.item.scope, 'global')
+    assert.equal(connMod18.listBuiltinMemoryItems(m18Dir, { projectKey: 'proj-alpha', scope: 'workspace' }).some(it => it.id === aAdd.item.id), false, 'M18 migrating to global must remove item from workspace file')
+    assert.ok(connMod18.listBuiltinMemoryItems(m18Dir, { projectKey: 'proj-alpha', scope: 'global' }).some(it => it.id === aAdd.item.id), 'M18 migrating to global must persist item in global file')
+
+    const backToWs = connMod18.updateBuiltinMemoryItem(aAdd.item.id, { scope: 'workspace' }, m18Dir, { projectKey: 'proj-alpha', currentScope: 'global' })
+    assert.equal(backToWs.ok, true)
+    assert.equal(backToWs.item.scope, 'workspace')
+    assert.ok(connMod18.listBuiltinMemoryItems(m18Dir, { projectKey: 'proj-alpha', scope: 'workspace' }).some(it => it.id === aAdd.item.id), 'M18 migrating back to workspace must restore item into workspace file')
+    assert.equal(connMod18.listBuiltinMemoryItems(m18Dir, { projectKey: 'proj-alpha', scope: 'global' }).some(it => it.id === aAdd.item.id), false, 'M18 migrating back to workspace must remove item from global file')
+
+    const syncWs = connMod18.builtinMarkdownSyncTurn({ vaultPath: m18Dir }, { userText: '记住本项目打包前必须先清缓存', turnKind: 'chief_chat', projectKey: 'proj-alpha' })
+    assert.equal(syncWs.ok, true)
+    assert.equal(syncWs.scope, 'workspace', 'M18 builtinMarkdownSyncTurn must auto-route workspace-scoped cue into workspace memory')
+
+    const clientBundle18 = fs.readFileSync(path.join(PKG, 'client.js'), 'utf8')
+    assert.ok(clientBundle18.includes('data-cui-memory-scope-bar'), 'M18 client.js must contain data-cui-memory-scope-bar')
+    assert.ok(clientBundle18.includes('主对话摘要记忆均已停用'), 'M18 client.js must contain updated master-off notice')
+    console.log('[M18 PASS] Memory master digest link + builtin global/workspace isolation verified')
+  }
+  console.log('\nALL V1.9.0 EXTERNAL MEMORY BRIDGE, EASTER EGG, DESKTOP & STUDIO GATES PASSED (M1–M18)')
 } finally {
   for (const fn of cleanups) { const cleanups = []
 

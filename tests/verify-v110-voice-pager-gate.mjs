@@ -327,7 +327,7 @@ try {
     },
   }
   const routes = bus.routeTable(fakeRuntime)
-  assert.equal(routes.length, 36, 'P6 HTTP routes must remain strictly 36')
+  assert.equal(routes.length, 38, 'P6 HTTP routes must remain strictly 38')
   const factRoute = routes.find(r => r.path.endsWith('/chief/fact'))
   assert.ok(factRoute)
 

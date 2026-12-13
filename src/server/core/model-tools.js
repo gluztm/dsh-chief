@@ -317,6 +317,7 @@ export function createModelTools(deps) {
         enum: ['steer', 'followup', 'silent'],
         description: 'mail.send: delivery posture ("steer" cuts into next step boundary, "followup" queues/wakes next turn, "silent" drops into chief inbox for next pre-step).',
       },
+      readOnly: { type: 'boolean', description: 'mail.send to external Codex: set true for inspections. Requires local read-only CLI sandbox.' },
       unreadOnly: { type: 'boolean', description: 'mail.inbox: when true, returns only unread messages.' },
       reasoningEffort: {
         type: 'string',
@@ -420,6 +421,14 @@ export function createModelTools(deps) {
                 + (p.id ? ', id=' + p.id : ', no-instance') + ']',
               )
               lines.push('📡 addressable peers: ' + peerLabels.join(' · '))
+            }
+            const runningOthers = Array.isArray(view.otherSessions)
+              ? view.otherSessions.filter(s => s && s.status === 'running')
+              : []
+            if (runningOthers.length) {
+              lines.push('🟢 running sessions: ' + runningOthers.slice(0, 6).map(s =>
+                s.name + '[' + s.id + (s.liveTool ? ', tool=' + s.liveTool : '') + (s.missionTitle ? ', mission=' + s.missionTitle : '') + ']',
+              ).join(' · '))
             }
           }
           if (view.dispatched) {
@@ -611,6 +620,7 @@ export function createModelTools(deps) {
             target,
             subject: str(passed.subject || passed.title, ''),
             text: msgText,
+            readOnly: passed.readOnly === true,
             mode: ['steer', 'followup', 'silent'].includes(passed.delivery) ? passed.delivery : 'steer',
           })
           if (!deliv.ok) {
@@ -633,6 +643,8 @@ export function createModelTools(deps) {
               routedStatus: deliv.broadcast ? 'delivered' : (deliv.routedStatus || 'queued'),
               resolvedAgentId: deliv.resolvedAgentId || deliv.targetId || '',
               resolvedVia: deliv.resolvedVia || '',
+              ...(deliv.runId ? { runId: deliv.runId, transport: deliv.transport } : {}),
+              ...(deliv.sandbox ? { sandbox: deliv.sandbox } : {}),
               targetKind: deliv.broadcast ? 'broadcast' : (deliv.targetKind || ''),
               targetRootId: deliv.targetRootId || '',
               crossSession: Boolean(deliv.crossSession),
@@ -655,6 +667,7 @@ export function createModelTools(deps) {
             ok: true,
             inbox,
             peers: dir.targets,
+            otherSessions: dir.otherSessions,
             bubble: summarizeBubbleSnapshot(secDeps, session || rawSession, dir),
             ...summary(board, roster),
           }
@@ -949,8 +962,9 @@ export function createModelTools(deps) {
       name: 'chief_advisor',
       description:
         'Synchronous read-only advisor second-opinion & positive support channel. '
-        + 'mode="consult" (default): ask the advisor for constructive second-opinion at key gates '
-        + '(stage: before_edit | stuck | pivot | before_done | general). Works even in L0, never edits files or blocks on unavailability. '
+        + 'mode="consult" (default): PROACTIVELY call before major multi-file/core edits (stage="before_edit"), '
+        + 'after 2 stuck attempts (stage="stuck"), before pivoting (stage="pivot"), and before declaring complex work done (stage="before_done"), '
+        + 'or use stage="general" for open checkpoints. Works even in L0, never edits files or blocks on unavailability. '
         + 'mode="request_support": ask the user directly for missing resources/auth or relief from a false-positive custom guard wall.',
       parameters: {
         type: 'object',

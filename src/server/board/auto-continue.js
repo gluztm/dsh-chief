@@ -353,7 +353,7 @@ function buildContinuePrompt(trigger, toolSummary = {}, failure = null, taskId =
   }
 
   const envelopeTag = taskId ? `[EXECUTION_REQUEST #${taskId}] ` : '[EXECUTION_REQUEST] '
-  return `${envelopeTag}[DSH 助手 · 断线续跑执行请求] ${lead}${guardText}`
+  return `${envelopeTag}[DSH 助手 · 断线恢复执行请求] ${lead}${guardText}`
 }
 
 /**
@@ -475,7 +475,7 @@ export function createAutoContinueEngine(options = {}) {
       st.timer = null
       had = true
     }
-    if (had && why) onLog(sessionId, `取消自动续跑（${why}）`)
+    if (had && why) onLog(sessionId, `取消自动恢复（${why}）`)
     return had
   }
 
@@ -495,7 +495,7 @@ export function createAutoContinueEngine(options = {}) {
     const rootId = resolveRootSessionId(sessionId) || sessionId
     if (isChiefStopped(rootId, sessionId)) {
       st.stats.skippedStopped += 1
-      onLog(sessionId, '助手处于停止状态（stopped），跳过自动续跑')
+      onLog(sessionId, '助手处于停止状态（stopped），跳过自动恢复')
       notifyBlocked(sessionId, rootId, trigger, 'chief-stopped', '助手处于停机状态')
       return { ok: false, skipped: 'chief-stopped' }
     }
@@ -527,7 +527,7 @@ export function createAutoContinueEngine(options = {}) {
     }
 
     if (st.consecutive >= maxConsecutive) {
-      const msg = `已达连续自动续跑上限（${maxConsecutive} 次），等待人工确认或成功回合恢复`
+      const msg = `已达连续自动恢复上限（${maxConsecutive} 次），等待人工确认或成功回合恢复`
       onLog(sessionId, msg)
       notifyBlocked(sessionId, rootId, trigger, 'max-consecutive', msg)
       return { ok: false, skipped: 'max-consecutive' }
@@ -535,7 +535,7 @@ export function createAutoContinueEngine(options = {}) {
 
     const agent = typeof getAgent === 'function' ? await getAgent(sessionId) : null
     if (!agent) {
-      onLog(sessionId, `未找到活跃会话句柄，跳过续跑（${trigger}）`)
+      onLog(sessionId, `未找到活跃会话句柄，跳过恢复（${trigger}）`)
       notifyBlocked(sessionId, rootId, trigger, 'no-agent', '未找到活跃会话句柄')
       return { ok: false, skipped: 'no-agent' }
     }
@@ -543,7 +543,7 @@ export function createAutoContinueEngine(options = {}) {
       return { ok: false, skipped: 'agent-running' }
     }
     if (typeof agent.followup !== 'function') {
-      onLog(sessionId, `会话不支持 followup 接口，无法发送断线续跑（${trigger}）`)
+      onLog(sessionId, `会话不支持 followup 接口，无法发送断线恢复（${trigger}）`)
       notifyBlocked(sessionId, rootId, trigger, 'no-followup', '会话不支持 followup 唤醒接口')
       return { ok: false, skipped: 'no-followup' }
     }
@@ -579,12 +579,12 @@ export function createAutoContinueEngine(options = {}) {
       if (ret && typeof ret.then === 'function') await ret
       st.consecutive += 1
       st.stats.sent += 1
-      onLog(sessionId, `断线续跑已触发（原因：${trigger}，第 ${st.consecutive}/${maxConsecutive} 次尝试）`)
+      onLog(sessionId, `断线恢复已触发（原因：${trigger}，第 ${st.consecutive}/${maxConsecutive} 次尝试）`)
       return { ok: true, msgId, trigger, consecutive: st.consecutive }
     } catch (err) {
       st.pendingEchoes.delete(msgId)
       const msg = String(err && err.message ? err.message : err)
-      onLog(sessionId, `断线续跑投递失败（${trigger}）：${msg}`)
+      onLog(sessionId, `断线恢复投递失败（${trigger}）：${msg}`)
       notifyBlocked(sessionId, rootId, trigger, 'delivery-error', msg)
       return { ok: false, error: msg }
     }
@@ -829,7 +829,7 @@ export function createAutoContinueEngine(options = {}) {
           st.stats.skippedStopped += 1
           cancelPending(sessionId, '助手已停止')
           if (isAbnormalEnd) {
-            notifyBlocked(sessionId, rootId, `turn/end:${parsed.kind}`, 'chief-stopped', '对端助手处于停机状态，未触发自动续跑')
+            notifyBlocked(sessionId, rootId, `turn/end:${parsed.kind}`, 'chief-stopped', '对端助手处于停机状态，未触发自动恢复')
           }
           return { action: 'chief-stopped', scheduled: false }
         }
@@ -853,7 +853,7 @@ export function createAutoContinueEngine(options = {}) {
           const trig = `turn/end:${parsed.kind}:silent`
           const res = schedule(sessionId, trig)
           if (res && res.scheduled === false && res.reason === 'max-consecutive') {
-            notifyBlocked(sessionId, rootId, trig, 'max-consecutive', `已达连续自动续跑上限（${maxConsecutive} 次）`)
+            notifyBlocked(sessionId, rootId, trig, 'max-consecutive', `已达连续自动恢复上限（${maxConsecutive} 次）`)
           }
           return { action: 'silent-scheduled', ...res }
         }
@@ -872,7 +872,7 @@ export function createAutoContinueEngine(options = {}) {
           st.lastFailure = null
           const res = schedule(sessionId, 'turn/end:max-tokens')
           if (res && res.scheduled === false && res.reason === 'max-consecutive') {
-            notifyBlocked(sessionId, rootId, 'turn/end:max-tokens', 'max-consecutive', `已达连续自动续跑上限（${maxConsecutive} 次）`)
+            notifyBlocked(sessionId, rootId, 'turn/end:max-tokens', 'max-consecutive', `已达连续自动恢复上限（${maxConsecutive} 次）`)
           }
           return { action: 'max-tokens-scheduled', ...res }
         }
@@ -882,7 +882,7 @@ export function createAutoContinueEngine(options = {}) {
             st.lastFailure = parsed.failure
             st.stats.skippedPermanent += 1
             const errHint = `检测到永久性错误（${parsed.failure.code}${parsed.failure.status ? ` HTTP ${parsed.failure.status}` : ''}）`
-            onLog(sessionId, `${errHint}，跳过自动续跑`)
+            onLog(sessionId, `${errHint}，跳过自动恢复`)
             notifyBlocked(sessionId, rootId, 'turn/end:interrupted', 'permanent-error', errHint)
             return { action: 'permanent-error-skipped', failure: parsed.failure, scheduled: false }
           }
@@ -891,7 +891,7 @@ export function createAutoContinueEngine(options = {}) {
             st.lastFailure = parsed.failure
             cancelPending(sessionId, '模型限流冷却')
             const waitLabel = cooldownMs >= 60_000 ? `约 ${Math.ceil(cooldownMs / 60_000)} 分钟` : `${Math.round(cooldownMs / 1000)} 秒`
-            const hint = `检测到模型限流冷却（${waitLabel}后重置），跳过立即自动续跑`
+            const hint = `检测到模型限流冷却（${waitLabel}后重置），跳过立即自动恢复`
             onLog(sessionId, hint)
             notifyBlocked(sessionId, rootId, 'turn/end:interrupted', 'rate-limit-cooldown', hint)
             return { action: 'rate-limit-cooldown-skipped', failure: parsed.failure, cooldownMs, scheduled: false }
@@ -899,7 +899,7 @@ export function createAutoContinueEngine(options = {}) {
           st.lastFailure = parsed.failure || null
           const res = schedule(sessionId, 'turn/end:interrupted')
           if (res && res.scheduled === false && res.reason === 'max-consecutive') {
-            notifyBlocked(sessionId, rootId, 'turn/end:interrupted', 'max-consecutive', `已达连续自动续跑上限（${maxConsecutive} 次）`)
+            notifyBlocked(sessionId, rootId, 'turn/end:interrupted', 'max-consecutive', `已达连续自动恢复上限（${maxConsecutive} 次）`)
           }
           return { action: 'interrupted-scheduled', ...res }
         }
@@ -912,7 +912,7 @@ export function createAutoContinueEngine(options = {}) {
           if (!isTransientFailure(failure)) {
             st.stats.skippedPermanent += 1
             const errHint = `检测到永久性错误（${failure.code}${failure.status ? ` HTTP ${failure.status}` : ''}）`
-            onLog(sessionId, `${errHint}，跳过自动续跑`)
+            onLog(sessionId, `${errHint}，跳过自动恢复`)
             notifyBlocked(sessionId, rootId, 'turn/end:error', 'permanent-error', errHint)
             return { action: 'permanent-error-skipped', failure, scheduled: false }
           }
@@ -920,14 +920,14 @@ export function createAutoContinueEngine(options = {}) {
           if (cooldownMs >= 30_000) {
             cancelPending(sessionId, '模型限流冷却')
             const waitLabel = cooldownMs >= 60_000 ? `约 ${Math.ceil(cooldownMs / 60_000)} 分钟` : `${Math.round(cooldownMs / 1000)} 秒`
-            const hint = `检测到模型限流冷却（${waitLabel}后重置），跳过立即自动续跑`
+            const hint = `检测到模型限流冷却（${waitLabel}后重置），跳过立即自动恢复`
             onLog(sessionId, hint)
             notifyBlocked(sessionId, rootId, 'turn/end:error', 'rate-limit-cooldown', hint)
             return { action: 'rate-limit-cooldown-skipped', failure, cooldownMs, scheduled: false }
           }
           const res = schedule(sessionId, 'turn/end:error')
           if (res && res.scheduled === false && res.reason === 'max-consecutive') {
-            notifyBlocked(sessionId, rootId, 'turn/end:error', 'max-consecutive', `已达连续自动续跑上限（${maxConsecutive} 次）`)
+            notifyBlocked(sessionId, rootId, 'turn/end:error', 'max-consecutive', `已达连续自动恢复上限（${maxConsecutive} 次）`)
           }
           return { action: 'transient-error-scheduled', failure, ...res }
         }

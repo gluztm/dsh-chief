@@ -19,6 +19,7 @@ import {
   deployChiefWorkspaceState,
   hasValidChiefRiskAck,
 } from '../core/chief.js'
+import { resolveMissionKey } from '../core/chief-state.js'
 import {
   resolveProjectKey,
   listArchiveHeaders,
@@ -114,17 +115,20 @@ export function createBoardHandoffHelpers(deps, shared) {
     const vaultScope = opts.vaultScope === 'global' ? 'global' : 'session'
     const sid = String(sessionId || '').trim()
     const rootSid = resolveBoundRootSid(sid)
+    const logicalRootSid = (rootSid && typeof deps.resolveMissionId === 'function')
+      ? (deps.resolveMissionId(rootSid) || rootSid)
+      : rootSid
     let cabinetId = vaultScope !== 'global' && typeof opts.cabinetId === 'string' ? opts.cabinetId.trim() : ''
-    if (vaultScope !== 'global' && !cabinetId && rootSid) {
+    if (vaultScope !== 'global' && !cabinetId && logicalRootSid) {
       try {
-        cabinetId = loadBoard(boardFileFor(rootSid)).activeCabinetId || ''
+        cabinetId = loadBoard(boardFileFor(logicalRootSid)).activeCabinetId || ''
       } catch {}
     }
     return {
       customSharedBoardFile: boardFile(),
       cwd: getSessionCwd(runtime, rootSid || (sid !== 'global' ? sid : '')),
       vaultScope,
-      ...(vaultScope !== 'global' && rootSid ? { rootSessionId: rootSid } : {}),
+      ...(vaultScope !== 'global' && logicalRootSid ? { rootSessionId: logicalRootSid } : {}),
       ...(vaultScope !== 'global' && cabinetId ? { cabinetId } : {}),
     }
   }
@@ -187,7 +191,8 @@ export function createBoardHandoffHelpers(deps, shared) {
     let chiefNarrativeText = ''
     try {
       const st = loadChiefState()
-      const ws = st && st.workspaces && st.workspaces[rootSid || 'global']
+      const mKey = resolveMissionKey(rootSid || 'global')
+      const ws = st && st.workspaces && (st.workspaces[mKey] || st.workspaces[rootSid || 'global'])
       if (ws && ws.narrative && ws.narrative.text) {
         chiefNarrativeText = ws.narrative.text
         chiefNarrativeAt = Number(ws.narrative.at) || 0
@@ -224,27 +229,28 @@ export function createBoardHandoffHelpers(deps, shared) {
   /** Combine Session-Cabinet mounted items with explicitly flipped precipitated entries (NEVER reads Global Cabinet!). */
   function collectTakenOutAndFlipped(runtime, rootId, cabinetId = '') {
     if (!rootId) return []
+    const logicalSid = resolveMissionKey(rootId)
     const targetOpt = archiveTarget(runtime, rootId, { cabinetId, vaultScope: 'session' })
-    const working = getTakenOutArchivesForSession(rootId, targetOpt).map(e => ({
+    const working = getTakenOutArchivesForSession(logicalSid, targetOpt).map(e => ({
       ...e,
       _deskScope: 'session',
       folderLabel: `本局桌面/${e.folder || '档案'}`,
       title: `[桌面强调·本局] ${e.title}`,
     }))
     const globalTargetOpt = archiveTarget(runtime, rootId, { cabinetId: '', vaultScope: 'global' })
-    const takenGlobal = getTakenOutGlobalForSession(rootId, globalTargetOpt).map(e => ({
+    const takenGlobal = getTakenOutGlobalForSession(logicalSid, globalTargetOpt).map(e => ({
       ...e,
       _deskScope: 'global',
       folderLabel: `全局桌面/${e.folder || '经验'}`,
       title: `[桌面强调·全局] ${e.title}`,
     }))
     const state = loadChiefState()
-    const ws = state && state.workspaces && state.workspaces[rootId]
+    const ws = state && state.workspaces && (state.workspaces[logicalSid] || state.workspaces[rootId])
     const flippedIds = ws && Array.isArray(ws.flippedPrecipitatedIds) ? ws.flippedPrecipitatedIds : []
     let mappedFlipped = []
     if (flippedIds.length) {
       const projectKey = resolveProjectKey(targetOpt.cwd)
-      const flippedEntries = getFlippedOutPrecipitatedForSession(projectKey, rootId, true, targetOpt)
+      const flippedEntries = getFlippedOutPrecipitatedForSession(projectKey, logicalSid, true, targetOpt)
       mappedFlipped = flippedEntries.map(e => ({
         ...e,
         _deskScope: 'precipitated',
@@ -263,8 +269,9 @@ export function createBoardHandoffHelpers(deps, shared) {
     let desktopUsedTokens = 0
     if (rootId && rootId !== 'global') {
       try {
+        const logicalSid = resolveMissionKey(rootId)
         const targetOpt = archiveTarget(runtime, rootId, { cabinetId, vaultScope: 'session' })
-        const hdrRes = listArchiveHeaders(rootId, { vaultScope: 'session', includeCounts: false }, targetOpt)
+        const hdrRes = listArchiveHeaders(logicalSid, { vaultScope: 'session', includeCounts: false }, targetOpt)
         if (hdrRes && hdrRes.ok) {
           desktopUsedTokens = Number(hdrRes.desktop && hdrRes.desktop.usedTokens) || 0
           sessionHookedArchives = (Array.isArray(hdrRes.items) ? hdrRes.items : [])
@@ -302,6 +309,7 @@ export function createBoardHandoffHelpers(deps, shared) {
 
   /** todo_write → plan. Skipped when the plan already says the same thing. */
   function syncPlanFromTodos(args, sessionId) {
+    if (sessionId && typeof deps.isRetiredSession === 'function' && deps.isRetiredSession(sessionId)) return
     const steps = planFromTodos(args)
     if (!steps) return
     const file = boardFileFor(sessionId)
@@ -315,6 +323,7 @@ export function createBoardHandoffHelpers(deps, shared) {
 
   /** create_goal / update_goal → objective. */
   function syncObjective(name, args, sessionId) {
+    if (sessionId && typeof deps.isRetiredSession === 'function' && deps.isRetiredSession(sessionId)) return
     if (isObjectiveLockedByIntervention(sessionId)) return
     const objective = objectiveFromGoal(name, args)
     if (!objective) return

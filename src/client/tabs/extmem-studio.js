@@ -154,6 +154,13 @@ export function ExtMemDiaryView({
   const [editingId, setEditingId] = React.useState('')
   const [editTitle, setEditTitle] = React.useState('')
   const [editSummary, setEditSummary] = React.useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = React.useState('')
+
+  React.useEffect(() => {
+    if (!confirmDeleteId) return undefined
+    const t = setTimeout(() => setConfirmDeleteId(''), 3000)
+    return () => clearTimeout(t)
+  }, [confirmDeleteId])
 
   const submitAdd = async () => {
     if (!summaryDraft.trim() || !onAddDiary) return
@@ -284,8 +291,17 @@ export function ExtMemDiaryView({
                     type: 'button',
                     className: 'dnb-mini-btn',
                     style: { color: 'var(--dnb-coral, #f28b88)' },
-                    onClick: () => { if (onDeleteDiary) void onDeleteDiary(entry.id) },
-                  }, h(Icon, { name: 'trash', size: 11 })),
+                    'aria-label': confirmDeleteId === entry.id ? bi('确认删除日记', 'Confirm delete diary') : bi('删除这篇日记', 'Delete diary entry'),
+                    'data-cui-tip': confirmDeleteId === entry.id ? bi('再次点击永久删除这篇日记', 'Click again to delete permanently') : bi('删除这篇日记（需二次确认）', 'Delete diary entry'),
+                    onClick: () => {
+                      if (confirmDeleteId !== entry.id) {
+                        setConfirmDeleteId(entry.id)
+                        return
+                      }
+                      setConfirmDeleteId('')
+                      if (onDeleteDiary) void onDeleteDiary(entry.id)
+                    },
+                  }, confirmDeleteId === entry.id ? bi('确认删?', 'Confirm?') : h(Icon, { name: 'trash', size: 11 })),
                 ),
               ),
               isEdit
@@ -429,8 +445,21 @@ export function ExtMemProfileView({
     }
   }
 
+  const [confirmClearKey, setConfirmClearKey] = React.useState('')
+
+  React.useEffect(() => {
+    if (!confirmClearKey) return undefined
+    const t = setTimeout(() => setConfirmClearKey(''), 3000)
+    return () => clearTimeout(t)
+  }, [confirmClearKey])
+
   const clearSection = async secKey => {
     if (!onSaveProfile || savingKey) return
+    if (confirmClearKey !== secKey) {
+      setConfirmClearKey(secKey)
+      return
+    }
+    setConfirmClearKey('')
     const nextSections = {
       ...consolidatedMap,
       [secKey]: [],
@@ -552,11 +581,12 @@ export function ExtMemProfileView({
                     ? h('button', {
                         type: 'button',
                         className: 'dnb-icon-btn',
-                        style: { width: 20, height: 20, color: 'var(--dnb-text-3)' },
+                        style: { width: confirmClearKey === sec.key ? 'auto' : 20, padding: confirmClearKey === sec.key ? '0 6px' : undefined, height: 20, fontSize: 10.5, color: confirmClearKey === sec.key ? 'var(--dnb-coral, #f28b88)' : 'var(--dnb-text-3)' },
                         disabled: Boolean(savingKey),
-                        title: bi('清空该维度', 'Clear section'),
+                        'aria-label': bi('清空该维度画像', 'Clear section'),
+                        'data-cui-tip': confirmClearKey === sec.key ? bi('再次点击永久清空这段画像', 'Click again to permanently clear') : bi('清空该维度画像内容', 'Clear this profile dimension'),
                         onClick: () => void clearSection(sec.key),
-                      }, h(Icon, { name: 'x', size: 11 }))
+                      }, confirmClearKey === sec.key ? bi('确认清空?', 'Confirm?') : h(Icon, { name: 'x', size: 11 }))
                     : null,
                 ),
               ),
@@ -644,10 +674,17 @@ export function ExtMemPromptsView({
 }) {
   const [editingKey, setEditingKey] = React.useState('')
   const [draftContent, setDraftContent] = React.useState('')
+  const [confirmResetAll, setConfirmResetAll] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!confirmResetAll) return undefined
+    const t = setTimeout(() => setConfirmResetAll(false), 3000)
+    return () => clearTimeout(t)
+  }, [confirmResetAll])
 
   const groups = [
-    { key: 'processing', title: bi('后台提取与记录规则', 'Processing & Distillation'), desc: bi('控制如何从对话中提炼记忆、写日记与更新画像', 'Controls memory extraction, diary writing & profile refinement') },
-    { key: 'injection', title: bi('记忆召回注入语', 'Recall Injection'), desc: bi('向助手模型注入历史记录前的引导语句（不影响 @lead）', 'Guidance before injected recall lines (0-byte isolated from @lead)') },
+    { key: 'processing', title: bi('后台提取与记录规则', 'Processing & Distillation'), desc: bi('控制如何从对话中提炼记忆与更新画像', 'Controls memory extraction & profile refinement') },
+    { key: 'injection', title: bi('记忆召回注入语', 'Recall Injection'), desc: bi('向助手模型注入历史记录前的引导语句（不占用主对话上下文）', 'Guidance before injected recall lines (isolated from main chat)') },
   ]
 
   return h(
@@ -667,8 +704,17 @@ export function ExtMemPromptsView({
         ? h('button', {
             type: 'button',
             className: 'dnb-mini-btn',
-            onClick: () => { if (onResetPrompt) void onResetPrompt('all') },
-          }, h(Icon, { name: 'refresh', size: 11 }), bi('全部恢复默认', 'Reset All'))
+            style: confirmResetAll ? { color: 'var(--dnb-coral, #f28b88)', borderColor: 'var(--dnb-coral, #f28b88)' } : undefined,
+            'data-cui-tip': confirmResetAll ? bi('再次点击恢复全部默认提示词（自定义修改将丢失）', 'Click again to reset all customized prompts') : bi('将所有修改过的提示词恢复为系统默认', 'Restore all customized prompts to defaults'),
+            onClick: () => {
+              if (!confirmResetAll) {
+                setConfirmResetAll(true)
+                return
+              }
+              setConfirmResetAll(false)
+              if (onResetPrompt) void onResetPrompt('all')
+            },
+          }, h(Icon, { name: 'refresh', size: 11 }), confirmResetAll ? bi('确认全部重置?', 'Confirm Reset?') : bi('全部恢复默认', 'Reset All'))
         : null,
     ),
 

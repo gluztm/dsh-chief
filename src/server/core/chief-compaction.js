@@ -28,6 +28,7 @@ import {
   updateChiefActiveWork,
   endChiefActiveWork,
   getChiefActiveWork,
+  formatCompactionReceiptText,
 } from './chief-state.js'
 import { callChiefLlm } from './chief-models.js'
 import { getChiefView } from './chief-view.js'
@@ -81,6 +82,8 @@ export function measureAgentSessionTokensFallback(agent) {
   }
 }
 
+export { formatCompactionReceiptText }
+
 /** Record a visible confirmation card in Chief's right-panel chat when autonomous smart compaction finishes. */
 export function recordSmartCompactionChatReceipt(rootId, { cRes, ratioPct = 0, totalTokens = 0, contextWindow = 0, via = '✦ 智选压缩' } = {}) {
   if (!rootId || rootId === 'global' || !cRes || !cRes.ok || cRes.noop) return
@@ -89,12 +92,20 @@ export function recordSmartCompactionChatReceipt(rootId, { cRes, ratioPct = 0, t
     : (ratioPct > 0 ? `（压前占用 ${Math.round(ratioPct)}%）` : '')
   const subCount = Math.max(0, Number(cRes.retiredSubagentCount) || 0)
   const subNote = subCount > 0 ? `，同时归档 ${subCount} 个冷掉的子代理` : ''
-  const receiptText = `- 【${via}】已先将本轮关键细节抢救入本会话档案柜（#${cRes.harvestId}），并完成主对话静默压缩${subNote}${usageNote}。`
+  const headLine = `- 【${via}】已先将本轮关键细节抢救入本会话档案柜（#${cRes.harvestId}），并完成主对话静默压缩${subNote}${usageNote}。`
+  const receiptText = formatCompactionReceiptText(headLine, {
+    compactionSummary: cRes.compactionSummary || (cRes.compactRes && cRes.compactRes.summaryText) || '',
+    harvestSummary: cRes.harvestSummary || '',
+    harvestId: cRes.harvestId || '',
+    shadowedItemCount: cRes.shadowedItemCount || (cRes.compactRes && cRes.compactRes.shadowedItemCount) || 0,
+    shadowedTokenCount: cRes.shadowedTokenCount || (cRes.compactRes && cRes.compactRes.shadowedTokenCount) || 0,
+  })
   mutateChiefState((s) => {
     const ws = ensureWorkspace(s, rootId)
     ws.chat.push({
       id: nextId('chat'),
       role: 'chief',
+      kind: 'receipt',
       text: receiptText,
       actions: ['✦ 智选压缩'],
       at: Date.now(),
@@ -267,6 +278,11 @@ export async function executeHarvestAndCompact(deps, {
     ok: true,
     noop: false,
     harvestId: harvest.savedId,
+    harvestTitle: String(verified.item.title || ''),
+    harvestSummary: String(verified.item.summary || ''),
+    compactionSummary: String((compactRes && compactRes.summaryText) || ''),
+    shadowedItemCount: Math.max(0, Number(compactRes && compactRes.shadowedItemCount) || 0),
+    shadowedTokenCount: Math.max(0, Number(compactRes && compactRes.shadowedTokenCount) || 0),
     ratioPct: Math.round(ratioPct),
     retiredSubagentCount: subRetire.retiredSubagentCount,
     retiredSubagentNames: subRetire.retiredSubagentNames,

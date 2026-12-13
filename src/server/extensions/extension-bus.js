@@ -26,6 +26,7 @@ import {
 } from '../memory/external-memory.js'
 import { collectFootprintCheckup, buildDiagnosticsSnapshot } from './portability-bundle.js'
 import { redactConfigObject, containsLeakedSecret } from './portability-redactor.js'
+import { registerSttProvider, unregisterSttProvider, listSttProviders } from './chief-stt.js'
 
 export const EXTENSION_API_VERSION = 'dsh-chief.extension/v1'
 export const EXT_CONTEXT_SOURCE_KIND = 'dsh-chief-ext-context'
@@ -44,6 +45,8 @@ export const CHIEF_EVENT_TYPES = Object.freeze([
   'chief:voice-state',
   'chief:speak',
   'chief:presence-mode',
+  'chief:mission-switched',
+  'chief:mission-swapped',
 ])
 
 export const ALLOWED_EXT_CONTEXT_CATEGORIES = Object.freeze([
@@ -147,7 +150,7 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
     if (disposed) return { ok: false, error: 'extension-bus-disposed' }
     const s = meta && typeof meta === 'object' ? meta : {}
     const id = cleanId(s.id || s.pluginId || s.name)
-    if (!id) return { ok: false, error: '缺少扩展伴侣 id' }
+    if (!id) return { ok: false, error: '缺少扩展卫星 id' }
     const now = Date.now()
     const entry = {
       id,
@@ -169,6 +172,7 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
     if (!c) return false
     for (const [k, p] of contextProviders) if (p.satelliteId === c) contextProviders.delete(k)
     for (const [k, s] of subscribers) if (s.satelliteId === c) subscribers.delete(k)
+    unregisterSttProvider(c)
     return satellites.delete(c)
   }
 
@@ -191,7 +195,7 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
 
   const setSatelliteEnabled = (id = '', enabled = true) => {
     const c = cleanId(id)
-    if (!c) return { ok: false, error: '缺少扩展伴侣 id' }
+    if (!c) return { ok: false, error: '缺少扩展卫星 id' }
     const ext = mutateExt((cur) => {
       const set = new Set(cur.disabledSatellites || [])
       enabled ? set.delete(c) : set.add(c)
@@ -375,7 +379,7 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
   const chiefPersona = {
     async say({ satelliteId = '', sessionId = '', prompt = '', mood = '', contextSummary = '', maxTokens = 240, fallbackText = '' } = {}) {
       const g = guardSat(satelliteId, sessionId)
-      if (g.blocked) return { ok: false, blocked: true, error: '扩展伴侣未连接或已被禁用' }
+      if (g.blocked) return { ok: false, blocked: true, error: '扩展卫星未连接或已被禁用' }
       const mode = derivePresenceMode(g.rootId)
       const fb = clamp(String(fallbackText || '').trim(), 240)
       if (mode === 'dnd' || g.effCfg.runMode === 'managed' || g.effCfg.permissionMode === 'chief') {
@@ -384,7 +388,7 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
       const q = quotaCheck({ satelliteId: g.satId, addCalls: 1 })
       if (!q.allowed) return { ok: true, degraded: true, usedLlm: false, mode, reason: q.reason, text: fb, ledger: q.ledger }
       const userText = clamp(String(prompt || mood || '简短打个招呼').trim(), 400)
-      if (containsLeakedSecret(userText)) return { ok: false, blocked: true, code: 'SECRET_REJECTED', error: '伴侣对话输入包含敏感凭据，已拦截' }
+      if (containsLeakedSecret(userText)) return { ok: false, blocked: true, code: 'SECRET_REJECTED', error: '卫星对话输入包含敏感凭据，已拦截' }
       let vibes = []
       try {
         const res = await listExternalMemoryItems(g.effCfg.externalMemory || {}, { limit: 30, sessionId: g.rootId === 'global' ? '' : g.rootId })
@@ -392,8 +396,8 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
       } catch {}
       const system = [
         buildChiefIdentityPromptLine(g.effCfg),
-        '仅面向界面伴侣渠道发言，严禁泄露源码或密钥；回复保持简短自然（1-2 句）。',
-        vibes.length ? `伴侣印象记忆：\n${vibes.join('\n')}` : '',
+        '仅面向界面卫星渠道发言，严禁泄露源码或密钥；回复保持简短自然（1-2 句）。',
+        vibes.length ? `卫星印象记忆：\n${vibes.join('\n')}` : '',
       ].filter(Boolean).join('\n\n')
       const userPrompt = [mood ? `氛围：${clamp(String(mood), 40)}` : '', contextSummary ? `状态：${clamp(String(contextSummary), 200)}` : '', userText].filter(Boolean).join('\n')
       const llmRes = await callChiefLlm(deps, {
@@ -409,7 +413,7 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
     },
     async remember({ satelliteId = '', sessionId = '', text = '', pinned = false } = {}) {
       const g = guardSat(satelliteId, sessionId)
-      if (g.blocked) return { ok: false, blocked: true, error: '扩展伴侣未连接或已被禁用' }
+      if (g.blocked) return { ok: false, blocked: true, error: '扩展卫星未连接或已被禁用' }
       const clean = clamp(String(text || '').trim(), 500)
       if (!clean) return { ok: false, error: '记忆内容不能为空' }
       if (containsLeakedSecret(clean) || redactConfigObject({ text: clean }).text !== clean) {
@@ -422,7 +426,7 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
     },
     async retract({ satelliteId = '', sessionId = '', ids = [] } = {}) {
       const g = guardSat(satelliteId, sessionId)
-      if (g.blocked) return { ok: false, blocked: true, error: '扩展伴侣未连接或已被禁用' }
+      if (g.blocked) return { ok: false, blocked: true, error: '扩展卫星未连接或已被禁用' }
       const cleanIds = (Array.isArray(ids) ? ids : [ids]).map(x => String(x || '').trim()).filter(Boolean)
       if (!cleanIds.length) return { ok: false, error: '缺少待撤回的记忆 ID' }
       const deleted = [], sid = g.rootId === 'global' ? '' : g.rootId
@@ -438,7 +442,7 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
     },
     async complete({ satelliteId = '', sessionId = '', system = '', prompt = '', maxTokens = 280 } = {}) {
       const g = guardSat(satelliteId, sessionId)
-      if (g.blocked) return { ok: false, blocked: true, error: '扩展伴侣未连接或已被禁用' }
+      if (g.blocked) return { ok: false, blocked: true, error: '扩展卫星未连接或已被禁用' }
       const mode = derivePresenceMode(g.rootId)
       if (mode === 'dnd') return { ok: true, degraded: true, usedLlm: false, mode, reason: 'presence-dnd', text: '' }
       const q = quotaCheck({ satelliteId: g.satId, addCalls: 1 })
@@ -484,7 +488,7 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
 
   const getThemeApi = (sid = 'global') => {
     const { effCfg } = readCfg(sid)
-    return { ok: true, apiVersion: EXTENSION_API_VERSION, skin: effCfg.uiSkin || 'classic', customSkin: effCfg.serverCustomSkin || null, supportedSkins: ['classic', 'sakura', 'jade', 'obsidian', 'ink', 'sunset', 'custom'] }
+    return { ok: true, apiVersion: EXTENSION_API_VERSION, skin: effCfg.uiSkin || 'classic', customSkin: effCfg.customSkin || null, supportedSkins: ['classic', 'sakura', 'jade', 'obsidian', 'ink', 'sunset', 'custom'] }
   }
 
   const guardExtensionRoute = (req, res, { requirePost = true } = {}) => {
@@ -504,6 +508,7 @@ export function createChiefExtensionBus(deps = {}, _ctx = null) {
   }
   const publicApi = Object.freeze({
     apiVersion: EXTENSION_API_VERSION, registerSatellite, unregisterSatellite, listSatellites, registerContextProvider, invalidateExtContextCache,
+    registerSttProvider, listSttProviders: () => listSttProviders({ isSatelliteAllowed: isAllowed }),
     chiefPersona, chiefEvents, getThreeDomainSummary, getThemeApi, guardExtensionRoute, memoryHost, getStatusSummary, getPresenceMode: derivePresenceMode,
   })
   const dispose = () => {

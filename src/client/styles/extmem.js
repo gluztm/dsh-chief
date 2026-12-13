@@ -150,9 +150,6 @@ export const CSS_EXTMEM = `
       padding: 10px 8px;
       gap: 10px;
     }
-    .dnb-extmem-rail-brand-switch {
-      display: none;
-    }
     .dnb-extmem-rail-nav {
       display: flex;
       flex-direction: column;

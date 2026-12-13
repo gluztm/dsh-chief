@@ -29,6 +29,7 @@ import {
   isSystemMaintenanceNoise,
 } from '../memory/external-memory.js'
 import { callChiefLlm } from './chief-models.js'
+import { getMissionWorkspace, resolveMissionKey } from './chief-state.js'
 import {
   redactExternalMemoryConfigForUi,
   normalizeExternalMemoryConfig,
@@ -41,6 +42,7 @@ import {
   probeChiefTts,
   transcribeChiefAudio,
 } from '../extensions/chief-tts.js'
+import { transcribeChiefAudioV3 } from '../extensions/chief-stt.js'
 import { getRemotePagerStatus, sendRemotePagerMessage, testRemotePager } from '../extensions/remote-pager.js'
 import { appendVoiceTranscript, listVoiceTranscripts, deleteVoiceTranscript } from '../extensions/voice-inbox.js'
 import { runManagedDreamRoam } from './chief-archives.js'
@@ -185,6 +187,7 @@ export async function handleChiefFact(ctx, req, res) {
           sessionId: rootSid,
           workspaceCwd: wsCwd,
           projectKey: projKey,
+          scope: typeof body.scope === 'string' ? body.scope : 'all',
         })
         sendJson(res, out && out.ok === false ? 400 : 200, out)
         return
@@ -194,6 +197,7 @@ export async function handleChiefFact(ctx, req, res) {
           text: typeof body.text === 'string' ? body.text : '',
           category: typeof body.category === 'string' ? body.category : '',
           pinned: Boolean(body.pinned),
+          scope: typeof body.scope === 'string' ? body.scope : 'global',
           sessionId: rootSid,
           workspaceCwd: wsCwd,
           projectKey: projKey,
@@ -207,7 +211,12 @@ export async function handleChiefFact(ctx, req, res) {
           ...(typeof body.text === 'string' ? { text: body.text } : {}),
           ...(typeof body.category === 'string' ? { category: body.category } : {}),
           ...(typeof body.pinned === 'boolean' ? { pinned: body.pinned } : {}),
+          ...(typeof body.scope === 'string' ? { scope: body.scope } : {}),
+          ...(typeof body.currentScope === 'string' ? { currentScope: body.currentScope } : {}),
           reinforce: Boolean(body.reinforce),
+          sessionId: rootSid,
+          workspaceCwd: wsCwd,
+          projectKey: projKey,
         })
         sendJson(res, out && out.ok === false ? 400 : 200, out)
         return
@@ -215,6 +224,7 @@ export async function handleChiefFact(ctx, req, res) {
       if (rawOp === 'ext_mem.remove') {
         const out = await removeExternalMemoryItem(effCfgNow.externalMemory, {
           id: typeof body.id === 'string' ? body.id : '',
+          ...(typeof body.scope === 'string' ? { scope: body.scope } : {}),
           sessionId: rootSid,
           workspaceCwd: wsCwd,
           projectKey: projKey,
@@ -294,8 +304,9 @@ export async function handleChiefFact(ctx, req, res) {
       }
       if (rawOp === 'ext_mem.distill_now') {
         let turns = Array.isArray(body.turns) ? body.turns : []
-        if (!turns.length && stNow.workspaces && stNow.workspaces[rootSid] && Array.isArray(stNow.workspaces[rootSid].chat)) {
-          const chatList = stNow.workspaces[rootSid].chat.slice(-16)
+        const riverWsNow = getMissionWorkspace(stNow, rootSid)
+        if (!turns.length && riverWsNow && Array.isArray(riverWsNow.chat)) {
+          const chatList = riverWsNow.chat.slice(-16)
           const paired = []
           let pendingUser = ''
           for (const msg of chatList) {
@@ -319,6 +330,7 @@ export async function handleChiefFact(ctx, req, res) {
           rawCfg: effCfgNow.externalMemory,
           turns,
           sessionId: rootSid,
+          projectKey: projKey,
           customDir: customVaultDir,
           callLlm: chiefDeps && (typeof chiefDeps.getLlm === 'function' || typeof chiefDeps.callLlmOverride === 'function')
             ? (opts => callChiefLlm(chiefDeps, { sessionId: rootSid, ...opts }))
@@ -472,12 +484,17 @@ export async function handleChiefFact(ctx, req, res) {
         const explicitLang = typeof body.language === 'string' ? body.language.trim() : ''
         const chiefNameNow = typeof effCfgNow?.chiefName === 'string' ? effCfgNow.chiefName.trim() : ''
         const effectiveLang = explicitLang || ((sttMode === 'wake' && (!chiefNameNow || /[\u4e00-\u9fff]/.test(chiefNameNow))) ? 'zh' : '')
-        const sttOut = await transcribeChiefAudio(runtime, effCfgNow.tts, {
-          audioBase64: typeof body.audioBase64 === 'string' ? body.audioBase64 : '',
-          mimeType: typeof body.mimeType === 'string' ? body.mimeType : 'audio/wav',
-          prefer: typeof body.prefer === 'string' ? body.prefer : 'auto',
-          language: effectiveLang,
-        })
+        const sttOut = await transcribeChiefAudioV3(
+          runtime,
+          { ttsCfg: effCfgNow.tts, sttCfg: effCfgNow.stt, extensionBus: deps && deps.hostState ? deps.hostState.extensionBus : null },
+          {
+            audioBase64: typeof body.audioBase64 === 'string' ? body.audioBase64 : '',
+            mimeType: typeof body.mimeType === 'string' ? body.mimeType : 'audio/wav',
+            mode: sttMode,
+            prefer: typeof body.prefer === 'string' ? body.prefer : 'auto',
+            language: effectiveLang,
+          },
+        )
         if (!sttOut || !sttOut.ok) {
           if (sttOut && sttOut.code === 'EMPTY_TRANSCRIPT') {
             if (sttMode === 'wake') {
@@ -640,10 +657,11 @@ export async function handleArchives(ctx, req, res) {
       const workingScope = reqScope === 'global' ? 'global' : 'session'
       const cabinetId = workingScope === 'global' ? '' : (url.searchParams.get('cabinetId') || '')
       const targetOpt = archiveTarget(runtime, rootSid, { cabinetId, vaultScope: workingScope })
+      const logicalSid = resolveMissionKey(rootSid)
       const st = loadChiefState()
-      const ws = rootSid && st.workspaces ? st.workspaces[rootSid] : null
+      const ws = getMissionWorkspace(st, rootSid)
       const flippedIds = (ws && Array.isArray(ws.flippedPrecipitatedIds)) ? ws.flippedPrecipitatedIds.slice() : []
-      const out = listArchiveHeaders(rootSid, {
+      const out = listArchiveHeaders(logicalSid, {
         query,
         folder,
         paperclip,
@@ -656,8 +674,8 @@ export async function handleArchives(ctx, req, res) {
         requestedScope: reqScope,
         flippedPrecipitatedIds: flippedIds,
         deskItems: collectDeskItemsForUi(runtime, rootSid, cabinetId),
-        counts: out.counts || getThreeTierArchiveCounts(rootSid, flippedIds, targetOpt),
-        archiveMeta: getArchiveMeta(rootSid, targetOpt),
+        counts: out.counts || getThreeTierArchiveCounts(logicalSid, flippedIds, targetOpt),
+        archiveMeta: getArchiveMeta(logicalSid, targetOpt),
       })
       return
     }
@@ -672,6 +690,7 @@ export async function handleArchives(ctx, req, res) {
     const cabinetId = workingScope === 'global' ? '' : (typeof body.cabinetId === 'string' ? body.cabinetId : '')
     const targetOpt = archiveTarget(runtime, rootSid, { cabinetId, vaultScope: workingScope })
     const projectKey = resolveProjectKey(targetOpt.cwd)
+    const logicalSid = resolveMissionKey(rootSid)
 
     if (['flipOut', 'sealBack', 'deletePrecipitated', 'updatePrecipitated'].includes(op)) {
       const pid = typeof body.id === 'string' ? body.id : (typeof body.precipitatedId === 'string' ? body.precipitatedId : '')
@@ -680,7 +699,7 @@ export async function handleArchives(ctx, req, res) {
         id: pid,
         precipitatedId: pid,
         op,
-        rootSessionId: rootSid,
+        rootSessionId: logicalSid,
       }, targetOpt)
       if (!pRes.ok) {
         sendJson(res, 400, pRes)
@@ -691,16 +710,16 @@ export async function handleArchives(ctx, req, res) {
         else if ((op === 'sealBack' || op === 'deletePrecipitated') && pid) updateWorkspaceFlippedIds(rootSid, { sealId: pid })
       }
       const stAfter = loadChiefState()
-      const wsAfter = rootSid && stAfter.workspaces ? stAfter.workspaces[rootSid] : null
+      const wsAfter = getMissionWorkspace(stAfter, rootSid)
       const flippedAfter = (wsAfter && Array.isArray(wsAfter.flippedPrecipitatedIds)) ? wsAfter.flippedPrecipitatedIds.slice() : []
-      const archives = listArchiveHeaders(rootSid, { vaultScope: workingScope, includePrecipitated: true, flippedIds: flippedAfter }, targetOpt)
+      const archives = listArchiveHeaders(logicalSid, { vaultScope: workingScope, includePrecipitated: true, flippedIds: flippedAfter }, targetOpt)
       sendJson(res, 200, {
         ...pRes,
         archives,
         deskItems: collectDeskItemsForUi(runtime, rootSid, cabinetId),
-        counts: archives.counts || getThreeTierArchiveCounts(rootSid, flippedAfter, targetOpt),
+        counts: archives.counts || getThreeTierArchiveCounts(logicalSid, flippedAfter, targetOpt),
         flippedPrecipitatedIds: flippedAfter,
-        archiveMeta: getArchiveMeta(rootSid, targetOpt),
+        archiveMeta: getArchiveMeta(logicalSid, targetOpt),
       })
       return
     }
@@ -713,23 +732,23 @@ export async function handleArchives(ctx, req, res) {
         id: pid,
         precipitatedId: pid,
         targetScope,
-        rootSessionId: rootSid,
+        rootSessionId: logicalSid,
       }, targetOpt)
       if (!copyRes.ok) {
         sendJson(res, 400, copyRes)
         return
       }
       const stAfter = loadChiefState()
-      const wsAfter = rootSid && stAfter.workspaces ? stAfter.workspaces[rootSid] : null
+      const wsAfter = getMissionWorkspace(stAfter, rootSid)
       const flippedAfter = (wsAfter && Array.isArray(wsAfter.flippedPrecipitatedIds)) ? wsAfter.flippedPrecipitatedIds.slice() : []
-      const archives = listArchiveHeaders(rootSid, { vaultScope: workingScope, includePrecipitated: true, flippedIds: flippedAfter }, targetOpt)
+      const archives = listArchiveHeaders(logicalSid, { vaultScope: workingScope, includePrecipitated: true, flippedIds: flippedAfter }, targetOpt)
       sendJson(res, 200, {
         ...copyRes,
         archives,
         deskItems: collectDeskItemsForUi(runtime, rootSid, cabinetId),
-        counts: archives.counts || getThreeTierArchiveCounts(rootSid, flippedAfter, targetOpt),
+        counts: archives.counts || getThreeTierArchiveCounts(logicalSid, flippedAfter, targetOpt),
         flippedPrecipitatedIds: flippedAfter,
-        archiveMeta: getArchiveMeta(rootSid, targetOpt),
+        archiveMeta: getArchiveMeta(logicalSid, targetOpt),
       })
       return
     }
@@ -756,7 +775,7 @@ export async function handleArchives(ctx, req, res) {
           tags: note.tags,
           paperclip,
           by: note.by || 'user',
-          rootSessionId: rootSid,
+          rootSessionId: (targetOpt && targetOpt.rootSessionId) || logicalSid,
         }
         let saved = mutateArchive(basePayload, targetOpt)
         if (!saved.ok && typeof saved.error === 'string' && /秘钥|凭据|密钥|SECRET|Token/i.test(saved.error)) {
@@ -857,10 +876,10 @@ export async function handleArchives(ctx, req, res) {
         vaultScope: workingScope,
       })
       const stNow = loadChiefState()
-      const wsNow = rootSid && stNow.workspaces ? stNow.workspaces[rootSid] : null
+      const wsNow = getMissionWorkspace(stNow, rootSid)
       const flippedNow = (wsNow && Array.isArray(wsNow.flippedPrecipitatedIds)) ? wsNow.flippedPrecipitatedIds.slice() : []
       const board = sessionId ? boardForSession(boardFileFor(sessionId)) : boardForSession(boardFile())
-      const archives = listArchiveHeaders(rootSid, { vaultScope: workingScope, includePrecipitated: true, flippedIds: flippedNow }, finalOpt)
+      const archives = listArchiveHeaders(logicalSid, { vaultScope: workingScope, includePrecipitated: true, flippedIds: flippedNow }, finalOpt)
       sendJson(res, 200, {
         ok: true,
         sweptCount,
@@ -868,8 +887,8 @@ export async function handleArchives(ctx, req, res) {
         board,
         archives,
         deskItems: collectDeskItemsForUi(runtime, rootSid, lastCabId || cabinetId || ''),
-        counts: archives.counts || getThreeTierArchiveCounts(rootSid, flippedNow, finalOpt),
-        archiveMeta: getArchiveMeta(rootSid, finalOpt),
+        counts: archives.counts || getThreeTierArchiveCounts(logicalSid, flippedNow, finalOpt),
+        archiveMeta: getArchiveMeta(logicalSid, finalOpt),
       })
       return
     }
@@ -878,7 +897,7 @@ export async function handleArchives(ctx, req, res) {
       ...body,
       vaultScope: workingScope,
       op,
-      rootSessionId: rootSid,
+      rootSessionId: logicalSid,
     }, targetOpt)
     if (!out.ok) {
       sendJson(res, 400, out)
@@ -897,21 +916,21 @@ export async function handleArchives(ctx, req, res) {
       })
     }
     const stNow = loadChiefState()
-    const wsNow = rootSid && stNow.workspaces ? stNow.workspaces[rootSid] : null
+    const wsNow = getMissionWorkspace(stNow, rootSid)
     const flippedNow = (wsNow && Array.isArray(wsNow.flippedPrecipitatedIds)) ? wsNow.flippedPrecipitatedIds.slice() : []
     const finalOpt = isCrossCopy
       ? targetOpt
       : archiveTarget(runtime, rootSid || sessionId, { cabinetId: out.activeCabinetId || cabinetId || out.cabinetId, vaultScope: workingScope })
-    const archives = listArchiveHeaders(rootSid, { vaultScope: workingScope, includePrecipitated: true, flippedIds: flippedNow }, finalOpt)
+    const archives = listArchiveHeaders(logicalSid, { vaultScope: workingScope, includePrecipitated: true, flippedIds: flippedNow }, finalOpt)
     const board = sessionId ? boardForSession(boardFileFor(sessionId)) : undefined
     sendJson(res, 200, {
       ...out,
       archives,
       deskItems: collectDeskItemsForUi(runtime, rootSid, out.activeCabinetId || cabinetId || out.cabinetId || ''),
       diffSummary: out.diffSummary || archives.diffSummary,
-      counts: out.counts || archives.counts || getThreeTierArchiveCounts(rootSid, flippedNow, finalOpt),
+      counts: out.counts || archives.counts || getThreeTierArchiveCounts(logicalSid, flippedNow, finalOpt),
       ...(board ? { board } : {}),
-      archiveMeta: getArchiveMeta(rootSid, finalOpt),
+      archiveMeta: getArchiveMeta(logicalSid, finalOpt),
     })
   } catch (error) {
     sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
@@ -928,10 +947,11 @@ export async function handleArchivesDetail(ctx, req, res) {
     const cabinetId = reqScope === 'global' ? '' : (url.searchParams.get('cabinetId') || '')
     const isPrecip = url.searchParams.get('precipitated') === '1' || url.searchParams.get('precipitated') === 'true' || reqScope === 'precipitated'
     const rootSid = resolveBoundRootSid(sessionId)
+    const logicalSid = resolveMissionKey(rootSid)
     const targetOpt = archiveTarget(runtime, rootSid, { cabinetId, vaultScope: reqScope === 'global' ? 'global' : 'session' })
     const out = isPrecip
-      ? getPrecipitatedDetail(resolveProjectKey(targetOpt.cwd), id, rootSid, targetOpt)
-      : getArchiveDetail(id, rootSid, targetOpt)
+      ? getPrecipitatedDetail(resolveProjectKey(targetOpt.cwd), id, logicalSid, targetOpt)
+      : getArchiveDetail(id, logicalSid, targetOpt)
     sendJson(res, out.ok ? 200 : 404, out)
   } catch (error) {
     sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
@@ -964,12 +984,13 @@ export async function handleArchivesOrganize(ctx, req, res) {
       ...(typeof body.reasonKind === 'string' && body.reasonKind ? { reasonKind: body.reasonKind } : {}),
     })
     const stNow = loadChiefState()
-    const wsNow = rootSid && stNow.workspaces ? stNow.workspaces[rootSid] : null
+    const logicalSid = resolveMissionKey(rootSid)
+    const wsNow = getMissionWorkspace(stNow, rootSid)
     const flippedNow = (wsNow && Array.isArray(wsNow.flippedPrecipitatedIds)) ? wsNow.flippedPrecipitatedIds.slice() : []
     sendJson(res, out.ok ? 200 : 400, {
       ...out,
-      counts: getThreeTierArchiveCounts(rootSid, flippedNow, targetOpt),
-      archiveMeta: getArchiveMeta(rootSid, targetOpt),
+      counts: getThreeTierArchiveCounts(logicalSid, flippedNow, targetOpt),
+      archiveMeta: getArchiveMeta(logicalSid, targetOpt),
     })
   } catch (error) {
     sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
@@ -999,13 +1020,14 @@ export async function handleArchivesDistillToGlobal(ctx, req, res) {
       instruction: typeof body.instruction === 'string' ? body.instruction : '',
     })
     const stNow = loadChiefState()
-    const wsNow = stNow.workspaces ? stNow.workspaces[rootSid] : null
+    const logicalSid = resolveMissionKey(rootSid)
+    const wsNow = getMissionWorkspace(stNow, rootSid)
     const flippedNow = (wsNow && Array.isArray(wsNow.flippedPrecipitatedIds)) ? wsNow.flippedPrecipitatedIds.slice() : []
     sendJson(res, out.ok ? 200 : 400, {
       ...out,
       deskItems: collectDeskItemsForUi(runtime, rootSid, cabinetId),
-      counts: getThreeTierArchiveCounts(rootSid, flippedNow, targetOpt),
-      archiveMeta: getArchiveMeta(rootSid, targetOpt),
+      counts: getThreeTierArchiveCounts(logicalSid, flippedNow, targetOpt),
+      archiveMeta: getArchiveMeta(logicalSid, targetOpt),
     })
   } catch (error) {
     sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
@@ -1031,12 +1053,13 @@ export async function handleArchivesHarvest(ctx, req, res) {
       focusHint: typeof body.focusHint === 'string' ? body.focusHint : '',
     })
     const stNow = loadChiefState()
-    const wsNow = rootSid && stNow.workspaces ? stNow.workspaces[rootSid] : null
+    const logicalSid = resolveMissionKey(rootSid)
+    const wsNow = getMissionWorkspace(stNow, rootSid)
     const flippedNow = (wsNow && Array.isArray(wsNow.flippedPrecipitatedIds)) ? wsNow.flippedPrecipitatedIds.slice() : []
     sendJson(res, out.ok ? 200 : 400, {
       ...out,
-      counts: getThreeTierArchiveCounts(rootSid, flippedNow, targetOpt),
-      archiveMeta: getArchiveMeta(rootSid, targetOpt),
+      counts: getThreeTierArchiveCounts(logicalSid, flippedNow, targetOpt),
+      archiveMeta: getArchiveMeta(logicalSid, targetOpt),
     })
   } catch (error) {
     sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
@@ -1068,12 +1091,13 @@ export async function handleArchivesPrecipitate(ctx, req, res) {
       clearSource: Boolean(body.clearSource),
     })
     const stNow = loadChiefState()
-    const wsNow = rootSid && stNow.workspaces ? stNow.workspaces[rootSid] : null
+    const logicalSid = resolveMissionKey(rootSid)
+    const wsNow = getMissionWorkspace(stNow, rootSid)
     const flippedNow = (wsNow && Array.isArray(wsNow.flippedPrecipitatedIds)) ? wsNow.flippedPrecipitatedIds.slice() : []
     sendJson(res, out.ok ? 200 : 400, {
       ...out,
-      counts: getThreeTierArchiveCounts(rootSid, flippedNow, targetOpt),
-      archiveMeta: getArchiveMeta(rootSid, targetOpt),
+      counts: getThreeTierArchiveCounts(logicalSid, flippedNow, targetOpt),
+      archiveMeta: getArchiveMeta(logicalSid, targetOpt),
     })
   } catch (error) {
     sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })

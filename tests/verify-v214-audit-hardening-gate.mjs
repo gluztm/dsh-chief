@@ -620,7 +620,7 @@ try {
   // =========================================================================
   const safetyMod = await import(modUrl('src/server/safety/index.js'))
   const execMod = await import(modUrl('src/server/chief-executor.js'))
-  const presetsMod = await import(modUrl('src/server/core/guard-wall-presets.js'))
+  const presetsMod = await import(modUrl('tests/fixtures/legacy-guard-wall-presets.mjs'))
 
   // P0-1: relative path credential & symlink resolution using explicit baseDir/cwd
   const secretEnvFile = path.join(wsDir, '.env')

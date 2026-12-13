@@ -754,9 +754,9 @@ try {
       req.emit('end')
     })
 
-    // 10a. All 36 routes must carry kind: 'exact' & auth: 'required'
+    // 10a. All 38 routes must carry kind: 'exact' & auth: 'required'
     const baseRoutes = bus.routeTable({ get: () => null })
-    assert.equal(baseRoutes.length, 36, 'S10: routeTable must expose all 36 routes')
+    assert.equal(baseRoutes.length, 38, 'S10: routeTable must expose all 38 routes')
     for (const r of baseRoutes) {
       assert.equal(r.kind, 'exact', `S10: route ${r.path} must declare kind="exact"`)
       assert.equal(r.auth, 'required', `S10: route ${r.path} must declare auth="required"`)

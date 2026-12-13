@@ -17,6 +17,7 @@ import {
   normalizeCustomSkinConfig,
   applyCustomSkinStyle,
   extractPaletteFromImageFile,
+  extractVideoWallpaperFromFile,
 } from '../../custom-theme.js'
 import { encodeImageForChief } from '../../utils.js'
 import { designCustomThemeApi, copyText } from '../../api.js'
@@ -29,6 +30,13 @@ const AI_STYLE_INSPIRATIONS = [
   { labelZh: '北欧冰川极光', labelEn: 'Arctic Aurora', prompt: '北欧极简冰川晴蓝配极光薄荷绿，通透玻璃感' },
 ]
 
+function isVideoWallpaperFile(file) {
+  if (!file) return false
+  const t = String(file.type || '').toLowerCase()
+  const n = String(file.name || '').toLowerCase()
+  return t.startsWith('video/') || /\.(?:mp4|webm|mov)$/.test(n)
+}
+
 function applyDomSkinAttr(skinKey) {
   try {
     if (typeof document === 'undefined') return
@@ -39,11 +47,12 @@ function applyDomSkinAttr(skinKey) {
   } catch {}
 }
 
-export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequestClose, onCommitted }) {
-  const [mode, setMode] = React.useState('image')
+export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequestClose, onCommitted, onDraftChange = null, externalSeed = null }) {
+  const [mode, setMode] = React.useState('wallpaper')
+  const [syncPaletteOnImage, setSyncPaletteOnImage] = React.useState(false)
   const [draft, setDraft] = React.useState(() => normalizeCustomSkinConfig(view && view.customSkin))
   const [activeSlot, setActiveSlot] = React.useState('accentHex')
-  const [extracted, setExtracted] = React.useState({ swatches: [], previewUrl: '', fileName: '' })
+  const [extracted, setExtracted] = React.useState({ swatches: [], previewUrl: '', fileName: '', palette: null })
   const [paletteCursor, setPaletteCursor] = React.useState(0)
   const [dropOver, setDropOver] = React.useState(false)
   const [aiPrompt, setAiPrompt] = React.useState('')
@@ -78,6 +87,7 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
     if (snap && (previewingCustomRef.current || !embedded)) {
       applyCustomSkinStyle(snap.prevCustom)
       applyDomSkinAttr(snap.prevSkin)
+      patch({ customSkin: snap.prevCustom })
       saveUiSkin(snap.prevSkin)
     }
     previewingCustomRef.current = false
@@ -114,9 +124,29 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
     if (previewingCustomRef.current) {
       applyDomSkinAttr('custom')
       applyCustomSkinStyle(draft)
+      patch({ customSkin: draft })
+    }
+    if (typeof onDraftChange === 'function') {
+      try { onDraftChange(draft) } catch {}
     }
     return undefined
   }, [active, draft])
+
+  React.useEffect(() => {
+    if (!active || !externalSeed || !externalSeed.seq || !externalSeed.data) return
+    previewingCustomRef.current = true
+    if (externalSeed.mode === 'wallpaper' || externalSeed.mode === 'palette' || externalSeed.mode === 'chief') {
+      setMode(externalSeed.mode === 'chief' ? 'palette' : externalSeed.mode)
+    }
+    setDraft(prev => normalizeCustomSkinConfig({
+      ...prev,
+      ...externalSeed.data,
+      source: 'manual',
+    }))
+    if (externalSeed.label) {
+      setAiStatusNote(bi(`已载入「${externalSeed.label}」，可继续微调并保存`, `Loaded "${externalSeed.label}" into the editor below`))
+    }
+  }, [active, externalSeed && externalSeed.seq])
 
   React.useEffect(() => () => revokeDraftPreviewUrl(), [])
 
@@ -244,36 +274,55 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
             bgImageUrl: previewUrl,
             bgImageStorage: res.rawBlob ? 'idb' : 'inline',
             bgImageMeta: meta,
+            bgMediaType: res.bgMediaType === 'video' ? 'video' : 'image',
             bgImageEnabled: true,
           }
         : {},
     }
   }
 
-  const handleExtractImage = async file => {
+  const handleExtractImage = async (file, { applyColors = syncPaletteOnImage, customLabel = '' } = {}) => {
     if (!file) return
     setLocalError('')
     try {
-      const res = await extractPaletteFromImageFile(file)
+      const isVid = isVideoWallpaperFile(file)
+      const res = isVid
+        ? await extractVideoWallpaperFromFile(file)
+        : await extractPaletteFromImageFile(file)
       const wp = applyExtractedWallpaper(res)
+      const hasPalette = Array.isArray(res.swatches) && res.swatches.length > 0
+      const palette = hasPalette
+        ? {
+            accentHex: res.accentHex,
+            secondaryHex: res.secondaryHex,
+            warmHex: res.warmHex,
+            bgTintHex: res.bgTintHex,
+          }
+        : null
       setExtracted({
         swatches: res.swatches || [],
         previewUrl: wp.previewUrl,
-        fileName: res.fileName || '',
+        fileName: customLabel || res.fileName || '',
+        palette,
+        isVideo: isVid,
       })
       setPaletteCursor(0)
-      updateDraft({
-        name: (res.fileName && res.fileName !== 'image') ? `${res.fileName.slice(0, 8)}·取色` : '画境拾色',
-        accentHex: res.accentHex,
-        secondaryHex: res.secondaryHex,
-        warmHex: res.warmHex,
-        bgTintHex: res.bgTintHex,
+      const nextPatch = {
         ...wp.patchFields,
+        bgGradient: '',
         source: 'image',
-        moodNote: '已提取主色并加载高清原图半透明质感层',
-      })
+        moodNote: isVid
+          ? '已加载动态视频壁纸（本机 IndexedDB 缓存）'
+          : (applyColors ? '已提取主色并加载高清壁纸层' : '已加载本地壁纸（保留当前配色方案）'),
+      }
+      if (applyColors && palette) {
+        const nm = customLabel || res.fileName
+        nextPatch.name = (nm && nm !== 'image') ? `${nm.slice(0, 10)}·取色` : '画境拾色'
+        Object.assign(nextPatch, palette)
+      }
+      updateDraft(nextPatch)
     } catch (err) {
-      setLocalError(String((err && err.message) || err || '图片提色失败'))
+      setLocalError(String((err && err.message) || err || '壁纸加载失败'))
     }
   }
 
@@ -364,600 +413,684 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
       const file = imgItem.getAsFile()
       if (!file) return
       e.preventDefault()
-      if (mode === 'chief') void handleAttachAiRefImage(file)
+      if (mode === 'palette') void handleAttachAiRefImage(file)
       else void handleExtractImage(file)
     } catch {}
   }
 
   const colorSlots = [
-    { key: 'accentHex', zh: '主强调', en: 'Accent' },
-    { key: 'secondaryHex', zh: '辅助绿', en: 'Secondary' },
-    { key: 'warmHex', zh: '暖点缀', en: 'Warm' },
-    { key: 'bgTintHex', zh: '底调锚', en: 'Bg Tint' },
+    { key: 'accentHex', zh: '主色', en: 'Accent' },
+    { key: 'secondaryHex', zh: '辅色', en: 'Secondary' },
+    { key: 'warmHex', zh: '点缀色', en: 'Warm' },
+    { key: 'bgTintHex', zh: '背景色', en: 'Bg Tint' },
   ]
 
   const communityOptions = UI_SKIN_OPTIONS.filter(o => o && o.community)
   const curActiveSkin = (view && view.uiSkin) || 'glass'
 
+  const hasActiveWallpaper = Boolean(draft.bgImageUrl || draft.bgGradient)
+
   const workshopBody = h(
     React.Fragment,
     null,
-    // Community Contributed Themes inside DIY Workshop
-    embedded && communityOptions.length > 0
+    h(
+      'div',
+      { className: 'dnb-diy-tabs', 'data-cui-diy-skin-modes': '1' },
+      h('button', {
+        type: 'button',
+        className: 'dnb-diy-tab',
+        'data-cui-diy-skin-mode': 'wallpaper',
+        'aria-pressed': mode === 'wallpaper',
+        'data-active': mode === 'wallpaper' ? '1' : '0',
+        onClick: () => setMode('wallpaper'),
+      },
+      h(Icon, { name: 'image', size: 12 }),
+      h('span', null, bi('壁纸背景', 'Wallpaper'))),
+      h('button', {
+        type: 'button',
+        className: 'dnb-diy-tab',
+        'data-cui-diy-skin-mode': 'palette',
+        'aria-pressed': mode === 'palette',
+        'data-active': mode === 'palette' ? '1' : '0',
+        onClick: () => setMode('palette'),
+      },
+      h(Icon, { name: 'palette', size: 12 }),
+      h('span', null, bi('自由调色', 'Free palette'))),
+    ),
+
+    // Mode 1: Independent Wallpaper Studio (Static Image / GIF / Dynamic Video MP4 & WebM / Local Wallpaper Engine)
+    mode === 'wallpaper'
       ? h(
           'div',
-          { className: 'dnb-theme-community-box' },
+          { style: { display: 'flex', flexDirection: 'column', gap: 9 }, 'data-cui-diy-wallpaper-studio': '1' },
+          h('input', {
+            ref: imageInputRef,
+            type: 'file',
+            accept: 'image/*,video/mp4,video/webm,.mp4,.webm,.gif,.webp,.png,.jpg,.jpeg',
+            style: { display: 'none' },
+            onChange: e => {
+              const file = e.target.files && e.target.files[0]
+              e.target.value = ''
+              void handleExtractImage(file)
+            },
+          }),
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
-            h('span', { style: { fontSize: 11.5, fontWeight: 600, color: 'var(--dnb-text-2)' } },
-              bi('🌊 社区配色', '🌊 Community Themes')),
-            h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } },
-              bi('仅替换色调，保留当前 4 套主题布局架构', 'Recolors palette while keeping active layout architecture')),
-          ),
-          communityOptions.map(opt => {
-            const isCur = curActiveSkin === opt.key && !previewingCustomRef.current
-            return h(
-              'div',
-              {
-                key: opt.key,
-                className: 'dnb-skin-card',
-                'data-active': isCur ? '1' : '0',
-                style: { cursor: 'default', padding: '8px 10px' },
+            {
+              className: 'dnb-diy-dropzone',
+              'data-over': dropOver ? '1' : '0',
+              onClick: () => imageInputRef.current && imageInputRef.current.click(),
+              onDragOver: e => { e.preventDefault(); setDropOver(true) },
+              onDragLeave: () => setDropOver(false),
+              onDrop: e => {
+                e.preventDefault()
+                setDropOver(false)
+                const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]
+                void handleExtractImage(file)
               },
-              h(
-                'div',
-                { className: 'dnb-skin-card-head', style: { flexWrap: 'wrap' } },
-                h(
+            },
+            extracted.previewUrl
+              ? ((extracted.isVideo || draft.bgMediaType === 'video')
+                ? h('video', {
+                    src: extracted.previewUrl,
+                    className: 'dnb-diy-thumb',
+                    autoPlay: true,
+                    loop: true,
+                    muted: true,
+                    playsInline: true,
+                  })
+                : h('img', { src: extracted.previewUrl, alt: 'preview', className: 'dnb-diy-thumb' }))
+              : h(
                   'div',
-                  { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
-                  h('span', { className: 'dnb-skin-card-name' }, bi(opt.zh, opt.en)),
-                  isCur
-                    ? h('span', { className: 'dnb-acc-badge', 'data-tone': 'accent', style: { fontSize: 10 } }, bi('使用中', 'Active'))
-                    : h('span', { className: 'dnb-skin-card-tag' }, bi(opt.tagZh, opt.tagEn)),
+                  {
+                    style: {
+                      width: 44,
+                      height: 44,
+                      borderRadius: 9,
+                      background: 'var(--dnb-accent-soft)',
+                      color: 'var(--dnb-accent)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    },
+                  },
+                  h(Icon, { name: 'image', size: 18 }),
                 ),
-                h(
-                  'div',
-                  { className: 'dnb-skin-swatches' },
-                  (opt.swatches || []).map(hex =>
-                    h('span', { key: hex, className: 'dnb-skin-swatch-dot', style: { background: hex } })),
-                ),
-              ),
-              h('div', { className: 'dnb-skin-card-desc' }, bi(opt.descZh, opt.descEn)),
-              h(
-                'div',
-                { style: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 3 } },
-                h('button', {
+            h(
+              'div',
+              { style: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 } },
+              h('span', { style: { fontSize: 12, fontWeight: 550, color: 'var(--dnb-text)' } },
+                extracted.previewUrl
+                  ? bi(`已载入：${extracted.fileName || (draft.bgMediaType === 'video' ? '动态视频壁纸' : '本地壁纸')}（点此更换）`, `Loaded: ${extracted.fileName || 'wallpaper'} (click to replace)`)
+                  : bi('上传 / 拖拽 / 粘贴静态图或动态壁纸（MP4 / WebM / GIF）', 'Upload, drop, or paste image / GIF / MP4 / WebM wallpaper')),
+              h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', lineHeight: 1.4 } },
+                bi('支持最高 150MB 高清动态视频与 GIF，默认保留当前配色，仅存于本机 IndexedDB。', 'Supports up to 150MB MP4/WebM/GIF locally in IndexedDB; keeps current palette by default.')),
+            ),
+          ),
+
+          // Optional sync-palette toggle + 1-click extract button
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
+            h(
+              'label',
+              { style: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--dnb-text-2)', cursor: 'pointer' } },
+              h('input', {
+                type: 'checkbox',
+                checked: syncPaletteOnImage,
+                onChange: e => setSyncPaletteOnImage(Boolean(e.target.checked)),
+              }),
+              h('span', null, bi('换图/换视频时自动提色', 'Also extract palette colors on upload')),
+            ),
+            extracted.palette
+              ? h('button', {
                   type: 'button',
                   className: 'dnb-diy-chip',
                   onClick: () => {
-                    updateDraft({ ...(opt.diySeed || {}), source: 'manual' })
-                    setAiStatusNote(bi(`已将「${opt.zh}」色彩填入下方画板，可继续微调并保存`, `Loaded ${opt.en} into DIY editor below`))
+                    updateDraft({ ...extracted.palette, source: 'image' })
+                    setAiStatusNote(bi('已从当前壁纸提取并应用 4 槽配色', 'Extracted palette from current wallpaper'))
                   },
-                }, bi('拿来微调', 'Remix')),
-                h('button', {
-                  type: 'button',
-                  className: isCur ? 'dnb-pill' : 'dnb-primary-btn',
-                  disabled: isCur,
-                  style: { height: 26, padding: '0 10px', fontSize: 11 },
-                  onClick: () => applyCommunitySkin(opt),
-                }, isCur ? bi('使用中', 'Active') : bi(`启用${opt.zh}`, `Use ${opt.en}`)),
-              ),
-            )
-          }),
+                },
+                h(Icon, { name: 'palette', size: 11 }),
+                h('span', null, bi('从当前壁纸提色', 'Extract Colors')))
+              : null,
+          ),
+
+          // Active wallpaper tuning controls
+          hasActiveWallpaper
+            ? h(
+                'div',
+                { className: 'dnb-diy-bg-box', 'data-cui-diy-wp-controls': '1' },
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
+                  h(
+                    'div',
+                    { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-diy-chip',
+                      style: draft.bgImageEnabled
+                        ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)', fontWeight: 600 }
+                        : null,
+                      onClick: () => updateDraft({ bgImageEnabled: !draft.bgImageEnabled }),
+                    }, draft.bgImageEnabled ? bi('壁纸：开启', 'Wallpaper: ON') : bi('壁纸：关闭', 'Wallpaper: OFF')),
+                    [
+                      { zh: '清晰半透', en: 'Sheer', op: 0.24, blur: 0, dim: 0.10 },
+                      { zh: '柔光毛玻璃', en: 'Frosted', op: 0.30, blur: 10, dim: 0.08 },
+                      { zh: '梦幻柔焦', en: 'Dreamy', op: 0.42, blur: 22, dim: 0.05 },
+                    ].map(p =>
+                      h('button', {
+                        key: p.en,
+                        type: 'button',
+                        className: 'dnb-diy-chip',
+                        style: draft.bgImageEnabled && Math.abs(draft.bgImageOpacity - p.op) < 0.03 && draft.bgImageBlur === p.blur
+                          ? { borderColor: 'var(--dnb-accent)', color: 'var(--dnb-accent)' }
+                          : null,
+                        onClick: () => updateDraft({ bgImageEnabled: true, bgImageOpacity: p.op, bgImageBlur: p.blur, bgImageDim: p.dim }),
+                      }, bi(p.zh, p.en))),
+                  ),
+                  h(
+                    'div',
+                    { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                    draft.bgImageMeta && draft.bgImageMeta.width > 0
+                      ? h('span', { style: { fontSize: 10, color: 'var(--dnb-text-3)' } },
+                          `${draft.bgImageMeta.width}×${draft.bgImageMeta.height}`)
+                      : null,
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-ghost-btn',
+                      onClick: () => {
+                        pendingBlobRef.current = null
+                        revokeDraftPreviewUrl()
+                        updateDraft({ bgImageUrl: '', bgImageStorage: '', bgImageMeta: null, bgGradient: '', bgImageEnabled: false })
+                        setExtracted(prev => ({ ...prev, previewUrl: '' }))
+                      },
+                    }, bi('清除壁纸', 'Remove')),
+                  ),
+                ),
+                draft.bgImageEnabled && draft.bgImageUrl
+                  ? h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'center', gap: 5 } },
+                      h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi('填充方式', 'Fit')),
+                      [
+                        { k: 'cover', zh: '铺满', en: 'Cover' },
+                        { k: 'top', zh: '顶对齐', en: 'Top' },
+                        { k: 'contain', zh: '完整适应', en: 'Contain' },
+                      ].map(f =>
+                        h('button', {
+                          key: f.k,
+                          type: 'button',
+                          className: 'dnb-diy-chip',
+                          style: draft.bgImageFit === f.k ? { borderColor: 'var(--dnb-accent)', color: 'var(--dnb-accent)', fontWeight: 600 } : null,
+                          onClick: () => updateDraft({ bgImageFit: f.k }),
+                        }, bi(f.zh, f.en))),
+                    )
+                  : null,
+                draft.bgImageEnabled
+                  ? h(
+                      'div',
+                      { className: 'dnb-diy-slider-grid' },
+                      h(
+                        'label',
+                        { className: 'dnb-diy-slider-row' },
+                        h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', minWidth: 46 } }, bi('透明度', 'Opacity')),
+                        h('input', {
+                          type: 'range',
+                          className: 'dnb-diy-range',
+                          min: 6,
+                          max: 80,
+                          step: 1,
+                          value: Math.round((draft.bgImageOpacity || 0.28) * 100),
+                          onChange: e => updateDraft({ bgImageOpacity: Number(e.target.value) / 100 }),
+                        }),
+                        h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-2)', minWidth: 32, textAlign: 'right' } }, `${Math.round((draft.bgImageOpacity || 0.28) * 100)}%`),
+                      ),
+                      h(
+                        'label',
+                        { className: 'dnb-diy-slider-row' },
+                        h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', minWidth: 46 } }, bi('模糊度', 'Blur')),
+                        h('input', {
+                          type: 'range',
+                          className: 'dnb-diy-range',
+                          min: 0,
+                          max: 32,
+                          step: 1,
+                          value: Math.round(draft.bgImageBlur ?? 10),
+                          onChange: e => updateDraft({ bgImageBlur: Number(e.target.value) }),
+                        }),
+                        h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-2)', minWidth: 32, textAlign: 'right' } }, `${Math.round(draft.bgImageBlur ?? 10)}px`),
+                      ),
+                      h(
+                        'label',
+                        { className: 'dnb-diy-slider-row' },
+                        h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', minWidth: 46 } }, bi('压暗护眼', 'Dim')),
+                        h('input', {
+                          type: 'range',
+                          className: 'dnb-diy-range',
+                          min: 0,
+                          max: 65,
+                          step: 1,
+                          value: Math.round((draft.bgImageDim || 0) * 100),
+                          onChange: e => updateDraft({ bgImageDim: Number(e.target.value) / 100 }),
+                        }),
+                        h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-2)', minWidth: 32, textAlign: 'right' } }, `${Math.round((draft.bgImageDim || 0) * 100)}%`),
+                      ),
+                      draft.bgMediaType === 'video'
+                        ? h(
+                            'div',
+                            { style: { display: 'flex', alignItems: 'center', gap: 8, paddingTop: 2 } },
+                            h('button', {
+                              type: 'button',
+                              className: 'dnb-diy-chip',
+                              'data-cui-diy-video-sound': '1',
+                              style: draft.bgVideoMuted === false
+                                ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)', fontWeight: 600 }
+                                : null,
+                              onClick: () => {
+                                const nextMuted = draft.bgVideoMuted === false
+                                const vol = Math.max(0.05, Math.min(1, Number(draft.bgVideoVolume ?? 0.35)))
+                                updateDraft({ bgVideoMuted: nextMuted })
+                                try {
+                                  if (typeof document !== 'undefined') {
+                                    document.querySelectorAll('.dnb-panel > .dnb-bg-video').forEach(el => {
+                                      el.muted = nextMuted
+                                      el.volume = vol
+                                      if (!nextMuted) { try { void el.play() } catch {} }
+                                    })
+                                  }
+                                } catch {}
+                              },
+                            }, draft.bgVideoMuted === false ? bi('声音：开启', 'Sound: ON') : bi('声音：静音', 'Sound: Muted')),
+                            draft.bgVideoMuted === false
+                              ? h(
+                                  'label',
+                                  { className: 'dnb-diy-slider-row', style: { flex: 1 } },
+                                  h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', minWidth: 28 } }, bi('音量', 'Vol')),
+                                  h('input', {
+                                    type: 'range',
+                                    className: 'dnb-diy-range',
+                                    min: 5,
+                                    max: 100,
+                                    step: 1,
+                                    value: Math.round((draft.bgVideoVolume ?? 0.35) * 100),
+                                    onChange: e => {
+                                      const nextVol = Number(e.target.value) / 100
+                                      updateDraft({ bgVideoVolume: nextVol })
+                                      try {
+                                        if (typeof document !== 'undefined') {
+                                          document.querySelectorAll('.dnb-panel > .dnb-bg-video').forEach(el => {
+                                            el.muted = false
+                                            el.volume = nextVol
+                                          })
+                                        }
+                                      } catch {}
+                                    },
+                                  }),
+                                  h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-2)', minWidth: 32, textAlign: 'right' } }, `${Math.round((draft.bgVideoVolume ?? 0.35) * 100)}%`),
+                                )
+                              : null,
+                          )
+                        : null,
+                    )
+                  : null,
+              )
+            : null,
         )
       : null,
 
-    // Mode switcher tabs
-    h(
-      'div',
-      { className: 'dnb-diy-tabs' },
-      h('button', {
-        type: 'button',
-        className: 'dnb-diy-tab',
-        'data-active': mode === 'image' ? '1' : '0',
-        onClick: () => setMode('image'),
-      }, bi('🖼 导入图片调色', '🖼 Image Palette')),
-      h('button', {
-        type: 'button',
-        className: 'dnb-diy-tab',
-        'data-active': mode === 'chief' ? '1' : '0',
-        onClick: () => setMode('chief'),
-      }, bi('✨ 让助手 DIY', '✨ Ask Chief DIY')),
-    ),
-
-      // Mode 1: Import Image Palette Extraction (Zero-dep, instant)
-      mode === 'image'
-        ? h(
-            'div',
-            { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-            h('input', {
-              ref: imageInputRef,
-              type: 'file',
-              accept: 'image/*',
-              style: { display: 'none' },
-              onChange: e => {
-                const file = e.target.files && e.target.files[0]
-                e.target.value = ''
-                void handleExtractImage(file)
-              },
-            }),
-            h(
-              'div',
-              {
-                className: 'dnb-diy-dropzone',
-                'data-over': dropOver ? '1' : '0',
-                onClick: () => imageInputRef.current && imageInputRef.current.click(),
-                onDragOver: e => { e.preventDefault(); setDropOver(true) },
-                onDragLeave: () => setDropOver(false),
-                onDrop: e => {
-                  e.preventDefault()
-                  setDropOver(false)
-                  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]
-                  void handleExtractImage(file)
-                },
-              },
-              extracted.previewUrl
-                ? h('img', { src: extracted.previewUrl, alt: 'preview', className: 'dnb-diy-thumb' })
-                : h(
-                    'div',
-                    {
-                      style: {
-                        width: 48,
-                        height: 48,
-                        borderRadius: 10,
-                        background: 'var(--dnb-accent-soft)',
-                        color: 'var(--dnb-accent)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      },
-                    },
-                    h(Icon, { name: 'image', size: 20 }),
-                  ),
-              h(
-                'div',
-                { style: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 } },
-                h('span', { style: { fontSize: 12, fontWeight: 550, color: 'var(--dnb-text)' } },
-                  extracted.previewUrl
-                    ? bi(`已提取：${extracted.fileName || '图片色卡'}（点此换图）`, `Loaded: ${extracted.fileName || 'image'} (click to replace)`)
-                    : bi('点击选择 / 拖拽 / Ctrl+V 粘贴任意壁纸或截图', 'Drop, paste (Ctrl+V), or browse an image')),
-                h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', lineHeight: 1.4 } },
-                  bi('本地毫秒级智能提色并自动校正深浅对比度，零 Token 消耗。', 'Instant local palette extraction with auto dark/light contrast.')),
-              ),
-            ),
-            extracted.swatches.length > 0
-              ? h(
-                  'div',
-                  { style: { display: 'flex', flexDirection: 'column', gap: 5 } },
-                  h(
-                    'div',
-                    { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
-                    h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } },
-                      bi(`提取到 ${extracted.swatches.length} 枚主色 · 点色卡填入当前选中槽位`, `${extracted.swatches.length} colors extracted · click to assign`)),
-                    h('button', {
-                      type: 'button',
-                      className: 'dnb-diy-chip',
-                      onClick: rotateExtractedCombo,
-                    }, bi('🔀 换一组搭配', '🔀 Shuffle')),
-                  ),
-                  h(
-                    'div',
-                    { className: 'dnb-diy-swatch-row' },
-                    extracted.swatches.map(hex =>
-                      h(
-                        'button',
-                        {
-                          key: hex,
-                          type: 'button',
-                          className: 'dnb-diy-swatch-chip',
-                          title: bi(`点击将 ${hex} 设为当前槽位颜色`, `Use ${hex} for active slot`),
-                          onClick: () => updateDraft({ [activeSlot]: hex, source: 'image' }),
-                        },
-                        h('span', { className: 'dnb-diy-swatch-dot', style: { background: hex } }),
-                        h('span', null, hex),
-                      )),
-                  ),
-                )
-              : null,
-          )
-        : h(
-            // Mode 2: Chief AI DIY Theme Designer
-            'div',
-            { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-            h('input', {
-              ref: aiImageInputRef,
-              type: 'file',
-              accept: 'image/*',
-              style: { display: 'none' },
-              onChange: e => {
-                const file = e.target.files && e.target.files[0]
-                e.target.value = ''
-                void handleAttachAiRefImage(file)
-              },
-            }),
-            h(
-              'div',
-              { className: 'dnb-diy-prompt-chips' },
-              AI_STYLE_INSPIRATIONS.map(item =>
-                h('button', {
-                  key: item.labelEn,
-                  type: 'button',
-                  className: 'dnb-diy-chip',
-                  onClick: () => {
-                    setAiPrompt(item.prompt)
-                    void handleAskChiefDiy(item.prompt)
-                  },
-                }, bi(item.labelZh, item.labelEn))),
-            ),
-            h('textarea', {
-              className: 'dnb-input',
-              rows: 2,
-              value: aiPrompt,
-              placeholder: bi('描述想要的氛围、IP 或色彩感，例如：赛博雨夜樱花、敦煌壁画金青、初音未来薄荷蓝…', 'Describe the vibe or aesthetic, e.g. Kyoto matcha, cyber sakura, Nordic glacier...'),
-              style: { width: '100%', resize: 'vertical', fontSize: 12, padding: '8px 10px' },
-              onChange: e => setAiPrompt(e.target.value),
-              onKeyDown: e => {
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault()
-                  void handleAskChiefDiy()
-                }
-              },
-            }),
-            h(
-              'div',
-              { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
-              h(
-                'div',
-                { style: { display: 'flex', alignItems: 'center', gap: 6 } },
-                h('button', {
-                  type: 'button',
-                  className: 'dnb-pill',
-                  style: { height: 28, padding: '0 10px', fontSize: 11 },
-                  onClick: () => aiImageInputRef.current && aiImageInputRef.current.click(),
-                }, aiRefImage ? bi('🖼 已附参考图', '🖼 Ref attached') : bi('📎 附参考图(可选)', '📎 Ref image (opt)')),
-                aiRefImage
-                  ? h('button', {
-                      type: 'button',
-                      className: 'dnb-ghost-btn',
-                      onClick: () => { setAiRefImage(null); setAiRefSwatches([]) },
-                    }, bi('移除', 'Clear'))
-                  : null,
-              ),
-              h('button', {
-                type: 'button',
-                className: 'dnb-primary-btn',
-                disabled: aiBusy,
-                style: { height: 30, padding: '0 14px', fontSize: 11.5 },
-                onClick: () => void handleAskChiefDiy(),
-              }, aiBusy ? bi('✨ 助手调色中…', '✨ Designing…') : bi('✨ 让助手 DIY', '✨ Ask Chief to DIY')),
-            ),
-            aiStatusNote
-              ? h('div', {
-                  style: {
-                    padding: '6px 9px',
-                    borderRadius: 9,
-                    background: 'var(--dnb-accent-soft)',
-                    color: 'var(--dnb-accent)',
-                    fontSize: 11,
-                    lineHeight: 1.45,
-                  },
-                }, `🎨 ${aiStatusNote}`)
-              : null,
-          ),
-
-      localError
-        ? h('div', { style: { fontSize: 11, color: 'var(--dnb-coral)', padding: '4px 8px', borderRadius: 8, background: 'var(--dnb-coral-soft)' } }, localError)
-        : null,
-
-      // Shared fine-tune controls: Name + 4 Color Pickers + Radius / Glow / Serif
-      h(
-        'div',
-        { style: { display: 'flex', flexDirection: 'column', gap: 7, paddingTop: 4, borderTop: '1px solid var(--dnb-border)' } },
-        h(
+    mode === 'palette'
+      ? h(
           'div',
-          { style: { display: 'flex', alignItems: 'center', gap: 8 } },
-          h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)', flexShrink: 0 } }, bi('主题命名', 'Name')),
+          { className: 'cui-free-palette' },
           h('input', {
-            type: 'text',
-            className: 'dnb-input',
-            value: draft.name,
-            maxLength: 24,
-            placeholder: bi('例如：夜樱私语', 'e.g. Velvet Dawn'),
-            style: { flex: 1, height: 27, fontSize: 11.5, padding: '0 8px' },
-            onChange: e => updateDraft({ name: e.target.value }),
+            ref: aiImageInputRef,
+            type: 'file',
+            accept: 'image/*',
+            style: { display: 'none' },
+            onChange: e => {
+              const file = e.target.files && e.target.files[0]
+              e.target.value = ''
+              void handleAttachAiRefImage(file)
+            },
           }),
-        ),
-        h(
-          'div',
-          { className: 'dnb-diy-color-grid' },
-          colorSlots.map(slot => {
-            const isSel = activeSlot === slot.key
-            return h(
-              'div',
-              {
-                key: slot.key,
-                className: 'dnb-diy-slot-btn',
-                'data-active': isSel ? '1' : '0',
-                onClick: () => setActiveSlot(slot.key),
-              },
-              h('span', { style: { fontSize: 10.5 } }, bi(slot.zh, slot.en)),
-              h('input', {
-                type: 'color',
-                className: 'dnb-diy-color-input',
-                value: draft[slot.key],
-                'aria-label': bi(slot.zh, slot.en),
-                onChange: e => {
-                  setActiveSlot(slot.key)
-                  updateDraft({ [slot.key]: e.target.value, source: 'manual' })
-                },
-              }),
-            )
-          }),
-        ),
-        h(
-          'div',
-          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 4 } },
-            [
-              { k: 'round', zh: '柔润圆角', en: 'Round' },
-              { k: 'medium', zh: '均衡', en: 'Balanced' },
-              { k: 'sharp', zh: '利落', en: 'Crisp' },
-            ].map(r =>
+            { className: 'dnb-diy-prompt-chips' },
+            AI_STYLE_INSPIRATIONS.map(item =>
               h('button', {
-                key: r.k,
+                key: item.labelEn,
+                disabled: aiBusy,
                 type: 'button',
                 className: 'dnb-diy-chip',
-                style: draft.radius === r.k ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)', fontWeight: 600 } : null,
-                onClick: () => updateDraft({ radius: r.k }),
-              }, bi(r.zh, r.en))),
+                onClick: () => {
+                  setAiPrompt(item.prompt)
+                  void handleAskChiefDiy(item.prompt)
+                },
+              }, bi(item.labelZh, item.labelEn))),
           ),
+          h('textarea', {
+            className: 'dnb-input',
+            'aria-label': bi('配色描述', 'Palette description'),
+            rows: 2,
+            value: aiPrompt,
+            placeholder: bi('描述喜欢的颜色或氛围，生成后可直接微调…', 'Describe the vibe or aesthetic, e.g. Kyoto matcha, cyber sakura, Nordic glacier...'),
+            style: { width: '100%', resize: 'vertical', fontSize: 12, padding: '8px 10px' },
+            onChange: e => setAiPrompt(e.target.value),
+            onKeyDown: e => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault()
+                void handleAskChiefDiy()
+              }
+            },
+          }),
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 5 } },
-            h('button', {
-              type: 'button',
-              className: 'dnb-diy-chip',
-              style: draft.ambientGlow ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)' } : null,
-              onClick: () => updateDraft({ ambientGlow: !draft.ambientGlow }),
-            }, bi('✨ 光晕', '✨ Glow')),
-            h('button', {
-              type: 'button',
-              className: 'dnb-diy-chip',
-              style: draft.serifTitle ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)' } : null,
-              onClick: () => updateDraft({ serifTitle: !draft.serifTitle }),
-            }, bi('Aa 书卷体', 'Aa Serif')),
-          ),
-        ),
-        draft.bgImageUrl
-          ? h(
+            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
+            h(
               'div',
-              { className: 'dnb-diy-bg-box' },
-              h(
-                'div',
-                { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
-                h(
-                  'div',
-                  { style: { display: 'flex', alignItems: 'center', gap: 5 } },
-                  h('button', {
-                    type: 'button',
-                    className: 'dnb-diy-chip',
-                    style: draft.bgImageEnabled
-                      ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)', fontWeight: 600 }
-                      : null,
-                    onClick: () => updateDraft({ bgImageEnabled: !draft.bgImageEnabled }),
-                  }, draft.bgImageEnabled ? bi('🖼 原图背景：已开启', '🖼 Backdrop: ON') : bi('🖼 原图背景：已关闭', '🖼 Backdrop: OFF')),
-                  [
-                    { zh: '清晰半透', en: 'Sheer', op: 0.24, blur: 0 },
-                    { zh: '柔光毛玻璃', en: 'Frosted', op: 0.30, blur: 10 },
-                    { zh: '梦幻柔焦', en: 'Dreamy', op: 0.42, blur: 22 },
-                  ].map(p =>
-                    h('button', {
-                      key: p.en,
-                      type: 'button',
-                      className: 'dnb-diy-chip',
-                      style: draft.bgImageEnabled && Math.abs(draft.bgImageOpacity - p.op) < 0.03 && draft.bgImageBlur === p.blur
-                        ? { borderColor: 'var(--dnb-accent)', color: 'var(--dnb-accent)' }
-                        : null,
-                      onClick: () => updateDraft({ bgImageEnabled: true, bgImageOpacity: p.op, bgImageBlur: p.blur }),
-                    }, bi(p.zh, p.en))),
-                ),
-                h(
-                  'div',
-                  { style: { display: 'flex', alignItems: 'center', gap: 6 } },
-                  draft.bgImageMeta && draft.bgImageMeta.width > 0
-                    ? h('span', { style: { fontSize: 10, color: 'var(--dnb-text-3)' } },
-                        `${bi('原画', 'HD')} ${draft.bgImageMeta.width}×${draft.bgImageMeta.height}`)
-                    : null,
-                  h('button', {
-                    type: 'button',
-                    className: 'dnb-ghost-btn',
-                    onClick: () => {
-                      pendingBlobRef.current = null
-                      revokeDraftPreviewUrl()
-                      updateDraft({ bgImageUrl: '', bgImageStorage: '', bgImageMeta: null, bgImageEnabled: false })
-                      setExtracted(prev => ({ ...prev, previewUrl: '' }))
-                    },
-                  }, bi('清除原图', 'Remove')),
-                ),
-              ),
-              draft.bgImageEnabled
-                ? h(
-                    'div',
-                    { className: 'dnb-diy-slider-grid' },
-                    h(
-                      'label',
-                      { className: 'dnb-diy-slider-row' },
-                      h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', minWidth: 42 } }, bi('透明度', 'Opacity')),
-                      h('input', {
-                        type: 'range',
-                        className: 'dnb-diy-range',
-                        min: 6,
-                        max: 80,
-                        step: 1,
-                        value: Math.round((draft.bgImageOpacity || 0.28) * 100),
-                        onChange: e => updateDraft({ bgImageOpacity: Number(e.target.value) / 100 }),
-                      }),
-                      h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-2)', minWidth: 32, textAlign: 'right' } }, `${Math.round((draft.bgImageOpacity || 0.28) * 100)}%`),
-                    ),
-                    h(
-                      'label',
-                      { className: 'dnb-diy-slider-row' },
-                      h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', minWidth: 42 } }, bi('模糊度', 'Blur')),
-                      h('input', {
-                        type: 'range',
-                        className: 'dnb-diy-range',
-                        min: 0,
-                        max: 32,
-                        step: 1,
-                        value: Math.round(draft.bgImageBlur ?? 10),
-                        onChange: e => updateDraft({ bgImageBlur: Number(e.target.value) }),
-                      }),
-                      h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-2)', minWidth: 32, textAlign: 'right' } }, `${Math.round(draft.bgImageBlur ?? 10)}px`),
-                    ),
-                  )
-                : null,
-            )
-          : h(
-              'div',
-              { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 10.5, color: 'var(--dnb-text-3)' } },
-              h('span', null, bi('提示：导入图片后可叠加半透明 / 模糊原图作面板背景。', 'Tip: Upload an image to overlay a sheer or blurred backdrop.')),
-              mode !== 'image'
+              { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+              h('button', {
+                type: 'button',
+                className: 'dnb-pill',
+                style: { height: 28, padding: '0 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 },
+                onClick: () => aiImageInputRef.current && aiImageInputRef.current.click(),
+              },
+              h(Icon, { name: 'image', size: 11.5 }),
+              h('span', null, aiRefImage ? bi('已附参考图', 'Ref attached') : bi('附参考图', 'Ref image'))),
+              aiRefImage
                 ? h('button', {
                     type: 'button',
-                    className: 'dnb-diy-chip',
-                    onClick: () => setMode('image'),
-                  }, bi('+ 导入原图', '+ Add Image'))
+                    className: 'dnb-ghost-btn',
+                    onClick: () => { setAiRefImage(null); setAiRefSwatches([]) },
+                  }, bi('移除', 'Clear'))
                 : null,
             ),
-      ),
-
-      // Palette JSON Export / Import (Issue #7 cross-device portability)
-      h(
-        'div',
-        { className: 'dnb-theme-json-box' },
-        h(
-          'div',
-          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
-          h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } },
-            bi('📦 配色 JSON 备份与跨端分享', '📦 Palette JSON Backup & Share')),
-          h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 5 } },
             h('button', {
               type: 'button',
-              className: 'dnb-diy-chip',
-              onClick: () => void handleExportColorJson(),
-            }, bi('📋 复制配色 JSON', '📋 Copy JSON')),
-            h('button', {
-              type: 'button',
-              className: 'dnb-diy-chip',
-              onClick: () => setJsonBoxOpen(v => !v),
-            }, jsonBoxOpen ? bi('收起导入框', 'Hide JSON') : bi('📥 导入配色 JSON', '📥 Import JSON')),
-          ),
-        ),
-        jsonBoxOpen
-          ? h(
-              'div',
-              { style: { display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 } },
-              h('textarea', {
-                className: 'dnb-input',
-                rows: 3,
-                value: jsonImportText,
-                placeholder: bi('在此粘贴配色 JSON（支持跨浏览器/跨主机迁移共享）…', 'Paste palette JSON here...'),
-                style: { width: '100%', fontFamily: 'var(--dnb-font-mono, monospace)', fontSize: 11, padding: '6px 8px', resize: 'vertical' },
-                onChange: e => setJsonImportText(e.target.value),
-              }),
-              h(
-                'div',
-                { style: { display: 'flex', justifyContent: 'flex-end', gap: 6 } },
-                h('button', {
-                  type: 'button',
-                  className: 'dnb-pill',
-                  style: { height: 26, fontSize: 11 },
-                  onClick: handleImportColorJson,
-                }, bi('解析并实时预览', 'Apply JSON Preview')),
-              ),
-            )
-          : null,
-      ),
-
-      // Compact live mini preview
-      h(
-        'div',
-        { className: 'dnb-diy-preview' },
-        h(
-          'div',
-          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11 } },
-          h('span', { style: { fontFamily: 'var(--dnb-font-display)', fontWeight: 600, color: 'var(--dnb-text)' } },
-            `${draft.name || bi('自定义主题', 'Custom')} · ${bi('实时双模预览', 'Live Preview')}`),
-          h('span', { style: { color: 'var(--dnb-amber)', fontSize: 10.5 } }, '● ' + bi('暖徽章', 'Warm')),
-        ),
-        h(
-          'div',
-          { className: 'dnb-diy-preview-card' },
-          h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 6 } },
-            h('span', {
-              style: {
-                padding: '2px 7px',
-                borderRadius: 'var(--dnb-radius-pill)',
-                background: 'var(--dnb-sage-soft)',
-                color: 'var(--dnb-sage)',
-                fontSize: 10.5,
-                fontWeight: 500,
-              },
-            }, bi('推进正常', 'Active')),
-            h('span', { style: { fontSize: 11, color: 'var(--dnb-text-2)' } }, bi('正文对照清晰', 'Readable text')),
-          ),
-          h('span', {
-            style: {
-              padding: '3px 9px',
-              borderRadius: 'var(--dnb-radius-pill)',
-              background: 'var(--dnb-primary-bg)',
-              color: 'var(--dnb-primary-fg)',
-              fontSize: 10.5,
-              fontWeight: 600,
+              className: 'dnb-primary-btn',
+              disabled: aiBusy,
+              style: { height: 30, padding: '0 14px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 5 },
+              onClick: () => handleAskChiefDiy(),
             },
-          }, bi('主按钮', 'Primary')),
-        ),
-      ),
+            h(Icon, { name: 'sparkles', size: 12 }),
+            h('span', null, aiBusy ? bi('助手调色中…', 'Designing…') : bi('AI 生成配色', 'Generate palette'))),
+          ),
+          aiStatusNote
+            ? h('div', {
+                style: {
+                  padding: '6px 9px',
+                  borderRadius: 9,
+                  background: 'var(--dnb-accent-soft)',
+                  color: 'var(--dnb-accent)',
+                  fontSize: 11,
+                  lineHeight: 1.45,
+                },
+              }, aiStatusNote)
+            : null,
+          h(
+            'div',
+            { className: 'dnb-diy-color-grid' },
+            colorSlots.map(slot => {
+              const isSel = activeSlot === slot.key
+              return h(
+                'div',
+                {
+                  key: slot.key,
+                  className: 'dnb-diy-slot-btn',
+                  'data-active': isSel ? '1' : '0',
+                  onClick: () => setActiveSlot(slot.key),
+                },
+                h('span', { style: { fontSize: 11 } }, bi(slot.zh, slot.en)),
+                h('input', {
+                  disabled: aiBusy,
+                  type: 'color',
+                  className: 'dnb-diy-color-input',
+                  value: draft[slot.key],
+                  'aria-label': bi(slot.zh, slot.en),
+                  onChange: e => {
+                    setActiveSlot(slot.key)
+                    updateDraft({ [slot.key]: e.target.value, source: 'manual' })
+                  },
+                }),
+              )
+            }),
+          ),
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+            h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)', flexShrink: 0 } }, bi('主题命名', 'Name')),
+            h('input', {
+              type: 'text',
+              className: 'dnb-input',
+              value: draft.name,
+              maxLength: 24,
+              placeholder: bi('例如：护眼柔绿', 'e.g. Eye-Care Green'),
+              style: { flex: 1, height: 27, fontSize: 11.5, padding: '0 8px' },
+              onChange: e => updateDraft({ name: e.target.value }),
+            }),
+          ),
+          extracted.swatches.length > 0
+            ? h(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: 5 } },
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
+                  h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } },
+                    bi(`壁纸主色 (${extracted.swatches.length}) · 点色卡填入当前槽位`, `Image swatches (${extracted.swatches.length}) · click to assign`)),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-diy-chip',
+                    onClick: rotateExtractedCombo,
+                  },
+                  h(Icon, { name: 'refresh', size: 11 }),
+                  h('span', null, bi('换一组', 'Shuffle'))),
+                ),
+                h(
+                  'div',
+                  { className: 'dnb-diy-swatch-row' },
+                  extracted.swatches.map(hex =>
+                    h(
+                      'button',
+                      {
+                        key: hex,
+                        type: 'button',
+                        className: 'dnb-diy-swatch-chip',
+                        title: bi(`点击将 ${hex} 设为当前槽位颜色`, `Use ${hex} for active slot`),
+                        onClick: () => updateDraft({ [activeSlot]: hex, source: 'image' }),
+                      },
+                      h('span', { className: 'dnb-diy-swatch-dot', style: { background: hex } }),
+                      h('span', null, hex),
+                    )),
+                ),
+              )
+            : null,
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 4 } },
+              [
+                { k: 'round', zh: '柔润圆角', en: 'Round' },
+                { k: 'medium', zh: '均衡', en: 'Balanced' },
+                { k: 'sharp', zh: '利落', en: 'Crisp' },
+              ].map(r =>
+                h('button', {
+                  key: r.k,
+                  type: 'button',
+                  className: 'dnb-diy-chip',
+                  style: draft.radius === r.k ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)', fontWeight: 600 } : null,
+                  onClick: () => updateDraft({ radius: r.k }),
+                }, bi(r.zh, r.en))),
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 5 } },
+              h('button', {
+                type: 'button',
+                className: 'dnb-diy-chip',
+                style: draft.ambientGlow ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)' } : null,
+                onClick: () => updateDraft({ ambientGlow: !draft.ambientGlow }),
+              }, bi('光晕', 'Glow')),
+              h('button', {
+                type: 'button',
+                className: 'dnb-diy-chip',
+                style: draft.serifTitle ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)' } : null,
+                onClick: () => updateDraft({ serifTitle: !draft.serifTitle }),
+              }, bi('书卷体', 'Serif')),
+            ),
+          ),
+        )
+      : null,
 
-      // Footer
+    localError
+      ? h('div', { style: { fontSize: 11, color: 'var(--dnb-coral)', padding: '4px 8px', borderRadius: 8, background: 'var(--dnb-coral-soft)' } }, localError)
+      : null,
+
+    // Palette JSON Export / Import (only in standalone modal; embedded hub has unified Import/Export bar)
+    !embedded
+      ? h(
+          'div',
+          { className: 'dnb-theme-json-box' },
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
+            h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } },
+              bi('配色 JSON 备份与跨端分享', 'Palette JSON Backup & Share')),
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 5 } },
+              h('button', {
+                type: 'button',
+                className: 'dnb-diy-chip',
+                onClick: () => void handleExportColorJson(),
+              }, bi('复制 JSON', 'Copy JSON')),
+              h('button', {
+                type: 'button',
+                className: 'dnb-diy-chip',
+                onClick: () => setJsonBoxOpen(v => !v),
+              }, jsonBoxOpen ? bi('收起', 'Hide') : bi('导入 JSON', 'Import JSON')),
+            ),
+          ),
+          jsonBoxOpen
+            ? h(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 } },
+                h('textarea', {
+                  className: 'dnb-input',
+                  rows: 3,
+                  value: jsonImportText,
+                  placeholder: bi('在此粘贴配色 JSON…', 'Paste palette JSON here...'),
+                  style: { width: '100%', fontFamily: 'var(--dnb-font-mono, monospace)', fontSize: 11, padding: '6px 8px', resize: 'vertical' },
+                  onChange: e => setJsonImportText(e.target.value),
+                }),
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'flex-end', gap: 6 } },
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-pill',
+                    style: { height: 26, fontSize: 11 },
+                    onClick: handleImportColorJson,
+                  }, bi('解析并实时预览', 'Apply JSON Preview')),
+                ),
+              )
+            : null,
+        )
+      : null,
+
+    // Compact live mini preview
+    h(
+      'div',
+      { className: 'dnb-diy-preview' },
+      (draft.bgImageEnabled && draft.bgImageUrl && draft.bgMediaType === 'video')
+        ? h('video', {
+            key: draft.bgImageUrl,
+            className: 'dnb-bg-video',
+            src: draft.bgImageUrl,
+            autoPlay: true,
+            loop: true,
+            muted: true,
+            playsInline: true,
+            'aria-hidden': 'true',
+          })
+        : null,
       h(
         'div',
-        { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 2, flexWrap: 'wrap' } },
-        h('button', {
-          type: 'button',
-          className: 'dnb-ghost-btn',
-          onClick: () => {
-            pendingBlobRef.current = null
-            revokeDraftPreviewUrl()
-            setDraft(normalizeCustomSkinConfig(DEFAULT_CUSTOM_SKIN))
-            setExtracted({ swatches: [], previewUrl: '', fileName: '' })
-            setAiStatusNote('')
-            setLocalError('')
-          },
-        }, bi('恢复默认', 'Reset')),
+        { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11 } },
+        h('span', { style: { fontFamily: 'var(--dnb-font-display)', fontWeight: 600, color: 'var(--dnb-text)' } },
+          `${draft.name || bi('自定义主题', 'Custom')} · ${bi('实时预览', 'Live Preview')}`),
+        h('span', { style: { color: 'var(--dnb-amber)', fontSize: 10.5 } },
+          hasActiveWallpaper && draft.bgImageEnabled
+            ? (draft.bgMediaType === 'video' ? bi('● 动态壁纸', '● Live Video') : bi('● 含壁纸', '● Wallpaper'))
+            : bi('● 纯色', '● Solid')),
+      ),
+      h(
+        'div',
+        { className: 'dnb-diy-preview-card' },
         h(
           'div',
           { style: { display: 'flex', alignItems: 'center', gap: 6 } },
-          h('button', {
-            type: 'button',
-            className: 'dnb-pill',
-            onClick: cancelAndClose,
-          }, embedded ? bi('取消回滚', 'Revert') : bi('取消', 'Cancel')),
-          h('button', {
-            type: 'button',
-            className: 'dnb-primary-btn',
-            onClick: handleSaveAndApply,
-          }, bi('保存并应用', 'Save & Apply')),
+          h('span', {
+            style: {
+              padding: '2px 7px',
+              borderRadius: 'var(--dnb-radius-pill)',
+              background: 'var(--dnb-sage-soft)',
+              color: 'var(--dnb-sage)',
+              fontSize: 10.5,
+              fontWeight: 500,
+            },
+          }, bi('推进正常', 'Active')),
+          h('span', { style: { fontSize: 11, color: 'var(--dnb-text-2)' } }, bi('正文对照清晰', 'Readable text')),
         ),
+        h('span', {
+          style: {
+            padding: '3px 9px',
+            borderRadius: 'var(--dnb-radius-pill)',
+            background: 'var(--dnb-primary-bg)',
+            color: 'var(--dnb-primary-fg)',
+            fontSize: 10.5,
+            fontWeight: 600,
+          },
+        }, bi('主按钮', 'Primary')),
       ),
+    ),
+
+    // Footer
+    h(
+      'div',
+      { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 2, flexWrap: 'wrap' } },
+      h('button', {
+        type: 'button',
+        className: 'dnb-ghost-btn',
+        onClick: () => {
+          pendingBlobRef.current = null
+          revokeDraftPreviewUrl()
+          setDraft(normalizeCustomSkinConfig(DEFAULT_CUSTOM_SKIN))
+          setExtracted({ swatches: [], previewUrl: '', fileName: '', palette: null })
+          setAiStatusNote('')
+          setLocalError('')
+        },
+      }, bi('恢复默认', 'Reset')),
+      h(
+        'div',
+        { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+        h('button', {
+          type: 'button',
+          className: 'dnb-pill',
+          onClick: cancelAndClose,
+        }, embedded ? bi('取消回滚', 'Revert') : bi('取消', 'Cancel')),
+        h('button', {
+          type: 'button',
+          className: 'dnb-primary-btn',
+          onClick: handleSaveAndApply,
+        }, bi('保存并应用', 'Save & Apply')),
+      ),
+    ),
   )
 
   if (embedded) {

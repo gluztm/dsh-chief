@@ -349,6 +349,16 @@ export function listGuardWalls({ cwd = '' } = {}) {
   }))
 }
 
+const MERGED_TITLE_HEAD_RE = /^\s*.+?合集\s*（\s*\d+\s*合\s*1\s*）\s*[：:]?\s*/
+const MERGED_TITLE_INNER_RE = /[^\s+：:（）]*合集\s*（\s*\d+\s*合\s*1\s*）\s*[：:]?\s*/g
+
+function flattenMergedWallTitle(title) {
+  const s = clampStr(title || '', 200)
+  if (!MERGED_TITLE_HEAD_RE.test(s)) return s ? [s] : []
+  return s.replace(MERGED_TITLE_HEAD_RE, '').replace(MERGED_TITLE_INNER_RE, '')
+    .split(/\s*\+\s*/).map(x => x.replace(/\s*等\s*$/, '').trim()).filter(Boolean)
+}
+
 function mergeSameTypeWallGroup(group, customTitle, cwd, now) {
   if (!Array.isArray(group) || group.length < 2) {
     return { ok: false, error: '合并同类物理驻墙需要至少 2 条同类型规则' }
@@ -380,10 +390,18 @@ function mergeSameTypeWallGroup(group, customTitle, cwd, now) {
   }
 
   const typeLabel = GUARD_WALL_TYPE_LABELS[ruleType] || ruleType
-  const uniqueTitles = [...new Set(group.map(w => clampStr(w.title || '', 36)).filter(Boolean))]
-  const previewTitles = uniqueTitles.slice(0, 2).join(' + ') + (uniqueTitles.length > 2 ? ' 等' : '')
-  const finalTitle = clampStr(customTitle || '', 100)
-    || clampStr(`${typeLabel}合集（${group.length} 合 1）${previewTitles ? '：' + previewTitles : ''}`, 100)
+  const leafTitles = [...new Set(group.flatMap(w => flattenMergedWallTitle(w.title)).map(t => clampStr(t, 36)).filter(Boolean))]
+  const titleHead = `${typeLabel}合集（${group.length} 合 1）`
+  let preview = ''
+  let shown = 0
+  for (const t of leafTitles) {
+    const next = preview ? `${preview} + ${t}` : t
+    if (titleHead.length + 1 + next.length + 2 > 100) break
+    preview = next
+    shown += 1
+  }
+  const autoTitle = preview ? `${titleHead}：${preview}${shown < leafTitles.length ? ' 等' : ''}` : titleHead
+  const finalTitle = clampStr(customTitle || '', 100) || autoTitle
   const uniqueReasons = [...new Set(group.map(w => clampStr(w.reason || '', 120)).filter(Boolean))]
   const mergedReason = clampStr(uniqueReasons.join('；'), 200)
   const earliestCreated = group.reduce((min, w) => {

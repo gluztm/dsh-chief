@@ -432,7 +432,7 @@ export function HazardHaltModal({ view }) {
       h(
         'div',
         { style: { fontSize: 11.5, color: 'var(--dnb-text-2)', lineHeight: 1.45 } },
-        '已自动关闭「⚡ 强介入」与自动续跑，请排查后再决定是否重启。',
+        '已自动关闭「⚡ 强介入」与自动恢复，请排查后再决定是否重启。',
       ),
       h(
         'div',

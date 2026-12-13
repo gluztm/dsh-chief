@@ -807,7 +807,7 @@ export const CSS_BASE = `
   }
 
   /* Inputs & Areas */
-  .dnb-input, .dnb-area, .dnb-textarea {
+  .dnb-input, .dnb-select, .dnb-area, .dnb-textarea {
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
@@ -824,20 +824,25 @@ export const CSS_BASE = `
   .dnb-input::placeholder, .dnb-area::placeholder, .dnb-textarea::placeholder {
     color: var(--dnb-text-3);
   }
-  .dnb-input:focus, .dnb-area:focus, .dnb-textarea:focus {
+  .dnb-input:focus, .dnb-select:focus, .dnb-area:focus, .dnb-textarea:focus {
     border-color: var(--dnb-accent);
   }
   select.dnb-input,
+  select.dnb-select,
   .dnb-panel select.dnb-input,
+  .dnb-panel select.dnb-select,
   .dnb-panel select.cui-ns-input {
     padding: 0 26px 0 10px;
+    height: 30px;
     min-height: 30px;
     line-height: 1.35;
     vertical-align: middle;
   }
   .dnb-input option,
+  .dnb-select option,
   .dnb-area option,
   select.dnb-input option,
+  select.dnb-select option,
   .dnb-panel select option {
     background-color: var(--dnb-popover, #252528);
     color: var(--dnb-text, #f2f2f7);

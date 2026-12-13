@@ -23,8 +23,11 @@ import {
   clamp,
   cleanMultiline,
   ensureWorkspace,
+  ensureMissionWorkspace,
+  getMissionWorkspace,
   hasValidChiefRiskAck,
   isChiefSessionEnabled,
+  isMissionRetiredSession,
   loadChiefState,
   mutateChiefState,
   nextId,
@@ -138,9 +141,10 @@ export function getAdvisorConsultState(rootSessionId = '') {
   }
   const state = loadChiefState()
   const enabled = isChiefSessionEnabled(state, rootId)
+  const retired = isMissionRetiredSession(rootId)
   const cfg = resolveWorkspaceConfig(state, rootId)
-  const ws = state.workspaces && state.workspaces[rootId] ? state.workspaces[rootId] : null
-  const history = enabled && ws && Array.isArray(ws.advisorConsults)
+  const ws = getMissionWorkspace(state, rootId)
+  const history = (enabled || retired) && ws && Array.isArray(ws.advisorConsults)
     ? ws.advisorConsults.slice(-12)
     : []
   return {
@@ -183,7 +187,7 @@ function appendConsultRecordToWorkspace(rootId, record) {
   const norm = normalizeAdvisorConsultRecord(record)
   if (!norm) return null
   mutateChiefState((s) => {
-    const w = ensureWorkspace(s, rootId)
+    const w = ensureMissionWorkspace(s, rootId)
     if (!Array.isArray(w.advisorConsults)) w.advisorConsults = []
     const prevIdx = w.advisorConsults.findIndex(x => x && x.id === norm.id)
     if (prevIdx >= 0) w.advisorConsults[prevIdx] = norm
@@ -209,6 +213,7 @@ export async function consultChiefAdvisor(deps, {
   turn = undefined,
   signal = null,
   timeoutMs = 0,
+  bypassThrottle = false,
 } = {}) {
   const rawSid = String(sessionId || (callerAgent && callerAgent.id) || '').trim()
   const rootId = (deps && typeof deps.resolveRootSessionId === 'function' ? deps.resolveRootSessionId(rawSid, callerAgent) : '') || rawSid
@@ -224,7 +229,7 @@ export async function consultChiefAdvisor(deps, {
   const cleanStage = Object.prototype.hasOwnProperty.call(ADVISOR_CONSULT_STAGES, rawStage) ? rawStage : 'general'
   const stageLabel = ADVISOR_CONSULT_STAGES[cleanStage]
 
-  const ws = (state.workspaces && state.workspaces[rootId]) || null
+  const ws = getMissionWorkspace(state, rootId) || (state.workspaces && state.workspaces[rootId]) || null
   const effCfg = resolveWorkspaceConfig(state, rootId)
   const explicitRef = String(effCfg.modelRef || '').trim()
   const hasExplicitAdvisor = Boolean(explicitRef)
@@ -299,36 +304,39 @@ export async function consultChiefAdvisor(deps, {
   } catch {}
 
   const consultNow = Date.now()
-  const throttleCheck = checkConsultThrottle(rootId, cleanStage, consultNow)
-  if (throttleCheck.throttled) {
-    mutateChiefState((s) => {
-      const w = ensureWorkspace(s, rootId)
-      pushAuditToWs(w, {
-        mode: permMode,
-        stage: 'advisor_consult',
-        decision: 'throttled',
-        operation: 'advisor.consult_throttled',
-        target: cleanStage,
+  if (!bypassThrottle) {
+    const throttleCheck = checkConsultThrottle(rootId, cleanStage, consultNow)
+    if (throttleCheck.throttled) {
+      mutateChiefState((s) => {
+        const w = ensureWorkspace(s, rootId)
+        pushAuditToWs(w, {
+          mode: permMode,
+          stage: 'advisor_consult',
+          decision: 'throttled',
+          operation: 'advisor.consult_throttled',
+          target: cleanStage,
+          reason: throttleCheck.reason,
+          outcome: 'throttled',
+          by: clamp(by, 32) || 'lead',
+        }, rootId)
+      })
+      return stripUndefinedDeep({
+        ok: true,
+        available: false,
+        throttled: true,
+        stage: cleanStage,
+        stageLabel,
+        sameAsLeadModel,
         reason: throttleCheck.reason,
-        outcome: 'throttled',
-        by: clamp(by, 32) || 'lead',
-      }, rootId)
-    })
-    return stripUndefinedDeep({
-      ok: true,
-      available: false,
-      throttled: true,
-      stage: cleanStage,
-      stageLabel,
-      sameAsLeadModel,
-      reason: throttleCheck.reason,
-      advice: '近期刚完成过顾问会诊（触发防刷屏节制阀），请先基于已有建议与实证直接推进，稍后再在真正需要的关键关口复核。',
-    })
+        advice: '近期刚完成过顾问把关（触发防刷屏节制阀），请先基于已有建议与实证直接推进，稍后再在真正需要的关键关口复核。',
+      })
+    }
   }
   recordConsultThrottle(rootId, cleanStage, consultNow)
 
   let prevConsultText = ''
-  const chatList = Array.isArray(ws && ws.chat) ? ws.chat : []
+  const riverWs = getMissionWorkspace(state, rootId) || ws
+  const chatList = Array.isArray(riverWs && riverWs.chat) ? riverWs.chat : []
   for (let i = chatList.length - 1; i >= 0; i -= 1) {
     const ch = chatList[i]
     if (ch && ch.kind === 'consult' && ch.text) {
@@ -572,15 +580,16 @@ export async function consultChiefAdvisor(deps, {
 
   mutateChiefState((s) => {
     const w = ensureWorkspace(s, rootId)
-    w.chat.push({
+    const rw = ensureMissionWorkspace(s, rootId)
+    rw.chat.push({
       id: nextId('chat'),
       role: 'chief',
       kind: 'consult',
-      text: `【🩺 顾问会诊 · ${stageLabel}】\n${cleanAdvice}`,
-      actions: ['🩺 顾问会诊'],
+      text: `【🩺 顾问把关 · ${stageLabel}】\n${cleanAdvice}`,
+      actions: ['🩺 顾问把关'],
       at: finishedAt,
     })
-    if (w.chat.length > CHAT_CAP) w.chat = w.chat.slice(-CHAT_CAP)
+    if (rw.chat.length > CHAT_CAP) rw.chat = rw.chat.slice(-CHAT_CAP)
     pushAuditToWs(w, {
       mode: permMode,
       stage: 'advisor_consult',
@@ -636,7 +645,7 @@ export function submitAdvisorSupportRequest(deps, {
   }
 
   const effCfg = resolveWorkspaceConfig(state, rootId)
-  const ws = (state.workspaces && state.workspaces[rootId]) || null
+  const ws = getMissionWorkspace(state, rootId) || (state.workspaces && state.workspaces[rootId]) || null
   const permMode = normalizePermissionMode(effCfg.permissionMode, {
     requireAck: true,
     hasChiefRiskAck: hasValidChiefRiskAck(ws),

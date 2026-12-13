@@ -2,12 +2,12 @@
 
 # DSH 参谋长 (`dsh-chief`)
 
-**DeepSeek Harness（DSH）安全督导与参谋插件：默认静默零打扰、五套主题与摸头三档说话频率、关键关口自主顾问会诊、常驻认知桌面调容、改文件前物理拦险、记忆与工程档案分家，离开座位还能语音播报与 6 通道传呼。**
+在 DeepSeek Harness（DSH）里写代码时，参谋长帮你看懂进度、检查风险。对话太长了，可以带着已保存的进度换个对话继续。
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/zh/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
 <!-- HERO_BANNER_SLOT: replace this image when the next-gen custom hero artwork is ready -->
-<img src="assets/hero-banner.webp?v=2.5.0" alt="dsh-chief v2.6.0 深海琉璃虎鲸与棱镜安全护盾主视觉" width="100%" />
+<img src="assets/hero-banner.webp?v=3.0.0" alt="dsh-chief v3.0.0 深海琉璃虎鲸与棱镜安全护盾主视觉" width="100%" />
 
 <sub>普通窗口默认零介入 · 新会话 L0 只读 · 0 外部依赖 · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">B 站实机演示 (BV1Fksq6iEw8)</a></sub>
 
@@ -19,15 +19,30 @@
 
 ## 这是什么？
 
-在 DeepSeek Harness（DSH）中，主对话 AI 负责读代码、写文件、跑命令；**`DSH 参谋长`** 驻守右侧栏或顶部大屏，担任不抢主对话风头的**「安全员 + 长任务督导」**。
+主对话负责干活。参谋长在旁边帮你看三件事。
 
-- **普通窗口零介入**：不点「在本会话启用」，绝不注入提示词、不写看板文件、不拦截日常聊天。
+- **做到哪了？** 在主页查看进度和卡点。
+- **还有什么不放心？** 点「检查风险」，让顾问再看一遍。
+- **下次怎么接着做？** 打开「任务线」，选择「在新对话中继续」即可带走进度。
+
+<details>
+<summary>展开查看进阶功能</summary>
+
+- **前端双轨制：「✨ 精简模式（默认）」×「⚡ 专家模式」（`v3.0.0`）**：首次打开默认进入清爽大字精简视图（仅保留主页 / 任务 / 任务线 3 个核心入口与白话工作方式切换），点顶栏胶囊一键切入「⚡ 专家模式」即可解锁 L0–L3 细粒度权限、安全拦截墙、边栏图标平滑实时拖拽 DIY 与全套专业控制台。
+- **用「任务线」换新对话继续工作（`v3.0.0`）**：将常驻看板、三层档案柜与参谋私聊绑定在逻辑任务线上，通过三层可视卡片呈现「目标进度 → 多段接力时间线 → 跨窗协同拓扑」；上下文变长时一键切到全新 0 历史对话原地继续，旧对话锁定只读归档且绝不改动原生日志，支持可逆归档与同仓库认领横幅联动。
+- **开放 STT 语音识别（`v3.0.0`）**：支持 `dsh-local` / `openai-compatible`（OpenAI、Groq、硅基流动、`faster-whisper`）/ `local-http` 自定义适配器 / `deepseek` / 插件扩展与 `auto` 兜底链，支持**唤醒检测独立轻量通道**与一键探测连通（公共契约详见 [docs/contracts/](docs/contracts/README.md)）。
+- **外接 DIY 工坊、边栏实时拖拽 & 记忆工作区隔离（`v3.0.0`）**：内置「社区 / 皮肤壁纸 / 插件」三页签工坊与桌面端一键装卫星插件，支持本地静态图/GIF/MP4 动态视频壁纸（含可选声音与音量）及 5 套主题边栏图标滑块实时换位 DIY；关闭记忆总开关时联动停用主对话摘要记忆注入（避免与第三方记忆插件冲突），自带记事本支持「全局 `MEMORY.md` + 本项目工作区」双层物理隔离。
+- **普通窗口零介入**：默认未启用时，绝不注入提示词、不写看板文件、不拦截日常聊天。
 - **默认 `L0` 只读 + 硬拦截**：删盘、强推、符号链接或相对路径偷读 `.env` / 私钥，执行前直接物理拦下。
 - **记忆与档案正交分家**：个人习惯在参谋侧 `0` 字节隔离，工程定论靠 `2,400T` 认知桌面按需拉取；支持隔夜冷对话压缩（不伤热 KV 缓存）与已完成子代理联动归档收纳。
-- **Phase 2 伴侣扩展总线 (`dsh-chief.extension/v1`)**：开放 Pipe A 工程扩展上下文槽、Pipe B 伴侣对话与 `vibe` 记忆频道、13 类脱敏生命周期事件流及官方 Child Slots，带一键断开总闸与免打扰模式（不装任何伴侣插件同样开箱完整）。
+- **卫星扩展总线 (`dsh-chief.extension/v1`)**：开放 Pipe A 工程扩展上下文槽、Pipe B 卫星对话与 `vibe` 记忆频道、15 类脱敏生命周期事件流及官方 Child Slots，带一键断开总闸与免打扰模式（不装任何卫星插件同样开箱完整）。
 - **省钱且随时急停**：`关停 / 巡检` 空闲 `0` 后台调用；输入栏红钮 `⏹ 急停` 一键打断所有后台动作。
 
-> **工作流**：你下达任务 ──▶ 主对话 AI 干活 ──▶ 参谋长执行前检查 ──▶ 安全放行 / 弹窗确认 / 硬拦下（顺手留档）
+</details>
+
+需要现成的规则时，到 DIY 工坊的「社区 → 拦截墙」选包。安装后，在本地工坊或规矩页的「已安装预设包」查看生效范围。点条件数量展开详情，选择范围可暂停或重新启用，点「删除」立即移除。删除只影响本地这条规则，不会删除社区原包，也不会关闭内置安全检查。
+
+> 参谋长的权限只约束参谋长。主对话、子代理和外部工具可能有各自的写入权限。
 
 ---
 
@@ -37,8 +52,11 @@
    ```bash
    dsh plugin --profile desktop add dsh-chief
    ```
-2. **打开面板**：刷新或重启 DSH，点击工作区右上角 `✦ DSH 参谋长` 图标（新会话默认保持「已静音 · 0 字节隔离」，点 **`立即唤醒`** 即进入「主页」工作台，支持切到顶部大屏模式）。
-3. **挑一个预设开始用**：点顶栏 `⋯` → 偏好设置选 **🤝 日常协作**（或保持新会话默认 `L0 只读`，主对话遇到卡点或在动手/换方案/完工前也能自动请助手做只读顾问会诊）；点顶栏助手昵称「摸头」可切换 **沉默 / 关键点插话 / 话痨** 三档频率，右侧唯一状态胶囊一键管免打扰、模式与用量，随时可点右下角红色 `⏹ 急停`。
+2. **打开面板**。刷新或重启 DSH，点右上角「DSH 参谋长」。新对话默认未启用，点「启用助手」开始。停用助手也会关闭本对话的插件拦截。
+3. **试一次只读检查**。在精简模式的主页点「认识这个项目」，已有进度时可点「检查风险」。这些按钮会直接发起模型请求，可能产生用量。
+4. **按需调整权限**。点输入框左下角的工作方式。只想听建议就选「只读旁观」。切换精简或专家模式只改变界面。
+
+在「协同」里直接给 Codex 派单时，默认使用本机只读模式，不自动转交。需要改文件时勾选「允许修改文件」。只读派单需要本机 Codex CLI 和可用的本机登录，插件会将 OpenAI 和 Azure 的 API 密钥环境变量置空。发送结果不明时，先查看运行记录，避免重复执行。
 
 <details>
 <summary>更多安装方式（GitHub / 预构建包）与宿主版本兼容表</summary>
@@ -47,8 +65,8 @@
 # 从 GitHub main 最新代码直接安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v2.6.0 预构建 Release 包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.6.0/dsh-chief-2.6.0.tgz
+# 安装 v3.0.0 预构建 Release 包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.0.0/dsh-chief-3.0.0.tgz
 ```
 
 | DeepSeek Harness (DSH) 版本 | 面板 / 看板 / 三层档案 / 安全拦截 | 命名子代理树 (`task.dispatch` / `team.*`) | 说明 |
@@ -63,7 +81,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 ## 10 秒选对预设
 
-点顶栏 `⋯` → 偏好设置（或宿主原生设置）即可切换三档场景预设（`L0–L3` 写权限与后台运行模式独立受控），状态胶囊可一键切换免打扰与运行模式：
+从输入框左下角选择工作方式。专家模式还可分别调整写入权限和后台运行方式。
 
 | 你的场景 | 选这个预设 | 它会做什么 | 后台额外花钱吗？ |
 | :--- | :--- | :--- | :--- |
@@ -176,13 +194,13 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>模块架构、5 个模型工具与本地安全边界（v2.6.0）</summary>
+<summary>模块架构、5 个模型工具与本地安全边界（v3.0.0）</summary>
 
-`v2.6.0` 采用 **74 个后端模块 + 87 个前端模块**（0 外部 npm 依赖、无环依赖、无 `export let`），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** 与 **[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)**。
+`v3.0.0` 采用 **77 个后端模块 + 91 个前端模块**（0 外部 npm 依赖、无环依赖、无 `export let`），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** 与 **[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)**。
 
 | 分层 | 模块范围 | 关键边界与机制 |
 | :--- | :--- | :--- |
-| **前端视图 (`src/client/`)** | `87` 模块（含 `v3/` 五套主题与单层静态毛玻璃、`compaction-divider`、`blocker-bar`、`markdown` 渲染、`extension-slots` 等） | 右侧栏与顶部大屏双形态；36 条同源环回 API（三代 fail-closed 鉴权 `401/403`） |
+| **前端视图 (`src/client/`)** | `91` 模块（含 `v3/` 五套主题与单层静态毛玻璃、`mission-room`、`diy-workshop`、`stt-settings`、`blocker-bar`、`markdown` 渲染等） | 右侧栏与顶部大屏双形态；38 条同源环回 API（三代 fail-closed 鉴权 `401/403`） |
 | **安全与存储内核 (`src/server/safety/` 等)** | `src/server/safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
 | **扩展总线与长程防膨胀 (`src/server/extensions/` 等)** | `extension-bus.js`、`hygiene-cold-compact.js`、`hygiene-subagent-retire.js`、`src/server/memory/*` | Pipe A 工程槽 / Pipe B 0 字节隔离、冷对话三阶段压缩与零破坏子代理归档；纯内存零 Token `liveToolActivity` |
 

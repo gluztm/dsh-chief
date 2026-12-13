@@ -25,7 +25,7 @@ const SAFETY_MD5 = {
   'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
   'src/server/safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
   'src/server/safety/command-analyzer.js': 'e8756b7ef41d94ba219f762b7563f014',
-  'src/server/safety/guard-walls.js': '37c4811f24e6acd4471f26ed0e1889b8',
+  'src/server/safety/guard-walls.js': '0eba862d8e2571fa5a89970f61d35363',
   'src/server/safety/index.js': '3c9661bd7e281b911413493982a71cce',
   'src/server/safety/invariant-guards.js': '1f03c39765f1400e265f0fe4d1799de7',
   'src/server/safety/path-guard.js': 'b480219776335b5f9b35ebe3686fc023',
@@ -188,8 +188,8 @@ async function run() {
     assert.equal((deps.loadBoard(bFile).logs || []).length, 0, 'E4 Pipe B must never pollute @lead board')
     console.log('[E4 PASS] Pipe B secret guard, vibe/low tagging, managed degrade & entertainment quota verified')
 
-    // E5: chiefEvents 13 events, redaction, lifecycle bridge & presenceMode
-    assert.equal(busMod.CHIEF_EVENT_TYPES.length, 13, 'E5 must define exact 13 chief event types')
+    // E5: chiefEvents 15 events (13 base + 2 mission lifecycle events), redaction, lifecycle bridge & presenceMode
+    assert.equal(busMod.CHIEF_EVENT_TYPES.length, 15, 'E5 must define exact 15 chief event types')
     const captured = []
     const unsub = bus.chiefEvents.subscribe('*', (payload, ev) => captured.push(ev), { satelliteId: 'chief-pet' })
     bus.emit('chief:guard-blocked', {
@@ -240,7 +240,7 @@ async function run() {
     let rejCode = 0
     const routeList = apiFactory.routeTable({ get: (k) => k === 'connection' ? { requestRejection: () => rejCode } : null })
     for (const r of routeList) routes.set(r.path, r.handler)
-    assert.equal(routeList.length, 36, 'E6 api-routes must register 36 routes')
+    assert.equal(routeList.length, 38, 'E6 api-routes must register 38 routes')
 
     const callHttp = (routePath, { method = 'POST', body = {} } = {}) => new Promise((resolve) => {
       const handler = routes.get(routePath)

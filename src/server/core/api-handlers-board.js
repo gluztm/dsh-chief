@@ -3,7 +3,7 @@
  */
 import { getExternalMemoryRuntimeStatus } from '../memory/external-memory.js'
 import { extractAgentModelRef } from './chief-models.js'
-import { redactExternalMemoryConfigForUi, redactTtsConfigForUi } from './state-schema.js'
+import { redactExternalMemoryConfigForUi, redactTtsConfigForUi, redactSttConfigForUi } from './state-schema.js'
 import { renderDigest } from '../memory/digest.js'
 import { memorySections, renderMemoryDigest } from '../memory/memory.js'
 import {
@@ -12,9 +12,8 @@ import {
   getLinkedCluster,
   proposeBoundToChief,
 } from './chief.js'
-import { getChiefActiveWork, summarizeLlmLedger } from './chief-state.js'
+import { getChiefActiveWork, getMissionWorkspace, resolveMissionKey, summarizeLlmLedger } from './chief-state.js'
 import { resolveProjectKey, getArchiveMeta, getThreeTierArchiveCounts } from '../memory/archives.js'
-import { ensureDefaultGuardWallPresets } from './guard-wall-presets.js'
 import { evaluateColdResumeStateSync } from '../extensions/hygiene-cold-compact.js'
 import { computeSubagentRetirementStatus } from '../extensions/hygiene-subagent-retire.js'
 import { DEFAULT_CHIEF_PERMISSION_MODE, HUMAN_BOUNDS_CONFIRM_TOKEN, listGuardWalls } from '../chief-executor.js'
@@ -44,10 +43,12 @@ export async function handleSnapshot(ctx, req, res) {
     let mailboxCount = 0
     for (const cid of cluster) {
       const ws = secState.workspaces && secState.workspaces[cid]
-      if (!ws) continue
-      if (Array.isArray(ws.suggestions)) pendingSuggestions += ws.suggestions.filter(s => s.status === 'pending').length
-      if (Array.isArray(ws.facts)) factsCount += ws.facts.length
-      if (Array.isArray(ws.mailbox)) mailboxCount += ws.mailbox.length
+      const rws = getMissionWorkspace(secState, cid)
+      if (ws) {
+        if (Array.isArray(ws.suggestions)) pendingSuggestions += ws.suggestions.filter(s => s.status === 'pending').length
+        if (Array.isArray(ws.mailbox)) mailboxCount += ws.mailbox.length
+      }
+      if (rws && Array.isArray(rws.facts)) factsCount += rws.facts.length
     }
     let followModelRef = ''
     try {
@@ -75,9 +76,11 @@ export async function handleSnapshot(ctx, req, res) {
       } catch {}
     }
     const rootWs = secState.workspaces && secState.workspaces[rootSid]
+    const riverWs = getMissionWorkspace(secState, rootSid)
     const tacticalModes = effCfg.tacticalModes || {}
-    const flippedIds = (rootWs && Array.isArray(rootWs.flippedPrecipitatedIds)) ? rootWs.flippedPrecipitatedIds.slice() : []
+    const flippedIds = (riverWs && Array.isArray(riverWs.flippedPrecipitatedIds)) ? riverWs.flippedPrecipitatedIds.slice() : []
     const boundRootSid = resolveBoundRootSid(sessionId)
+    const logicalArchSid = resolveMissionKey(boundRootSid || rootSid)
     const sessionArchOpt = archiveTarget(runtime, boundRootSid, { cabinetId: board.activeCabinetId, vaultScope: 'session' })
     const extProjectKey = resolveProjectKey(sessionArchOpt.cwd || '')
     const extMemoryRedacted = redactExternalMemoryConfigForUi(effCfg.externalMemory)
@@ -87,8 +90,8 @@ export async function handleSnapshot(ctx, req, res) {
       projectKey: extProjectKey,
     })
     const archiveMeta = {
-      ...getArchiveMeta(boundRootSid, sessionArchOpt),
-      counts: getThreeTierArchiveCounts(boundRootSid, flippedIds, sessionArchOpt),
+      ...getArchiveMeta(logicalArchSid || boundRootSid, sessionArchOpt),
+      counts: getThreeTierArchiveCounts(logicalArchSid || boundRootSid, flippedIds, sessionArchOpt),
     }
     const hostCompat = probeSubagentSupport(runtime)
     const contextUsage = sessionId ? getSessionContextBreakdown(runtime, sessionId) : null
@@ -163,6 +166,7 @@ export async function handleSnapshot(ctx, req, res) {
         notifyEnabled: effCfg.notifyEnabled !== false,
         notifySound: Boolean(effCfg.notifySound),
         tts: redactTtsConfigForUi(effCfg.tts),
+        stt: redactSttConfigForUi(effCfg.stt),
         uiLang: effCfg.uiLang || 'auto',
         managedBudgetMaxCalls: effCfg.managedBudgetMaxCalls ?? 30,
         managedBudgetMaxTokens: effCfg.managedBudgetMaxTokens ?? 300000,
@@ -202,13 +206,13 @@ export async function handleSnapshot(ctx, req, res) {
         },
         extensions: effCfg.extensions,
         extensionsMeta,
+        missionMeta: (ctx.deps && typeof ctx.deps.buildMissionMetaForSnapshot === 'function')
+          ? ctx.deps.buildMissionMetaForSnapshot(runtime, sessionId || rootSid)
+          : null,
       },
       archiveMeta,
       deskItems: boundRootSid ? collectDeskItemsForUi(runtime, boundRootSid, board.activeCabinetId) : [],
-      guardWalls: (() => {
-        try { ensureDefaultGuardWallPresets({ cwd: sessionArchOpt.cwd }) } catch {}
-        return listGuardWalls({ cwd: sessionArchOpt.cwd })
-      })(),
+      guardWalls: listGuardWalls({ cwd: sessionArchOpt.cwd }),
     })
   } catch (error) {
     sendJson(res, 500, { ok: false, error: String(error && error.message ? error.message : error) })

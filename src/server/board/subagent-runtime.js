@@ -139,7 +139,7 @@ export function createSubagentRuntime(deps) {
               name: 'lead',
               isLead: true,
               status: agents && agents.get(rootId)?.status === 'running' ? 'running' : 'inactive',
-              description: '主代理 (Root Coordinator)',
+              description: '主对话总控',
               mode: 'continuable',
               verifiedInstance: true,
               source: 'root',
@@ -259,7 +259,7 @@ export function createSubagentRuntime(deps) {
         status: liveStatus(rootId, 'inactive'),
         reasoningEffort: liveEffort(rootId),
         effortLocked: Boolean(locks.lead || locks[rootId]),
-        description: '主代理 (Root Coordinator)',
+        description: '主对话总控',
         mode: 'continuable',
         verifiedInstance: true,
         source: 'root',
@@ -956,6 +956,55 @@ export function createSubagentRuntime(deps) {
     }
   }
 
+  function extractCompactionSummaryFromAgent(agent, sourceEventSeq) {
+    const empty = { summaryText: '', shadowedItemCount: 0, shadowedTokenCount: 0, summaryEventSeq: 0 }
+    if (!agent || !agent.session || typeof agent.session.ownEvents !== 'function') return empty
+    let events
+    try {
+      events = agent.session.ownEvents()
+    } catch {
+      return empty
+    }
+    if (!Array.isArray(events) || !events.length) return empty
+    const targetSeq = Number(sourceEventSeq)
+    let matched = null
+    if (Number.isFinite(targetSeq) && targetSeq > 0) {
+      matched = events.find(ev => ev && ev.seq === targetSeq && ev.type === 'compaction/summary') || null
+    }
+    if (!matched) {
+      for (let i = events.length - 1; i >= 0; i -= 1) {
+        const ev = events[i]
+        if (ev && ev.type === 'compaction/summary') {
+          matched = ev
+          break
+        }
+      }
+    }
+    if (!matched || !matched.data || typeof matched.data !== 'object') return empty
+    const rawSum = matched.data.summary
+    let summaryText = ''
+    if (typeof rawSum === 'string') {
+      summaryText = rawSum.trim()
+    } else if (Array.isArray(rawSum)) {
+      summaryText = rawSum
+        .map(b => (b && typeof b === 'object' ? (b.type === 'text' ? String(b.text || '') : (typeof b.text === 'string' ? b.text : '')) : (typeof b === 'string' ? b : '')))
+        .join('')
+        .trim()
+    }
+    const shadowedItemCount = Array.isArray(matched.data.shadowedSeqs)
+      ? matched.data.shadowedSeqs.length
+      : (Number.isFinite(Number(matched.data.shadowedItemCount)) ? Math.max(0, Math.round(Number(matched.data.shadowedItemCount))) : 0)
+    const shadowedTokenCount = Number.isFinite(Number(matched.data.shadowedTokenCount))
+      ? Math.max(0, Math.round(Number(matched.data.shadowedTokenCount)))
+      : 0
+    return {
+      summaryText,
+      shadowedItemCount,
+      shadowedTokenCount,
+      summaryEventSeq: Number(matched.seq) || 0,
+    }
+  }
+
   /**
    * Execute host session compaction across Cordis service isolation:
    * 1. Resolve live or archived session agent (`agents.get` -> `sessionController.resolveAgent`).
@@ -1018,6 +1067,9 @@ export function createSubagentRuntime(deps) {
         if (cmdRes.kind === 'error' && !isNoop) {
           throw new Error(text || 'host /compact command failed')
         }
+        const summaryMeta = isNoop
+          ? { summaryText: '', shadowedItemCount: 0, shadowedTokenCount: 0, summaryEventSeq: 0 }
+          : extractCompactionSummaryFromAgent(ag, cmdRes.sourceEventSeq)
         return {
           ok: true,
           noop: isNoop,
@@ -1025,6 +1077,7 @@ export function createSubagentRuntime(deps) {
           commandId: (execOut && execOut.commandId) || effectiveCmdId,
           text,
           sourceEventSeq: cmdRes.sourceEventSeq,
+          ...summaryMeta,
         }
       }
     }
@@ -1047,9 +1100,10 @@ export function createSubagentRuntime(deps) {
       if (directRes === null) {
         return { ok: true, noop: true, via: 'compaction.compactNow', commandId: effectiveCmdId, text: 'No compactable history yet.' }
       }
+      const summaryMeta = extractCompactionSummaryFromAgent(ag, directRes && typeof directRes === 'object' ? directRes.sourceEventSeq : undefined)
       return directRes && typeof directRes === 'object'
-        ? { ok: true, noop: false, via: 'compaction.compactNow', ...directRes }
-        : { ok: true, noop: false, via: 'compaction.compactNow', result: directRes }
+        ? { ok: true, noop: false, via: 'compaction.compactNow', ...directRes, ...summaryMeta }
+        : { ok: true, noop: false, via: 'compaction.compactNow', result: directRes, ...summaryMeta }
     }
 
     throw new Error('dsh-compaction and /compact command services unavailable')
@@ -1092,6 +1146,7 @@ export function createSubagentRuntime(deps) {
         })
       },
       resolveRootSessionId,
+      resolveMissionId: (sid) => (typeof deps.resolveMissionId === 'function' ? deps.resolveMissionId(sid) : sid),
       resolveAgentIdentity,
       refreshSubagentTree,
       getSubagentRoster: (sid, b) => getSubagentRoster(rt, sid, b),
@@ -1416,7 +1471,7 @@ export function createSubagentRuntime(deps) {
       },
       async triggerAutoContinueNow(sid, trigger, opts = {}) {
         if (!deps.hostState.activeAutoContinue || typeof deps.hostState.activeAutoContinue.fireNow !== 'function') {
-          return { ok: false, error: '断线续跑引擎未挂载' }
+          return { ok: false, error: '断线恢复引擎未挂载' }
         }
         return deps.hostState.activeAutoContinue.fireNow(sid, trigger, { ...(opts || {}), bypassGate: true })
       },

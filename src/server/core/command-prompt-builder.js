@@ -98,6 +98,16 @@ export async function buildChiefAskPromptContext({
     }
   }
 
+  const runtime = deps && deps.runtime
+  const currentMissionMeta = (deps && typeof deps.buildMissionMetaForSnapshot === 'function')
+    ? deps.buildMissionMetaForSnapshot(runtime, rootId)
+    : null
+  const activeMissionsSummary = (deps && typeof deps.listMissions === 'function')
+    ? (deps.listMissions(runtime) || [])
+        .filter(m => m && (m.status === 'active' || (m.liveState && m.liveState.running)))
+        .slice(0, 6)
+    : []
+
   const promptLines = [
     '## 1. 当前可通信成员名录 (Peers)',
     ...(meaningfulPeers.length
@@ -108,7 +118,29 @@ export async function buildChiefAskPromptContext({
       ? [
           '',
           '## 1.5 本机其他独立会话窗口（可用许愿框 networkOps 连接 link / 断开 unlink）',
-          ...directory.otherSessions.slice(0, 12).map(s => `- sessionId="${s.id}" | 名称="${s.name}" | 状态=${s.status} | 已互联=${s.linked ? '是' : '否'}${s.objective ? ' | 目标=' + clamp(s.objective, 50) : ''}`),
+          ...directory.otherSessions.slice(0, 12).map(s => {
+            const runStatus = s.status === 'running'
+              ? `🟢运行中${s.liveTool ? '(' + s.liveTool + (s.liveTarget ? ':' + s.liveTarget : '') + ')' : ''}`
+              : '空闲'
+            return `- sessionId="${s.id}" | 名称="${s.name}" | 状态=${runStatus} | 已互联=${s.linked ? '是' : '否'}${s.missionTitle ? ' | 任务线=' + clamp(s.missionTitle, 32) : ''}${s.objective ? ' | 目标=' + clamp(s.objective, 48) : ''}${s.progressSummary ? ' | 进度=' + clamp(s.progressSummary, 48) : ''}`
+          }),
+        ]
+      : []),
+    ...(activeMissionsSummary.length > 0
+      ? [
+          '',
+          '## 1.6 当前任务线全局态势（Mission）',
+          ...activeMissionsSummary.map(m => {
+            const bs = m.boardSummary || {}
+            const c = bs.counts || {}
+            const runLabel = m.liveState && m.liveState.running
+              ? `🟢运行中${m.liveState.lastTool ? '(' + m.liveState.lastTool + ')' : ''}`
+              : (m.status || 'active')
+            const taskBits = Number(c.total) > 0
+              ? ` | 任务=${Number(c.doing) || 0}做/${Number(c.todo) || 0}待/${Number(c.blocked) || 0}阻/${Number(c.done) || 0}完`
+              : ''
+            return `- 任务线="${clamp(m.title, 40)}" | 状态=${runLabel} | 第 ${m.generation || 1} 段${bs.objective ? ' | 目标=' + clamp(bs.objective, 48) : ''}${taskBits}`
+          }),
         ]
       : []),
     '',
@@ -118,6 +150,9 @@ export async function buildChiefAskPromptContext({
       : ['（当前暂无活跃对话流消息）']),
     '',
     '## 3. 参谋看板目标、断点游标与任务图态势',
+    ...(currentMissionMeta && currentMissionMeta.isMapped
+      ? [`- 所属任务线: 「${clamp(currentMissionMeta.title || currentMissionMeta.missionId, 48)}」· 第 ${currentMissionMeta.generation || 1} 段`]
+      : []),
     `- 总目标: ${board.objective || '（未设）'}`,
     `- 实时断点游标 (Cursor): 当前步骤="${cursor.step || '无'}" | 下一步="${cursor.next || '无'}" | 阻塞点="${cursor.blocked || '无'}"`,
     `- 计划步骤 (Plan): ${((board.plan || []).slice(0, 8).map(s => `${s.done ? '[✓]' : '[ ]'} ${clamp(s.text, 60)}`).join('；')) || '（无）'}`,
@@ -157,7 +192,7 @@ export async function buildChiefAskPromptContext({
     `## 助手执行权限与显示模式：permissionMode=${permissionMode}${isConciseBrief ? ' | 极简战报=开启' : ''}`,
     describeThreePartyBoundariesForPrompt(permissionMode),
     ...(() => {
-      const recentChiefChatLines = buildRecentChiefChatWindow(ownWs && ownWs.chat)
+      const recentChiefChatLines = buildRecentChiefChatWindow((view && view.chat) || (ownWs && ownWs.chat))
       return recentChiefChatLines.length > 0
         ? [
             '',
@@ -172,7 +207,7 @@ export async function buildChiefAskPromptContext({
     ...(_resumeCtx && _resumeCtx.resumeTaskId
       ? [
           '',
-          `## ⚡ 系统授权恢复执行上下文（自动续跑事务 #${_resumeCtx.resumeTaskId}，当前权限：${permissionMode}）`,
+          `## ⚡ 系统授权恢复执行上下文（自动恢复事务 #${_resumeCtx.resumeTaskId}，当前权限：${permissionMode}）`,
           _resumeCtx.triggerKind === 'elevation'
             ? '- 用户已刚刚批准上述权限升级请求！现在请直接基于用户原始指令调用所需实权工具或动作继续完成任务、核验结果并输出总结回执（切勿只回复“收到”或重复申请刚才的提权）。'
             : `- 用户已逐项批准并执行完成上一步受控操作：\n${_resumeCtx.executedSummary || '（已执行完成）'}\n- **严禁重复调用刚才已执行完毕的同一写操作/终端命令**！请立即核验当前状态、继续执行用户原指令中尚未完成的后续步骤（若有），完成后输出清晰的结构化结项回执。`,

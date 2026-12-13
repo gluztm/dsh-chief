@@ -49,6 +49,8 @@ import {
   redactExternalMemoryConfigForUi,
   normalizeTtsConfig,
   redactTtsConfigForUi,
+  normalizeSttConfig,
+  redactSttConfigForUi,
   normalizePagerConfig,
   redactPagerConfigForUi,
   normalizeExtensionsConfig,
@@ -105,6 +107,7 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     'chatterMode',
     'externalMemory',
     'tts',
+    'stt',
     'remotePager',
     'extensions',
     'presenceDnd',
@@ -258,6 +261,9 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
       if (safePatch.tts && typeof safePatch.tts === 'object') {
         state.config.tts = normalizeTtsConfig(safePatch.tts, state.config.tts)
       }
+      if (safePatch.stt && typeof safePatch.stt === 'object') {
+        state.config.stt = normalizeSttConfig(safePatch.stt, state.config.stt)
+      }
       if (safePatch.remotePager && typeof safePatch.remotePager === 'object') {
         state.config.remotePager = normalizePagerConfig(safePatch.remotePager, state.config.remotePager)
       }
@@ -298,6 +304,7 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
       }
       const redactedExt = redactExternalMemoryConfigForUi(nextCfg.externalMemory)
       const redactedTts = redactTtsConfigForUi(nextCfg.tts)
+      const redactedStt = redactSttConfigForUi(nextCfg.stt)
       const redactedPager = redactPagerConfigForUi(nextCfg.remotePager)
       return {
         ok: true,
@@ -305,6 +312,7 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
           ...nextCfg,
           externalMemory: redactedExt,
           tts: redactedTts,
+          stt: redactedStt,
           remotePager: redactedPager,
           tacticalModes: { ...nextCfg.tacticalModes },
         },
@@ -762,6 +770,9 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     if (safePatch.tts && typeof safePatch.tts === 'object') {
       state.config.tts = normalizeTtsConfig(safePatch.tts, state.config.tts)
     }
+    if (safePatch.stt && typeof safePatch.stt === 'object') {
+      state.config.stt = normalizeSttConfig(safePatch.stt, state.config.stt)
+    }
     if (safePatch.remotePager && typeof safePatch.remotePager === 'object') {
       state.config.remotePager = normalizePagerConfig(safePatch.remotePager, state.config.remotePager)
     }
@@ -882,6 +893,7 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
         ...finalCfg,
         externalMemory: redactExternalMemoryConfigForUi(finalCfg.externalMemory),
         tts: redactTtsConfigForUi(finalCfg.tts),
+        stt: redactSttConfigForUi(finalCfg.stt),
         remotePager: redactPagerConfigForUi(finalCfg.remotePager),
         tacticalModes: { ...finalCfg.tacticalModes },
       },

@@ -45,6 +45,7 @@ import {
   upsertTaskLedgerOnWs,
   normalizeSuggestion,
   ensureWorkspace,
+  ensureMissionWorkspace,
   recordWorkspaceAlertEvent,
   isChiefSessionEnabled,
   activateChiefSession,
@@ -60,7 +61,7 @@ import {
   syncPeerDropToWaitingSenders,
 } from './chief-network.js'
 import { bootstrapArchivesFromSharedBoard, resolveProjectKey } from '../memory/archives.js'
-import { createChiefMemoryHostService, syncChiefTurnAsync } from '../memory/external-memory.js'
+import { createChiefMemoryHostService, resolveWorkspaceExternalPolicy, syncChiefTurnAsync } from '../memory/external-memory.js'
 import { normalizePermissionMode, buildCapabilityScope, evaluatePreExecuteDefense, evaluateSafetyGuardHardRules, listGuardWalls } from '../chief-executor.js'
 import { shouldInspectRelayAsCommand } from './command-helpers.js'
 import { abortConsultOnUserMessage, cancelActiveAdvisorConsult } from './advisor-consult.js'
@@ -254,6 +255,7 @@ export function createRuntimeHooks(deps) {
         const raw = String(sid || (agentObj && agentObj.id) || '').trim()
         const rk = resolveRootSessionId(raw, agentObj) || raw
         if (!rk || rk === 'global') return false
+        if (typeof deps.isRetiredSession === 'function' && deps.isRetiredSession(rk)) return false
         return isChiefSessionEnabled(loadChiefState(), rk)
       } catch {
         return false
@@ -298,7 +300,7 @@ export function createRuntimeHooks(deps) {
           const isSilentTrigger = String(trigger || '').includes(':silent') || trigger === 'turn/end:no-visible-output' || trigger === 'idle-stall'
           if (isChildSession) {
             if (isSilentTrigger) {
-              return { allowed: false, skipped: 'child-subagent-silent', logMessage: '子代理静默/完工收尾，跳过自动续跑以免误唤醒' }
+              return { allowed: false, skipped: 'child-subagent-silent', logMessage: '子代理静默/完工收尾，跳过自动恢复以免误唤醒' }
             }
             const ident = resolveAgentIdentity(runtime, sessionId, null)
             const selfName = String((ident && ident.self) || '').toLowerCase()
@@ -311,18 +313,18 @@ export function createRuntimeHooks(deps) {
               return Boolean(selfName && (tSub === selfName || tOwn === selfName || tSub.split('/').pop() === shortSelf || tOwn.split('/').pop() === shortSelf))
             }))
             if (!hasOpenDoingTask) {
-              return { allowed: false, skipped: 'child-subagent-done', logMessage: '子代理已无进行中任务（已完工），跳过断线续跑以免状态波动' }
+              return { allowed: false, skipped: 'child-subagent-done', logMessage: '子代理已无进行中任务（已完工），跳过断线恢复以免状态波动' }
             }
           }
 
           if (!isChildSession && (String(trigger || '').includes(':silent') || trigger === 'turn/end:no-visible-output')) {
             if (toolSummary && toolSummary.hadExternalWaitTool) {
-              return { allowed: false, skipped: 'waiting-external-tool', logMessage: '本轮已执行外部协同/等待工具，跳过静默断线续跑' }
+              return { allowed: false, skipped: 'waiting-external-tool', logMessage: '本轮已执行外部协同/等待工具，跳过静默断线恢复' }
             }
             const rosterNow = key && key !== 'global' ? getSubagentRoster(runtime, key, board) : []
             const hasRunningChild = rosterNow.some(a => a && a.name !== 'lead' && a.verifiedInstance !== false && !a.stale && a.status === 'running')
             if (hasRunningChild) {
-              return { allowed: false, skipped: 'waiting-running-subagent', logMessage: '存在运行中子代理，主对话静默等待期跳过断线续跑' }
+              return { allowed: false, skipped: 'waiting-running-subagent', logMessage: '存在运行中子代理，主对话静默等待期跳过断线恢复' }
             }
             if (board) {
               const open = openWork(board)
@@ -331,12 +333,12 @@ export function createRuntimeHooks(deps) {
               const latestBoardDoneAt = Math.max(0, ...((Array.isArray(board.tasks) ? board.tasks : []).map(t => Number(t && t.updatedAt) || 0)))
               const hasFreshDirective = Boolean(lastIncomingWorkAt && (Date.now() - lastIncomingWorkAt < 120_000) && (!latestBoardDoneAt || lastIncomingWorkAt > latestBoardDoneAt))
               if (hasAnyItems && open.total === 0 && !hasUnansweredPeer && !hasFreshDirective) {
-                return { allowed: false, skipped: 'board-all-done', logMessage: '看板任务与步骤已全部完成，跳过静默断线续跑' }
+                return { allowed: false, skipped: 'board-all-done', logMessage: '看板任务与步骤已全部完成，跳过静默断线恢复' }
               }
               const cursorBlocked = Boolean(board.cursor && String(board.cursor.blocked || '').trim())
               const allTasksBlocked = open.tasks.length > 0 && open.tasks.every(t => t.status === 'blocked')
               if (cursorBlocked || allTasksBlocked) {
-                return { allowed: false, skipped: 'waiting-external-blocker', logMessage: '当前处于已登记受阻/外部等待状态，跳过静默断线续跑' }
+                return { allowed: false, skipped: 'waiting-external-blocker', logMessage: '当前处于已登记受阻/外部等待状态，跳过静默断线恢复' }
               }
             }
           }
@@ -356,17 +358,17 @@ export function createRuntimeHooks(deps) {
               stage: 'safety_guard',
               rule: safetyGuard.rule || 'auto_continue_blocked',
               decision: 'blocked',
-              operation: '断线续跑边界检查',
+              operation: '断线恢复边界检查',
               target: sessionId,
               reason: safetyGuard.reason,
               outcome: 'blocked',
               by: 'auto-continue',
             })
-            return { allowed: false, skipped: 'guard-wall-blocked', logMessage: `安全防护阻断自动续跑：${safetyGuard.reason}` }
+            return { allowed: false, skipped: 'guard-wall-blocked', logMessage: `安全防护阻断自动恢复：${safetyGuard.reason}` }
           }
           const activeWalls = listGuardWalls({ cwd: cwdForCheck })
           if (detail && Array.isArray(activeWalls) && activeWalls.some(w => w && w.activeNow && ['forbid_cmd', 'deny_tool', 'forbid_path', 'require_approval_cmd'].includes(w.ruleType) && Array.isArray(w.patterns) && w.patterns.some(p => p && String(detail).includes(p)))) {
-            return { allowed: false, skipped: 'guard-wall-blocked', logMessage: '触发自定义拦截规则，已暂停自动续跑等待人工确认' }
+            return { allowed: false, skipped: 'guard-wall-blocked', logMessage: '触发自定义拦截规则，已暂停自动恢复等待人工确认' }
           }
 
           const hasAck = hasValidChiefRiskAck(ws)
@@ -375,7 +377,7 @@ export function createRuntimeHooks(deps) {
             hasChiefRiskAck: hasAck,
           })
           if (mode === 'advisor') {
-            return { allowed: false, skipped: 'advisor-readonly', logMessage: 'L0 顾问模式（只读）：检测到断流仅作提示，不向主对话发送续跑请求' }
+            return { allowed: false, skipped: 'advisor-readonly', logMessage: 'L0 顾问模式（只读）：检测到断流仅作提示，不向主对话发送恢复请求' }
           }
           if (mode === 'assistant') {
             mutateChiefState((s) => {
@@ -383,8 +385,8 @@ export function createRuntimeHooks(deps) {
               const sug = normalizeSuggestion({
                 kind: 'advice',
                 fromAgent: '⚡ 断流检测提醒',
-                title: `主对话断流待手动续跑（${trigger}）`,
-                reason: detail ? String(detail).slice(0, 160) : 'L1 助手模式不接管主对话工作流，点此一键下发续跑请求。',
+                title: `主对话断流待手动恢复（${trigger}）`,
+                reason: detail ? String(detail).slice(0, 160) : 'L1 助手模式不接管主对话工作流，点此一键下发恢复请求。',
                 target: 'lead',
                 targetLabel: '主对话 (@lead)',
                 mode: 'followup',
@@ -395,7 +397,7 @@ export function createRuntimeHooks(deps) {
                 if (w.suggestions.length > SUGGESTIONS_CAP) w.suggestions = w.suggestions.slice(-SUGGESTIONS_CAP)
               }
             })
-            return { allowed: false, skipped: 'assistant-no-workflow', logMessage: 'L1 助手模式：已记入建议卡提醒断流，跳过主对话工作流续跑' }
+            return { allowed: false, skipped: 'assistant-no-workflow', logMessage: 'L1 助手模式：已记入建议卡提醒断流，跳过主对话工作流恢复' }
           }
           if (mode === 'strategist') {
             let ledgerId = ''
@@ -404,7 +406,7 @@ export function createRuntimeHooks(deps) {
               const entry = upsertTaskLedgerOnWs(w, {
                 kind: 'auto_continue',
                 status: 'awaiting_approval',
-                originalText: `[断线续跑 · ${trigger}] ${detail ? String(detail).slice(0, 160) : '异常中断恢复'}`,
+                originalText: `[断线恢复 · ${trigger}] ${detail ? String(detail).slice(0, 160) : '异常中断恢复'}`,
                 forcedTarget: 'lead',
                 lastReceipt: '等待 L2 逐项授权唤醒主对话',
               })
@@ -412,9 +414,9 @@ export function createRuntimeHooks(deps) {
             })
             const apr = queueChiefApproval(key, {
               category: 'main_workflow',
-              operationLabel: '断线自动续跑主对话',
+              operationLabel: '断线自动恢复主对话',
               targetLabel: '主对话 (@lead)',
-              reason: `检测到会话中断或未收口（${trigger}），已核验安全防护与拦截规则，L2 参谋模式需您允许后唤醒续跑`,
+              reason: `检测到会话中断或未收口（${trigger}），已核验安全防护与拦截规则，L2 参谋模式需您允许后唤醒恢复`,
               impact: '点击「允许本次操作」后将发出 [EXECUTION_REQUEST] 信封唤醒主对话继续推进',
               preview: detail ? String(detail).slice(0, 220) : `触发原因：${trigger}`,
               dedupeKey: `autocont:${sessionId}:${trigger}:${Math.floor(Date.now() / 15_000)}`,
@@ -428,7 +430,7 @@ export function createRuntimeHooks(deps) {
               mode,
               stage: 'permission_gate',
               decision: 'pending_approval',
-              operation: '断线自动续跑主对话',
+              operation: '断线自动恢复主对话',
               target: sessionId,
               reason: `触发源：${trigger}`,
               outcome: 'pending',
@@ -439,7 +441,7 @@ export function createRuntimeHooks(deps) {
               skipped: 'pending-approval',
               approvalId: apr && apr.id,
               taskId: ledgerId,
-              logMessage: `L2 参谋模式：已提交断线续跑逐项授权弹窗（${trigger}）`,
+              logMessage: `L2 参谋模式：已提交断线恢复逐项授权弹窗（${trigger}）`,
             }
           }
           let l3TaskId = ''
@@ -448,7 +450,7 @@ export function createRuntimeHooks(deps) {
             const entry = upsertTaskLedgerOnWs(w, {
               kind: 'auto_continue',
               status: 'running',
-              originalText: `[L3 断线自动续跑 · ${trigger}] ${detail ? String(detail).slice(0, 160) : '异常中断自动恢复'}`,
+              originalText: `[L3 断线自动恢复 · ${trigger}] ${detail ? String(detail).slice(0, 160) : '异常中断自动恢复'}`,
               forcedTarget: 'lead',
               lastReceipt: '已过安全防护与拦截规则核验，准备下发 [EXECUTION_REQUEST]',
             })
@@ -467,14 +469,14 @@ export function createRuntimeHooks(deps) {
           const file = boardFileFor(rootId)
           withBoardLock(file, () => {
             const board = loadBoard(file)
-            pushLog(board, `🔄 断线续跑：${msg}`, 'chief', sid)
+            pushLog(board, `🔄 断线恢复：${msg}`, 'chief', sid)
             saveBoard(board, file)
           })
-          if (String(msg || '').includes('断线续跑已触发')) {
+          if (String(msg || '').includes('断线恢复已触发')) {
             recordWorkspaceAlertEvent(rootId, {
               kind: 'auto_continue_rescue',
               level: 'info',
-              title: '🔄 断流救活已触发续跑',
+              title: '🔄 断流救活已触发恢复',
               body: String(msg).slice(0, 180),
               dedupeKey: `rescue:${rootId}:${Math.floor(Date.now() / 5_000)}`,
             })
@@ -603,6 +605,8 @@ export function createRuntimeHooks(deps) {
         return true
       }
       if (Number(ex.linkedPeersCount) > 0) return true
+      if (ex.missionMeta && ex.missionMeta.isMapped) return true
+      if (Array.isArray(ex.liveSessionsPulse) && ex.liveSessionsPulse.some(s => s && s.running)) return true
       if (ex.bubbleSquad && Array.isArray(ex.bubbleSquad.enrolledHarnesses) && ex.bubbleSquad.enrolledHarnesses.length > 0) {
         return true
       }
@@ -641,19 +645,48 @@ export function createRuntimeHooks(deps) {
       const subagents = getSubagentRoster(runtime, rootId, board)
       const linked = linkedPeersForSession(runtime, rootId || 'global')
       const archCtx = collectDigestArchiveContext(runtime, rootId, board.activeCabinetId)
+      const missionMeta = typeof deps.buildMissionMetaForSnapshot === 'function'
+        ? deps.buildMissionMetaForSnapshot(runtime, rootId)
+        : null
+      const liveSessionsPulse = typeof deps.listLiveSessionPulse === 'function'
+        ? deps.listLiveSessionPulse(runtime, rootId)
+        : []
       if (rootId) refreshSubagentTree(runtime, rootId, board).catch(() => {})
+      let disableMemoryDigest = false
+      try {
+        const stNow = loadChiefState()
+        const effCfgNow = resolveWorkspaceConfig(stNow, rootId)
+        const extCfgNow = effCfgNow && effCfgNow.externalMemory ? effCfgNow.externalMemory : null
+        if (extCfgNow) {
+          const wsCwdNow = getSessionCwd(runtime, rootId) || ''
+          const projKeyNow = resolveProjectKey(wsCwdNow)
+          const extPolicyNow = resolveWorkspaceExternalPolicy(extCfgNow, {
+            sessionId: rootId,
+            projectKey: projKeyNow,
+            workspaceCwd: wsCwdNow,
+          })
+          disableMemoryDigest = Boolean(
+            !extCfgNow.enabled
+            || extPolicyNow === 'disabled'
+            || (extCfgNow.memorySlot && extCfgNow.memorySlot.kind === 'none'),
+          )
+        }
+      } catch {}
       const extras = {
         teamTasks,
         agentIdentity,
         subagents,
         linkedPeersCount: linked.linkedPeersCount,
         linkedPeersProgress: linked.linkedPeersProgress,
+        missionMeta,
+        liveSessionsPulse,
         bubbleSquad: linked.bubbleSquad,
         takenOutArchives: archCtx.takenOutArchives,
         sessionHookedArchives: archCtx.sessionHookedArchives,
         desktopUsedTokens: archCtx.desktopUsedTokens,
         smartCompactActive: archCtx.smartCompactActive,
         chiefPermissionMode: archCtx.chiefPermissionMode,
+        disableMemoryDigest,
       }
       const text = renderDigest(board, extras)
       if (!text) return null
@@ -903,7 +936,7 @@ export function createRuntimeHooks(deps) {
           liveAgent.steer(buildMidTurnSpinNotice(spin, board))
           markMidTurnSpinActed(id)
           mutateChiefState((s) => {
-            const ws = ensureWorkspace(s, rootId)
+            const ws = ensureMissionWorkspace(s, rootId)
             ws.chat.push({
               id: nextId('chat'),
               role: 'chief',
@@ -952,7 +985,7 @@ export function createRuntimeHooks(deps) {
         } else {
           markMidTurnSpinActed(id)
           mutateChiefState((s) => {
-            const ws = ensureWorkspace(s, rootId)
+            const ws = ensureMissionWorkspace(s, rootId)
             ws.chat.push({
               id: nextId('chat'),
               role: 'chief',
@@ -1384,7 +1417,7 @@ export function createRuntimeHooks(deps) {
           }
 
           if (typeof agent.steer !== 'function') {
-            pushLog(board, '空转拦截：这个 agent 没有 steer 方法，转由断线续跑模块跟进', 'guard', id)
+            pushLog(board, '空转拦截：这个 agent 没有 steer 方法，转由断线恢复模块跟进', 'guard', id)
             saveBoard(board, file)
             autoContinue.notifyIdleOrInterrupt(id, { kind: 'idle-stall', reason: verdict.reason || '' })
             return
@@ -1580,8 +1613,7 @@ export function createRuntimeHooks(deps) {
                 })
               } catch {}
               mutateChiefState((s) => {
-                if (!s.workspaces || !s.workspaces[rootId]) return
-                const ws = s.workspaces[rootId]
+                const ws = ensureMissionWorkspace(s, rootId)
                 if (!Array.isArray(ws.chat)) ws.chat = []
                 ws.chat.push({
                   id: 'chat-' + Date.now().toString(36),

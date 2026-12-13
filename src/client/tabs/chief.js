@@ -4,7 +4,7 @@
 import { React, h } from '../react-runtime.js'
 import { THINKING_EFFORT_OPTIONS } from '../constants.js'
 import { bi } from '../i18n.js'
-import { patch } from '../store.js'
+import { store, patch, saveUiExperienceMode } from '../store.js'
 import {
   clampTitle,
   timeLabel,
@@ -14,9 +14,11 @@ import {
 } from '../utils.js'
 import {
   loadChiefView,
+  loadArchiveDetail,
   submitChiefBar,
+  triggerAdvisorConsultApi,
+  applyScenarioPreset,
   refresh,
-  toggleSyncHandoffOnDigest,
   copyText,
   retractExternalMemoryApi,
   mutateArchiveApi,
@@ -62,13 +64,16 @@ export function ChiefTab({ board, view, themeId = '' }) {
 
   React.useEffect(() => {
     void loadChiefView(false)
-  }, [view.sessionId])
+  }, [view.sessionId, view.chiefMeta && view.chiefMeta.missionMeta && view.chiefMeta.missionMeta.missionId])
 
   React.useEffect(() => {
-    if (!view.chiefMoreMenuOpen) return
+    if (!view.chiefMoreMenuOpen) return undefined
     const close = () => patch({ chiefMoreMenuOpen: false })
-    document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
+    const timer = setTimeout(() => document.addEventListener('click', close), 0)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('click', close)
+    }
   }, [view.chiefMoreMenuOpen])
 
   const sec = view.secView || {}
@@ -143,6 +148,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
   const modelLabel = narrative.byModel
     ? shortModelName(narrative.byModel, view.secModelsCatalog || (sec && sec.models), true)
     : ''
+  const isSimpleMode = (view.uiExperienceMode || store.uiExperienceMode || 'simple') !== 'expert'
 
   // Partition 6-row goal brief into Goal / Real Alert / Core Prose / Quiet Empty Status
   const goalRow = useSixBriefCards ? (sixGoalRows.find(r => r.role === 'goal') || null) : null
@@ -208,6 +214,351 @@ export function ChiefTab({ board, view, themeId = '' }) {
     )
   )
 
+  const chiefDeskBarNode = (() => {
+    const desktopObj = (view.archiveDesktop && typeof view.archiveDesktop === 'object') ? view.archiveDesktop : null
+    const rawItems = view.archiveDeskLoaded && Array.isArray(view.archiveDeskItems)
+      ? view.archiveDeskItems
+      : (Array.isArray(view.archiveDeskItems) && view.archiveDeskItems.length > 0
+        ? view.archiveDeskItems
+        : (desktopObj && Array.isArray(desktopObj.pinnedDocuments) ? desktopObj.pinnedDocuments : []))
+    if (!rawItems.length) return null
+    const maxSlots = Math.max(1, Number((desktopObj && desktopObj.maxItems) || 6))
+    const pinnedDocs = desktopObj && Array.isArray(desktopObj.pinnedDocuments) ? desktopObj.pinnedDocuments : []
+    const estItemTok = d => {
+      if (Number(d.tokens) > 0) return Number(d.tokens)
+      if (Number(d.estimatedTokens) > 0) return Number(d.estimatedTokens)
+      const raw = String(d.title || '').length + String(d.summary || '').length
+      return Math.max(24, Math.round(raw / 2.6))
+    }
+    const totalTokens = (pinnedDocs.length === rawItems.length && Number(desktopObj && desktopObj.usedTokens) > 0)
+      ? Number(desktopObj.usedTokens)
+      : rawItems.reduce((acc, d) => acc + estItemTok(d), 0)
+    return h(
+      'div',
+      { className: 'cui-chief-desk-bar', 'data-cui-chief-desk-bar': '1' },
+      h(
+        'div',
+        { className: 'cui-chief-desk-head-row' },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'cui-chief-desk-head',
+            'data-cui-tip-title': bi('认知桌面（主对话热存）', 'Cognitive Desk (Hot Context)'),
+            'data-cui-tip': bi(`${rawItems.length} 份资料已在桌面置顶生效，点此去「资料」页管理。`, `${rawItems.length} pinned dossier(s) currently active in @lead prompt. Click to manage in Playbooks.`),
+            onClick: () => patch({ tab: 'archive' }),
+          },
+          h(Icon, { name: 'pinStamp', size: 12 }),
+          h('span', null, bi('认知桌面', 'Desk')),
+          h('span', { className: 'cui-chief-desk-count' }, `${rawItems.length}/${maxSlots}`),
+          totalTokens > 0 ? h('span', { className: 'cui-chief-desk-sep', 'aria-hidden': 'true' }, '·') : null,
+          totalTokens > 0 ? h('span', { className: 'cui-chief-desk-tok' }, `${totalTokens}T`) : null,
+        ),
+        h('button', {
+          type: 'button',
+          className: 'cui-chief-desk-tune',
+          'data-cui-chief-desk-tune': '1',
+          'aria-label': bi('调整认知桌面设置', 'Tune Cognitive Desk'),
+          'data-cui-tip-title': bi('认知桌面设置', 'Cognitive Desk Settings'),
+          'data-cui-tip': bi('跳转并展开容量预设、槽位上限、Token 预算与批量清空操作。', 'Jump to Desk presets, slot/token caps & batch actions.'),
+          onClick: () => patch({ tab: 'archive', archiveOpenDeskSettings: true }),
+        }, h(Icon, { name: 'sliders', size: 11 })),
+      ),
+      h(
+        'div',
+        { className: 'cui-chief-desk-chips' },
+        rawItems.slice(0, maxSlots).map(d => {
+          const scope = d.vaultScope || d.scope || 'session'
+          const canUnpin = scope === 'session' || scope === 'global'
+          return h(
+            'span',
+            { key: `${scope}:${d.id}`, className: 'cui-chief-desk-chip' },
+            h('button', {
+              type: 'button',
+              className: 'cui-chief-desk-chip-btn',
+              'data-cui-tip-title': d.title || d.id,
+              'data-cui-tip-meta': scope === 'global' ? bi('全局桌面 · 主对话自动可读', 'Global Desk') : bi('本局桌面 · 主对话自动可读', 'Session Desk'),
+              'data-cui-tip': d.summary || bi('点击跳往「资料」页展开查看全文，或点右侧 × 撤出桌面。', 'Click to jump and view in Playbooks, or × to unpin.'),
+              onClick: () => patch({ tab: 'archive', archiveFocusKey: `${scope}:${d.id}` }),
+            }, clampTitle(d.title || d.id, 18)),
+            canUnpin
+              ? h('button', {
+                  type: 'button',
+                  className: 'cui-chief-desk-chip-x',
+                  'aria-label': bi('撤出认知桌面', 'Remove from Desk'),
+                  'data-cui-tip': bi('直接从桌面撤回，立即省回上下文', 'Unpin directly from Desk'),
+                  onClick: e => {
+                    e.stopPropagation()
+                    void mutateArchiveApi(
+                      { op: 'putBack', archiveId: d.id, vaultScope: scope },
+                      bi('已撤出认知桌面', 'Removed from Desk'),
+                    )
+                  },
+                }, h(Icon, { name: 'x', size: 10 }))
+              : null,
+          )
+        }),
+      ),
+    )
+  })()
+
+  if (isSimpleMode) {
+    const simpleTasks = (board && Array.isArray(board.tasks)) ? board.tasks : []
+    const simpleDone = simpleTasks.filter(t => t && t.status === 'done').length
+    const simpleBlocked = simpleTasks.filter(t => t && t.status === 'blocked').length
+    const simplePct = simpleTasks.length > 0 ? Math.round((simpleDone / simpleTasks.length) * 100) : 0
+    const sMeta = view.chiefMeta || {}
+    const sPerm = sMeta.permissionMode || 'advisor'
+    const advConsults = (view.chiefMeta && view.chiefMeta.advisorConsults) || (sec && sec.advisorConsults) || null
+    const advBusyNow = Boolean(advConsults && advConsults.active)
+    const simpleTurns = groupChatHistoryTurnsNewestFirst(chat.slice(-24)).filter(t => t.kind === 'turn')
+    const isEmptyFirstRun = Boolean(isZeroTokenEmptyPlaceholder && simpleTasks.length === 0 && simpleTurns.length === 0)
+    const simpleSummaryLines = useSixBriefCards
+      ? [goalRow, ...sixGoalRows.filter(r => r && r.role !== 'goal' && !isBenignQuietStatusText(r.body))].filter(Boolean)
+      : []
+
+    return h(
+      'div',
+      {
+        className: 'dnb-view cui-page-wrap cui-simple-home',
+        'data-cui-page': 'chief',
+        'data-cui-simple-home': '1',
+        'data-cui-theme': resolvedTheme,
+      },
+      chiefDeskBarNode,
+      // 1. Hero Card: Progress Snapshot or Warm Empty Onboarding (.cui-chief-onboarding preserved)
+      isZeroTokenEmptyPlaceholder && simpleTasks.length === 0
+        ? h(
+            'div',
+            { className: 'cui-chief-onboarding cui-simple-hero' },
+            h('div', { className: 'cui-simple-hero-badge' }, bi('参谋长', 'Chief')),
+            h('div', { className: 'cui-simple-hero-title' },
+              bi('帮你看进度、查风险、找下一步', 'Track progress and spot risks')),
+            h('div', { className: 'cui-chief-onb-title cui-simple-hero-sub' },
+              bi('下方权限只适用于参谋长。主对话和外部工具另有权限。', 'These permissions apply to Chief only. Other tools have their own permissions.')),
+            h(
+              'div',
+              { className: 'cui-chief-onb-meta', 'data-cui-onb-meta': '1' },
+              h('span', { className: 'dnb-badge dnb-badge-ok' },
+                sMeta.sessionEnabled === false
+                  ? bi('启用后可提问', 'Enable to ask')
+                  : sPerm === 'advisor'
+                    ? bi('L0 顾问 · 默认只读', 'Read only')
+                    : sPerm === 'assistant'
+                      ? bi('只整理看板和笔记', 'Board and notes only')
+                      : sPerm === 'strategist'
+                        ? bi('修改前先问你', 'Ask before editing')
+                        : bi('允许自主修改文件', 'Can edit files independently')),
+            ),
+          )
+        : h(
+            'div',
+            { className: 'cui-simple-hero cui-simple-progress-card' },
+            h(
+              'div',
+              { className: 'cui-simple-progress-hd' },
+              h(
+                'div',
+                null,
+                h('div', { className: 'cui-simple-hero-title' }, bi('📊 当前进展一览', '📊 Live Progress')),
+                h('div', { className: 'cui-simple-hero-sub' }, digestStatusText),
+              ),
+              h('button', {
+                type: 'button',
+                className: 'cui-btn',
+                disabled: Boolean(view.secRegenerating || narrative.summarizing),
+                onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
+              }, (view.secRegenerating || narrative.summarizing) ? bi('整理中…', 'Updating…') : bi('刷新进展', 'Refresh')),
+            ),
+            simpleTasks.length > 0
+              ? h(
+                  'div',
+                  { className: 'cui-simple-progress-meter' },
+                  h(
+                    'div',
+                    { className: 'cui-simple-progress-nums' },
+                    h('span', null, bi(`已完成 ${simpleDone} / 共 ${simpleTasks.length} 步`, `Done ${simpleDone} / ${simpleTasks.length}`)),
+                    simpleBlocked > 0
+                      ? h('span', { className: 'cui-simple-progress-warn' }, bi(`⚠ ${simpleBlocked} 步待处理`, `⚠ ${simpleBlocked} blocked`))
+                      : h('span', { className: 'cui-simple-progress-pct' }, `${simplePct}%`),
+                  ),
+                  h('div', { className: 'cui-simple-progress-track' },
+                    h('div', { className: 'cui-simple-progress-fill', style: { width: `${Math.max(simpleDone > 0 ? 6 : 0, simplePct)}%` } })),
+                )
+              : null,
+            simpleSummaryLines.length > 0
+              ? h(
+                  'div',
+                  { className: 'cui-simple-summary-list' },
+                  simpleSummaryLines.slice(0, 4).map(row =>
+                    h(
+                      'div',
+                      { key: row.key, className: 'cui-simple-summary-item', 'data-role': row.role || 'plain' },
+                      h('span', { className: 'cui-simple-summary-tag' }, row.shortKey || row.key),
+                      h('span', { className: 'cui-simple-summary-body' }, row.body),
+                    ),
+                  ),
+                )
+              : (blocks.length > 0
+                  ? h(
+                      'div',
+                      { className: 'cui-simple-summary-list' },
+                      blocks.slice(0, 2).map((blk, i) =>
+                        h(
+                          'div',
+                          { key: i, className: 'cui-simple-summary-block' },
+                          blk.heading ? renderStructuredHeading(blk.heading, false) : null,
+                          (blk.items || []).slice(0, 4).map((it, j) => renderStructuredItem(it, `s-${i}-${j}`)),
+                        ),
+                      ),
+                    )
+                  : null),
+          ),
+
+      // 2. Quick Actions (2 focused actions on fresh empty chat; 2x2 once progress/chat exists)
+      sMeta.sessionEnabled !== false && h(
+        'div',
+        { className: 'cui-simple-big-section' },
+        h('div', { className: 'cui-simple-sec-label' }, bi('点选后直接提问', 'Ask now')),
+        h(
+          'div',
+          { className: 'cui-simple-big-grid', 'data-cui-simple-big-actions': '1' },
+          !isEmptyFirstRun
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'cui-simple-big-btn',
+                  'data-tone': 'accent',
+                  'data-cui-simple-btn': 'progress',
+                  disabled: Boolean(view.secRegenerating || narrative.summarizing),
+                  onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
+                },
+                h('div', { className: 'cui-simple-big-ico' }, '📊'),
+                h('div', { className: 'cui-simple-big-txt' },
+                  h('strong', null, (view.secRegenerating || narrative.summarizing) ? bi('正在整理进度…', 'Summarizing…') : bi('看懂当前进度', 'Check Progress')),
+                  h('span', null, bi('梳理刚做了什么、下一步该怎么走', 'Plain-English summary of changes & next step'))),
+              )
+            : null,
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'cui-simple-big-btn',
+              ...(isEmptyFirstRun ? { 'data-tone': 'accent' } : {}),
+              'data-cui-simple-btn': 'advise',
+              disabled: Boolean(view.secBusy),
+              onClick: () => void submitChiefBar(
+                isEmptyFirstRun
+                  ? bi('请根据已有信息简单介绍这个项目，给我一个具体的起步建议。信息不足就先问我的目标，不要修改文件。', 'Briefly explain this project and suggest one first step. Ask my goal if needed. Do not edit files.')
+                  : '请用通俗大白话结合当前进度和目标，帮我出出主意：1）现在卡在哪里或有什么更省力的推进思路；2）接下来最建议先做的 1~2 件事。',
+                'consult_chief',
+              ),
+            },
+            h('div', { className: 'cui-simple-big-ico' }, '💡'),
+            h('div', { className: 'cui-simple-big-txt' },
+              h('strong', null, view.secBusy ? bi('思考主意中…', 'Thinking…') : (isEmptyFirstRun ? bi('认识这个项目', 'Explore this project') : bi('下一步做什么', 'Suggest next steps'))),
+              h('span', null, isEmptyFirstRun ? bi('了解用途和起点', 'Find a starting point') : bi('找出卡点和建议', 'Identify blockers'))),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'cui-simple-big-btn',
+              'data-cui-simple-btn': 'advisor',
+              disabled: advBusyNow,
+              onClick: () => void triggerAdvisorConsultApi({ stage: 'general' }),
+            },
+            h('div', { className: 'cui-simple-big-ico' }, '🩺'),
+            h('div', { className: 'cui-simple-big-txt' },
+              h('strong', null, advBusyNow ? bi('顾问把关中…', 'Reviewing…') : bi('检查风险', 'Check risks')),
+              h('span', null, bi('只读复核，不改文件', 'Second opinion on risks & missing checks'))),
+          ),
+          !isEmptyFirstRun
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'cui-simple-big-btn',
+                  'data-cui-simple-btn': 'threads',
+                  onClick: () => {
+                    if (view.sessionId) patch({ missionSwapModalOpen: true })
+                    else patch({ tab: 'missions', settingsOpen: false, themeOpen: false })
+                  },
+                },
+                h('div', { className: 'cui-simple-big-ico' }, '↪'),
+                h('div', { className: 'cui-simple-big-txt' },
+                  h('strong', null, bi('在新对话中继续', 'Continue in New Chat')),
+                  h('span', null, bi('上下文聊长了？打包进度带进新对话继续', 'Carry progress into a clean new chat seamlessly'))),
+              )
+            : null,
+        ),
+      ),
+
+      // 3. Advisor Tail & Clean Q&A Conversation Feed
+      h(AdvisorTurnTail, {
+        sessionId: view.sessionId,
+        variant: 'panel',
+        consults: advConsults,
+      }),
+      simpleTurns.length > 0
+        ? h(
+            'div',
+            { className: 'cui-simple-big-section' },
+            h('div', { className: 'cui-simple-sec-label' }, bi(`最近对话回答 (${simpleTurns.length})`, `Recent Q&A (${simpleTurns.length})`)),
+            h(
+              'div',
+              { className: 'dnb-qa-stream' },
+              simpleTurns.slice(0, 8).map(turn => {
+                const q = turn.question
+                const ttsState = view.ttsPlayer || {}
+                return h(
+                  'div',
+                  { key: turn.id, className: 'cui-simple-qa-card' },
+                  q && q.text
+                    ? h('div', { className: 'cui-simple-qa-q' },
+                        h('span', { className: 'dnb-qa-who', 'data-role': 'user' }, bi('我', 'Me')),
+                        h('span', null, q.text))
+                    : null,
+                  (turn.replies || []).map(item => {
+                    const txt = String(item.text || '').trim()
+                    if (!txt) return null
+                    const ttsId = 'chat:' + item.id
+                    const speaking = ttsState.itemId === ttsId && (ttsState.status === 'playing' || ttsState.status === 'loading')
+                    return h(
+                      'div',
+                      { key: item.id, className: 'cui-simple-qa-a' },
+                      h('div', { className: 'cui-simple-qa-a-body' }, renderStructuredText(txt)),
+                      h(
+                        'div',
+                        { className: 'cui-simple-qa-a-ops' },
+                        h('button', {
+                          type: 'button',
+                          className: 'dnb-mini-btn',
+                          'data-cui-copy-reply': '1',
+                          onClick: () => copyText(txt, bi('📋 已复制回复', '📋 Copied')),
+                        }, h(Icon, { name: 'copy', size: 11 }), bi('复制', 'Copy')),
+                        item.role === 'chief'
+                          ? h('button', {
+                              type: 'button',
+                              className: 'dnb-mini-btn',
+                              onClick: () => {
+                                if (speaking) stopChiefSpeech()
+                                else void speakChiefText(txt, { itemId: ttsId, label: bi('助手回复', 'Reply'), style: 'full' })
+                              },
+                            }, h(Icon, { name: speaking ? 'stop' : 'volume', size: 11 }), speaking ? bi('停止', 'Stop') : bi('朗读', 'Speak'))
+                          : null,
+                      ),
+                    )
+                  }),
+                )
+              }),
+            ),
+          )
+        : null,
+    )
+  }
+
   return h(
     'div',
     {
@@ -215,93 +566,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
       'data-cui-page': 'chief',
       'data-cui-theme': resolvedTheme,
     },
-    (() => {
-      const desktopObj = (view.archiveDesktop && typeof view.archiveDesktop === 'object') ? view.archiveDesktop : null
-      const rawItems = view.archiveDeskLoaded && Array.isArray(view.archiveDeskItems)
-        ? view.archiveDeskItems
-        : (Array.isArray(view.archiveDeskItems) && view.archiveDeskItems.length > 0
-          ? view.archiveDeskItems
-          : (desktopObj && Array.isArray(desktopObj.pinnedDocuments) ? desktopObj.pinnedDocuments : []))
-      if (!rawItems.length) return null
-      const maxSlots = Math.max(1, Number((desktopObj && desktopObj.maxItems) || 6))
-      const pinnedDocs = desktopObj && Array.isArray(desktopObj.pinnedDocuments) ? desktopObj.pinnedDocuments : []
-      const estItemTok = d => {
-        if (Number(d.tokens) > 0) return Number(d.tokens)
-        if (Number(d.estimatedTokens) > 0) return Number(d.estimatedTokens)
-        const raw = String(d.title || '').length + String(d.summary || '').length
-        return Math.max(24, Math.round(raw / 2.6))
-      }
-      const totalTokens = (pinnedDocs.length === rawItems.length && Number(desktopObj && desktopObj.usedTokens) > 0)
-        ? Number(desktopObj.usedTokens)
-        : rawItems.reduce((acc, d) => acc + estItemTok(d), 0)
-      return h(
-        'div',
-        { className: 'cui-chief-desk-bar', 'data-cui-chief-desk-bar': '1' },
-        h(
-          'div',
-          { className: 'cui-chief-desk-head-row' },
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'cui-chief-desk-head',
-              'data-cui-tip-title': bi('认知桌面（主对话热存）', 'Cognitive Desk (Hot Context)'),
-              'data-cui-tip': bi(`${rawItems.length} 份资料已在桌面置顶生效，点此去「资料」页管理。`, `${rawItems.length} pinned dossier(s) currently active in @lead prompt. Click to manage in Playbooks.`),
-              onClick: () => patch({ tab: 'archive' }),
-            },
-            h(Icon, { name: 'pinStamp', size: 12 }),
-            h('span', null, bi('认知桌面', 'Desk')),
-            h('span', { className: 'cui-chief-desk-count' }, `${rawItems.length}/${maxSlots}`),
-            totalTokens > 0 ? h('span', { className: 'cui-chief-desk-sep', 'aria-hidden': 'true' }, '·') : null,
-            totalTokens > 0 ? h('span', { className: 'cui-chief-desk-tok' }, `${totalTokens}T`) : null,
-          ),
-          h('button', {
-            type: 'button',
-            className: 'cui-chief-desk-tune',
-            'data-cui-chief-desk-tune': '1',
-            'aria-label': bi('调整认知桌面设置', 'Tune Cognitive Desk'),
-            'data-cui-tip-title': bi('认知桌面设置', 'Cognitive Desk Settings'),
-            'data-cui-tip': bi('跳转并展开容量预设、槽位上限、Token 预算与批量清空操作。', 'Jump to Desk presets, slot/token caps & batch actions.'),
-            onClick: () => patch({ tab: 'archive', archiveOpenDeskSettings: true }),
-          }, h(Icon, { name: 'sliders', size: 11 })),
-        ),
-        h(
-          'div',
-          { className: 'cui-chief-desk-chips' },
-          rawItems.slice(0, maxSlots).map(d => {
-            const scope = d.vaultScope || d.scope || 'session'
-            const canUnpin = scope === 'session' || scope === 'global'
-            return h(
-              'span',
-              { key: `${scope}:${d.id}`, className: 'cui-chief-desk-chip' },
-              h('button', {
-                type: 'button',
-                className: 'cui-chief-desk-chip-btn',
-                'data-cui-tip-title': d.title || d.id,
-                'data-cui-tip-meta': scope === 'global' ? bi('全局桌面 · 主对话自动可读', 'Global Desk') : bi('本局桌面 · 主对话自动可读', 'Session Desk'),
-                'data-cui-tip': d.summary || bi('点击跳往「资料」页展开查看全文，或点右侧 × 撤出桌面。', 'Click to jump and view in Playbooks, or × to unpin.'),
-                onClick: () => patch({ tab: 'archive', archiveFocusKey: `${scope}:${d.id}` }),
-              }, clampTitle(d.title || d.id, 18)),
-              canUnpin
-                ? h('button', {
-                    type: 'button',
-                    className: 'cui-chief-desk-chip-x',
-                    'aria-label': bi('撤出认知桌面', 'Remove from Desk'),
-                    'data-cui-tip': bi('直接从桌面撤回，立即省回上下文', 'Unpin directly from Desk'),
-                    onClick: e => {
-                      e.stopPropagation()
-                      void mutateArchiveApi(
-                        { op: 'putBack', archiveId: d.id, vaultScope: scope },
-                        bi('已撤出认知桌面', 'Removed from Desk'),
-                      )
-                    },
-                  }, h(Icon, { name: 'x', size: 10 }))
-                : null,
-            )
-          }),
-        ),
-      )
-    })(),
+    chiefDeskBarNode,
     h(CuiPageLeadBand, {
       themeId: resolvedTheme,
       code: '01 BRIEF',
@@ -353,6 +618,23 @@ export function ChiefTab({ board, view, themeId = '' }) {
                 }, h(Icon, { name: 'stop', size: 11.5 }), bi('停止', 'Stop'))
               : null
           })(),
+          (() => {
+            const advMeta = view.chiefMeta || {}
+            const advConsults = advMeta.advisorConsults || (sec && sec.advisorConsults) || {}
+            const advBusy = Boolean(advConsults && advConsults.active)
+            const advOff = advMeta.advisorEnabled === false || advMeta.advisorDisabled === true
+            return h('button', {
+              type: 'button',
+              className: 'dnb-ghost-btn',
+              'data-cui-advisor-manual': '1',
+              disabled: advBusy,
+              'data-cui-tip-title': bi('🩺 请顾问把关（独立只读复核）', '🩺 Request Advisor Review (Read-Only)'),
+              'data-cui-tip': advOff
+                ? bi('当前顾问尚未开启，点此查看或恢复开启', 'Advisor is currently off; click to review or re-enable')
+                : bi('立即让独立只读顾问结合目标、计划、红线与近期进展给你第二意见（不改代码）。', 'Ask the read-only advisor model for an immediate second opinion on progress, risks & checks.'),
+              onClick: () => void triggerAdvisorConsultApi({ stage: 'general' }),
+            }, advBusy ? bi('把关中…', 'Reviewing…') : bi('🩺 请顾问把关', '🩺 Advisor'))
+          })(),
           h('button', {
             type: 'button',
             className: 'dnb-ghost-btn',
@@ -385,19 +667,31 @@ export function ChiefTab({ board, view, themeId = '' }) {
           ),
           h(
             'div',
-            { className: 'dnb-more-wrap' },
+            { className: 'dnb-more-wrap', onClick: e => e.stopPropagation() },
             h('button', {
               type: 'button',
               className: 'dnb-ghost-btn',
               style: { padding: '0 6px' },
               'data-active': view.chiefMoreMenuOpen ? '1' : '0',
-              title: bi('朗读、咨询、导出报告或同步交接单', 'Speak, consult, export report, or sync handoff'),
-              onClick: () => patch({ chiefMoreMenuOpen: !view.chiefMoreMenuOpen }),
+              title: bi('朗读、咨询或导出报告', 'Speak, consult, or export report'),
+              onClick: e => {
+                e.stopPropagation()
+                patch({ chiefMoreMenuOpen: !view.chiefMoreMenuOpen })
+              },
             }, '⋯'),
             view.chiefMoreMenuOpen
               ? h(
                   'div',
                   { className: 'dnb-more-menu', style: { minWidth: 212 } },
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-more-item',
+                    disabled: Boolean(view.chiefMeta && view.chiefMeta.advisorConsults && view.chiefMeta.advisorConsults.active),
+                    onClick: () => {
+                      patch({ chiefMoreMenuOpen: false })
+                      void triggerAdvisorConsultApi({ stage: 'general' })
+                    },
+                  }, h('span', null, bi('🩺 立即请顾问把关（只读复核）', '🩺 Trigger Advisor Review'))),
                   h('button', {
                     type: 'button',
                     className: 'dnb-more-item',
@@ -438,33 +732,6 @@ export function ChiefTab({ board, view, themeId = '' }) {
                       exportReport(true)
                     },
                   }, h('span', null, bi('📋 复制复盘报告 (Markdown)', '📋 Copy Report (Markdown)'))),
-                  h('div', { className: 'dnb-more-sep' }),
-                  h('button', {
-                    type: 'button',
-                    className: 'dnb-more-item',
-                    'data-active': (!isHandoffPinned && syncOnDigest) ? '1' : '0',
-                    disabled: isHandoffPinned,
-                    title: isHandoffPinned
-                      ? bi('交接单已被你定住防改，助手不会覆盖它', 'Handoff is pinned by you, so Chief will not overwrite it.')
-                      : bi('开启后，每次更新摘要时都会顺便更新交接单', 'Update the handoff card automatically whenever you refresh the summary.'),
-                    onClick: () => {
-                      patch({ chiefMoreMenuOpen: false })
-                      void toggleSyncHandoffOnDigest(!syncOnDigest)
-                    },
-                  },
-                    h('span', null, isHandoffPinned ? bi('🔒 交接单已定住', '🔒 Handoff Pinned') : bi('更新摘要时同步交接单', 'Auto-sync handoff on update')),
-                    h('span', { style: { fontSize: 10.5, opacity: 0.78 } }, isHandoffPinned ? bi('锁定', 'Locked') : (syncOnDigest ? bi('开', 'On') : bi('关', 'Off'))),
-                  ),
-                  h('button', {
-                    type: 'button',
-                    className: 'dnb-more-item',
-                    disabled: isHandoffPinned || view.secRegenerating || narrative.summarizing,
-                    title: isHandoffPinned ? bi('交接单已定住防改，不能覆盖', 'Handoff is pinned and cannot be overwritten.') : bi('把当前摘要写进交接单', 'Copy the current summary into the handoff card'),
-                    onClick: () => {
-                      patch({ chiefMoreMenuOpen: false })
-                      void loadChiefView(false, { syncHandoff: true })
-                    },
-                  }, h('span', null, isHandoffPinned ? bi('🔒 交接单已定住', '🔒 Handoff Pinned') : bi('↪ 立即更新交接单', '↪ Sync Handoff Now'))),
                 )
               : null,
           ),
@@ -571,7 +838,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
               'div',
               { className: 'cui-chief-onboarding' },
               h('div', { className: 'cui-chief-onb-title' },
-                bi('我是你的只读助手，平时零调用不花钱', 'Read-only Chief ready · 0 background cost while idle')),
+                bi('查看进度或检查风险', 'Review progress and risks')),
               h('div', { className: 'cui-chief-onb-actions' },
                 h('button', {
                   type: 'button',
@@ -585,13 +852,14 @@ export function ChiefTab({ board, view, themeId = '' }) {
                 [
                   { label: bi('总结当前做了什么', 'Summarize progress'), prompt: '请用简洁大白话总结目前主对话做了什么、改动了哪些文件。' },
                   { label: bi('检查有没有潜在风险', 'Scan for risks'), prompt: '请帮我核查当前方案或改动有没有潜在风险或遗漏检查。' },
-                  { label: bi('起草一条安全拦截规则', 'Draft a guard rule'), prompt: '帮我起草一条防止误删重要目录的安全拦截规则草案。' },
+                  { label: bi('看看项目结构与下一步建议', 'Project overview & next steps'), prompt: '请帮我梳理当前项目的核心结构，并给出接下来最建议先做的 2-3 步。' },
                 ].map((ex, i) =>
                   h('button', {
                     key: i,
                     type: 'button',
                     className: 'cui-chip',
                     disabled: Boolean(view.secBusy),
+                    'data-cui-tip': bi('点击直接向助手提问', 'Click to ask Chief directly'),
                     onClick: () => void submitChiefBar(ex.prompt, 'consult_chief'),
                   }, ex.label),
                 ),
@@ -613,8 +881,22 @@ export function ChiefTab({ board, view, themeId = '' }) {
                 return h(
                   'div',
                   { className: 'cui-chief-onb-meta', 'data-cui-onb-meta': '1' },
-                  h('span', { className: 'cui-chief-onb-badge' }, permBadge),
-                  h('span', { className: 'cui-chief-onb-badge' }, modeBadge),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-chief-onb-badge',
+                    style: { cursor: 'pointer', border: 'none' },
+                    'data-cui-tip-title': bi('当前助手权限档位', 'Current Permission Tier'),
+                    'data-cui-tip': bi('点击可调整权限（L0 只读仅做分析汇报，与独立复核顾问模型互不冲突）。', 'Click to switch permission tier (L0 is read-only analysis, distinct from advisor review).'),
+                    onClick: () => patch({ secPermMenuOpen: !view.secPermMenuOpen, tacticalMenuOpen: false }),
+                  }, permBadge),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-chief-onb-badge',
+                    style: { cursor: 'pointer', border: 'none' },
+                    'data-cui-tip-title': bi('当前后台巡检模式', 'Current Background Run Mode'),
+                    'data-cui-tip': bi('点此可在偏好设置中调整手动 / 智能巡检 / 托管模式，或在顶栏状态胶囊快速切换。', 'Open Settings or use the topbar mode pill to switch Manual / Patrol / Managed.'),
+                    onClick: () => patch({ settingsOpen: true, themeOpen: false }),
+                  }, modeBadge),
                   h('span', { className: 'cui-chief-onb-kbd' }, bi('Alt+K 命令面板 · Alt+V 语音', 'Alt+K Palette · Alt+V Voice')),
                 )
               })(),
@@ -758,6 +1040,27 @@ export function ChiefTab({ board, view, themeId = '' }) {
                 }, h(Icon, { name: isThisSpeaking ? 'stop' : 'volume', size: 11 }))
               : null
 
+            const archMatch = isReceipt ? String(item.text || '').match(/#(arch-[a-z0-9-]+)/i) : null
+            const linkedArchiveId = archMatch ? archMatch[1] : ''
+            const archiveJumpBtn = linkedArchiveId
+              ? h(
+                  'div',
+                  { style: { marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-pill',
+                    'data-cui-receipt-archive-jump': linkedArchiveId,
+                    style: { height: 22, padding: '0 9px', fontSize: 11 },
+                    'data-cui-tip': bi('跳转到「资料」页展开这份自动备份内容', 'Open Docs tab and view this auto-saved backup'),
+                    onClick: e => {
+                      e.stopPropagation()
+                      patch({ tab: 'archive', archiveFocusKey: `session:${linkedArchiveId}` })
+                      void loadArchiveDetail(linkedArchiveId, false, { scope: 'session' })
+                    },
+                  }, bi('🗄️ 查看自动备份内容', '🗄️ View Auto-Saved Backup')),
+                )
+              : null
+
             if (!expandable) {
               return h(
                 'div',
@@ -772,7 +1075,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   { className: 'dnb-reply-short-head' },
                   h('span', { className: 'dnb-reply-action-txt', 'data-tone': actionTone },
                     item.isOneStopReport
-                      ? bi('一站式战报', 'Report')
+                      ? bi('执行总结', 'Summary')
                       : (item.resumeTaskId ? bi('授权后继续', 'Resumed') : primaryActionLabel)),
                   h(
                     'div',
@@ -787,6 +1090,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   ),
                 ),
                 renderStructuredText(item.text),
+                archiveJumpBtn,
                 renderExtMemoryPill(item, 'short-'),
               )
             }
@@ -831,6 +1135,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                     'div',
                     { className: 'dnb-reply-detail' },
                     renderStructuredText(item.text),
+                    archiveJumpBtn,
                     renderExtMemoryPill(item, 'exp-'),
                     (effortBadge || actionsArr.length > 1 || item.isOneStopReport || item.resumeTaskId)
                       ? h(

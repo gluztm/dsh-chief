@@ -651,7 +651,7 @@ export function buildUnifiedBlockerQueue(view, board) {
         `Idle ${idleLabel} · ~${tokK}K`,
       ),
       detail: bi(
-        `闲置 ≥${ttlM}m，续跑冷缓存会把全部上下文重啃一遍；点此剪旧输出、归档冷子代理再压缩。${coldAutoReady ? '已开 L3 自动。' : '平时隐形，仅作提醒。'}`,
+        `闲置 ≥${ttlM}m，对话变冷后再继续，会把全部上下文重读一遍；点此剪旧输出、归档冷子代理再压缩。${coldAutoReady ? '已开 L3 自动。' : '平时隐形，仅作提醒。'}`,
         `Idle >=${ttlM}m (cold cache). Resuming re-reads all context; click to prune, archive idle subagents & compact. ${coldAutoReady ? 'L3 auto ON.' : 'Reminder only.'}`,
       ),
       actionLabel: bi('立即压缩', 'Compact'),

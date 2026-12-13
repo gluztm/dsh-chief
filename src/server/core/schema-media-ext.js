@@ -480,6 +480,173 @@ export function redactTtsConfigForUi(raw) {
   }
 }
 
+export const DEFAULT_STT_CONFIG = {
+  provider: 'auto',
+  fallbackChain: ['dsh-local', 'deepseek'],
+  baseUrl: '',
+  model: 'whisper-1',
+  apiKeyEnv: '',
+  apiKey: '',
+  language: '',
+  prompt: '',
+  timeoutMs: 25000,
+  localHttpFormat: 'multipart',
+  localHttpFileField: 'file',
+  localHttpTextPath: 'text',
+  extraHeadersJson: '',
+  extensionProviderId: '',
+  wakeSeparateEngine: false,
+  wakeProvider: 'dsh-local',
+  wakeBaseUrl: '',
+  wakeModel: '',
+  wakeApiKeyEnv: '',
+  wakeApiKey: '',
+  wakeTimeoutMs: 8000,
+}
+
+const STT_PROVIDERS = ['auto', 'dsh-local', 'openai-compatible', 'local-http', 'deepseek', 'extension', 'browser']
+const STT_ENGINE_PROVIDERS = ['dsh-local', 'openai-compatible', 'local-http', 'deepseek', 'extension']
+const STT_LOCAL_HTTP_FORMATS = ['multipart', 'json-base64']
+const FORBIDDEN_EXTRA_HEADERS = new Set(['host', 'content-length', 'connection', 'transfer-encoding', 'upgrade', 'keep-alive'])
+
+function normalizeExtraHeadersJson(rawVal, prevVal = '') {
+  const raw = typeof rawVal === 'string' ? rawVal.trim() : ''
+  if (!raw) return ''
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return prevVal || ''
+    const clean = {}
+    let count = 0
+    for (const [k, v] of Object.entries(parsed)) {
+      if (count >= 12) break
+      const headerKey = String(k || '').replace(/[\r\n:]+/g, '').trim().slice(0, 64)
+      if (!headerKey || FORBIDDEN_EXTRA_HEADERS.has(headerKey.toLowerCase())) continue
+      const headerVal = String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim().slice(0, 512)
+      if (!headerVal) continue
+      clean[headerKey] = headerVal
+      count += 1
+    }
+    return count > 0 ? JSON.stringify(clean) : ''
+  } catch {
+    return typeof prevVal === 'string' ? prevVal : ''
+  }
+}
+
+export function normalizeSttConfig(raw, prevConfig = null) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const prev = prevConfig && typeof prevConfig === 'object' ? prevConfig : {}
+  const pickBool = (key, defVal) => (
+    typeof src[key] === 'boolean' ? src[key] : (typeof prev[key] === 'boolean' ? prev[key] : defVal)
+  )
+  const pickStr = (key, defVal, maxLen = 120) => {
+    if (typeof src[key] === 'string') return src[key].replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen)
+    if (typeof prev[key] === 'string') return prev[key].replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen)
+    return defVal
+  }
+
+  const rawProv = typeof src.provider === 'string' ? src.provider.trim().toLowerCase() : ''
+  const prevProv = typeof prev.provider === 'string' ? prev.provider.trim().toLowerCase() : ''
+  const provider = STT_PROVIDERS.includes(rawProv)
+    ? rawProv
+    : (STT_PROVIDERS.includes(prevProv) ? prevProv : DEFAULT_STT_CONFIG.provider)
+
+  const isWakeAllowed = p => STT_ENGINE_PROVIDERS.includes(p) || p === 'browser'
+  const rawWakeProv = typeof src.wakeProvider === 'string' ? src.wakeProvider.trim().toLowerCase() : ''
+  const prevWakeProv = typeof prev.wakeProvider === 'string' ? prev.wakeProvider.trim().toLowerCase() : ''
+  const wakeProvider = isWakeAllowed(rawWakeProv)
+    ? rawWakeProv
+    : (isWakeAllowed(prevWakeProv) ? prevWakeProv : DEFAULT_STT_CONFIG.wakeProvider)
+
+  const rawChain = Array.isArray(src.fallbackChain)
+    ? src.fallbackChain
+    : (Array.isArray(prev.fallbackChain) ? prev.fallbackChain : DEFAULT_STT_CONFIG.fallbackChain)
+  const seenChain = new Set()
+  const fallbackChain = []
+  for (const item of rawChain) {
+    const id = String(item || '').trim().toLowerCase()
+    if (!STT_ENGINE_PROVIDERS.includes(id) || seenChain.has(id)) continue
+    seenChain.add(id)
+    fallbackChain.push(id)
+  }
+  if (!fallbackChain.length) fallbackChain.push(...DEFAULT_STT_CONFIG.fallbackChain)
+
+  const rawFmt = typeof src.localHttpFormat === 'string' ? src.localHttpFormat.trim().toLowerCase() : ''
+  const prevFmt = typeof prev.localHttpFormat === 'string' ? prev.localHttpFormat.trim().toLowerCase() : ''
+  const localHttpFormat = STT_LOCAL_HTTP_FORMATS.includes(rawFmt)
+    ? rawFmt
+    : (STT_LOCAL_HTTP_FORMATS.includes(prevFmt) ? prevFmt : DEFAULT_STT_CONFIG.localHttpFormat)
+
+  const apiKey = (() => {
+    if (src.clearApiKey === true) return ''
+    if (typeof src.apiKey === 'string' && src.apiKey.trim()) return src.apiKey.trim().slice(0, 512)
+    return typeof prev.apiKey === 'string' ? prev.apiKey.trim().slice(0, 512) : ''
+  })()
+
+  const wakeApiKey = (() => {
+    if (src.clearWakeApiKey === true) return ''
+    if (typeof src.wakeApiKey === 'string' && src.wakeApiKey.trim()) return src.wakeApiKey.trim().slice(0, 512)
+    return typeof prev.wakeApiKey === 'string' ? prev.wakeApiKey.trim().slice(0, 512) : ''
+  })()
+
+  const baseUrl = 'baseUrl' in src
+    ? normalizeHttpEndpointUrl(src.baseUrl)
+    : normalizeHttpEndpointUrl(prev.baseUrl)
+  const wakeBaseUrl = 'wakeBaseUrl' in src
+    ? normalizeHttpEndpointUrl(src.wakeBaseUrl)
+    : normalizeHttpEndpointUrl(prev.wakeBaseUrl)
+
+  const extraHeadersJson = src.clearExtraHeaders === true
+    ? ''
+    : ('extraHeadersJson' in src
+        ? normalizeExtraHeadersJson(src.extraHeadersJson, prev.extraHeadersJson)
+        : normalizeExtraHeadersJson(prev.extraHeadersJson, ''))
+
+  const rawFileField = pickStr('localHttpFileField', DEFAULT_STT_CONFIG.localHttpFileField, 48).replace(/[^a-zA-Z0-9_.-]/g, '')
+  const rawTextPath = pickStr('localHttpTextPath', DEFAULT_STT_CONFIG.localHttpTextPath, 80).replace(/[^a-zA-Z0-9_.-]/g, '')
+
+  return {
+    provider,
+    fallbackChain,
+    baseUrl,
+    model: pickStr('model', DEFAULT_STT_CONFIG.model, 160),
+    apiKeyEnv: 'apiKeyEnv' in src ? normalizeEnvVarName(src.apiKeyEnv) : normalizeEnvVarName(prev.apiKeyEnv),
+    apiKey,
+    language: pickStr('language', DEFAULT_STT_CONFIG.language, 24),
+    prompt: pickStr('prompt', DEFAULT_STT_CONFIG.prompt, 400),
+    timeoutMs: normalizeBoundedInt('timeoutMs' in src ? src.timeoutMs : prev.timeoutMs, DEFAULT_STT_CONFIG.timeoutMs, 5000, 120000),
+    localHttpFormat,
+    localHttpFileField: rawFileField || DEFAULT_STT_CONFIG.localHttpFileField,
+    localHttpTextPath: rawTextPath || DEFAULT_STT_CONFIG.localHttpTextPath,
+    extraHeadersJson,
+    extensionProviderId: pickStr('extensionProviderId', DEFAULT_STT_CONFIG.extensionProviderId, 64),
+    wakeSeparateEngine: pickBool('wakeSeparateEngine', DEFAULT_STT_CONFIG.wakeSeparateEngine),
+    wakeProvider,
+    wakeBaseUrl,
+    wakeModel: pickStr('wakeModel', DEFAULT_STT_CONFIG.wakeModel, 160),
+    wakeApiKeyEnv: 'wakeApiKeyEnv' in src ? normalizeEnvVarName(src.wakeApiKeyEnv) : normalizeEnvVarName(prev.wakeApiKeyEnv),
+    wakeApiKey,
+    wakeTimeoutMs: normalizeBoundedInt('wakeTimeoutMs' in src ? src.wakeTimeoutMs : prev.wakeTimeoutMs, DEFAULT_STT_CONFIG.wakeTimeoutMs, 3000, 30000),
+  }
+}
+
+export function redactSttConfigForUi(raw) {
+  const norm = normalizeSttConfig(raw)
+  let extraHeaderKeys = []
+  if (norm.extraHeadersJson) {
+    try { extraHeaderKeys = Object.keys(JSON.parse(norm.extraHeadersJson)) } catch {}
+  }
+  return {
+    ...norm,
+    apiKey: '',
+    hasApiKey: Boolean(norm.apiKey),
+    wakeApiKey: '',
+    hasWakeApiKey: Boolean(norm.wakeApiKey),
+    extraHeadersJson: '',
+    hasExtraHeaders: Boolean(norm.extraHeadersJson),
+    extraHeaderKeys,
+  }
+}
+
 export const DEFAULT_PAGER_CONFIG = {
   enabled: false,
   channel: 'feishu',

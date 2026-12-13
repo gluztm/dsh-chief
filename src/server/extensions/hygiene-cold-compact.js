@@ -21,6 +21,7 @@ import {
   loadChiefState,
   mutateChiefState,
   ensureWorkspace,
+  formatCompactionReceiptText,
 } from '../core/chief-state.js'
 
 const COLD_COMPACT_COOLDOWN_MS = 10 * 60_000
@@ -145,6 +146,23 @@ function resolveAgentHandleSync(rt, sid) {
     return agents && typeof agents.get === 'function' ? (agents.get(sid) || null) : null
   } catch {
     return null
+  }
+}
+
+export function hasOpenTurnInSession(agent) {
+  if (!agent || !agent.session || typeof agent.session.ownEvents !== 'function') return false
+  try {
+    const events = agent.session.ownEvents()
+    if (!Array.isArray(events) || !events.length) return false
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const ev = events[i]
+      if (!ev || !ev.type) continue
+      if (ev.type === 'turn/end') return false
+      if (ev.type === 'turn/start') return true
+    }
+    return false
+  } catch {
+    return false
   }
 }
 
@@ -476,19 +494,26 @@ export async function executeColdResumeCompact(deps, {
       return { ok: false, skipped: 'no-compaction-service', state: evalState, error: '宿主压缩服务未挂载' }
     }
 
-    // Stage 1: Zero-cost host toolResultPruner pass (fail-open if host pruner service absent or session missing)
+    // Stage 1: Zero-cost host toolResultPruner pass ONLY when a turn is still open.
+    // DSH V4 persistence rejects surfaceOp!='append' tool/result events written outside an open turn
+    // ("tool/result requires an open turn") upon session reload.
     let prunedCount = 0
     let charsRemoved = 0
+    let prunerSkippedReason = ''
     const pruner = resolveToolResultPrunerService(rt, ag)
     const prunerAvailable = Boolean(pruner)
     if (pruner && ag && ag.session) {
-      try {
-        const pruneRes = pruner.pruneSession(ag.session)
-        if (pruneRes && typeof pruneRes === 'object') {
-          prunedCount = Array.isArray(pruneRes.pruned) ? pruneRes.pruned.length : 0
-          charsRemoved = Math.max(0, Math.round(Number(pruneRes.charsRemoved) || 0))
-        }
-      } catch {}
+      if (hasOpenTurnInSession(ag)) {
+        try {
+          const pruneRes = pruner.pruneSession(ag.session)
+          if (pruneRes && typeof pruneRes === 'object') {
+            prunedCount = Array.isArray(pruneRes.pruned) ? pruneRes.pruned.length : 0
+            charsRemoved = Math.max(0, Math.round(Number(pruneRes.charsRemoved) || 0))
+          }
+        } catch {}
+      } else {
+        prunerSkippedReason = 'no-open-turn-v4-safety'
+      }
     }
 
     // Stage 2 + Stage 3: Harvest into Session Cabinet + disk verify -> compliant host compaction
@@ -539,7 +564,16 @@ export async function executeColdResumeCompact(deps, {
       : ''
     const receiptLine = compactRes.noop
       ? `- 【🧊 隔夜冷压】${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}）；宿主历史暂无需压缩${subNote}${tokNote}。`
-      : `- 【🧊 隔夜冷压】已${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}），并完成宿主合规压缩${subNote}${tokNote}。`
+      : formatCompactionReceiptText(
+          `- 【🧊 隔夜冷压】已${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}），并完成宿主合规压缩${subNote}${tokNote}。`,
+          {
+            compactionSummary: compactRes.compactionSummary || (compactRes.compactRes && compactRes.compactRes.summaryText) || '',
+            harvestSummary: compactRes.harvestSummary || '',
+            harvestId: compactRes.harvestId || '',
+            shadowedItemCount: compactRes.shadowedItemCount || (compactRes.compactRes && compactRes.compactRes.shadowedItemCount) || 0,
+            shadowedTokenCount: compactRes.shadowedTokenCount || (compactRes.compactRes && compactRes.compactRes.shadowedTokenCount) || 0,
+          },
+        )
 
     mutateChiefState((s) => {
       const ws = ensureWorkspace(s, rootId)
@@ -548,7 +582,7 @@ export async function executeColdResumeCompact(deps, {
         id: nextId('chat'),
         role: 'chief',
         kind: 'receipt',
-        text: clamp(receiptLine, 1200),
+        text: clamp(receiptLine, 1980),
         actions: ['🧊 隔夜冷压'],
         at: nowTs,
       })
@@ -584,9 +618,14 @@ export async function executeColdResumeCompact(deps, {
       prunedCount,
       charsRemoved,
       prunerAvailable,
+      prunerSkippedReason,
       retiredSubagentCount,
       retiredSubagentNames,
       harvestId: compactRes.harvestId,
+      harvestSummary: String(compactRes.harvestSummary || ''),
+      compactionSummary: String(compactRes.compactionSummary || ''),
+      shadowedItemCount: Math.max(0, Number(compactRes.shadowedItemCount) || 0),
+      shadowedTokenCount: Math.max(0, Number(compactRes.shadowedTokenCount) || 0),
       compactRes,
       stateBefore: evalState,
     }

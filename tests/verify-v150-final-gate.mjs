@@ -932,7 +932,7 @@ try {
   await stateMod.updateChiefConfig({ session: sidF6, runMode: 'patrol', permissionMode: 'assistant' })
   const trigL1 = await acEngine.fireNow(sidF6, 'turn/end:interrupted', { detail: '正常测试断流恢复' })
   assert.equal(trigL1.ok, false, 'F6 L1 does not wake lead directly')
-  assert.ok(stateMod.ensureWorkspace(stateMod.loadChiefState(), sidF6).suggestions.some(s => s.title.includes('主对话断流待手动续跑')), 'F6 L1 creates reconnect suggestion')
+  assert.ok(stateMod.ensureWorkspace(stateMod.loadChiefState(), sidF6).suggestions.some(s => s.title.includes('主对话断流待手动恢复')), 'F6 L1 creates reconnect suggestion')
 
   // Managed + L2 strategist -> queues auto_continue approval card
   const cfgF6Mgd = await stateMod.updateChiefConfig({

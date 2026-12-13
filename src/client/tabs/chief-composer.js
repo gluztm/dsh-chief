@@ -4,10 +4,11 @@
 import { React, h } from '../react-runtime.js'
 import { RELAY_MODES, SEC_MAX_IMAGES, STATUS_HEX, COMPACT_MODES_META } from '../constants.js'
 import { bi, chiefDisplayName, chiefShortName } from '../i18n.js'
-import { store, patch, runtimeRefs, clearQuotedTask, focusSecInput } from '../store.js'
+import { store, patch, runtimeRefs, clearQuotedTask, focusSecInput, saveUiExperienceMode } from '../store.js'
 import { normalizeMaxTurnsVal, clampTitle, shortAgentName } from '../utils.js'
 import {
   updateSecConfig,
+  applyScenarioPreset,
   ingestSecImageFiles,
   submitChiefBar,
   refresh,
@@ -21,12 +22,41 @@ import { ChiefBlockerBar } from '../v3/blocker-bar.js'
 export function ChiefComposerBar({ view, barRef, board = null }) {
   const fileInputRef = React.useRef(null)
   const [composerFocused, setComposerFocused] = React.useState(false)
+  const [composerMultiline, setComposerMultiline] = React.useState(false)
   const [voiceMenuOpen, setVoiceMenuOpen] = React.useState(false)
+  const [postureMenuOpen, setPostureMenuOpen] = React.useState(false)
+  React.useEffect(() => {
+    if (view && view.secPermMenuOpen) setPostureMenuOpen(false)
+  }, [Boolean(view && view.secPermMenuOpen)])
+  const syncComposerHeight = React.useCallback(el => {
+    if (!el || !el.style) return
+    const MAX_COMPOSER_HEIGHT = 188
+    el.style.height = 'auto'
+    const sh = Number(el.scrollHeight) || 26
+    const nextH = Math.min(Math.max(sh, 26), MAX_COMPOSER_HEIGHT)
+    el.style.height = `${nextH}px`
+    el.style.overflowY = sh > MAX_COMPOSER_HEIGHT ? 'auto' : 'hidden'
+    const isMulti = String(el.value || '').includes('\n') || sh > 40
+    setComposerMultiline(prev => (prev === isMulti ? prev : isMulti))
+  }, [])
+  React.useLayoutEffect(() => {
+    syncComposerHeight(runtimeRefs.secInputEl)
+  }, [view.secInput, view.fontScale, syncComposerHeight])
+  React.useEffect(() => {
+    const el = runtimeRefs.secInputEl
+    if (!el || typeof ResizeObserver !== 'function') return undefined
+    const ro = new ResizeObserver(() => syncComposerHeight(el))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [syncComposerHeight])
   React.useEffect(() => {
     if (!voiceMenuOpen || typeof document === 'undefined') return undefined
     const close = () => setVoiceMenuOpen(false)
-    document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
+    const timer = setTimeout(() => document.addEventListener('click', close), 0)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('click', close)
+    }
   }, [voiceMenuOpen])
   const secImages = Array.isArray(view.secImages) ? view.secImages : []
   const canSend = (Boolean((view.secInput || '').trim()) || secImages.length > 0) && !view.secBusy && view.voiceRecState !== 'transcribing'
@@ -154,6 +184,49 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
         ? meta.runMode
         : (meta.paceMode === 'auto' ? 'managed' : (meta.paceMode === 'smart' ? 'patrol' : 'off')))
   const isManagedMode = curRunMode === 'managed' || Boolean(meta.autoPilot)
+  const isSimpleMode = (view.uiExperienceMode || store.uiExperienceMode || 'simple') !== 'expert'
+  const activePosture = (permMode === 'advisor' && curRunMode === 'off')
+    ? { id: 'observer', icon: '👁', labelZh: '只读旁观', labelEn: 'Observer', color: 'var(--dnb-sage)' }
+    : ((permMode === 'advisor' && curRunMode === 'patrol')
+        ? { id: 'observer', icon: '👁', labelZh: '只读旁观 · 异常提醒', labelEn: 'Observer · Alerts', color: 'var(--dnb-sage)' }
+        : ((permMode === 'strategist' && curRunMode === 'patrol')
+            ? { id: 'collab', icon: '🤝', labelZh: '日常协作', labelEn: 'Partner', color: 'var(--dnb-accent)' }
+            : ((permMode === 'chief' && curRunMode === 'managed')
+                ? { id: 'away', icon: '🚀', labelZh: '离桌托管', labelEn: 'Autopilot', color: 'var(--dnb-amber)' }
+                : { id: 'custom', icon: '🤝', labelZh: permMode === 'chief' ? '可自主修改' : (permMode === 'strategist' ? '修改前确认' : (permMode === 'advisor' ? '只读顾问' : '看板和笔记')),
+                    labelEn: permMode === 'chief' ? 'Can edit' : (permMode === 'strategist' ? 'Ask first' : (permMode === 'advisor' ? 'Read only' : 'Board and notes')), color: 'var(--dnb-accent)' })))
+  const SIMPLE_COMPOSER_POSTURES = [
+    {
+      id: 'observer',
+      icon: '👁',
+      titleZh: '只读旁观',
+      titleEn: 'Quiet Observer',
+      tagZh: '默认',
+      tagEn: 'Default',
+      descZh: '只看不改、零后台消耗；你有问题随时问我',
+      descEn: 'Read-only & zero idle cost; replies when asked',
+    },
+    {
+      id: 'collab',
+      icon: '🤝',
+      titleZh: '日常协作',
+      titleEn: 'Active Partner',
+      tagZh: '推荐',
+      tagEn: 'Daily',
+      descZh: '报错或卡住自动盯；改文件前先弹窗确认',
+      descEn: 'Watches blockers; asks before editing files',
+    },
+    {
+      id: 'away',
+      icon: '🚀',
+      titleZh: '离桌托管',
+      titleEn: 'Autopilot',
+      tagZh: '离席',
+      tagEn: 'Auto',
+      descZh: '可自主修改文件，达到预算或空闲超时后停止',
+      descEn: 'Can edit files. Stops on idle timeout or budget limit.',
+    },
+  ]
   const showUrgentStrip = Boolean(tm.intervention || isManagedMode || !effectiveSafetyOn || guard.circuitBroken)
   const commitTokenThresholdInput = (rawText) => {
     const valStr = String(rawText ?? '').trim() || '64K'
@@ -327,7 +400,9 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
     : (secImages.length > 0
         ? bi('已放 ' + secImages.length + ' 张图，按回车发送或补充说明…', `${secImages.length} image(s) attached. Enter to send…`)
         : (activeTarget === 'auto'
-            ? bi(`向${chiefShortName(view)}发话或下达任务（同步左侧当前对话）…`, `Ask ${chiefShortName(view)} or assign a task (synced with active chat)…`)
+            ? (isSimpleMode
+                ? bi(`直接问${chiefShortName(view)}进度、聊想法，或点上方大按钮…`, `Ask ${chiefShortName(view)} for progress or ideas…`)
+                : bi(`向${chiefShortName(view)}发话或下达任务（同步左侧当前对话）…`, `Ask ${chiefShortName(view)} or assign a task (synced with active chat)…`))
             : activeTarget === 'all'
               ? bi('给所有人发消息（', 'Message everyone (') + modeObj.label + ')…'
               : (bi('给 @', 'To @') + shortAgentName(activePeer ? activePeer.name : activeTarget, true) + ' ' + modeObj.label + '…')))
@@ -414,8 +489,11 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
                 : null,
             ),
             h('button', {
+              type: 'button',
               className: 'dnb-icon-btn',
               style: { width: 20, height: 20, flexShrink: 0 },
+              'aria-label': bi('收起回复卡片', 'Dismiss reply'),
+              'data-cui-tip': bi('收起这条最新回复卡片', 'Dismiss latest reply card'),
               onClick: () => patch({ secLatestReply: null }),
             }, h(Icon, { name: 'x', size: 12 })),
           ),
@@ -436,13 +514,11 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
               }, h(Icon, { name: 'zap', size: 11 }), `强介入 ${Number(guard.interventionTurns ?? guard.consecutiveInterventionTurns ?? 0)}/${isUnlimitedTurns ? '∞' : maxTurns}`)
             : null,
           isManagedMode
-            ? h('button', {
-                type: 'button',
+            ? h('span', {
                 className: 'dnb-tac-chip',
                 'data-tone': 'accent',
-                title: '当前处于托管模式，点击右侧急停可随时刹停',
-                onClick: () => patch({ settingsOpen: false }),
-              }, h(Icon, { name: 'bolt', size: 11 }), '🤖 托管中')
+                'data-cui-tip': bi('当前处于托管值守模式，点击右侧「急停」可随时停下', 'Managed mode active — click Stop on the right anytime'),
+              }, h(Icon, { name: 'bolt', size: 11 }), bi('托管中', 'Managed'))
             : null,
           !effectiveSafetyOn
             ? h('button', {
@@ -477,12 +553,16 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
           React.Fragment,
           null,
           h('div', {
-            style: { position: 'fixed', inset: 0, zIndex: 68 },
+            style: { position: 'fixed', inset: 0, zIndex: 78 },
             onClick: () => patch({ secPermMenuOpen: false }),
           }),
           h(
             'div',
-            { className: 'dnb-menu dnb-perm-pop' },
+            {
+              className: 'dnb-menu dnb-perm-pop',
+              style: { zIndex: 80 },
+              onClick: e => e.stopPropagation(),
+            },
             h(
               'div',
               { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '2px 2px 2px' } },
@@ -597,6 +677,65 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
         )
       : null,
 
+    // Simple Mode 3-in-1 Posture Picker Popover (direct child of .dnb-sec-bar so overflow-x never clips it)
+    isSimpleMode && postureMenuOpen && !view.secPermMenuOpen
+      ? h(
+          React.Fragment,
+          null,
+          h('div', {
+            style: { position: 'fixed', inset: 0, zIndex: 78 },
+            onClick: () => setPostureMenuOpen(false),
+          }),
+          h(
+            'div',
+            {
+              className: 'dnb-menu cui-posture-pop',
+              style: { zIndex: 80 },
+              'data-cui-posture-pop': '1',
+              onClick: e => e.stopPropagation(),
+            },
+            h('div', { className: 'cui-posture-pop-hd' },
+              h('span', null, meta.sessionEnabled === false ? bi('选择后启用助手', 'Choose to enable Chief') : bi('选择助手工作方式', 'Choose work mode')),
+              h('span', { className: 'cui-posture-pop-scope' }, bi('当前对话', 'This Chat'))),
+            h('div', { className: 'cui-posture-list' },
+              SIMPLE_COMPOSER_POSTURES.map(opt => {
+                const isCur = meta.sessionEnabled !== false && activePosture.id === opt.id
+                return h(
+                  'button',
+                  {
+                    key: opt.id,
+                    type: 'button',
+                    className: 'cui-mode-opt cui-posture-card',
+                    'data-cui-posture-choice': opt.id,
+                    'data-active': isCur ? '1' : '0',
+                    onClick: () => {
+                      setPostureMenuOpen(false)
+                      void applyScenarioPreset(opt.id)
+                    },
+                  },
+                  h('div', { className: 'cui-mode-opt-top' },
+                    h('span', null, `${opt.icon} ${bi(opt.titleZh, opt.titleEn)}`),
+                    isCur
+                      ? h('span', { className: 'cui-mode-opt-tag' }, bi('当前', 'Active'))
+                      : h('span', { className: 'cui-posture-hint' }, bi(opt.tagZh, opt.tagEn))),
+                  h('div', { className: 'cui-mode-opt-desc' }, bi(opt.descZh, opt.descEn)),
+                )
+              }),
+            ),
+            h('div', { className: 'cui-posture-pop-foot' },
+              h('button', {
+                type: 'button',
+                className: 'cui-posture-mode-link',
+                onClick: () => {
+                  setPostureMenuOpen(false)
+                  saveUiExperienceMode('expert')
+                },
+              }, bi('查看专家设置（不改变权限）', 'Expert settings (permissions unchanged)')),
+            ),
+          ),
+        )
+      : null,
+
     // Unified Blocker Queue Strip (circuit break, pending approval, elevation, blocked tasks)
     h(ChiefBlockerBar, { view, board: board || store.board }),
 
@@ -633,94 +772,131 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
         )
       : null,
 
-    // Compact Target, Permission & Posture Strip (Targets expand on demand)
+    // Compact Target, Permission & Posture Strip (Simple unified posture vs Expert full chips)
     (() => {
       const hasRunningSubagent = targetChips.some(p => p.key !== 'lead' && p.status === 'running')
-      const showTargetChips = composerFocused || activeTarget !== 'auto' || hasRunningSubagent || String(view.secInput || '').includes('@')
+      const showTargetChips = isSimpleMode
+        ? (activeTarget !== 'auto' || hasRunningSubagent || String(view.secInput || '').includes('@'))
+        : (composerFocused || activeTarget !== 'auto' || hasRunningSubagent || String(view.secInput || '').includes('@'))
       return h(
         'div',
         { className: 'dnb-sec-targets' },
-        h('button', {
-          type: 'button',
-          className: 'dnb-sec-chip',
-          'data-active': view.secPermMenuOpen ? '1' : '0',
-          title: `${activePermObj.title} — ${activePermObj.footer}（点这里切权限）`,
-          onClick: () => patch({ secPermMenuOpen: !view.secPermMenuOpen, tacticalMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
-        },
-          h('span', {
-            style: {
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              flexShrink: 0,
-              background: permMode === 'chief'
-                ? 'var(--dnb-amber)'
-                : (permMode === 'strategist' ? 'var(--dnb-accent)' : (permMode === 'advisor' ? 'var(--dnb-sage)' : 'var(--dnb-text-3)')),
-            },
-          }),
-          activePermObj.shortLabel,
-        ),
-        (() => {
-          const activePolicy = tm.autoCompact
-            ? (isSmartCompact ? 'smart' : 'threshold')
-            : 'off'
-          const smartWaitingTier = activePolicy === 'smart' && (permMode === 'advisor' || permMode === 'assistant')
-          const policyMeta = activePolicy === 'smart'
-            ? COMPACT_MODES_META.smart
-            : activePolicy === 'threshold'
-              ? COMPACT_MODES_META.threshold
-              : null
-          const dotColor = activePolicy === 'smart'
-            ? (smartWaitingTier ? 'var(--dnb-amber)' : 'var(--dnb-sage, #63d1b0)')
-            : activePolicy === 'threshold'
-              ? 'var(--dnb-accent, #38bdf8)'
-              : 'var(--dnb-text-3)'
-          const chipLabel = activePolicy === 'smart'
-            ? bi('✦ 智选压缩', '✦ Smart')
-            : activePolicy === 'threshold'
-              ? bi(`📏 定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`, `📏 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`)
-              : bi('自动压缩：关', 'Compact: Off')
-          const policyTip = policyMeta
-            ? `${bi(policyMeta.tipZh, policyMeta.tipEn)} ${bi('点此打开控制面板调整。', 'Click to open Control Panel.')}`
-            : bi('当前已关闭自动压缩（隔夜冷对话轻提醒在设置中独立开关）。点此打开控制面板开启智选或定额。', 'Auto compaction is OFF (idle reminder stays independent in Settings). Click to enable Smart or Quota.')
-          return h('button', {
-            type: 'button',
-            className: 'dnb-sec-chip',
-            'data-cui-quick-smart-compact': '1',
-            'data-active': activePolicy !== 'off' ? '1' : '0',
-            'data-cui-tip-title': policyMeta ? bi(policyMeta.tipTitleZh, policyMeta.tipTitleEn) : bi('上下文自动压缩', 'Auto Context Compaction'),
-            'data-cui-tip-meta': policyMeta ? bi(policyMeta.tipMetaZh, policyMeta.tipMetaEn) : bi('已关闭', 'Off'),
-            'data-cui-tip': policyTip,
-            onClick: () => patch({ tacticalMenuOpen: !view.tacticalMenuOpen, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
-          },
-            h('span', {
-              style: {
-                width: 6,
-                height: 6,
-                borderRadius: '50%',
-                flexShrink: 0,
-                background: dotColor,
+        isSimpleMode
+          ? h('button', {
+              type: 'button',
+              className: 'dnb-sec-chip',
+              'data-cui-simple-posture-btn': '1',
+              'data-active': postureMenuOpen ? '1' : '0',
+              'data-cui-tip-title': meta.sessionEnabled === false ? bi('工作方式', 'Work mode') : bi(activePosture.labelZh, activePosture.labelEn),
+              'data-cui-tip': bi('点击在「只读旁观 / 日常协作 / 离桌托管」三种工作方式间切换。', 'Click to switch between Quiet Observer, Active Partner, and Autopilot.'),
+              onClick: e => {
+                if (e && e.stopPropagation) e.stopPropagation()
+                patch({ secPermMenuOpen: false, tacticalMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false })
+                setPostureMenuOpen(v => !v)
               },
-            }),
-            chipLabel,
-            smartWaitingTier ? h('span', { style: { fontSize: 9.5, color: 'var(--dnb-amber)', marginLeft: 1 } }, bi('·待L2', '·L2+')) : null,
-          )
-        })(),
+            },
+              h('span', {
+                style: {
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  flexShrink: 0,
+                  background: activePosture.color,
+                },
+              }),
+              meta.sessionEnabled === false ? bi('工作方式', 'Work mode') : bi(activePosture.labelZh, activePosture.labelEn),
+              h('span', { style: { opacity: 0.65, fontSize: 10, marginLeft: 2 } }, '▾'),
+            )
+          : h(
+              React.Fragment,
+              null,
+              h('button', {
+                type: 'button',
+                className: 'dnb-sec-chip',
+                'data-active': view.secPermMenuOpen ? '1' : '0',
+                title: `${activePermObj.title} — ${activePermObj.footer}（点这里切权限）`,
+                onClick: () => patch({ secPermMenuOpen: !view.secPermMenuOpen, tacticalMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
+              },
+                h('span', {
+                  style: {
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    flexShrink: 0,
+                    background: permMode === 'chief'
+                      ? 'var(--dnb-amber)'
+                      : (permMode === 'strategist' ? 'var(--dnb-accent)' : (permMode === 'advisor' ? 'var(--dnb-sage)' : 'var(--dnb-text-3)')),
+                  },
+                }),
+                activePermObj.shortLabel,
+              ),
+              (() => {
+                const activePolicy = tm.autoCompact
+                  ? (isSmartCompact ? 'smart' : 'threshold')
+                  : 'off'
+                const smartWaitingTier = activePolicy === 'smart' && (permMode === 'advisor' || permMode === 'assistant')
+                const policyMeta = activePolicy === 'smart'
+                  ? COMPACT_MODES_META.smart
+                  : activePolicy === 'threshold'
+                    ? COMPACT_MODES_META.threshold
+                    : null
+                const dotColor = activePolicy === 'smart'
+                  ? (smartWaitingTier ? 'var(--dnb-amber)' : 'var(--dnb-sage, #63d1b0)')
+                  : activePolicy === 'threshold'
+                    ? 'var(--dnb-accent, #38bdf8)'
+                    : 'var(--dnb-text-3)'
+                const chipLabel = activePolicy === 'smart'
+                  ? bi('✦ 智选压缩', '✦ Smart')
+                  : activePolicy === 'threshold'
+                    ? bi(`📏 定额 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`, `📏 ${thresholdMode === 'tokens' ? thresholdInputVal : `${pct}%`}`)
+                    : bi('自动压缩：关', 'Compact: Off')
+                const policyTip = policyMeta
+                  ? `${bi(policyMeta.tipZh, policyMeta.tipEn)} ${bi('点此打开控制面板调整。', 'Click to open Control Panel.')}`
+                  : bi('当前已关闭自动压缩（隔夜冷对话轻提醒在设置中独立开关）。点此打开控制面板开启智选或定额。', 'Auto compaction is OFF (idle reminder stays independent in Settings). Click to enable Smart or Quota.')
+                return h('button', {
+                  type: 'button',
+                  className: 'dnb-sec-chip',
+                  'data-cui-quick-smart-compact': '1',
+                  'data-active': activePolicy !== 'off' ? '1' : '0',
+                  'data-cui-tip-title': policyMeta ? bi(policyMeta.tipTitleZh, policyMeta.tipTitleEn) : bi('上下文自动压缩', 'Auto Context Compaction'),
+                  'data-cui-tip-meta': policyMeta ? bi(policyMeta.tipMetaZh, policyMeta.tipMetaEn) : bi('已关闭', 'Off'),
+                  'data-cui-tip': policyTip,
+                  onClick: () => patch({ tacticalMenuOpen: !view.tacticalMenuOpen, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
+                },
+                  h('span', {
+                    style: {
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      flexShrink: 0,
+                      background: dotColor,
+                    },
+                  }),
+                  chipLabel,
+                  smartWaitingTier ? h('span', { style: { fontSize: 9.5, color: 'var(--dnb-amber)', marginLeft: 1 } }, bi('·待L2', '·L2+')) : null,
+                )
+              })(),
+            ),
         showTargetChips
           ? h(
               React.Fragment,
               null,
               h('button', {
+                type: 'button',
                 className: 'dnb-sec-chip',
                 'data-active': activeTarget === 'auto' ? '1' : '0',
-                title: bi(`发给${chiefDisplayName(view)}处理：它会自动查进度、协调子代理或转达消息`, `Send to ${chiefDisplayName(view)} to check progress, coordinate subagents, or pass messages`),
+                'data-cui-tip': bi(`发给${chiefDisplayName(view)}处理：它会自动查进度、协调子代理或转达消息`, `Send to ${chiefDisplayName(view)} to check progress, coordinate subagents, or pass messages`),
                 onClick: () => patch({ secTarget: 'auto' }),
               }, h(Icon, { name: 'sparkles', size: 10.5 }), `${bi('找', '')}${chiefShortName(view)}`),
               targetChips.map(p =>
                 h('button', {
                   key: p.key,
+                  type: 'button',
                   className: 'dnb-sec-chip',
                   'data-active': activeTarget === p.key ? '1' : '0',
+                  'data-cui-tip': p.key === 'lead'
+                    ? bi('直接把消息递给当前主对话窗口处理', 'Send directly to the main chat window')
+                    : bi(`直接把消息递给子代理「${shortAgentName(p.name, true)}」`, `Send directly to subagent "${shortAgentName(p.name, true)}"`),
                   onClick: () => patch({
                     secTarget: activeTarget === p.key ? 'auto' : p.key,
                     secMode: p.status === 'running' ? 'steer' : 'followup',
@@ -734,16 +910,19 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
               ),
               targetChips.length > 1
                 ? h('button', {
+                    type: 'button',
                     className: 'dnb-sec-chip',
                     'data-active': activeTarget === 'all' ? '1' : '0',
+                    'data-cui-tip': bi('同时广播给主对话和当前所有活跃子代理', 'Broadcast to main chat and all active subagents'),
                     onClick: () => patch({ secTarget: activeTarget === 'all' ? 'auto' : 'all' }),
-                  }, '@全体')
+                  }, bi('@全体', '@All'))
                 : null,
               activeTarget !== 'auto'
                 ? h('button', {
+                    type: 'button',
                     className: 'dnb-sec-chip',
                     style: { marginLeft: 'auto', color: 'var(--dnb-text-2)', borderColor: 'var(--dnb-border-strong)' },
-                    title: modeObj.hint + '（点这里切换）',
+                    'data-cui-tip': modeObj.hint + bi('（点此切换送达方式）', ' (Click to cycle delivery mode)'),
                     onClick: () => {
                       const idx = RELAY_MODES.findIndex(m => m.key === modeObj.key)
                       const next = RELAY_MODES[(idx + 1) % RELAY_MODES.length]
@@ -933,6 +1112,7 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
                       key: ch.label,
                       type: 'button',
                       className: 'cui-quote-chip',
+                      'data-cui-tip': bi('点击将常用话术填入输入框（不会直接发送）', 'Fill template text into input (will not auto-send)'),
                       onClick: () => {
                         patch({ secInput: ch.prefill })
                         focusSecInput()
@@ -943,7 +1123,8 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
               h('button', {
                 type: 'button',
                 className: 'dnb-icon-btn cui-quote-close',
-                title: bi('取消引用任务 (Esc)', 'Clear quoted task (Esc)'),
+                'aria-label': bi('取消引用任务', 'Clear quoted task'),
+                'data-cui-tip': bi('取消引用任务 (Esc)', 'Clear quoted task (Esc)'),
                 onClick: () => clearQuotedTask(),
               }, h(Icon, { name: 'x', size: 11 })),
             ),
@@ -957,15 +1138,18 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
       {
         className: 'dnb-sec-shell',
         'data-voice-mode': view.voiceModeActive ? '1' : '0',
+        'data-multiline': composerMultiline ? '1' : '0',
       },
-      h('button', {
-        type: 'button',
-        className: 'dnb-plus-btn',
-        'data-active': (view.tacticalMenuOpen || activeChipsCount > 0) ? '1' : '0',
-        'data-danger': tm.intervention ? '1' : '0',
-        title: '打开控制面板：可一键开关安全拦截、强介入、自动压缩和思考深度',
-        onClick: () => patch({ tacticalMenuOpen: !view.tacticalMenuOpen, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
-      }, h(Icon, { name: view.tacticalMenuOpen ? 'x' : 'plus', size: 14, style: { display: 'block', verticalAlign: 0 } })),
+      !isSimpleMode
+        ? h('button', {
+            type: 'button',
+            className: 'dnb-plus-btn',
+            'data-active': (view.tacticalMenuOpen || activeChipsCount > 0) ? '1' : '0',
+            'data-danger': tm.intervention ? '1' : '0',
+            title: '打开控制面板：可一键开关安全拦截、强介入、自动压缩和思考深度',
+            onClick: () => patch({ tacticalMenuOpen: !view.tacticalMenuOpen, secPermMenuOpen: false, secModelMenuOpen: false, secPaceMenuOpen: false }),
+          }, h(Icon, { name: view.tacticalMenuOpen ? 'x' : 'plus', size: 14, style: { display: 'block', verticalAlign: 0 } }))
+        : null,
       h('input', {
         ref: fileInputRef,
         type: 'file',
@@ -996,15 +1180,22 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
           ? h('span', { className: 'dnb-sec-attach-badge' }, String(secImages.length))
           : null,
       ),
-      h('input', {
-        ref: el => { runtimeRefs.secInputEl = el },
+      h('textarea', {
+        ref: el => {
+          runtimeRefs.secInputEl = el
+          if (el) syncComposerHeight(el)
+        },
+        rows: 1,
         className: 'dnb-sec-input',
         placeholder: view.secBusy ? bi(`${chiefShortName(view)}正在处理…`, `${chiefShortName(view)} is thinking…`) : placeholder,
         disabled: view.secBusy,
         value: view.secInput || '',
         onFocus: () => setComposerFocused(true),
         onBlur: () => setTimeout(() => setComposerFocused(false), 180),
-        onChange: e => patch({ secInput: e.target.value }),
+        onChange: e => {
+          patch({ secInput: e.target.value })
+          syncComposerHeight(e.target)
+        },
         onPaste: e => {
           const items = (e.clipboardData && e.clipboardData.items) ? Array.from(e.clipboardData.items) : []
           let imgFiles = items
@@ -1020,7 +1211,13 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
           }
         },
         onKeyDown: e => {
-          if (e.key === 'Enter' && !e.shiftKey) {
+          if (
+            e.key === 'Enter'
+            && !e.shiftKey
+            && !e.isComposing
+            && !(e.nativeEvent && e.nativeEvent.isComposing)
+            && e.keyCode !== 229
+          ) {
             e.preventDefault()
             void submitCurrentComposer()
           }
@@ -1061,7 +1258,9 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
                   setVoiceMenuOpen(false)
                   void triggerVoiceAction('dictation')
                 },
-              }, h('span', null, bi('🎙️ 语音输入（转文字入框）', '🎙️ Dictate into composer'))),
+              }, h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7 } },
+                h(Icon, { name: 'mic', size: 13.5 }),
+                h('span', null, bi('语音输入（转文字入框）', 'Dictate into composer')))),
               h('button', {
                 type: 'button',
                 className: 'dnb-more-item',
@@ -1070,7 +1269,9 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
                   setVoiceMenuOpen(false)
                   void toggleWakeWord()
                 },
-              }, h('span', null, view.voiceWakeEnabled ? bi('〰 关闭叫名唤醒', '〰 Disable Wake Word') : bi(`〰 开启叫名唤醒（喊「${chiefShortName(view)}」）`, `〰 Enable Wake Word ("${chiefShortName(view)}")`))),
+              }, h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7 } },
+                h(Icon, { name: 'waves', size: 13.5 }),
+                h('span', null, view.voiceWakeEnabled ? bi('关闭叫名唤醒', 'Disable Wake Word') : bi(`开启叫名唤醒（喊「${chiefShortName(view)}」）`, `Enable Wake Word ("${chiefShortName(view)}")`)))),
               h('button', {
                 type: 'button',
                 className: 'dnb-more-item',
@@ -1079,7 +1280,9 @@ export function ChiefComposerBar({ view, barRef, board = null }) {
                   setVoiceMenuOpen(false)
                   void toggleVoiceMode()
                 },
-              }, h('span', null, view.voiceModeActive ? bi('✨ 退出语音舞台 (Alt+V)', '✨ Exit Voice Stage (Alt+V)') : bi('✨ 开启语音舞台 (Alt+V)', '✨ Open Voice Stage (Alt+V)'))),
+              }, h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7 } },
+                h(Icon, { name: 'voiceSpark', size: 13.5 }),
+                h('span', null, view.voiceModeActive ? bi('退出语音舞台 (Alt+V)', 'Exit Voice Stage (Alt+V)') : bi('开启语音舞台 (Alt+V)', 'Open Voice Stage (Alt+V)')))),
             )
           : null,
       ),

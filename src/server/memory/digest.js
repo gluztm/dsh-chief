@@ -332,18 +332,49 @@ function cursorLines(board) {
 function linkedPeersLines(extras, limit = 4) {
   const peers = extras && Array.isArray(extras.linkedPeersProgress) ? extras.linkedPeersProgress : []
   if (!peers.length) return []
+  const pulseList = extras && Array.isArray(extras.liveSessionsPulse) ? extras.liveSessionsPulse : []
+  const pulseBySid = new Map(pulseList.filter(s => s && s.sessionId).map(s => [s.sessionId, s]))
   const shown = peers.slice(0, limit)
   const lines = ['🌐 协同网络共享进度（当前联动 ' + peers.length + ' 个主对话 · 退出协同后自动清零）：']
   for (const p of shown) {
     const label = clamp(p.name || ownerName(p.rootId), 26)
     const tgt = p.rootId ? ' target="' + clamp(String(p.rootId), 36) + '"' : ''
+    const live = p.rootId ? pulseBySid.get(p.rootId) : null
+    const liveTag = live && live.running
+      ? ' 🟢运行中' + (live.lastTool ? '(' + clamp(live.lastTool, 20) + ')' : '')
+      : ''
     const obj = p.objective ? '目标=' + clamp(p.objective, 52) : '暂无总目标'
     const counts = '任务 ' + (Number(p.doneCount) || 0) + '完/' + (Number(p.doingCount) || 0) + '做/' + (Number(p.blockedCount) || 0) + '阻'
     const cur = p.cursorStep ? ' · 断点=' + clamp(p.cursorStep, 36) : ''
-    lines.push('  · [' + label + tgt + '] ' + obj + ' | ' + counts + cur)
+    lines.push('  · [' + label + tgt + liveTag + '] ' + obj + ' | ' + counts + cur)
   }
   if (peers.length > shown.length) {
     lines.push('  …另有 ' + (peers.length - shown.length) + ' 个联动对话')
+  }
+  return lines
+}
+
+function liveSessionsLines(extras, limit = 5) {
+  const list = extras && Array.isArray(extras.liveSessionsPulse) ? extras.liveSessionsPulse : []
+  const running = list.filter(s => s && s.running)
+  if (!running.length) return []
+  const shown = running.slice(0, limit)
+  const lines = ['🟢 本机正在运行的其他会话（共 ' + running.length + ' 个在跑 · 跨窗协同可经由「协同」页互联后 mail.send）：']
+  for (const s of shown) {
+    const label = clamp(s.title || ownerName(s.sessionId), 26)
+    const sidPart = s.sessionId ? ' | id=' + clamp(String(s.sessionId), 36) : ''
+    const toolPart = s.lastTool ? '（正调 ' + clamp(s.lastTool, 24) + '）' : ''
+    const mPart = s.missionTitle ? ' · 任务线=' + clamp(s.missionTitle, 28) : ''
+    const bs = s.boardSummary || {}
+    const objPart = bs.objective ? ' · 目标=' + clamp(bs.objective, 44) : ''
+    const c = bs.counts || {}
+    const taskPart = Number(c.total) > 0
+      ? ' · 任务 ' + (Number(c.doing) || 0) + '做/' + (Number(c.todo) || 0) + '待/' + (Number(c.blocked) || 0) + '阻'
+      : ''
+    lines.push('  · [' + label + sidPart + '] 运行中' + toolPart + mPart + objPart + taskPart)
+  }
+  if (running.length > shown.length) {
+    lines.push('  …另有 ' + (running.length - shown.length) + ' 个运行中会话')
   }
   return lines
 }
@@ -463,6 +494,11 @@ export function renderDigest(board, extras) {
     const head = ['## 参谋看板（DSH 助手指挥看板 · 父子代理与跨对话互通）']
     const mode = modeLine(board)
     if (mode) head.push(mode)
+    if (extras && extras.missionMeta && extras.missionMeta.isMapped) {
+      const mm = extras.missionMeta
+      const stSuffix = mm.status && mm.status !== 'active' ? ' (' + mm.status + ')' : ''
+      head.push('🧵 任务线：「' + clamp(mm.title || mm.missionId, 40) + '」· 第 ' + (Number(mm.generation) || 1) + ' 段对话' + stSuffix)
+    }
     head.push(chiefPostureLine(extras && extras.chiefPermissionMode))
     if (board.objective) {
       const owner = board.objectiveBy ? '（' + ownerName(board.objectiveBy) + ' 设定）' : ''
@@ -478,8 +514,9 @@ export function renderDigest(board, extras) {
       head.push('⛔ 未解阻塞 ' + blockerTasks.length + ' 条：' + blockerTasks.slice(0, 3).map(t => '#' + t.id + ' ' + clamp(t.title, 50)).join(' · '))
     }
 
+    const hideMemory = Boolean(extras && extras.disableMemoryDigest)
     const tailReserve =
-      memoryLines(board, 3).join('\n').length + logLines(board, 3).join('\n').length + 2
+      (hideMemory ? 0 : memoryLines(board, 3).join('\n').length) + logLines(board, 3).join('\n').length + 2
 
     const hasAnchors = (Array.isArray(board.notes) ? board.notes : []).some(note =>
       (note.tags || []).some(tag => String(tag).toLowerCase() === ANCHOR_TAG),
@@ -492,6 +529,7 @@ export function renderDigest(board, extras) {
 
     const sections = [
       { key: '协同进度', build: () => linkedPeersLines(extras, 4), hold: 0 },
+      { key: '活跃会话', build: () => liveSessionsLines(extras, 5), hold: 0 },
       { key: '规划', build: () => planLines(board, 6), hold: ANCHOR_RESERVE },
       { key: '断点', build: () => cursorLines(board), hold: ANCHOR_RESERVE },
       { key: '待办', build: () => taskLines(board, 10), hold: ANCHOR_RESERVE },
@@ -505,7 +543,7 @@ export function renderDigest(board, extras) {
         key: '锚点',
         build: room => anchorLines(board, 3, Math.min(ANCHOR_BUDGET, Math.max(180, room - tailReserve))),
       },
-      { key: '记忆', build: () => memoryLines(board, 3) },
+      { key: '记忆', build: () => (hideMemory ? [] : memoryLines(board, 3)) },
       { key: '交接痕迹', build: () => logLines(board, 3) },
     ]
 
@@ -543,7 +581,7 @@ export function renderDigest(board, extras) {
       + '  1. 逢变必记：定目标、拆任务、切换推进(doing)/受阻(blocked)/完成(done)、产出结论或断点时，必须当轮调用 chief_board（graph.plan / task.update / cursor.set / note.write）或 chief_memory 落盘，纯文字口头宣告无效。\n'
       + '  2. 逢协必传：派发子代理、给子代理/主代理/联动窗口传话同步关键发现时，必须调用 chief_board 的 task.dispatch / team.steer / mail.send（务必写明目标代理名，跨会话子代理须带「会话名/子代理名」）；若调用 wait_agent 或等待跨会话回复，切勿无上限干等，超时后先查 mail.inbox 或主动 mail.send 催促对方 lead。\n'
       + '  3. 仅在真正撞墙且确认无解（或用户明确要求记下规矩）时，才调用 chief_board({ action: "bounds.propose", field: "forbidden"|"allowed"|"notes", item: "简明条文", reason: "原因" }) 呈交确认；切勿把日常小问题或开发细节动辄上报成禁止红线。\n'
-      + '  4. 关键关口自主会诊与正向求助：准备大改核心结构前（before_edit）、连续两轮卡壳未突破（stuck）、准备推翻方案改道（pivot）或宣称复杂任务完工前（before_done），推荐调用 chief_advisor({ stage, question })（亦兼容 chief_board({ action: "chief.consult", stage, question })）获取只读建设性第二意见；日常问答、查资料与小修小改严禁乱问，切勿把日常小问题或开发细节动辄上报成禁止红线。若遇缺失资源/权限或被过严自定义拦截规则误拦，可调用 chief_advisor({ mode: "request_support", category, title, detail }) 向用户申请放行。'
+      + '  4. 关键关口自主会诊与正向求助（顾问把关）：涉及多文件改动/核心结构改造动刀前（before_edit）、连续两轮排查未突破（stuck）、准备推翻原方案改道（pivot）或宣称复杂任务完工收口前（before_done），务必优先调用 chief_advisor({ stage, question })（亦兼容 chief_board({ action: "chief.consult", stage, question })）获取只读建设性第二意见后再推进或收口；顾问不可用时直接按实证继续绝不阻塞；简单日常问答与单行小修无需调用，切勿把日常小问题或开发细节动辄上报成禁止红线。若遇缺失资源/权限或被过严自定义拦截规则误拦，可调用 chief_advisor({ mode: "request_support", category, title, detail }) 向用户申请放行。'
       + (extras && extras.smartCompactActive
         ? '\n  5. 智选压缩协同：当前已启用「✦ 智选」无阈值共管（硬阈值不触发）；当完成一个阶段子步、排查收口、或上下文占用接近 35%+ 时，主动调用 chief_board({ action: "context.compact", text: "本阶段关键事实与断点摘要" })，由助手自动抢救归档入本会话档案柜并轻装压缩。'
         : '')

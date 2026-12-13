@@ -35,6 +35,9 @@ import {
   resolveWorkspaceConfig,
   mutateChiefState,
   ensureWorkspace,
+  ensureMissionWorkspace,
+  getMissionWorkspace,
+  resolveMissionKey,
   stripCheckpointNoise,
   isInternalCheckpointNoise,
   extractJsonObject,
@@ -167,7 +170,7 @@ export async function organizeArchivesWithChief(deps, {
           mutateArchive({ op: 'clearUnpinnedWatch', ids: explicitIds, vaultScope: 'session' }, sessionTargetOpt)
         } catch {}
       }
-      const refreshed = listArchiveHeaders(rootId, { includePrecipitated: false }, sessionTargetOpt || targetOpt)
+      const refreshed = listArchiveHeaders(resolveMissionKey(rootId), { includePrecipitated: false }, sessionTargetOpt || targetOpt)
       return {
         ok: true,
         updatedCount: 0,
@@ -315,7 +318,7 @@ export async function organizeArchivesWithChief(deps, {
       mutateArchive({ op: 'clearUnpinnedWatch', ids: watchClearIds, vaultScope: 'session' }, sessionTargetOpt)
     } catch {}
   }
-  const refreshedList = listArchiveHeaders(rootId, { includePrecipitated: false }, targetOpt)
+  const refreshedList = listArchiveHeaders(resolveMissionKey(rootId), { includePrecipitated: false }, targetOpt)
   const folderNameMap = new Map(refreshedList.folders.map(f => [f.id, f.label]))
 
   const folderStats = new Map()
@@ -331,7 +334,7 @@ export async function organizeArchivesWithChief(deps, {
 
   if (!quiet) {
     mutateChiefState((s) => {
-      const ws = ensureWorkspace(s, rootId)
+      const ws = ensureMissionWorkspace(s, rootId)
       ws.chat.push(
         {
           id: nextId('chat'),
@@ -556,7 +559,8 @@ export async function harvestTurnDetailsToArchive(deps, {
   }
 
   // Strictly verify persistence on disk before returning ok!
-  const verify = getArchiveDetail(saveRes.item.id, rootId, targetOpt)
+  const logicalSid = resolveMissionKey(rootId)
+  const verify = getArchiveDetail(saveRes.item.id, logicalSid, targetOpt)
   if (!verify || !verify.ok || !verify.item || verify.item.id !== saveRes.item.id) {
     return { ok: false, error: '档案硬盘落盘复核失败' }
   }
@@ -572,7 +576,7 @@ export async function harvestTurnDetailsToArchive(deps, {
     savedId: saveRes.item.id,
     item: verify.item,
     cabinetId: targetOpt.cabinetId || verify.cabinetId || '',
-    archives: listArchiveHeaders(rootId, { includePrecipitated: trigger === 'manual' }, targetOpt),
+    archives: listArchiveHeaders(logicalSid, { includePrecipitated: trigger === 'manual' }, targetOpt),
   }
   } finally {
     if (harvWorkId) endChiefActiveWork(rootId, harvWorkId)
@@ -734,7 +738,7 @@ export async function precipitateExperienceWithChief(deps, {
     createdCount: savedEntries.length,
     entries: savedEntries,
     clearedSource,
-    archives: listArchiveHeaders(rootId, { includePrecipitated: true }, targetOpt),
+    archives: listArchiveHeaders(resolveMissionKey(rootId), { includePrecipitated: true }, targetOpt),
   }
   } finally {
     if (precWorkId) endChiefActiveWork(rootId, precWorkId)
@@ -885,7 +889,7 @@ export async function distillSessionArchivesToGlobal(deps, {
       body: cleanMultiline(raw.body || raw.summary || title, 4000),
       by: 'DSH 助手萃取',
       organizedBy: 'chief',
-      rootSessionId: rootId,
+      rootSessionId: resolveMissionKey(rootId),
     }, globalOpt)
     if (res && res.ok && res.item) savedEntries.push(res.item)
   }
@@ -907,7 +911,7 @@ export async function distillSessionArchivesToGlobal(deps, {
 
   const summaryReply = `- 【✦ 本局萃取入全局】已从本会话 ${selected.length} 卷工作档案中摘除临时噪音并提炼 **${savedEntries.length} 卷**可复用精华存入「🌐 全局档案柜」${clearedSource ? '（已按勾选清理本局原卷宗）' : '（本局原卷宗无损保留）'}：${savedEntries.map(e => `《${e.title}》`).join('、')}。`
   mutateChiefState((s) => {
-    const ws = ensureWorkspace(s, rootId)
+    const ws = ensureMissionWorkspace(s, rootId)
     ws.chat.push({
       id: nextId('chat'),
       role: 'chief',
@@ -922,7 +926,8 @@ export async function distillSessionArchivesToGlobal(deps, {
   }
 
   const stNow = loadChiefState()
-  const wsNow = stNow.workspaces ? stNow.workspaces[rootId] : null
+  const logicalSid = resolveMissionKey(rootId)
+  const wsNow = getMissionWorkspace(stNow, rootId)
   const flippedIds = wsNow && Array.isArray(wsNow.flippedPrecipitatedIds) ? wsNow.flippedPrecipitatedIds : []
   return {
     ok: true,
@@ -931,8 +936,8 @@ export async function distillSessionArchivesToGlobal(deps, {
     entries: savedEntries,
     clearedSource,
     reply: summaryReply,
-    archives: listArchiveHeaders(rootId, { vaultScope: 'session', includePrecipitated: true, flippedIds }, sessionOpt),
-    globalArchives: listArchiveHeaders(rootId, { vaultScope: 'global', includePrecipitated: true, flippedIds }, globalOpt),
+    archives: listArchiveHeaders(logicalSid, { vaultScope: 'session', includePrecipitated: true, flippedIds }, sessionOpt),
+    globalArchives: listArchiveHeaders(logicalSid, { vaultScope: 'global', includePrecipitated: true, flippedIds }, globalOpt),
     view: await getChiefView(deps, rootId, { autoSummarize: false }),
   }
   } finally {
@@ -984,11 +989,11 @@ export async function relayArchivesWithChief(deps, { sessionId, items = [], inst
     const sc = ['session', 'global', 'precipitated'].includes(rawSc) ? rawSc : 'session'
     let entry = null
     if (sc === 'precipitated') {
-      const pRes = getPrecipitatedDetail(projectKey, ref.id, rootId, baseOpt)
+      const pRes = getPrecipitatedDetail(projectKey, ref.id, resolveMissionKey(rootId), baseOpt)
       if (pRes && pRes.ok && pRes.item) entry = pRes.item
     } else {
       const opt = archiveTargetForRoot(deps, rootId, { cabinetId: sc === 'session' ? cabinetId : '', vaultScope: sc })
-      const aRes = getArchiveDetail(ref.id, rootId, opt)
+      const aRes = getArchiveDetail(ref.id, resolveMissionKey(rootId), opt)
       if (aRes && aRes.ok && aRes.item) entry = aRes.item
     }
     if (entry) {
@@ -1033,7 +1038,7 @@ export async function relayArchivesWithChief(deps, { sessionId, items = [], inst
 
   const titlesStr = loaded.map(d => `《${clamp(d.item.title, 24)}》`).join('、')
   mutateChiefState((s) => {
-    const ws = ensureWorkspace(s, rootId)
+    const ws = ensureMissionWorkspace(s, rootId)
     ws.chat.push(
       {
         id: nextId('chat'),

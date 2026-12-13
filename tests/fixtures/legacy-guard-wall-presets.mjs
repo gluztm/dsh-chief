@@ -1,22 +1,11 @@
-/**
- * guard-wall-presets.js — 自定义拦截墙预设模板包与默认启用种子工具
- *
- * 【核心职责】
- *   1. 提供开箱即用、贴近日常安全痛点（涉密文件、高危 Git、对外发版、CI 保护、删库审批、只读模式）的预设包目录；
- *   2. 对新装或尚未初始化预设包的用户，在后台启动与首次加载面板时自动默认开启 4 套常用事前拦截规则，并支持在 UI 随时一键暂停或恢复。
- *
- * 【边界约定】
- *   - 仅单向依赖 `./chief-state.js` 与 `./chief-executor.js`；
- *   - 只初始化一次（按 walls 文件路径记录于 `global.guardWallPresetsSeededPaths`），绝不强行覆盖用户手动暂停或删除后的状态。
- */
-
-import { loadChiefState, mutateChiefState } from './chief-state.js'
+// Historical data for isolated upgrade tests only. Never initialize the user's wall store.
+import { loadChiefState, mutateChiefState } from '../../src/server/core/chief-state.js'
 import {
   HUMAN_BOUNDS_CONFIRM_TOKEN,
   guardWallsFilePath,
   listGuardWalls,
   mutateGuardWalls,
-} from '../chief-executor.js'
+} from '../../src/server/chief-executor.js'
 
 export const GUARD_WALL_PRESET_VERSION = 3
 
@@ -94,6 +83,7 @@ export const DEFAULT_GUARD_WALL_PRESETS = Object.freeze([
 ])
 
 export function ensureDefaultGuardWallPresets({ cwd = '', force = false } = {}) {
+  if (!process.env.DSH_CHIEF_WALLS_FILE) throw new Error('An isolated test wall store is required')
   const wallsFile = guardWallsFilePath()
   const seedKey = `${GUARD_WALL_PRESET_VERSION}:${wallsFile}`
   const st = loadChiefState()

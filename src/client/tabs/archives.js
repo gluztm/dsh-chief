@@ -60,7 +60,7 @@ function quickClientBilingualHits(hay, query) {
   return hits >= Math.max(1, Math.ceil(segs.length * 0.3))
 }
 
-export function ArchiveTab({ board, view }) {
+export function ArchiveTab({ board, view, embedded = false }) {
   const [openMenuKey, setOpenMenuKey] = React.useState('')
   const [notesInboxBusy, setNotesInboxBusy] = React.useState(false)
   const [showVoiceInboxPath, setShowVoiceInboxPath] = React.useState(false)
@@ -96,8 +96,11 @@ export function ArchiveTab({ board, view }) {
   React.useEffect(() => {
     if (!openMenuKey) return undefined
     const close = () => setOpenMenuKey('')
-    document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
+    const timer = setTimeout(() => document.addEventListener('click', close), 0)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('click', close)
+    }
   }, [openMenuKey])
 
   const meta = view.archiveMeta || {}
@@ -2080,7 +2083,7 @@ export function ArchiveTab({ board, view }) {
     'div',
     { className: 'dnb-view' },
 
-    renderDocsHeaderBar(),
+    !embedded ? renderDocsHeaderBar() : null,
 
     // Multi-Select Floating Bar (visible ONLY when user ticks checkboxes)
     selectedArchivesList.length > 0

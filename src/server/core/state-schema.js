@@ -26,6 +26,7 @@ import {
   DEFAULT_MANAGED_BUDGET_MAX_TOKENS,
   normalizeExternalMemoryConfig,
   normalizeTtsConfig,
+  normalizeSttConfig,
   normalizePagerConfig,
   normalizeUiLang,
   normalizeUiSkinPref,
@@ -698,7 +699,7 @@ export function recoverTaskLedgerEntriesOnDiskLoad(entries, now = Date.now()) {
         ...entry,
         status: 'interrupted',
         updatedAt: now,
-        lastReceipt: entry.lastReceipt || '检测到上次运行中断，已安全降级为 interrupted 等待人工确认续跑',
+        lastReceipt: entry.lastReceipt || '检测到上次运行中断，已安全降级为 interrupted 等待人工确认恢复',
       }
     }
     if (
@@ -1207,11 +1208,44 @@ export function normalizeWorkspace(raw) {
 }
 
 
+let missionRetiredChecker = null
+
+export function registerMissionRetiredChecker(fn) {
+  missionRetiredChecker = typeof fn === 'function' ? fn : null
+}
+
+let missionIdResolver = null
+
+export function registerMissionIdResolver(fn) {
+  missionIdResolver = typeof fn === 'function' ? fn : null
+}
+
+export function resolveMissionKey(rootId) {
+  const key = String(rootId || 'global').trim() || 'global'
+  if (key === 'global' || typeof missionIdResolver !== 'function') return key
+  try {
+    return String(missionIdResolver(key) || key).trim() || key
+  } catch {
+    return key
+  }
+}
+
+export function isMissionRetiredSession(sessionId = '') {
+  const sid = String(sessionId || '').trim()
+  if (!sid || sid === 'global' || typeof missionRetiredChecker !== 'function') return false
+  try {
+    return Boolean(missionRetiredChecker(sid))
+  } catch {
+    return false
+  }
+}
+
 export function isChiefSessionEnabled(state, sessionId = '') {
   const safeState = state && typeof state === 'object' ? state : {}
   const base = safeState.config && typeof safeState.config === 'object' ? safeState.config : {}
   const sid = String(sessionId || '').trim()
   if (!sid || sid === 'global') return Boolean(base.defaultAutoEnableSessions === true)
+  if (typeof missionRetiredChecker === 'function' && missionRetiredChecker(sid)) return false
   const ws = safeState.workspaces && safeState.workspaces[sid] ? safeState.workspaces[sid] : null
   const wsCfg = ws && ws.config && typeof ws.config === 'object' ? ws.config : null
   if (wsCfg && typeof wsCfg.sessionEnabled === 'boolean') {
@@ -1370,6 +1404,7 @@ export function resolveWorkspaceConfig(state, sessionId = '') {
     sessionSafetyGuardEnabled,
     externalMemory: normalizeExternalMemoryConfig(base.externalMemory),
     tts: normalizeTtsConfig(base.tts),
+    stt: normalizeSttConfig(base.stt),
     remotePager: normalizePagerConfig(base.remotePager),
     extensions: normalizeExtensionsConfig(base.extensions),
     tacticalModes: mergedTactical,
@@ -1492,6 +1527,7 @@ export function normalizeState(raw) {
       ...(globalPlugRes.ok && globalPlugRes.plugins.length > 0 ? { policyPlugins: globalPlugRes.plugins } : {}),
       externalMemory: normalizeExternalMemoryConfig(cfg.externalMemory),
       tts: normalizeTtsConfig(cfg.tts),
+      stt: normalizeSttConfig(cfg.stt),
       remotePager: normalizePagerConfig(cfg.remotePager),
       extensions: normalizeExtensionsConfig(cfg.extensions),
       tacticalModes: normalizeTacticalModes(cfg.tacticalModes),
@@ -1525,6 +1561,9 @@ export {
   DEFAULT_TTS_CONFIG,
   normalizeTtsConfig,
   redactTtsConfigForUi,
+  DEFAULT_STT_CONFIG,
+  normalizeSttConfig,
+  redactSttConfigForUi,
   DEFAULT_PAGER_CONFIG,
   normalizePagerConfig,
   redactPagerConfigForUi,
@@ -1568,4 +1607,5 @@ export {
   OFFICIAL_HARNESS_CATALOG,
   normalizeBubbleHarness,
   stripModelControlMarkup,
+  formatCompactionReceiptText,
 } from './schema-text-utils.js'

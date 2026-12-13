@@ -23,6 +23,7 @@ import {
 import {
   mutateChiefState,
   ensureWorkspace,
+  ensureMissionWorkspace,
   queueChiefApproval,
   normalizeSuggestion,
   hasValidChiefRiskAck,
@@ -36,7 +37,7 @@ import {
   CHAT_CAP,
   nextId,
 } from './chief-state.js'
-import { getAdvisorConsultState, cancelActiveAdvisorConsult } from './advisor-consult.js'
+import { consultChiefAdvisor, getAdvisorConsultState, cancelActiveAdvisorConsult } from './advisor-consult.js'
 import {
   listPeerDirectory,
   computeBubbleState,
@@ -65,6 +66,7 @@ export async function handleChiefView(ctx, req, res) {
       sendJson(res, 200, {
         ok: true,
         sessionId: rootSid,
+        enabled: Boolean(consults.enabled),
         sessionEnabled,
         advisorEnabled: effCfg.advisorEnabled !== false,
         advisorDisabled: Boolean(effCfg.advisorDisabled),
@@ -107,11 +109,49 @@ export async function handleChiefAsk(ctx, req, res) {
     const body = await readBody(req)
     const sessionId = typeof body.session === 'string' ? body.session : ''
     const rawText = typeof body.text === 'string' ? body.text.trim() : ''
+    const quickAction = typeof body.quickAction === 'string' ? body.quickAction.trim().slice(0, 40) : ''
     const advMatch = /^\/advisor(?:\s+(.*))?$/i.exec(rawText)
+    const runManualConsult = async ({ targetSid, questionText = '', slashHandled = false }) => {
+      const rootSid = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(targetSid) : '') || targetSid || 'global'
+      if (!rootSid || rootSid === 'global') {
+        sendJson(res, 400, { ok: false, error: '当前尚未选中具体对话，无法发起顾问把关。' })
+        return
+      }
+      markSessionActivated(rootSid)
+      const consultOut = await consultChiefAdvisor(makeChiefDeps(runtime), {
+        sessionId: rootSid,
+        stage: typeof body.stage === 'string' && body.stage ? body.stage : 'general',
+        question: questionText,
+        by: 'operator',
+        bypassThrottle: true,
+      })
+      const advisorConsults = getAdvisorConsultState(rootSid)
+      const view = await getChiefView(makeChiefDeps(runtime), rootSid, { autoSummarize: false }).catch(() => null)
+      sendJson(res, consultOut && consultOut.ok === false ? 400 : 200, {
+        ok: consultOut && consultOut.ok !== false,
+        ...(slashHandled ? { slashHandled: true, command: 'advisor' } : {}),
+        quickAction: 'advisor_consult',
+        reply: consultOut && consultOut.available
+          ? `【🩺 顾问把关 · ${consultOut.stageLabel || '通用复核'}】\n${consultOut.advice || ''}`
+          : ((consultOut && (consultOut.advice || consultOut.error)) || '顾问把关未返回建议。'),
+        consult: consultOut,
+        advisorConsults,
+        ...(view ? { view } : {}),
+      })
+    }
+    if (quickAction === 'advisor_consult') {
+      await runManualConsult({ targetSid: sessionId, questionText: rawText, slashHandled: false })
+      return
+    }
     if (advMatch) {
       const rootSid = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(sessionId) : '') || sessionId || 'global'
       const arg = String(advMatch[1] || '').trim()
       const lowArg = arg.toLowerCase()
+      const reviewMatch = /^(?:review|consult)(?:\s+(.*))?$/i.exec(arg)
+      if (reviewMatch) {
+        await runManualConsult({ targetSid: rootSid, questionText: String(reviewMatch[1] || '').trim(), slashHandled: true })
+        return
+      }
       let reply = ''
       if (lowArg === 'on') {
         updateChiefConfig({
@@ -230,6 +270,7 @@ export async function handleChiefRelay(ctx, req, res) {
       fromSession: sessionId,
       fromLabel: typeof body.by === 'string' && body.by ? body.by : 'DSH 助手',
       target: typeof body.target === 'string' ? body.target : 'lead',
+      readOnly: body.readOnly === true,
       subject: typeof body.subject === 'string' ? body.subject : '',
       text: typeof body.text === 'string' ? body.text : '',
       mode: typeof body.mode === 'string' ? body.mode : 'steer',
@@ -364,7 +405,7 @@ export async function handleChiefConfig(ctx, req, res) {
             envelopeKind: 'execution_request',
           }).catch(err => ({ ok: false, error: String(err && err.message || err) }))
           mutateChiefState((st) => {
-            const ws = ensureWorkspace(st, rootSid)
+            const ws = ensureMissionWorkspace(st, rootSid)
             ws.chat.push({
               id: nextId('chat'),
               role: 'chief',
@@ -401,6 +442,7 @@ export async function handleChiefConfig(ctx, req, res) {
         } else {
           mutateChiefState((st) => {
             const ws = ensureWorkspace(st, rootSid)
+            const rws = ensureMissionWorkspace(st, rootSid)
             const sug = normalizeSuggestion({
               kind: 'relay',
               fromAgent: '⚡ 强介入首轮就绪',
@@ -415,7 +457,7 @@ export async function handleChiefConfig(ctx, req, res) {
               ws.suggestions.push(sug)
               if (ws.suggestions.length > SUGGESTIONS_CAP) ws.suggestions = ws.suggestions.slice(-SUGGESTIONS_CAP)
             }
-            ws.chat.push({
+            rws.chat.push({
               id: nextId('chat'),
               role: 'chief',
               kind: 'receipt',
@@ -423,7 +465,7 @@ export async function handleChiefConfig(ctx, req, res) {
               actions: ['🎯 目标已锁定'],
               at: Date.now(),
             })
-            if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+            if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
           })
           immediateKickoff = { triggered: false, queuedSuggestion: true, mode: effectivePerm }
         }
@@ -649,7 +691,7 @@ export async function handleChiefLink(ctx, req, res) {
         reason: `触发水泡急停解体，终止 ${stoppedCount} 个在途成员并释放结构锁`,
       })
       mutateChiefState((st) => {
-        const ws = ensureWorkspace(st, rootA)
+        const ws = ensureMissionWorkspace(st, rootA)
         ws.chat.push({
           id: nextId('chat'),
           role: 'chief',
@@ -725,6 +767,7 @@ export async function handleChiefLink(ctx, req, res) {
         fromLabel: resolveWorkspaceConfig(loadChiefState(), rootA).chiefName || 'DSH 助手',
         force: body.force === true,
         allowAutoEnroll: true,
+        readOnly: body.readOnly === true,
         chainNext,
       })
       if (!disp.ok) {
@@ -733,7 +776,7 @@ export async function handleChiefLink(ctx, req, res) {
         return
       }
       const view = await getChiefView(chiefDeps, rootA, { autoSummarize: false })
-      sendJson(res, 200, { ok: true, runId: disp.runId, childId: disp.childId, transport: disp.transport, view })
+      sendJson(res, 200, { ok: true, runId: disp.runId, childId: disp.childId, transport: disp.transport, sandbox: disp.sandbox, view })
       return
     }
 

@@ -11,36 +11,54 @@
 
 import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
-import { patch, saveUiSkin } from '../store.js'
+import { openDiyWorkshop } from '../store.js'
 import { Icon } from '../components/common.js'
 import { CUI_THEMES, CUI_THEME_ORDER, CUI_DEFAULT_THEME } from './themes.js'
 
-function cuiBuildDiyMeta(view) {
+function cuiRenderDiyJumpBar(v3Theme, view, onSelectV3Theme) {
   const activeSkin = (view && view.uiSkin) || ''
-  const cSkin = (view && view.customSkin) || {}
-  const hasSavedCustom = Number(cSkin.updatedAt) > 0
-  const isTideActive = activeSkin === 'tide'
-  const isCustomActive = activeSkin === 'custom'
-  const hasToneOverlay = isTideActive || isCustomActive
-  return {
-    isTideActive,
-    isCustomActive,
-    hasToneOverlay,
-    hasSavedCustom,
-    customDisplayName: isTideActive
-      ? bi('潮汐蓝配色 · 保留当前架构', 'Tide Blue · Current Layout Kept')
-      : (hasSavedCustom ? cSkin.name : bi('自定义 DIY 主题工坊', 'Custom DIY Workshop')),
-    customSwatches: isTideActive
-      ? ['#7aaaf0', '#35c98b', '#f2bc68']
-      : (Array.isArray(cSkin.swatches) && cSkin.swatches.length === 3
-          ? cSkin.swatches
-          : ['#8b7cf6', '#5cc9a7', '#f0b868']),
-  }
-}
-
-function cuiActivateDiy(customDisplayName) {
-  saveUiSkin('custom')
-  patch({ notice: bi('已启用自定义 DIY 主题：', 'Enabled Custom DIY: ') + customDisplayName })
+  const hasToneOverlay = activeSkin === 'tide' || activeSkin === 'custom'
+  return h(
+    'div',
+    {
+      className: 'cui-card',
+      'data-cui-theme-diy-jump': '1',
+      style: {
+        padding: '8px 11px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        flexWrap: 'wrap',
+      },
+    },
+    h(
+      'div',
+      { style: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 } },
+      h(Icon, { name: 'puzzle', size: 13, style: { color: 'var(--cui-accent-hi, var(--cui-accent))', flexShrink: 0 } }),
+      h('span', { style: { fontSize: 12, fontWeight: 600, color: 'var(--cui-text)' } }, bi('壁纸背景与自由调色', 'Wallpaper and colors')),
+      hasToneOverlay ? h('span', { className: 'cui-cat-tag', 'data-cat': 'desktop' }, bi('已叠加', 'Active')) : null,
+    ),
+    h(
+      'div',
+      { className: 'cui-btn-group', style: { flexShrink: 0 } },
+      hasToneOverlay
+        ? h('button', {
+            type: 'button',
+            className: 'cui-btn',
+            'data-cui-tip': bi('清除叠加配色，恢复此主题预设的默认原色', 'Reset overlaid colors back to theme defaults'),
+            onClick: () => { if (onSelectV3Theme) onSelectV3Theme(v3Theme) },
+          }, bi('还原原色', 'Reset'))
+        : null,
+      h('button', {
+        type: 'button',
+        className: 'cui-btn',
+        'data-tone': 'primary',
+        'data-cui-tip': bi('打开本地皮肤设置', 'Open local skin settings'),
+        onClick: () => openDiyWorkshop('skin-diy', 'skin'),
+      }, bi('自定义', 'Customize')),
+    ),
+  )
 }
 
 function cuiRenderThemeThumb(tid, spec) {
@@ -121,7 +139,6 @@ function cuiRenderThemeThumb(tid, spec) {
  * Variant 1: Classic Pure (经典纯粹 — 单列清晰边界缩略图列表)
  * -------------------------------------------------------------------------- */
 function CuiThemePickerClassic({ v3Theme, view, onSelectV3Theme }) {
-  const diy = cuiBuildDiyMeta(view)
   return h(
     React.Fragment,
     null,
@@ -140,6 +157,7 @@ function CuiThemePickerClassic({ v3Theme, view, onSelectV3Theme }) {
             className: 'cui-theme-opt',
             'data-theme-choice': tid,
             'data-active': isSel ? '1' : '0',
+            'data-cui-tip': bi(`点击切换「${spec.nameZh}」界面主题`, `Switch to ${spec.nameEn} theme`),
             onClick: () => { if (onSelectV3Theme) onSelectV3Theme(tid) },
           },
           cuiRenderThemeThumb(tid, spec),
@@ -156,26 +174,7 @@ function CuiThemePickerClassic({ v3Theme, view, onSelectV3Theme }) {
         )
       }),
     ),
-    h(
-      'div',
-      { className: 'cui-card', 'data-expanded': diy.hasToneOverlay ? '1' : '0', style: { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 7 } },
-      h('div', { className: 'cui-card-top', style: { alignItems: 'center' } },
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
-          h(Icon, { name: 'sparkles', size: 13, style: { color: 'var(--cui-accent-hi)' } }),
-          h('span', { className: 'cui-card-title' }, diy.customDisplayName),
-          diy.hasToneOverlay ? h('span', { className: 'cui-cat-tag', 'data-cat': 'desktop' }, bi('使用中', 'Active')) : null),
-        h('span', { style: { display: 'inline-flex', gap: 4, flexShrink: 0 } },
-          diy.customSwatches.map((hex, i) => h('span', { key: `${hex}-${i}`, style: { width: 8, height: 8, borderRadius: '50%', background: hex } })))),
-      h('div', { style: { fontSize: 11, color: 'var(--cui-muted)', lineHeight: 1.48 } },
-        bi('支持社区配色、壁纸提色、AI 调色与 JSON 备份，只换色调保留当前架构。', 'Community palettes, wallpaper & AI DIY recolor without changing layout.')),
-      h('div', { className: 'cui-btn-group', style: { justifyContent: 'flex-end' } },
-        diy.hasToneOverlay
-          ? h('button', { type: 'button', className: 'cui-btn', onClick: () => { if (onSelectV3Theme) onSelectV3Theme(v3Theme) } }, bi('还原主题原色', 'Restore Base Colors'))
-          : (diy.hasSavedCustom
-              ? h('button', { type: 'button', className: 'cui-btn', onClick: () => cuiActivateDiy(diy.customDisplayName) }, bi('启用当前 DIY', 'Use Saved DIY'))
-              : null),
-        h('button', { type: 'button', className: 'cui-btn', 'data-tone': 'primary', onClick: () => patch({ themeStudioTab: 'diy' }) }, bi('进入 DIY 工坊 →', 'Open DIY Workshop →'))),
-    ),
+    cuiRenderDiyJumpBar(v3Theme, view, onSelectV3Theme),
   )
 }
 
@@ -183,7 +182,6 @@ function CuiThemePickerClassic({ v3Theme, view, onSelectV3Theme }) {
  * Variant 1B: Blueprint Craft (精密蓝图 — 工程标尺 + 1+2×2 规格矩阵 + 机械凹槽 DIY)
  * -------------------------------------------------------------------------- */
 function CuiThemePickerBlueprint({ v3Theme, view, onSelectV3Theme }) {
-  const diy = cuiBuildDiyMeta(view)
   return h(
     'div',
     { className: 'cui-bp-wrap' },
@@ -240,26 +238,7 @@ function CuiThemePickerBlueprint({ v3Theme, view, onSelectV3Theme }) {
         )
       }),
     ),
-    h(
-      'div',
-      { className: 'cui-bp-diy', 'data-expanded': diy.hasToneOverlay ? '1' : '0' },
-      h('div', { className: 'cui-bp-diy-head' },
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
-          h('span', { className: 'cui-bp-led', style: { background: diy.hasToneOverlay ? 'var(--cui-green)' : 'var(--cui-accent)' } }),
-          h('span', { className: 'cui-card-title' }, diy.customDisplayName),
-          diy.hasToneOverlay ? h('span', { className: 'cui-cat-tag', 'data-cat': 'desktop' }, bi('使用中', 'Active')) : null),
-        h('span', { style: { display: 'inline-flex', gap: 4, flexShrink: 0 } },
-          diy.customSwatches.map((hex, i) => h('span', { key: `${hex}-${i}`, style: { width: 8, height: 8, borderRadius: 2, background: hex } })))),
-      h('div', { style: { fontSize: 11, color: 'var(--cui-muted)', lineHeight: 1.48 } },
-        bi('仅替换全局配色与壁纸通道，不改变蓝图压痕结构与左轨坐标系。', 'Recolor palette & wallpaper only while retaining blueprint grid geometry.')),
-      h('div', { className: 'cui-btn-group', style: { justifyContent: 'flex-end' } },
-        diy.hasToneOverlay
-          ? h('button', { type: 'button', className: 'cui-btn', onClick: () => { if (onSelectV3Theme) onSelectV3Theme(v3Theme) } }, bi('还原主题原色', 'Restore Base'))
-          : (diy.hasSavedCustom
-              ? h('button', { type: 'button', className: 'cui-btn', onClick: () => cuiActivateDiy(diy.customDisplayName) }, bi('启用当前 DIY', 'Use Saved DIY'))
-              : null),
-        h('button', { type: 'button', className: 'cui-btn', 'data-tone': 'primary', onClick: () => patch({ themeStudioTab: 'diy' }) }, bi('进入 DIY 工坊 →', 'Open DIY Workshop →'))),
-    ),
+    cuiRenderDiyJumpBar(v3Theme, view, onSelectV3Theme),
   )
 }
 
@@ -267,7 +246,6 @@ function CuiThemePickerBlueprint({ v3Theme, view, onSelectV3Theme }) {
  * Variant 2: Warm Paper (2 列无重框 5-Seed 圆片调色书卡 + 细丝纸页 DIY 行)
  * -------------------------------------------------------------------------- */
 function CuiThemePickerEditorial({ v3Theme, view, onSelectV3Theme }) {
-  const diy = cuiBuildDiyMeta(view)
   return h(
     'div',
     { className: 'cui-ed-picker-wrap' },
@@ -309,29 +287,7 @@ function CuiThemePickerEditorial({ v3Theme, view, onSelectV3Theme }) {
         )
       }),
     ),
-    h(
-      'div',
-      { className: 'cui-ed-diy-strip', 'data-active': diy.hasToneOverlay ? '1' : '0' },
-      h(
-        'div',
-        { style: { minWidth: 0, flex: 1 } },
-        h('div', { className: 'cui-ed-card-name', style: { fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 } },
-          h('span', { className: 'cui-ed-disc', style: { width: 8, height: 8, background: diy.customSwatches[0] || 'var(--cui-accent)' } }),
-          diy.customDisplayName),
-        h('div', { className: 'cui-ed-card-desc' },
-          bi('导入壁纸取色、社区配色或 AI 调色；只换色调，不改动书页排版。', 'Extract wallpaper tones or apply community palettes while keeping editorial layout.')),
-      ),
-      h(
-        'div',
-        { className: 'cui-btn-group', style: { flexShrink: 0 } },
-        diy.hasToneOverlay
-          ? h('button', { type: 'button', className: 'cui-ed-pill-btn', onClick: () => { if (onSelectV3Theme) onSelectV3Theme(v3Theme) } }, bi('还原主题原色', 'Restore Base'))
-          : (diy.hasSavedCustom
-              ? h('button', { type: 'button', className: 'cui-ed-pill-btn', onClick: () => cuiActivateDiy(diy.customDisplayName) }, bi('启用 DIY', 'Enable'))
-              : null),
-        h('button', { type: 'button', className: 'cui-btn', 'data-tone': 'primary', onClick: () => patch({ themeStudioTab: 'diy' }) }, bi('DIY 工坊 →', 'Workshop →')),
-      ),
-    ),
+    cuiRenderDiyJumpBar(v3Theme, view, onSelectV3Theme),
   )
 }
 
@@ -339,7 +295,6 @@ function CuiThemePickerEditorial({ v3Theme, view, onSelectV3Theme }) {
  * Variant 3: Frosted Mist (1:1 dsh-codex-ui Section Card + Cube Grid + Code Preview)
  * -------------------------------------------------------------------------- */
 function CuiThemePickerCodex({ v3Theme, view, onSelectV3Theme }) {
-  const diy = cuiBuildDiyMeta(view)
   return h(
     'div',
     { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
@@ -427,28 +382,7 @@ function CuiThemePickerCodex({ v3Theme, view, onSelectV3Theme }) {
         ),
       ),
     ),
-    h(
-      'div',
-      { className: 'cui-cdx-section' },
-      h(
-        'div',
-        { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' } },
-        h('div', { style: { minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 3 } },
-          h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
-            h('span', { className: 'cui-cdx-swatch', style: { '--cube-accent': diy.customSwatches[0] } }),
-            h('span', { className: 'cui-cdx-section-title' }, diy.customDisplayName),
-            diy.hasToneOverlay ? h('span', { className: 'cui-cdx-cube-active' }, bi('使用中', 'Active')) : null),
-          h('span', { className: 'cui-cdx-section-desc' },
-            bi('支持潮汐蓝等社区配色、壁纸、AI 调色与 JSON 备份（保留云母三岛架构）', 'Community palettes, wallpaper & AI DIY (keeps Mica layout)'))),
-        h('div', { className: 'cui-btn-group' },
-          diy.hasToneOverlay
-            ? h('button', { type: 'button', className: 'cui-btn', onClick: () => { if (onSelectV3Theme) onSelectV3Theme(v3Theme) } }, bi('还原主题原色', 'Restore Base'))
-            : (diy.hasSavedCustom
-                ? h('button', { type: 'button', className: 'cui-btn', onClick: () => cuiActivateDiy(diy.customDisplayName) }, bi('启用当前 DIY', 'Use Saved DIY'))
-                : null),
-          h('button', { type: 'button', className: 'cui-btn', 'data-tone': 'primary', onClick: () => patch({ themeStudioTab: 'diy' }) }, bi('进入 DIY 工坊 →', 'Open DIY Workshop →'))),
-      ),
-    ),
+    cuiRenderDiyJumpBar(v3Theme, view, onSelectV3Theme),
   )
 }
 
@@ -456,7 +390,6 @@ function CuiThemePickerCodex({ v3Theme, view, onSelectV3Theme }) {
  * Variant 4: Starlight (Zero-Gap 2x2 零缝蚀刻光学格栅 + 01-04 等宽编号)
  * -------------------------------------------------------------------------- */
 function CuiThemePickerPrism({ v3Theme, view, onSelectV3Theme }) {
-  const diy = cuiBuildDiyMeta(view)
   return h(
     'div',
     { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
@@ -499,27 +432,7 @@ function CuiThemePickerPrism({ v3Theme, view, onSelectV3Theme }) {
         )
       }),
     ),
-    h(
-      'div',
-      { className: 'cui-prm-bento' },
-      h(
-        'div',
-        { className: 'cui-prm-row', style: { padding: '10px 12px', cursor: 'default', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' } },
-        h('div', { style: { minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 3 } },
-          h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
-            h('span', { className: 'cui-prm-micro' }, diy.isTideActive ? 'TIDE ACTIVE' : (diy.isCustomActive ? 'DIY ACTIVE' : 'DIY LAB')),
-            h('span', { style: { fontSize: 13, fontWeight: 500, color: 'var(--cui-text)' } }, diy.customDisplayName)),
-          h('div', { style: { fontSize: 11, color: 'var(--cui-muted)' } },
-            bi('支持社区配色、壁纸提色与 AI 调色，仅换色调保留当前架构。', 'Community palettes, wallpaper & AI DIY recoloring (keeps layout)'))),
-        h('div', { className: 'cui-btn-group' },
-          diy.hasToneOverlay
-            ? h('button', { type: 'button', className: 'cui-btn', onClick: () => { if (onSelectV3Theme) onSelectV3Theme(v3Theme) } }, bi('还原原色', 'Restore'))
-            : (diy.hasSavedCustom
-                ? h('button', { type: 'button', className: 'cui-btn', onClick: () => cuiActivateDiy(diy.customDisplayName) }, bi('启用 DIY', 'Enable'))
-                : null),
-          h('button', { type: 'button', className: 'cui-btn', 'data-tone': 'primary', onClick: () => patch({ themeStudioTab: 'diy' }) }, bi('DIY 工坊 →', 'Workshop →'))),
-      ),
-    ),
+    cuiRenderDiyJumpBar(v3Theme, view, onSelectV3Theme),
   )
 }
 

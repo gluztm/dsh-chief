@@ -10,7 +10,7 @@ export const SIDE_ID = 'dsh-chief'
 
 export const BRAND_NAME = 'DSH 参谋长'
 
-export const EXPECTED_BACKEND_BUILD = '2.6.0'
+export const EXPECTED_BACKEND_BUILD = '3.0.0'
 
 export const CHIEF_PERMISSION_LABELS = {
   advisor: 'L0 · 顾问模式',
@@ -23,13 +23,13 @@ export const INTERVENTION_TIER_DESC = {
   advisor: 'L0 顾问档：只读分析并给建议，不改项目文件、看板或档案。',
   assistant: 'L1 助手档：含 L0 能力，可整理记忆、档案与看板，不改代码不插话。',
   strategist: 'L2 参谋档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
-  chief: 'L3 参谋长档：含 L2 能力，可自主推进、纠偏、压缩与续跑，带防死循环保护。',
+  chief: 'L3 参谋长档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
 }
 
 export const RUN_MODE_OPTIONS = [
   { key: 'off', label: '关停', shortLabel: '关停', hint: '静默待命，仅在你主动提问或操作时响应。' },
   { key: 'patrol', label: '巡检', shortLabel: '巡检', hint: '平时静默不花额度，仅在报错、断线或拦截时介入。' },
-  { key: 'managed', label: '托管', shortLabel: '托管', hint: '后台持续盯进度并空闲整理档案，闲置 15 分钟或达上限自动停。' },
+  { key: 'managed', label: '托管', shortLabel: '托管', hint: '持续跟进，空闲超时或达到用量上限时停止。' },
 ]
 
 export const THINKING_EFFORT_OPTIONS = [
@@ -61,6 +61,7 @@ export const STATUS_BG = {
   done: 'rgba(48, 209, 88, 0.15)',
 }
 
+// Legacy 6-key registry preserved for v1.6 contract tests; v3 top-level nav uses CUI_PRIMARY_NAV in v3/shell.js (incl. missions).
 export const TABS = [
   { key: 'chief', label: '主页' },
   { key: 'tasks', label: '任务' },
@@ -108,9 +109,9 @@ export const PAPERCLIP_META = {
     glow: 'drop-shadow(0 0 3.5px rgba(255, 224, 51, 0.62))',
     bg: 'rgba(255, 224, 51, 0.17)',
     border: 'rgba(255, 224, 51, 0.56)',
-    label: '金别针（核心）',
+    label: '核心（重要）',
     short: '核心',
-    tip: '金别针：核心资料，优先留桌面（点一下切换）',
+    tip: '核心资料，优先留桌面（点一下切换重要度）',
   },
   silver: {
     color: '#cbd5e1',
@@ -118,9 +119,9 @@ export const PAPERCLIP_META = {
     glow: 'none',
     bg: 'rgba(203, 213, 225, 0.13)',
     border: 'rgba(203, 213, 225, 0.38)',
-    label: '银别针（日常）',
-    short: '实录',
-    tip: '银别针：日常记录和资料（点一下切换）',
+    label: '常用（日常）',
+    short: '常用',
+    tip: '常用记录和资料（点一下切换重要度）',
   },
   copper: {
     color: '#9a583b',
@@ -128,9 +129,9 @@ export const PAPERCLIP_META = {
     glow: 'none',
     bg: 'rgba(124, 67, 41, 0.18)',
     border: 'rgba(124, 67, 41, 0.44)',
-    label: '铜别针（旧档）',
+    label: '已过时（备查）',
     short: '归档',
-    tip: '铜别针：旧资料，不够放先撤（点一下切换）',
+    tip: '已过时或旧档，空间不足先撤（点一下切换重要度）',
   },
 }
 
@@ -242,8 +243,8 @@ export const UI_SKIN_OPTIONS = [
     key: 'custom',
     zh: '自定义 DIY',
     en: 'Custom DIY',
-    tagZh: '导图取色 / AI 定制',
-    tagEn: 'Image / AI DIY',
+    tagZh: '壁纸背景 / 自由调色',
+    tagEn: 'Wallpaper / Free palette',
     descZh: '导入图片自动提色，或让助手按你的想法 DIY 专属主题',
     descEn: 'Extract palette from an image or let Chief DIY your custom theme',
     swatches: ['#8b7cf6', '#5cc9a7', '#f0b868'],
@@ -322,11 +323,11 @@ export const COMPACT_MODES_META = {
     tipTitleEn: '🧊 Cold Chat Reminder',
     tipMetaZh: '平时隐形 · 变冷才提示',
     tipMetaEn: 'Hidden while warm · Reminds when cold',
-    tipWhyZh: '续跑冷缓存会把全部上下文重啃一遍，又贵又慢；点此先剪旧输出、归档冷掉的子代理再压缩，省钱且可上翻原文。',
+    tipWhyZh: '对话变冷后再继续，会把全部上下文重读一遍，又贵又慢；点此先剪旧输出、归档冷掉的子代理再压缩，省钱且可上翻原文。',
     tipWhyEn: 'Resuming a cold cache re-reads all context (slow & costly). Prunes stale outputs, archives idle subagents & compacts (history stays readable).',
     tipHowZh: '仅在对话闲置变冷后轻提醒，不与智选/定额冲突；L3 如在设置中开启自动压缩才会到点静默执行。',
     tipHowEn: 'Reminds only after idle cooldown without conflicting with Smart/Quota; runs automatically only if enabled in Settings under L3.',
-    tipZh: '续跑冷缓存会把全部上下文重啃一遍，又贵又慢；仅在对话闲置变冷后轻提醒，点击会先剪旧输出、归档冷掉的子代理再压缩（原历史可上翻）。',
+    tipZh: '对话变冷后再继续，会把全部上下文重读一遍，又贵又慢；仅在对话闲置变冷后轻提醒，点击会先剪旧输出、归档冷掉的子代理再压缩（原历史可上翻）。',
     tipEn: 'Resuming cold cache re-reads all context; reminds gently only when idle so you can prune stale outputs, archive idle subagents & compact.',
   },
 }

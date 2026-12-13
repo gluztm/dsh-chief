@@ -291,18 +291,6 @@ function computeLiquidLinks(stageEl, hubEl, leadEl, allyElsMap, allies, linkActi
     })
   }
 
-  const hasAllies = allies.length > 0
-  addCurve(
-    'hub-lead',
-    'primary',
-    { x: hasAllies ? hubCx - 24 : hubCx, y: hubBottomY },
-    { x: leadBox.cx, y: leadBox.top - 2 },
-    '#38bdf8',
-    false,
-    hasAllies ? '主控' : '',
-    Boolean(linkActivity.hubLead),
-  )
-
   const allyBoxes = []
   for (const ally of allies) {
     const el = allyElsMap.get(ally.uid)
@@ -325,18 +313,34 @@ function computeLiquidLinks(stageEl, hubEl, leadEl, allyElsMap, allies, linkActi
     })
   }
 
-  if (allyBoxes.length > 0) {
-    const topAlly = allyBoxes[0]
-    addCurve(
-      `hub-${topAlly.uid}`,
-      topAlly.kind,
-      { x: hubCx + 24, y: hubBottomY },
-      { x: topAlly.cx, y: topAlly.top - 2 },
-      topAlly.color,
-      topAlly.kind === 'harness',
-      topAlly.label || (topAlly.kind === 'harness' ? '派单' : '联动'),
-      Boolean(linkActivity.hubAlly),
-    )
+  const hasAllies = allies.length > 0
+  const topAlly = allyBoxes.length > 0 ? allyBoxes[0] : null
+  const isStacked = Boolean(topAlly && topAlly.top > leadBox.bottom + 4 && topAlly.left <= leadBox.right + 18)
+
+  addCurve(
+    'hub-lead',
+    'primary',
+    { x: (hasAllies && !isStacked) ? hubCx - 24 : hubCx, y: hubBottomY },
+    { x: leadBox.cx, y: leadBox.top - 2 },
+    '#38bdf8',
+    false,
+    hasAllies ? '主控' : '',
+    Boolean(linkActivity.hubLead),
+  )
+
+  if (topAlly) {
+    if (!isStacked) {
+      addCurve(
+        `hub-${topAlly.uid}`,
+        topAlly.kind,
+        { x: hubCx + 24, y: hubBottomY },
+        { x: topAlly.cx, y: topAlly.top - 2 },
+        topAlly.color,
+        topAlly.kind === 'harness',
+        topAlly.label || (topAlly.kind === 'harness' ? '派单' : '联动'),
+        Boolean(linkActivity.hubAlly),
+      )
+    }
     if (topAlly.left > leadBox.right + 18) {
       const syncY = Math.round((leadBox.cy + topAlly.cy) / 2)
       const x1 = leadBox.right + 4
@@ -354,6 +358,27 @@ function computeLiquidLinks(stageEl, hubEl, leadEl, allyElsMap, allies, linkActi
         color: topAlly.color,
         dashed: true,
         label: '⇄协同',
+        active: Boolean(linkActivity.leadAlly),
+      })
+    } else if (isStacked && (topAlly.top - leadBox.bottom >= 14)) {
+      const x1 = leadBox.cx
+      const y1 = leadBox.bottom + 2
+      const x2 = topAlly.cx
+      const y2 = topAlly.top - 2
+      const midY = Math.round((y1 + y2) / 2)
+      links.push({
+        id: 'lead-ally-sync',
+        kind: 'collab-sync',
+        d: `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+        x1,
+        y1,
+        x2,
+        y2,
+        mx: (x1 + x2) / 2,
+        my: midY,
+        color: topAlly.color,
+        dashed: true,
+        label: topAlly.top - leadBox.bottom >= 20 ? '⇄协同' : '',
         active: Boolean(linkActivity.leadAlly),
       })
     }
@@ -562,10 +587,27 @@ export function PeersTab({ view, themeId = '' }) {
     .sort((a, b) => a.order - b.order)
 
   const hasLinkedNetwork = peers.some(p => p && p.kind === 'peer-session')
+  const hasDetachedMail = [...drawersMap.values()].some(d => d.kind === 'detached')
+  const hasArchivableSubagents = peers.some(p => p && p.kind === 'subagent' && p.status !== 'running')
 
   const [confirmStop, setConfirmStop] = React.useState(false)
   const [dispatchTarget, setDispatchTarget] = React.useState('')
   const [dispatchText, setDispatchText] = React.useState('')
+  const [allowEdits, setAllowEdits] = React.useState(false)
+  const [sending, setSending] = React.useState(false)
+  const [dispatchError, setDispatchError] = React.useState('')
+  const pending = React.useRef(false)
+  const inspectOnly = dispatchTarget === 'codex' && !allowEdits
+  const selectHarness = provider => {
+    if (pending.current) return
+    setDispatchTarget(d => d === provider ? '' : provider)
+    setAllowEdits(false)
+    setDispatchError('')
+    setChainNextProvider('')
+    setChainInstruction('')
+    setChainExpanded(false)
+  }
+  const [chainExpanded, setChainExpanded] = React.useState(false)
   const [chainNextProvider, setChainNextProvider] = React.useState('')
   const [chainInstruction, setChainInstruction] = React.useState('')
   const [selectedStreamKey, setSelectedStreamKey] = React.useState('')
@@ -799,10 +841,10 @@ export function PeersTab({ view, themeId = '' }) {
   }
 
   const summaryParts = [
-    `${counts.primary} ${bi('主', 'Lead')}`,
-    counts.secondary > 0 ? `${counts.secondary} ${bi('次', 'Sub')}` : '',
-    counts.peer > 0 ? `${counts.peer} ${bi('联动', 'Peer')}` : '',
-    counts.harness > 0 ? `${counts.harness} ${bi('外协', 'Harness')}` : '',
+    `${counts.primary} ${bi('主对话', 'Main')}`,
+    counts.secondary > 0 ? `${counts.secondary} ${bi('个子代理', 'Sub')}` : '',
+    counts.peer > 0 ? `${counts.peer} ${bi('个联动窗', 'Linked')}` : '',
+    counts.harness > 0 ? `${counts.harness} ${bi('个外部工具', 'Tools')}` : '',
   ].filter(Boolean)
 
   const dispatchHarnessMeta = dispatchTarget
@@ -821,9 +863,9 @@ export function PeersTab({ view, themeId = '' }) {
       code: '03 SQUAD',
       titleZh: '多端协同与编队',
       titleEn: 'Squad & Harnesses',
-      subZh: bubbleLocked ? '运行期间结构已安全锁定' : (summaryParts.join(' · ') || '拖放成员或唤醒外协'),
-      subEn: bubbleLocked ? 'Structure locked while running' : 'Coordinate peers & harnesses',
-      metaText: counts.running > 0 ? `${counts.running}/${counts.total} RUN` : `${counts.total} ${bi('成员', 'peers')}`,
+      subZh: bubbleLocked ? '运行期间结构已安全锁定' : (summaryParts.join(' · ') || '拖放成员或唤醒外部工具'),
+      subEn: bubbleLocked ? 'Structure locked while running' : 'Coordinate peers & external tools',
+      metaText: counts.running > 0 ? `${counts.running}/${counts.total} ${bi('运行中', 'Running')}` : `${counts.total} ${bi('成员', 'peers')}`,
       tone: bubbleLocked ? 'warn' : (counts.running > 0 ? 'accent' : 'ok'),
     }),
     // Section 1: Collaboration System Topology & Standby Dock
@@ -839,11 +881,11 @@ export function PeersTab({ view, themeId = '' }) {
         icon: h(Icon, { name: 'network', size: 12.5, style: { color: 'var(--dnb-text-2)' } }),
         title: bi('协同系统', 'Collaboration System'),
         headTitle: bubbleLocked
-          ? bi('运行中已锁定编队，仅可通过急停解体', 'Locked during work: finish or Emergency Stop first')
+          ? bi('协作中暂禁增减，可等完工或点击急停解锁', 'Locked during work: finish or Stop & Unlock first')
           : bi('展示成员层级与协作连线，支持拖拽编队', 'Shows squad hierarchy & live links; drag or click to enroll'),
         count: counts.total ? String(counts.total) : '',
         preview: bubbleLocked
-          ? `🔒 ${bubbleLockReason || bi('工作中已锁死', 'Locked while active')}`
+          ? `🔒 ${bubbleLockReason || bi('协作中暂禁增减', 'Locked while active')}`
           : summaryParts.join(' · '),
         bodyStyle: { padding: '10px' },
         actions: h(
@@ -854,6 +896,7 @@ export function PeersTab({ view, themeId = '' }) {
                 type: 'button',
                 className: 'dnb-pill',
                 style: { height: 22, fontSize: 10.5, padding: '0 7px', borderStyle: 'dashed' },
+                'data-cui-tip': bi('显示或隐藏后台自动检测/巡检类子代理', 'Show or hide background probe subagents'),
                 onClick: () => patch({ showInternalProbes: !view.showInternalProbes }),
               }, view.showInternalProbes ? bi('隐藏后台检查', 'Hide Checks') : bi(`后台检查 (${hiddenProbePeers.length})`, `Checks (${hiddenProbePeers.length})`))
             : null,
@@ -862,6 +905,7 @@ export function PeersTab({ view, themeId = '' }) {
                 type: 'button',
                 className: 'dnb-pill dnb-pill-accent',
                 style: { height: 22, fontSize: 10.5, padding: '0 8px' },
+                'data-cui-tip': bi('在下方输入框快捷切换到 @全体 广播模式', 'Switch composer below to broadcast to @All'),
                 onClick: () => {
                   patch({ secTarget: 'all', secMode: 'steer', notice: bi('已选好发给所有人，请在下方输入', 'Sending to everyone; type below') })
                   focusSecInput()
@@ -926,14 +970,14 @@ export function PeersTab({ view, themeId = '' }) {
                 },
               }, (bubbleAutoLocked && bubbleLocked)
                 ? bi('🔒 自动锁定中', '🔒 Auto-Locked')
-                : (bubble.manualLocked ? bi('🔓 解锁', '🔓 Unlock') : bi('🔒 锁死编队', '🔒 Lock'))),
+                : (bubble.manualLocked ? bi('🔓 解锁', '🔓 Unlock') : bi('🔒 锁定成员', '🔒 Lock'))),
               bubbleLocked
                 ? h('button', {
                     type: 'button',
                     className: 'dnb-pill dnb-bubble-estop-btn',
                     'data-confirm': confirmStop ? '1' : '0',
                     style: { height: 22, padding: '0 8px', fontSize: 10.5 },
-                    title: bi('安全急停所有在途子代理、跨窗与外部 Harness，并解锁编队', 'Interrupt all running workers & Harnesses and unlock squad'),
+                    'data-cui-tip': bi('安全中断所有运行中的子代理、联动窗口和外部工具，并解锁编队', 'Interrupt all running workers & tools and unlock squad'),
                     onClick: () => {
                       if (!confirmStop) {
                         setConfirmStop(true)
@@ -943,7 +987,7 @@ export function PeersTab({ view, themeId = '' }) {
                       setDispatchTarget('')
                       void emergencyStopBubble()
                     },
-                  }, confirmStop ? bi('确认急停全员?', 'Confirm Stop?') : bi('⏹ 急停解体', '⏹ Stop & Unlock'))
+                  }, confirmStop ? bi('确认停止全员?', 'Confirm Stop?') : bi('⏹ 全部停止并解锁', '⏹ Stop & Unlock'))
                 : null,
             ),
           ),
@@ -1193,7 +1237,7 @@ export function PeersTab({ view, themeId = '' }) {
                                   ? h('button', {
                                       type: 'button',
                                       className: 'dnb-sat-btn',
-                                      title: bi('向该子代理直接递话', 'Relay to subagent'),
+                                      'data-cui-tip': bi('向该子代理直接递话', 'Relay message to subagent'),
                                       onClick: () => {
                                         patch({
                                           secTarget: sPeer.key,
@@ -1265,12 +1309,14 @@ export function PeersTab({ view, themeId = '' }) {
                           className: 'dnb-pill dnb-pill-accent',
                           'data-active': isSelTarget ? '1' : '0',
                           style: { height: 22, padding: '0 8px', fontSize: 10.5 },
-                          onClick: () => setDispatchTarget(d => (d === hItem.provider ? '' : hItem.provider)),
+                          'data-cui-tip': bi(`向 @${hItem.label || hItem.provider} 发送任务并锁定编队执行`, `Dispatch a task to @${hItem.label || hItem.provider}`),
+                          onClick: () => selectHarness(hItem.provider),
                         }, bi('⚡ 调用', '⚡ Run')),
                         h('button', {
                           type: 'button',
                           className: 'dnb-mini-btn',
-                          title: bubbleLocked ? bi('编队已锁，禁止移出', 'Locked while active') : bi('移回待命池', 'Move to standby'),
+                          'aria-label': bubbleLocked ? bi('编队已锁', 'Squad locked') : bi('移回待命池', 'Move to standby'),
+                          'data-cui-tip': bubbleLocked ? bi('协作期间暂禁移出，先停止或解锁后再移出', 'Locked while active') : bi('移回下方待命池', 'Move to standby'),
                           onClick: () => performLeave({ kind: 'harness', id: hItem.provider }),
                         }, bubbleLocked ? '🔒' : '×'),
                       ),
@@ -1336,7 +1382,8 @@ export function PeersTab({ view, themeId = '' }) {
                           h('button', {
                             type: 'button',
                             className: 'dnb-mini-btn',
-                            title: bubbleLocked ? bi('编队已锁，请先急停或等完工后移出', 'Locked while active') : bi('移出协同编队', 'Remove from squad'),
+                            'aria-label': bubbleLocked ? bi('编队已锁', 'Squad locked') : bi('移出编队', 'Remove from squad'),
+                            'data-cui-tip': bubbleLocked ? bi('协作中暂禁移出，先停止或解锁后再移出', 'Locked while active') : bi('移出协同编队', 'Remove from squad'),
                             onClick: () => performLeave({ kind: 'peer-session', id: branch.rootId, branch }),
                           }, bubbleLocked ? '🔒' : '×'),
                         ),
@@ -1356,9 +1403,12 @@ export function PeersTab({ view, themeId = '' }) {
                                   className: 'dnb-liquid-sat-pill',
                                   'data-tier': 'secondary',
                                   'data-running': sRun ? '1' : '0',
-                                  title: `${subName}${sPeer.taskTitle ? ' — ' + sPeer.taskTitle : ''}`,
+                                  'data-cui-tip': `${subName} (${bi(`隶属于 ${pPeer.name || shortSession(branch.rootId)}`, `Under ${pPeer.name || shortSession(branch.rootId)}`)})`
+                                    + (sPeer.taskTitle ? `\n${sPeer.taskTitle}` : ''),
                                 },
-                                h('span', { className: 'dnb-squad-dot', style: { background: branch.accent.dot, width: 4.5, height: 4.5 } }),
+                                sRun
+                                  ? h('span', { className: 'dnb-spin-ring', style: { '--dnb-spin-size': '5.5px', color: branch.accent.dot } })
+                                  : h('span', { className: 'dnb-squad-dot', style: { background: branch.accent.dot, width: 4.5, height: 4.5 } }),
                                 h('span', { className: 'dnb-liquid-sat-name' }, subName),
                               )
                             }),
@@ -1373,77 +1423,7 @@ export function PeersTab({ view, themeId = '' }) {
           ),
         ),
 
-        h(
-          'div',
-          { className: 'cui-arch-sub-drawer', 'data-cui-archived-subagents': '1' },
-          h(
-            'div',
-            { className: 'cui-arch-sub-head' },
-            h('button', {
-              type: 'button',
-              className: 'cui-arch-sub-toggle',
-              'data-cui-archived-toggle': '1',
-              'data-open': archivedDrawerOpen ? '1' : '0',
-              onClick: () => setArchivedDrawerOpen(v => !v),
-            },
-            h(Icon, { name: 'chevron', size: 12 }),
-            h('span', null, bi(`已沉淀归档子代理 (${archivedSubagents.length})`, `Archived Subagents (${archivedSubagents.length})`))),
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-cui-peers-retire-btn': '1',
-              disabled: retireBusyKey === 'retire',
-              onClick: async () => {
-                setRetireBusyKey('retire')
-                try {
-                  const res = await retireSubagentsApi({ sessionId: selfRootId })
-                  const fb = cuiFormatRetireSubagentsFeedback(res)
-                  patch({ notice: fb.text })
-                  if (res && res.ok && (res.retiredCount || 0) > 0) setArchivedDrawerOpen(true)
-                } finally { setRetireBusyKey('') }
-              },
-            }, retireBusyKey === 'retire' ? bi('沉淀中…', 'Archiving…') : bi('📦 沉淀已完成', '📦 Archive Completed')),
-          ),
-          archivedDrawerOpen
-            ? (archivedSubagents.length === 0
-                ? h('div', { className: 'cui-arch-sub-empty' }, bi('暂未归档子代理；完工并闲置后自动沉淀结论并收纳至此。', 'No archived subagents yet. Completed subagents will auto-precipitate to the Cabinet and retire here.'))
-                : h('div', { className: 'cui-arch-sub-list' },
-                    archivedSubagents.map(item => h('div', { key: item.id || item.name, className: 'cui-arch-sub-row', 'data-cui-archived-row': item.id || item.name },
-                      h('div', { style: { minWidth: 0, flex: 1 } },
-                        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
-                          h('strong', { style: { fontSize: 12, color: 'var(--cui-text, var(--dnb-text))' } }, `@${item.name || item.id}`),
-                          item.archiveEntryId ? h('button', {
-                            type: 'button',
-                            className: 'dnb-mini-btn',
-                            'data-cui-archived-archive': item.archiveEntryId,
-                            onClick: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, selectedArchiveId: item.archiveEntryId }),
-                          }, `#${item.archiveEntryId}`) : null,
-                        ),
-                        item.summary ? h('div', { className: 'cui-arch-sub-sum' }, String(item.summary).slice(0, 180)) : null,
-                      ),
-                      h('button', {
-                        type: 'button',
-                        className: 'dnb-mini-btn',
-                        'data-cui-archived-restore': item.id || item.name,
-                        disabled: retireBusyKey === (item.id || item.name),
-                        onClick: async () => {
-                          const k = item.id || item.name
-                          setRetireBusyKey(k)
-                          try {
-                            const res = await restoreArchivedSubagentApi({ sessionId: selfRootId, target: k })
-                            if (res && res.ok) {
-                              patch({ notice: bi(`↩ 已还原 @${item.name || k} 显示到活跃队列`, `↩ Restored @${item.name || k}`) })
-                            } else {
-                              patch({ notice: `⚠️ ${(res && res.error) || bi('还原归档子代理失败', 'Failed to restore subagent')}` })
-                            }
-                          } finally { setRetireBusyKey('') }
-                        },
-                      }, bi('还原显示', 'Restore')),
-                    ))))
-            : null,
-        ),
-
-        // Inline External Harness One-Click Dispatch Bar (+ Optional 2-Hop Chain Relay)
+        // Inline External Tool One-Click Dispatch Bar (+ Collapsible 2-Hop Chain Relay)
         dispatchTarget
           ? h(
               'form',
@@ -1453,16 +1433,34 @@ export function PeersTab({ view, themeId = '' }) {
                 onSubmit: async (e) => {
                   e.preventDefault()
                   const txt = dispatchText.trim()
-                  if (!txt) return
+                  if (!txt || pending.current) return
+                  if (inspectOnly && bubble.supportsCodexReadOnly !== true) {
+                    setDispatchError(bi('后端尚未支持只读派单。请重启 DSH 后重试。', 'Restart DSH to load read-only dispatch support.'))
+                    return
+                  }
                   const p = dispatchTarget
-                  const nextChain = (chainNextProvider && chainNextProvider !== p)
+                  const nextChain = (!inspectOnly && chainNextProvider && chainNextProvider !== p)
                     ? { provider: chainNextProvider, instruction: chainInstruction.trim() }
                     : null
-                  setDispatchText('')
-                  setDispatchTarget('')
-                  setChainNextProvider('')
-                  setChainInstruction('')
-                  await dispatchBubbleHarness(p, txt, '', nextChain)
+                  pending.current = true
+                  setSending(true)
+                  setDispatchError('')
+                  try {
+                    const result = await dispatchBubbleHarness(p, txt, '', nextChain, inspectOnly)
+                    if (!result?.ok) {
+                      setDispatchError(result?.error || bi('未确认发送，请先查看运行记录。', 'Check runs before retrying.'))
+                      return
+                    }
+                    setDispatchText('')
+                    setDispatchTarget('')
+                    setAllowEdits(false)
+                    setChainNextProvider('')
+                    setChainInstruction('')
+                    setChainExpanded(false)
+                  } finally {
+                    pending.current = false
+                    setSending(false)
+                  }
                 },
               },
               h(HarnessLogoIcon, { provider: dispatchTarget, size: 16 }),
@@ -1472,28 +1470,60 @@ export function PeersTab({ view, themeId = '' }) {
                 className: 'dnb-input',
                 style: { flex: 1, minWidth: 160, height: 28, fontSize: 11.5 },
                 value: dispatchText,
-                placeholder: bi(`向 @${dispatchTarget} 下达任务（自动入队锁定并附带规矩与拦截规则）…`, `Task for @${dispatchTarget} (auto-enrolls, locks & prepends rules)…`),
+                disabled: sending,
+                placeholder: bi('输入任务内容', 'Describe the task'),
                 onChange: e => setDispatchText(e.target.value),
               }),
               h('button', {
                 type: 'submit',
                 className: 'dnb-pill dnb-pill-accent',
                 style: { height: 28, padding: '0 10px', fontSize: 11 },
-              }, bi('执行并锁定', 'Run & Lock')),
+                disabled: sending || !dispatchText.trim(),
+              }, sending ? bi('发送中…', 'Sending…') : bi('发送任务', 'Send task')),
               h('button', {
                 type: 'button',
                 className: 'dnb-pill',
                 style: { height: 28, padding: '0 8px', fontSize: 11 },
+                disabled: sending,
                 onClick: () => {
+                  setAllowEdits(false)
+                  setDispatchError('')
+                  setDispatchText('')
                   setDispatchTarget('')
                   setChainNextProvider('')
                   setChainInstruction('')
+                  setChainExpanded(false)
                 },
               }, bi('取消', 'Cancel')),
-              (() => {
+              dispatchTarget === 'codex'
+                ? h('label', { style: { width: '100%', fontSize: 12 } },
+                    h('input', {
+                      type: 'checkbox', checked: allowEdits, disabled: sending,
+                      onChange: e => {
+                        setAllowEdits(e.target.checked)
+                        setChainNextProvider('')
+                        setChainExpanded(false)
+                      },
+                    }),
+                    bi('允许修改文件', 'Allow edits'),
+                    inspectOnly ? bi('（默认只读，不转交）', ' (read-only, no relay)') : null)
+                : h('span', { className: 'dnb-muted' }, bi('按外部工具权限执行，可能修改文件。', 'External tools may edit files.')),
+              dispatchError ? h('div', { role: 'alert', style: { width: '100%', overflowWrap: 'anywhere' } }, dispatchError) : null,
+              !inspectOnly && (() => {
                 const chainCandidates = [...harnessWing, ...readyStandbyHarnesses]
                   .filter((it, idx, arr) => it && it.provider && it.provider !== dispatchTarget && arr.findIndex(x => x && x.provider === it.provider) === idx)
                 if (!chainCandidates.length) return null
+                if (!chainExpanded && !chainNextProvider) {
+                  return h('div', { style: { width: '100%', display: 'flex', justifyContent: 'flex-start' } },
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-text-filter-btn',
+                      style: { fontSize: 10.5, padding: '2px 4px' },
+                      'data-cui-tip': bi('可选：设置当前外部工具做完后自动把结果转交给下一个工具复核', 'Optional: auto-chain output to another tool when finished'),
+                      disabled: sending,
+                      onClick: () => setChainExpanded(true),
+                    }, bi('+ 完成后自动转交给其他工具', '+ Chain to another tool after finish')))
+                }
                 return h(
                   'div',
                   { className: 'dnb-chain-row' },
@@ -1503,6 +1533,7 @@ export function PeersTab({ view, themeId = '' }) {
                     {
                       className: 'dnb-input',
                       style: { width: 'auto', height: 24, fontSize: 10.5, padding: '0 6px' },
+                      disabled: sending,
                       value: chainNextProvider,
                       onChange: e => setChainNextProvider(e.target.value),
                     },
@@ -1515,6 +1546,7 @@ export function PeersTab({ view, themeId = '' }) {
                         type: 'text',
                         className: 'dnb-input',
                         style: { flex: 1, minWidth: 140, height: 24, fontSize: 10.5 },
+                        disabled: sending,
                         value: chainInstruction,
                         placeholder: bi(`交接给 @${chainNextProvider} 后让它干嘛（如：复核改动并补单测）…`, `Instruction for @${chainNextProvider}…`),
                         onChange: e => setChainInstruction(e.target.value),
@@ -1525,7 +1557,7 @@ export function PeersTab({ view, themeId = '' }) {
             )
           : null,
 
-        // Live & Recent External Harness Output Streams
+        // Live & Recent External Tool Output Streams
         (() => {
           const liveArr = Array.isArray(bubble.liveStreams) ? bubble.liveStreams : []
           const recentArr = Array.isArray(bubble.recentRuns) ? bubble.recentRuns : []
@@ -1546,8 +1578,11 @@ export function PeersTab({ view, themeId = '' }) {
                 { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
                 activeStream._live
                   ? h('span', { className: 'dnb-spin-ring', style: { '--dnb-spin-size': '8px', color: '#34d399' } })
-                  : h('span', { style: { width: 7, height: 7, borderRadius: '50%', background: activeStream.status === 'error' ? '#f87171' : '#34d399' } }),
-                h('span', null, bi('📡 外协实时输出流', '📡 Harness Output Stream')),
+                  : h('span', {
+                      'data-cui-tip': activeStream.status === 'error' ? bi('本次执行报错结束', 'Finished with error') : bi('本次执行已完成', 'Finished'),
+                      style: { width: 7, height: 7, borderRadius: '50%', background: activeStream.status === 'error' ? '#f87171' : '#34d399' },
+                    }),
+                h('span', null, bi('📡 外部工具实时输出', '📡 External Tool Output')),
                 activeStream.chainNextProvider
                   ? h('span', { style: { fontSize: 10, color: '#38bdf8', fontWeight: 500 } }, `→ @${activeStream.chainNextProvider}`)
                   : null,
@@ -1557,6 +1592,7 @@ export function PeersTab({ view, themeId = '' }) {
                     type: 'button',
                     className: 'dnb-pill',
                     style: { height: 20, padding: '0 7px', fontSize: 10 },
+                    'data-cui-tip': bi('复制当前日志输出内容', 'Copy output log'),
                     onClick: () => copyText(activeStream.tail, bi('📋 已复制输出日志', '📋 Copied stream output')),
                   }, bi('复制', 'Copy'))
                 : null,
@@ -1571,6 +1607,7 @@ export function PeersTab({ view, themeId = '' }) {
                       type: 'button',
                       className: 'dnb-stream-tab',
                       'data-active': item.runId === activeStream.runId ? '1' : '0',
+                      'data-cui-tip': bi(`切换查看 @${item.provider} 的输出日志`, `Switch to @${item.provider} output`),
                       onClick: () => setSelectedStreamKey(item.runId),
                     }, `@${item.provider} · ${item._live ? bi('运行中', 'Live') : (item.status === 'error' ? bi('出错', 'Err') : bi('完成', 'Done'))}`)),
                 )
@@ -1600,7 +1637,7 @@ export function PeersTab({ view, themeId = '' }) {
               'span',
               { className: 'dnb-dock-title' },
               h('span', { className: 'dnb-dock-dot' }),
-              bi('待命池 · 本机已检测可用', 'Standby · Local Ready'),
+              bi('已发现的工具和窗口', 'Detected tools and chats'),
             ),
             h(
               'div',
@@ -1610,7 +1647,7 @@ export function PeersTab({ view, themeId = '' }) {
                 { className: 'dnb-dock-hint' },
                 hasStandby
                   ? bi('拖入上方或点 + 加入', 'Drag up or tap + to join')
-                  : bi('仅展示本机已配置的外部工具与独立窗口', 'Only locally configured tools & open sessions'),
+                  : bi('暂未发现其他工具或窗口', 'No other tools or chats detected'),
               ),
               h(
                 'button',
@@ -1618,9 +1655,9 @@ export function PeersTab({ view, themeId = '' }) {
                   type: 'button',
                   className: 'dnb-dock-refresh-btn',
                   disabled: refreshingDock,
-                  title: bi(
-                    '重新扫描本机外部 Agent 与未切出历史会话',
-                    'Rescan local external Agents & dormant conversations without switching tabs',
+                  'data-cui-tip': bi(
+                    '重新扫描本机外部 AI 工具与未切出的历史会话',
+                    'Rescan local external AI tools & dormant sessions',
                   ),
                   onClick: handleRefreshDock,
                 },
@@ -1634,7 +1671,7 @@ export function PeersTab({ view, themeId = '' }) {
                 'div',
                 { className: 'dnb-dock-flow' },
                 readyStandbyHarnesses.map((hItem) => {
-                  const roleText = hItem.roleHint || hItem.role || bi('本机外部执行引擎', 'Local external Harness')
+                  const roleText = hItem.roleHint || hItem.role || bi('本机外部执行引擎', 'Local external tool')
                   const isSelTarget = dispatchTarget === hItem.provider
                   return h(
                     'div',
@@ -1645,24 +1682,29 @@ export function PeersTab({ view, themeId = '' }) {
                       'data-uid': 'standby-harness:' + hItem.provider,
                       'data-provider': hItem.provider,
                       draggable: true,
-                      title: `${hItem.label || hItem.provider}（${hItem.configLabel || bi('已安装', 'Ready')}）\n${roleText}${hItem.binaryPath ? '\n' + hItem.binaryPath : ''}`,
+                      'data-cui-tip': `${hItem.label || hItem.provider}（${hItem.configLabel || bi('已安装', 'Ready')}）\n${roleText}${hItem.binaryPath ? '\n' + hItem.binaryPath : ''}`,
                       onDragStart: e => beginDragItem(e, { fromZone: 'outside', kind: 'standby-harness', id: hItem.provider, item: hItem }),
                       onDragEnd: endDragItem,
                       onClick: () => performJoin({ kind: 'standby-harness', id: hItem.provider, item: hItem }),
                     },
                     h(HarnessLogoIcon, { provider: hItem.provider, size: 14 }),
-                    h('span', { className: 'dnb-dock-pill-name' }, hItem.label || hItem.provider),
+                    h('span', { className: 'dnb-dock-pill-name' }, hItem.label || hItem.provider,
+                      hItem.configured ? bi(' · 待验证', ' · Unverified') : bi(' · 检查配置', ' · Check setup')),
                     h('button', {
                       type: 'button',
                       className: 'dnb-dock-bolt-btn',
                       'data-active': isSelTarget ? '1' : '0',
-                      title: bi('⚡ 一键调用并加入协同编队锁定', '⚡ One-click run & lock'),
+                      'aria-label': bi('给 ', 'Send task to ') + (hItem.label || hItem.provider) + bi(' 派单', ''),
+                      'data-cui-tip': bi('填写任务并选择权限', 'Prepare task and permissions'),
                       onClick: (e) => {
                         e.stopPropagation()
-                        setDispatchTarget(d => (d === hItem.provider ? '' : hItem.provider))
+                        selectHarness(hItem.provider)
                       },
                     }, '⚡'),
-                    h('span', { className: 'dnb-dock-plus' }, bubbleLocked ? '🔒' : '+'),
+                    h('span', {
+                      className: 'dnb-dock-plus',
+                      'data-cui-tip': bubbleLocked ? bi('协作中暂禁加入', 'Locked while active') : bi('点击或拖拽加入协同编队', 'Click or drag to join squad'),
+                    }, bubbleLocked ? '🔒' : '+'),
                   )
                 }),
                 squad.standbySessions.map((sess) => {
@@ -1679,14 +1721,17 @@ export function PeersTab({ view, themeId = '' }) {
                       'data-kind': 'standby-session',
                       'data-uid': 'standby-sess:' + sess.id,
                       draggable: true,
-                      title: `${sessTitle}${sess.dormant ? bi('（休眠 · 连线即唤醒）', ' (Dormant · auto-wakes)') : ''}\n${desc}`,
+                      'data-cui-tip': `${sessTitle}${sess.dormant ? bi('（休眠 · 连线即唤醒）', ' (Dormant · auto-wakes)') : ''}\n${desc}`,
                       onDragStart: e => beginDragItem(e, { fromZone: 'outside', kind: 'standby-session', id: sess.id, item: sess }),
                       onDragEnd: endDragItem,
                       onClick: () => performJoin({ kind: 'standby-session', id: sess.id, item: sess }),
                     },
                     h('span', { className: 'dnb-squad-dot', style: { background: col.dot, width: 7, height: 7 } }),
                     h('span', { className: 'dnb-dock-pill-name' }, sessTitle),
-                    h('span', { className: 'dnb-dock-plus' }, bubbleLocked ? '🔒' : '+'),
+                    h('span', {
+                      className: 'dnb-dock-plus',
+                      'data-cui-tip': bubbleLocked ? bi('协作中暂禁加入', 'Locked while active') : bi('点击或拖拽加入协同编队', 'Click or drag to join squad'),
+                    }, bubbleLocked ? '🔒' : '+'),
                   )
                 }),
               )
@@ -1694,10 +1739,87 @@ export function PeersTab({ view, themeId = '' }) {
                 'div',
                 { className: 'dnb-dock-empty' },
                 hasRightAllies
-                  ? bi('已检测到的本机外协工具与独立窗口均已入队。', 'All detected local Harnesses and standalone windows are enrolled.')
-                  : bi('暂未检测到其他可加入的本机外部 Harness 或独立窗口。', 'No standby local Harnesses or standalone windows detected.'),
+                  ? bi('已检测到的本机外部工具与独立窗口均已入队。', 'All detected local tools and standalone windows are enrolled.')
+                  : bi('暂未检测到其他可加入的本机外部工具或独立窗口。', 'No standby local tools or standalone windows detected.'),
               ),
         ),
+
+        // Archived Subagents Drawer moved below Standby Dock (auto-hidden when empty & nothing retirable)
+        (archivedSubagents.length > 0 || hasArchivableSubagents)
+          ? h(
+              'div',
+              { className: 'cui-arch-sub-drawer', 'data-cui-archived-subagents': '1' },
+              h(
+                'div',
+                { className: 'cui-arch-sub-head' },
+                h('button', {
+                  type: 'button',
+                  className: 'cui-arch-sub-toggle',
+                  'data-cui-archived-toggle': '1',
+                  'data-open': archivedDrawerOpen ? '1' : '0',
+                  'data-cui-tip': bi('查看已归档隐藏的子代理及其结果摘要', 'View archived subagents and their saved summaries'),
+                  onClick: () => setArchivedDrawerOpen(v => !v),
+                },
+                h(Icon, { name: 'chevron', size: 12 }),
+                h('span', null, bi(`已归档子代理 (${archivedSubagents.length})`, `Archived Subagents (${archivedSubagents.length})`))),
+                h('button', {
+                  type: 'button',
+                  className: 'dnb-mini-btn',
+                  'data-cui-peers-retire-btn': '1',
+                  disabled: retireBusyKey === 'retire',
+                  'data-cui-tip': bi('把已完工并闲置的子代理结论自动存入资料柜，并从编队画布收纳隐藏', 'Archive idle completed subagents into Docs and tidy the canvas'),
+                  onClick: async () => {
+                    setRetireBusyKey('retire')
+                    try {
+                      const res = await retireSubagentsApi({ sessionId: selfRootId })
+                      const fb = cuiFormatRetireSubagentsFeedback(res)
+                      patch({ notice: fb.text })
+                      if (res && res.ok && (res.retiredCount || 0) > 0) setArchivedDrawerOpen(true)
+                    } finally { setRetireBusyKey('') }
+                  },
+                }, retireBusyKey === 'retire' ? bi('归档中…', 'Archiving…') : bi('📦 归档已完成', '📦 Archive Completed')),
+              ),
+              archivedDrawerOpen
+                ? (archivedSubagents.length === 0
+                    ? h('div', { className: 'cui-arch-sub-empty' }, bi('暂未归档子代理；完工并闲置后可自动收纳至此。', 'No archived subagents yet.'))
+                    : h('div', { className: 'cui-arch-sub-list' },
+                        archivedSubagents.map(item => h('div', { key: item.id || item.name, className: 'cui-arch-sub-row', 'data-cui-archived-row': item.id || item.name },
+                          h('div', { style: { minWidth: 0, flex: 1 } },
+                            h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                              h('strong', { style: { fontSize: 12, color: 'var(--cui-text, var(--dnb-text))' } }, `@${item.name || item.id}`),
+                              item.archiveEntryId ? h('button', {
+                                type: 'button',
+                                className: 'dnb-mini-btn',
+                                'data-cui-archived-archive': item.archiveEntryId,
+                                'data-cui-tip': bi('在「资料」页打开这份子代理结论备份', 'Open this subagent summary in Docs'),
+                                onClick: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, selectedArchiveId: item.archiveEntryId }),
+                              }, `#${item.archiveEntryId}`) : null,
+                            ),
+                            item.summary ? h('div', { className: 'cui-arch-sub-sum' }, String(item.summary).slice(0, 180)) : null,
+                          ),
+                          h('button', {
+                            type: 'button',
+                            className: 'dnb-mini-btn',
+                            'data-cui-archived-restore': item.id || item.name,
+                            disabled: retireBusyKey === (item.id || item.name),
+                            'data-cui-tip': bi('把该子代理重新放回上方活跃队列显示', 'Restore this subagent back to the active queue'),
+                            onClick: async () => {
+                              const k = item.id || item.name
+                              setRetireBusyKey(k)
+                              try {
+                                const res = await restoreArchivedSubagentApi({ sessionId: selfRootId, target: k })
+                                if (res && res.ok) {
+                                  patch({ notice: bi(`↩ 已还原 @${item.name || k} 显示到活跃队列`, `↩ Restored @${item.name || k}`) })
+                                } else {
+                                  patch({ notice: `⚠️ ${(res && res.error) || bi('还原归档子代理失败', 'Failed to restore subagent')}` })
+                                }
+                              } finally { setRetireBusyKey('') }
+                            },
+                          }, bi('还原显示', 'Restore')),
+                        ))))
+                : null,
+            )
+          : h('span', { 'data-cui-archived-subagents': '0', style: { display: 'none' } }),
       ),
     ),
     ),
@@ -1726,16 +1848,18 @@ export function PeersTab({ view, themeId = '' }) {
             'div',
             { className: 'dnb-text-filter-bar dnb-qa-filter-quiet', style: { padding: 0, gap: 2 } },
             [
-              { key: 'all', label: bi('全部', 'All') },
-              { key: 'broadcast', label: bi('广播', 'Broadcast') },
-              { key: 'cross', label: bi('跨窗', 'Cross') },
-              { key: 'internal', label: bi('内部', 'Internal') },
+              { key: 'all', label: bi('全部', 'All'), tip: bi('查看全部协同消息', 'Show all messages') },
+              { key: 'broadcast', label: bi('广播', 'Broadcast'), tip: bi('同时发给多个成员的消息', 'Messages broadcast to multiple members') },
+              { key: 'cross', label: bi('跨窗', 'Cross'), tip: bi('来自联动窗口或外部工具的消息', 'Messages across windows or external tools') },
+              { key: 'internal', label: bi('内部', 'Internal'), tip: bi('当前对话内主代理与子代理间消息', 'Internal messages in this chat') },
+              ...(hasDetachedMail ? [{ key: 'detached', label: bi('已断开', 'Detached'), tip: bi('已移出编队的历史消息分组', 'History from detached members') }] : []),
             ].map(f =>
               h('button', {
                 key: f.key,
                 type: 'button',
                 className: 'dnb-text-filter-btn',
                 'data-active': mailFilter === f.key ? '1' : '0',
+                'data-cui-tip': f.tip,
                 onClick: () => patch({ mailChannelFilter: f.key }),
               }, f.label),
             ),
@@ -1813,10 +1937,18 @@ export function PeersTab({ view, themeId = '' }) {
                           const modeLabel = modeKey === 'steer'
                             ? bi('插话', 'Steer')
                             : (modeKey === 'silent' ? bi('备忘', 'Silent') : bi('递话', 'Follow-up'))
-                          const fromName = String(mail.from || '助手')
-                          const senderShort = fromName.replace(/[（(]执行请求[）)]/g, '').trim() || fromName
+                          const modeTip = modeKey === 'steer'
+                            ? bi('插话：打断对方当前步骤立即注入提醒', 'Steer: interrupts current step immediately')
+                            : (modeKey === 'silent'
+                                ? bi('备忘：仅写入收件箱，不打断也不唤醒对方', 'Silent: logged without interrupting or waking')
+                                : bi('递话：排在本轮说完后追加送达', 'Follow-up: delivered after current turn finishes'))
+                          const rawFromName = String(mail.from || '').trim()
+                          const lowFrom = rawFromName.toLowerCase()
+                          const fromDisplay = (!rawFromName || lowFrom === 'agent' || lowFrom === 'lead')
+                            ? bi('主对话', 'Main')
+                            : rawFromName
+                          const senderShort = fromDisplay.replace(/[（(]执行请求[）)]/g, '').trim() || fromDisplay
                           const toName = String(mail.to || 'lead')
-                          const lowFrom = fromName.toLowerCase()
                           const senderRole = drawer.kind === 'detached'
                             ? 'detached'
                             : (lowFrom.includes('助手') || lowFrom.includes('参谋') || lowFrom.includes('chief')
@@ -1826,7 +1958,8 @@ export function PeersTab({ view, themeId = '' }) {
                                     : (lowFrom.includes('lead') || lowFrom.includes('主对话') || lowFrom === 'agent'
                                         ? 'lead'
                                         : 'subagent')))
-                          const toDisplay = '@' + String(toName || 'lead').replace(/^@+/, '')
+                          const cleanTo = String(toName || 'lead').replace(/^@+/, '')
+                          const toDisplay = cleanTo.toLowerCase() === 'lead' ? bi('@主对话', '@Main') : `@${cleanTo}`
                           const rawBody = String(mail.text || '')
                           const trimmedBody = rawBody.trim()
                           const cleanSubject = String(mail.subject || '').trim()
@@ -1870,9 +2003,9 @@ export function PeersTab({ view, themeId = '' }) {
                                   h('span', { className: 'dnb-mail-dot', 'data-role': senderRole }),
                                   h('span', {
                                     className: 'dnb-mail-route-quiet',
-                                    title: `${fromName} → ${toDisplay}`,
+                                    title: `${fromDisplay} → ${toDisplay}`,
                                   }, `${senderShort} → ${toDisplay}`),
-                                  h('span', { className: 'dnb-mail-mode', 'data-mode': modeKey }, modeLabel),
+                                  h('span', { className: 'dnb-mail-mode', 'data-mode': modeKey, 'data-cui-tip': modeTip }, modeLabel),
                                   h('span', { className: 'dnb-mail-time' }, relativeTimeLabel(mail.at)),
                                 ),
                               ),
@@ -1888,7 +2021,7 @@ export function PeersTab({ view, themeId = '' }) {
                                   h(
                                     'div',
                                     { className: 'dnb-mail-detail-foot' },
-                                    h('span', null, `${fromName} → ${toDisplay}`),
+                                    h('span', null, `${fromDisplay} → ${toDisplay}`),
                                     h(
                                       'div',
                                       { style: { display: 'inline-flex', alignItems: 'center', gap: 10 } },
@@ -1913,6 +2046,10 @@ export function PeersTab({ view, themeId = '' }) {
                               : null,
                           )
                         }),
+                        drawer.items.length > 15
+                          ? h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', textAlign: 'center', padding: '4px 0 2px' } },
+                              bi(`仅展示最近 15 条（该组共 ${drawer.items.length} 条）`, `Showing latest 15 of ${drawer.items.length} messages`))
+                          : null,
                       )
                     : null,
                 )

@@ -452,7 +452,7 @@ const backendFiles = ['index.js', ...walkServerJs(path.join(PKG, 'src', 'server'
   const stElev = chiefMod.loadChiefState({ forceDisk: true }).workspaces[sessElev]
   assert.equal(stElev.resumeTasks[0].status, 'completed')
   assert.equal(stElev.chat.filter(c => c.role === 'user').length, 1, 'Resume turn MUST NOT duplicate user chat message')
-  assert.ok(stElev.chat.some(c => c.kind === 'receipt' && /ELEV_OK|自动续跑/.test(JSON.stringify(c))), 'Receipt entry required')
+  assert.ok(stElev.chat.some(c => c.kind === 'receipt' && /ELEV_OK|自动续跑|自动恢复/.test(JSON.stringify(c))), 'Receipt entry required')
 
   // 5b: L2 strategist -> queue write_file -> approve -> executes write_file AND auto-resumes verification receipt!
   const sessApr = 'g5-l2-resume'

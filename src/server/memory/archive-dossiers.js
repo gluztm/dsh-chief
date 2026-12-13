@@ -266,8 +266,8 @@ export function listArchiveHeaders(rootSessionId = '', opts = {}, targetOpt) {
 export function getArchiveDetail(idOrTitle = '', rootSessionId = '', targetOpt) {
   const target = String(idOrTitle || '').trim()
   if (!target) return { ok: false, error: 'archive id or title required' }
-  const sid = cleanRootSessionId(rootSessionId)
   const base = resolveTargetOpts(targetOpt)
+  const sid = cleanRootSessionId(base.rootSessionId || rootSessionId)
   const isGlobal = base.vaultScope === 'global'
   const resolved = ensureProjectCabinet(withRootScope(targetOpt, sid))
   if (!isGlobal && resolved.unboundSession) {

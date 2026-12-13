@@ -44,9 +44,11 @@ const CUI_CMP_RAW_CSS = `
   gap: 7px;
   padding: 4px 11px;
   border-radius: 999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--dsw-alias-text-l2, rgba(226, 232, 240, 0.86));
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.14));
+  background: var(--dsw-alias-bg-l2, rgba(20, 24, 34, 0.58));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--dsw-alias-text-l2, rgba(226, 232, 240, 0.88));
   font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
@@ -92,9 +94,13 @@ const CUI_CMP_RAW_CSS = `
   gap: 7px;
   padding: 4px 12px;
   border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.14));
+  background: var(--dsw-alias-bg-l2, rgba(20, 24, 34, 0.58));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--dsw-alias-text-l2, rgba(226, 232, 240, 0.86));
+  color: var(--dsw-alias-text-l2, rgba(226, 232, 240, 0.88));
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -309,17 +315,21 @@ html[data-ds-theme-source="light"] .cui-cmp-line {
 }
 html[data-ds-theme-source="light"] .cui-cmp-trigger {
   color: var(--dsw-alias-text-l2, #334155);
+  background: var(--dsw-alias-bg-l2, rgba(248, 250, 252, 0.82));
+  border-color: rgba(15, 23, 42, 0.12);
 }
 html[data-ds-theme-source="light"] .cui-cmp-trigger:hover {
   color: var(--dsw-alias-text-l1, #0f172a);
-  background: rgba(15, 23, 42, 0.05);
-  border-color: rgba(15, 23, 42, 0.12);
+  background: rgba(15, 23, 42, 0.08);
+  border-color: rgba(15, 23, 42, 0.18);
 }
 html[data-ds-theme-source="light"] .cui-cmp-meta {
   color: var(--dsw-alias-text-l3, #64748b);
 }
 html[data-ds-theme-source="light"] .cui-cmp-running-pill {
   color: var(--dsw-alias-text-l2, #334155);
+  background: var(--dsw-alias-bg-l2, rgba(248, 250, 252, 0.82));
+  border-color: rgba(15, 23, 42, 0.12);
 }
 html[data-ds-theme-source="light"] .cui-cmp-card {
   border-color: var(--dsw-alias-border-l2, rgba(15, 23, 42, 0.12));
@@ -531,9 +541,28 @@ function CuiCmpChevronIcon({ open }) {
   )
 }
 
-function CuiCmpNativeCompactionFallback({ compaction }) {
+export function cuiCmpExtractSummaryText(compaction, command = null) {
+  const raw = compaction && typeof compaction === 'object' ? compaction.summary : compaction
+  let text = ''
+  if (typeof raw === 'string') {
+    text = raw.trim()
+  } else if (Array.isArray(raw)) {
+    text = raw
+      .map(b => (b && typeof b === 'object' ? (b.type === 'text' ? String(b.text || '') : (typeof b.text === 'string' ? b.text : '')) : (typeof b === 'string' ? b : '')))
+      .join('')
+      .trim()
+  }
+  if (text) return text
+  const outcome = command && typeof command === 'object' && command.outcome && typeof command.outcome === 'object'
+    ? command.outcome
+    : null
+  if (!outcome) return ''
+  return String(outcome.text || outcome.message || '').trim()
+}
+
+function CuiCmpNativeCompactionFallback({ compaction, command = null }) {
   const [expanded, setExpanded] = React.useState(false)
-  const summaryText = String((compaction && compaction.summary) || '').trim()
+  const summaryText = cuiCmpExtractSummaryText(compaction, command)
   const stats = cuiCmpFormatStats(compaction)
   return h(
     'div',
@@ -599,7 +628,7 @@ export function CuiCmpExpandedSummaryCard({ summaryText = '', copied = false, on
   )
 }
 
-function ChiefCompactionDividerBody({ compaction, chiefActive }) {
+function ChiefCompactionDividerBody({ compaction, chiefActive, command = null }) {
   const [expanded, setExpanded] = React.useState(false)
   const [copied, setCopied] = React.useState(false)
   const timerRef = React.useRef(null)
@@ -612,10 +641,10 @@ function ChiefCompactionDividerBody({ compaction, chiefActive }) {
   }, [])
 
   if (!chiefActive) {
-    return h(CuiCmpNativeCompactionFallback, { compaction })
+    return h(CuiCmpNativeCompactionFallback, { compaction, command })
   }
 
-  const summaryText = String((compaction && compaction.summary) || '').trim()
+  const summaryText = cuiCmpExtractSummaryText(compaction, command)
   const stats = cuiCmpFormatStats(compaction)
 
   const onCopy = e => {
@@ -684,7 +713,7 @@ export function ChiefManualCompactionNodeView(props = {}) {
   }, [])
 
   if (compaction) {
-    return h(ChiefCompactionDividerBody, { compaction, chiefActive })
+    return h(ChiefCompactionDividerBody, { compaction, chiefActive, command })
   }
 
   const outcome = command && command.outcome && typeof command.outcome === 'object' ? command.outcome : null
@@ -714,8 +743,9 @@ export function ChiefManualCompactionNodeView(props = {}) {
     )
   }
 
-  const outcomeMsg = String(outcome.message || '').trim() || (
-    outcome.ok === false ? bi('压缩未完成', 'Compaction did not complete') : bi('已完成 /compact', 'Completed /compact')
+  const isOutcomeError = outcome.kind === 'error' || outcome.ok === false
+  const outcomeMsg = String(outcome.text || outcome.message || '').trim() || (
+    isOutcomeError ? bi('压缩未完成', 'Compaction did not complete') : bi('已完成 /compact', 'Completed /compact')
   )
   if (!chiefActive) {
     return h(
@@ -726,7 +756,7 @@ export function ChiefManualCompactionNodeView(props = {}) {
   }
   return h(
     'div',
-    { className: 'cui-cmp-wrap', 'data-cui-compaction-outcome': outcome.ok === false ? 'error' : 'ok' },
+    { className: 'cui-cmp-wrap', 'data-cui-compaction-outcome': isOutcomeError ? 'error' : 'ok' },
     h(
       'div',
       { className: 'cui-cmp-bar' },

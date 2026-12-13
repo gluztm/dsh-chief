@@ -141,6 +141,8 @@ export function applySecView(viewData) {
       notifyEnabled: nextNotifyEnabled,
       notifySound: nextNotifySound,
       tts: cfg.tts !== undefined ? cfg.tts : (prevMeta.tts || null),
+      stt: cfg.stt !== undefined ? cfg.stt : (prevMeta.stt || null),
+      missionMeta: viewData.missionMeta !== undefined ? viewData.missionMeta : (prevMeta.missionMeta || null),
       remotePager: cfg.remotePager !== undefined ? cfg.remotePager : (prevMeta.remotePager || null),
       uiLang: nextUiLang,
       managedBudgetMaxCalls: cfg.managedBudgetMaxCalls !== undefined ? cfg.managedBudgetMaxCalls : (prevMeta.managedBudgetMaxCalls ?? 30),
@@ -184,6 +186,10 @@ export function applySecView(viewData) {
       linkedPeersCount,
       activeWork: viewData.activeWork !== undefined ? viewData.activeWork : (prevMeta.activeWork || null),
       liveToolActivity: viewData.liveToolActivity !== undefined ? viewData.liveToolActivity : (prevMeta.liveToolActivity || null),
+      extensionsMeta: viewData.extensionsMeta !== undefined ? viewData.extensionsMeta : (prevMeta.extensionsMeta || null),
+      hygieneStatus: viewData.hygieneStatus !== undefined ? viewData.hygieneStatus : (prevMeta.hygieneStatus || null),
+      coldResume: viewData.coldResume !== undefined ? viewData.coldResume : (prevMeta.coldResume || null),
+      archivedSubagents: viewData.archivedSubagents !== undefined ? viewData.archivedSubagents : (prevMeta.archivedSubagents || null),
     },
   }
   const nextHazard = viewData.runtimeGuard && viewData.runtimeGuard.hazardAlert

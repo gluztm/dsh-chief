@@ -172,6 +172,16 @@ export function createBoardActions(deps) {
     // would be an anchor no fresh Session could ever read.
     const shared = forcesShared(action, args)
     const session = str(args.session, '')
+    if (!shared && session && typeof deps.isRetiredSession === 'function' && deps.isRetiredSession(session)) {
+      const binding = typeof deps.getSessionBinding === 'function' ? deps.getSessionBinding(session) : null
+      return {
+        ok: false,
+        retired: true,
+        missionId: binding ? binding.missionId : '',
+        activeSessionId: binding && binding.mission ? binding.mission.activeSessionId : '',
+        error: '当前对话已退役为只读归档态，禁止写回战线看板，请前往在岗对话继续操作',
+      }
+    }
     const file = shared ? boardFile() : boardFileFor(session)
     return withBoardLock(file, () => runActionUnlocked(args))
   }
@@ -213,14 +223,16 @@ export function createBoardActions(deps) {
       }
       const rootSid = resolveRootSessionId(session) || session
       if (!rootSid) return { ok: false, error: '当前未绑定对话会话，无法拉取本局档案柜' }
+      const archOpt = archiveTarget(deps.hostState.activeRuntime, rootSid, { cabinetId: str(args.cabinetId, ''), vaultScope: 'session' })
+      const logicalRootSid = archOpt.rootSessionId || rootSid
       const res = mutateArchive({
         op: 'pullByLead',
         vaultScope: 'session',
-        rootSessionId: rootSid,
+        rootSessionId: logicalRootSid,
         id: target,
         archiveId: target,
         title: target,
-      }, archiveTarget(deps.hostState.activeRuntime, rootSid, { cabinetId: str(args.cabinetId, ''), vaultScope: 'session' }))
+      }, archOpt)
       if (!res || !res.ok) return { ok: false, error: (res && res.error) || '拉取本局档案失败' }
       return {
         ok: true,
@@ -239,10 +251,11 @@ export function createBoardActions(deps) {
       const rootSid = resolveRootSessionId(session) || session
       if (!rootSid) return { ok: false, error: '当前未绑定对话会话，无法读取本会话档案柜' }
       const archOpt = archiveTarget(deps.hostState.activeRuntime, rootSid, { cabinetId: str(args.cabinetId, ''), vaultScope: 'session' })
-      const res = getArchiveDetail(target, rootSid, archOpt)
+      const logicalRootSid = archOpt.rootSessionId || rootSid
+      const res = getArchiveDetail(target, logicalRootSid, archOpt)
       if (!res.ok) return { ok: false, error: res.error }
       if (res.item && res.item.hasHook) {
-        mutateArchive({ op: 'pullByLead', vaultScope: 'session', rootSessionId: rootSid, id: res.item.id }, archOpt)
+        mutateArchive({ op: 'pullByLead', vaultScope: 'session', rootSessionId: logicalRootSid, id: res.item.id }, archOpt)
       }
       return {
         ok: true,
@@ -254,6 +267,8 @@ export function createBoardActions(deps) {
     if (action === 'archive.save') {
       const rootSid = resolveRootSessionId(session) || session
       if (!rootSid) return { ok: false, error: '当前未绑定对话会话，无法保存到本会话档案柜' }
+      const archOpt = archiveTarget(deps.hostState.activeRuntime, rootSid, { cabinetId: str(args.cabinetId, ''), vaultScope: 'session' })
+      const logicalRootSid = archOpt.rootSessionId || rootSid
       const res = mutateArchive({
         op: 'save',
         vaultScope: 'session',
@@ -268,8 +283,8 @@ export function createBoardActions(deps) {
         hasHook: true,
         organizedBy: by === 'chief' ? 'chief' : (Array.isArray(args.points) && args.points.length ? 'user' : 'auto'),
         by,
-        rootSessionId: rootSid,
-      }, archiveTarget(deps.hostState.activeRuntime, rootSid, { cabinetId: str(args.cabinetId, ''), vaultScope: 'session' }))
+        rootSessionId: logicalRootSid,
+      }, archOpt)
       if (!res.ok) return { ok: false, error: res.error }
       if (session) {
         withBoardLock(file, () => {

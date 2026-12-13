@@ -813,6 +813,35 @@ export function defaultChiefMemoryFile(customDir = '') {
   return path.join(dir, 'MEMORY.md')
 }
 
+export function sanitizeMemoryProjectKey(projectKey = '') {
+  const raw = String(projectKey == null ? '' : projectKey).trim()
+  if (!raw) return ''
+  const cleaned = raw
+    .replace(/\.\.+/g, '-')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[.-]+|[.-]+$/g, '')
+    .slice(0, 80)
+    .replace(/^[.-]+|[.-]+$/g, '')
+  if (!cleaned || cleaned === '.' || cleaned === '..' || cleaned.includes('..') || /[/\\]/.test(cleaned)) {
+    return ''
+  }
+  return cleaned
+}
+
+export function workspaceChiefMemoryFile(customDir = '', projectKey = '') {
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  if (!safeKey) return ''
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  return path.join(dir, 'projects', safeKey, 'MEMORY.md')
+}
+
+const GLOBAL_MEMORY_HEADER = '# DSH 助手记忆本 (MEMORY.md)\n\n> 本文件为纯文本 Markdown，你可以随时用记事本或 Obsidian 打开修改；仅对助手生效，对主对话 @lead 保持 0 字节隔离。\n\n'
+
+function workspaceMemoryHeader(safeKey) {
+  return `# DSH 项目工作区记忆本 (MEMORY.md · ${safeKey})\n\n> 本文件仅对当前项目工作区生效，切换项目自动隔离，对主对话 @lead 保持 0 字节隔离。\n\n`
+}
+
 const BUILTIN_LINE_META_RE = /^-\s+\[([^\]]+)\]\s*(.+)$/
 const BUILTIN_PLAIN_BULLET_RE = /^[-*]\s+(.+)$/
 
@@ -941,38 +970,48 @@ function writeBuiltinLinesAtomic(file, lines) {
   fs.renameSync(tmp, file)
 }
 
-export function listBuiltinMemoryItems(customDir = '', { halfLifeDays = 21 } = {}) {
-  const file = defaultChiefMemoryFile(customDir)
-  if (!fs.existsSync(file)) return []
+function readBuiltinMemoryFile(file, { halfLifeDays = 21, scope = 'global', projectKey = '' } = {}) {
+  if (!file || !fs.existsSync(file)) return []
   let raw = ''
   try {
     raw = fs.readFileSync(file, 'utf8')
   } catch {
     return []
   }
+  const safeKey = scope === 'workspace' ? sanitizeMemoryProjectKey(projectKey) : ''
   const lines = raw.replace(/\r\n/g, '\n').split('\n')
   const items = []
   for (let i = 0; i < lines.length; i += 1) {
     const trimmed = lines[i].trim()
     if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('>')) continue
     const parsed = parseBuiltinLine(trimmed, i, halfLifeDays)
-    if (parsed) items.push(parsed)
+    if (parsed) {
+      items.push({
+        ...parsed,
+        scope,
+        projectKey: safeKey,
+        source: scope === 'workspace' && parsed.source === 'MEMORY.md' ? 'workspace/MEMORY.md' : parsed.source,
+      })
+    }
   }
   return items.reverse()
 }
 
-export function addBuiltinMemoryItem(rawText, customDir = '', opts = {}) {
-  const cleaned = clamp(scrubExternalMemoryText(String(rawText || '').replace(/[\r\n]+/g, ' ')), 360)
-  if (!cleaned) return { ok: false, error: '记忆内容不能为空' }
+export function listBuiltinMemoryItems(customDir = '', { halfLifeDays = 21, projectKey = '', scope = 'all' } = {}) {
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const normScope = scope === 'global' || scope === 'workspace' ? scope : 'all'
+  const globalItems = normScope === 'workspace'
+    ? []
+    : readBuiltinMemoryFile(defaultChiefMemoryFile(customDir), { halfLifeDays, scope: 'global', projectKey: '' })
+  const wsFile = safeKey && normScope !== 'global' ? workspaceChiefMemoryFile(customDir, safeKey) : ''
+  const wsItems = wsFile
+    ? readBuiltinMemoryFile(wsFile, { halfLifeDays, scope: 'workspace', projectKey: safeKey })
+    : []
+  return [...wsItems, ...globalItems]
+}
+
+function buildBuiltinEntryFromOpts(cleaned, opts = {}, scope = 'global', safeKey = '') {
   const halfLifeDays = opts && opts.halfLifeDays ? opts.halfLifeDays : 21
-  const file = defaultChiefMemoryFile(customDir)
-  const dir = path.dirname(file)
-  fs.mkdirSync(dir, { recursive: true })
-  const existing = listBuiltinMemoryItems(dir, { halfLifeDays })
-  const dup = existing.find(it => it.text === cleaned)
-  if (dup) {
-    return { ok: true, deduplicated: true, item: dup, items: existing, memoryPath: file }
-  }
   const dateStr = new Date().toISOString().slice(0, 10)
   const id = `cm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   const category = (opts && typeof opts.category === 'string' && BUILTIN_ACCEPTED_CATEGORIES.includes(opts.category))
@@ -981,95 +1020,220 @@ export function addBuiltinMemoryItem(rawText, customDir = '', opts = {}) {
   const pinned = Boolean(opts && opts.pinned)
   const customSource = opts && typeof opts.source === 'string' ? opts.source.trim().slice(0, 80) : ''
   const customWeight = opts && typeof opts.weight === 'string' ? opts.weight.trim().slice(0, 16) : ''
-  const line = `${formatBuiltinLine({ id, date: dateStr, lastActive: dateStr, category, pinned, hits: 0, source: customSource, weight: customWeight, text: cleaned })}\n`
-  const header = '# DSH 助手记忆本 (MEMORY.md)\n\n> 本文件为纯文本 Markdown，你可以随时用记事本或 Obsidian 打开修改；仅对助手生效，对主对话 @lead 保持 0 字节隔离。\n\n'
+  return {
+    id,
+    date: dateStr,
+    lastActive: dateStr,
+    category,
+    pinned,
+    hits: 0,
+    source: customSource,
+    weight: customWeight,
+    text: cleaned,
+    halfLifeDays,
+    scope,
+    projectKey: scope === 'workspace' ? safeKey : '',
+  }
+}
+
+export function addBuiltinMemoryItem(rawText, customDir = '', opts = {}) {
+  const cleaned = clamp(scrubExternalMemoryText(String(rawText || '').replace(/[\r\n]+/g, ' ')), 360)
+  if (!cleaned) return { ok: false, error: '记忆内容不能为空' }
+  const halfLifeDays = opts && opts.halfLifeDays ? opts.halfLifeDays : 21
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey(opts && opts.projectKey)
+  const targetScope = (opts && opts.scope === 'workspace' && safeKey) ? 'workspace' : 'global'
+  const file = targetScope === 'workspace' ? workspaceChiefMemoryFile(dir, safeKey) : defaultChiefMemoryFile(dir)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const existingInTarget = readBuiltinMemoryFile(file, { halfLifeDays, scope: targetScope, projectKey: safeKey })
+  const dup = existingInTarget.find(it => it.text === cleaned)
+  if (dup) {
+    return {
+      ok: true,
+      deduplicated: true,
+      item: dup,
+      items: listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' }),
+      memoryPath: file,
+      scope: targetScope,
+      projectKey: targetScope === 'workspace' ? safeKey : '',
+    }
+  }
+  const entry = buildBuiltinEntryFromOpts(cleaned, opts, targetScope, safeKey)
+  const line = `${formatBuiltinLine(entry)}\n`
+  const header = targetScope === 'workspace' ? workspaceMemoryHeader(safeKey) : GLOBAL_MEMORY_HEADER
   const prev = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : header
   const nextContent = prev.endsWith('\n') || !prev ? (prev + line) : (prev + '\n' + line)
   const tmp = `${file}.${process.pid}.${Date.now().toString(36)}.tmp`
   fs.writeFileSync(tmp, nextContent, 'utf8')
   fs.renameSync(tmp, file)
-  const itemsAfter = listBuiltinMemoryItems(dir, { halfLifeDays })
-  const createdItem = itemsAfter.find(it => it.id === id) || {
-    id,
-    date: dateStr,
-    lastActive: dateStr,
+  const itemsAfter = listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' })
+  const createdItem = itemsAfter.find(it => it.id === entry.id && it.scope === targetScope) || {
+    id: entry.id,
+    date: entry.date,
+    lastActive: entry.lastActive,
     text: cleaned,
     title: clamp(cleaned, 48),
     preview: cleaned,
-    category,
-    pinned,
+    category: entry.category,
+    pinned: entry.pinned,
     hits: 0,
-    ...computeMemoryVitality({ date: dateStr, lastActive: dateStr, pinned, hits: 0 }, halfLifeDays),
+    ...computeMemoryVitality({ date: entry.date, lastActive: entry.lastActive, pinned: entry.pinned, hits: 0 }, halfLifeDays),
     keywords: extractMemoryKeywords(cleaned),
-    source: customSource || 'MEMORY.md',
-    ...(customWeight ? { weight: customWeight } : {}),
+    source: entry.source || (targetScope === 'workspace' ? 'workspace/MEMORY.md' : 'MEMORY.md'),
+    ...(entry.weight ? { weight: entry.weight } : {}),
     evidence: 'recorded',
+    scope: targetScope,
+    projectKey: targetScope === 'workspace' ? safeKey : '',
   }
   return {
     ok: true,
     item: createdItem,
     items: itemsAfter,
     memoryPath: file,
+    scope: targetScope,
+    projectKey: targetScope === 'workspace' ? safeKey : '',
   }
+}
+
+function locateBuiltinEntryInFile(file, target, halfLifeDays, scope, safeKey) {
+  if (!file || !fs.existsSync(file)) return null
+  const raw = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+  const lines = raw.split('\n')
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const trimmed = lines[idx].trim()
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('>')) continue
+    const parsed = parseBuiltinLine(trimmed, idx, halfLifeDays)
+    if (!parsed) continue
+    if (parsed.id === target || `line-${idx}` === target || parsed.text === target) {
+      return { file, lines, idx, parsed, scope, projectKey: scope === 'workspace' ? safeKey : '' }
+    }
+  }
+  return null
+}
+
+function resolveBuiltinCandidateLocations(dir, safeKey, preferredScope = '') {
+  const globalFile = defaultChiefMemoryFile(dir)
+  const wsFile = safeKey ? workspaceChiefMemoryFile(dir, safeKey) : ''
+  if (preferredScope === 'workspace') {
+    return wsFile ? [{ file: wsFile, scope: 'workspace' }] : []
+  }
+  if (preferredScope === 'global') {
+    return [{ file: globalFile, scope: 'global' }]
+  }
+  const cands = []
+  if (wsFile) cands.push({ file: wsFile, scope: 'workspace' })
+  cands.push({ file: globalFile, scope: 'global' })
+  return cands
 }
 
 export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = '', opts = {}) {
   const target = String(idOrText || '').trim()
   if (!target) return { ok: false, error: '缺少待更新的记忆 ID' }
   const halfLifeDays = opts && opts.halfLifeDays ? opts.halfLifeDays : 21
-  const file = defaultChiefMemoryFile(customDir)
-  if (!fs.existsSync(file)) return { ok: false, error: '记忆本尚无内容' }
-  const raw = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
-  const lines = raw.split('\n')
-  let updatedId = ''
-  const nextLines = lines.map((line, idx) => {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('>')) return line
-    const parsed = parseBuiltinLine(trimmed, idx, halfLifeDays)
-    if (!parsed) return line
-    const matched = parsed.id === target || `line-${idx}` === target || parsed.text === target
-    if (!matched) return line
-    const cleanText = typeof patchFields.text === 'string' && patchFields.text.trim()
-      ? clamp(scrubExternalMemoryText(patchFields.text.replace(/[\r\n]+/g, ' ')), 360)
-      : parsed.text
-    if (!cleanText) return line
-    const nextCat = (typeof patchFields.category === 'string' && BUILTIN_ACCEPTED_CATEGORIES.includes(patchFields.category))
-      ? patchFields.category
-      : parsed.category
-    const nextPin = typeof patchFields.pinned === 'boolean' ? patchFields.pinned : parsed.pinned
-    const nextSup = patchFields.supersededBy !== undefined
-      ? String(patchFields.supersededBy || '').trim().slice(0, 80)
-      : (parsed.supersededBy || '')
-    const reinforce = Boolean(patchFields.reinforce)
-    const nextHits = reinforce ? (parsed.hits + 1) : parsed.hits
-    const todayStr = new Date().toISOString().slice(0, 10)
-    const nextLast = reinforce ? todayStr : (parsed.lastActive || parsed.date || todayStr)
-    const resolvedId = parsed.id.startsWith('line-')
-      ? `cm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-      : parsed.id
-    updatedId = resolvedId
-    return formatBuiltinLine({
-      id: resolvedId,
-      date: parsed.date || todayStr,
-      lastActive: nextLast,
-      category: nextCat,
-      pinned: nextPin,
-      hits: nextHits,
-      supersededBy: nextSup,
-      source: parsed.source || '',
-      weight: parsed.weight || '',
-      text: cleanText,
-    })
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey((opts && opts.projectKey) || (patchFields && patchFields.projectKey) || '')
+  const preferredScope = (opts && (opts.currentScope || opts.scope)) || ''
+  const cands = resolveBuiltinCandidateLocations(dir, safeKey, preferredScope)
+  let found = null
+  for (const c of cands) {
+    found = locateBuiltinEntryInFile(c.file, target, halfLifeDays, c.scope, safeKey)
+    if (found) break
+  }
+  if (!found && preferredScope) {
+    for (const c of resolveBuiltinCandidateLocations(dir, safeKey, '')) {
+      found = locateBuiltinEntryInFile(c.file, target, halfLifeDays, c.scope, safeKey)
+      if (found) break
+    }
+  }
+  if (!found) {
+    const anyExists = cands.some(c => fs.existsSync(c.file))
+    return { ok: false, error: anyExists ? '未找到对应记忆条目' : '记忆本尚无内容' }
+  }
+
+  const parsed = found.parsed
+  const cleanText = typeof patchFields.text === 'string' && patchFields.text.trim()
+    ? clamp(scrubExternalMemoryText(patchFields.text.replace(/[\r\n]+/g, ' ')), 360)
+    : parsed.text
+  if (!cleanText) return { ok: false, error: '记忆内容不能为空' }
+  const nextCat = (typeof patchFields.category === 'string' && BUILTIN_ACCEPTED_CATEGORIES.includes(patchFields.category))
+    ? patchFields.category
+    : parsed.category
+  const nextPin = typeof patchFields.pinned === 'boolean' ? patchFields.pinned : parsed.pinned
+  const nextSup = patchFields.supersededBy !== undefined
+    ? String(patchFields.supersededBy || '').trim().slice(0, 80)
+    : (parsed.supersededBy || '')
+  const reinforce = Boolean(patchFields.reinforce)
+  const nextHits = reinforce ? (parsed.hits + 1) : parsed.hits
+  const todayStr = new Date().toISOString().slice(0, 10)
+  const nextLast = reinforce ? todayStr : (parsed.lastActive || parsed.date || todayStr)
+  const resolvedId = parsed.id.startsWith('line-')
+    ? `cm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    : parsed.id
+  const rawSource = parsed.source === 'workspace/MEMORY.md' || parsed.source === 'MEMORY.md' ? '' : (parsed.source || '')
+  const updatedLine = formatBuiltinLine({
+    id: resolvedId,
+    date: parsed.date || todayStr,
+    lastActive: nextLast,
+    category: nextCat,
+    pinned: nextPin,
+    hits: nextHits,
+    supersededBy: nextSup,
+    source: rawSource,
+    weight: parsed.weight || '',
+    text: cleanText,
   })
-  if (!updatedId) return { ok: false, error: '未找到对应记忆条目' }
-  writeBuiltinLinesAtomic(file, nextLines)
-  const dir = path.dirname(file)
-  const itemsAfter = listBuiltinMemoryItems(dir, { halfLifeDays })
+
+  const requestedScope = (patchFields.scope === 'global' || patchFields.scope === 'workspace')
+    ? patchFields.scope
+    : found.scope
+  if (requestedScope !== found.scope) {
+    if (requestedScope === 'workspace' && !safeKey) {
+      return { ok: false, error: '当前对话未绑定项目工作区，无法移入项目记忆' }
+    }
+    const dstFile = requestedScope === 'workspace' ? workspaceChiefMemoryFile(dir, safeKey) : defaultChiefMemoryFile(dir)
+    const dstHeader = requestedScope === 'workspace' ? workspaceMemoryHeader(safeKey) : GLOBAL_MEMORY_HEADER
+    const dstPrevRaw = fs.existsSync(dstFile) ? fs.readFileSync(dstFile, 'utf8').replace(/\r\n/g, '\n') : dstHeader
+    const dstLines = dstPrevRaw.split('\n')
+    let replacedInDst = false
+    const nextDstLines = dstLines.map((line, idx) => {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('>')) return line
+      const p = parseBuiltinLine(trimmed, idx, halfLifeDays)
+      if (p && p.id === resolvedId) {
+        replacedInDst = true
+        return updatedLine
+      }
+      return line
+    })
+    if (!replacedInDst) {
+      while (nextDstLines.length > 0 && nextDstLines[nextDstLines.length - 1] === '') nextDstLines.pop()
+      nextDstLines.push(updatedLine)
+    }
+    writeBuiltinLinesAtomic(dstFile, nextDstLines)
+    const remainingSrcLines = found.lines.filter((_, idx) => idx !== found.idx)
+    writeBuiltinLinesAtomic(found.file, remainingSrcLines)
+    const itemsAfter = listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' })
+    return {
+      ok: true,
+      item: itemsAfter.find(it => it.id === resolvedId && it.scope === requestedScope) || null,
+      items: itemsAfter,
+      memoryPath: dstFile,
+      scope: requestedScope,
+      projectKey: requestedScope === 'workspace' ? safeKey : '',
+    }
+  }
+
+  const nextLines = found.lines.slice()
+  nextLines[found.idx] = updatedLine
+  writeBuiltinLinesAtomic(found.file, nextLines)
+  const itemsAfter = listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' })
   return {
     ok: true,
-    item: itemsAfter.find(it => it.id === updatedId) || null,
+    item: itemsAfter.find(it => it.id === resolvedId && it.scope === found.scope) || null,
     items: itemsAfter,
-    memoryPath: file,
+    memoryPath: found.file,
+    scope: found.scope,
+    projectKey: found.projectKey,
   }
 }
 
@@ -1077,35 +1241,40 @@ export function removeBuiltinMemoryItem(idOrText, customDir = '', opts = {}) {
   const target = String(idOrText || '').trim()
   if (!target) return { ok: false, error: '缺少待删除的记忆 ID' }
   const halfLifeDays = opts && opts.halfLifeDays ? opts.halfLifeDays : 21
-  const file = defaultChiefMemoryFile(customDir)
-  if (!fs.existsSync(file)) return { ok: false, error: '记忆本尚无内容' }
-  const raw = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
-  const lines = raw.split('\n')
-  let removed = false
-  const kept = lines.filter((line, idx) => {
-    const t = line.trim()
-    const parsed = parseBuiltinLine(t, idx, halfLifeDays)
-    if (parsed && (parsed.id === target || parsed.text === target)) {
-      removed = true
-      return false
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey(opts && opts.projectKey)
+  const preferredScope = (opts && (opts.scope || opts.currentScope)) || ''
+  const cands = resolveBuiltinCandidateLocations(dir, safeKey, preferredScope)
+  let found = null
+  for (const c of cands) {
+    found = locateBuiltinEntryInFile(c.file, target, halfLifeDays, c.scope, safeKey)
+    if (found) break
+  }
+  if (!found && preferredScope) {
+    for (const c of resolveBuiltinCandidateLocations(dir, safeKey, '')) {
+      found = locateBuiltinEntryInFile(c.file, target, halfLifeDays, c.scope, safeKey)
+      if (found) break
     }
-    if (`line-${idx}` === target) {
-      removed = true
-      return false
-    }
-    return true
-  })
-  if (!removed) return { ok: false, error: '未找到对应记忆条目' }
-  writeBuiltinLinesAtomic(file, kept)
-  return { ok: true, removed: target, items: listBuiltinMemoryItems(path.dirname(file), { halfLifeDays }), memoryPath: file }
+  }
+  if (!found) {
+    const anyExists = cands.some(c => fs.existsSync(c.file))
+    return { ok: false, error: anyExists ? '未找到对应记忆条目' : '记忆本尚无内容' }
+  }
+  const kept = found.lines.filter((_, idx) => idx !== found.idx)
+  writeBuiltinLinesAtomic(found.file, kept)
+  return {
+    ok: true,
+    removed: target,
+    items: listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' }),
+    memoryPath: found.file,
+    scope: found.scope,
+    projectKey: found.projectKey,
+  }
 }
 
-function touchBuiltinMemoryHits(ids = [], customDir = '') {
-  const idSet = new Set((Array.isArray(ids) ? ids : []).map(x => String(x || '').trim()).filter(x => x && !x.startsWith('line-')))
-  if (!idSet.size) return
+function touchFileMemoryHits(file, idSet) {
+  if (!file || !idSet.size || !fs.existsSync(file)) return
   try {
-    const file = defaultChiefMemoryFile(customDir)
-    if (!fs.existsSync(file)) return
     const lines = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n')
     const todayStr = new Date().toISOString().slice(0, 10)
     let changed = false
@@ -1115,8 +1284,10 @@ function touchBuiltinMemoryHits(ids = [], customDir = '') {
       const parsed = parseBuiltinLine(trimmed, idx)
       if (!parsed || !idSet.has(parsed.id)) return line
       changed = true
+      const rawSrc = parsed.source === 'workspace/MEMORY.md' || parsed.source === 'MEMORY.md' ? '' : (parsed.source || '')
       return formatBuiltinLine({
         ...parsed,
+        source: rawSrc,
         hits: parsed.hits + 1,
         lastActive: todayStr,
       })
@@ -1125,10 +1296,32 @@ function touchBuiltinMemoryHits(ids = [], customDir = '') {
   } catch {}
 }
 
-export function builtinMarkdownPrefetch(slotCfg, { query, topK = 5, recordHit = false, includeAllOnMiss = false, includeSuperseded = false } = {}) {
+function touchBuiltinMemoryHits(itemsOrIds = [], customDir = '', projectKey = '') {
+  const list = Array.isArray(itemsOrIds) ? itemsOrIds : []
+  const globalIds = new Set()
+  const wsIds = new Set()
+  for (const entry of list) {
+    if (entry && typeof entry === 'object') {
+      const id = String(entry.id || '').trim()
+      if (!id || id.startsWith('line-')) continue
+      if (entry.scope === 'workspace') wsIds.add(id)
+      else globalIds.add(id)
+    } else {
+      const id = String(entry || '').trim()
+      if (id && !id.startsWith('line-')) globalIds.add(id)
+    }
+  }
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  touchFileMemoryHits(defaultChiefMemoryFile(dir), globalIds)
+  const wsFile = workspaceChiefMemoryFile(dir, projectKey)
+  if (wsFile && wsIds.size > 0) touchFileMemoryHits(wsFile, wsIds)
+}
+
+export function builtinMarkdownPrefetch(slotCfg, { query, topK = 5, recordHit = false, includeAllOnMiss = false, includeSuperseded = false, projectKey = '' } = {}) {
   const dir = (slotCfg && slotCfg.vaultPath && slotCfg.vaultPath.trim()) || defaultChiefMemoryDir()
   const halfLifeDays = (slotCfg && slotCfg.decayHalfLifeDays) || 21
-  const rawAll = listBuiltinMemoryItems(dir, { halfLifeDays })
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const rawAll = listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' })
   if (!rawAll.length) {
     return { items: [], promptText: '', providerLabel: '自带记事本' }
   }
@@ -1149,8 +1342,9 @@ export function builtinMarkdownPrefetch(slotCfg, { query, topK = 5, recordHit = 
     }
     const pinBonus = it.pinned ? 1.1 : 0
     const vitBonus = ((it.vitality || 50) / 100) * 0.6
+    const wsBonus = it.scope === 'workspace' ? 0.35 : 0
     const recencyBonus = Math.max(0, 0.45 - idx * 0.02)
-    let total = lexScore + pinBonus + vitBonus + recencyBonus
+    let total = lexScore + pinBonus + vitBonus + wsBonus + recencyBonus
     let preview = it.preview
     if (it.supersededBy) {
       total *= 0.3
@@ -1161,28 +1355,29 @@ export function builtinMarkdownPrefetch(slotCfg, { query, topK = 5, recordHit = 
   const hits = scored.filter(x => x.lexScore >= 1.2 || (x.pinned && x.lexScore > 0))
   let picked = hits.sort((a, b) => b.score - a.score).slice(0, topK)
   if (picked.length < topK) {
-    const pickedIds = new Set(picked.map(p => p.id))
-    const pinnedExtras = scored.filter(x => x.pinned && !pickedIds.has(x.id))
+    const pickedIds = new Set(picked.map(p => `${p.scope || 'global'}:${p.id}`))
+    const pinnedExtras = scored.filter(x => x.pinned && !pickedIds.has(`${x.scope || 'global'}:${x.id}`))
     for (const pe of pinnedExtras) {
       if (picked.length >= topK) break
       picked.push(pe)
-      pickedIds.add(pe.id)
+      pickedIds.add(`${pe.scope || 'global'}:${pe.id}`)
     }
   }
   if (includeAllOnMiss && picked.length < topK) {
-    const pickedIds = new Set(picked.map(p => p.id))
+    const pickedIds = new Set(picked.map(p => `${p.scope || 'global'}:${p.id}`))
     for (const cand of scored) {
       if (picked.length >= topK) break
-      if (!pickedIds.has(cand.id)) {
+      const key = `${cand.scope || 'global'}:${cand.id}`
+      if (!pickedIds.has(key)) {
         picked.push(cand)
-        pickedIds.add(cand.id)
+        pickedIds.add(key)
       }
     }
   } else if (!picked.length && all.length <= 8) {
     picked = scored.slice(0, Math.min(4, topK))
   }
   if (recordHit && picked.length > 0) {
-    touchBuiltinMemoryHits(picked.map(p => p.id), dir)
+    touchBuiltinMemoryHits(picked, dir, safeKey)
   }
   return {
     items: picked,
@@ -1192,15 +1387,18 @@ export function builtinMarkdownPrefetch(slotCfg, { query, topK = 5, recordHit = 
 }
 
 const PREFERENCE_SIGNAL_RE = /(?:记住|帮我记|别忘了|以后都|我习惯|我喜欢|我偏好|千万别|不要再|请总是|叫我|称呼|约定好)/
+const WORKSPACE_SCOPE_SIGNAL_RE = /(?:本项目|这个项目|本仓库|这个仓库|当前项目|当前仓库|此项目|此仓库|this\s+repo|this\s+project|this\s+workspace)/i
 
-export function builtinMarkdownSyncTurn(slotCfg, { userText, turnKind = 'chief_chat' } = {}) {
+export function builtinMarkdownSyncTurn(slotCfg, { userText, turnKind = 'chief_chat', projectKey = '' } = {}) {
   if (turnKind !== 'chief_chat') return { skipped: 'not-chief-chat' }
   const clean = scrubExternalMemoryText(userText).replace(/[\r\n]+/g, ' ').trim()
   if (!clean || clean.length < 4 || !PREFERENCE_SIGNAL_RE.test(clean)) {
     return { skipped: 'no-explicit-preference-signal' }
   }
   const dir = (slotCfg && slotCfg.vaultPath && slotCfg.vaultPath.trim()) || defaultChiefMemoryDir()
-  return addBuiltinMemoryItem(clean, dir)
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const scope = safeKey && WORKSPACE_SCOPE_SIGNAL_RE.test(clean) ? 'workspace' : 'global'
+  return addBuiltinMemoryItem(clean, dir, { scope, projectKey: safeKey })
 }
 
 const PLUGIN_DATA_EXT_RE = /\.(?:md|markdown|txt|json)$/i

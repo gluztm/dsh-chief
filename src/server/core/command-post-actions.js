@@ -31,6 +31,8 @@ import {
   mutateChiefState,
   getLinkedCluster,
   ensureWorkspace,
+  ensureMissionWorkspace,
+  resolveMissionKey,
   resolveSessionWorkspaceCwd,
   stripModelControlMarkup,
 } from './chief-state.js'
@@ -696,6 +698,7 @@ export async function applyChiefAskPostActions({
 
   mutateChiefState((s) => {
     const ws = ensureWorkspace(s, rootId)
+    const rws = ensureMissionWorkspace(s, rootId)
 
     // Ultra-strict, all-tier (L0-L3) Human Approval Wall-Removal Proposal Gate
     if (rawWallRemovalProposals.length > 0) {
@@ -822,8 +825,8 @@ export async function applyChiefAskPostActions({
     if (systemGate.decision === 'allow' || systemGate.decision === 'allow_approved') {
       const askOrthogonalSplit = splitMemoryAndArchiveChanges(parsed.memoryChanges, parsed.sessionArchives)
       const activeCluster = getLinkedCluster(s, rootId)
-      appliedFacts = applyFactChanges(ws, numberedFacts, askOrthogonalSplit.memoryChanges, 'user', {
-        originRootId: rootId,
+      appliedFacts = applyFactChanges(rws, numberedFacts, askOrthogonalSplit.memoryChanges, 'user', {
+        originRootId: resolveMissionKey(rootId),
         peerRootIds: activeCluster.filter(id => id !== rootId),
       })
       for (const f of appliedFacts) {
@@ -955,7 +958,7 @@ export async function applyChiefAskPostActions({
       memoryRecall: extMem && extMem.recallMeta ? extMem.recallMeta : null,
       moodBadge: extMem && extMem.moodBadge ? extMem.moodBadge : null,
       forceReceipt: mainTurnIsReceipt,
-    })
+    }, rws)
   })
   if (appliedFacts.length > 0) {
     await syncAppliedFactsToExternalMemory(effCfg.externalMemory, appliedFacts, {

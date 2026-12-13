@@ -219,6 +219,9 @@ export async function updateSecConfig(nextCfg) {
     const resolvedTts = cfgObj && cfgObj.tts && typeof cfgObj.tts === 'object'
       ? cfgObj.tts
       : null
+    const resolvedStt = cfgObj && cfgObj.stt && typeof cfgObj.stt === 'object'
+      ? cfgObj.stt
+      : null
     const resolvedPager = cfgObj && cfgObj.remotePager && typeof cfgObj.remotePager === 'object'
       ? cfgObj.remotePager
       : null
@@ -245,7 +248,7 @@ export async function updateSecConfig(nextCfg) {
     patch({
       compactInputDraft: null,
       compactLowWarning: value.compactLowWarning || '',
-      ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedPager !== null || resolvedAdvisorEnabled !== null || resolvedAdvisorDefaultModelRef !== null || resolvedAdvisorDisabled !== null || resolvedAdvisorEffective !== null || resolvedAdvisorTier !== null || resolvedAdvisorVision !== null || resolvedAdvisorModelRef !== null)
+      ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedStt !== null || resolvedPager !== null || resolvedAdvisorEnabled !== null || resolvedAdvisorDefaultModelRef !== null || resolvedAdvisorDisabled !== null || resolvedAdvisorEffective !== null || resolvedAdvisorTier !== null || resolvedAdvisorVision !== null || resolvedAdvisorModelRef !== null)
         ? {
             chiefMeta: {
               ...store.chiefMeta,
@@ -253,6 +256,7 @@ export async function updateSecConfig(nextCfg) {
               ...(resolvedChatterMode !== null ? { chatterMode: resolvedChatterMode } : {}),
               ...(resolvedExternalMemory !== null ? { externalMemory: resolvedExternalMemory } : {}),
               ...(resolvedTts !== null ? { tts: resolvedTts } : {}),
+              ...(resolvedStt !== null ? { stt: resolvedStt } : {}),
               ...(resolvedPager !== null ? { remotePager: resolvedPager } : {}),
               ...(resolvedAdvisorEnabled !== null ? { advisorEnabled: resolvedAdvisorEnabled } : {}),
               ...(resolvedAdvisorDefaultModelRef !== null ? { advisorDefaultModelRef: resolvedAdvisorDefaultModelRef } : {}),
@@ -288,7 +292,7 @@ export async function updateSecConfig(nextCfg) {
       }
       patch({ notice: chatterMap[nextCfg.chatterMode] || bi('✦ 已更新交互频率', '✦ Chatter cadence updated') })
     } else if (nextCfg.emergencyStopIntervention) {
-      patch({ notice: '⏹ 已急停：强介入和自动续跑都已停下' })
+      patch({ notice: '⏹ 已急停：强介入和自动恢复都已停下' })
     } else if (typeof nextCfg.permissionMode === 'string') {
       const savedPerm = (value.config && value.config.permissionMode)
         || (value.view && value.view.config && value.view.config.permissionMode)
@@ -359,7 +363,7 @@ export async function updateSecConfig(nextCfg) {
         patrol: effPerm === 'advisor'
           ? '🛡 已开启只读巡检（当前 L0 仅观察提醒；如需自动整理看板/档案，请切至 L1/L2）'
           : '🛡 已切到巡检：平时不花额度，只在报错、断线或触发拦截规则时介入',
-        managed: '🤖 已切到托管：后台盯着进度、用梦境漫游整理档案，闲置 15 分钟自动停下',
+        managed: '已开启托管，空闲超时或达到用量上限时停止',
       }
       patch({ notice: rmMap[nextCfg.runMode] || '已更新运行方式' })
     } else if (typeof nextCfg.thinkingEffort === 'string') {
@@ -434,6 +438,8 @@ export async function updateSecConfig(nextCfg) {
       patch({ notice: nextCfg.notifySound ? bi('🔊 已开启提示音', '🔊 Sound on') : bi('🔇 已关闭提示音', '🔇 Sound off') })
     } else if (nextCfg.tts && typeof nextCfg.tts === 'object') {
       patch({ notice: bi('🎙️ 已保存语音助手设置', '🎙️ Chief voice settings saved') })
+    } else if (nextCfg.stt && typeof nextCfg.stt === 'object') {
+      patch({ notice: bi('🎤 已保存开放语音识别（Open STT）配置', '🎤 Open STT config saved') })
     } else if (nextCfg.remotePager && typeof nextCfg.remotePager === 'object') {
       patch({ notice: bi('📱 已保存手机远程传呼设置', '📱 Remote pager settings saved') })
     } else if (typeof nextCfg.sessionEnabled === 'boolean') {
@@ -695,11 +701,13 @@ export async function emergencyStopBubble() {
   }
 }
 
-export async function dispatchBubbleHarness(provider, text, label = '', chainNext = null) {
+export async function dispatchBubbleHarness(provider, text, label = '', chainNext = null, readOnly = false) {
+  const session = store.sessionId
   try {
     const bodyObj = {
-      session: store.sessionId,
+      session,
       op: 'harness_dispatch',
+      readOnly: readOnly === true,
       provider,
       text,
       label,
@@ -715,7 +723,10 @@ export async function dispatchBubbleHarness(provider, text, label = '', chainNex
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(bodyObj),
     })
-    if (value && value.view) applySecView(value.view)
+    if (store.sessionId !== bodyObj.session) return value
+    if (!value?.ok) throw new Error(bi('未收到派单确认', 'Dispatch not confirmed'))
+    const scope = value.sandbox === 'read-only' ? bi('（只读）', ' (read-only)')
+      : value.sandbox === 'workspace-write' ? bi('（可写入项目）', ' (workspace write)') : ''
     patch({
       notice: chainNext && chainNext.provider
         ? bi(
@@ -723,15 +734,20 @@ export async function dispatchBubbleHarness(provider, text, label = '', chainNex
             `⚡ Dispatched to @${provider} (will chain to @${chainNext.provider})`,
           )
         : bi(
-            `⚡ 已向 @${provider} 派发外部协同任务，水泡已自动锁死保护`,
-            `⚡ Dispatched to @${provider}; Bubble structure auto-locked`,
+            `@${provider} 已启动${scope}，完成后会发回结果`,
+            `@${provider} started${scope}. Results will follow.`,
           ),
     })
     return value
   } catch (error) {
-    patch({ error: String((error && error.message) || error) })
-    void loadChiefView(false)
-    return null
+    const reason = String(error?.message || error)
+    const message = error?.status >= 400 && error.status < 500 && error.status !== 408
+      ? reason : bi('派单结果未确认，请先检查运行记录再重试。', 'Check recent runs before retrying. ') + ' ' + reason
+    if (store.sessionId === session) {
+      patch({ error: message })
+      void loadChiefView(false)
+    }
+    return { ok: false, error: message }
   }
 }
 
@@ -1304,7 +1320,7 @@ export async function discoverExternalMemoryApi() {
   }
 }
 
-export async function listExternalMemoryApi(config = null) {
+export async function listExternalMemoryApi(config = null, opts = {}) {
   try {
     return await call('chief/fact', {
       method: 'POST',
@@ -1312,6 +1328,7 @@ export async function listExternalMemoryApi(config = null) {
       body: JSON.stringify({
         session: store.sessionId || '',
         op: 'ext_mem.list',
+        ...(opts && typeof opts.scope === 'string' && opts.scope ? { scope: opts.scope } : {}),
         ...(config && typeof config === 'object' ? { config } : {}),
       }),
     })
@@ -1331,6 +1348,7 @@ export async function addExternalMemoryApi(text, opts = {}) {
         text: String(text || ''),
         ...(typeof opts.category === 'string' && opts.category ? { category: opts.category } : {}),
         ...(typeof opts.pinned === 'boolean' ? { pinned: opts.pinned } : {}),
+        ...(typeof opts.scope === 'string' && opts.scope ? { scope: opts.scope } : {}),
       }),
     })
     if (value && value.ok) {
@@ -1344,7 +1362,7 @@ export async function addExternalMemoryApi(text, opts = {}) {
   }
 }
 
-export async function updateExternalMemoryApi({ id = '', text, category, pinned, reinforce = false } = {}) {
+export async function updateExternalMemoryApi({ id = '', text, category, pinned, reinforce = false, scope, currentScope } = {}) {
   try {
     const value = await call('chief/fact', {
       method: 'POST',
@@ -1356,6 +1374,8 @@ export async function updateExternalMemoryApi({ id = '', text, category, pinned,
         ...(typeof text === 'string' ? { text } : {}),
         ...(typeof category === 'string' && category ? { category } : {}),
         ...(typeof pinned === 'boolean' ? { pinned } : {}),
+        ...(typeof scope === 'string' && scope ? { scope } : {}),
+        ...(typeof currentScope === 'string' && currentScope ? { currentScope } : {}),
         ...(reinforce ? { reinforce: true } : {}),
       }),
     })
@@ -1376,7 +1396,7 @@ export async function updateExternalMemoryApi({ id = '', text, category, pinned,
   }
 }
 
-export async function removeExternalMemoryApi(id) {
+export async function removeExternalMemoryApi(id, opts = {}) {
   try {
     const value = await call('chief/fact', {
       method: 'POST',
@@ -1385,6 +1405,7 @@ export async function removeExternalMemoryApi(id) {
         session: store.sessionId || '',
         op: 'ext_mem.remove',
         id: String(id || ''),
+        ...(opts && typeof opts.scope === 'string' && opts.scope ? { scope: opts.scope } : {}),
       }),
     })
     if (value && value.ok) {
@@ -1730,6 +1751,102 @@ export async function cancelAdvisorConsultApi(sessionId = '') {
   }
 }
 
+export async function triggerAdvisorConsultApi({ stage = 'general', question = '', sessionId = '' } = {}) {
+  const sid = String(sessionId || store.sessionId || '').trim()
+  if (!sid || sid === 'global') {
+    patch({ notice: bi('请先绑定一个具体对话，再请顾问把关', 'Bind a conversation first before requesting advisor review') })
+    return { ok: false, error: 'no_session' }
+  }
+  const prevMeta = (store && store.chiefMeta) || {}
+  if (prevMeta.advisorEnabled === false) {
+    patch({
+      settingsOpen: true,
+      settingsSubTab: 'safety',
+      themeOpen: false,
+      notice: bi('全局顾问开关已关闭，请先开启后再试', 'Global advisor switch is off; enable it in Settings'),
+    })
+    return { ok: false, disabledBy: 'global' }
+  }
+  if (prevMeta.advisorDisabled === true) {
+    patch({
+      notice: bi('当前对话已单独停用顾问，请在顶栏重新选回模型', 'Advisor is disabled for this chat; re-enable in model picker'),
+    })
+    return { ok: false, disabledBy: 'session' }
+  }
+  const prevConsults = (prevMeta.advisorConsults && typeof prevMeta.advisorConsults === 'object')
+    ? prevMeta.advisorConsults
+    : { enabled: prevMeta.sessionEnabled !== false, history: [] }
+  const optimisticId = 'advc-ui-' + Date.now()
+  patch({
+    chiefMeta: {
+      ...prevMeta,
+      advisorConsults: {
+        ...prevConsults,
+        enabled: true,
+        active: {
+          id: optimisticId,
+          turn: 0,
+          stage,
+          stageLabel: stage === 'before_done' ? '完工前终检' : (stage === 'before_edit' ? '动手前复核' : '手动复核把关'),
+          modelRef: prevMeta.modelRef || prevMeta.advisorDefaultModelRef || '',
+          modelLabel: prevMeta.modelRef || prevMeta.advisorDefaultModelRef || '顾问模型',
+          question: String(question || '').trim(),
+          contextTier: prevMeta.advisorContextTier || 'standard',
+          imageCount: 0,
+          startedAt: Date.now(),
+          elapsedMs: 0,
+          status: 'running',
+        },
+      },
+    },
+  })
+  try {
+    const out = await call('chief/ask', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: sid,
+        quickAction: 'advisor_consult',
+        stage,
+        text: String(question || '').trim(),
+      }),
+    })
+    if (out && out.view) applySecView(out.view)
+    if (out && out.advisorConsults) {
+      patch({
+        chiefMeta: {
+          ...(store.chiefMeta || {}),
+          advisorConsults: out.advisorConsults,
+        },
+      })
+    } else {
+      const curMeta = (store && store.chiefMeta) || {}
+      const curAdv = curMeta.advisorConsults || prevConsults
+      if (curAdv && curAdv.active && curAdv.active.id === optimisticId) {
+        patch({ chiefMeta: { ...curMeta, advisorConsults: { ...curAdv, active: null } } })
+      }
+    }
+    const consult = out && out.consult ? out.consult : null
+    if (consult && consult.available) {
+      patch({ notice: bi('🩺 顾问把关已完成，意见已呈现在首页上方与状态条', '🩺 Advisor review complete') })
+    } else if (consult && consult.aborted) {
+      patch({ notice: bi('已停止本次顾问把关', 'Advisor review stopped') })
+    } else {
+      patch({ notice: '⚠️ ' + String((consult && (consult.advice || consult.error)) || (out && out.error) || bi('顾问暂时未响应', 'Advisor unavailable')) })
+    }
+    return out
+  } catch (error) {
+    const curMeta = (store && store.chiefMeta) || {}
+    const curAdv = curMeta.advisorConsults || prevConsults
+    if (curAdv && curAdv.active && curAdv.active.id === optimisticId) {
+      patch({ chiefMeta: { ...curMeta, advisorConsults: { ...curAdv, active: null } } })
+    }
+    const msg = String((error && error.message) || error || '发起顾问把关失败')
+    patch({ error: msg })
+    return { ok: false, error: msg }
+  }
+}
+
 export async function fetchDiagnosticsSnapshotApi({ sessionId = '', scopes, auditLimit = 200 } = {}) {
   try {
     return await call('diagnostics/snapshot', {
@@ -2008,9 +2125,31 @@ export async function controlExtensionsApi({ sessionId = '', action = '', id = '
         ...(extContextMaxTokens !== undefined ? { extContextMaxTokens } : {}),
       }),
     })
-    if (out && out.ok) void loadChiefView(false)
+    if (out && out.ok) {
+      const prevMeta = (store && store.chiefMeta) || {}
+      const prevExt = (prevMeta.extensionsMeta && typeof prevMeta.extensionsMeta === 'object') ? prevMeta.extensionsMeta : {}
+      const nextExt = {
+        ...prevExt,
+        ...(typeof out.allDisconnected === 'boolean' ? { allDisconnected: out.allDisconnected } : {}),
+        ...(typeof out.presenceDnd === 'boolean' ? { presenceDnd: out.presenceDnd } : {}),
+        ...(typeof out.presenceMode === 'string' && out.presenceMode ? { presenceMode: out.presenceMode } : {}),
+        ...(Array.isArray(out.satellites) ? { satellites: out.satellites } : {}),
+        ...(out.extensionsMeta && typeof out.extensionsMeta === 'object' ? out.extensionsMeta : {}),
+      }
+      patch({
+        chiefMeta: {
+          ...prevMeta,
+          extensionsMeta: nextExt,
+        },
+      })
+      void loadChiefView(false)
+    } else {
+      patch({ error: String((out && out.error) || '更新扩展总线控制失败') })
+    }
     return out
   } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '更新扩展总线控制失败') }
+    const msg = String((error && error.message) || error || '更新扩展总线控制失败')
+    patch({ error: msg })
+    return { ok: false, error: msg }
   }
 }

@@ -86,11 +86,12 @@ export function createBoardStore(deps) {
     return path.join(home, 'chief', 'board.json')
   }
 
-  /** One JSON board per Session (or shared across a subagent tree rooted at lead):
-   *  %DSH_HOME%/chief/boards/<sid>.json. */
+  /** One JSON board per logical Mission (or per root Session when unmapped):
+   *  %DSH_HOME%/chief/boards/<missionOrRootSid>.json. */
   function sessionBoardFile(sessionId) {
-    const rootSid = resolveRootSessionId(sessionId)
-    const sid = String(rootSid || '').replace(/[^\w-]/g, '')
+    const rawRoot = resolveRootSessionId(sessionId)
+    const logicalSid = (typeof deps.resolveMissionId === 'function' ? deps.resolveMissionId(sessionId) : rawRoot) || rawRoot
+    const sid = String(logicalSid || '').replace(/[^\w-]/g, '')
     const dir = path.join(path.dirname(boardFile()), 'boards')
     return sid ? path.join(dir, sid + '.json') : ''
   }

@@ -470,6 +470,7 @@ export async function listPeerDirectory(deps, sessionId) {
         handle: isCurrentRoot ? (isLead ? 'lead' : entry.name) : (isLead ? rootTitle : `${rootTitle}/${entry.name}`),
         kind,
         isCurrentRoot,
+        ...(kind === 'stale' && entry.source === 'board-task' ? { placeholder: true } : {}),
         verifiedInstance: isLead || hasVerifiedChild,
         routable: isLead || hasVerifiedChild,
         status: kind === 'stale' ? 'stale' : (entry.status === 'running' ? 'running' : 'idle'),
@@ -497,6 +498,8 @@ export async function listPeerDirectory(deps, sessionId) {
     }
   } catch {}
 
+  const liveActMap = deps && deps.hostState && deps.hostState.liveToolActivity instanceof Map ? deps.hostState.liveToolActivity : null
+  const getBindingFn = deps && typeof deps.getSessionBinding === 'function' ? deps.getSessionBinding : null
   const otherSessions = []
   const seenOtherIds = new Set()
   for (const ag of liveAgents) {
@@ -512,10 +515,19 @@ export async function listPeerDirectory(deps, sessionId) {
     seenOtherIds.add(agRoot)
     const isLinked = cluster.includes(agRoot)
     const b = deps.loadBoard(deps.boardFileFor(agRoot))
+    const liveAct = liveActMap ? liveActMap.get(agRoot) : null
+    const toolRunning = Boolean(liveAct && liveAct.running === true && (!liveAct.updatedAt || (Date.now() - Number(liveAct.updatedAt)) < 10 * 60_000))
+    const isRunning = ag.status === 'running' || toolRunning
+    const bind = getBindingFn ? getBindingFn(agRoot) : null
     otherSessions.push({
       id: agRoot,
       name: resolvedLiveName || ('会话 ' + agRoot.replace(/^session-/, '').slice(0, 8)),
-      status: ag.status === 'running' ? 'running' : 'idle',
+      status: isRunning ? 'running' : 'idle',
+      liveTool: toolRunning ? clamp(liveAct.lastTool || '', 36) : '',
+      liveTarget: toolRunning ? clamp(liveAct.lastTarget || '', 48) : '',
+      missionId: bind && bind.isMapped && bind.mission ? bind.missionId : '',
+      missionTitle: bind && bind.isMapped && bind.mission ? clamp(bind.mission.title || '', 48) : '',
+      generation: bind && bind.isMapped ? bind.generation : 1,
       dormant: false,
       linked: isLinked,
       objective: clamp(b && b.objective ? b.objective : '', 80),
@@ -618,10 +630,16 @@ export async function listPeerDirectory(deps, sessionId) {
     const resolvedName = namedTitle || ('会话 ' + sid.replace(/^session-/, '').slice(0, 8))
     if (isHiddenOrNonUserSession({ sid, title: resolvedName })) continue
     seenOtherIds.add(sid)
+    const bind = getBindingFn ? getBindingFn(sid) : null
     otherSessions.push({
       id: sid,
       name: resolvedName,
       status: 'idle',
+      liveTool: '',
+      liveTarget: '',
+      missionId: bind && bind.isMapped && bind.mission ? bind.missionId : '',
+      missionTitle: bind && bind.isMapped && bind.mission ? clamp(bind.mission.title || '', 48) : '',
+      generation: bind && bind.isMapped ? bind.generation : 1,
       dormant: true,
       linked: cluster.includes(sid),
       objective: clamp(b && b.objective ? b.objective : '', 80),
@@ -629,6 +647,12 @@ export async function listPeerDirectory(deps, sessionId) {
       progressSummary: summarizeBoardProgress(b),
     })
   }
+
+  otherSessions.sort((a, b) =>
+    (Number(b.status === 'running') - Number(a.status === 'running'))
+    || (Number(Boolean(b.linked)) - Number(Boolean(a.linked)))
+    || (Number(!b.dormant) - Number(!a.dormant)),
+  )
 
   return {
     rootId,
@@ -747,6 +771,7 @@ export async function deliverCrossMessage(deps, {
   envelopeKind = 'relay',
   taskId = '',
   inquiryId = '',
+  readOnly = false,
   images = [],
   imageBlocks: preAdmittedBlocks = null,
   savedImagePaths: preSavedPaths = null,
@@ -1019,12 +1044,16 @@ export async function deliverCrossMessage(deps, {
       ambiguousTargets: peer.candidates.map(c => c.handle),
     }
   }
-  if (!peer) {
+  // Only bare board owners can fall through. Explicit peer addresses and diagnostics stay local.
+  const boardOwner = peer?.placeholder && !/[:/]/.test(rawTarget)
+    && peer.name.toLowerCase() === rawTarget.toLowerCase()
+  if (!peer || boardOwner) {
     const extHit = resolveExternalHarnessTarget(deps && deps.runtime, deps && deps.hostState, senderRootId, rawTarget)
     if (extHit) {
       const disp = await dispatchBubbleHarness(deps, {
         rootId: senderRootId,
         provider: extHit.provider,
+        readOnly: readOnly === true || (boardOwner && extHit.provider === 'codex'),
         text: effectiveText,
         label: subject || clamp(effectiveText, 48),
         fromLabel,
@@ -1045,6 +1074,10 @@ export async function deliverCrossMessage(deps, {
         target: extHit.label || extHit.provider,
         targetId: extHit.provider,
         deliveryMode: 'bubble-harness',
+        routedStatus: 'delivered',
+        resolvedVia: 'bubble-harness',
+        targetKind: 'harness',
+        ...(disp.sandbox ? { sandbox: disp.sandbox } : {}),
         transport: disp.transport,
         runId: disp.runId,
         childId: disp.childId,
@@ -1052,6 +1085,8 @@ export async function deliverCrossMessage(deps, {
         bubbleLocked: true,
       }
     }
+  }
+  if (!peer) {
     const bAvail = computeBubbleState(deps, senderRootId)
     const availHarnesses = [...(bAvail.enrolledHarnesses || []), ...(bAvail.availableHarnesses || [])]
       .filter(h => h && h.installed !== false)
@@ -1172,9 +1207,9 @@ async function deliverSinglePeer(deps, directory, peer, {
       fromRootId: senderRoot,
       to: peer.handle,
       toSession: peer.key || '',
-      toRootId: targetRoot,
-      participantRoots,
-      channelType,
+      toRootId: peer.placeholder ? '' : targetRoot,
+      participantRoots: peer.placeholder ? [senderRoot] : participantRoots,
+      channelType: peer.placeholder ? '' : channelType,
       subject,
       text: imgCount > 0 ? `${textWithImagePaths}${imgSuffix}` : textWithImagePaths,
       imageCount: imgCount,
@@ -1222,8 +1257,8 @@ async function deliverSinglePeer(deps, directory, peer, {
       resolvedAgentId: '',
       resolvedVia: 'rejected:stale_target',
       targetKind: peer.kind || '',
-      targetRootId: targetRoot,
-      crossSession: Boolean(senderRoot && targetRoot && senderRoot !== targetRoot),
+      targetRootId: peer.placeholder ? '' : targetRoot,
+      crossSession: !peer.placeholder && Boolean(senderRoot && targetRoot && senderRoot !== targetRoot),
       savedImagePaths: safePaths,
     }
   }

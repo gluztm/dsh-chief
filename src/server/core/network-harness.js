@@ -657,6 +657,7 @@ export function computeBubbleState(deps, rootId, state, directory = null) {
   else if (manualLocked) reasons.push('已手动锁定编队结构')
 
   return {
+    supportsCodexReadOnly: true,
     locked,
     autoLocked,
     manualLocked,
@@ -783,7 +784,7 @@ function resolveLocalCliArgv(binaryPath, cliArgs = []) {
 }
 
 /** Build explicit opt-in child env for out-of-process external CLIs (passes dsh-subprocess scrub without leaking DEEPSEEK_* / DSH_*). */
-function buildExternalHarnessEnv(provider) {
+function buildExternalHarnessEnv(provider, codexReadOnly) {
   const keys = provider === 'claude-code'
     ? CLAUDE_FORWARD_ENV_KEYS
     : (provider === 'codex'
@@ -792,6 +793,11 @@ function buildExternalHarnessEnv(provider) {
   if (!keys.length) return undefined
   const out = {}
   for (const k of keys) {
+    if (codexReadOnly && (k === 'OPENAI_API_KEY' || k === 'AZURE_OPENAI_API_KEY')) {
+      // Override inherited secrets even when the host merges spawn env with process.env.
+      out[k] = ''
+      continue
+    }
     const val = process.env[k]
     if (typeof val === 'string' && val.length > 0) {
       out[k] = val
@@ -863,6 +869,7 @@ export async function dispatchBubbleHarness(deps, {
   allowAutoEnroll = true,
   chainNext = null,
   timeoutMs = undefined,
+  readOnly = false,
   _chainDepth = 0,
 } = {}) {
   const rid = String(rootId || 'global').trim() || 'global'
@@ -890,6 +897,15 @@ export async function dispatchBubbleHarness(deps, {
   const canUseSubagent = Boolean(subagents && typeof subagents.startActivation === 'function' && prov)
   const canUseLocalCli = Boolean(subprocessSvc && typeof subprocessSvc.spawn === 'function' && localHit && localHit.binaryPath)
 
+  const codexReadOnly = cleanProvider === 'codex'
+    && (readOnly === true || /只读|唯读|\bread[- ]?only\b/i.test(taskLabel + '\n' + taskText))
+  if ((readOnly === true && cleanProvider !== 'codex') || (codexReadOnly && normChainNext)) {
+    return { ok: false, statusCode: 400, error: '只读派单仅支持单独运行本机 Codex CLI，无法保证其他接力进程只读。' }
+  }
+  if (codexReadOnly && !canUseLocalCli) {
+    return { ok: false, statusCode: 400, error: '无法保证 Codex 只读沙箱，需要本机 Codex CLI 和宿主子进程服务。' }
+  }
+  const useSubagent = canUseSubagent && !codexReadOnly
   if (!canUseSubagent && !canUseLocalCli) {
     return {
       ok: false,
@@ -931,6 +947,9 @@ export async function dispatchBubbleHarness(deps, {
     })
   }
 
+  const sandbox = cleanProvider === 'codex' && !(useSubagent && liveCaller)
+    ? (codexReadOnly ? 'read-only' : 'workspace-write') : ''
+  const sandboxNote = sandbox ? ' · sandbox=' + sandbox : ''
   let actionCwd = process.cwd()
   try {
     const resolvedCwd = deps && typeof deps.getSessionCwd === 'function' ? deps.getSessionCwd(rid) : ''
@@ -1080,7 +1099,7 @@ export async function dispatchBubbleHarness(deps, {
         toSession: childIdVal || cleanProvider,
         toRootId: harnessRoot,
         participantRoots: [rid, harnessRoot],
-        subject: `外部 Harness 派单 · ${cleanProvider}`,
+        subject: `外部 Harness 派单 · ${cleanProvider}${sandboxNote}`,
         text: taskText.slice(0, 1200),
         mode: 'followup',
         channelType: 'pair',
@@ -1116,7 +1135,7 @@ export async function dispatchBubbleHarness(deps, {
         toSession: rid,
         toRootId: rid,
         participantRoots: [rid, harnessRoot],
-        subject: `外部 Harness 回执 · ${cleanProvider}`,
+        subject: `外部 Harness 回执 · ${cleanProvider}${sandboxNote}`,
         text: bodyTxt,
         mode: 'followup',
         channelType: 'pair',
@@ -1155,7 +1174,7 @@ export async function dispatchBubbleHarness(deps, {
   let childId = runKey
   let usedTransport = 'dsh-subagent'
 
-  if (canUseSubagent && liveCaller) {
+  if (useSubagent && liveCaller) {
     const activation = await subagents.startActivation({
       provider: cleanProvider,
       label: taskLabel,
@@ -1201,13 +1220,13 @@ export async function dispatchBubbleHarness(deps, {
       ? path.join(os.tmpdir(), `dsh-bubble-${cleanProvider}-${runKey}.txt`)
       : ''
     const cliArgs = cleanProvider === 'codex'
-      ? ['exec', '--skip-git-repo-check', '--color', 'never', '-C', actionCwd, '-s', 'workspace-write', '-o', tmpOutFile, '-']
+      ? ['exec', '--skip-git-repo-check', '--color', 'never', '-C', actionCwd, '-s', sandbox, '-o', tmpOutFile, '-']
       : (cleanProvider === 'gemini'
           ? ['-p', '']
           : ['-p', '--output-format', 'text', '--no-session-persistence'])
     const argv = resolveLocalCliArgv(localHit.binaryPath, cliArgs)
 
-    const envOverrides = buildExternalHarnessEnv(cleanProvider)
+    const envOverrides = buildExternalHarnessEnv(cleanProvider, codexReadOnly)
     const handle = subprocessSvc.spawn({
       argv,
       cwd: actionCwd,
@@ -1339,6 +1358,7 @@ export async function dispatchBubbleHarness(deps, {
     provider: cleanProvider,
     label: displayLabel,
     transport: usedTransport,
+    ...(sandbox ? { sandbox } : {}),
     bubbleLocked: true,
   }
 }

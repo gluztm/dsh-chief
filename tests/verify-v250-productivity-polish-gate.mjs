@@ -228,7 +228,7 @@ try {
   storeMod.patch({ searchOpen: false, askText: '' })
 
   const panelSrc = fs.readFileSync(path.join(PKG, 'src/client/components/Panel.js'), 'utf8')
-  assert.ok(panelSrc.includes("low === 'k'") && panelSrc.includes("e.code === 'Slash'") && panelSrc.includes('/^[1-5]$/'), 'Q3 Panel.js wires Alt+K, Alt+/ and Alt+1..5 shortcuts')
+  assert.ok(panelSrc.includes("low === 'k'") && panelSrc.includes("e.code === 'Slash'") && panelSrc.includes('/^[1-6]$/'), 'Q3 Panel.js wires Alt+K, Alt+/ and Alt+1..6 shortcuts')
   assert.ok(panelSrc.includes('clearQuotedTask()'), 'Q3 Panel.js wires Escape to clear quoted task when focused')
 
   const emptyChiefTree = chiefTabMod.ChiefTab({
@@ -249,6 +249,188 @@ try {
   assert.ok(findNode(emptyChiefTree, n => String(n.props?.className || '').includes('cui-chief-onboarding')), 'Q3 keeps .cui-chief-onboarding even when root lead entry is in subagents')
   const onbMetaNode = findNode(emptyChiefTree, n => n.props && n.props['data-cui-onb-meta'] === '1')
   assert.ok(onbMetaNode && nodeText(onbMetaNode).includes('L0 顾问 · 默认只读'), 'Q3 renders .cui-chief-onb-meta permission badge')
+
+  const firstVisit = chiefMeta => chiefTabMod.ChiefTab({
+    board: { tasks: [], plan: [] },
+    view: { sessionId: 'fresh', uiExperienceMode: 'simple', chiefMeta,
+      secView: { chat: [], narrative: { isLiveZeroToken: true, text: '' } } },
+  })
+  const disabledHome = firstVisit({ sessionEnabled: false })
+  assert.ok(!findNode(disabledHome, n => n.props?.['data-cui-simple-big-actions']))
+  assert.match(nodeText(firstVisit({ sessionEnabled: true, permissionMode: 'chief' })), /允许自主修改文件/)
+  assert.match(nodeText(firstVisit({ sessionEnabled: true, permissionMode: 'advisor' })), /认识这个项目/)
+
+  const { BoundariesTab } = await import(modUrl('src/client/tabs/boundaries.js'))
+  const renderWalls = guardWalls => BoundariesTab({ store: { ...storeMod.store, guardWalls, wallCollapsed: false } })
+  const oldWall = { id: 'preset-git-safety', title: '高危操作防误删', scope: 'paused', ruleType: 'forbid_cmd', patterns: ['demo'] }
+  const emptyWalls = nodeText(renderWalls([]))
+  assert.doesNotMatch(emptyWalls, /快捷安全预设|暂停预设包|高危操作防误删/)
+  assert.match(emptyWalls, /DIY 工坊/)
+  const hubPack = { ...oldWall, id: 'hub-wall-test', scope: 'global', activeNow: true }
+  const manual = { ...oldWall, id: 'manual-a' }
+  const installed = renderWalls([oldWall, manual, hubPack])
+  const packs = findNode(installed, n => n.props?.['data-installed-walls'])
+  assert.match(nodeText(packs), /1\/2 当前生效/)
+  assert.equal(findNode(packs, n => n.props?.['data-pack-id'] === manual.id), null)
+  assert.equal(findNode(installed, n => n.props?.['data-rule-id'] === oldWall.id), null)
+  const custom = findNode(installed, n => n.props?.['data-rule-id'] === manual.id)
+  assert.ok(custom && findNode(custom, n => n.type === 'button' && n.props?.className === 'cui-wall-remove'))
+  const nested = commonMod.splitWallTitle('禁碰路径合集（3 合 1）：禁碰路径合集（3 合 1）：dsh-chief pkg 目录全写禁墙 + + 禁碰路径合集（2 合 1）：CI 流水线防篡改 + 涉密文件与凭据保护 等')
+  assert.deepEqual(nested, { title: '禁碰路径合集', merged: 3, parts: ['dsh-chief pkg 目录全写禁墙', 'CI 流水线防篡改', '涉密文件与凭据保护'] })
+  assert.deepEqual(commonMod.splitWallTitle('锁死云机 AstrBot 生产配置直改'), { title: '锁死云机 AstrBot 生产配置直改', merged: 0, parts: [] })
+  assert.ok(findNode(custom, n => n.props?.className === 'cui-wall-tools'), 'wall tile groups select/remove tools')
+  const previousFetch = globalThis.fetch
+  const beforeWalls = storeMod.store.guardWalls
+  try {
+    const actions = []
+    globalThis.fetch = async (url, init) => {
+      actions.push(JSON.parse(init.body))
+      return new Response(JSON.stringify({ ok: true, guardWalls: [manual] }))
+    }
+    for (const wall of [oldWall, hubPack]) {
+      const row = findNode(packs, n => n.props?.['data-pack-id'] === wall.id)
+      assert.equal(findNode(row, n => n.type === 'select').props.value, wall.scope)
+      const button = findNode(row, n => n.type === 'button' && n.props?.className === 'cui-wall-remove')
+      await button.props.onClick()
+    }
+    assert.deepEqual(actions.map(a => [a.action, a.wallId]), [['wall.remove', oldWall.id], ['wall.remove', hubPack.id]])
+    assert.deepEqual(storeMod.store.guardWalls, [manual])
+    const { CuiDiyWorkshopHub } = await import(modUrl('src/client/v3/diy-workshop.js'))
+    const workshop = (guardWalls, diyWorkshopTab = 'hub') => CuiDiyWorkshopHub({
+      view: { ...storeMod.store, guardWalls, diyWorkshopTab, diyLocalPage: 'walls' },
+    })
+    const local = workshop([hubPack, manual], 'skin-diy')
+    assert.ok(findNode(local, n => n.props?.['data-pack-id'] === hubPack.id))
+    const hubButton = walls => {
+      const card = findNode(workshop(walls), n => n.props?.['data-cui-diy-hub-item'] === 'git-publish-shield')
+      return findNode(card, n => n.type === 'button' && ['安装', '已安装'].includes(nodeText(n)))
+    }
+    const entryId = 'hub-wall-git-publish-shield'
+    assert.equal(hubButton([{ ...hubPack, id: entryId }]).props.disabled, true)
+    globalThis.fetch = async (url, init) => {
+      if (init?.method !== 'POST') return new Response('{}')
+      actions.push(JSON.parse(init.body))
+      return new Response('{"ok":true}')
+    }
+    await hubButton([]).props.onClick()
+    assert.equal(actions.at(-1).action, 'wall.save')
+    assert.equal(actions.at(-1).wall.id, entryId)
+  } finally {
+    globalThis.fetch = previousFetch
+    storeMod.patch({ guardWalls: beforeWalls })
+  }
+
+  const { PeersTab } = await import(modUrl('src/client/tabs/peers.js'))
+  const { React } = await import(modUrl('src/client/react-runtime.js'))
+  const previous = { state: React.useState, ref: React.useRef, fetch: globalThis.fetch }
+  try {
+    const hooks = []
+    let index = 0
+    React.useState = init => {
+      const i = index++
+      if (!(i in hooks)) hooks[i] = typeof init === 'function' ? init() : init
+      return [hooks[i], val => { hooks[i] = typeof val === 'function' ? val(hooks[i]) : val }]
+    }
+    React.useRef = val => React.useState({ current: val })[0]
+    const { ThemeDiyWorkshop } = await import(modUrl('src/client/components/modals/theme-diy.js'))
+    const studio = () => {
+      index = 0
+      const tree = ThemeDiyWorkshop({ view: {}, embedded: true })
+      index = 500
+      return tree
+    }
+    const switchMode = id => findNode(studio(), n => n.props?.['data-cui-diy-skin-mode'] === id).props.onClick()
+    assert.equal(findNode(studio(), n => n.props?.['data-cui-diy-skin-mode'] === 'chief'), null)
+    switchMode('palette')
+    const color = label => findNode(studio(), n => n.props?.type === 'color' && n.props['aria-label'] === label)
+    assert.match(nodeText(studio()), /自由调色/)
+    for (const label of ['主色', '辅色', '点缀色', '背景色']) assert.ok(color(label))
+    findNode(studio(), n => n.props?.['aria-label'] === '配色描述').props.onChange({target: { value: 'forest' }})
+    let request
+    globalThis.fetch = async (url, init) => {
+      request = JSON.parse(init.body)
+      return new Response(JSON.stringify({ ok: true, theme: { accentHex: '#228855' } }))
+    }
+    await findNode(studio(), n => n.type === 'button' && nodeText(n).includes('AI 生成配色')).props.onClick()
+    assert.equal(request?.op, 'theme.diy')
+    assert.equal(request.prompt, 'forest')
+    assert.equal(color('主色').props.value, '#228855')
+    color('主色').props.onChange({target: {value: '#336699'}})
+    switchMode('wallpaper')
+    switchMode('palette')
+    assert.equal(color('主色').props.value, '#336699')
+    const { CuiThemePickerGallery } = await import(modUrl('src/client/v3/theme-pickers.js'))
+    const order = ['class', 'slate', 'linen', 'glass', 'prism']
+    for (const v3Theme of order) {
+      hooks.length = 0
+      const renderMenu = () => {
+        index = 0
+        return shellMod.CuiWorkbench({
+          view: { ...storeMod.store, uiExperienceMode: 'expert', themeOpen: false },
+          board: { tasks: [] }, isPage: true, isDock: false, v3Theme, setComposerExpanded: () => {},
+        })
+      }
+      findNode(renderMenu(), n => n.props?.['aria-label'] === '工作台控制').props.onClick()
+      const popup = findNode(renderMenu(), n => n.props?.className === 'cui-popover')
+      assert.ok(popup, v3Theme)
+      assert.equal((nodeText(popup).match(/DIY.*?工坊/g) || []).length, 1, v3Theme)
+      const quick = findNode(popup, n => n.props?.className === 'cui-theme-quick')
+      assert.ok(findNode(quick, n => n.props?.['data-pop-tool'] === 'theme'))
+      const shortcuts = collectNodes(quick, n => n.props?.['data-quick-theme'])
+      assert.deepEqual(shortcuts.map(n => n.props['data-quick-theme']), order)
+      assert.deepEqual(shortcuts.filter(n => n.props['data-tone'] === 'primary').map(n => n.props['data-quick-theme']), [v3Theme])
+      const gallery = CuiThemePickerGallery({ v3Theme, view: storeMod.store })
+      const cards = collectNodes(gallery, n => n.props?.['data-theme-choice'])
+      assert.deepEqual(cards.map(n => n.props['data-theme-choice']), order)
+      assert.deepEqual(cards.filter(n => n.props['data-active'] === '1').map(n => n.props['data-theme-choice']), [v3Theme])
+      assert.ok(findNode(popup, n => n.props?.['data-pop-tool'] === 'portability'))
+    }
+    hooks.length = 0
+    const view = { sessionId: storeMod.store.sessionId, secView: {
+      bubble: { availableHarnesses: [{ provider: 'codex', installed: true }, { provider: 'gemini', installed: true }] },
+    } }
+    const renderPeers = () => {
+      index = 0
+      const tree = PeersTab({ view })
+      index = 500
+      return tree
+    }
+    const form = () => findNode(renderPeers(), n => n.props?.className === 'dnb-bubble-dispatch-bar')
+    const input = type => findNode(form(), n => n.type === 'input' && n.props.type === type)
+    const open = () => findNode(renderPeers(), n => n.props?.className === 'dnb-dock-bolt-btn').props.onClick({ stopPropagation() {} })
+    const sent = []
+    globalThis.fetch = async (url, init) => {
+      if (!url.endsWith('chief/link')) return new Response('{}')
+      sent.push(JSON.parse(init.body))
+      if (sent.length === 1) return new Response('{"ok":false,"error":"locked"}', { status: 409 })
+      return new Response('{"ok":true,"runId":"fake"}')
+    }
+    open()
+    assert.equal(input('checkbox').props.checked, false)
+    input('text').props.onChange({ target: { value: 'Check files' } })
+    const event = { preventDefault() {} }
+    await form().props.onSubmit(event)
+    assert.equal(sent.length, 0)
+    assert.match(nodeText(form()), /重启 DSH/)
+    view.secView.bubble.supportsCodexReadOnly = true
+    const submit = form().props.onSubmit
+    await Promise.all([submit(event), submit(event)])
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].readOnly, true)
+    assert.equal(input('text').props.value, 'Check files')
+    assert.match(nodeText(form()), /locked/)
+    input('checkbox').props.onChange({ target: { checked: true } })
+    await form().props.onSubmit(event)
+    assert.equal(sent[1].readOnly, false)
+    assert.equal(form(), null)
+    open()
+    assert.equal(input('text').props.value, '')
+    assert.equal(input('checkbox').props.checked, false)
+  } finally {
+    React.useState = previous.state
+    React.useRef = previous.ref
+    globalThis.fetch = previous.fetch
+  }
 
   const chatChiefTree = chiefTabMod.ChiefTab({
     board: { objective: 'Build polish', tasks: [], plan: [] },
@@ -335,7 +517,7 @@ try {
     'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
     'src/server/safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
     'src/server/safety/command-analyzer.js': 'e8756b7ef41d94ba219f762b7563f014',
-    'src/server/safety/guard-walls.js': '37c4811f24e6acd4471f26ed0e1889b8',
+    'src/server/safety/guard-walls.js': '0eba862d8e2571fa5a89970f61d35363',
     'src/server/safety/index.js': '3c9661bd7e281b911413493982a71cce',
     'src/server/safety/invariant-guards.js': '1f03c39765f1400e265f0fe4d1799de7',
     'src/server/safety/path-guard.js': 'b480219776335b5f9b35ebe3686fc023',
@@ -364,7 +546,7 @@ try {
 
   const archDoc = fs.readFileSync(path.join(PKG, 'docs/ARCHITECTURE.md'), 'utf8')
   const pkgVerNow = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8')).version
-  for (const expectedText of ['74 个后端模块', '36 条', '87 模块', pkgVerNow, 'blocker-bar', 'markdown']) {
+  for (const expectedText of ['77 个后端模块', '38 条', '90 模块', pkgVerNow, 'blocker-bar', 'markdown']) {
     assert.ok(archDoc.includes(expectedText), `Q5 docs/ARCHITECTURE.md missing synced fact: ${expectedText}`)
   }
 
@@ -380,7 +562,7 @@ try {
   // =========================================================================
   // Q6: Zero-Dependency Native Markdown Rendering Gate
   // =========================================================================
-  const collectNodes = (node, pred, acc = [], depth = 0) => {
+  function collectNodes(node, pred, acc = [], depth = 0) {
     if (!node || typeof node !== 'object' || depth > 45) return acc
     if (Array.isArray(node)) {
       for (const c of node) collectNodes(c, pred, acc, depth)

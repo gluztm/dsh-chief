@@ -11,7 +11,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { clamp } from './state-schema.js'
+import { clamp, resolveMissionKey } from './state-schema.js'
 
 let dshAttachmentModulePromise = null
 
@@ -66,6 +66,9 @@ export function archiveTargetForRoot(deps, rootId, extra = '') {
   const vaultScope = opts.vaultScope === 'global' ? 'global' : 'session'
   const sharedFile = deps && (typeof deps.sharedBoardFile === 'function' ? deps.sharedBoardFile() : deps.sharedBoardFile)
   const cwd = resolveSessionWorkspaceCwd(deps, rootId)
+  const logicalRootId = (vaultScope !== 'global' && rootId && rootId !== 'global')
+    ? ((deps && typeof deps.resolveMissionId === 'function' ? deps.resolveMissionId(rootId) : resolveMissionKey(rootId)) || String(rootId).trim())
+    : String(rootId || '').trim()
   let cab = opts.cabinetId ? String(opts.cabinetId).trim() : ''
   if (vaultScope !== 'global' && !cab && deps && typeof deps.boardForSession === 'function' && typeof deps.boardFileFor === 'function' && rootId && rootId !== 'global') {
     try {
@@ -77,7 +80,7 @@ export function archiveTargetForRoot(deps, rootId, extra = '') {
     customSharedBoardFile: sharedFile || '',
     cwd,
     vaultScope,
-    ...(vaultScope !== 'global' && rootId && rootId !== 'global' ? { rootSessionId: String(rootId).trim() } : {}),
+    ...(vaultScope !== 'global' && logicalRootId && logicalRootId !== 'global' ? { rootSessionId: logicalRootId } : {}),
     ...(cab ? { cabinetId: cab } : {}),
   }
 }

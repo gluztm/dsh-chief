@@ -18,7 +18,7 @@ export const CUSTOM_SKIN_STORAGE_KEY = 'dsh-chief:custom-skin-v1'
 export const CUSTOM_WALLPAPER_IDB_NAME = 'dsh-chief-assets-v1'
 export const CUSTOM_WALLPAPER_IDB_STORE = 'wallpapers'
 export const CUSTOM_WALLPAPER_IDB_KEY = 'custom-bg'
-export const MAX_WALLPAPER_BYTES = 25 * 1024 * 1024
+export const MAX_WALLPAPER_BYTES = 150 * 1024 * 1024
 
 export const DEFAULT_CUSTOM_SKIN = {
   name: '流光定制',
@@ -29,9 +29,15 @@ export const DEFAULT_CUSTOM_SKIN = {
   bgImageUrl: '',
   bgImageStorage: '',
   bgImageMeta: null,
+  bgMediaType: 'image',
+  bgVideoMuted: true,
+  bgVideoVolume: 0.35,
   bgImageEnabled: true,
   bgImageOpacity: 0.28,
   bgImageBlur: 10,
+  bgImageDim: 0,
+  bgImageFit: 'cover',
+  bgGradient: '',
   ambientGlow: true,
   radius: 'round',
   serifTitle: false,
@@ -44,6 +50,8 @@ const DIY_HEX6_RE = /^#([0-9a-fA-F]{6})$/
 const DIY_HEX3_RE = /^#([0-9a-fA-F]{3})$/
 const DIY_DATA_IMG_RE = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/
 const DIY_BLOB_IMG_RE = /^blob:(?:[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^"'()\s<>\\]+|null)\/[0-9a-fA-F-]{8,64}$/
+const DIY_HUB_HTTPS_MEDIA_RE = /^https:\/\/(?:raw\.githubusercontent\.com\/gluztm\/dsh-chief-hub\/[A-Za-z0-9._/-]+\.(?:png|jpe?g|webp|gif|mp4|webm)|github\.com\/user-attachments\/assets\/[A-Za-z0-9-]+|user-images\.githubusercontent\.com\/[A-Za-z0-9._/-]+\.(?:png|jpe?g|webp|gif|mp4|webm))$/i
+const DIY_SAFE_GRADIENT_RE = /^(?:(?:radial|linear|conic)-gradient\([0-9a-zA-Z#(),.%\s-]+\)(?:\s*,\s*)?){1,4}$/
 
 let activeWallpaperObjectUrl = ''
 
@@ -51,8 +59,16 @@ export function sanitizeCustomImageUrl(raw) {
   const s = String(raw || '').trim()
   if (!s) return ''
   if (DIY_BLOB_IMG_RE.test(s) && s.length <= 240) return s
+  if (DIY_HUB_HTTPS_MEDIA_RE.test(s) && s.length <= 512) return s
   if (s.length <= 480000 && DIY_DATA_IMG_RE.test(s)) return s
   return ''
+}
+
+export function sanitizeCustomBgGradient(raw) {
+  const s = String(raw || '').replace(/\s+/g, ' ').trim()
+  if (!s || s.length > 600) return ''
+  if (/[;{}<>\\"']|url\s*\(|expression\s*\(|@import/i.test(s)) return ''
+  return DIY_SAFE_GRADIENT_RE.test(s) ? s : ''
 }
 
 export function createManagedWallpaperUrl(blob) {
@@ -192,10 +208,15 @@ export function normalizeCustomSkinConfig(raw) {
   const warmHex = sanitizeCustomHex(src.warmHex, DEFAULT_CUSTOM_SKIN.warmHex)
   const bgTintHex = sanitizeCustomHex(src.bgTintHex, DEFAULT_CUSTOM_SKIN.bgTintHex)
   const bgImageUrl = sanitizeCustomImageUrl(src.bgImageUrl)
+  const bgGradient = sanitizeCustomBgGradient(src.bgGradient)
   const rawStorage = String(src.bgImageStorage || '').trim()
-  const bgImageStorage = ['idb', 'inline'].includes(rawStorage)
+  const bgImageStorage = ['idb', 'inline', 'https', 'gradient'].includes(rawStorage)
     ? rawStorage
-    : (bgImageUrl.startsWith('blob:') ? 'idb' : (bgImageUrl.startsWith('data:') ? 'inline' : ''))
+    : (bgImageUrl.startsWith('blob:')
+      ? 'idb'
+      : (bgImageUrl.startsWith('data:')
+        ? 'inline'
+        : (bgImageUrl.startsWith('https://') ? 'https' : (bgGradient ? 'gradient' : ''))))
   const rawMeta = src.bgImageMeta && typeof src.bgImageMeta === 'object' ? src.bgImageMeta : null
   const bgImageMeta = rawMeta
     ? {
@@ -210,6 +231,15 @@ export function normalizeCustomSkinConfig(raw) {
     diyClamp(src.bgImageOpacity ?? DEFAULT_CUSTOM_SKIN.bgImageOpacity, 0.06, 0.80) * 100,
   ) / 100
   const bgImageBlur = Math.round(diyClamp(src.bgImageBlur ?? DEFAULT_CUSTOM_SKIN.bgImageBlur, 0, 32))
+  const bgImageDim = Math.round(
+    diyClamp(src.bgImageDim ?? DEFAULT_CUSTOM_SKIN.bgImageDim, 0, 0.65) * 100,
+  ) / 100
+  const bgImageFit = ['cover', 'contain', 'top'].includes(src.bgImageFit) ? src.bgImageFit : 'cover'
+  const bgMediaType = (src.bgMediaType === 'video' || /\.(?:mp4|webm|mov)(?:$|\?)/i.test(bgImageUrl)) ? 'video' : 'image'
+  const bgVideoMuted = src.bgVideoMuted !== false
+  const bgVideoVolume = Math.round(
+    diyClamp(src.bgVideoVolume ?? DEFAULT_CUSTOM_SKIN.bgVideoVolume, 0.05, 1.0) * 100,
+  ) / 100
   const source = ['image', 'chief', 'manual'].includes(src.source) ? src.source : 'manual'
   return {
     name: (nameClean || DEFAULT_CUSTOM_SKIN.name).slice(0, 24),
@@ -220,9 +250,15 @@ export function normalizeCustomSkinConfig(raw) {
     bgImageUrl,
     bgImageStorage,
     bgImageMeta,
+    bgMediaType,
+    bgVideoMuted,
+    bgVideoVolume,
     bgImageEnabled,
     bgImageOpacity,
     bgImageBlur,
+    bgImageDim,
+    bgImageFit,
+    bgGradient,
     ambientGlow: src.ambientGlow !== false,
     radius,
     serifTitle: Boolean(src.serifTitle),
@@ -390,7 +426,7 @@ export function deriveCustomSkinTokens(rawConfig) {
       : { panel: '22px', card: '15px', pill: '999px' }
   const displayFont = cfg.serifTitle ? '"Source Han Serif SC", "Noto Serif SC", "PingFang SC", "Microsoft YaHei UI", sans-serif' : 'inherit'
 
-  const hasWallpaper = Boolean(cfg.bgImageEnabled && cfg.bgImageUrl)
+  const hasWallpaper = Boolean(cfg.bgImageEnabled && (cfg.bgImageUrl || cfg.bgGradient))
   const darkAmbient = cfg.ambientGlow
     ? `radial-gradient(circle at 14% 10%, ${diyHexToRgba(darkAccent, 0.16)}, transparent 44%), radial-gradient(circle at 86% 18%, ${diyHexToRgba(darkSage, 0.12)}, transparent 44%)`
     : 'none'
@@ -611,32 +647,78 @@ function formatCssVarsBlock(varsObj) {
 
 export function buildCustomSkinCss(rawConfig) {
   const { dark, light, config } = deriveCustomSkinTokens(rawConfig)
-  const hasWallpaper = Boolean(config.bgImageEnabled && config.bgImageUrl)
+  const isVideoWallpaper = Boolean(config.bgImageEnabled && config.bgImageUrl && config.bgMediaType === 'video')
+  const hasImageWallpaper = Boolean(config.bgImageEnabled && config.bgImageUrl && !isVideoWallpaper)
+  const hasGradientWallpaper = Boolean(config.bgImageEnabled && !config.bgImageUrl && config.bgGradient)
+  const hasWallpaper = isVideoWallpaper || hasImageWallpaper || hasGradientWallpaper
   const sharpMode = config.bgImageBlur <= 0
   const panelInset = sharpMode ? '0' : '-24px'
   const previewInset = sharpMode ? '0' : '-16px'
-  const filterRule = sharpMode ? 'none' : `blur(${config.bgImageBlur}px) saturate(1.08)`
+  const dimFactor = config.bgImageDim > 0 ? Math.max(0.35, 1 - config.bgImageDim) : 1
+  const filterParts = []
+  if (!sharpMode) filterParts.push(`blur(${config.bgImageBlur}px) saturate(1.08)`)
+  if (config.bgImageDim > 0) filterParts.push(`brightness(${dimFactor.toFixed(2)})`)
+  const filterRule = filterParts.length > 0 ? filterParts.join(' ') : 'none'
   const transformRule = sharpMode ? 'none' : 'scale(1.04)'
+  const bgSizeRule = config.bgImageFit === 'contain' ? 'contain' : 'cover'
+  const bgPosRule = config.bgImageFit === 'top' ? 'center top' : 'center center'
+  const bgImageDecl = hasImageWallpaper
+    ? `url("${config.bgImageUrl}")`
+    : (hasGradientWallpaper ? config.bgGradient : 'none')
   const wallpaperCss = hasWallpaper
     ? `
   .dnb-panel[data-dnb-skin="custom"] {
     isolation: isolate;
   }
+  ${isVideoWallpaper ? `
+  .dnb-panel[data-dnb-skin="custom"]::before,
+  .dnb-panel[data-dnb-skin="custom"] .dnb-diy-preview::before {
+    content: none;
+    display: none;
+  }
+  .dnb-panel > .dnb-bg-video {
+    position: absolute;
+    inset: ${panelInset};
+    width: ${sharpMode ? '100%' : 'calc(100% + 48px)'};
+    height: ${sharpMode ? '100%' : 'calc(100% + 48px)'};
+    z-index: 0;
+    pointer-events: none;
+    object-fit: ${bgSizeRule};
+    object-position: ${bgPosRule};
+    opacity: ${config.bgImageOpacity};
+    filter: ${filterRule};
+    transform: ${transformRule};
+    transition: opacity 0.2s ease, filter 0.2s ease;
+  }
+  .dnb-panel .dnb-diy-preview > .dnb-bg-video {
+    position: absolute;
+    inset: ${previewInset};
+    width: ${sharpMode ? '100%' : 'calc(100% + 32px)'};
+    height: ${sharpMode ? '100%' : 'calc(100% + 32px)'};
+    z-index: 0;
+    pointer-events: none;
+    object-fit: ${bgSizeRule};
+    object-position: ${bgPosRule};
+    opacity: ${config.bgImageOpacity};
+    filter: ${filterRule};
+    transform: ${transformRule};
+  }` : `
   .dnb-panel[data-dnb-skin="custom"]::before {
     content: "";
     position: absolute;
     inset: ${panelInset};
     z-index: 0;
     pointer-events: none;
-    background-image: url("${config.bgImageUrl}");
-    background-size: cover;
-    background-position: center center;
+    background-image: ${bgImageDecl};
+    background-size: ${bgSizeRule};
+    background-position: ${bgPosRule};
     background-repeat: no-repeat;
     opacity: ${config.bgImageOpacity};
     filter: ${filterRule};
     transform: ${transformRule};
     transition: opacity 0.2s ease, filter 0.2s ease;
-  }
+  }`}
+  .dnb-panel[data-dnb-skin="custom"] > .cui-shell,
   .dnb-panel[data-dnb-skin="custom"] > .dnb-body,
   .dnb-panel[data-dnb-skin="custom"] > .dnb-seg-wrap,
   .dnb-panel[data-dnb-skin="custom"] > .dnb-live-cursor-wrap,
@@ -650,22 +732,48 @@ export function buildCustomSkinCss(rawConfig) {
     overflow: hidden;
     isolation: isolate;
   }
+  ${isVideoWallpaper ? '' : `
   .dnb-panel[data-dnb-skin="custom"] .dnb-diy-preview::before {
     content: "";
     position: absolute;
     inset: ${previewInset};
     z-index: 0;
     pointer-events: none;
-    background-image: url("${config.bgImageUrl}");
-    background-size: cover;
-    background-position: center center;
+    background-image: ${bgImageDecl};
+    background-size: ${bgSizeRule};
+    background-position: ${bgPosRule};
     opacity: ${config.bgImageOpacity};
     filter: ${filterRule};
     transform: ${transformRule};
-  }
-  .dnb-panel[data-dnb-skin="custom"] .dnb-diy-preview > * {
+  }`}
+  .dnb-panel[data-dnb-skin="custom"] .dnb-diy-preview > :not(.dnb-bg-video) {
     position: relative;
     z-index: 1;
+  }
+  .dnb-panel.cui-v3-host[data-cui-theme="glass"][data-dnb-skin="custom"] .cui-cdx-shell {
+    background: transparent !important;
+  }
+  html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="glass"][data-dnb-skin="custom"] .cui-cdx-shell {
+    background: transparent !important;
+  }
+  .dnb-panel.cui-v3-host[data-cui-theme="glass"][data-dnb-skin="custom"] {
+    --cui-mica-card: rgba(16, 23, 36, 0.34);
+    --cui-mica-card-raised: rgba(20, 29, 44, 0.42);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="glass"][data-dnb-skin="custom"] {
+    --cui-mica-card: rgba(250, 252, 255, 0.46);
+    --cui-mica-card-raised: rgba(253, 254, 255, 0.54);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .dnb-panel.cui-v3-host[data-cui-theme="glass"][data-dnb-skin="custom"] .cui-cdx-rail,
+  .dnb-panel.cui-v3-host[data-cui-theme="glass"][data-dnb-skin="custom"] .cui-cdx-shell .cui-rail,
+  .dnb-panel.cui-v3-host[data-cui-theme="glass"][data-dnb-skin="custom"] .cui-cdx-float-bar,
+  .dnb-panel.cui-v3-host[data-cui-theme="glass"][data-dnb-skin="custom"] .cui-cdx-float-stage::before {
+    backdrop-filter: ${sharpMode ? 'none' : `blur(${Math.min(config.bgImageBlur, 10)}px) saturate(1.16)`} !important;
+    -webkit-backdrop-filter: ${sharpMode ? 'none' : `blur(${Math.min(config.bgImageBlur, 10)}px) saturate(1.16)`} !important;
   }
 `
     : `
@@ -989,5 +1097,82 @@ export function extractPaletteFromImageFile(file) {
       finishWithSrc(dataUrl, false)
     }
     reader.readAsDataURL(file)
+  })
+}
+
+export function extractVideoWallpaperFromFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || typeof Blob === 'undefined' || !(file instanceof Blob)) {
+      return reject(new Error('未选择有效视频文件'))
+    }
+    if (file.size > MAX_WALLPAPER_BYTES) {
+      return reject(new Error(`动态壁纸文件过大（上限 ${Math.round(MAX_WALLPAPER_BYTES / 1024 / 1024)}MB）`))
+    }
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return reject(new Error('当前环境不支持读取本地视频'))
+    }
+    const objUrl = URL.createObjectURL(file)
+    const cleanUrl = sanitizeCustomImageUrl(objUrl)
+    if (!cleanUrl) {
+      try { URL.revokeObjectURL(objUrl) } catch {}
+      return reject(new Error('生成本地视频预览地址失败'))
+    }
+    const fileName = String(file.name || 'wallpaper').replace(/\.[^.]+$/, '').slice(0, 20)
+    const baseResult = {
+      rawBlob: file,
+      bgMediaType: 'video',
+      naturalWidth: 0,
+      naturalHeight: 0,
+      sizeBytes: Number(file.size) || 0,
+      previewObjectUrl: cleanUrl,
+      wallpaperUrl: cleanUrl,
+      fileName,
+      swatches: [],
+      accentHex: DEFAULT_CUSTOM_SKIN.accentHex,
+      secondaryHex: DEFAULT_CUSTOM_SKIN.secondaryHex,
+      warmHex: DEFAULT_CUSTOM_SKIN.warmHex,
+      bgTintHex: DEFAULT_CUSTOM_SKIN.bgTintHex,
+    }
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+      return resolve(baseResult)
+    }
+    let settled = false
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'metadata'
+    const finish = extra => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try { video.pause(); video.removeAttribute('src'); video.load() } catch {}
+      resolve({ ...baseResult, ...(extra || {}) })
+    }
+    const timer = setTimeout(() => finish(null), 3500)
+    video.onerror = () => finish(null)
+    video.onloadeddata = () => {
+      try {
+        const w = video.videoWidth || 0
+        const h = video.videoHeight || 0
+        let palette = null
+        if (w > 0 && h > 0) {
+          const tw = Math.min(96, w)
+          const th = Math.max(1, Math.round((tw * h) / w))
+          const canvas = document.createElement('canvas')
+          canvas.width = tw
+          canvas.height = th
+          const ctx = canvas.getContext('2d', { willReadFrequently: true })
+          if (ctx) {
+            ctx.drawImage(video, 0, 0, tw, th)
+            const imgData = ctx.getImageData(0, 0, tw, th)
+            palette = extractPaletteFromImageData(imgData.data, tw, th)
+          }
+        }
+        finish({ naturalWidth: w, naturalHeight: h, ...(palette || {}) })
+      } catch {
+        finish({ naturalWidth: video.videoWidth || 0, naturalHeight: video.videoHeight || 0 })
+      }
+    }
+    video.src = cleanUrl
   })
 }

@@ -228,15 +228,6 @@ export const CSS_TASKS_FLOW = `
     color: #60a5fa;
     border-color: rgba(59, 130, 246, 0.36);
   }
-  .dnb-flow-inline-add {
-    display: flex;
-    gap: 5px;
-    align-items: center;
-    flex-wrap: wrap;
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px dashed var(--dnb-border);
-  }
   .dnb-flow-stage-body {
     margin-top: 8px;
     padding-top: 8px;
@@ -768,6 +759,20 @@ export const CSS_TASKS_FLOW = `
     justify-content: space-between;
     gap: 8px;
     flex-wrap: wrap;
+  }
+  .dnb-flow-serpentine-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--dnb-fill);
+    border: 1px solid var(--dnb-border);
+    color: var(--dnb-text-2);
+    font-size: 10.5px;
+    font-weight: 500;
+    cursor: help;
+    white-space: nowrap;
   }
   .dnb-flow-zoom-group {
     display: inline-flex;

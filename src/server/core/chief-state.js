@@ -81,6 +81,10 @@ import {
   parseCompactTokensInput,
   resolveWorkspaceConfig,
   isChiefSessionEnabled,
+  isMissionRetiredSession,
+  registerMissionIdResolver,
+  registerMissionRetiredChecker,
+  resolveMissionKey,
   normalizeTacticalModes,
   normalizeState,
   normalizeBubbleHarness,
@@ -126,6 +130,7 @@ import {
   ADVISOR_CONTEXT_TIER_SPECS,
   normalizeAdvisorContextTier,
   normalizeAdvisorConsultRecord,
+  formatCompactionReceiptText,
 } from './state-schema.js'
 import {
   archiveTargetForRoot,
@@ -208,6 +213,10 @@ export {
   parseCompactTokensInput,
   resolveWorkspaceConfig,
   isChiefSessionEnabled,
+  isMissionRetiredSession,
+  registerMissionIdResolver,
+  registerMissionRetiredChecker,
+  resolveMissionKey,
   emptyWorkspace,
   normalizeTacticalModes,
   shortAgentBriefName,
@@ -228,6 +237,7 @@ export {
   ADVISOR_CONTEXT_TIER_SPECS,
   normalizeAdvisorContextTier,
   normalizeAdvisorConsultRecord,
+  formatCompactionReceiptText,
 } from './state-schema.js'
 export {
   resolveSessionWorkspaceCwd,
@@ -312,6 +322,8 @@ export function activateChiefSession(sessionId, { force = false } = {}) {
 
 export function collectChiefVisibleArchives(deps, rootId, stateSnapshot = null) {
   const sid = rootId && rootId !== 'global' ? String(rootId).trim() : ''
+  const missionSid = sid ? resolveMissionKey(sid) : ''
+  const archiveSid = missionSid || sid
   const sessionTarget = sid ? archiveTargetForRoot(deps, sid, { vaultScope: 'session' }) : null
   const globalTarget = archiveTargetForRoot(deps, sid || 'global', { vaultScope: 'global' })
   const baseOpt = sessionTarget || globalTarget
@@ -330,7 +342,7 @@ export function collectChiefVisibleArchives(deps, rootId, stateSnapshot = null) 
     if (sessionTarget) {
       const stSess = loadArchiveStore(sessionTarget)
       const allSess = Array.isArray(stSess.items) ? stSess.items : []
-      deskSessionItems = allSess.filter(it => Array.isArray(it.takenOutSessions) && it.takenOutSessions.includes(sid)).slice(0, 6)
+      deskSessionItems = allSess.filter(it => Array.isArray(it.takenOutSessions) && it.takenOutSessions.includes(archiveSid)).slice(0, 6)
       sessionItems = allSess.slice(0, 16).map(it => ({
         id: it.id,
         title: it.title,
@@ -340,7 +352,7 @@ export function collectChiefVisibleArchives(deps, rootId, stateSnapshot = null) 
         hasHook: Boolean(it.hasHook),
         hookKeywords: Array.isArray(it.hookKeywords) ? it.hookKeywords : [],
         hookCue: it.hookCue || '',
-        takenOut: Array.isArray(it.takenOutSessions) && it.takenOutSessions.includes(sid),
+        takenOut: Array.isArray(it.takenOutSessions) && it.takenOutSessions.includes(archiveSid),
         points: Array.isArray(it.points) ? it.points.slice(0, 3) : [],
       }))
       recentlyUnpinnedWatch = Array.isArray(stSess.recentlyUnpinnedWatch) ? stSess.recentlyUnpinnedWatch.slice() : []
@@ -349,13 +361,13 @@ export function collectChiefVisibleArchives(deps, rootId, stateSnapshot = null) 
   try {
     const gStore = loadGlobalVaultRaw(globalTarget)
     const gAll = Array.isArray(gStore && gStore.items) ? gStore.items : []
-    if (sid) {
-      deskGlobalItems = getTakenOutGlobalForSession(sid, globalTarget).slice(0, 6)
-      mountedGlobalItems = getChiefMountedGlobalForSession(sid, globalTarget).slice(0, 6)
+    if (archiveSid) {
+      deskGlobalItems = getTakenOutGlobalForSession(archiveSid, globalTarget).slice(0, 6)
+      mountedGlobalItems = getChiefMountedGlobalForSession(archiveSid, globalTarget).slice(0, 6)
       // Also include entries Chief pulled in this session
       const pulledSet = new Set(mountedGlobalItems.map(x => x.id))
       for (const g of gAll) {
-        if (g && Array.isArray(g.chiefPulledSessions) && g.chiefPulledSessions.includes(sid) && !pulledSet.has(g.id)) {
+        if (g && Array.isArray(g.chiefPulledSessions) && g.chiefPulledSessions.includes(archiveSid) && !pulledSet.has(g.id)) {
           mountedGlobalItems.push(g)
           pulledSet.add(g.id)
           if (mountedGlobalItems.length >= 6) break
@@ -366,9 +378,9 @@ export function collectChiefVisibleArchives(deps, rootId, stateSnapshot = null) 
       .filter(it =>
         it
         && it.hasHook === true
-        && (!sid || (!Array.isArray(it.takenOutSessions) || !it.takenOutSessions.includes(sid)))
-        && (!sid || (!Array.isArray(it.chiefMountedSessions) || !it.chiefMountedSessions.includes(sid)))
-        && (!sid || (!Array.isArray(it.chiefPulledSessions) || !it.chiefPulledSessions.includes(sid)))
+        && (!archiveSid || (!Array.isArray(it.takenOutSessions) || !it.takenOutSessions.includes(archiveSid)))
+        && (!archiveSid || (!Array.isArray(it.chiefMountedSessions) || !it.chiefMountedSessions.includes(archiveSid)))
+        && (!archiveSid || (!Array.isArray(it.chiefPulledSessions) || !it.chiefPulledSessions.includes(archiveSid)))
       )
       .slice(0, 12)
       .map(it => ({
@@ -383,15 +395,15 @@ export function collectChiefVisibleArchives(deps, rootId, stateSnapshot = null) 
   try {
     if (sid) {
       const st = stateSnapshot || loadChiefState()
-      const ws = st && st.workspaces && st.workspaces[sid]
+      const ws = st && st.workspaces && (st.workspaces[missionSid] || st.workspaces[sid])
       const flippedIds = ws && Array.isArray(ws.flippedPrecipitatedIds) ? ws.flippedPrecipitatedIds : []
       if (flippedIds.length > 0) {
-        deskFlippedItems = getFlippedOutPrecipitatedForSession(projectKey, sid, true, baseOpt).slice(0, 6)
+        deskFlippedItems = getFlippedOutPrecipitatedForSession(projectKey, missionSid || sid, true, baseOpt).slice(0, 6)
       }
     }
   } catch {}
   try {
-    sealedWatch = collectSealedWatchSummary(sid, projectKey, baseOpt, { limitPerVault: 8 })
+    sealedWatch = collectSealedWatchSummary(archiveSid, projectKey, baseOpt, { limitPerVault: 8 })
   } catch {}
 
   return {
@@ -663,7 +675,8 @@ export function answerChiefInquiry(sessionId = 'global', { inquiryId = '', answe
         resolvedAt: now,
       })
     }
-    ws.chat.push({
+    const rws = ensureMissionWorkspace(state, rootId)
+    rws.chat.push({
       id: nextId('chat'),
       role: 'chief',
       kind: 'receipt',
@@ -671,7 +684,7 @@ export function answerChiefInquiry(sessionId = 'global', { inquiryId = '', answe
       actions: [`问询已回执 #${item.inquiryId}`],
       at: now,
     })
-    if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+    if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
     pushAuditToWs(ws, {
       mode: resolveWorkspaceConfig(state, rootId).permissionMode,
       stage: 'inquiry_channel',
@@ -956,10 +969,11 @@ export function setPeerLink(rootA, rootB, linked) {
     const now = Date.now()
     for (const sid of affected) {
       const ws = ensureWorkspace(state, sid)
+      const rws = ensureMissionWorkspace(state, sid)
       const nextCluster = getLinkedCluster(state, sid)
       const nextSig = computeClusterSig(nextCluster)
-      if (!ws.narrative || ws.narrative.clusterSig !== nextSig) {
-        ws.narrative = { hash: '', text: '', at: 0, byModel: '', clusterSig: nextSig, formatRev: '', conciseBrief: false }
+      if (!rws.narrative || rws.narrative.clusterSig !== nextSig) {
+        rws.narrative = { hash: '', text: '', at: 0, byModel: '', clusterSig: nextSig, formatRev: '', conciseBrief: false }
       }
       if (!linked) {
         ws.seenFactsAt = { [sid]: now }
@@ -971,20 +985,36 @@ export function setPeerLink(rootA, rootB, linked) {
   })
 }
 
+export function registerRetiredSessionChecker(fn) {
+  registerMissionRetiredChecker(fn)
+}
+
+export function ensureMissionWorkspace(state, rootId) {
+  return ensureWorkspace(state, resolveMissionKey(rootId))
+}
+
+export function getMissionWorkspace(state, rootId) {
+  const key = resolveMissionKey(rootId)
+  return (state && state.workspaces && state.workspaces[key]) || null
+}
+
 export function ensureWorkspace(state, rootId) {
   const key = String(rootId || 'global').trim() || 'global'
   if (!state.workspaces[key]) state.workspaces[key] = emptyWorkspace()
   return state.workspaces[key]
 }
 
-function filterFactsForCluster(rawFacts, clusterSet, rootId) {
+function filterFactsForCluster(rawFacts, clusterSet, selfOrSet) {
+  const isSelf = selfOrSet instanceof Set
+    ? (pid => selfOrSet.has(pid))
+    : (pid => pid === selfOrSet)
   return (Array.isArray(rawFacts) ? rawFacts : []).filter((f) => {
     if (!f || !f.text) return false
     if (f.originRootId && !clusterSet.has(f.originRootId)) return false
     if (f.category === 'team' && Array.isArray(f.peerRootIds) && f.peerRootIds.length > 0) {
-      // A team fact created during multi-session collaboration stays ONLY if another participant besides rootId remains linked
+      // A team fact created during multi-session collaboration stays ONLY if another participant besides self remains linked
       const participants = f.originRootId ? [f.originRootId, ...f.peerRootIds] : f.peerRootIds
-      const peerStillLinked = participants.some(pid => pid && pid !== rootId && clusterSet.has(pid))
+      const peerStillLinked = participants.some(pid => pid && !isSelf(pid) && clusterSet.has(pid))
       if (!peerStillLinked) return false
     }
     return true
@@ -1005,24 +1035,34 @@ export function clusterView(state, rootId) {
   const cluster = getLinkedCluster(state, rootId)
   const clusterSig = computeClusterSig(cluster)
   const clusterSet = new Set(cluster)
+  const allowedOriginSet = new Set()
+  for (const cid of cluster) {
+    if (!cid) continue
+    allowedOriginSet.add(cid)
+    const mk = resolveMissionKey(cid)
+    if (mk) allowedOriginSet.add(mk)
+  }
+  const selfOriginSet = new Set([rootId, resolveMissionKey(rootId)].filter(Boolean))
   const primary = ensureWorkspace(state, rootId)
+  const riverPrimary = ensureMissionWorkspace(state, rootId)
   if (cluster.length <= 1) {
     return {
       cluster,
       clusterSig,
       primary,
-      facts: filterFactsForCluster(primary.facts, clusterSet, rootId),
+      facts: filterFactsForCluster(riverPrimary.facts, allowedOriginSet, selfOriginSet),
       mailbox: (primary.mailbox || []).map(m => annotateMailClusterState(m, clusterSet)),
       suggestions: primary.suggestions.filter(s => s.status === 'pending'),
-      chat: primary.chat,
-      narrative: primary.narrative,
+      chat: riverPrimary.chat,
+      narrative: riverPrimary.narrative,
     }
   }
   const factMap = new Map()
   const mailMap = new Map()
   for (const sid of cluster) {
     const ws = ensureWorkspace(state, sid)
-    for (const f of filterFactsForCluster(ws.facts, clusterSet, rootId)) factMap.set(f.id, f)
+    const rws = ensureMissionWorkspace(state, sid)
+    for (const f of filterFactsForCluster(rws.facts, allowedOriginSet, selfOriginSet)) factMap.set(f.id, f)
     for (const m of ws.mailbox) {
       if (m && m.broadcastId && m.channelType === 'broadcast') {
         mailMap.set('bcast:' + m.broadcastId, annotateMailClusterState(m, clusterSet))
@@ -1040,8 +1080,8 @@ export function clusterView(state, rootId) {
     facts,
     mailbox,
     suggestions: primary.suggestions.filter(s => s.status === 'pending'),
-    chat: primary.chat,
-    narrative: primary.narrative,
+    chat: riverPrimary.chat,
+    narrative: riverPrimary.narrative,
   }
 }
 
@@ -1053,7 +1093,7 @@ export function clusterView(state, rootId) {
 export function updateWorkspaceFlippedIds(sessionId, { flippedId = '', sealId = '', clearAll = false } = {}) {
   const key = String(sessionId || 'global').trim() || 'global'
   return mutateChiefState((state) => {
-    const ws = ensureWorkspace(state, key)
+    const ws = ensureMissionWorkspace(state, key)
     const set = new Set(ws.flippedPrecipitatedIds || [])
     if (clearAll) {
       set.clear()
@@ -1207,17 +1247,19 @@ export function updateChiefConfig(patch) {
 export function mutateChiefFact(deps, { sessionId, op, id, text, category, pinned }) {
   const rootId = deps.resolveRootSessionId(sessionId) || String(sessionId || 'global')
   return mutateChiefState((state) => {
-    const ws = ensureWorkspace(state, rootId)
+    const ws = ensureMissionWorkspace(state, rootId)
     if (op === 'add') {
       const cat = category || 'discipline'
       const activeCluster = getLinkedCluster(state, rootId)
+      const missionRoot = rootId === 'global' ? '' : resolveMissionKey(rootId)
+      const selfOrigins = new Set([rootId, missionRoot].filter(Boolean))
       const fact = normalizeFact({
         text,
         category: cat,
         by: 'user',
         pinned: Boolean(pinned),
-        originRootId: rootId === 'global' ? '' : rootId,
-        peerRootIds: cat === 'team' ? activeCluster.filter(pid => pid !== rootId) : [],
+        originRootId: missionRoot,
+        peerRootIds: cat === 'team' ? activeCluster.filter(pid => pid && !selfOrigins.has(pid)) : [],
       })
       if (!fact) return { ok: false, error: '条目无效或包含敏感凭据' }
       ws.facts.push(fact)

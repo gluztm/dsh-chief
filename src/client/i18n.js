@@ -106,10 +106,13 @@ export function tabLabel(key) {
   switch (key) {
     case 'chief': return bi('主页', 'Home')
     case 'tasks': return bi('任务', 'Tasks')
+    case 'missions': return bi('任务线', 'Task Lines')
     case 'peers': return bi('协同', 'Peers')
     case 'archive': return bi('资料', 'Docs')
     case 'extmem': return bi('记忆', 'Memory')
     case 'boundaries': return bi('边界', 'Guards')
+    case 'extensions': return bi('DIY 工坊', 'DIY Hub')
+    case 'portability': return bi('迁移', 'Transfer')
     default: return String(key || '')
   }
 }
@@ -163,7 +166,7 @@ export function permDesc(key) {
       )
     case 'chief':
       return bi(
-        'L3 参谋长档：含 L2 能力，可自主推进、纠偏、压缩与续跑，带防死循环保护。',
+        'L3 参谋长档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
         'L3 Chief: guides chats, fixes course, compacts, and resumes, with loop protection.',
       )
     default:
@@ -199,8 +202,8 @@ export function runModeMeta(key) {
         label: bi('托管', 'Managed'),
         shortLabel: bi('托管', 'Managed'),
         hint: bi(
-          '后台持续盯进度并空闲整理档案，闲置 15 分钟或达上限自动停。',
-          'Watches progress & tidies archives cleanly; sleeps after 15m idle or budget cap.',
+          '持续跟进，空闲超时或达到用量上限时停止。',
+          'Watches progress & tidies archives cleanly; stops on idle timeout or budget cap.',
         ),
       }
     default:

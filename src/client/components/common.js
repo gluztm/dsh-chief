@@ -7,9 +7,11 @@
 import { React, h } from '../react-runtime.js'
 import { STATUSES, STATUS_LABEL, STATUS_BADGE, SIX_GOAL_ROWS_META, THINKING_EFFORT_OPTIONS, DEFAULT_UI_SKIN } from '../constants.js'
 import { bi, statusBadge, effortMeta } from '../i18n.js'
-import { store, patch, saveUiSkin, saveFontScale, openChiefInMainPage, openChiefInRightbar, scrollWorkspaceSection } from '../store.js'
+import { store, patch, saveUiSkin, saveFontScale, openChiefInMainPage, openChiefInRightbar } from '../store.js'
 import {
   submitChiefBar,
+  removeGuardWallApi,
+  setGuardWallScopeApi,
   loadChiefView,
   loadArchives,
   loadArchiveDetail,
@@ -20,6 +22,98 @@ import {
 } from '../api.js'
 import { buildSessionReportMarkdown } from '../report.js'
 import { CUI_THEMES, CUI_THEME_ORDER, cuiSkinFromTheme, cuiSaveTheme } from '../v3/themes.js'
+
+export function isWallPack(wall) {
+  return /^(?:preset-|hub-wall-)[a-z0-9._-]+$/i.test(wall?.id || '')
+}
+
+export function WallScopePicker({ wall, busy }) {
+  const value = wall.scope === 'workspace' && wall.activeNow === false ? 'other' : wall.scope
+  const options = [
+    ['global', 'globe', bi('全局生效', 'All projects')],
+    ['workspace', 'folder', bi('本项目生效', 'This project')],
+    ['paused', 'pause', bi('已暂停', 'Paused')],
+  ]
+  if (value === 'other') options.push(['other', 'folder', bi('其他项目', 'Other project')])
+  const [, icon, label] = options.find(o => o[0] === value) || options[2]
+  return h('label', { className: 'cui-wall-scope' },
+    h(Icon, { name: icon, size: 13 }), label,
+    h(Icon, { name: 'chevron', size: 12, className: 'cui-wall-down' }),
+    h('select', {
+      'aria-label': (wall.title || wall.id) + bi(' 生效范围', ' scope'),
+      disabled: busy, value,
+      onChange: e => setGuardWallScopeApi(wall.id, e.target.value),
+    }, options.map(([key, , title]) => h('option', { key, value: key, disabled: key === 'other' }, title))))
+}
+
+const WALL_MERGE_HEAD_RE = /^\s*(.+?合集)\s*（\s*(\d+)\s*合\s*1\s*）\s*[：:]?\s*/
+const WALL_MERGE_INNER_RE = /[^\s+：:（）]*合集\s*（\s*\d+\s*合\s*1\s*）\s*[：:]?\s*/g
+
+export function splitWallTitle(raw) {
+  const full = String(raw || '').trim()
+  const head = full.match(WALL_MERGE_HEAD_RE)
+  if (!head) return { title: full, merged: 0, parts: [] }
+  const rest = full.slice(head[0].length).replace(WALL_MERGE_INNER_RE, '')
+  const seen = new Set()
+  const parts = rest.split(/\s*\+\s*/)
+    .map(s => s.replace(/\s*等\s*$/, '').trim())
+    .filter(s => s && !seen.has(s) && seen.add(s))
+  return { title: head[1].trim(), merged: Number(head[2]) || 0, parts }
+}
+
+export function WallTile({ wall, busy, pack, confirm, onRemove, selection }) {
+  const name = wall.title || wall.id
+  const { title, merged, parts } = splitWallTitle(name)
+  const [icon, kind] = ({
+    forbid_path: ['lock', bi('保护路径', 'Paths')],
+    restrict_write: ['folder', bi('限制写入', 'Writes')],
+    require_approval_cmd: ['shieldCheck', bi('执行前确认', 'Approval')],
+    deny_tool: ['shieldOff', bi('禁用工具', 'Tools')],
+  })[wall.ruleType] || ['command', bi('拦截命令', 'Commands')]
+  const rules = wall.patterns || []
+  const remove = confirm ? bi('确认删除', 'Confirm') : bi('删除', 'Delete')
+  return h('article', {
+    className: 'cui-wall-tile', 'data-active': wall.activeNow ? '1' : '0',
+    ...(pack ? { 'data-pack-id': wall.id } : { 'data-rule-id': wall.id }),
+  },
+    h('div', { className: 'cui-wall-main' },
+      h('span', { className: 'cui-wall-mark', 'aria-hidden': true }, h(Icon, { name: icon, size: 16 })),
+      h('div', { className: 'cui-wall-title', title: name },
+        h('div', { className: 'cui-wall-name' }, title),
+        parts.length > 0 && h('p', { className: 'cui-wall-parts' }, parts.join(' · ')),
+        h('small', null,
+          h('span', null, kind, wall.source === 'chief_crafted' && bi(' · 助手生成', ' · AI')),
+          merged > 0 && h('span', { className: 'cui-wall-merged' }, bi(`${merged} 合 1`, `${merged} merged`)))),
+      h('div', { className: 'cui-wall-tools' },
+        selection,
+        h('button', {
+          type: 'button', className: 'cui-wall-remove', disabled: busy,
+          'aria-label': remove + (pack ? bi('预设包 ', ' pack ') : ' ') + name,
+          'data-cui-tip': pack ? bi('删除本地预设包', 'Remove local pack') : remove,
+          onClick: onRemove,
+        }, confirm ? remove : h(Icon, { name: 'trash', size: 14 })))),
+    h('div', { className: 'cui-wall-foot' },
+      h(WallScopePicker, { wall, busy }),
+      h('details', { className: 'cui-wall-details' },
+        h('summary', null, bi(rules.length + ' 条条件', rules.length + ' patterns'), h(Icon, { name: 'chevron', size: 12 })),
+        h('div', { className: 'cui-wall-body' },
+          wall.reason && h('div', null, wall.reason),
+          rules.map((text, i) => h('code', { key: i }, text))))))
+}
+
+export function InstalledWallPacks({ packs, busy = false }) {
+  const enabled = packs.filter(w => w.activeNow).length
+  const ordered = packs.slice().sort((a, b) => Number(!!b.activeNow) - Number(!!a.activeNow))
+  return h('section', { className: 'cui-wall-packs', 'data-installed-walls': '1' },
+    h('div', { className: 'cui-wall-heading' },
+      h(Icon, { name: 'layers', size: 16 }), bi('已安装预设包', 'Installed packs'),
+      h('span', null, bi(`${enabled}/${packs.length} 当前生效`, `${enabled}/${packs.length} active here`))),
+    packs.length === 0
+      ? h('div', { className: 'cui-wall-empty' }, bi('从 DIY 工坊的「社区 → 拦截墙」按需安装。', 'Install from Workshop → Community → Guard walls.'))
+      : h('div', { className: 'cui-wall-grid' }, ordered.map(wall =>
+          h(WallTile, { key: wall.id, wall, busy, pack: true,
+            onRemove: () => removeGuardWallApi(wall.id, { pack: true }) }))))
+}
 
 export function Icon({ name, size = 14, style, className = '', filled = false }) {
   const props = {
@@ -75,7 +169,7 @@ export function Icon({ name, size = 14, style, className = '', filled = false })
     case 'list':
       return h('svg', props, h('path', { d: 'M9 6h11M9 12h11M9 18h11M5 6h.01M5 12h.01M5 18h.01' }))
     case 'play':
-      return h('svg', props, h('polygon', { points: '6 4 20 12 6 20 6 4' }))
+      return h('svg', props, h('polygon', { points: '6 4.5 19 12 6 19.5 6 4.5' }))
     case 'stop':
       return h('svg', props, h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2 }))
     case 'send':
@@ -113,6 +207,19 @@ export function Icon({ name, size = 14, style, className = '', filled = false })
       )
     case 'arrowUp':
       return h('svg', props, h('path', { d: 'M12 19V5' }), h('path', { d: 'm6 11 6-6 6 6' }))
+    case 'arrowLeft':
+      return h('svg', props, h('path', { d: 'M19 12H5' }), h('path', { d: 'm12 19-7-7 7-7' }))
+    case 'cornerDownRight':
+      return h('svg', props,
+        h('polyline', { points: '15 10 20 15 15 20' }),
+        h('path', { d: 'M4 4v7a4 4 0 0 0 4 4h12' }),
+      )
+    case 'panelClose':
+      return h('svg', props,
+        h('rect', { x: 3, y: 4, width: 18, height: 16, rx: 2.5 }),
+        h('path', { d: 'M15 4v16' }),
+        h('path', { d: 'm9 9 3 3-3 3' }),
+      )
     case 'link':
       return h('svg', props, h('path', { d: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71' }), h('path', { d: 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71' }))
     case 'mail':
@@ -132,7 +239,7 @@ export function Icon({ name, size = 14, style, className = '', filled = false })
       )
     case 'folder':
       return h('svg', props,
-        h('path', { d: 'M3 7a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.5.7L12.2 7H19a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z' }),
+        h('path', { d: 'M3 6.5A2 2 0 0 1 5 4.5h4.2l2 2.2H19a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5z' }),
       )
     case 'folderOpen':
       return h('svg', props,
@@ -268,10 +375,6 @@ export function Icon({ name, size = 14, style, className = '', filled = false })
         h('circle', { cx: 11.8, cy: 7.6, r: 1, fill: 'currentColor', stroke: 'none' }),
         h('circle', { cx: 15.6, cy: 9.8, r: 1, fill: 'currentColor', stroke: 'none' }),
       )
-    case 'sliders':
-      return h('svg', props,
-        h('path', { d: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6' }),
-      )
     case 'zap':
       return h('svg', props,
         h('polygon', { points: '13 2 4 14 12 14 11 22 20 10 12 10 13 2' }),
@@ -298,18 +401,10 @@ export function Icon({ name, size = 14, style, className = '', filled = false })
         h('circle', { cx: 12, cy: 12, r: 9 }),
         h('path', { d: 'M3.5 12h17M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18' }),
       )
-    case 'folder':
-      return h('svg', props,
-        h('path', { d: 'M3 6.5A2 2 0 0 1 5 4.5h4.2l2 2.2H19a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5z' }),
-      )
     case 'pause':
       return h('svg', props,
         h('rect', { x: 6, y: 5, width: 4, height: 14, rx: 1.2 }),
         h('rect', { x: 14, y: 5, width: 4, height: 14, rx: 1.2 }),
-      )
-    case 'play':
-      return h('svg', props,
-        h('polygon', { points: '6 4.5 19 12 6 19.5 6 4.5' }),
       )
     case 'lock':
       return h('svg', props,
@@ -365,6 +460,15 @@ export function Icon({ name, size = 14, style, className = '', filled = false })
       return h('svg', props,
         h('path', { d: 'M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3z' }),
       )
+    case 'puzzle':
+      return h('svg', props,
+        h('path', { d: 'M4.5 8.5A1.5 1.5 0 0 1 6 7h4a2 2 0 1 1 4 0h3a1.5 1.5 0 0 1 1.5 1.5V11a2 2 0 1 1 0 4v3.5A1.5 1.5 0 0 1 17 20H6a1.5 1.5 0 0 1-1.5-1.5V15a2 2 0 1 0 0-4V8.5z' }),
+      )
+    case 'package':
+      return h('svg', props,
+        h('path', { d: 'M12 2.8 19.8 7.1v9.8L12 21.2 4.2 16.9V7.1L12 2.8z' }),
+        h('path', { d: 'M12 12v9.2M19.8 7.1 12 12 4.2 7.1M16 5 8 9.4' }),
+      )
     default:
       return null
   }
@@ -406,7 +510,19 @@ export class ChiefErrorBoundary extends React.Component {
 
 /* ----------------------------------------------------- iOS Micro-Flat CSS */
 
-export function Switch({ checked, onChange, disabled = false, title = '', small = false, tone = '' }) {
+export function Switch({
+  checked,
+  onChange,
+  disabled = false,
+  title = '',
+  small = false,
+  tone = '',
+  ariaLabel = '',
+  tip = '',
+  tipTitle = '',
+  tipMeta = '',
+}) {
+  const resolvedTip = String(tip || title || '').trim()
   return h(
     'button',
     {
@@ -415,9 +531,12 @@ export function Switch({ checked, onChange, disabled = false, title = '', small 
       disabled: Boolean(disabled),
       'aria-checked': checked ? 'true' : 'false',
       'aria-disabled': disabled ? 'true' : 'false',
+      'aria-label': ariaLabel || tipTitle || resolvedTip || undefined,
       'data-disabled': disabled ? '1' : '0',
       'data-tone': tone || undefined,
-      title: title || undefined,
+      ...(resolvedTip ? { 'data-cui-tip': resolvedTip } : {}),
+      ...(tipTitle ? { 'data-cui-tip-title': tipTitle } : {}),
+      ...(tipMeta ? { 'data-cui-tip-meta': tipMeta } : {}),
       className: 'dnb-switch',
       'data-on': checked ? '1' : '0',
       style: small ? { transform: 'scale(0.82)', transformOrigin: 'center' } : undefined,
@@ -432,7 +551,36 @@ export function Switch({ checked, onChange, disabled = false, title = '', small 
 
 export function SearchDrawer({ view }) {
   const [activeIdx, setActiveIdx] = React.useState(0)
-  if (!view.searchOpen) return null
+  const [listCollapsed, setListCollapsed] = React.useState(false)
+  const paletteRef = React.useRef(null)
+  const wasFocusedBeforeClickRef = React.useRef(false)
+  const isOpen = Boolean(view && view.searchOpen)
+
+  React.useEffect(() => {
+    if (!isOpen) return undefined
+    setListCollapsed(false)
+    setActiveIdx(0)
+    if (typeof document === 'undefined') return undefined
+    const onPointerDown = e => {
+      const target = e && e.target
+      if (paletteRef.current && target && paletteRef.current.contains(target)) return
+      if (target && typeof target.closest === 'function' && target.closest('[data-cui-search-toggle="1"]')) return
+      patch({ searchOpen: false, askHits: null })
+    }
+    const onKeyDown = e => {
+      if (e && e.key === 'Escape') {
+        patch({ searchOpen: false, askHits: null })
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [isOpen])
+
+  if (!isOpen) return null
   const rawQuery = String(view.askText || '')
   const trimmedQuery = rawQuery.trim()
   const isCmdPrefix = trimmedQuery.startsWith('>') || trimmedQuery.startsWith('/')
@@ -442,12 +590,14 @@ export function SearchDrawer({ view }) {
   const allCommands = [
     { cmdId: 'nav-chief', badge: bi('导航', 'Nav'), title: bi('切到 主页 (汇报与建议)', 'Go to Home (Brief & Q&A)'), hint: 'Alt+1', keywords: 'zhuye huibao home chief 1', run: () => patch({ tab: 'chief', settingsOpen: false, themeOpen: false, searchOpen: false }) },
     { cmdId: 'nav-tasks', badge: bi('导航', 'Nav'), title: bi('切到 任务 (目标与流光图)', 'Go to Tasks (Goal & Flow)'), hint: 'Alt+2', keywords: 'renwu tasks flow plan 2', run: () => patch({ tab: 'tasks', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-peers', badge: bi('导航', 'Nav'), title: bi('切到 协同 (子代理与编队)', 'Go to Peers (Squad & Windows)'), hint: 'Alt+3', keywords: 'xietong peers squad subagent 3', run: () => patch({ tab: 'peers', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-archive', badge: bi('导航', 'Nav'), title: bi('切到 资料 (档案柜与桌面)', 'Go to Docs (Archives & Desk)'), hint: 'Alt+4', keywords: 'ziliao docs archives desk 4', run: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-extmem', badge: bi('导航', 'Nav'), title: bi('切到 记忆 (私密记忆与星图)', 'Go to Memory (Private Vault)'), hint: 'Alt+5', keywords: 'jiyi memory starfield 5', run: () => patch({ tab: 'extmem', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-missions', badge: bi('导航', 'Nav'), title: bi('打开任务线', 'Open Task Lines'), hint: 'Alt+3', keywords: '线程 续跑 xiancheng renwuxian missions threads carryover 3', run: () => patch({ tab: 'missions', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-peers', badge: bi('导航', 'Nav'), title: bi('切到 协同 (子代理与编队)', 'Go to Peers (Squad & Windows)'), hint: 'Alt+4', keywords: 'xietong peers squad subagent 4', run: () => patch({ tab: 'peers', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-archive', badge: bi('导航', 'Nav'), title: bi('切到 资料 (档案柜与桌面)', 'Go to Docs (Archives & Desk)'), hint: 'Alt+5', keywords: 'ziliao docs archives desk 5', run: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-extmem', badge: bi('导航', 'Nav'), title: bi('切到 记忆 (私密记忆与星图)', 'Go to Memory (Private Vault)'), hint: 'Alt+6', keywords: 'jiyi memory starfield 6', run: () => patch({ tab: 'extmem', settingsOpen: false, themeOpen: false, searchOpen: false }) },
     { cmdId: 'nav-boundaries', badge: bi('安全', 'Guard'), title: bi('打开 安全边界与物理拦截墙', 'Open Safety Guards & Walls'), hint: '', keywords: 'anquan guard walls boundaries', run: () => patch({ tab: 'boundaries', settingsOpen: false, themeOpen: false, searchOpen: false }) },
     { cmdId: 'nav-settings', badge: bi('设置', 'Pref'), title: bi('打开 偏好设置', 'Open Preferences'), hint: '', keywords: 'shezhi settings pref', run: () => patch({ settingsOpen: true, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-portability', badge: bi('迁移', 'Backup'), title: bi('打开 导入导出与体检快照', 'Open Export / Import & Snapshot'), hint: '', keywords: 'qianyi daoru daochu export import backup', run: () => { patch({ settingsOpen: true, settingsSubTab: 'data', themeOpen: false, searchOpen: false }); scrollWorkspaceSection('settings-portability') } },
+    { cmdId: 'nav-extensions', badge: bi('工坊', 'DIY'), title: bi('打开 DIY 工坊', 'Open DIY workshop'), hint: '', keywords: 'kuozhan chajian banlv pet extensions addons diy theme palette skin gongfang 壁纸 自由调色 预设包 提示词 拦截墙 插件', run: () => patch({ tab: 'extensions', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-portability', badge: bi('迁移', 'Backup'), title: bi('打开 导入导出与体检快照', 'Open Export / Import & Snapshot'), hint: '', keywords: 'qianyi daoru daochu export import backup transfer', run: () => patch({ tab: 'portability', settingsOpen: false, themeOpen: false, searchOpen: false }) },
     { cmdId: 'act-inspect', badge: bi('巡检', 'Inspect'), title: bi('立即巡检并更新最新摘要', 'Inspect & Refresh Live Summary'), hint: '', keywords: 'xunjian zhaiyao inspect refresh digest', run: () => { patch({ searchOpen: false }); void loadChiefView(true) } },
     {
       cmdId: 'act-copy-report',
@@ -549,7 +699,7 @@ export function SearchDrawer({ view }) {
 
   return h(
     'div',
-    { className: 'cui-cmd-palette', 'data-cui-command-palette': '1' },
+    { ref: paletteRef, className: 'cui-cmd-palette', 'data-cui-command-palette': '1' },
     h(
       'div',
       { style: { display: 'flex', gap: 6, alignItems: 'center' } },
@@ -559,21 +709,36 @@ export function SearchDrawer({ view }) {
         placeholder: bi('搜记忆/任务，或输入 > 执行快捷命令…', 'Search board, or type > for commands…'),
         autoFocus: true,
         value: rawQuery,
+        onMouseDown: e => {
+          wasFocusedBeforeClickRef.current = Boolean(
+            typeof document !== 'undefined' && document.activeElement === e.currentTarget,
+          )
+        },
+        onClick: () => {
+          if (!trimmedQuery && wasFocusedBeforeClickRef.current) {
+            setListCollapsed(v => !v)
+          } else if (listCollapsed) {
+            setListCollapsed(false)
+          }
+        },
         onChange: e => {
           const val = e.target.value
           const clean = val.trim()
           const isCmd = clean.startsWith('>') || clean.startsWith('/')
           setActiveIdx(0)
+          setListCollapsed(false)
           patch({ askText: val, askHits: clean && !isCmd ? searchBoard(val) : null })
         },
         onKeyDown: e => {
           if (e.key === 'ArrowDown') {
             e.preventDefault()
+            setListCollapsed(false)
             if (navLen > 0) setActiveIdx((clampedIdx + 1) % navLen)
             return
           }
           if (e.key === 'ArrowUp') {
             e.preventDefault()
+            setListCollapsed(false)
             if (navLen > 0) setActiveIdx((clampedIdx - 1 + navLen) % navLen)
             return
           }
@@ -610,8 +775,17 @@ export function SearchDrawer({ view }) {
             title: bi('直接发给助手来回答或安排', 'Send directly to DSH Chief to answer or handle'),
           }, h(Icon, { name: 'sparkles', size: 12 }), bi('问助手', 'Ask Chief'))
         : null,
+      h('button', {
+        type: 'button',
+        className: 'dnb-pill',
+        'data-cui-cmd-close': '1',
+        style: { height: 30, padding: '0 9px', flexShrink: 0 },
+        title: bi('收起搜索 (Esc)', 'Close Search (Esc)'),
+        'aria-label': bi('收起搜索', 'Close Search'),
+        onClick: () => patch({ searchOpen: false, askHits: null }),
+      }, h(Icon, { name: 'x', size: 12 })),
     ),
-    showCommands
+    showCommands && !listCollapsed
       ? h(
           React.Fragment,
           null,
@@ -639,7 +813,7 @@ export function SearchDrawer({ view }) {
               : h('div', { style: { padding: '10px 12px', fontSize: 11.5, color: 'var(--cui-muted)', textAlign: 'center' } }, bi('没有匹配的快捷命令', 'No matching commands')),
           ),
           h('div', { className: 'cui-cmd-foot', 'data-cui-cmd-foot': '1' },
-            bi('Alt+K 命令面板 · Alt+/ 聚焦提问 · Alt+1–5 切页 · ↑↓ 回车执行', 'Alt+K Palette · Alt+/ Focus · Alt+1–5 Tabs · ↑↓ Enter')),
+            bi('Alt+K 命令面板 · Alt+/ 聚焦提问 · Alt+1–6 切页 · ↑↓ 回车执行', 'Alt+K Palette · Alt+/ Focus · Alt+1–6 Tabs · ↑↓ Enter')),
         )
       : (Array.isArray(view.askHits)
           ? h(
@@ -1418,5 +1592,105 @@ export function AccCard({
     open
       ? h('div', { className: 'dnb-acc-body', style: bodyStyle }, children)
       : null,
+  )
+}
+
+/**
+ * Compute CSS `left`/`top` for a `position: fixed` menu inside an ancestor
+ * that may establish a containing block via `backdrop-filter`, `filter`, or `transform`.
+ */
+export function computeContainingBlockMenuPos({
+  x = 0,
+  y = 0,
+  menuW = 180,
+  menuH = 240,
+  originX = 0,
+  originY = 0,
+  bounds = null,
+  vw = 1280,
+  vh = 800,
+} = {}) {
+  const safeMinX = bounds ? Math.max(8, Number(bounds.left) + 8) : 8
+  const safeMaxRight = bounds ? Math.min(vw - 8, Number(bounds.right) - 8) : (vw - 8)
+  const safeMinY = bounds ? Math.max(8, Number(bounds.top) + 8) : 8
+  const safeMaxBottom = bounds ? Math.min(vh - 8, Number(bounds.bottom) - 8) : (vh - 8)
+
+  const maxTx = Math.max(safeMinX, safeMaxRight - menuW)
+  const tx = Math.max(safeMinX, Math.min(Number(x) || 0, maxTx))
+
+  const rawY = Number(y) || 0
+  let ty = rawY
+  if (rawY + menuH > safeMaxBottom) {
+    const flippedY = rawY - menuH - 28
+    ty = flippedY >= safeMinY ? flippedY : Math.max(safeMinY, safeMaxBottom - menuH)
+  } else if (rawY < safeMinY) {
+    ty = safeMinY
+  }
+
+  return {
+    left: Math.round(tx - (Number(originX) || 0)),
+    top: Math.round(ty - (Number(originY) || 0)),
+  }
+}
+
+export function FixedContextMenu({
+  x = 0,
+  y = 0,
+  minWidth = 180,
+  estHeight = 240,
+  style = null,
+  children,
+}) {
+  const menuRef = React.useRef(null)
+  const [pos, setPos] = React.useState({ left: 0, top: 0, ready: false })
+  const useIsoLayoutEffect = React.useLayoutEffect || React.useEffect
+
+  useIsoLayoutEffect(() => {
+    const el = menuRef.current
+    if (!el || typeof window === 'undefined' || typeof el.getBoundingClientRect !== 'function') {
+      setPos({ left: Math.max(8, Number(x) || 0), top: Math.max(8, Number(y) || 0), ready: true })
+      return
+    }
+    const rect = el.getBoundingClientRect()
+    const curLeft = parseFloat(el.style.left) || 0
+    const curTop = parseFloat(el.style.top) || 0
+    const originX = rect.left - curLeft
+    const originY = rect.top - curTop
+    const menuW = el.offsetWidth || minWidth
+    const menuH = el.offsetHeight || estHeight
+    const panelEl = typeof el.closest === 'function' ? el.closest('.dnb-panel') : null
+    const pRect = panelEl && typeof panelEl.getBoundingClientRect === 'function' ? panelEl.getBoundingClientRect() : null
+    const bounds = pRect && pRect.width > 0 && pRect.height > 0 ? pRect : null
+    const next = computeContainingBlockMenuPos({
+      x,
+      y,
+      menuW,
+      menuH,
+      originX,
+      originY,
+      bounds,
+      vw: window.innerWidth || 1280,
+      vh: window.innerHeight || 800,
+    })
+    setPos({ left: next.left, top: next.top, ready: true })
+  }, [x, y, minWidth, estHeight])
+
+  return h(
+    'div',
+    {
+      ref: menuRef,
+      className: 'dnb-menu',
+      onClick: e => e.stopPropagation(),
+      style: {
+        position: 'fixed',
+        zIndex: 9999,
+        minWidth,
+        ...(style && typeof style === 'object' ? style : {}),
+        left: pos.left,
+        top: pos.top,
+        visibility: pos.ready ? 'visible' : 'hidden',
+      },
+    },
+    children,
   )
 }

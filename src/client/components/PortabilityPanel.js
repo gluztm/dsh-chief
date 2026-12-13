@@ -7,24 +7,16 @@
  */
 
 import { React, h } from '../react-runtime.js'
-import { COMPACT_MODES_META } from '../constants.js'
 import { bi } from '../i18n.js'
-import { patch } from '../store.js'
 import {
   fetchDiagnosticsSnapshotApi,
   exportChiefBundleApi,
   previewChiefBundleImportApi,
   importChiefBundleApi,
   rollbackChiefBundleApi,
-  retireSubagentsApi,
-  runColdCompactApi,
-  updateSecConfig,
-  cuiFormatColdCompactFeedback,
-  cuiFormatRetireSubagentsFeedback,
   copyText,
 } from '../api.js'
 import { Icon } from './common.js'
-import { CuiSatellitesCard } from '../v3/extension-slots.js'
 
 export const CUI_PORTABILITY_SCOPE_OPTIONS = [
   {
@@ -178,45 +170,14 @@ export function PortabilityPanel({ view, themeId = '' }) {
   const [secConfirmChecked, setSecConfirmChecked] = React.useState(false)
   const [statusBanner, setStatusBanner] = React.useState('')
   const [statusBannerDetail, setStatusBannerDetail] = React.useState('')
-  const [hygieneFeedback, setHygieneFeedback] = React.useState(null)
   const [errorMsg, setErrorMsg] = React.useState('')
+  const [confirmRbId, setConfirmRbId] = React.useState('')
 
-  const reportHygieneResult = (tone, text, opts = {}) => {
-    const cleanText = String(text || '').trim()
-    setHygieneFeedback({
-      tone: tone || 'ok',
-      text: cleanText,
-      detail: opts.detail || '',
-      canForceColdCompact: Boolean(opts.canForceColdCompact),
-    })
-    if (tone === 'err') {
-      setStatusBanner('')
-      setStatusBannerDetail('')
-      setErrorMsg(cleanText)
-    } else {
-      setErrorMsg('')
-      setStatusBanner(cleanText)
-      setStatusBannerDetail(opts.detail || '')
-    }
-    if (cleanText) patch({ notice: cleanText })
-  }
-
-  const executePortabilityColdCompact = async (forceFlag = false) => {
-    setBusyAction(forceFlag ? 'cold-compact-force' : 'cold-compact')
-    setErrorMsg('')
-    try {
-      const res = await runColdCompactApi({
-        sessionId,
-        force: Boolean(forceFlag),
-        trigger: forceFlag ? 'portability_force_btn' : 'portability_btn',
-      })
-      await refreshDiag()
-      const fb = cuiFormatColdCompactFeedback(res)
-      reportHygieneResult(fb.tone, fb.text, { canForceColdCompact: fb.canForce })
-    } finally {
-      setBusyAction('')
-    }
-  }
+  React.useEffect(() => {
+    if (!confirmRbId) return undefined
+    const timer = setTimeout(() => setConfirmRbId(''), 3000)
+    return () => clearTimeout(timer)
+  }, [confirmRbId])
 
   const sessionId = (view && view.sessionId) || ''
 
@@ -405,12 +366,19 @@ export function PortabilityPanel({ view, themeId = '' }) {
   const exportPlan = cuiPortabilityPlanExport(exportScopes)
   const modeLabel = cuiPortabilityRunModeLabel(rs.runMode)
   const permLabel = cuiPortabilityPermLabel(rs.permissionCeiling)
+  const wallsFallbackCount = Array.isArray(view && view.guardWalls) ? view.guardWalls.length : 0
+  const memFallbackCount = Array.isArray(view && view.extMemItems) ? view.extMemItems.length : 0
   const summaryLine = diagInfo
     ? bi(
         `当前数据 · 防线 ${cnt.guardWalls || 0} · 记忆 ${cnt.memoryItems || 0} · 档案 ${cnt.globalArchives || 0} · 运行态 ${modeLabel}`,
         `Data · Guards ${cnt.guardWalls || 0} · Memory ${cnt.memoryItems || 0} · Archives ${cnt.globalArchives || 0} · ${modeLabel}`,
       )
-    : bi('正在读取当前数据概览…', 'Loading data overview…')
+    : (busyAction === 'refresh'
+        ? bi('正在读取当前数据概览…', 'Loading data overview…')
+        : bi(
+            `当前本地缓存 · 防线 ${wallsFallbackCount} · 记忆 ${memFallbackCount}（点右侧详情或刷新查看完整统计）`,
+            `Local snapshot · Guards ${wallsFallbackCount} · Memory ${memFallbackCount} (click Refresh for full counts)`,
+          ))
 
   const hiddenFileInput = h('input', {
     type: 'file',
@@ -443,7 +411,6 @@ export function PortabilityPanel({ view, themeId = '' }) {
           {
             className: 'cui-port-toast',
             'data-cui-portability-banner': '1',
-            title: statusBannerDetail || undefined,
             'data-cui-tip': statusBannerDetail || undefined,
           },
           h('span', { style: { minWidth: 0, wordBreak: 'break-word' } }, statusBanner),
@@ -581,113 +548,27 @@ export function PortabilityPanel({ view, themeId = '' }) {
         const fp = diagInfo?.footprint || view?.chiefMeta?.hygieneStatus?.footprint || null
         const coldMeta = view?.chiefMeta?.coldResume || {}
         const fpBytes = fp?.storage?.totalChiefBytes || 0
-        const fpRetirable = fp?.agents?.completedRetirableCount ?? fp?.agents?.completedAllCount ?? 0
         const fpArchived = fp?.agents?.archivedCount ?? (Array.isArray(view?.chiefMeta?.archivedSubagents) ? view.chiefMeta.archivedSubagents.length : 0)
         const fpCacheState = fp?.cache?.cacheState || coldMeta.cacheState || 'unknown'
-        const portSmartOn = Boolean(view?.chiefMeta?.tacticalModes?.autoCompact && view?.chiefMeta?.tacticalModes?.smartCompact)
-        const portSmartMeta = COMPACT_MODES_META.smart
-        const portColdMeta = COMPACT_MODES_META.cold
-        return h(
-          React.Fragment,
-          null,
-          h(
-            'div',
-            { className: 'cui-port-footprint-strip', 'data-cui-footprint-strip': '1' },
-            h('span', { className: 'cui-port-fp-metrics' },
-              bi(
-                `体积体检：助手存储 ${cuiPortabilityFormatBytes(fpBytes)} · 子代理待沉淀 ${fpRetirable}/已归档 ${fpArchived} · 前缀缓存 ${fpCacheState}`,
-                `Footprint: ${cuiPortabilityFormatBytes(fpBytes)} · Subagents ${fpRetirable} retirable/${fpArchived} archived · Cache ${fpCacheState}`,
-              )),
-            h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-              h('button', {
-                type: 'button',
-                className: 'dnb-mini-btn',
-                'data-cui-action-retire-subagents': '1',
-                'data-cui-tip-title': bi('📦 沉淀已完成子代理', '📦 Archive Completed Subagents'),
-                'data-cui-tip': bi('提炼完工子代理结论写入本局档案并收纳，不改原生日志。', 'Distills completed subagents into Cabinet without touching host JSONL.'),
-                disabled: Boolean(busyAction),
-                onClick: async () => {
-                  setBusyAction('retire')
-                  setErrorMsg('')
-                  try {
-                    const res = await retireSubagentsApi({ sessionId })
-                    await refreshDiag()
-                    const fb = cuiFormatRetireSubagentsFeedback(res)
-                    reportHygieneResult(fb.tone, fb.text)
-                  } finally { setBusyAction('') }
-                },
-              }, busyAction === 'retire' ? bi('沉淀中…', 'Archiving…') : bi('📦 沉淀子代理', '📦 Archive Subagents')),
-              h('button', {
-                type: 'button',
-                className: 'dnb-mini-btn',
-                'data-cui-port-smart-compact': '1',
-                'data-tone': portSmartOn ? 'accent' : undefined,
-                'data-cui-tip-title': bi(portSmartMeta.tipTitleZh, portSmartMeta.tipTitleEn),
-                'data-cui-tip-meta': bi(portSmartMeta.tipMetaZh, portSmartMeta.tipMetaEn),
-                'data-cui-tip': bi(portSmartMeta.tipZh, portSmartMeta.tipEn),
-                disabled: Boolean(busyAction),
-                onClick: async () => {
-                  const nextSmart = !portSmartOn
-                  await updateSecConfig({
-                    tacticalModes: {
-                      smartCompact: nextSmart,
-                      autoCompact: nextSmart,
-                    },
-                  })
-                  reportHygieneResult(
-                    'ok',
-                    nextSmart
-                      ? bi('✦ 已开启「智选压缩」：事毕自动存档压缩（不影响隔夜冷对话提醒）', '✦ Smart Compact enabled (independent of idle reminder)')
-                      : bi('已关闭「智选压缩」', 'Smart Compact disabled'),
-                  )
-                },
-              }, portSmartOn ? bi('✦ 智选压缩：开', '✦ Smart: ON') : bi(portSmartMeta.labelZh, portSmartMeta.labelEn)),
-              h('button', {
-                type: 'button',
-                className: 'dnb-mini-btn',
-                'data-cui-action-cold-compact': '1',
-                'data-cui-tip-title': bi(portColdMeta.tipTitleZh, portColdMeta.tipTitleEn),
-                'data-cui-tip-meta': bi(portColdMeta.tipMetaZh, portColdMeta.tipMetaEn),
-                'data-cui-tip': bi(portColdMeta.tipZh, portColdMeta.tipEn),
-                disabled: Boolean(busyAction),
-                onClick: () => void executePortabilityColdCompact(false),
-              }, (busyAction === 'cold-compact' || busyAction === 'cold-compact-force')
-                ? bi('压缩中…', 'Compacting…')
-                : bi(portColdMeta.labelZh, portColdMeta.labelEn)),
-            ),
-          ),
-          hygieneFeedback && hygieneFeedback.text
-            ? h(
-                'div',
-                {
-                  className: 'cui-port-hygiene-feedback',
-                  'data-cui-hygiene-feedback': '1',
-                  'data-tone': hygieneFeedback.tone || 'ok',
-                },
-                h('span', { className: 'cui-port-hygiene-feedback-text' }, hygieneFeedback.text),
-                h(
-                  'div',
-                  { className: 'cui-port-hygiene-feedback-actions' },
-                  hygieneFeedback.canForceColdCompact
-                    ? h('button', {
-                        type: 'button',
-                        className: 'dnb-mini-btn',
-                        'data-tone': 'accent',
-                        'data-cui-action-cold-compact-force': '1',
-                        disabled: Boolean(busyAction),
-                        onClick: () => void executePortabilityColdCompact(true),
-                      }, busyAction === 'cold-compact-force' ? bi('强压中…', 'Compacting…') : bi('仍要立即强压', 'Force Now'))
-                    : null,
-                  h('button', {
-                    type: 'button',
-                    className: 'cui-port-toast-close',
-                    'aria-label': bi('关闭操作反馈', 'Dismiss feedback'),
-                    onClick: () => setHygieneFeedback(null),
-                  }, h(Icon, { name: 'x', size: 11.5 })),
-                ),
-              )
-            : null,
-        )
+        const fpCacheLabel =
+          fpCacheState === 'warm'
+            ? bi('已预热', 'warm')
+            : fpCacheState === 'cold'
+              ? bi('冷启动', 'cold')
+              : fpCacheState === 'unknown'
+                ? bi('未统计', 'unknown')
+                : fpCacheState
+        return overviewOpen
+          ? h(
+              'div',
+              { className: 'cui-port-footprint-strip', 'data-cui-footprint-strip': '1' },
+              h('span', { className: 'cui-port-fp-metrics' },
+                bi(
+                  `体积体检：助手存储 ${cuiPortabilityFormatBytes(fpBytes)} · 已归档子代理 ${fpArchived} · 前缀缓存 ${fpCacheLabel}`,
+                  `Footprint: ${cuiPortabilityFormatBytes(fpBytes)} · Archived subagents ${fpArchived} · Cache ${fpCacheLabel}`,
+                )),
+            )
+          : null
       })(),
     ),
 
@@ -745,7 +626,6 @@ export function PortabilityPanel({ view, themeId = '' }) {
                     className: 'cui-port-scope-chip',
                     'data-checked': checked ? '1' : '0',
                     'data-cui-tip': bi(opt.zhHint, opt.enHint),
-                    title: bi(opt.zhHint, opt.enHint),
                   },
                   h('input', {
                     type: 'checkbox',
@@ -808,6 +688,10 @@ export function PortabilityPanel({ view, themeId = '' }) {
                     type: 'button',
                     className: 'cui-port-aux-link',
                     'data-cui-copy-snapshot': '1',
+                    'data-cui-tip': bi(
+                      '把核心画像、置顶记忆与当前工作上下文打包成一段纯文本，方便直接贴到新对话或外部工具续接',
+                      'Copy core profile, pinned memory, and working context as plain text for pasting into a new chat',
+                    ),
                     disabled: Boolean(busyAction),
                     onClick: () => void handleCopySnapshot(),
                   },
@@ -1035,6 +919,10 @@ export function PortabilityPanel({ view, themeId = '' }) {
                                 className: 'cui-port-seg-btn',
                                 'data-danger': '1',
                                 'data-active': vaultMode === 'replace' ? '1' : '0',
+                                'data-cui-tip': bi(
+                                  '高风险：先清空现有记忆库再用导入包完全覆盖（系统会自动留一份回滚点以便恢复）',
+                                  'High risk: clear current memory vault and overwrite with imported bundle (an automatic rollback point is saved first)',
+                                ),
                                 onClick: () => {
                                   setVaultMode('replace')
                                   if (importB64) void runPreview(importB64, configMode, 'replace')
@@ -1120,10 +1008,22 @@ export function PortabilityPanel({ view, themeId = '' }) {
                             h('button', {
                               type: 'button',
                               className: 'dnb-mini-btn',
+                              'data-danger': confirmRbId === rb.id ? '1' : undefined,
                               'data-cui-rollback-btn': rb.id,
+                              'data-cui-tip':
+                                confirmRbId === rb.id
+                                  ? bi('再次点击将立即恢复此备份点并覆盖当前记忆（3 秒内有效）', 'Click again to immediately restore this backup point over current memory')
+                                  : bi('将记忆与配置回滚到此备份快照（需点两次确认，防止误操作）', 'Restore memory and config to this snapshot (click twice to confirm)'),
                               disabled: Boolean(busyAction),
-                              onClick: () => void handleRollback(rb.id),
-                            }, bi('一键还原', 'Restore')),
+                              onClick: () => {
+                                if (confirmRbId === rb.id) {
+                                  setConfirmRbId('')
+                                  void handleRollback(rb.id)
+                                } else {
+                                  setConfirmRbId(rb.id)
+                                }
+                              },
+                            }, confirmRbId === rb.id ? bi('确认还原？', 'Confirm Restore?') : bi('一键还原', 'Restore')),
                           ),
                         )
                       : null,
@@ -1132,7 +1032,5 @@ export function PortabilityPanel({ view, themeId = '' }) {
           )
         : null,
     ),
-
-    h(CuiSatellitesCard, { view }),
   )
 }

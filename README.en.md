@@ -2,12 +2,12 @@
 
 # DSH Chief (`dsh-chief`)
 
-**Safety gate & sidekick for DeepSeek Harness (DSH): muted by default, 5 polished themes with 3-tier head-pat chatter, read-only advisor consults, persistent Cognitive Desktop sizing, hard pre-execute walls, memory/archive split, and voice or 6-channel pager alerts.**
+**Safety gate & sidekick for DeepSeek Harness (DSH): ships with one-click ✨ Simple (default) & ⚡ Expert dual-track UI, read-only by default, a dedicated Threads tab for zero-loss chat continuation, hard pre-execute walls, memory/archive split, and voice or 6-channel pager alerts.**
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
 <!-- HERO_BANNER_SLOT: replace this image when the next-gen custom hero artwork is ready -->
-<img src="assets/hero-banner.webp?v=2.5.0" alt="dsh-chief v2.6.0 Deep-Sea Translucent Orca and Geometric Safety Shield Hero" width="100%" />
+<img src="assets/hero-banner.webp?v=3.0.0" alt="dsh-chief v3.0.0 Deep-Sea Translucent Orca and Geometric Safety Shield Hero" width="100%" />
 
 <sub>Untouched in plain chats · Read-only L0 by default · Zero external deps · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">Video Demo (BV1Fksq6iEw8)</a></sub>
 
@@ -21,10 +21,14 @@
 
 In DeepSeek Harness (DSH), the main chat AI reads code, edits files, and runs commands. **`DSH Chief`** sits in the right sidebar or top tab as a quiet **safety gate and long-task supervisor** without hijacking your main thread.
 
+- **Dual-Track UI: ✨ Simple (default) × ⚡ Expert (`v3.0.0`)**: Starts in a clean, plain-language Simple Mode (Home / Tasks / Threads + one bottom-left posture switcher); click the top-bar pill anytime to unlock Expert Mode with L0–L3 fine-grained tiers, guard walls, live-swap sidebar icon DIY, and full controls.
+- **Dedicated Threads Tab & Zero-Loss Continuation (`v3.0.0`)**: Bind persistent boards, 3-tier archives, and Chief chat to logical Task Lines with 3-tier visual cards (goal progress → multi-chat relay timeline → peer topology); swap to a fresh 0-history main chat anytime while locking the old chat read-only without altering native JSONL logs.
+- **Open STT (`v3.0.0`)**: Pluggable `dsh-local` / `openai-compatible` / `local-http` / `deepseek` / `extension` / `browser` & `auto` fallback chain, plus a separate low-cost wake-word engine and live probing (see [docs/contracts/](docs/contracts/README.md)).
+- **External & DIY Workshop, Live-Swap Sidebar DIY & Memory Isolation (`v3.0.0`)**: Unified 3-column workshop (Extensions & Community / 10 Visual Palettes / Skin DIY) with 1-click desktop companion install and smooth drag-to-reorder sidebar icons across all 5 themes; toggling Memory off also pauses `@lead` digest memory injection, and the built-in notebook physically isolates `MEMORY.md` (Global) from `projects/<projectKey>/MEMORY.md` (Project).
 - **Silent in plain chats**: Never injects prompts, touches board files, or blocks casual sessions unless you click Enable.
 - **`L0` read-only + hard pre-execute walls**: Blocks destructive commands and relative/symlink reads of `.env` or private keys before execution.
 - **Memory vs. archives split**: Personal habits stay 0-byte isolated from `@lead`, while engineering dossiers pull via a `2,400T` Cognitive Desktop; includes Cold-Resume Compact (KV-warmth safe) and non-destructive Subagent auto-precipitation.
-- **Phase 2 Extension Bus (`dsh-chief.extension/v1`)**: Exposes Pipe A engineering context providers, Pipe B isolated persona & `vibe` memory lane, 13 redacted lifecycle events, and official Child Slots with instant DnD / Disconnect-All controls (100% standalone when no satellites are installed).
+- **Companion Extension Bus (`dsh-chief.extension/v1`)**: Exposes Pipe A engineering context providers, Pipe B isolated persona & `vibe` memory lane, 15 redacted lifecycle events, and official Child Slots with instant DnD / Disconnect-All controls (100% standalone when no satellites are installed).
 - **Cost-safe & instant halt**: `Off` and `Patrol` make `0` idle background LLM calls; hit red `⏹ Halt` anytime to stop all activity.
 
 > **Workflow**: Your Prompt ──▶ Main AI Works ──▶ Chief Pre-Execute Check ──▶ Allow / Ask Dialog / Hard Block (Auto-Archive)
@@ -47,8 +51,8 @@ In DeepSeek Harness (DSH), the main chat AI reads code, edits files, and runs co
 # Install directly from GitHub main
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# Install v2.6.0 prebuilt Release tarball
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v2.6.0/dsh-chief-2.6.0.tgz
+# Install v3.0.0 prebuilt Release tarball
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.0.0/dsh-chief-3.0.0.tgz
 ```
 
 | DeepSeek Harness (DSH) Version | Panel / Board / Vaults / Safety Gate | Named Subagent Tree (`task.dispatch` / `team.*`) | Notes |
@@ -176,13 +180,13 @@ Read the full `v1.0.0` – `v2.6.0` history in 👉 **[Changelog (`CHANGELOG.md`
 </details>
 
 <details>
-<summary>Modular Architecture, 5 Model Tools & Local Security Guarantees (v2.6.0)</summary>
+<summary>Modular Architecture, 5 Model Tools & Local Security Guarantees (v3.0.0)</summary>
 
-`v2.6.0` ships **74 backend modules + 87 frontend modules** (zero external npm dependencies, acyclic, zero `export let`). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** and **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)** for contracts and tradeoffs.
+`v3.0.0` ships **77 backend modules + 91 frontend modules** (zero external npm dependencies, acyclic, zero `export let`). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)** and **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)** for contracts and tradeoffs.
 
 | Layer | Module Scope | Key Boundaries & Guarantees |
 | :--- | :--- | :--- |
-| **Frontend (`src/client/`)** | `87` modules (incl. 5-theme `v3/` single-pass glass, `compaction-divider`, `blocker-bar`, zero-dep `markdown`, `extension-slots`) | Sidebar + full-tab view; 36 same-origin loopback routes (3-tier fail-closed `401/403`) |
+| **Frontend (`src/client/`)** | `91` modules (incl. 5-theme `v3/` single-pass glass, `mission-room`, `diy-workshop`, `stt-settings`, `blocker-bar`, zero-dep `markdown`) | Sidebar + full-tab view; 38 same-origin loopback routes (3-tier fail-closed `401/403`) |
 | **Safety & Storage Kernel (`src/server/safety/` etc.)** | `9` modules in `src/server/safety/` + `chief-executor.js` (MD5 checksum locked) | `O_EXCL` cross-process atomic locks; compound/inline/symlink/quote-backslash de-obfuscation; `[REDACTED]` scrubbing |
 | **Extension Bus & Long-Run Hygiene (`src/server/extensions/` etc.)** | `extension-bus.js`, `hygiene-cold-compact.js`, `hygiene-subagent-retire.js`, `src/server/memory/*` | Pipe A/B isolation, KV-safe Cold-Resume Compact, non-destructive subagent archiving; zero-token in-memory `liveToolActivity` |
 

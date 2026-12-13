@@ -76,11 +76,13 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
   })
   const [wikiOnly, setWikiOnly] = React.useState(false)
   const [showCold, setShowCold] = React.useState(() => view.archiveTabScope === 'precipitated' || view.archiveTabScope === 'archived')
+  const [showNotes, setShowNotes] = React.useState(() => view.archiveTabScope === 'notes')
   const [expandedId, setExpandedId] = React.useState('')
   const [showOld, setShowOld] = React.useState(false)
   const [moreOpen, setMoreOpen] = React.useState(false)
   const [deskSettingsOpen, setDeskSettingsOpen] = React.useState(() => Boolean(view && view.archiveOpenDeskSettings))
   const [deskSettingsBusy, setDeskSettingsBusy] = React.useState(false)
+  const [clearDeskConfirm, setClearDeskConfirm] = React.useState(false)
   const [remoteHits, setRemoteHits] = React.useState(null)
 
   const query = String(view.archiveQuery || '').trim()
@@ -89,19 +91,26 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
     void loadArchives(false, '', 'global')
     if (view.sessionId) void loadArchives(false, '', 'session')
     void searchColdArchives('')
-  }, [view.sessionId])
+  }, [view.sessionId, view.chiefMeta && view.chiefMeta.missionMeta && view.chiefMeta.missionMeta.missionId])
 
   React.useEffect(() => {
     if (view.archiveTabScope === 'notes') {
-      patch({ archiveTabScope: 'all' })
+      setShowCold(false)
+      setShowNotes(true)
     } else if (view.archiveTabScope === 'precipitated' || view.archiveTabScope === 'archived') {
+      setShowNotes(false)
       setShowCold(true)
     } else if (view.archiveTabScope === 'session' && isBoundSession) {
       setShowCold(false)
+      setShowNotes(false)
       setScopeFilter('session')
     } else if (view.archiveTabScope === 'global') {
       setShowCold(false)
+      setShowNotes(false)
       setScopeFilter('global')
+    } else if (view.archiveTabScope === 'all') {
+      setShowCold(false)
+      setShowNotes(false)
     }
   }, [view.archiveTabScope, isBoundSession])
 
@@ -127,8 +136,11 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
   React.useEffect(() => {
     if (!moreOpen || typeof document === 'undefined') return undefined
     const close = () => setMoreOpen(false)
-    document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
+    const timer = setTimeout(() => document.addEventListener('click', close), 0)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('click', close)
+    }
   }, [moreOpen])
 
   React.useEffect(() => {
@@ -260,6 +272,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
 
   const switchScope = nextVal => {
     setShowCold(false)
+    setShowNotes(false)
     setScopeFilter(nextVal)
     if (nextVal === 'global') patch({ archiveTabScope: 'global' })
     else if (nextVal === 'session') patch({ archiveTabScope: 'session' })
@@ -268,6 +281,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
 
   const toggleColdVault = () => {
     const next = !showCold
+    setShowNotes(false)
     setShowCold(next)
     patch({ archiveTabScope: next ? 'precipitated' : scopeFilter })
   }
@@ -324,14 +338,25 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
     }
   }
 
+  React.useEffect(() => {
+    if (!clearDeskConfirm) return undefined
+    const timer = setTimeout(() => setClearDeskConfirm(false), 3000)
+    return () => clearTimeout(timer)
+  }, [clearDeskConfirm])
+
   const handleClearDesktop = async () => {
     if (!desktopDocs.length || deskSettingsBusy) return
+    if (!clearDeskConfirm) {
+      setClearDeskConfirm(true)
+      return
+    }
+    setClearDeskConfirm(false)
     setDeskSettingsBusy(true)
     try {
       for (const d of desktopDocs.slice()) {
         await mutateArchiveApi({ op: 'putBack', archiveId: d.id, vaultScope: d._scope })
       }
-      patch({ notice: bi('已全部撤下认知桌面', 'Removed all from Desk') })
+      patch({ notice: bi('已全部撤下置顶桌面', 'Removed all from Desk') })
     } finally {
       setDeskSettingsBusy(false)
     }
@@ -504,6 +529,34 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       )
     : null
 
+  if (showNotes) {
+    return h(
+      'div',
+      { className: 'cui-page-wrap', 'data-cui-page': 'archive', 'data-cui-theme': themeId },
+      h(CuiPageLeadBand, {
+        themeId,
+        code: '07 NOTES',
+        titleZh: '经验与档案柜 · 语音手记',
+        titleEn: 'Voice Notes Inbox',
+        subZh: '语音速记与零散想法 · 仅自己可见，可一键整理进正式资料',
+        subEn: 'Private voice memos & quick notes · convert to Docs anytime',
+        metaText: bi('手记收件箱', 'Notes Inbox'),
+        tone: 'accent',
+      }),
+      h(
+        'div',
+        { className: 'cui-subbar', style: { marginBottom: 6 } },
+        h('button', {
+          type: 'button',
+          className: 'cui-btn',
+          'data-cui-tip': bi('返回经验与档案柜主列表', 'Back to Docs & Archives'),
+          onClick: () => switchScope(scopeFilter),
+        }, bi('← 返回在用资料', '← Back to Active Docs')),
+      ),
+      h(ArchiveTab, { board, view, embedded: true }),
+    )
+  }
+
   if (showCold) {
     return h(
       'div',
@@ -513,15 +566,15 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
         code: '07 ARCHIVE',
         titleZh: '经验与档案柜 · 冷藏库',
         titleEn: 'Cold Archive Vault',
-        subZh: '已沉淀封存的老项目与历史卷宗 · 默认 0 干扰隐藏',
-        subEn: 'Archived & superseded dossiers · 0-clutter unless opened',
+        subZh: '已封存的老项目与历史资料 · 不占主对话额度，随时可搜回',
+        subEn: 'Archived dossiers · 0 prompt cost unless searched or restored',
         metaText: bi(`${scopeCounts.precipitated} 卷冷藏`, `${scopeCounts.precipitated} cold`),
         metaTipTitle: bi('冷藏库容量', 'Cold Storage'),
         metaTip: bi('不占主对话上下文，随时可搜回或恢复。', 'Cold storage consumes 0 prompt tokens; search or restore anytime.'),
         tone: 'accent',
       }),
       topToolbar,
-      h(ArchiveTab, { board, view }),
+      h(ArchiveTab, { board, view, embedded: true }),
     )
   }
 
@@ -533,11 +586,11 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       code: '07 ARCHIVE',
       titleZh: '经验与档案柜',
       titleEn: 'Playbooks & Archives',
-      subZh: '共享可复现经验、避坑清单与专题 Wiki（与助手记忆 0 串台）',
-      subEn: 'Shared playbooks, pitfalls & Wikis (orthogonal to Memory)',
+      subZh: '给主对话干活查的项目手册（置顶后主对话每轮可见，与私密记忆互不串台）',
+      subEn: 'Project handbook & playbooks for main chat (separate from private Memory)',
       metaText: bi(`${activeDocsTotal} 卷 · ${desktopDocs.length} 桌面`, `${activeDocsTotal} docs · ${desktopDocs.length} desk`),
-      metaTipTitle: bi('档案体量与桌面热存', 'Vault & Active Desk'),
-      metaTip: bi(`有效共 ${activeDocsTotal} 卷（未上桌占 0 字节），桌面已挂 ${desktopDocs.length} 卷。`, `${activeDocsTotal} active dossiers (0 bytes injected until pinned); ${desktopDocs.length} currently pinned on Desk.`),
+      metaTipTitle: bi('档案体量与置顶桌面', 'Vault & Active Desk'),
+      metaTip: bi(`有效共 ${activeDocsTotal} 卷（未置顶时不占主对话额度），桌面已挂 ${desktopDocs.length} 卷。`, `${activeDocsTotal} active dossiers (0 prompt cost until pinned); ${desktopDocs.length} currently pinned on Desk.`),
       tone: 'accent',
     }),
     h(
@@ -555,13 +608,13 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
           { className: 'cui-desk-stage-title-row' },
           h('span', {
             className: 'cui-desk-label cui-desk-stage-title',
-            'data-cui-tip-title': bi('认知桌面（Core RAM 热存）', 'Cognitive Desk (Shared Hot Context)'),
-            'data-cui-tip': bi(`主对话每轮自动可见桌面资料（上限 ${deskMaxItems} 份 / ${deskTokenBudget}T），点 × 即可撤回。`, `Pinned docs stay visible to @lead every turn (up to ${deskMaxItems} docs / ${deskTokenBudget}T). Unpin anytime to free context.`),
+            'data-cui-tip-title': bi('置顶桌面（主对话每轮可见）', 'Pinned Desk (Shared Hot Context)'),
+            'data-cui-tip': bi(`主对话每轮自动可见这些置顶资料（上限 ${deskMaxItems} 份 / 约 ${deskTokenBudget} 字），点 × 即可撤回。`, `Pinned docs stay visible to main chat every turn (up to ${deskMaxItems} docs / ~${deskTokenBudget} tokens). Unpin anytime.`),
           },
             h(Icon, { name: 'pinStamp', size: 13 }),
-            bi('认知桌面', 'Cognitive Desk')),
+            bi('置顶桌面', 'Pinned Desk')),
           h('span', { className: 'cui-desk-status-tag', 'data-active': desktopDocs.length > 0 ? '1' : '0' },
-            desktopDocs.length > 0 ? bi('桌面在用 · 主对话自动可见', 'Active · Auto-visible to @lead') : bi('当前空置 · 0 字节', 'Empty · 0 bytes')),
+            desktopDocs.length > 0 ? bi('桌面在用 · 主对话每轮可见', 'Active · Visible to main chat') : bi('当前空置 · 不占额度', 'Empty · 0 prompt cost')),
         ),
         h(
           'div',
@@ -715,6 +768,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
                           className: 'cui-desk-action-btn',
                           'data-cui-desk-action': 'relayAll',
                           disabled: deskSettingsBusy,
+                          'data-cui-tip': bi('把当前桌面上的所有资料一次性递给主对话参考', 'Send all pinned desktop docs to main chat'),
                           onClick: () => openArchiveRelayModal(desktopDocs.map(d => ({
                             id: d.id,
                             vaultScope: d._scope,
@@ -727,8 +781,11 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
                           'data-tone': 'danger',
                           'data-cui-desk-action': 'clearAll',
                           disabled: deskSettingsBusy,
+                          'data-cui-tip': clearDeskConfirm
+                            ? bi('再次点击确认清空桌面（不会删除资料本体）', 'Click again to confirm clearing Desk (docs stay in Vault)')
+                            : bi('把桌面资料全部撤回档案柜（仅取消置顶，不删资料）', 'Unpin all docs from Desk back into Vault'),
                           onClick: () => void handleClearDesktop(),
-                        }, h(Icon, { name: 'x', size: 11 }), bi('全部撤下桌面', 'Clear Desk')),
+                        }, h(Icon, { name: 'x', size: 11 }), clearDeskConfirm ? bi('确认全部撤下?', 'Confirm Clear?') : bi('全部撤下桌面', 'Clear Desk')),
                       )
                     : null,
                 )
@@ -877,28 +934,46 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
             type: 'button',
             className: 'cui-fold-link',
             'data-cui-tip-title': bi('已替代的过时档案', 'Superseded Documents'),
-            'data-cui-tip': bi('已被更新结论覆盖或标铜失效的旧档，搜索时自动降权。', 'Outdated dossiers replaced by newer findings; hidden & demoted by default.'),
+            'data-cui-tip': bi('已被更新结论覆盖或标为过期的旧档，搜索时自动降权。', 'Outdated dossiers replaced by newer findings; hidden & demoted by default.'),
             onClick: () => setShowOld(v => !v),
           }, showOld ? `▾ ${bi('收起旧版资料', 'Hide superseded')} (${oldDocs.length})` : `▸ ${bi('已替代或旧版资料', 'Superseded docs')} (${oldDocs.length})`),
           showOld
             ? h(
                 'div',
                 { className: 'cui-list', style: { marginTop: 4 } },
-                oldDocs.map(it =>
-                  h(
+                oldDocs.map(it => {
+                  const dk = `${it._scope}:${it.id}`
+                  const isOpen = expandedId === dk
+                  const detail = (view.archiveDetails && view.archiveDetails[it.id]) || null
+                  const bodyText = String((detail && detail.body) || it.body || it.summary || '').trim()
+                  return h(
                     'div',
-                    { key: `old-${it._scope}:${it.id}`, className: 'cui-card', 'data-muted': '1' },
+                    { key: `old-${dk}`, className: 'cui-card', 'data-muted': '1', 'data-open': isOpen ? '1' : '0' },
                     h(
                       'div',
-                      { className: 'cui-card-head', onClick: () => handleToggleExpand(it) },
+                      { className: 'cui-card-head', style: { cursor: 'pointer' }, onClick: () => handleToggleExpand(it) },
                       h(
                         'div',
                         { className: 'cui-card-top' },
-                        h('div', { className: 'cui-card-title', style: { fontSize: 12 } }, it.title || it.id),
+                        h('div', { className: 'cui-card-title', style: { fontSize: 12 } }, `${isOpen ? '▾' : '▸'} ${it.title || it.id}`),
                         h('span', { style: { fontSize: 10.5, color: 'var(--cui-faint)' } }, bi('已替代', 'Superseded')),
                       ),
                     ),
-                  )),
+                    isOpen
+                      ? h(
+                          'div',
+                          { style: { padding: '4px 10px 10px', fontSize: 11.5, color: 'var(--cui-muted)', borderTop: '0.5px solid var(--cui-line)' } },
+                          it.supersededBy
+                            ? h('div', { style: { marginBottom: 4, fontSize: 11, color: 'var(--cui-faint)' } },
+                                bi(`已被新档案替代 (${it.supersededBy})`, `Superseded by ${it.supersededBy}`))
+                            : null,
+                          bodyText
+                            ? h('div', { style: { whiteSpace: 'pre-wrap', lineHeight: 1.5, maxHeight: 220, overflowY: 'auto' } }, bodyText)
+                            : h('div', { style: { fontStyle: 'italic' } }, bi('正在读取或暂无正文内容…', 'Loading or no body content…')),
+                        )
+                      : null,
+                  )
+                }),
               )
             : null,
         )

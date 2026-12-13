@@ -13,7 +13,7 @@
 import { SIDE_ID } from '../constants.js'
 import { store, patch, service, runtimeRefs } from '../store.js'
 import { shortSession, snippetOf, sessionIdFromUrl, truncationNotice } from '../utils.js'
-import { apiBridge, call, withChiefWorkFx } from './transport.js'
+import { apiBridge, applySecView, call, withChiefWorkFx } from './transport.js'
 
 export async function refresh() {
   const fromUrl = sessionIdFromUrl()
@@ -23,7 +23,7 @@ export async function refresh() {
   try {
     await call('snapshot' + (store.sessionId ? '?session=' + encodeURIComponent(store.sessionId) : ''))
     const panelActive = Boolean(store.dock || store.panel === SIDE_ID || store.open)
-    if (panelActive && (!store.secView || store.tab === 'chief' || store.tab === 'peers' || (store.chiefMeta && store.chiefMeta.pendingSuggestions > 0))) {
+    if (panelActive && (!store.secView || store.tab === 'chief' || store.tab === 'missions' || store.tab === 'peers' || (store.chiefMeta && store.chiefMeta.pendingSuggestions > 0))) {
       if (apiBridge.loadChiefView) void apiBridge.loadChiefView(false)
     }
     if (store.error) patch({ error: '' })
@@ -290,58 +290,80 @@ export function searchBoard(term) {
     if (hit(step.text)) hits.push({ kind: '规划', tab: 'tasks', id: step.id, title: step.text, snippet: '' })
   }
   if (hit(board.objective)) hits.push({ kind: '目标', tab: 'tasks', id: 'objective', title: '当前目标', snippet: snippetOf(board.objective, needle, 36) })
+  for (const msn of Array.isArray(store.missionsCatalog) ? store.missionsCatalog : []) {
+    if (!msn) continue
+    const objStr = (msn.boardSummary && msn.boardSummary.objective) || msn.objective || ''
+    if (hit(msn.title) || hit(objStr) || hit(msn.cwd)) {
+      hits.push({
+        kind: '任务线',
+        tab: 'missions',
+        id: msn.id,
+        sessionId: msn.activeSessionId || '',
+        title: msn.title || msn.id,
+        snippet: snippetOf(objStr || msn.title, needle, 34),
+      })
+    }
+  }
   return hits
 }
 
-export function sendToComposer(text) {
-  const actions = store.inputActions
-  if (!actions || typeof actions !== 'object') return null
-  const setters = ['setDraft', 'setText', 'replaceText', 'updateText', 'appendText', 'insertText']
-  for (const name of setters) {
-    const fn = actions[name]
-    if (typeof fn !== 'function') continue
-    try {
-      if (fn(text) === false) continue
-    } catch {
-      continue
-    }
-    const submit = typeof actions.submit === 'function' ? actions.submit : (typeof actions.send === 'function' ? actions.send : null)
-    if (submit) {
-      try {
-        submit()
-        return '已发到对话'
-      } catch {}
-    }
-    return '已填入输入框'
-  }
-  return null
-}
-
-export async function askLeadModel(promptText, subject = '步骤咨询') {
+export async function askLeadModel(promptText, subject = '步骤咨询', opts = {}) {
   const clean = String(promptText || '').trim()
-  if (!clean) return
-  const sent = sendToComposer(clean)
-  if (sent) {
-    patch({ notice: sent + '，等主对话回复' })
-    return
-  }
+  if (!clean) return null
+  const requestedMode = (opts && (opts.mode === 'followup' || opts.mode === 'steer'))
+    ? opts.mode
+    : (store.secMode === 'followup' ? 'followup' : 'steer')
+  const byLabel = (opts && typeof opts.by === 'string' && opts.by.trim())
+    ? opts.by.trim()
+    : 'DSH 助手'
   try {
-    await call('chief/relay', {
+    const res = await call('chief/relay', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        session: store.sessionId,
-        by: '用户咨询',
+        session: store.sessionId || sessionIdFromUrl(),
+        by: byLabel,
         target: 'lead',
         subject,
         text: clean,
-        mode: 'followup',
+        mode: requestedMode,
       }),
     })
-    patch({ notice: '已发给主对话' })
+    if (res && res.view && typeof res.view === 'object') {
+      applySecView(res.view)
+    }
+    if (!res || res.ok === false) {
+      const errMsg = (res && (res.deliveryError || res.error)) || '递话未能送达主对话'
+      copyText(clean, '递话未送达，已复制到剪贴板')
+      patch({ error: errMsg })
+      return res || { ok: false, error: errMsg }
+    }
+    const dm = String(res.deliveryMode || '')
+    const rs = String(res.routedStatus || '')
+    let notice = '📨 已递话给主对话（不打断当前执行）'
+    if (dm === 'agent-steer' || dm === 'agent-steer-text') {
+      notice = '⚡ 已平滑插话给主对话（不打断当前执行）'
+    } else if (dm === 'agent-followup') {
+      notice = '📨 已递话给主对话，等待回复'
+    } else if (dm === 'agent-inject') {
+      notice = '📨 已排队递话给主对话（当前轮次结束后自动处理）'
+    } else if (rs === 'queued' || dm === 'mailbox-queued') {
+      notice = '📨 已记入主对话递话信箱'
+    }
+    patch({ notice })
+    return res
   } catch (error) {
-    copyText(clean, '已复制，去对话框粘贴就能提问')
+    copyText(clean, '递话未送达，已复制到剪贴板')
+    patch({ error: String((error && error.message) || error || '递话请求失败') })
+    return null
   }
+}
+
+export function sendToComposer(text, opts = {}) {
+  const clean = String(text || '').trim()
+  if (!clean) return null
+  void askLeadModel(clean, (opts && opts.subject) || '递话给主对话', opts)
+  return '已递话给主对话'
 }
 
 export function copyText(text, label = '已复制') {
@@ -520,7 +542,7 @@ export async function setAllGuardWallsScopeApi(scope, targetIds = null) {
   return { ok: count > 0, count, lastRes }
 }
 
-export async function removeGuardWallApi(wallId) {
+export async function removeGuardWallApi(wallId, { pack = false } = {}) {
   if (!wallId) return null
   const res = await act({ action: 'wall.remove', wallId })
   if (res && res.ok) {
@@ -528,7 +550,7 @@ export async function removeGuardWallApi(wallId) {
     patch({
       wallSelectedIds: curSel.filter(id => id !== wallId),
       wallMergeError: '',
-      notice: '🚧 已删除这条自定义拦截规则',
+      notice: pack ? '已删除本地预设包' : '已删除自定义拦截规则',
     })
   }
   return res

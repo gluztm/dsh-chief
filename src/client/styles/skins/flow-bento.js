@@ -347,6 +347,30 @@ export const CSS_SKINS_FLOW_BENTO = `
   .dnb-beam-arrow-path[data-status="blocked"] { fill: var(--dnb-coral); }
   .dnb-beam-arrow-path[data-status="waiting"] { fill: var(--dnb-amber); }
   .dnb-beam-arrow-path[data-status="todo"] { fill: var(--dnb-border-strong); }
+  .dnb-beam-turn-pill {
+    fill: var(--dnb-card);
+    stroke: var(--dnb-border-strong);
+    stroke-width: 1.2;
+  }
+  .dnb-beam-turn-badge[data-status="done"] .dnb-beam-turn-pill { stroke: var(--dnb-sage); }
+  .dnb-beam-turn-badge[data-status="doing"] .dnb-beam-turn-pill { stroke: var(--dnb-accent); }
+  .dnb-beam-turn-badge[data-status="blocked"] .dnb-beam-turn-pill { stroke: var(--dnb-coral); }
+  .dnb-beam-turn-badge[data-status="waiting"] .dnb-beam-turn-pill { stroke: var(--dnb-amber); }
+  .dnb-beam-turn-text {
+    fill: var(--dnb-text-2);
+    font-family: var(--dnb-font-sans, inherit);
+    font-variant-numeric: tabular-nums;
+  }
+  .dnb-beam-turn-badge[data-status="done"] .dnb-beam-turn-text { fill: var(--dnb-sage); }
+  .dnb-beam-turn-badge[data-status="doing"] .dnb-beam-turn-text { fill: var(--dnb-accent); }
+  .dnb-beam-turn-badge[data-status="blocked"] .dnb-beam-turn-text { fill: var(--dnb-coral); }
+  .dnb-beam-turn-badge[data-status="waiting"] .dnb-beam-turn-text { fill: var(--dnb-amber); }
+  .dnb-beam-step-ord {
+    fill: var(--dnb-text-3);
+    font-family: var(--dnb-font-mono, monospace);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+  }
   .dnb-beam-pulse {
     fill: none;
     stroke: var(--dnb-accent);
@@ -1567,24 +1591,6 @@ export const CSS_SKINS_FLOW_BENTO = `
     border-color: var(--dnb-accent);
     background: var(--dnb-card-hover);
   }
-  .dnb-panel[data-dnb-skin] .dnb-tpl-drawer {
-    background: var(--dnb-surface-sub);
-    border-bottom: 1px solid var(--dnb-border);
-  }
-  .dnb-panel[data-dnb-skin] .dnb-tpl-card {
-    border-radius: calc(var(--dnb-radius-card, 12px) - 2px);
-    background: var(--dnb-card);
-    border: 1px solid var(--dnb-border-strong);
-  }
-  .dnb-panel[data-dnb-skin] .dnb-tpl-card[data-active="1"] {
-    border-color: color-mix(in srgb, var(--dnb-accent) 48%, var(--dnb-border-strong));
-    background: color-mix(in srgb, var(--dnb-accent) 7%, var(--dnb-card));
-  }
-  .dnb-panel[data-dnb-skin] .dnb-tpl-card:hover {
-    border-color: var(--dnb-accent);
-    background: var(--dnb-card-hover);
-  }
-
   /* Light Theme Compatibility Overrides for Route B/C & Harmonized Surfaces */
   html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-bento-hero { background: var(--dnb-card); border-color: var(--dnb-border-strong); }
   html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-bento-ring-tile { background: var(--dnb-surface-sub); border-color: var(--dnb-border); }
@@ -1643,9 +1649,6 @@ export const CSS_SKINS_FLOW_BENTO = `
   html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-mem-point { background: var(--dnb-surface-sub); border-color: var(--dnb-border); }
   html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-group { background: var(--dnb-card); border-color: var(--dnb-border-strong); }
   html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-wall-item { background: var(--dnb-card); border-color: var(--dnb-border-strong); }
-  html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-tpl-drawer { background: var(--dnb-surface-sub); border-bottom-color: var(--dnb-border); }
-  html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-tpl-card { background: var(--dnb-card); border-color: var(--dnb-border-strong); }
-  html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-tpl-card[data-active="1"] { background: color-mix(in srgb, var(--dnb-accent) 6%, var(--dnb-card)); border-color: color-mix(in srgb, var(--dnb-accent) 52%, var(--dnb-border-strong)); }
   html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-acc-card.dnb-qa-section { background: var(--dnb-card); border: 1px solid var(--dnb-border-strong); box-shadow: var(--dnb-skin-shadow); }
   html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-qa-turn-box { background: var(--dnb-surface-sub); border: 1px solid var(--dnb-border-strong); }
   html[data-ds-theme-source="light"] .dnb-panel[data-dnb-skin] .dnb-qa-turn-box:last-child { border-bottom: 1px solid var(--dnb-border-strong); }

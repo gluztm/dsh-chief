@@ -80,16 +80,16 @@ function resolveDossierViewerMeta(item, scope) {
     shortText = '桌面'
   } else if ((vs && (vs.code === 'lead_pulled' || vs.mode === 'lead_pulled')) || (item && item.leadPulled)) {
     dataViewer = 'lead'
-    shortText = '主已拉'
+    shortText = '主对话已读'
   } else if ((vs && (vs.code === 'chief_reading' || vs.mode === 'chief_mounted')) || (item && (item.chiefMounted || item.chiefPulled))) {
     dataViewer = 'chief-reading'
-    shortText = '参阅中'
+    shortText = '助手已读'
   } else if ((vs && (vs.code === 'global_hooked' || vs.code === 'session_hooked' || vs.mode === 'chief_hook')) || (item && item.hasHook)) {
     dataViewer = 'hook'
     shortText = '按需可查'
   } else if (scope === 'precipitated' || (scope === 'global' && !(item && item.hasHook))) {
     dataViewer = 'human'
-    shortText = '仅人类'
+    shortText = '仅自己可见'
   }
   return { shortText, fullLabel, dataViewer }
 }
@@ -155,8 +155,11 @@ export function ArchiveEditorCard({ folders, editor, defaultScope = '' }) {
           ? (isEdit ? '编辑全局档案' : '新建全局档案')
           : (isEdit ? '编辑本局档案' : '新建本局档案')),
       h('button', {
+        type: 'button',
         className: 'dnb-icon-btn',
         style: { width: 22, height: 22 },
+        'aria-label': bi('关闭编辑器', 'Close editor'),
+        'data-cui-tip': bi('关闭资料编辑面板', 'Close document editor'),
         onClick: () => patch({ archiveEditor: null }),
       }, h(Icon, { name: 'x', size: 13 })),
     ),
@@ -175,9 +178,9 @@ export function ArchiveEditorCard({ folders, editor, defaultScope = '' }) {
         value: editor.paperclip || 'silver',
         onChange: e => updateField({ paperclip: e.target.value }),
       },
-        h('option', { value: 'gold' }, '金别针 · 核心'),
-        h('option', { value: 'silver' }, '银别针 · 常用'),
-        h('option', { value: 'copper' }, '铜别针 · 备用'),
+        h('option', { value: 'gold' }, '重要度：核心'),
+        h('option', { value: 'silver' }, '重要度：常用'),
+        h('option', { value: 'copper' }, '重要度：已过时'),
       ),
     ),
     h('input', {
@@ -582,7 +585,7 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
                     color: '#fb7185',
                   },
                 },
-                h('span', { style: { fontWeight: 600 } }, '⚠️ 本档案引用了已作废（暗铜）档案：'),
+                h('span', { style: { fontWeight: 600 } }, '⚠️ 本档案引用了已过时（标铜）档案：'),
                 staleDeps.map(dep =>
                   h('button', {
                     key: 'stale-' + dep.id,

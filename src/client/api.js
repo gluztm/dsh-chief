@@ -116,6 +116,7 @@ import {
   testRemotePagerApi,
   sendRemotePagerDigestApi,
   cancelAdvisorConsultApi,
+  triggerAdvisorConsultApi,
   fetchDiagnosticsSnapshotApi,
   exportChiefBundleApi,
   previewChiefBundleImportApi,
@@ -129,6 +130,24 @@ import {
   fetchExtensionsStatusApi,
   controlExtensionsApi,
 } from './api/chief.js'
+
+import {
+  getHostOpenableSessions,
+  v300OpenSession,
+  listMissionsApi,
+  createMissionApi,
+  renameMissionApi,
+  setMissionStatusApi,
+  removeMissionApi,
+  archiveHostSessionApi,
+  unarchiveHostSessionApi,
+  bindSessionToMissionApi,
+  createIndependentMissionApi,
+  pitStopSwapMissionApi,
+  kickoffMissionApi,
+  fetchSttProvidersApi,
+  probeSttApi,
+} from './api/v300.js'
 
 export {
   call,
@@ -229,6 +248,7 @@ export {
   testRemotePagerApi,
   sendRemotePagerDigestApi,
   cancelAdvisorConsultApi,
+  triggerAdvisorConsultApi,
   fetchDiagnosticsSnapshotApi,
   exportChiefBundleApi,
   previewChiefBundleImportApi,
@@ -241,6 +261,21 @@ export {
   cuiFormatRetireSubagentsFeedback,
   fetchExtensionsStatusApi,
   controlExtensionsApi,
+  getHostOpenableSessions,
+  v300OpenSession,
+  listMissionsApi,
+  createMissionApi,
+  renameMissionApi,
+  setMissionStatusApi,
+  removeMissionApi,
+  archiveHostSessionApi,
+  unarchiveHostSessionApi,
+  bindSessionToMissionApi,
+  createIndependentMissionApi,
+  pitStopSwapMissionApi,
+  kickoffMissionApi,
+  fetchSttProvidersApi,
+  probeSttApi,
 }
 
 function clearBoundSessionToBlank() {
@@ -463,6 +498,7 @@ export function adoptSession(source, sessionId, inputActions) {
           secModelsCatalog: null,
           chiefMeta: {
             ...(store.chiefMeta || {}),
+            missionMeta: null,
             modelRef: '',
             followModelRef: '',
             resolvedModelRef: '',

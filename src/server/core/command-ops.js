@@ -52,6 +52,8 @@ import {
   mutateChiefState,
   setPeerLink,
   ensureWorkspace,
+  ensureMissionWorkspace,
+  resolveMissionKey,
   clusterView,
   extractJsonObject,
   beginChiefActiveWork,
@@ -352,6 +354,7 @@ export async function executeChiefArchiveInjectionOp(deps, rootId, opItem = {}, 
   if (!hitId) {
     return { ok: false, error: '未匹配到目标工程档案。' }
   }
+  const logicalSid = resolveMissionKey(sid)
   const targetOpt = scope === 'global' ? globalOpt : sessionOpt
 
   if (op === 'pin_to_desktop' || op === 'unpin_from_desktop') {
@@ -359,7 +362,7 @@ export async function executeChiefArchiveInjectionOp(deps, rootId, opItem = {}, 
     const r = mutateArchive({
       op: mOp,
       vaultScope: scope,
-      rootSessionId: sid,
+      rootSessionId: logicalSid,
       id: hitId,
       by: opts.by || 'chief',
     }, targetOpt)
@@ -372,7 +375,7 @@ export async function executeChiefArchiveInjectionOp(deps, rootId, opItem = {}, 
   }
 
   if (op === 'deliver_to_lead') {
-    const det = getArchiveDetail(hitId, sid, targetOpt)
+    const det = getArchiveDetail(hitId, logicalSid, targetOpt)
     if (!det || !det.ok || !det.item) {
       return { ok: false, error: '未读取到待递送档案内容' }
     }
@@ -401,7 +404,7 @@ export async function executeChiefArchiveInjectionOp(deps, rootId, opItem = {}, 
       envelopeKind: 'execution_request',
       recordBoardLog: true,
     })
-    mutateArchive({ op: 'markDeliveredToLead', vaultScope: scope, rootSessionId: sid, id: hitId }, targetOpt)
+    mutateArchive({ op: 'markDeliveredToLead', vaultScope: scope, rootSessionId: logicalSid, id: hitId }, targetOpt)
     return {
       ok: Boolean(deliv && deliv.ok),
       op,
@@ -415,7 +418,7 @@ export async function executeChiefArchiveInjectionOp(deps, rootId, opItem = {}, 
   }
 
   if (op === 'pull_global') {
-    const r = mutateArchive({ op: 'pullByChief', vaultScope: 'global', rootSessionId: sid, id: hitId }, globalOpt)
+    const r = mutateArchive({ op: 'pullByChief', vaultScope: 'global', rootSessionId: logicalSid, id: hitId }, globalOpt)
     if (r && r.ok) {
       return { ok: true, op, scope: 'global', id: hitId, actionText: `👁️ 助手拉阅全局档案 #${hitId}` }
     }
@@ -1113,7 +1116,8 @@ export async function handleLeadDirectRequestToChief(deps, {
           lastReceipt: `已生成助手建议${elv ? '并发起 L2 提权请示' : ''}`,
         })
       }
-      ws.chat.push({
+      const rws = ensureMissionWorkspace(s, rootId)
+      rws.chat.push({
         id: nextId('chat'),
         role: 'chief',
         kind: 'receipt',
@@ -1125,7 +1129,7 @@ export async function handleLeadDirectRequestToChief(deps, {
         actions: ['主对话直传求助', ...(elv ? ['🔐 请示提权 L2'] : ['💡 已呈报建议'])],
         at: Date.now(),
       })
-      if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+      if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
     })
     return {
       ok: true,
@@ -1188,7 +1192,8 @@ export async function handleLeadDirectRequestToChief(deps, {
           lastReceipt: '已挂入 L2 待确认审批与助手建议',
         })
       }
-      ws.chat.push({
+      const rws = ensureMissionWorkspace(s, rootId)
+      rws.chat.push({
         id: nextId('chat'),
         role: 'chief',
         kind: 'receipt',
@@ -1200,7 +1205,7 @@ export async function handleLeadDirectRequestToChief(deps, {
         actions: ['主对话直传求助', '🛡️ 待逐项确认'],
         at: Date.now(),
       })
-      if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+      if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
     })
     return {
       ok: true,

@@ -12,7 +12,7 @@ import { SECRET_REDACT_PATTERN } from '../safety/index.js'
 
 export const REDACTED_PREFIX = '[REDACTED:'
 
-const SENSITIVE_KEY_RE = /(?:api[_-]?key|auth[_-]?token|secret|password|passwd|webhook(?:Url)?|private[_-]?key|cookie|authorization|push[_-]?key|bark[_-]?url|auth[_-]?header|bot[_-]?token|signing[_-]?key|bearer)/i
+const SENSITIVE_KEY_RE = /(?:api[_-]?key|auth[_-]?token|secret|password|passwd|webhook(?:Url)?|private[_-]?key|cookie|authorization|push[_-]?key|bark[_-]?url|auth[_-]?header|bot[_-]?token|signing[_-]?key|bearer|extra[_-]?headers(?:Json)?)/i
 const AUTH_ENV_NAME_RE = /^[A-Z][A-Z0-9_]{1,63}$/
 const WEBHOOK_OR_TOKEN_PATTERNS = [
   /(https?:\/\/[^/\s?#]+\/open-apis\/bot\/v2\/hook\/)[^\s"'?&#]+/gi,

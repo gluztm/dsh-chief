@@ -163,6 +163,8 @@ export const CSS_CHIEF = `
 
   /* Persistent Bottom Chief Input Bar (DS-Bot + iOS Style) */
   .dnb-sec-bar {
+    position: relative;
+    z-index: 30;
     flex-shrink: 0;
     padding: 7px calc(12px + var(--dnb-safe-right, 0px)) 10px 12px;
     border-top: 1px solid var(--dnb-border);
@@ -257,13 +259,13 @@ export const CSS_CHIEF = `
   }
   .dnb-sec-shell {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     gap: 6px;
-    padding: 4px 5px 4px 5px;
-    border-radius: 20px;
+    padding: 6px 8px;
+    border-radius: 12px;
     border: 1px solid var(--dnb-border-strong);
     background: var(--dnb-card);
-    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, border-radius 0.16s ease;
   }
   .dnb-sec-shell:focus-within {
     border-color: var(--dnb-accent);
@@ -308,15 +310,28 @@ export const CSS_CHIEF = `
     text-align: center;
   }
   .dnb-sec-input {
-    flex: 1;
+    flex: 1 1 auto;
+    width: 100%;
     min-width: 0;
+    min-height: 26px;
+    max-height: 188px;
     border: none;
     background: transparent;
     color: var(--dnb-text);
     font: inherit;
     font-size: 12.5px;
-    line-height: 1.4;
-    padding: 4px 4px 4px 0;
+    line-height: 1.48;
+    padding: 4px 4px 4px 2px;
+    margin: 0;
+    resize: none;
+    overflow-x: hidden;
+    overflow-y: hidden;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    box-sizing: border-box;
+    display: block;
+    scrollbar-width: thin;
     outline: none;
   }
   .dnb-sec-input::placeholder {

@@ -1527,13 +1527,16 @@ ${cuiTacLightRules([
   }
 
   /* 5.3 分段导航器 (.dnb-seg / .cui-settings-seg) 与筛选芯片 (.cui-chip) */
-  .dnb-panel.cui-v3-host .dnb-seg:not(.cui-ed-seg):not(.cui-cdx-seg):not(.cui-prm-seg) {
+  .dnb-panel.cui-v3-host .dnb-seg:not(.cui-ed-seg):not(.cui-cdx-seg):not(.cui-prm-seg):not(.cui-cls-seg) {
     border-radius: var(--cui-t-radius-card, 8px) !important;
     background: var(--cui-t-well-bg, var(--cui-well)) !important;
     border: 1px solid var(--cui-t-well-border, var(--cui-border)) !important;
     box-shadow: var(--cui-t-well-shadow, none);
   }
   .dnb-panel.cui-v3-host[data-cui-theme="linen"] .dnb-seg.cui-settings-seg {
+    border-radius: 999px !important;
+  }
+  .dnb-panel.cui-v3-host[data-cui-theme="linen"] .dnb-seg.cui-settings-seg .dnb-seg-btn {
     border-radius: 999px !important;
   }
   .dnb-panel.cui-v3-host .dnb-seg-btn {

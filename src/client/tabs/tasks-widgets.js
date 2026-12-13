@@ -10,6 +10,7 @@
  */
 
 import { React, h } from '../react-runtime.js'
+import { bi } from '../i18n.js'
 import { STATUSES, STATUS_LABEL, STATUS_HEX, STATUS_BG } from '../constants.js'
 import { store, patch, openSubagentChat, quoteTaskForSteer } from '../store.js'
 import { clampTitle, shortAgentName, buildAgentHierarchy } from '../utils.js'
@@ -121,27 +122,34 @@ export function TaskInspectorDrawer({ board, task }) {
           type: 'button',
           className: 'dnb-icon-btn',
           'data-cui-quote-task': task.id,
-          title: '引用纠偏到输入框',
+          'aria-label': bi('引用到输入框', 'Quote task'),
+          'data-cui-tip': bi('引用这条任务到输入框补充或调整方向', 'Quote this task into composer'),
           onClick: () => quoteTaskForSteer(task),
         }, h(Icon, { name: 'reply', size: 13 })),
         h('button', {
+          type: 'button',
           className: 'dnb-icon-btn',
-          title: editing ? '取消修改' : '修改任务详情',
+          'aria-label': editing ? bi('取消修改', 'Cancel edit') : bi('修改任务详情', 'Edit task'),
+          'data-cui-tip': editing ? bi('取消修改', 'Cancel editing') : bi('修改标题、目标与验收结论', 'Edit title, intent & acceptance'),
           'data-active': editing ? '1' : '0',
           onClick: () => editing ? patch({ editTaskId: '' }) : openTaskEditor(task),
         }, h(Icon, { name: 'edit', size: 13 })),
         h('button', {
+          type: 'button',
           className: 'dnb-icon-btn',
           style: { color: '#ff453a' },
-          title: '删掉这条任务',
+          'aria-label': bi('删掉这条任务', 'Delete task'),
+          'data-cui-tip': bi('从任务板永久删除这条任务（不可恢复）', 'Permanently delete this task'),
           onClick: () => {
             patch({ selectedTaskId: '', editTaskId: '' })
             void act({ action: 'task.remove', id: task.id })
           },
         }, h(Icon, { name: 'trash', size: 13 })),
         h('button', {
+          type: 'button',
           className: 'dnb-icon-btn',
-          title: '收起',
+          'aria-label': bi('收起详情', 'Close drawer'),
+          'data-cui-tip': bi('收起任务详情抽屉', 'Close task drawer'),
           onClick: () => patch({ selectedTaskId: '', editTaskId: '' }),
         }, h(Icon, { name: 'x', size: 14 })),
       ),
@@ -182,35 +190,44 @@ export function TaskInspectorDrawer({ board, task }) {
           className: 'dnb-input',
           style: { width: 'auto', height: 30, padding: '0 24px 0 10px', borderRadius: 99, fontSize: 12 },
           value: dispatchProvider,
+          'data-cui-tip': bi('选择子代理启动上下文：空白对话省 Token，带背景可看前文', 'New chat saves tokens; with context inherits conversation history'),
           onChange: e => setDispatchProvider(e.target.value),
         },
           h('option', { value: 'spawn' }, '新建空白对话'),
           h('option', { value: 'fork' }, '带当前对话背景'),
         ),
         h('button', {
+          type: 'button',
           className: 'dnb-primary-btn',
           style: { height: 28, marginLeft: 'auto' },
+          'data-cui-tip': task.status === 'doing' ? bi('唤醒当前子代理继续执行此任务', 'Wake assigned subagent') : bi('立即派发子代理执行这条任务', 'Dispatch subagent for this task'),
           onClick: () => triggerDispatch(false),
         }, h(Icon, { name: 'play', size: 11 }), task.status === 'doing' ? '唤醒' : '派发'),
         unresolvedDeps.length > 0
           ? h('button', {
+              type: 'button',
               className: 'dnb-pill',
               style: { height: 28 },
-              title: '不等前面做完，直接开始',
+              'data-cui-tip': bi('跳过前置等待依赖，立即启动执行', 'Ignore pending prerequisites and run immediately'),
               onClick: () => triggerDispatch(true),
-            }, '强制')
+            }, '跳过等待直接跑')
           : null,
         matchedAgent && matchedAgent.id
           ? h('button', {
+              type: 'button',
               className: 'dnb-pill',
               style: { height: 28 },
+              'data-cui-tip': bi('打开该子代理的独立对话窗口查看详情', 'Open this subagent chat thread'),
               onClick: () => openSubagentChat(matchedAgent),
             }, h(Icon, { name: 'chat', size: 12 }), '对话')
           : null,
         task.status === 'doing' && assignedName
           ? h('button', {
+              type: 'button',
               className: 'dnb-pill dnb-pill-danger',
               style: { height: 28, padding: '0 8px' },
+              'aria-label': bi('停止子代理', 'Stop subagent'),
+              'data-cui-tip': bi(`立即中断正在运行的 @${shortAgentName(assignedName, true)}`, `Interrupt running @${shortAgentName(assignedName, true)}`),
               onClick: () => void act({ action: 'team.interrupt', id: task.id, agent: assignedName }),
             }, h(Icon, { name: 'stop', size: 11 }))
           : null,
@@ -350,7 +367,7 @@ export function TaskInspectorDrawer({ board, task }) {
           }),
           h('input', {
             className: 'dnb-input',
-            placeholder: '怎么才算做完（检查标准）',
+            placeholder: '怎么才算做完（验收结论）',
             value: store.editTaskEvidence,
             onChange: e => patch({ editTaskEvidence: e.target.value }),
           }),
@@ -371,7 +388,7 @@ export function TaskInspectorDrawer({ board, task }) {
           'div',
           { style: { fontSize: 11.5, color: 'var(--dnb-text-2)', display: 'flex', flexDirection: 'column', gap: 3 } },
           task.intent ? h('div', null, '目的 · ' + task.intent) : null,
-          task.evidence ? h('div', { style: { color: '#30d158' } }, '结论 · ' + task.evidence) : null,
+          task.evidence ? h('div', { style: { color: '#30d158' } }, '验收结论 · ' + task.evidence) : null,
           task.note ? h('div', null, task.note) : null,
         ),
 
@@ -385,7 +402,10 @@ export function TaskInspectorDrawer({ board, task }) {
               'div',
               { key: idx, style: { display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', fontSize: 11.5 } },
               h('button', {
+                type: 'button',
                 className: 'dnb-ring',
+                'aria-label': assum.verified ? bi('已核实', 'Verified') : bi('标为已核实', 'Verify assumption'),
+                'data-cui-tip': assum.verified ? bi('该前置假设已核实', 'Assumption verified') : bi('点击标为「已核实」', 'Click to mark assumption verified'),
                 style: assum.verified ? { background: '#30d158', borderColor: '#30d158' } : { borderColor: '#f59e0b' },
                 onClick: () => {
                   if (!assum.verified) void act({ action: 'task.verify', id: task.id, assumptionIndex: idx })
@@ -499,10 +519,10 @@ export function AddTask({ board }) {
         className: 'dnb-pill',
         style: { flex: '1 1 112px', height: 28, padding: '0 10px', fontSize: 11.5 },
         value: parentId,
-        title: '作为哪个大任务的子任务',
+        'data-cui-tip': '作为哪个大任务的子任务',
         onChange: e => setParentId(e.target.value),
       },
-        h('option', { value: '' }, '父级：最上层任务'),
+        h('option', { value: '' }, '归属：顶层任务'),
         allTasks.map(t => h('option', { key: t.id, value: t.id }, '属于 · ' + clampTitle(t.title, 13))),
       ),
       h('select', {

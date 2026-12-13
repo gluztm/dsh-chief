@@ -10,8 +10,8 @@ import { React, h } from '../react-runtime.js'
 import { store, patch, focusObjectiveInPyramid, quoteTaskForSteer } from '../store.js'
 import { shortAgentName, buildAgentHierarchy, resolveTaskAgents } from '../utils.js'
 import { bi, statusLabel } from '../i18n.js'
-import { act, sendToComposer, askLeadModel, openTaskEditor } from '../api.js'
-import { Icon, AccCard } from '../components/common.js'
+import { act, askLeadModel, openTaskEditor } from '../api.js'
+import { Icon, AccCard, FixedContextMenu } from '../components/common.js'
 import { buildTaskFlowModel, TaskBeamFlowView } from './tasks-flow.js'
 import { PlanTab } from './plan.js'
 import { TaskInspectorDrawer, explainTaskMeaning, AddTask } from './tasks-widgets.js'
@@ -52,28 +52,19 @@ export function TasksTab({ board, view = null, themeId = '' }) {
   const focusedAgentSet = new Set(focusInfo ? focusInfo.agentNames : [])
   const focusedTaskScopeSet = new Set(focusInfo ? focusInfo.scopeTaskIds : [])
 
-  const [collapsed, setCollapsed] = React.useState(() => new Set())
   const [contextMenu, setContextMenu] = React.useState(null)
   const [addTaskOpen, setAddTaskOpen] = React.useState(false)
   const [stageFocusReq, setStageFocusReq] = React.useState(null)
   const boardSectionRef = React.useRef(null)
 
-  const toggleCollapse = nodeKey => {
-    setCollapsed(prev => {
-      const next = new Set(prev)
-      if (next.has(nodeKey)) next.delete(nodeKey)
-      else next.add(nodeKey)
-      return next
-    })
-  }
-
   React.useEffect(() => {
     if (!contextMenu) return undefined
     const close = () => setContextMenu(null)
     const onKey = e => { if (e.key === 'Escape') close() }
-    document.addEventListener('click', close)
+    const timer = setTimeout(() => document.addEventListener('click', close), 0)
     document.addEventListener('keydown', onKey)
     return () => {
+      clearTimeout(timer)
       document.removeEventListener('click', close)
       document.removeEventListener('keydown', onKey)
     }
@@ -100,17 +91,19 @@ export function TasksTab({ board, view = null, themeId = '' }) {
 
   const triggerAiPlanGraph = () => {
     const goal = (board && board.objective ? `针对「${board.objective.slice(0, 80)}」，` : '')
-    const sent = sendToComposer(goal + '请先调用 chief_board 的 plan.set 定好一二三四五顺序推进步骤，再用 graph.plan（填入对应 planStepId 与可选 targetPlanStepId）和 task.dispatch 调度子代理支线推进。')
-    patch({ notice: sent || '请在主对话里让 AI 帮你拆出步骤' })
+    void askLeadModel(
+      goal + '请先帮我把目标拆成 3–5 个清晰的顺序推进步骤，再把可并行推进的部分分派给子代理团队协同推进。',
+      '拆解任务图',
+    )
   }
 
   const STATUS_FILTERS = [
-    { key: 'all', label: bi('全部', 'All'), count: allTasks.length },
-    { key: 'doing', label: statusLabel('doing'), count: doingTotal, color: 'var(--dnb-accent, #9f8eff)' },
-    { key: 'blocked', label: statusLabel('blocked'), count: trulyBlockedTotal, color: 'var(--dnb-coral, #f28b88)' },
-    ...(waitingDepsTotal > 0 ? [{ key: 'waiting', label: bi('待前置', 'Waiting'), count: waitingDepsTotal, color: 'var(--dnb-amber, #f59e0b)' }] : []),
-    { key: 'todo', label: statusLabel('todo'), count: todoTotal, color: 'var(--dnb-text-3, #8e8e93)' },
-    { key: 'done', label: statusLabel('done'), count: doneTotal, color: 'var(--dnb-sage, #63d1b0)' },
+    { key: 'all', label: bi('全部', 'All'), count: allTasks.length, tip: bi('查看全部任务', 'Show all tasks') },
+    { key: 'doing', label: statusLabel('doing'), count: doingTotal, color: 'var(--dnb-accent, #9f8eff)', tip: bi('当前正在推进的任务', 'Tasks currently in progress') },
+    { key: 'blocked', label: statusLabel('blocked'), count: trulyBlockedTotal, color: 'var(--dnb-coral, #f28b88)', tip: bi('卡住需要你确认或介入处理的任务', 'Tasks blocked and needing attention') },
+    ...(waitingDepsTotal > 0 ? [{ key: 'waiting', label: bi('等前序任务', 'Waiting'), count: waitingDepsTotal, color: 'var(--dnb-amber, #f59e0b)', tip: bi('等待前置依赖任务完成后自动解锁', 'Waiting on prerequisite tasks to finish') }] : []),
+    { key: 'todo', label: statusLabel('todo'), count: todoTotal, color: 'var(--dnb-text-3, #8e8e93)', tip: bi('尚未开始的任务', 'Tasks not yet started') },
+    { key: 'done', label: statusLabel('done'), count: doneTotal, color: 'var(--dnb-sage, #63d1b0)', tip: bi('已完成的任务', 'Completed tasks') },
   ]
 
   const jumpToBoardStage = stageId => {
@@ -156,7 +149,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
     if (allTasks.length > 0) taskMetaParts.push(bi(`任务 ${doneTotal}/${allTasks.length}`, `${doneTotal}/${allTasks.length} tasks`))
     if (trulyBlockedTotal > 0) taskMetaParts.push(bi(`${trulyBlockedTotal} 受阻`, `${trulyBlockedTotal} blocked`))
     if (doingTotal > 0) taskMetaParts.push(bi(`${doingTotal} 进行中`, `${doingTotal} active`))
-    if (waitingDepsTotal > 0) taskMetaParts.push(bi(`${waitingDepsTotal} 待前置`, `${waitingDepsTotal} waiting`))
+    if (waitingDepsTotal > 0) taskMetaParts.push(bi(`${waitingDepsTotal} 等前序`, `${waitingDepsTotal} waiting`))
     const taskCountLabel = taskMetaParts.join(' · ')
 
     return h(
@@ -188,7 +181,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
                       type: 'button',
                       className: 'dnb-acc-mini-mile',
                       'data-status': st.status,
-                      title: bi(`步骤 ${st.index}: ${st.title}（跳到对应步骤）`, `Step ${st.index}: ${st.title} (jump to step)`),
+                      'data-cui-tip': bi(`步骤 ${st.index}: ${st.title}（点此跳到对应步骤）`, `Step ${st.index}: ${st.title} (jump to step)`),
                       onClick: () => jumpToBoardStage(st.id),
                     },
                     st.status === 'done' ? h(Icon, { name: 'check', size: 9 }) : (st.status === 'blocked' ? '!' : String(st.index)),
@@ -205,14 +198,21 @@ export function TasksTab({ board, view = null, themeId = '' }) {
           : null,
         count: [planSteps.length > 0 ? bi(`计划 ${planDoneCount}/${planSteps.length} 步`, `${planDoneCount}/${planSteps.length} steps`) : '', taskCountLabel].filter(Boolean).join(' · '),
         badges: runningAgentsCount > 0
-          ? h('span', { className: 'dnb-acc-badge', 'data-tone': 'accent' }, bi(`${runningAgentsCount} 个在忙`, `${runningAgentsCount} active`))
+          ? h('span', {
+              className: 'dnb-acc-badge',
+              'data-tone': 'accent',
+              'data-cui-tip': bi(
+                `正在运行的子代理：${hier.children.filter(a => a && a.status === 'running').map(a => '@' + shortAgentName(a.name, true)).join('、')}`,
+                `Running: ${hier.children.filter(a => a && a.status === 'running').map(a => '@' + shortAgentName(a.name, true)).join(', ')}`,
+              ),
+            }, bi(`${runningAgentsCount} 个在忙`, `${runningAgentsCount} active`))
           : null,
         actions: h('button', {
           type: 'button',
           className: 'dnb-pill',
           'data-active': addTaskOpen ? '1' : '0',
           style: { height: 22, padding: '0 8px', fontSize: 10.5 },
-          title: addTaskOpen ? bi('收起添加框', 'Close form') : bi('手动加一条任务', 'Add a task'),
+          'data-cui-tip': addTaskOpen ? bi('收起添加表单', 'Close form') : bi('手动新增一条任务并挂到对应步骤', 'Manually add a task'),
           onClick: () => {
             if (boardCollapsed) patch({ boardSectionCollapsed: false })
             setAddTaskOpen(v => !v)
@@ -233,7 +233,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
                 (focusedIsTrulyBlocked ? bi('已高亮卡住的代理：', 'Highlighted blocked: ') : bi('已高亮相关代理：', 'Highlighted: '))
                 + (focusInfo && focusInfo.agentNames.length
                     ? focusInfo.agentNames.map(n => '@' + shortAgentName(n, true)).join(bi('、', ', '))
-                    : bi('@主代理', '@Lead'))),
+                    : bi('@主对话', '@Main'))),
             ),
             h(
               'div',
@@ -242,12 +242,14 @@ export function TasksTab({ board, view = null, themeId = '' }) {
                 type: 'button',
                 className: 'dnb-pill',
                 style: { height: 21, padding: '0 7px', fontSize: 10.5 },
+                'data-cui-tip': bi('展开或收起这条高亮任务的详情抽屉', 'Toggle details drawer for this task'),
                 onClick: () => patch({ selectedTaskId: store.selectedTaskId === focusedTask.id ? '' : focusedTask.id }),
               }, bi('详情', 'Details')),
               h('button', {
                 type: 'button',
                 className: 'dnb-pill',
                 style: { height: 21, padding: '0 7px', fontSize: 10.5 },
+                'data-cui-tip': bi('取消任务图中的高亮定位', 'Clear spotlight highlight'),
                 onClick: () => patch({ focusTaskId: '' }),
               }, bi('取消高亮 ×', 'Clear ×')),
             ),
@@ -272,6 +274,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
                     type: 'button',
                     className: 'dnb-text-filter-btn',
                     'data-active': statusFilter === f.key ? '1' : '0',
+                    'data-cui-tip': f.tip,
                     onClick: () => patch({ taskStatusFilter: f.key }),
                   },
                   f.key === 'doing' && doingTotal > 0
@@ -289,6 +292,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
                       type: 'button',
                       className: 'dnb-text-filter-btn',
                       style: { marginLeft: 'auto' },
+                      'data-cui-tip': bi('重置全部状态与代理筛选条件', 'Reset all status and agent filters'),
                       onClick: () => patch({ taskStatusFilter: 'all', filterAgent: '', focusTaskId: '' }),
                     },
                     bi('重置 ×', 'Reset ×'),
@@ -301,8 +305,6 @@ export function TasksTab({ board, view = null, themeId = '' }) {
       h(TaskBeamFlowView, {
         flowModel,
         board,
-        collapsed,
-        onToggleCollapse: toggleCollapse,
         onExplainTask: t => explainTaskMeaning(t, board),
         onOpenEditor: openTaskEditor,
         onContextMenu: (e, t) => setContextMenu({ x: e.clientX, y: e.clientY, task: t, taskId: t.id }),
@@ -349,7 +351,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
       onTriggerPlanGraph: goalText => {
         const cleanGoal = String(goalText || '').trim()
         const prompt = (cleanGoal ? `针对长期目标「${cleanGoal.slice(0, 100)}」，` : '')
-          + '请先调用 chief_board 的 plan.set 定好一二三四五顺序推进步骤，再用 graph.plan（填入对应 planStepId 与可选 targetPlanStepId）和 task.dispatch 将就绪节点并行派发给子代理团队。'
+          + '请先帮我把目标拆成 3–5 个清晰的顺序推进步骤，再把可并行的部分分派给子代理团队协同推进。'
         void askLeadModel(prompt, '拆解任务图')
       },
     }),
@@ -357,13 +359,12 @@ export function TasksTab({ board, view = null, themeId = '' }) {
     // Right-click Context Menu (still supported as bonus shortcut alongside open buttons!)
     contextMenu && contextMenu.task
       ? h(
-          'div',
+          FixedContextMenu,
           {
-            className: 'dnb-menu',
-            style: {
-              left: Math.min(contextMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 800) - 180),
-              top: Math.min(contextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 600) - 240),
-            },
+            x: contextMenu.x,
+            y: contextMenu.y,
+            minWidth: 180,
+            estHeight: 260,
           },
           h('div', {
             className: 'dnb-menu-item',

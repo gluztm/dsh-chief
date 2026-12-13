@@ -241,37 +241,37 @@ export const CSS_CUI_SHELL_BASE = `
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .cui-rail-btn[data-active="1"] {
     box-shadow: 0 2px 8px rgba(30, 99, 230, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.30);
   }
-  .cui-rail-dot {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 5.5px;
-    height: 5.5px;
-    border-radius: 50%;
-    background: var(--cui-green);
-    box-shadow: 0 0 0 1.5px var(--cui-rail);
-    pointer-events: none;
+  .cui-rail-btn[data-mem-off="1"] {
+    color: var(--cui-faint);
+    opacity: 0.42;
+    filter: grayscale(1);
   }
-  .cui-rail-btn[data-active="1"] .cui-rail-dot {
-    box-shadow: 0 0 0 1.5px var(--cui-accent);
+  .cui-rail-btn[data-mem-off="1"]:hover {
+    opacity: 0.72;
   }
-  .cui-rail-dot[data-tone="warn"] {
-    background: var(--cui-red);
+  .cui-rail-btn[data-mem-off="1"][data-active="1"] {
+    opacity: 0.72;
+    filter: grayscale(0.88);
   }
   .cui-rail-cnt {
     position: absolute;
-    top: 2px;
-    right: 2px;
+    top: 0;
+    right: 0;
+    z-index: 2;
     min-width: 13px;
     height: 13px;
     padding: 0 3px;
+    box-sizing: border-box;
     border-radius: 4px;
     background: var(--cui-well);
     border: 1px solid var(--cui-border);
     color: var(--cui-cyan);
     font-family: var(--cui-font-mono);
     font-size: 9px;
-    line-height: 11px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     text-align: center;
     pointer-events: none;
   }
@@ -592,6 +592,21 @@ export const CSS_CUI_SHELL_BASE = `
   }
   .cui-pop-item:hover {
     background: var(--cui-well);
+  }
+  .cui-pop-item-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .cui-pop-ico {
+    width: 14px;
+    height: 14px;
+    color: var(--cui-muted);
+    flex-shrink: 0;
+  }
+  .cui-pop-item:hover .cui-pop-ico {
+    color: var(--cui-text);
   }
   .cui-pop-brand-row {
     display: flex;
@@ -1044,9 +1059,15 @@ export const CSS_CUI_SHELL_BASE = `
     border-radius: 0 !important;
     font-family: var(--cui-font-sans) !important;
   }
-  .dnb-panel.cui-v3-host .dnb-composer-box,
+  .dnb-panel.cui-v3-host .dnb-composer-box {
+    border-radius: 10px !important;
+    font-family: var(--cui-font-sans) !important;
+  }
+  .dnb-panel.cui-v3-host .dnb-sec-shell {
+    border-radius: 12px !important;
+  }
   .dnb-panel.cui-v3-host .dnb-sec-input {
-    border-radius: var(--cui-btn-radius) !important;
+    border-radius: 4px !important;
     font-family: var(--cui-font-sans) !important;
   }
   .dnb-panel.cui-v3-host .dnb-modal-card {

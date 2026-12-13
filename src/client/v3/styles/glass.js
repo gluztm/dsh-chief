@@ -382,7 +382,7 @@ export const CSS_CUI_GLASS = `
   /* Codex SegmentedControl */
   .cui-cdx-seg {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--cui-seg-cols, 2), minmax(0, 1fr));
     gap: 3px;
     padding: 3px;
     border-radius: 10px;

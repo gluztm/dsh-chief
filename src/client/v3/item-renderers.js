@@ -252,12 +252,14 @@ export function CuiMemoryListRenderer({
   editDraft = '',
   savingEdit = false,
   writable = true,
+  canWorkspaceScope = false,
   onToggleExpand,
   onStartEdit,
   onCancelEdit,
   onChangeDraft,
   onSaveEdit,
   onTogglePin,
+  onToggleScope,
   onPromoteToArchive,
   onForget,
 }) {
@@ -291,6 +293,13 @@ export function CuiMemoryListRenderer({
                 { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
                 h('span', { className: 'cui-ed-kicker-dot', 'data-cat': cat }),
                 h('span', { className: 'cui-ed-kicker-label' }, bi(cm.labelZh, cm.labelEn)),
+                it.scope === 'workspace'
+                  ? h('span', {
+                      className: 'cui-ed-pin-badge',
+                      'data-cui-tip-title': bi('项目工作区记忆', 'Project Workspace Memory'),
+                      'data-cui-tip': bi('仅对当前项目生效，切换工作区自动隔离。', 'Scoped to this project workspace only.'),
+                    }, bi('本项目', 'Project'))
+                  : null,
                 it.pinned
                   ? h('span', {
                       className: 'cui-ed-pin-badge',
@@ -335,6 +344,13 @@ export function CuiMemoryListRenderer({
                             'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
                             onClick: () => void onTogglePin(it),
                           }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
+                          writable && canWorkspaceScope && typeof onToggleScope === 'function'
+                            ? h('button', {
+                                type: 'button',
+                                className: 'cui-ed-link-btn',
+                                onClick: () => void onToggleScope(it),
+                              }, it.scope === 'workspace' ? bi('→ 升为全局', '→ Global') : bi('→ 移入本项目', '→ Project'))
+                            : null,
                           cat === 'clue' && typeof onPromoteToArchive === 'function'
                             ? h('button', {
                                 type: 'button',
@@ -402,6 +418,9 @@ export function CuiMemoryListRenderer({
                   'div',
                   { className: 'cui-card-meta' },
                   cuiRenderVitalMeter(it, cat),
+                  it.scope === 'workspace'
+                    ? h('span', { className: 'cui-ed-pin-badge' }, bi('本项目', 'Project'))
+                    : null,
                   h('span', { className: 'cui-mem-cat-txt', 'data-cat': cat }, bi(cm.labelZh, cm.labelEn)),
                   it.pinned
                     ? h('span', {
@@ -452,6 +471,13 @@ export function CuiMemoryListRenderer({
                         'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
                         onClick: () => void onTogglePin(it),
                       }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
+                      writable && canWorkspaceScope && typeof onToggleScope === 'function'
+                        ? h('button', {
+                            type: 'button',
+                            className: 'cui-btn',
+                            onClick: () => void onToggleScope(it),
+                          }, it.scope === 'workspace' ? bi('→ 升为全局', '→ Global') : bi('→ 移入本项目', '→ Project'))
+                        : null,
                       cat === 'clue' && typeof onPromoteToArchive === 'function'
                         ? h('button', {
                             type: 'button',
@@ -518,6 +544,9 @@ export function CuiMemoryListRenderer({
               'div',
               { className: 'cui-card-meta' },
               cuiRenderVitalMeter(it, cat),
+              it.scope === 'workspace'
+                ? h('span', { className: 'cui-ed-pin-badge' }, bi('本项目', 'Project'))
+                : null,
               h('span', { style: { fontSize: 10, color: 'var(--cui-faint)' } }, bi(cm.labelZh, cm.labelEn)),
               it.pinned ? h('span', { className: 'cui-pin-dot', title: bi('常驻优先注入', 'Pinned') }) : null,
             ),
@@ -540,7 +569,7 @@ export function CuiMemoryListRenderer({
                       h(
                         'div',
                         { className: 'cui-prm-kv-row' },
-                        h('span', { className: 'cui-prm-kv' }, h('b', null, 'SCOPE'), 'CHIEF-PRIVATE'),
+                        h('span', { className: 'cui-prm-kv' }, h('b', null, 'SCOPE'), it.scope === 'workspace' ? 'PROJECT' : 'GLOBAL'),
                         h('span', { className: 'cui-prm-kv' }, h('b', null, 'MODE'), it.pinned ? 'PINNED' : 'CLUE'),
                         h('span', { className: 'cui-prm-kv' }, h('b', null, 'VITAL'), `${cuiVitalityPct(it)}%`),
                       ),
@@ -556,6 +585,13 @@ export function CuiMemoryListRenderer({
                           'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
                           onClick: () => void onTogglePin(it),
                         }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
+                        writable && canWorkspaceScope && typeof onToggleScope === 'function'
+                          ? h('button', {
+                              type: 'button',
+                              className: 'cui-btn',
+                              onClick: () => void onToggleScope(it),
+                            }, it.scope === 'workspace' ? bi('→ 升为全局', '→ Global') : bi('→ 移入本项目', '→ Project'))
+                          : null,
                         cat === 'clue' && typeof onPromoteToArchive === 'function'
                           ? h('button', {
                               type: 'button',
@@ -621,6 +657,9 @@ export function CuiMemoryListRenderer({
                 'div',
                 { className: 'cui-card-meta' },
                 cuiRenderVitalMeter(it, cat),
+                it.scope === 'workspace'
+                  ? h('span', { className: 'cui-ed-pin-badge' }, bi('本项目', 'Project'))
+                  : null,
                 h('span', { className: 'cui-mem-cat-txt', 'data-cat': cat }, bi(cm.labelZh, cm.labelEn)),
                 it.pinned
                   ? h('span', {
@@ -665,6 +704,13 @@ export function CuiMemoryListRenderer({
                           'data-cui-tip': bi('常驻后活力度固定 100% 并优先置顶，不随艾宾浩斯曲线淡出。', 'Lock at 100% vitality and keep pinned at the top.'),
                           onClick: () => void onTogglePin(it),
                         }, it.pinned ? bi('✓ 常驻中', '✓ Pinned') : bi('设为常驻', 'Pin')),
+                        writable && canWorkspaceScope && typeof onToggleScope === 'function'
+                          ? h('button', {
+                              type: 'button',
+                              className: 'cui-btn',
+                              onClick: () => void onToggleScope(it),
+                            }, it.scope === 'workspace' ? bi('→ 升为全局', '→ Global') : bi('→ 移入本项目', '→ Project'))
+                          : null,
                         cat === 'clue' && typeof onPromoteToArchive === 'function'
                           ? h('button', {
                               type: 'button',
@@ -799,7 +845,7 @@ export function CuiDocsListRenderer({
                     h('button', {
                       type: 'button',
                       className: 'cui-ed-link-btn',
-                      'data-cui-tip': bi('修改标题、标签、重要度曲别针或正文要点。', 'Edit title, tags, paperclip & body.'),
+                      'data-cui-tip': bi('修改标题、标签、重要度或正文要点。', 'Edit title, tags, priority & body.'),
                       onClick: () => onEdit(it),
                     }, bi('编辑', 'Edit')),
                     h('button', {
@@ -905,7 +951,7 @@ export function CuiDocsListRenderer({
                   h('button', {
                     type: 'button',
                     className: 'cui-btn',
-                    'data-cui-tip': bi('修改标题、标签、重要度曲别针或正文要点。', 'Edit title, tags, paperclip & body.'),
+                    'data-cui-tip': bi('修改标题、标签、重要度或正文要点。', 'Edit title, tags, priority & body.'),
                     onClick: () => onEdit(it),
                   }, bi('编辑', 'Edit')),
                   h('button', {
@@ -1013,7 +1059,7 @@ export function CuiDocsListRenderer({
                   h('button', {
                     type: 'button',
                     className: 'cui-btn',
-                    'data-cui-tip': bi('修改标题、标签、重要度曲别针或正文要点。', 'Edit title, tags, paperclip & body.'),
+                    'data-cui-tip': bi('修改标题、标签、重要度或正文要点。', 'Edit title, tags, priority & body.'),
                     onClick: () => onEdit(it),
                   }, bi('编辑', 'Edit')),
                   h('button', {
@@ -1108,7 +1154,7 @@ export function CuiDocsListRenderer({
                   h('button', {
                     type: 'button',
                     className: 'cui-btn',
-                    'data-cui-tip': bi('修改标题、标签、重要度曲别针或正文要点。', 'Edit title, tags, paperclip & body.'),
+                    'data-cui-tip': bi('修改标题、标签、重要度或正文要点。', 'Edit title, tags, priority & body.'),
                     onClick: () => onEdit(it),
                   }, bi('编辑', 'Edit')),
                   h('button', {

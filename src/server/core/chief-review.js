@@ -30,6 +30,8 @@ import {
   mutateChiefState,
   getLinkedCluster,
   ensureWorkspace,
+  ensureMissionWorkspace,
+  resolveMissionKey,
   extractJsonObject,
   beginChiefActiveWork,
   updateChiefActiveWork,
@@ -495,14 +497,15 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
 
   mutateChiefState((s) => {
     const ws = ensureWorkspace(s, rootId)
+    const rws = ensureMissionWorkspace(s, rootId)
     ws.reviewCursors[cursorKey] = digest.stamp
     if (autoPilot) {
       ws.runtimeGuard.autoPilotHadTurn = true
     }
     if (permRankNow >= 1) {
       const activeCluster = getLinkedCluster(s, rootId)
-      applyFactChanges(ws, numberedFacts, orthogonalSplit.memoryChanges, speaker, {
-        originRootId: rootId,
+      applyFactChanges(rws, numberedFacts, orthogonalSplit.memoryChanges, speaker, {
+        originRootId: resolveMissionKey(rootId),
         peerRootIds: activeCluster.filter(id => id !== rootId),
       })
 
@@ -532,14 +535,14 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
         }
         if (ws.runtimeGuard.lastGoalAchievedSig !== goalSig) {
           ws.runtimeGuard.lastGoalAchievedSig = goalSig
-          ws.chat.push({
+          rws.chat.push({
             id: nextId('chat'),
             role: 'chief',
             text: `- 【🎯 核心目标已达成 · 停止继续推送】${cleanMultiline(parsed.goalSummary || '核心目标与必做事项均已完成并核验通过。', 260)}`,
             actions: ['目标达成收口'],
             at: Date.now(),
           })
-          if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+          if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
         }
       }
 
@@ -658,9 +661,9 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
 
     if (chatterModeNow === 'chatty' && !(hazardInfo && hazardInfo.triggered) && !(tactical.intervention && isExternalHardBlocker)) {
       const cleanChatter = cleanMultiline(String(parsed.chatterReply || ''), 360)
-      const lastChatter = [...ws.chat].reverse().find(c => c && c.kind === 'chatter')
+      const lastChatter = [...rws.chat].reverse().find(c => c && c.kind === 'chatter')
       if (cleanChatter && (!lastChatter || lastChatter.text !== cleanChatter)) {
-        ws.chat.push({
+        rws.chat.push({
           id: nextId('chat'),
           role: 'chief',
           kind: 'chatter',
@@ -670,7 +673,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
           actions: [],
           at: Date.now(),
         })
-        if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+        if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
         chatterPosted = true
       }
     }
@@ -705,14 +708,14 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
       ws.runtimeGuard.interventionTurns = 0
       ws.runtimeGuard.unchangedCount = 0
       interventionMessage = ''
-      ws.chat.push({
+      rws.chat.push({
         id: nextId('chat'),
         role: 'chief',
         text: `- 【🚨 高危操作急停 · 强介入已停】${hazardAlertCreated.title}\n  理由：${hazardAlertCreated.reason}`,
         actions: ['高危操作急停'],
         at: Date.now(),
       })
-      if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+      if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
       pushAuditToWs(ws, { mode: permNow, stage: 'safety_guard', decision: 'hazard_stop', operation: '高危操作急停', target: 'lead', reason: hazardAlertCreated.reason, outcome: 'blocked', by: 'chief' }, rootId)
       pushAlertEventToWs(ws, {
         kind: 'hazard_halt',
@@ -747,14 +750,14 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
       ws.runtimeGuard.interventionTurns = 0
       ws.runtimeGuard.unchangedCount = 0
       interventionMessage = ''
-      ws.chat.push({
+      rws.chat.push({
         id: nextId('chat'),
         role: 'chief',
         text: `- 【⏸️ 外部硬阻塞 · 强介入已暂停待您拍板】\n  原因：${blockerPauseReason}`,
         actions: ['硬阻塞暂停', '待用户拍板'],
         at: Date.now(),
       })
-      if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+      if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
       pushAuditToWs(ws, { mode: permNow, stage: 'safety_guard', decision: 'blocker_pause', operation: '外部硬阻塞暂停强介入', target: 'lead', reason: blockerPauseReason, outcome: 'paused', by: 'chief' }, rootId)
       pushAlertEventToWs(ws, {
         kind: 'blocker_halt',
@@ -836,14 +839,14 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
           ws.runtimeGuard.circuitReason = circuitReason
           ws.runtimeGuard.interventionTurns = 0
           ws.runtimeGuard.unchangedCount = 0
-          ws.chat.push({
+          rws.chat.push({
             id: nextId('chat'),
             role: 'chief',
             text: `- 【⚠️ 安全熔断】${circuitReason}`,
             actions: ['熔断停机'],
             at: Date.now(),
           })
-          if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+          if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
         } else {
           ws.runtimeGuard.lastDigestHash = sig
           ws.runtimeGuard.unchangedCount = nextUnchanged
@@ -855,14 +858,14 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
           if (permRankNow === 0) {
             // L0 Advisor: strict read-only inspection brief in panel chat only (never touches board or @lead)
             if (prevSig !== sig || nextTurns === 1) {
-              ws.chat.push({
+              rws.chat.push({
                 id: nextId('chat'),
                 role: 'chief',
                 text: `- 【👁 L0 顾问只读督导巡检】目标核验状态：\`${parsed.goalStatus || 'in_progress'}\`\n- 【诊断与建议】${clamp(cleanBody, 280)}`,
                 actions: ['L0 只读巡检', '建议不下发'],
                 at: Date.now(),
               })
-              if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+              if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
             }
             pushAuditToWs(ws, { mode: permNow, stage: 'permission_gate', decision: 'readonly_inspection', operation: '强介入只读巡检', target: 'chief_panel', reason: clamp(cleanBody, 120), outcome: 'ok', by: 'chief' }, rootId)
           } else if (permRankNow === 1) {
@@ -879,14 +882,14 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
               popup: false,
             })
             if (sug) ws.suggestions.push(sug)
-            ws.chat.push({
+            rws.chat.push({
               id: nextId('chat'),
               role: 'chief',
               text: `- 【🗂 L1 助手督导建议】已整理本轮看板进展，并生成待采纳推进建议（L1 不自动插话主对话）：\n${clamp(cleanBody, 260)}`,
               actions: ['L1 内务自治', '转人工采纳'],
               at: Date.now(),
             })
-            if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+            if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
             pushAuditToWs(ws, { mode: permNow, stage: 'permission_gate', decision: 'suggested_only', operation: '强介入转建议卡', target: 'lead', reason: clamp(cleanBody, 120), outcome: 'ok', by: 'chief' }, rootId)
           } else if (permRankNow === 2) {
             // L2 Strategist: requires explicit user approval popup before sending followup into @lead!
@@ -1164,6 +1167,7 @@ export async function checkAndStopIdleAutoPilot(deps, sessionId, opts = {}) {
   let stoppedNow = false
   mutateChiefState((s) => {
     const ws = ensureWorkspace(s, rootId)
+    const rws = ensureMissionWorkspace(s, rootId)
     const effNow = resolveWorkspaceConfig(s, rootId)
     if (effNow.stopped || effNow.runMode !== 'managed') return
     if (!ws.config || typeof ws.config !== 'object') ws.config = { ...effNow }
@@ -1177,7 +1181,7 @@ export async function checkAndStopIdleAutoPilot(deps, sessionId, opts = {}) {
       s.config.autoPilot = false
       s.config.autoReview = false
     }
-    ws.chat.push({
+    rws.chat.push({
       id: nextId('chat'),
       role: 'chief',
       kind: 'receipt',
@@ -1185,7 +1189,7 @@ export async function checkAndStopIdleAutoPilot(deps, sessionId, opts = {}) {
       actions: ['托管自动休眠'],
       at: Date.now(),
     })
-    if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
+    if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
     pushAlertEventToWs(ws, {
       kind: 'managed_auto_sleep',
       level: 'success',

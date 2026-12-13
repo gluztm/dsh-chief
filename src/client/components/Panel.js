@@ -40,6 +40,7 @@ import { CuiStyle } from '../v3/styles.js'
 import { cuiThemeFromSkin, cuiSkinFromTheme, cuiSaveTheme, CUI_THEMES } from '../v3/themes.js'
 import { CuiWorkbench } from '../v3/shell.js'
 import { ChiefVoiceModeStage } from '../v3/voice-stage.js'
+import { CuiMissionSwapModal, CuiMissionCommandRoom } from '../v3/mission-room.js'
 import { Icon, ChiefErrorBoundary } from './common.js'
 import {
   InterventionConfirmModal,
@@ -891,8 +892,8 @@ function PanelInner(props) {
           focusSecInput()
           return
         }
-        if (/^[1-5]$/.test(key)) {
-          const tabByDigit = ['chief', 'tasks', 'peers', 'archive', 'extmem']
+        if (/^[1-6]$/.test(key)) {
+          const tabByDigit = ['chief', 'tasks', 'missions', 'peers', 'archive', 'extmem']
           const targetTab = tabByDigit[Number(key) - 1]
           if (targetTab) {
             e.preventDefault()
@@ -965,28 +966,56 @@ function PanelInner(props) {
         'data-dnb-nav-layout': view.navLayout || 'sidebar',
         role: isPage || isDock ? 'region' : 'dialog',
         'aria-label': BRAND_NAME,
-        ref: node => {
-          runtimeRefs.panelEl = node
-          selfRef.current = node
-        },
+      ref: node => {
+        runtimeRefs.panelEl = node
+        selfRef.current = node
       },
-      h(CuiWorkbench, {
-        view,
-        board,
-        isPage,
-        isDock,
-        inConversationView: inConvView,
-        openView: props && props.openView,
-        renderSlot: props && props.renderSlot,
-        childSlotPrefix: (props && props.childSlotPrefix) || 'chief.panel',
-        secBarRef,
-        composerExpanded,
-        setComposerExpanded,
-        v3Theme,
-        onSelectV3Theme: selectV3Theme,
-        githubStarNode: h(GithubStarButton, { ghState: view.githubStarState }),
-        voiceStageNode: h(ChiefVoiceModeStage, { view, themeId: v3Theme }),
-      }),
+    },
+      (view && view.customSkin
+        && view.customSkin.bgImageEnabled
+        && view.customSkin.bgImageUrl
+        && view.customSkin.bgMediaType === 'video')
+        ? h('video', {
+            key: view.customSkin.bgImageUrl,
+            className: 'dnb-bg-video',
+            src: view.customSkin.bgImageUrl,
+            autoPlay: true,
+            loop: true,
+            muted: view.customSkin.bgVideoMuted !== false,
+            playsInline: true,
+            'aria-hidden': 'true',
+            ref: el => {
+              if (!el) return
+              const wantMuted = view.customSkin.bgVideoMuted !== false
+              const vol = Math.max(0.05, Math.min(1, Number(view.customSkin.bgVideoVolume ?? 0.35)))
+              if (el.muted !== wantMuted) el.muted = wantMuted
+              if (Math.abs(el.volume - vol) > 0.01) el.volume = vol
+              if (el.paused) { try { void el.play() } catch {} }
+            },
+          })
+        : null,
+      (view && view.mainPageMode === 'missions')
+        ? h(CuiMissionCommandRoom, {
+            view,
+            onBackToWorkbench: () => patch({ mainPageMode: 'workbench' }),
+          })
+        : h(CuiWorkbench, {
+            view,
+            board,
+            isPage,
+            isDock,
+            inConversationView: inConvView,
+            openView: props && props.openView,
+            renderSlot: props && props.renderSlot,
+            childSlotPrefix: (props && props.childSlotPrefix) || 'chief.panel',
+            secBarRef,
+            composerExpanded,
+            setComposerExpanded,
+            v3Theme,
+            onSelectV3Theme: selectV3Theme,
+            githubStarNode: h(GithubStarButton, { ghState: view.githubStarState }),
+            voiceStageNode: h(ChiefVoiceModeStage, { view, themeId: v3Theme }),
+          }),
 
       // Persistent headless voice & wake-standby controller
       h(ChiefVoiceController, { view }),
@@ -1016,6 +1045,7 @@ function PanelInner(props) {
       h(PeerLinkConfirmModal, { view }),
       h(HandoffWarnModal, { view }),
       h(CustomThemeModal, { view }),
+      h(CuiMissionSwapModal, { view }),
 
       // Floating iOS Toast
       view.notice ? h('div', { className: 'dnb-toast' }, view.notice) : null,

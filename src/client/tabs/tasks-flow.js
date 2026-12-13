@@ -17,10 +17,10 @@ import { isTrulyBlockedTask } from '../v3/blocker-bar.js'
 const FLOW_CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫']
 
 const FLOW_STATUS_META = {
-  done: { label: '已完成', agentLabel: '已交卷', hex: 'var(--dnb-sage, #63d1b0)', lightHex: 'var(--dnb-sage, #2b9b7b)', bg: 'var(--dnb-sage-soft, rgba(99, 209, 176, 0.14))' },
+  done: { label: '已完成', agentLabel: '已完成', hex: 'var(--dnb-sage, #63d1b0)', lightHex: 'var(--dnb-sage, #2b9b7b)', bg: 'var(--dnb-sage-soft, rgba(99, 209, 176, 0.14))' },
   doing: { label: '推进中', agentLabel: '运行中', hex: 'var(--dnb-accent, #9f8eff)', lightHex: 'var(--dnb-accent, #6f5ce8)', bg: 'var(--dnb-accent-soft, rgba(159, 142, 255, 0.16))' },
-  blocked: { label: '受阻', agentLabel: '受阻/待批', hex: 'var(--dnb-coral, #f28b88)', lightHex: 'var(--dnb-coral, #d45d5d)', bg: 'var(--dnb-coral-soft, rgba(242, 139, 136, 0.14))' },
-  waiting: { label: '待前置', agentLabel: '排队中', hex: 'var(--dnb-amber, #eab308)', lightHex: '#b45309', bg: 'var(--dnb-amber-soft, rgba(245, 158, 11, 0.14))' },
+  blocked: { label: '受阻', agentLabel: '卡住/待确认', hex: 'var(--dnb-coral, #f28b88)', lightHex: 'var(--dnb-coral, #d45d5d)', bg: 'var(--dnb-coral-soft, rgba(242, 139, 136, 0.14))' },
+  waiting: { label: '等前序任务', agentLabel: '排队中', hex: 'var(--dnb-amber, #eab308)', lightHex: '#b45309', bg: 'var(--dnb-amber-soft, rgba(245, 158, 11, 0.14))' },
   todo: { label: '待开始', agentLabel: '待命', hex: 'var(--dnb-text-3, #8e8e93)', lightHex: 'var(--dnb-text-3, #64748b)', bg: 'var(--dnb-fill, rgba(142, 142, 147, 0.12))' },
 }
 
@@ -46,26 +46,18 @@ function flowAppendPlanStep(board, text, stepApi) {
   return true
 }
 
-function flowSubmitStageSubtask(stage, title, agent) {
-  const cleanTitle = String(title || '').trim()
-  if (!cleanTitle || !stage) return false
-  const cleanAgent = String(agent || '').trim().replace(/^@/, '')
-  void act({
-    action: 'task.add',
-    title: cleanTitle,
-    ...(stage.source === 'plan' ? { planStepId: stage.id } : {}),
-    ...(stage.rootTask ? { parentId: stage.rootTask.id } : {}),
-    ...(cleanAgent ? { owner: cleanAgent, subagent: cleanAgent } : {}),
-  })
-  return true
-}
-
 function flowOpenStageMenu(stage, stepApi, e) {
+  if (e) {
+    if (typeof e.stopPropagation === 'function') e.stopPropagation()
+    if (e.type === 'contextmenu' && typeof e.preventDefault === 'function') e.preventDefault()
+  }
   if (!stage || stage.source !== 'plan' || !stepApi || typeof stepApi.onOpenStepMenu !== 'function' || typeof stage.planIndex !== 'number' || stage.planIndex < 0) return
-  const useRect = !e.clientX && !e.clientY && e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function'
-  const rect = useRect ? e.currentTarget.getBoundingClientRect() : null
-  const cx = rect ? rect.left : e.clientX
-  const cy = rect ? rect.bottom + 4 : e.clientY
+  const rect = e && e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function'
+    ? e.currentTarget.getBoundingClientRect()
+    : null
+  const isBtnClick = Boolean(rect && e.type !== 'contextmenu')
+  const cx = isBtnClick ? rect.right : (e.clientX || (rect ? rect.left : 0))
+  const cy = isBtnClick ? rect.bottom + 4 : (e.clientY || (rect ? rect.bottom + 4 : 0))
   stepApi.onOpenStepMenu(stage.planIndex, cx, cy)
 }
 
@@ -91,74 +83,28 @@ function flowRenderAddStepRow({ stageCount, draft, setDraft, onAppend }) {
   )
 }
 
-function flowRenderStepActionsRow({ stage, canBindStepMenu, stepApi, isAddingHere, onToggleAdd, inlineExtra }) {
+function flowRenderStepActionsRow({ stage, canBindStepMenu, stepApi, inlineExtra }) {
   return h(
     React.Fragment,
     null,
-    canBindStepMenu && typeof stepApi.onExplainStep === 'function'
-      ? h('button', {
-          type: 'button',
-          className: 'dnb-flow-step-text-btn',
-          style: { color: 'var(--dnb-accent)' },
-          title: bi('用大白话解释这一步', 'Explain this step simply'),
-          onClick: () => stepApi.onExplainStep(stage.planIndex, stage.title),
-        }, bi('解释', 'Explain'))
-      : null,
     canBindStepMenu && typeof stepApi.onConsultStep === 'function'
       ? h('button', {
           type: 'button',
           className: 'dnb-flow-step-text-btn',
           'data-active': stepApi.consultIdx === stage.planIndex ? '1' : '0',
-          title: bi('打开提问框，问主对话或助手', 'Ask main chat or Chief'),
+          title: bi('询问主代理或助手', 'Ask Lead or Chief'),
           onClick: () => stepApi.onConsultStep(stage.planIndex),
-        }, bi('提问', 'Ask'))
+        }, bi('询问', 'Ask'))
       : null,
-    h('button', {
-      type: 'button',
-      className: 'dnb-flow-mini-btn',
-      'data-active': isAddingHere ? '1' : '0',
-      title: bi('给这一步加子任务或找助手', 'Add subtask or assign subagent'),
-      onClick: onToggleAdd,
-    }, h(Icon, { name: 'plus', size: 12 })),
     canBindStepMenu && typeof stepApi.onOpenStepMenu === 'function'
       ? h('button', {
           type: 'button',
           className: 'dnb-flow-mini-btn',
-          title: bi('更多操作：问助手、标完成、删除', 'More: Ask Chief, Done, Delete'),
+          title: bi('更多：添加子代理、标未完成/完成、删除', 'More: Add Subagent, Mark Status, Delete'),
           onClick: e => flowOpenStageMenu(stage, stepApi, e),
         }, '⋯')
       : null,
     inlineExtra || null,
-  )
-}
-
-function flowRenderInlineSubtaskAdder({ stage, title, setTitle, agent, setAgent, onSubmit }) {
-  return h(
-    'div',
-    { className: 'dnb-flow-inline-add' },
-    h('input', {
-      className: 'dnb-input',
-      style: { flex: 1, height: 28, fontSize: 11.5, padding: '0 10px' },
-      placeholder: bi(`给第 ${flowCircledNum(stage.index)} 步加个子任务…`, `Subtask for Step ${flowCircledNum(stage.index)}…`),
-      value: title,
-      onChange: e => setTitle(e.target.value),
-      onKeyDown: e => { if (e.key === 'Enter') onSubmit() },
-    }),
-    h('input', {
-      className: 'dnb-input',
-      style: { width: 92, height: 28, fontSize: 11.5, padding: '0 8px' },
-      placeholder: bi('@找谁做（选填）', '@agent (optional)'),
-      value: agent,
-      onChange: e => setAgent(e.target.value),
-      onKeyDown: e => { if (e.key === 'Enter') onSubmit() },
-    }),
-    h('button', {
-      type: 'button',
-      className: 'dnb-primary-btn',
-      style: { height: 28, padding: '0 10px', fontSize: 11.5 },
-      disabled: !String(title || '').trim(),
-      onClick: onSubmit,
-    }, bi('添加', 'Add')),
   )
 }
 
@@ -228,6 +174,7 @@ function flowRenderStageChildrenBody({
                 type: 'button',
                 className: 'dnb-flow-done-fold-btn',
                 'data-open': doneFoldExpanded ? '1' : '0',
+                'data-cui-tip': doneFoldExpanded ? bi('收起本步骤已完成的任务', 'Collapse completed tasks') : bi('展开查看本步骤已完成的任务', 'Expand completed tasks'),
                 onClick: onToggleDoneFold,
               },
               h(
@@ -296,16 +243,16 @@ function flowStatusLabel(status) {
     case 'done': return bi('已完成', 'Done')
     case 'doing': return bi('推进中', 'Doing')
     case 'blocked': return bi('受阻', 'Blocked')
-    case 'waiting': return bi('待前置', 'Waiting')
+    case 'waiting': return bi('等前序任务', 'Waiting')
     default: return bi('待开始', 'To Do')
   }
 }
 
 function flowAgentStatusLabel(status) {
   switch (status) {
-    case 'done': return bi('已交卷', 'Returned')
+    case 'done': return bi('已完成', 'Returned')
     case 'doing': return bi('运行中', 'Running')
-    case 'blocked': return bi('受阻/待批', 'Blocked')
+    case 'blocked': return bi('卡住/待确认', 'Blocked')
     case 'waiting': return bi('排队中', 'Queued')
     default: return bi('等待中', 'Waiting')
   }
@@ -720,7 +667,7 @@ function FlowMiniTaskItem({ task, board, stageById, onExplainTask, onOpenEditor,
   const visualStatus = resolveTaskVisualStatus(task, (board && board.tasks) || [])
   const isDone = visualStatus === 'done'
   const isDoing = visualStatus === 'doing'
-  const next = STATUSES[(STATUSES.indexOf(task.status) + 1) % STATUSES.length]
+  const quickToggleStatus = task.status === 'done' ? 'todo' : 'done'
   const meta = FLOW_STATUS_META[visualStatus] || FLOW_STATUS_META.todo
   const targetStage = task.targetPlanStepId && task.targetPlanStepId !== task.planStepId && stageById
     ? stageById.get(task.targetPlanStepId)
@@ -752,10 +699,11 @@ function FlowMiniTaskItem({ task, board, stageById, onExplainTask, onOpenEditor,
           style: isDone
             ? { background: '#22c55e', borderColor: '#22c55e', color: '#fff', flexShrink: 0 }
             : { borderColor: meta.hex, flexShrink: 0 },
-          title: '切换为 ' + STATUS_LABEL[next],
+          'aria-label': isDone ? bi('标为待推进', 'Mark To Do') : bi('标为已完成', 'Mark Done'),
+          'data-cui-tip': isDone ? bi('点击改回「待推进」（如需设进行中/受阻请展开下方详情）', 'Mark as To Do (open details for Doing/Blocked)') : bi('点一下直接标为已完成（可在详情或右键切进行中/受阻）', 'Click to mark Done'),
           onClick: e => {
             e.stopPropagation()
-            void act({ action: 'task.update', id: task.id, status: next })
+            void act({ action: 'task.update', id: task.id, status: quickToggleStatus })
           },
         },
         isDone
@@ -788,21 +736,26 @@ function FlowMiniTaskItem({ task, board, stageById, onExplainTask, onOpenEditor,
           type: 'button',
           className: 'dnb-flow-mini-btn',
           'data-cui-quote-task': task.id,
-          title: bi('引用此任务到输入框纠偏', 'Quote task in composer to steer'),
+          'aria-label': bi('引用任务到输入框', 'Quote task'),
+          'data-cui-tip': bi('引用此任务到输入框补充/调整要求', 'Quote task into composer to adjust'),
           onClick: () => quoteTaskForSteer(task),
         }, h(Icon, { name: 'reply', size: 10.5 })),
         onExplainTask
           ? h('button', {
               type: 'button',
               className: 'dnb-flow-mini-btn',
-              title: '用大白话解释这条',
+              'aria-label': bi('解释这条任务', 'Explain task'),
+              'data-cui-tip': bi('让助手用大白话解释这条任务在做什么', 'Ask Chief to explain this task plainly'),
               onClick: () => onExplainTask(task),
             }, h(Icon, { name: 'sparkles', size: 11 }))
           : null,
         h('button', {
           type: 'button',
           className: 'dnb-flow-mini-btn',
-          title: isDoing ? '唤醒子代理' : '派发子代理',
+          'aria-label': isDoing ? bi('唤醒子代理', 'Wake subagent') : bi('派发子代理', 'Dispatch subagent'),
+          'data-cui-tip': isDoing
+            ? bi(`唤醒 @${shortAgentName(task.subagent || task.owner || 'worker', true)} 继续推进`, `Wake subagent`)
+            : bi(`派发子代理 @${shortAgentName(task.subagent || task.owner || ('小助手-' + String(task.id).slice(-4)), true)} 去执行`, `Dispatch a subagent for this task`),
           onClick: () => void act({
             action: 'task.dispatch',
             id: task.id,
@@ -813,14 +766,16 @@ function FlowMiniTaskItem({ task, board, stageById, onExplainTask, onOpenEditor,
           type: 'button',
           className: 'dnb-flow-mini-btn',
           'data-active': isFocused ? '1' : '0',
-          title: isFocused ? '取消高亮定位' : '在图里高亮定位',
+          'aria-label': isFocused ? bi('取消高亮', 'Clear highlight') : bi('高亮定位', 'Spotlight'),
+          'data-cui-tip': isFocused ? bi('取消图内高亮定位', 'Clear spotlight highlight') : bi('在关系图中高亮这条任务及其负责代理', 'Spotlight this task & its worker in the map'),
           onClick: () => focusObjectiveInPyramid(isFocused ? '' : task.id),
         }, h(Icon, { name: 'target', size: 10.5 })),
         onOpenEditor
           ? h('button', {
               type: 'button',
               className: 'dnb-flow-mini-btn',
-              title: '修改任务',
+              'aria-label': bi('修改任务', 'Edit task'),
+              'data-cui-tip': bi('编辑标题、目标或验收标准', 'Edit task details'),
               onClick: () => onOpenEditor(task),
             }, h(Icon, { name: 'edit', size: 10.5 }))
           : null,
@@ -1124,7 +1079,7 @@ export function computeFlowCanvasLayout(flowModel, isLR = false, options = {}) {
     const LR_PAD = 18
     const H_GAP = 38
     const AGENT_TOP_GAP = 52
-    const TURN_LANE = 26
+    const TURN_LANE = 38
     const ROW_GAP_PLAIN = 34
     const ROW_GAP_AGENTS = 44
     const CORNER_R = 12
@@ -1278,7 +1233,11 @@ export function computeFlowCanvasLayout(flowModel, isLR = false, options = {}) {
         ? 'blocked'
         : (st1 === 'done' ? 'done' : ((st1 === 'doing' || st2 === 'doing') ? 'doing' : ((st1 === 'waiting' || st2 === 'waiting') ? 'waiting' : 'todo')))
       let d = ''
-      if (sb.row === nxt.row) {
+      let turnXVal = 0
+      let y1Val = 0
+      let y2Val = 0
+      const isTurn = sb.row !== nxt.row
+      if (!isTurn) {
         d = sb.dir === 1
           ? `M ${sb.x + sb.w} ${sb.y + Math.round(sb.h / 2)} L ${nxt.x - 4} ${nxt.y + Math.round(nxt.h / 2)}`
           : `M ${sb.x} ${sb.y + Math.round(sb.h / 2)} L ${nxt.x + nxt.w + 4} ${nxt.y + Math.round(nxt.h / 2)}`
@@ -1287,29 +1246,41 @@ export function computeFlowCanvasLayout(flowModel, isLR = false, options = {}) {
           .filter(a => a.stageId === sb.stage.id || a.stageId === nxt.stage.id)
           .map(a => a.x + a.w)
         const rowColMaxRight = Math.max(sb.x + sb.w, nxt.x + nxt.w, ...edgeAgentsRight)
-        const turnX = rowColMaxRight + 22
-        maxTurnX = Math.max(maxTurnX, turnX + 6)
+        const turnX = rowColMaxRight + 26
+        maxTurnX = Math.max(maxTurnX, turnX + 18)
         const x1 = sb.x + sb.w
         const y1 = sb.y + Math.round(sb.h / 2)
         const x2 = nxt.x + nxt.w + 4
         const y2 = nxt.y + Math.round(nxt.h / 2)
+        turnXVal = turnX
+        y1Val = y1
+        y2Val = y2
         d = `M ${x1} ${y1} L ${turnX - CORNER_R} ${y1} Q ${turnX} ${y1}, ${turnX} ${y1 + CORNER_R} L ${turnX} ${y2 - CORNER_R} Q ${turnX} ${y2}, ${turnX - CORNER_R} ${y2} L ${x2} ${y2}`
       } else {
         const edgeAgentsLeft = agentBoxes
           .filter(a => a.stageId === sb.stage.id || a.stageId === nxt.stage.id)
           .map(a => a.x)
         const minLeft = Math.min(sb.x, nxt.x, ...edgeAgentsLeft)
-        const turnX = Math.max(8, minLeft - 22)
+        const turnX = Math.max(18, minLeft - 26)
         const x1 = sb.x
         const y1 = sb.y + Math.round(sb.h / 2)
         const x2 = nxt.x - 4
         const y2 = nxt.y + Math.round(nxt.h / 2)
+        turnXVal = turnX
+        y1Val = y1
+        y2Val = y2
         d = `M ${x1} ${y1} L ${turnX + CORNER_R} ${y1} Q ${turnX} ${y1}, ${turnX} ${y1 + CORNER_R} L ${turnX} ${y2 - CORNER_R} Q ${turnX} ${y2}, ${turnX + CORNER_R} ${y2} L ${x2} ${y2}`
       }
       spineEdges.push({
         key: `spine-${sb.stage.id}->${nxt.stage.id}`,
         edgeStatus,
         active: st1 === 'doing' || st2 === 'doing',
+        isTurn,
+        turnDir: sb.dir,
+        fromIndex: sb.stage.index,
+        toIndex: nxt.stage.index,
+        turnMidX: isTurn ? turnXVal : 0,
+        turnMidY: isTurn ? Math.round((y1Val + y2Val) / 2) : 0,
         d,
       })
     }
@@ -1331,8 +1302,6 @@ export function computeFlowCanvasLayout(flowModel, isLR = false, options = {}) {
 export function TaskBeamFlowView({
   flowModel,
   board,
-  collapsed,
-  onToggleCollapse,
   onExplainTask,
   onOpenEditor,
   onContextMenu,
@@ -1353,9 +1322,6 @@ export function TaskBeamFlowView({
   const [selectedStageId, setSelectedStageId] = React.useState('')
   const [drawerOpen, setDrawerOpen] = React.useState(true)
   const [openDoneStages, setOpenDoneStages] = React.useState({})
-  const [addingToStageId, setAddingToStageId] = React.useState('')
-  const [stageTaskTitle, setStageTaskTitle] = React.useState('')
-  const [stageTaskAgent, setStageTaskAgent] = React.useState('')
   const [newStepDraft, setNewStepDraft] = React.useState('')
 
   const rankLeadTask = t => {
@@ -1420,13 +1386,6 @@ export function TaskBeamFlowView({
     flowAppendPlanStep(board, txt, stepApi)
   }
 
-  const submitStageSubtask = stage => {
-    if (!flowSubmitStageSubtask(stage, stageTaskTitle, stageTaskAgent)) return
-    setStageTaskTitle('')
-    setStageTaskAgent('')
-    setAddingToStageId('')
-  }
-
   const addStepRow = flowRenderAddStepRow({
     stageCount: stages.length,
     draft: newStepDraft,
@@ -1441,13 +1400,16 @@ export function TaskBeamFlowView({
       h(
         'div',
         { className: 'dnb-empty', style: { padding: '16px 12px 12px' } },
-        h('div', { style: { marginBottom: 10 } }, bi('还没有步骤或任务，在下方加一步或让主对话拆解', 'No steps yet — add below or ask main chat')),
+        h('div', { style: { marginBottom: 4, fontWeight: 600, color: 'var(--dnb-text-2)' } }, bi('还没有步骤或任务', 'No steps or tasks yet')),
+        h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginBottom: 10 } },
+          bi('写下你想完成的事，让主对话帮你拆成几步。也可以在下方自己添加。', 'Tell the main chat your goal or add a step below.')),
         onTriggerAiPlan
           ? h('button', {
               type: 'button',
               className: 'dnb-pill dnb-pill-accent',
+              'data-cui-tip': bi('把规划请求交给主对话，不打断当前工作', 'Relays via non-interrupting chief channel without touching your input box'),
               onClick: onTriggerAiPlan,
-            }, h(Icon, { name: 'sparkles', size: 12.5 }), bi('让主对话帮你拆出步骤', 'Ask main chat to plan steps'))
+            }, h(Icon, { name: 'sparkles', size: 12.5 }), bi('让主对话列计划', 'Relay to main chat to plan steps'))
           : null,
       ),
       addStepRow,
@@ -1458,13 +1420,12 @@ export function TaskBeamFlowView({
     ? (canvasWidth > 0 ? Math.max(320, Math.floor((canvasWidth - 22) / zoom)) : 620)
     : 0
   const layout = computeFlowCanvasLayout(flowModel, isLR, { maxRowWidth: availRowW })
-  const { stageBoxes, agentBoxes, spineEdges, dispatchEdges, returnEdges, svgW, svgH } = layout
+  const { stageBoxes, agentBoxes, spineEdges, dispatchEdges, returnEdges, svgW, svgH, rows = 1 } = layout
   const zoomPct = Math.round(zoom * 100)
 
   const selectedStage = stages.find(s => s.id === selectedStageId) || stages.find(s => s.id === flowModel?.activeStageId) || stages[0]
   const selCanBindMenu = selectedStage && selectedStage.source === 'plan' && stepApi && typeof selectedStage.planIndex === 'number' && selectedStage.planIndex >= 0
   const selCanToggle = selectedStage && (selectedStage.source === 'plan' || Boolean(selectedStage.rootTask))
-  const selIsAdding = selectedStage && addingToStageId === selectedStage.id
   const selConsultNode = selCanBindMenu && typeof stepApi.renderStepConsult === 'function'
     ? stepApi.renderStepConsult(selectedStage.planIndex, selectedStage)
     : null
@@ -1508,34 +1469,50 @@ export function TaskBeamFlowView({
             type: 'button',
             className: 'dnb-flow-zoom-btn',
             'data-active': !isLR ? '1' : '0',
+            'data-cui-tip': bi('竖向时间轴排布，适合窄侧栏阅读', 'Vertical flow layout (ideal for narrow sidebar)'),
             onClick: () => setIsLR(false),
           }, bi('竖着排', 'Vertical')),
           h('button', {
             type: 'button',
             className: 'dnb-flow-zoom-btn',
             'data-active': isLR ? '1' : '0',
+            'data-cui-tip': bi('横向流水线排布，适合大屏总览步骤与分支', 'Horizontal flow layout (ideal for wide view)'),
             onClick: () => setIsLR(true),
           }, bi('横着排', 'Horizontal')),
         ),
+        isLR && rows > 1
+          ? h(
+              'span',
+              {
+                className: 'dnb-flow-serpentine-hint',
+                'data-cui-flow-serpentine': '1',
+                'data-cui-tip': bi(
+                  '多行横向流采用 S 形蛇形折返：第 1 行从左到右，第 2 行从右到左，请按折返箭头与右上角 #序号 顺序阅读。',
+                  'Multi-row horizontal flow wraps in an S-shape: row 1 left→right, row 2 right→left. Follow turn badges and #step numbers.',
+                ),
+              },
+              bi('S 形折返 · 按 # 顺看', 'S-flow · #1→#N'),
+            )
+          : null,
         h(
           'div',
           { className: 'dnb-flow-zoom-group', role: 'group', 'aria-label': bi('缩放控制', 'Zoom') },
           h('button', {
             type: 'button',
             className: 'dnb-flow-zoom-btn',
-            title: bi('缩小画布', 'Zoom out'),
+            'data-cui-tip': bi('缩小画布（也可用 Ctrl/Cmd + 滚轮缩放，空白处拖动平移）', 'Zoom out (also Ctrl/Cmd + scroll, drag to pan)'),
             onClick: () => setZoom(z => Math.max(0.55, +(z - 0.1).toFixed(2))),
           }, '−'),
           h('button', {
             type: 'button',
             className: 'dnb-flow-zoom-btn',
-            title: bi('重置为 100%', 'Reset zoom to 100%'),
+            'data-cui-tip': bi('重置画布缩放到 100%', 'Reset zoom to 100%'),
             onClick: () => setZoom(1),
           }, `${zoomPct}%`),
           h('button', {
             type: 'button',
             className: 'dnb-flow-zoom-btn',
-            title: bi('放大画布', 'Zoom in'),
+            'data-cui-tip': bi('放大画布（也可用 Ctrl/Cmd + 滚轮缩放）', 'Zoom in (also Ctrl/Cmd + scroll)'),
             onClick: () => setZoom(z => Math.min(1.5, +(z + 0.1).toFixed(2))),
           }, '+'),
         ),
@@ -1637,6 +1614,42 @@ export function TaskBeamFlowView({
             ),
           ),
 
+          // Serpentine Row-Turn Direction Badges (LR Multi-row)
+          spineEdges
+            .filter(edge => edge.isTurn)
+            .map(edge =>
+              h(
+                'g',
+                {
+                  key: 'turn-' + edge.key,
+                  className: 'dnb-beam-turn-badge',
+                  'data-status': edge.edgeStatus,
+                  'data-cui-flow-turn': `${edge.fromIndex}->${edge.toIndex}`,
+                },
+                h('title', null, bi(`第 ${edge.fromIndex} 步折返至下一行第 ${edge.toIndex} 步`, `Step ${edge.fromIndex} wraps to Step ${edge.toIndex} on next row`)),
+                h('rect', {
+                  className: 'dnb-beam-turn-pill',
+                  x: edge.turnMidX - 15,
+                  y: edge.turnMidY - 8.5,
+                  width: 30,
+                  height: 17,
+                  rx: 8.5,
+                }),
+                h(
+                  'text',
+                  {
+                    className: 'dnb-beam-turn-text',
+                    x: edge.turnMidX,
+                    y: edge.turnMidY + 3.5,
+                    textAnchor: 'middle',
+                    fontSize: 9.5,
+                    fontWeight: 700,
+                  },
+                  `${edge.turnDir === 1 ? '↵' : '↳'}${edge.toIndex}`,
+                ),
+              ),
+            ),
+
           // Subagent Dispatch Curves (Step -> Subagent)
           dispatchEdges.map(edge =>
             h(
@@ -1735,7 +1748,7 @@ export function TaskBeamFlowView({
                   }
                 },
               },
-              h('title', null, cleanFlowTitle(st.title)),
+              h('title', null, `${cleanFlowTitle(st.title)} — ${bi('单击展开详情 · 右键更多操作', 'Click to inspect · Right-click for menu')}`),
               h('rect', {
                 className: 'dnb-beam-node-rect',
                 x: sb.x,
@@ -1832,6 +1845,20 @@ export function TaskBeamFlowView({
                 },
                 metaText,
               ),
+              (isLR && rows > 1) || st.status === 'done' || st.status === 'blocked'
+                ? h(
+                    'text',
+                    {
+                      className: 'dnb-beam-step-ord',
+                      x: sb.x + sb.w - 10,
+                      y: sb.y + 16,
+                      textAnchor: 'end',
+                      fontSize: 9.5,
+                      fontWeight: 600,
+                    },
+                    `#${st.index}`,
+                  )
+                : null,
             )
           }),
 
@@ -1965,13 +1992,6 @@ export function TaskBeamFlowView({
                   selectedStage.hasBlockedConflict
                     ? h('span', { className: 'dnb-flow-status-pill', 'data-status': 'blocked' }, bi('⚠️ 含受阻分支', '⚠️ Blocked branch'))
                     : null,
-                  selCanToggle
-                    ? h('button', {
-                        type: 'button',
-                        className: 'dnb-flow-step-text-btn',
-                        onClick: () => flowStageToggleAction(board, selectedStage, stepApi),
-                      }, selectedStage.done ? bi('重开这步', 'Reopen') : bi('标为完成', 'Complete'))
-                    : null,
                 ),
                 h('div', { className: 'dnb-beam-drawer-title' }, cleanFlowTitle(selectedStage.title)),
                 selectedStage.summary
@@ -1986,8 +2006,6 @@ export function TaskBeamFlowView({
                 stage: selectedStage,
                 canBindStepMenu: selCanBindMenu,
                 stepApi,
-                isAddingHere: selIsAdding,
-                onToggleAdd: () => setAddingToStageId(selIsAdding ? '' : selectedStage.id),
                 inlineExtra: h('button', {
                   type: 'button',
                   className: 'dnb-flow-mini-btn',
@@ -1998,16 +2016,6 @@ export function TaskBeamFlowView({
             ),
           ),
           selConsultNode,
-          selIsAdding
-            ? flowRenderInlineSubtaskAdder({
-                stage: selectedStage,
-                title: stageTaskTitle,
-                setTitle: setStageTaskTitle,
-                agent: stageTaskAgent,
-                setAgent: setStageTaskAgent,
-                onSubmit: () => submitStageSubtask(selectedStage),
-              })
-            : null,
           selHasChildren
             ? flowRenderStageChildrenBody({
                 stage: selectedStage,

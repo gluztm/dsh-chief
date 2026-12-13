@@ -159,7 +159,7 @@ function computeClientStats(items = [], halfLifeDays = 21) {
   }
 }
 
-export function ExternalMemoryTab({ view }) {
+export function ExternalMemoryTab({ view, embedded = false }) {
   const meta = view.chiefMeta || {}
   const [draft, setDraft] = React.useState(() => mergeExtMemTabDraft(meta.externalMemory))
   const emotionSplitActive = Boolean(draft.moodSlot.enabled && draft.moodSlot.emotionSplitView)
@@ -652,78 +652,63 @@ export function ExternalMemoryTab({ view }) {
 
   return h(
     'div',
-    { className: 'dnb-view dnb-extmem-root', 'data-outer-rail': outerRailMode ? '1' : '0' },
+    { className: 'dnb-view dnb-extmem-root', 'data-outer-rail': (outerRailMode || embedded) ? '1' : '0' },
 
     h(
       'div',
       { className: 'dnb-extmem-shell' },
 
       // =========================================================================
-      // Left Sidebar Rail (Collapses cleanly to slim top bar on narrow views)
+      // Left Sidebar Rail (Hidden when embedded inside CuiMemoryView)
       // =========================================================================
-      h(
-        'aside',
-        { className: 'dnb-extmem-rail' },
-        h(
-          'div',
-          { className: 'dnb-extmem-rail-brand' },
-          h(
-            'div',
-            { className: 'dnb-extmem-rail-brand-left' },
-            h('span', { className: 'dnb-extmem-rail-logo' }, h(Icon, { name: 'brain', size: 13.5 })),
-            h('span', { className: 'dnb-extmem-rail-name' }, bi('记忆空间', 'Memory')),
-          ),
-          h(
-            'div',
-            { className: 'dnb-extmem-rail-brand-switch' },
-            h(Switch, {
-              checked: Boolean(draft.enabled),
-              onChange: on => void toggleMasterSwitch(on),
-            }),
-          ),
-        ),
-        h(
-          'div',
-          { className: 'dnb-extmem-rail-nav' },
-          navItems.map(n =>
+      !embedded
+        ? h(
+            'aside',
+            { className: 'dnb-extmem-rail' },
             h(
-              'button',
-              {
-                key: n.key,
-                type: 'button',
-                className: 'dnb-extmem-rail-btn',
-                'data-active': subTab === n.key ? '1' : '0',
-                onClick: () => setSubTab(n.key),
-              },
+              'div',
+              { className: 'dnb-extmem-rail-brand' },
               h(
-                'span',
-                { className: 'dnb-extmem-rail-btn-label' },
-                h(Icon, { name: n.icon, size: 13 }),
-                h('span', null, n.label),
+                'div',
+                { className: 'dnb-extmem-rail-brand-left' },
+                h('span', { className: 'dnb-extmem-rail-logo' }, h(Icon, { name: 'brain', size: 13.5 })),
+                h('span', { className: 'dnb-extmem-rail-name' }, bi('记忆空间', 'Memory')),
               ),
-              n.count !== undefined
-                ? h('span', { className: 'dnb-extmem-rail-count' }, String(n.count))
-                : null,
-            )),
-        ),
-        h(
-          'div',
-          { className: 'dnb-extmem-rail-foot' },
-          h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
-            h('span', { style: { fontSize: 11, color: 'var(--dnb-text-2)' } }, bi('记忆桥接', 'Bridge')),
-            h(Switch, {
-              checked: Boolean(draft.enabled),
-              onChange: on => void toggleMasterSwitch(on),
-            }),
-          ),
-          h('div', { style: { fontSize: 10, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-            activeSourceTitle),
-          h('div', { style: { fontSize: 10, color: 'var(--dnb-text-3)' } },
-            bi('@lead 保持 0 字节隔离', '0-byte @lead isolation')),
-        ),
-      ),
+            ),
+            h(
+              'div',
+              { className: 'dnb-extmem-rail-nav' },
+              navItems.map(n =>
+                h(
+                  'button',
+                  {
+                    key: n.key,
+                    type: 'button',
+                    className: 'dnb-extmem-rail-btn',
+                    'data-active': subTab === n.key ? '1' : '0',
+                    onClick: () => setSubTab(n.key),
+                  },
+                  h(
+                    'span',
+                    { className: 'dnb-extmem-rail-btn-label' },
+                    h(Icon, { name: n.icon, size: 13 }),
+                    h('span', null, n.label),
+                  ),
+                  n.count !== undefined
+                    ? h('span', { className: 'dnb-extmem-rail-count' }, String(n.count))
+                    : null,
+                )),
+            ),
+            h(
+              'div',
+              { className: 'dnb-extmem-rail-foot' },
+              h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                activeSourceTitle),
+              h('div', { style: { fontSize: 10, color: 'var(--dnb-text-3)' } },
+                bi('不占用主对话上下文', 'Isolated from main chat')),
+            ),
+          )
+        : null,
 
       // =========================================================================
       // Right Main Workspace Area
@@ -732,113 +717,136 @@ export function ExternalMemoryTab({ view }) {
         'div',
         { className: 'dnb-extmem-main' },
 
-        // Header Bar (.dnb-extmem-hero)
-        h(
-          'div',
-          { className: 'dnb-extmem-hero' },
-          h(
-            'div',
-            { className: 'dnb-extmem-topbar' },
-            h(
+        // Header Bar (.dnb-extmem-hero, omitted when embedded inside CuiMemoryView)
+        !embedded
+          ? h(
               'div',
-              { className: 'dnb-extmem-topbar-left' },
-              subTab !== 'book'
-                ? h(
-                    React.Fragment,
-                    null,
-                    h('button', {
-                      type: 'button',
-                      className: 'dnb-mini-btn',
-                      onClick: () => setSubTab('book'),
-                    }, bi('← 返回', '← Back')),
-                    h('span', { className: 'dnb-extmem-title' }, currentNavMeta.label),
-                    h(
-                      'span',
-                      { className: 'dnb-extmem-status-pill', 'data-live': isEffectiveOn ? '1' : '0' },
-                      h('span', { className: 'dnb-extmem-status-dot' }),
-                      statusText,
-                    ),
-                  )
-                : h(
-                    'span',
+              { className: 'dnb-extmem-hero' },
+              h(
+                'div',
+                { className: 'dnb-extmem-topbar' },
+                h(
+                  'div',
+                  { className: 'dnb-extmem-topbar-left' },
+                  subTab !== 'book'
+                    ? h(
+                        React.Fragment,
+                        null,
+                        h('button', {
+                          type: 'button',
+                          className: 'dnb-mini-btn',
+                          onClick: () => setSubTab('book'),
+                        }, bi('← 返回', '← Back')),
+                        h('span', { className: 'dnb-extmem-title' }, currentNavMeta.label),
+                        h(
+                          'span',
+                          { className: 'dnb-extmem-status-pill', 'data-live': isEffectiveOn ? '1' : '0' },
+                          h('span', { className: 'dnb-extmem-status-dot' }),
+                          statusText,
+                        ),
+                      )
+                    : h(
+                        'span',
+                        {
+                          className: 'dnb-docs-scope-tag',
+                          title: bi('只给助手自己记的偏好与经验，不进入主对话上下文', 'Private preferences and lessons for Chief only (0-byte main-chat isolated)'),
+                        },
+                        bi('仅助手可见', 'Chief Only'),
+                      ),
+                ),
+                h(
+                  'div',
+                  { className: 'dnb-extmem-topbar-actions' },
+                  h(
+                    'div',
                     {
-                      className: 'dnb-docs-scope-tag',
-                      title: bi('只给助手自己记的偏好与经验，不进入主对话上下文', 'Private preferences and lessons for Chief only (0-byte main-chat isolated)'),
+                      'data-cui-memory-master-switch': '1',
+                      style: {
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        border: '1px solid var(--dnb-border)',
+                        background: 'var(--dnb-well, rgba(148,163,184,0.08))',
+                      },
                     },
-                    bi('仅助手可见', 'Chief Only'),
+                    h('span', { style: { fontSize: 11, fontWeight: 600, color: 'var(--dnb-text)' } }, bi('记忆总开关', 'Memory Switch')),
+                    h(Switch, {
+                      small: true,
+                      checked: Boolean(draft.enabled),
+                      onChange: on => void toggleMasterSwitch(on),
+                    }),
                   ),
-            ),
-            h(
-              'div',
-              { className: 'dnb-extmem-topbar-actions' },
-              (subTab === 'book' && bookDisplayMode === 'list' && items.length > 0)
-                ? h('button', {
-                    type: 'button',
-                    className: 'dnb-extmem-tool-btn',
-                    title: bi('筛选或搜索记忆', 'Filter or search memories'),
-                    'data-active': (bookFilterOpen || catFilter !== 'all' || stageFilter !== 'all' || Boolean(bookSearch.trim())) ? '1' : '0',
-                    onClick: () => setBookFilterOpen(v => !v),
-                  }, h(Icon, { name: 'search', size: 12.5 }))
-                : null,
-              (subTab === 'book' && bookDisplayMode === 'sky')
-                ? h(
-                    React.Fragment,
-                    null,
-                    h(
-                      'div',
-                      { className: 'dnb-extmem-dim-seg' },
-                      h('button', {
+                  (subTab === 'book' && bookDisplayMode === 'list' && items.length > 0)
+                    ? h('button', {
                         type: 'button',
-                        className: 'dnb-extmem-dim-btn',
-                        'data-active': skyMode === '2d' ? '1' : '0',
-                        onClick: () => setSkyMode('2d'),
-                      }, bi('2D 平面', '2D')),
-                      h('button', {
+                        className: 'dnb-extmem-tool-btn',
+                        title: bi('筛选或搜索记忆', 'Filter or search memories'),
+                        'data-active': (bookFilterOpen || catFilter !== 'all' || stageFilter !== 'all' || Boolean(bookSearch.trim())) ? '1' : '0',
+                        onClick: () => setBookFilterOpen(v => !v),
+                      }, h(Icon, { name: 'search', size: 12.5 }))
+                    : null,
+                  (subTab === 'book' && bookDisplayMode === 'sky')
+                    ? h(
+                        React.Fragment,
+                        null,
+                        h(
+                          'div',
+                          { className: 'dnb-extmem-dim-seg' },
+                          h('button', {
+                            type: 'button',
+                            className: 'dnb-extmem-dim-btn',
+                            'data-active': skyMode === '2d' ? '1' : '0',
+                            onClick: () => setSkyMode('2d'),
+                          }, bi('2D 平面', '2D')),
+                          h('button', {
+                            type: 'button',
+                            className: 'dnb-extmem-dim-btn',
+                            'data-active': skyMode === '3d' ? '1' : '0',
+                            onClick: () => setSkyMode('3d'),
+                          }, bi('3D 星空', '3D')),
+                        ),
+                        h('button', {
+                          type: 'button',
+                          className: 'dnb-extmem-tool-btn',
+                          title: bi('重置视角', 'Reset view'),
+                          onClick: () => setSkyResetTick(t => t + 1),
+                        }, h(Icon, { name: 'refresh', size: 11.5 })),
+                      )
+                    : null,
+                  subTab === 'book'
+                    ? h('button', {
                         type: 'button',
-                        className: 'dnb-extmem-dim-btn',
-                        'data-active': skyMode === '3d' ? '1' : '0',
-                        onClick: () => setSkyMode('3d'),
-                      }, bi('3D 星空', '3D')),
-                    ),
-                    h('button', {
-                      type: 'button',
-                      className: 'dnb-extmem-tool-btn',
-                      title: bi('重置视角', 'Reset view'),
-                      onClick: () => setSkyResetTick(t => t + 1),
-                    }, h(Icon, { name: 'refresh', size: 11.5 })),
-                  )
-                : null,
-              subTab === 'book'
-                ? h('button', {
-                    type: 'button',
-                    className: 'dnb-extmem-tool-btn',
-                    'data-active': bookDisplayMode === 'sky' ? '1' : '0',
-                    title: bookDisplayMode === 'sky'
-                      ? bi('返回记忆清单', 'Back to memory list')
-                      : bi('按关联脉络浏览助手记忆，不影响主对话', 'Browse Chief memories as a constellation; isolated from main chat'),
-                    onClick: () => setBookDisplayMode(bookDisplayMode === 'sky' ? 'list' : 'sky'),
-                  }, bookDisplayMode === 'sky' ? bi('← 清单', '← List') : bi('星图', 'Map'))
-                : null,
-              subTab === 'book' && bookDisplayMode === 'list'
-                ? h('button', {
-                    type: 'button',
-                    className: 'dnb-extmem-tool-btn',
-                    title: bi('外置记忆库、心境开关等进阶设置，日常使用无需调整', 'Advanced setup for external vaults, mood slot, and embeddings'),
-                    onClick: () => setSubTab('bridge'),
-                  }, bi('设置', 'Setup'))
-                : null,
-              writable && subTab === 'book' && bookDisplayMode === 'list'
-                ? h('button', {
-                    type: 'button',
-                    className: 'dnb-extmem-tool-btn',
-                    'data-active': captureOpen ? '1' : '0',
-                    title: bi('记一条私享记忆', 'Add private memory'),
-                    onClick: () => setCaptureOpen(v => !v),
-                  }, h(Icon, { name: captureOpen ? 'x' : 'plus', size: 12.5 }))
-                : null,
-            ),
-          ),
-        ),
+                        className: 'dnb-extmem-tool-btn',
+                        'data-active': bookDisplayMode === 'sky' ? '1' : '0',
+                        title: bookDisplayMode === 'sky'
+                          ? bi('返回记忆清单', 'Back to memory list')
+                          : bi('按关联脉络浏览助手记忆，不影响主对话', 'Browse Chief memories as a constellation; isolated from main chat'),
+                        onClick: () => setBookDisplayMode(bookDisplayMode === 'sky' ? 'list' : 'sky'),
+                      }, bookDisplayMode === 'sky' ? bi('← 清单', '← List') : bi('星图', 'Map'))
+                    : null,
+                  subTab === 'book' && bookDisplayMode === 'list'
+                    ? h('button', {
+                        type: 'button',
+                        className: 'dnb-extmem-tool-btn',
+                        title: bi('外置记忆库、心境开关等进阶设置，日常使用无需调整', 'Advanced setup for external vaults, mood slot, and embeddings'),
+                        onClick: () => setSubTab('bridge'),
+                      }, bi('设置', 'Setup'))
+                    : null,
+                  writable && subTab === 'book' && bookDisplayMode === 'list'
+                    ? h('button', {
+                        type: 'button',
+                        className: 'dnb-extmem-tool-btn',
+                        'data-active': captureOpen ? '1' : '0',
+                        title: bi('记一条私享记忆', 'Add private memory'),
+                        onClick: () => setCaptureOpen(v => !v),
+                      }, h(Icon, { name: captureOpen ? 'x' : 'plus', size: 12.5 }))
+                    : null,
+                ),
+              ),
+            )
+          : null,
 
         // Quick Capture Drawer
         (captureOpen && writable)
@@ -1743,6 +1751,16 @@ export function ExternalMemoryTab({ view }) {
                                 onChange: e => updateMoodSlot({ cordisProviderId: e.target.value }),
                               })
                             : null),
+                      (draft.moodSlot.kind === 'chief-http' || draft.moodSlot.kind === 'cordis')
+                        ? h('div', { style: { display: 'flex', justifyContent: 'flex-end' } },
+                            h('button', {
+                              type: 'button',
+                              className: 'dnb-mini-btn',
+                              'data-tone': 'accent',
+                              'data-cui-tip': bi('保存心境槽接口地址与插件设置', 'Save mood slot connection settings'),
+                              onClick: () => void saveConfig({ ...draft, moodSlot: { ...draft.moodSlot } }, bi('心境槽配置已保存', 'Mood settings saved')),
+                            }, bi('保存心境配置', 'Save Mood Settings')))
+                        : null,
                       h(
                         'div',
                         { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
@@ -1915,8 +1933,8 @@ export function ExternalMemoryTab({ view }) {
                       }),
                       fadingItems.length > 0
                         ? h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } },
-                            bi(`当前有 ${fadingItems.length} 条记忆活力较低，可在「记忆清单 → 渐淡」里点「强化」巩固。`,
-                              `${fadingItems.length} fading notes can be boosted under Memories -> Fading.`))
+                            bi(`当前有 ${fadingItems.length} 条记忆活力较低，可直接点上方列表中对应条目右侧的「强化」按钮巩固。`,
+                              `${fadingItems.length} fading notes can be boosted with the Reinforce button above.`))
                         : null,
                     )
                   : null,

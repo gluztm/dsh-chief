@@ -4,28 +4,20 @@
 import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
 import { patch, store } from '../store.js'
-import { clampTitle, shortSession, timeLabel } from '../utils.js'
+import { clampTitle, timeLabel } from '../utils.js'
 import {
   call,
   updateSecConfig,
-  loadArchives,
   approveGoalApi,
   rejectGoalApi,
   act,
-  loadTargets,
-  loadHandoff,
-  saveHandoffCustom,
-  toggleHandoffPin,
-  resetHandoffAuto,
-  requestTransferWithGuard,
   askLeadModel,
   copyText,
 } from '../api.js'
 import { buildSessionReportMarkdown, downloadSessionReportMarkdown } from '../report.js'
 import {
   Icon,
-  Switch,
-  AccCard,
+  FixedContextMenu,
   renderStructuredText,
 } from '../components/common.js'
 import { HandoffTab } from './settings.js'
@@ -43,17 +35,16 @@ export function PlanTab({
   const [editingGoal, setEditingGoal] = React.useState(false)
   const [contextMenu, setContextMenu] = React.useState(null)
   const [consultIdx, setConsultIdx] = React.useState(-1)
+  const [consultMode, setConsultMode] = React.useState('ask')
   const [consultDraft, setConsultDraft] = React.useState('')
+  const [subagentName, setSubagentName] = React.useState('')
+  const [subagentProvider, setSubagentProvider] = React.useState('spawn')
+  const [subagentBusy, setSubagentBusy] = React.useState(false)
   const [secAnswers, setSecAnswers] = React.useState({})
   const [secAskingIdx, setSecAskingIdx] = React.useState(-1)
   const [rejectingGoal, setRejectingGoal] = React.useState(false)
   const [rejectReason, setRejectReason] = React.useState('')
-  const [showHandoffPreview, setShowHandoffPreview] = React.useState(false)
   const [goalMenuOpen, setGoalMenuOpen] = React.useState(false)
-
-  React.useEffect(() => {
-    void loadTargets()
-  }, [view.sessionId])
 
   const savedObj = String((board && board.objective) || '').trim()
   const isInterventionLocked = Boolean(view.chiefMeta && view.chiefMeta.tacticalModes && view.chiefMeta.tacticalModes.intervention === true)
@@ -152,6 +143,26 @@ export function PlanTab({
     }
   }
 
+  const notifyChiefAboutStepAction = async (promptText, fallbackNotice, saveAnswerIdx = -1) => {
+    if (saveAnswerIdx >= 0) setSecAskingIdx(saveAnswerIdx)
+    try {
+      const out = await call('chief/ask', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ session: store.sessionId, text: promptText }),
+      })
+      const reply = String((out && (out.reply || out.answer || out.text)) || '').trim()
+      if (saveAnswerIdx >= 0 && reply) {
+        setSecAnswers(prev => ({ ...prev, [saveAnswerIdx]: reply }))
+      }
+      patch({ notice: reply ? clampTitle(reply, 90) : fallbackNotice })
+    } catch (error) {
+      patch({ error: String((error && error.message) || error) })
+    } finally {
+      if (saveAnswerIdx >= 0) setSecAskingIdx(-1)
+    }
+  }
+
   const renderStepConsult = (i, stepObj = null) => {
     const step = steps[i] || (stepObj ? { text: stepObj.title, done: stepObj.done } : null)
     if (!step) return null
@@ -160,6 +171,128 @@ export function PlanTab({
     const isSecAsking = secAskingIdx === i
     if (!isConsulting && !isSecAsking && !secReply) return null
 
+    const stepLabel = String(step.text || '').slice(0, 80)
+    const goalCtx = (current || '').trim() ? `（核心目标：${String(current).trim().slice(0, 80)}）` : ''
+    const activeMode = consultMode === 'subagent' || consultMode === 'toggle' || consultMode === 'delete'
+      ? consultMode
+      : 'ask'
+    const existingSubagents = Array.isArray(view.subagents)
+      ? Array.from(new Set(view.subagents.filter(a => a && a.name && a.name !== 'lead' && !a.retired).map(a => String(a.name).trim()))).slice(0, 6)
+      : []
+
+    const closeConsult = () => {
+      setConsultIdx(-1)
+      setConsultDraft('')
+      setConsultMode('ask')
+      setSubagentName('')
+      setSubagentProvider('spawn')
+      setSubagentBusy(false)
+    }
+
+    const submitAskLead = () => {
+      const q = consultDraft.trim()
+      closeConsult()
+      if (q) {
+        void askLeadModel(`关于小任务板第 ${i + 1} 步「${stepLabel}」${goalCtx}：${q}`, '询问步骤')
+      } else {
+        void askLeadModel(buildExplainPrompt(stepLabel, i), '询问步骤')
+      }
+    }
+
+    const submitAskChief = () => {
+      const q = consultDraft.trim()
+      closeConsult()
+      void askStepViaChief(i, step.text, q)
+    }
+
+    const commitAddSubagent = async (dispatchNow = true) => {
+      if (subagentBusy) return
+      const cleanAgent = String(subagentName || '').trim().replace(/^@/, '')
+      const note = consultDraft.trim()
+      const taskTitle = clampTitle(note || stepLabel || `第 ${i + 1} 步子任务`, 90)
+      setSubagentBusy(true)
+      try {
+        const addRes = await act({
+          action: 'task.add',
+          title: taskTitle,
+          ...(step.id ? { planStepId: step.id } : {}),
+          ...(cleanAgent ? { owner: cleanAgent, subagent: cleanAgent } : {}),
+          ...(note ? { note } : {}),
+        })
+        if (!addRes || !addRes.ok || !addRes.task || !addRes.task.id) {
+          patch({ error: (addRes && addRes.error) || bi('创建子代理任务失败', 'Failed to add subagent task') })
+          return
+        }
+        if (!dispatchNow) {
+          closeConsult()
+          patch({ notice: bi(`已挂入子代理待办「${taskTitle}」`, `Queued subagent task "${taskTitle}"`) })
+          return
+        }
+        const dispRes = await act({
+          action: 'task.dispatch',
+          id: addRes.task.id,
+          ...(cleanAgent ? { agent: cleanAgent, subagent: cleanAgent } : {}),
+          ...(step.id ? { planStepId: step.id } : {}),
+          provider: subagentProvider === 'fork' ? 'fork' : 'spawn',
+          ...(note ? { prompt: note } : {}),
+        })
+        if (dispRes && dispRes.ok) {
+          const finalName = String(dispRes.agent || dispRes.dispatchedName || cleanAgent || '子代理').replace(/^@/, '')
+          closeConsult()
+          patch({ notice: bi(`✓ 已添加并派发子代理 @${finalName} 开始执行`, `✓ Added & dispatched subagent @${finalName}`) })
+        } else {
+          patch({ error: (dispRes && dispRes.error) || bi('任务已挂入本步，但子代理派发失败', 'Task queued, but subagent dispatch failed') })
+        }
+      } finally {
+        setSubagentBusy(false)
+      }
+    }
+
+    const commitToggle = (relayTarget = '') => {
+      const note = consultDraft.trim()
+      const nextDone = !step.done
+      const next = keepIds(steps)
+      if (!next[i]) return
+      next[i] = { ...next[i], done: nextDone }
+      pushSteps(next)
+      closeConsult()
+      if (!relayTarget) {
+        patch({ notice: nextDone ? '已标为已完成' : '已标记为未完成' })
+        return
+      }
+      const actionDesc = nextDone ? '重新标为已完成' : '改回未完成'
+      const msg = `我已将小任务板第 ${i + 1} 步「${stepLabel}」${actionDesc}${goalCtx}。${note ? `附带说明：${note}` : '请据此调整后续安排。'}`
+      if (relayTarget === 'lead') {
+        void askLeadModel(msg, nextDone ? '标记完成并递话' : '标未完成并递话')
+      } else if (relayTarget === 'chief') {
+        void notifyChiefAboutStepAction(msg, nextDone ? '已标完成并通知助手' : '已标未完成并通知助手', i)
+      }
+    }
+
+    const commitDelete = (relayTarget = '') => {
+      const note = consultDraft.trim()
+      const next = keepIds(steps)
+      if (!next[i]) return
+      next.splice(i, 1)
+      pushSteps(next)
+      setSecAnswers(prev => {
+        const copy = { ...prev }
+        delete copy[i]
+        return copy
+      })
+      closeConsult()
+      if (!relayTarget) {
+        patch({ notice: `已删除第 ${i + 1} 步` })
+        return
+      }
+      const msg = `我已删除小任务板第 ${i + 1} 步「${stepLabel}」${goalCtx}。${note ? `附带说明：${note}` : '请知悉后续不再做这一步。'}`
+      if (relayTarget === 'lead') {
+        void askLeadModel(msg, '删除步骤并递话')
+      } else if (relayTarget === 'chief') {
+        void notifyChiefAboutStepAction(msg, '已删除步骤并通知助手')
+      }
+    }
+
     return h(
       React.Fragment,
       null,
@@ -167,12 +300,13 @@ export function PlanTab({
         ? h(
             'div',
             {
+              'data-cui-step-consult': activeMode,
               style: {
                 padding: '8px 10px',
                 marginTop: 7,
                 borderRadius: 10,
-                background: 'var(--dnb-accent-soft, rgba(159, 142, 255, 0.08))',
-                border: '1px solid var(--dnb-border-strong)',
+                background: activeMode === 'delete' ? 'rgba(255, 69, 58, 0.08)' : 'var(--dnb-accent-soft, rgba(159, 142, 255, 0.08))',
+                border: activeMode === 'delete' ? '1px solid rgba(255, 69, 58, 0.32)' : '1px solid var(--dnb-border-strong)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 6,
@@ -181,83 +315,241 @@ export function PlanTab({
             },
             h(
               'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
-              [
-                { label: '这条是什么意思？', q: '这条具体是什么意思？请用通俗大白话解释一下。' },
-                { label: '为什么要有这步？', q: '为什么需要有这个步骤？它在整体方案里解决什么问题？' },
-                { label: step.done ? '具体改了什么？' : '目前卡在哪？', q: step.done ? '这一步具体查出了什么结论、做了什么修改？' : '这一步目前进展到哪了，有没有卡点？' },
-              ].map((preset, pi) =>
-                h('button', {
-                  key: pi,
-                  type: 'button',
-                  className: 'dnb-sec-chip',
-                  style: { fontSize: 10.5, height: 21, padding: '0 7px' },
-                  onClick: () => {
-                    const goalCtx = (current || '').trim() ? `（长期目标：${String(current).trim().slice(0, 80)}）` : ''
-                    void askLeadModel(
-                      `关于小任务板第 ${i + 1} 步「${String(step.text || '').slice(0, 80)}」${goalCtx}：${preset.q}`,
-                      '咨询小任务步骤',
-                    )
-                    setConsultIdx(-1)
+              { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
+              h('span', {
+                style: {
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: activeMode === 'delete' ? '#ff453a' : 'var(--dnb-accent)',
+                },
+              },
+                activeMode === 'delete'
+                  ? bi('删除步骤 · 可顺便递话给主代理 / 助手', 'Delete step · optional note')
+                  : activeMode === 'toggle'
+                    ? bi(step.done ? '标记为未完成 · 可附带递话' : '标记为已完成 · 可附带递话', step.done ? 'Mark incomplete · optional note' : 'Mark complete · optional note')
+                    : activeMode === 'subagent'
+                      ? bi('添加并派发子代理', 'Add & Dispatch Subagent')
+                      : bi('询问这一步（发给主代理或助手）', 'Ask Lead or Chief about this step')),
+              h('button', {
+                type: 'button',
+                className: 'dnb-icon-btn',
+                style: { width: 18, height: 18 },
+                title: bi('关闭', 'Close'),
+                onClick: closeConsult,
+              }, h(Icon, { name: 'x', size: 11 })),
+            ),
+            activeMode === 'subagent' && existingSubagents.length > 0
+              ? h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' } },
+                  h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi('复用:', 'Reuse:')),
+                  existingSubagents.map(name =>
+                    h('button', {
+                      key: name,
+                      type: 'button',
+                      className: 'dnb-sec-chip',
+                      style: {
+                        fontSize: 10.5,
+                        height: 20,
+                        padding: '0 7px',
+                        ...(subagentName === name ? { borderColor: 'var(--dnb-accent)', color: 'var(--dnb-accent)' } : {}),
+                      },
+                      onClick: () => setSubagentName(subagentName === name ? '' : name),
+                    }, `@${name}`),
+                  ),
+                )
+              : null,
+            activeMode === 'subagent'
+              ? h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                  h('input', {
+                    className: 'dnb-input',
+                    style: { flex: '1 1 150px', height: 27, fontSize: 11.5 },
+                    autoFocus: true,
+                    placeholder: bi('子代理名（如 coder / reviewer，留空自动命名）', 'Subagent name (optional, auto if empty)'),
+                    value: subagentName,
+                    onChange: e => setSubagentName(e.target.value),
+                    onKeyDown: e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        void commitAddSubagent(true)
+                      } else if (e.key === 'Escape') {
+                        closeConsult()
+                      }
+                    },
+                  }),
+                  h(
+                    'div',
+                    { className: 'dnb-seg', style: { padding: 2, flexShrink: 0 } },
+                    [
+                      { key: 'spawn', label: bi('独立新开', 'Fresh'), tip: bi('新开干净子代理对话，省额度不带当前长历史', 'Fresh subagent chat without long history') },
+                      { key: 'fork', label: bi('继承上下文', 'With Context'), tip: bi('带当前对话背景出发，子代理能看懂前文细节', 'Inherits current conversation background') },
+                    ].map(opt =>
+                      h('button', {
+                        key: opt.key,
+                        type: 'button',
+                        className: 'dnb-seg-btn',
+                        style: { padding: '2px 7px', fontSize: 10.5 },
+                        'data-active': subagentProvider === opt.key ? '1' : '0',
+                        'data-cui-tip': opt.tip,
+                        onClick: () => setSubagentProvider(opt.key),
+                      }, opt.label),
+                    ),
+                  ),
+                )
+              : null,
+            activeMode === 'subagent'
+              ? h(
+                  'div',
+                  {
+                    'data-cui-subagent-presets': '1',
+                    style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
                   },
-                }, preset.label),
-              ),
-            ),
-            h(
-              'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 5 } },
-              h('input', {
-                className: 'dnb-input',
-                style: { flex: 1, height: 27, fontSize: 11.5 },
-                autoFocus: true,
-                placeholder: '写下你对这一步的疑问，回车问主对话…',
-                value: consultDraft,
-                onChange: e => setConsultDraft(e.target.value),
-                onKeyDown: e => {
-                  if (e.key === 'Enter' && consultDraft.trim()) {
-                    e.preventDefault()
-                    const q = consultDraft.trim()
-                    setConsultDraft('')
-                    setConsultIdx(-1)
-                    void askLeadModel(
-                      `关于小任务板第 ${i + 1} 步「${String(step.text || '').slice(0, 80)}」：${q}`,
-                      '咨询小任务步骤',
-                    )
-                  } else if (e.key === 'Escape') {
-                    setConsultIdx(-1)
-                  }
-                },
-              }),
-              h('button', {
-                type: 'button',
-                className: 'dnb-primary-btn',
-                style: { height: 27, padding: '0 9px', fontSize: 11, flexShrink: 0 },
-                disabled: !consultDraft.trim(),
-                onClick: () => {
-                  const q = consultDraft.trim()
-                  if (!q) return
-                  setConsultDraft('')
-                  setConsultIdx(-1)
-                  void askLeadModel(
-                    `关于小任务板第 ${i + 1} 步「${String(step.text || '').slice(0, 80)}」：${q}`,
-                    '咨询小任务步骤',
+                  h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi('角色快选：', 'Role:')),
+                  [
+                    {
+                      key: 'reviewer',
+                      label: bi('代码审阅', 'Reviewer'),
+                      agent: 'reviewer',
+                      prompt: bi('审阅本步相关代码改动，重点排查边界条件、安全隐患与未覆盖路径，给出精简可执行结论。', 'Review code changes for edge cases, security risks, and regressions; return concise findings.'),
+                    },
+                    {
+                      key: 'tester',
+                      label: bi('测试验收', 'Tester'),
+                      agent: 'tester',
+                      prompt: bi('为本步补跑构建与回归测试，验证关键路径并回报实际运行输出。', 'Run build and regression tests for this step and report verified execution results.'),
+                    },
+                    {
+                      key: 'scout',
+                      label: bi('排障侦察', 'Scout'),
+                      agent: 'scout',
+                      prompt: bi('快速排查本步涉及的上下文、依赖与潜在冲突，先给出根因与最小改动方案。', 'Inspect related files, dependencies, and conflicts; report root cause and minimal fix plan.'),
+                    },
+                  ].map(preset =>
+                    h('button', {
+                      key: preset.key,
+                      type: 'button',
+                      className: 'dnb-pill',
+                      style: { height: 21, padding: '0 7px', fontSize: 10.5 },
+                      'data-cui-tip': preset.prompt,
+                      onClick: () => {
+                        setSubagentName(preset.agent)
+                        if (!consultDraft.trim()) setConsultDraft(preset.prompt)
+                      },
+                    }, preset.label),
+                  ),
+                )
+              : null,
+            h('input', {
+              className: 'dnb-input',
+              style: { width: '100%', height: 27, fontSize: 11.5 },
+              autoFocus: activeMode !== 'subagent',
+              placeholder: activeMode === 'subagent'
+                ? bi('交办给子代理的任务/指令（留空按本步内容执行，回车派发）…', 'Task instructions for subagent (Enter to dispatch)…')
+                : activeMode === 'ask'
+                  ? bi('写下你的疑问（留空点按钮则直接解释这一步）…', 'Ask a question (leave blank to explain)…')
+                  : bi('可选：写一句要顺便递给主代理 / 助手的话…', 'Optional note to relay to Lead or Chief…'),
+              value: consultDraft,
+              onChange: e => setConsultDraft(e.target.value),
+              onKeyDown: e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  if (activeMode === 'subagent') void commitAddSubagent(true)
+                  else if (activeMode === 'ask') submitAskLead()
+                  else if (activeMode === 'toggle') commitToggle(consultDraft.trim() ? 'lead' : '')
+                  else if (activeMode === 'delete') commitDelete(consultDraft.trim() ? 'lead' : '')
+                } else if (e.key === 'Escape') {
+                  closeConsult()
+                }
+              },
+            }),
+            activeMode === 'subagent'
+              ? h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-primary-btn',
+                    'data-cui-step-subagent-submit': '1',
+                    style: { height: 26, padding: '0 10px', fontSize: 11 },
+                    disabled: subagentBusy,
+                    onClick: () => void commitAddSubagent(true),
+                  }, subagentBusy ? bi('派发中…', 'Dispatching…') : bi('添加并派发子代理', 'Add & Dispatch')),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-pill',
+                    style: { height: 26, padding: '0 9px', fontSize: 11 },
+                    disabled: subagentBusy,
+                    onClick: () => void commitAddSubagent(false),
+                  }, bi('仅挂待办', 'Queue Only')),
+                )
+              : activeMode === 'ask'
+              ? h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-primary-btn',
+                    style: { height: 26, padding: '0 10px', fontSize: 11 },
+                    onClick: submitAskLead,
+                  }, bi('问主代理', 'Ask Lead')),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-pill',
+                    style: { height: 26, padding: '0 10px', fontSize: 11, color: 'var(--dnb-accent)' },
+                    disabled: isSecAsking,
+                    title: bi('不打断主对话，让助手直接在下面解答', 'Ask Chief privately without interrupting main chat'),
+                    onClick: submitAskChief,
+                  }, isSecAsking ? bi('解答中…', 'Asking…') : bi('✦ 问助手', '✦ Ask Chief')),
+                )
+              : activeMode === 'toggle'
+                ? h(
+                    'div',
+                    { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-pill',
+                      style: { height: 26, padding: '0 9px', fontSize: 11 },
+                      onClick: () => commitToggle(''),
+                    }, step.done ? bi('仅标未完成', 'Mark Incomplete') : bi('仅标完成', 'Mark Done')),
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-primary-btn',
+                      style: { height: 26, padding: '0 9px', fontSize: 11 },
+                      onClick: () => commitToggle('lead'),
+                    }, bi('标记并递主代理', 'Mark & Tell Lead')),
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-pill',
+                      style: { height: 26, padding: '0 9px', fontSize: 11, color: 'var(--dnb-accent)' },
+                      disabled: isSecAsking,
+                      onClick: () => commitToggle('chief'),
+                    }, bi('✦ 标记并递助手', '✦ Mark & Tell Chief')),
                   )
-                },
-              }, '问主对话'),
-              h('button', {
-                type: 'button',
-                className: 'dnb-pill',
-                style: { height: 27, padding: '0 8px', fontSize: 11, flexShrink: 0, color: 'var(--dnb-accent)' },
-                disabled: isSecAsking,
-                title: '不打断主对话，让助手直接在下面解释',
-                onClick: () => {
-                  const q = consultDraft.trim()
-                  setConsultDraft('')
-                  setConsultIdx(-1)
-                  void askStepViaChief(i, step.text, q)
-                },
-              }, isSecAsking ? '解答中…' : '✦ 问助手'),
-            ),
+                : h(
+                    'div',
+                    { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-pill',
+                      style: { height: 26, padding: '0 9px', fontSize: 11, color: '#ff453a', borderColor: 'rgba(255, 69, 58, 0.36)' },
+                      onClick: () => commitDelete(''),
+                    }, bi('仅删除', 'Delete Only')),
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-primary-btn',
+                      style: { height: 26, padding: '0 9px', fontSize: 11 },
+                      onClick: () => commitDelete('lead'),
+                    }, bi('删除并递主代理', 'Delete & Tell Lead')),
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-pill',
+                      style: { height: 26, padding: '0 9px', fontSize: 11, color: 'var(--dnb-accent)' },
+                      disabled: isSecAsking,
+                      onClick: () => commitDelete('chief'),
+                    }, bi('✦ 删除并递助手', '✦ Delete & Tell Chief')),
+                  ),
           )
         : null,
       (isSecAsking || secReply)
@@ -280,13 +572,13 @@ export function PlanTab({
               'div',
               { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 } },
               h('span', { style: { fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-accent)' } },
-                isSecAsking ? '✦ 助手正在查资料准备解释…' : '✦ 助手解释'),
+                isSecAsking ? '✦ 助手正在查资料准备解答…' : '✦ 助手回复'),
               !isSecAsking
                 ? h('button', {
                     type: 'button',
                     className: 'dnb-icon-btn',
                     style: { width: 18, height: 18 },
-                    title: '收起解释',
+                    title: '收起回复',
                     onClick: () => setSecAnswers(prev => {
                       const copy = { ...prev }
                       delete copy[i]
@@ -308,7 +600,12 @@ export function PlanTab({
     onToggleStep: toggleStepDone,
     onExplainStep: (i, stepTitle) => void askLeadModel(buildExplainPrompt(stepTitle || (steps[i] && steps[i].text) || '', i), '咨询步骤含义'),
     onConsultStep: i => {
-      setConsultIdx(consultIdx === i ? -1 : i)
+      if (consultIdx === i && consultMode === 'ask') {
+        setConsultIdx(-1)
+      } else {
+        setConsultIdx(i)
+        setConsultMode('ask')
+      }
       setConsultDraft('')
     },
     onOpenStepMenu: (i, x, y) => setContextMenu({ stepIndex: i, x, y }),
@@ -323,16 +620,16 @@ export function PlanTab({
       setGoalMenuOpen(false)
     }
     const onKey = e => { if (e.key === 'Escape') close() }
-    document.addEventListener('click', close)
+    const timer = setTimeout(() => document.addEventListener('click', close), 0)
     document.addEventListener('keydown', onKey)
     return () => {
+      clearTimeout(timer)
       document.removeEventListener('click', close)
       document.removeEventListener('keydown', onKey)
     }
   }, [contextMenu, goalMenuOpen])
 
   const objCollapsed = Boolean(view.planObjCollapsed)
-  const handoffCollapsed = view.handoffSectionCollapsed !== false
 
   return h(
     'div',
@@ -382,7 +679,7 @@ export function PlanTab({
               {
                 className: 'dnb-bento-head-left',
                 style: { cursor: 'pointer' },
-                title: objCollapsed ? bi('展开完整 Bento 目标卡', 'Expand Bento goal card') : bi('收起上方详情', 'Collapse card'),
+                'data-cui-tip': objCollapsed ? bi('展开核心目标卡', 'Expand goal card') : bi('收起上方详情', 'Collapse card'),
                 onClick: () => patch({ planObjCollapsed: !objCollapsed }),
               },
               h(Icon, {
@@ -431,7 +728,7 @@ export function PlanTab({
                 type: 'button',
                 className: 'dnb-pill dnb-pill-accent',
                 style: { height: 22, padding: '0 8px', fontSize: 10.5, gap: 4 },
-                title: bi('按目标让主对话拆成步骤，再派给子代理做', 'Break goal into steps and assign subagents'),
+                title: bi('通过平滑递话让主对话拆成步骤，再派给子代理做（不打断当前执行）', 'Relay goal to main chat to break into steps without interrupting'),
                 onClick: () => {
                   if (typeof onTriggerPlanGraph === 'function') {
                     onTriggerPlanGraph(current)
@@ -446,14 +743,17 @@ export function PlanTab({
               }, h(Icon, { name: 'sparkles', size: 11 }), bi('拆成步骤', 'Break Down')),
               h(
                 'div',
-                { className: 'dnb-more-wrap' },
+                { className: 'dnb-more-wrap', onClick: e => e.stopPropagation() },
                 h('button', {
                   type: 'button',
                   className: 'dnb-pill',
                   style: { height: 22, padding: '0 6px', fontSize: 11 },
                   'data-active': goalMenuOpen ? '1' : '0',
                   title: bi('战报导出与目标解释', 'Report export & explain'),
-                  onClick: () => setGoalMenuOpen(v => !v),
+                  onClick: e => {
+                    e.stopPropagation()
+                    setGoalMenuOpen(v => !v)
+                  },
                 }, '⋯'),
                 goalMenuOpen
                   ? h(
@@ -802,325 +1102,57 @@ export function PlanTab({
     // ==================== Zone 3: Unified Progress Task Board ====================
     typeof renderUnifiedBoard === 'function' ? renderUnifiedBoard(stepApi) : null,
 
-    // ==================== Zone 4: Collapsible Cross-Session Handoff & Chief Deployment ====================
-    (() => {
-      const targets = Array.isArray(view.targets) ? view.targets : []
-      const options = [{ id: 'new', label: '新开一个窗口，把助手带过去' }].concat(
-        targets
-          .filter(item => item && item.id !== view.sessionId)
-          .map(item => ({
-            id: item.id,
-            label: [item.name || shortSession(item.id), timeLabel(item.lastSeen)].filter(Boolean).join(' · '),
-          })),
-      )
-      const target = options.some(i => i.id === view.target) ? view.target : 'new'
-      const policy = view.deployArchivePolicy || 'none'
-      const drawers = Array.isArray(view.archiveFolders) ? view.archiveFolders : []
-      const handoffObj = (board && board.handoff) || {}
-      const hMeta = view.handoffMeta || {}
-      const isPinned = Boolean(handoffObj.pinned || hMeta.pinned)
-      const isCustom = Boolean((handoffObj.customText && handoffObj.customText.trim()) || hMeta.isCustom)
-      const hSource = isCustom ? (handoffObj.source || hMeta.source || 'human') : 'auto'
-      const sourceBadge = hSource === 'human'
-        ? { label: bi('你改过', 'Edited'), tone: 'accent' }
-        : hSource === 'chief'
-          ? { label: bi('助手已更新', 'Chief updated'), tone: 'green' }
-          : { label: bi('自动生成', 'Auto'), tone: undefined }
-
-      const buildTransferOpts = () => ({
-        deployChief: true,
-        archiveTransferPolicy: policy,
-        archiveDrawer: policy === 'drawer' ? (view.deployDrawer || (drawers[0] && drawers[0].id) || 'inbox') : '',
-      })
-
-      return h(
-        'div',
-        { 'data-dnb-section': 'tasks-handoff' },
-        h(
-          AccCard,
-          {
-            open: !handoffCollapsed,
-            onToggle: () => patch({ handoffSectionCollapsed: !handoffCollapsed }),
-            className: 'dnb-handoff-card',
-          title: h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
-            h(Icon, { name: 'workflow', size: 12.5, style: { color: 'var(--dnb-amber)' } }),
-            bi('换新窗口接着做', 'Continue in New Window')),
-          headTitle: handoffCollapsed ? bi('展开换窗口交接设置', 'Expand handoff options') : bi('收起交接设置', 'Collapse handoff options'),
-          bodyStyle: { padding: 10, display: 'flex', flexDirection: 'column', gap: 8 },
-          badges: h('span', {
-            className: 'dnb-tag',
-            style: {
-              fontSize: 10,
-              background: sourceBadge.tone === 'accent'
-                ? 'var(--dnb-accent-soft)'
-                : sourceBadge.tone === 'green'
-                  ? 'var(--dnb-sage-soft)'
-                  : undefined,
-              color: sourceBadge.tone === 'accent'
-                ? 'var(--dnb-accent)'
-                : sourceBadge.tone === 'green'
-                  ? 'var(--dnb-sage)'
-                  : 'var(--dnb-text-3)',
-            },
-          }, sourceBadge.label),
-          actions: h('button', {
-            type: 'button',
-            className: 'dnb-mini-btn',
-            'data-tone': isPinned ? 'amber' : undefined,
-            title: isPinned
-              ? bi('已定住，更新不会盖掉你的修改；再点解锁', 'Pinned: updates keep your edits; click to unpin')
-              : bi('定住后，自动更新不会覆盖你的内容', 'Stop auto updates from overwriting your edits'),
-            onClick: () => void toggleHandoffPin(!isPinned),
-          }, h(Icon, { name: 'pin', size: 10.5 }), isPinned ? bi('已定住', 'Pinned') : bi('定住防改', 'Pin')),
-        },
-        h(
-          'div',
-          { style: { fontSize: 11, color: 'var(--dnb-text-2)' } },
-          bi('选要带去新窗口的档案。模型和规则会一起同步，强介入默认关闭保安全：', 'Pick archives to bring along. Settings sync too, with intervention off:'),
-        ),
-        h(
-          'div',
-          { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
-          [
-            { key: 'none', label: bi('不带档案', 'No archives') },
-            { key: 'mounted', label: bi('只带认知桌面的资料', 'Cognitive desktop only') },
-            { key: 'drawer', label: bi('带选中的分类抽屉', 'Selected folder') },
-            { key: 'all', label: bi('带本窗口全部档案', 'All window archives') },
-          ].map(p =>
-            h('button', {
-              key: p.key,
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-tone': policy === p.key ? 'accent' : undefined,
-              onClick: () => {
-                patch({ deployArchivePolicy: p.key })
-                if (p.key === 'drawer' && !view.archiveLoaded) void loadArchives(false)
-              },
-            }, p.label),
-          ),
-        ),
-        policy === 'drawer'
-          ? h('select', {
-              className: 'dnb-input',
-              style: { height: 30, padding: '0 24px 0 10px', borderRadius: 9, fontSize: 12 },
-              value: view.deployDrawer || ((drawers[0] && drawers[0].id) || 'inbox'),
-              onChange: e => patch({ deployDrawer: e.target.value }),
-            }, drawers.length
-              ? drawers.map(d => h('option', { key: d.id, value: d.id }, `${d.label} (${d.count || 0} 份)`))
-              : [h('option', { key: 'inbox', value: 'inbox' }, '未分类收件箱（加载中…）')])
-          : null,
-        h(
-          'div',
-          { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-          h('button', {
-            type: 'button',
-            className: 'dnb-primary-btn',
-            style: { flex: 1, height: 30, fontSize: 11.5, gap: 5 },
-            disabled: Boolean(view.handoffBusy),
-            onClick: () => void requestTransferWithGuard('create', buildTransferOpts()),
-          }, h(Icon, { name: 'workflow', size: 12 }), bi('新开窗口接着做', 'Open New Window & Continue')),
-          h('button', {
-            type: 'button',
-            className: 'dnb-pill',
-            style: { height: 30, padding: '0 10px', fontSize: 11.5 },
-            disabled: Boolean(view.handoffBusy),
-            onClick: async () => {
-              const text = store.handoffText || (await loadHandoff())?.text || ''
-              if (text) copyText(text, bi('交接单已复制', 'Handoff copied'))
-            },
-          }, h(Icon, { name: 'copy', size: 12 }), bi('复制交接单', 'Copy Handoff')),
-        ),
-        h(
-          'div',
-          { style: { display: 'flex', gap: 6 } },
-          h('select', {
-            className: 'dnb-input',
-            style: { flex: 1, height: 30, padding: '0 24px 0 10px', borderRadius: 99, fontSize: 12 },
-            value: target,
-            onChange: e => patch({ target: e.target.value }),
-          }, options.map(i => h('option', { key: i.id, value: i.id }, i.label))),
-          h('button', {
-            type: 'button',
-            className: 'dnb-pill dnb-pill-accent',
-            style: { height: 28, padding: '0 10px', fontSize: 11.5 },
-            disabled: Boolean(view.handoffBusy),
-            onClick: () => void requestTransferWithGuard(target === 'new' ? 'create' : target, buildTransferOpts()),
-          }, '发到选中窗口'),
-        ),
-        h(
-          'div',
-          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
-          h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 5 } },
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              'data-tone': view.handoffEditing ? 'accent' : undefined,
-              onClick: async () => {
-                if (view.handoffEditing) {
-                  patch({ handoffEditing: false })
-                  return
-                }
-                const res = await loadHandoff()
-                const curText = (res && res.text) || store.handoffText || ''
-                patch({ handoffEditing: true, handoffDraft: curText })
-                setShowHandoffPreview(false)
-              },
-            }, view.handoffEditing ? bi('收起编辑', 'Done') : h(React.Fragment, null, h(Icon, { name: 'edit', size: 10.5 }), bi('修改交接单', 'Edit Handoff'))),
-            h('button', {
-              type: 'button',
-              className: 'dnb-mini-btn',
-              onClick: () => {
-                const nextShow = !showHandoffPreview
-                setShowHandoffPreview(nextShow)
-                if (nextShow) void loadHandoff()
-              },
-            }, showHandoffPreview ? '收起预览' : '预览交接单'),
-            isCustom
-              ? h('button', {
-                  type: 'button',
-                  className: 'dnb-mini-btn',
-                  title: '放弃你的修改，改回自动生成',
-                  onClick: () => void resetHandoffAuto(),
-                }, '↺ 改回自动生成')
-              : null,
-          ),
-          view.transferNote
-            ? h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)' } }, view.transferNote)
-            : null,
-        ),
-        view.handoffEditing
-          ? h(
-              'div',
-              { style: { display: 'flex', flexDirection: 'column', gap: 6, marginTop: 2 } },
-              h('textarea', {
-                className: 'dnb-input',
-                rows: 8,
-                style: {
-                  width: '100%',
-                  fontSize: 11.5,
-                  lineHeight: 1.5,
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                  resize: 'vertical',
-                  padding: '8px 10px',
-                },
-                value: view.handoffDraft || '',
-                placeholder: '在这里改交接单（支持 Markdown）。点下方「保存并定住」就不怕被覆盖…',
-                onChange: e => patch({ handoffDraft: e.target.value }),
-              }),
-              h(
-                'div',
-                { style: { display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' } },
-                h('button', {
-                  type: 'button',
-                  className: 'dnb-pill',
-                  style: { height: 26, padding: '0 10px', fontSize: 11 },
-                  onClick: () => patch({ handoffEditing: false }),
-                }, '取消'),
-                h('button', {
-                  type: 'button',
-                  className: 'dnb-pill dnb-pill-accent',
-                  style: { height: 26, padding: '0 10px', fontSize: 11 },
-                  onClick: () => void saveHandoffCustom(view.handoffDraft, false),
-                }, '保存修改'),
-                h('button', {
-                  type: 'button',
-                  className: 'dnb-primary-btn',
-                  style: { height: 26, padding: '0 11px', fontSize: 11, background: 'var(--dnb-amber)', color: '#181410', fontWeight: 600, gap: 4 },
-                  onClick: () => void saveHandoffCustom(view.handoffDraft, true),
-                }, h(Icon, { name: 'pin', size: 11 }), bi('保存并定住', 'Save & Pin')),
-              ),
-            )
-          : null,
-        showHandoffPreview && !view.handoffEditing
-          ? h('pre', { className: 'dnb-pre', style: { maxHeight: 170, marginTop: 2 } }, view.handoffText || '加载中…')
-          : null,
-        ),
-      )
-    })(),
-
-    // Upgraded Step Consultation & Action Context Menu
+    // Concise Step Context Menu (3 focused actions: Add Subagent / Mark Status / Delete)
     contextMenu && contextMenu.stepIndex !== undefined
       ? (() => {
           const idx = contextMenu.stepIndex
           const s = steps[idx]
-          const stepTitle = String((s && s.text) || '').slice(0, 80)
           const isDone = Boolean(s && s.done)
           return h(
-            'div',
+            FixedContextMenu,
             {
-              className: 'dnb-menu',
-              style: {
-                minWidth: 214,
-                left: Math.min(contextMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 800) - 226),
-                top: Math.min(contextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 600) - 240),
-              },
+              x: contextMenu.x,
+              y: contextMenu.y,
+              minWidth: 196,
+              estHeight: 140,
+              'data-cui-step-menu': '1',
             },
             h('div', {
               className: 'dnb-menu-item',
-              style: { color: 'var(--dnb-accent)', fontWeight: 600 },
-              onClick: () => {
-                setContextMenu(null)
-                void askLeadModel(buildExplainPrompt(stepTitle, idx), '咨询步骤含义')
-              },
-            }, h(Icon, { name: 'sparkles', size: 13 }), '这条是什么意思 / 为什么有这步'),
-            h('div', {
-              className: 'dnb-menu-item',
-              onClick: () => {
-                setContextMenu(null)
-                void askStepViaChief(idx, stepTitle)
-              },
-            }, '✦ 让助手解释（不打断主对话）'),
-            h('div', {
-              className: 'dnb-menu-item',
+              'data-cui-step-menu-subagent': '1',
               onClick: () => {
                 setContextMenu(null)
                 setConsultIdx(idx)
+                setConsultMode('subagent')
                 setConsultDraft('')
+                setSubagentName('')
+                setSubagentProvider('spawn')
+                setSubagentBusy(false)
               },
-            }, '💬 对这一步随便提问…'),
+            }, bi('添加子代理', 'Add Subagent')),
             h('div', {
               className: 'dnb-menu-item',
-              style: { borderTop: '1px solid var(--dnb-border)', marginTop: 3, paddingTop: 6 },
+              'data-cui-step-menu-toggle': '1',
               onClick: () => {
                 setContextMenu(null)
-                const q = isDone
-                  ? `小任务板第 ${idx + 1} 步「${stepTitle}」已标记完成，请简明告诉我这一步具体查出了什么结论、改了哪里？`
-                  : `小任务板第 ${idx + 1} 步「${stepTitle}」目前进展如何，有没有遇到卡点？`
-                void askLeadModel(q, '询问步骤进展')
+                setConsultIdx(idx)
+                setConsultMode('toggle')
+                setConsultDraft('')
               },
-            }, isDone ? '问这一步改了什么' : '问这一步做到哪了'),
-            isDone
-              ? h('div', {
-                  className: 'dnb-menu-item',
-                  onClick: () => {
-                    setContextMenu(null)
-                    const next = keepIds(steps)
-                    next[idx] = { ...next[idx], done: false }
-                    pushSteps(next)
-                  },
-                }, '改回未完成')
-              : h('div', {
-                  className: 'dnb-menu-item',
-                  onClick: () => {
-                    setContextMenu(null)
-                    void askLeadModel(
-                      `请核验小任务板第 ${idx + 1} 步「${stepTitle}」是否已完成，若已完成请勾选并记录验证依据。`,
-                      '核验勾选步骤',
-                    )
-                  },
-                }, '让 AI 检查并标完成'),
+            }, isDone
+              ? bi('标记为未完成（可递话）', 'Mark Incomplete (or Tell)')
+              : bi('标记为已完成（可递话）', 'Mark Complete (or Tell)')),
             h('div', {
               className: 'dnb-menu-item',
+              'data-cui-step-menu-delete': '1',
               style: { color: '#ff453a', borderTop: '1px solid var(--dnb-border)', marginTop: 3, paddingTop: 6 },
               onClick: () => {
                 setContextMenu(null)
-                const next = keepIds(steps)
-                next.splice(idx, 1)
-                pushSteps(next)
+                setConsultIdx(idx)
+                setConsultMode('delete')
+                setConsultDraft('')
               },
-            }, '删除步骤'),
+            }, bi('删除步骤（可递话）', 'Delete Step (or Tell)')),
           )
         })()
       : null,

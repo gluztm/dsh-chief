@@ -7,7 +7,7 @@
 
 import { normalizeHttpEndpointUrl } from './state-schema.js'
 import { loadChiefState } from './chief.js'
-import { activateChiefSession } from './chief-state.js'
+import { activateChiefSession, getMissionWorkspace, resolveMissionKey } from './chief-state.js'
 import {
   resolveProjectKey,
   getTakenOutArchivesForSession,
@@ -61,6 +61,10 @@ import {
   handleExtensionsStatus,
   handleExtensionsControl,
 } from './api-handlers-v260.js'
+import {
+  handleMissions,
+  handleSttProbe,
+} from './api-handlers-v300.js'
 
 export function createApiRoutes(deps) {
 
@@ -146,27 +150,28 @@ export function createApiRoutes(deps) {
 
   function collectDeskItemsForUi(runtime, rootId, cabinetId = '') {
     if (!rootId) return []
+    const logicalRoot = resolveMissionKey(rootId)
     const targetOpt = archiveTarget(runtime, rootId, { cabinetId, vaultScope: 'session' })
     const estTokens = (it) => Math.max(24, Math.round((String((it && it.title) || '').length + String((it && it.summary) || '').length + String((it && it.body) || '').length) / 2.6))
     const out = []
     try {
-      for (const it of getTakenOutArchivesForSession(rootId, targetOpt)) {
+      for (const it of getTakenOutArchivesForSession(logicalRoot, targetOpt)) {
         out.push({ id: it.id, scope: 'session', title: it.title, summary: it.summary || '', folder: it.folder || 'inbox', paperclip: it.paperclip || 'silver', tokens: estTokens(it) })
       }
     } catch {}
     try {
       const gOpt = archiveTarget(runtime, rootId, { cabinetId: '', vaultScope: 'global' })
-      for (const it of getTakenOutGlobalForSession(rootId, gOpt)) {
+      for (const it of getTakenOutGlobalForSession(logicalRoot, gOpt)) {
         out.push({ id: it.id, scope: 'global', title: it.title, summary: it.summary || '', folder: it.folder || 'coords', paperclip: it.paperclip || 'silver', tokens: estTokens(it) })
       }
     } catch {}
     try {
       const st = loadChiefState()
-      const ws = st && st.workspaces && st.workspaces[rootId]
+      const ws = getMissionWorkspace(st, rootId)
       const flippedIds = ws && Array.isArray(ws.flippedPrecipitatedIds) ? ws.flippedPrecipitatedIds : []
       if (flippedIds.length) {
         const pk = resolveProjectKey(targetOpt.cwd)
-        for (const it of getFlippedOutPrecipitatedForSession(pk, rootId, true, targetOpt)) {
+        for (const it of getFlippedOutPrecipitatedForSession(pk, logicalRoot, true, targetOpt)) {
           out.push({ id: it.id, scope: 'precipitated', title: it.title, summary: it.summary || '', folder: it.category || 'contracts', paperclip: 'gold', tokens: estTokens(it) })
         }
       }
@@ -614,6 +619,20 @@ export function createApiRoutes(deps) {
         handler: async (req, res) => {
           if (!guard(req, res)) return
           return handleExtensionsControl(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/missions',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleMissions(ctx, req, res)
+        },
+      },
+      {
+        path: API + '/stt/probe',
+        handler: async (req, res) => {
+          if (!guard(req, res)) return
+          return handleSttProbe(ctx, req, res)
         },
       },
     ]

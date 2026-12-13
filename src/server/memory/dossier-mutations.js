@@ -91,7 +91,7 @@ export function removeWatchEntry(store, id, vaultScope = '') {
 }
 
 export function mutateDesktopPinState(op, payload, effectiveTarget, baseOpts) {
-  const sid = cleanRootSessionId(payload.rootSessionId || payload.session || effectiveTarget.rootSessionId)
+  const sid = cleanRootSessionId(effectiveTarget.rootSessionId || baseOpts.rootSessionId || payload.rootSessionId || payload.session)
   if (!sid) return { ok: false, error: '当前未绑定对话会话，无法操作认知桌面' }
   const id = str(payload.archiveId || payload.id, '').trim()
   const targetScope = normalizeVaultScope(payload.vaultScope || payload.scope || effectiveTarget.vaultScope) === 'global' ? 'global' : 'session'
@@ -246,7 +246,7 @@ export function mutateArchive(payload = {}, targetOpt) {
   const op = str(payload.op, 'save').trim()
   const baseOpts = resolveTargetOpts(targetOpt)
   const vaultScope = normalizeVaultScope(payload.vaultScope || payload.scope || baseOpts.vaultScope)
-  const rootSessionId = cleanRootSessionId(payload.rootSessionId || payload.session || baseOpts.rootSessionId)
+  const rootSessionId = cleanRootSessionId(baseOpts.rootSessionId || payload.rootSessionId || payload.session)
   const effectiveTarget = {
     ...baseOpts,
     cwd: str(payload.cwd, baseOpts.cwd),

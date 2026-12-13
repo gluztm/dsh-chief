@@ -235,6 +235,9 @@ export const CSS_SKINS_SURFACES = `
   @media (max-width: 380px) {
     .dnb-diy-slider-grid { grid-template-columns: 1fr; }
   }
+  .dnb-panel.dnb-dock .dnb-diy-slider-grid {
+    grid-template-columns: 1fr;
+  }
   .dnb-diy-slider-row {
     display: flex;
     align-items: center;

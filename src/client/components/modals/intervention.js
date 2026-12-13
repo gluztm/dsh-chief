@@ -630,8 +630,8 @@ export function AutoPilotConfirmModal({ view }) {
         h('div', null,
           h('strong', null, bi('3. 自动休眠：', '3. Auto-pause & spending cap: ')),
           bi(
-            '闲置 15 分钟、任务全部完结或触发费用上限时，自动切回「⏸ 关停」。',
-            'Switches back to ⏸ Off after 15m idle with no open tasks, or right away if the budget cap is reached.',
+            '空闲超时、目标达成或用量达到上限时自动停止。',
+            'Switches back to ⏸ Off after the idle timeout with no open tasks, or right away if the budget cap is reached.',
           ),
         ),
       ),
@@ -665,6 +665,10 @@ export function AutoPilotConfirmModal({ view }) {
 
 export function AwayPresetConfirmModal({ view }) {
   if (!view.awayPresetModalOpen) return null
+  const idleMs = Number(view.chiefMeta?.managedIdleTimeoutMs) || 900000
+  const idleTime = idleMs < 60000
+    ? bi(Math.ceil(idleMs / 1000) + ' 秒', Math.ceil(idleMs / 1000) + ' s')
+    : bi(Number((idleMs / 60000).toFixed(2)) + ' 分钟', Number((idleMs / 60000).toFixed(2)) + ' min')
   const agreed = Boolean(view.awayPresetAgreed)
   const busy = Boolean(view.chiefRiskBusy)
   return h(
@@ -699,10 +703,10 @@ export function AwayPresetConfirmModal({ view }) {
         h(
           'ul',
           { style: { margin: '0 0 0 18px', padding: 0, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--dnb-text)' } },
-          h('li', null, bi('权限升到 L3 · 参谋长模式（可自动调度对话和子代理、断线续跑）', 'Permission: L3 · Chief (auto-guides chats, subagents, and resumes)')),
-          h('li', null, bi('工作方式切到 🤖 托管（后台盯进度，有空整理资料，闲置 15 分钟自动停）', 'Run mode: 🤖 Managed (watches progress, tidies archives, auto-pauses after 15m idle)')),
+          h('li', null, bi('参谋长可自主改文件、分派任务和断线恢复', 'Chief can edit files, assign tasks and resume work')),
+          h('li', null, bi(`空闲 ${idleTime} 后检查是否停止，持续工作可超过此时长`, `Checks for shutdown after ${idleTime} idle. Active work may run longer.`)),
           h('li', null, bi('对话满 80% 自动压缩，并保持 🛡️ 安全拦截生效', 'Auto-compacts at 80% context with 🛡️ Safety Block active')),
-          h('li', null, bi('设置费用上限（30 次调用或 300K Tokens 自动停），关键节点发桌面通知', 'Stops at budget limit (30 calls or 300K tokens) and sends desktop alerts')),
+          h('li', null, bi('托管上限为 30 次调用或 30 万 Token，另计外部工具用量', 'Stops at budget limit (30 calls or 300K tokens) and sends desktop alerts')),
         ),
       ),
       h(
