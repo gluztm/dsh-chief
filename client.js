@@ -1078,6 +1078,15 @@ window.__ModuleLoader__.load({
       return clean
     }
 
+    function clearSavedCustomSkin() {
+      try {
+        if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
+          localStorage.removeItem(CUSTOM_SKIN_STORAGE_KEY)
+        }
+      } catch {}
+      return normalizeCustomSkinConfig(DEFAULT_CUSTOM_SKIN)
+    }
+
     function diyHexToRgb(hex) {
       const clean = sanitizeCustomHex(hex, '#8b7cf6').slice(1)
       return {
@@ -3169,7 +3178,30 @@ window.__ModuleLoader__.load({
       } catch {}
     }
 
-    function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = undefined, syncServer = true } = {}) {
+    function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = undefined, syncServer = true, nextUiSkin = undefined } = {}) {
+      if (nextPartial === null) {
+        const resetCfg = clearSavedCustomSkin()
+        void deleteCustomWallpaperBlob()
+        applyCustomSkinStyle(resetCfg)
+        patch({ customSkin: resetCfg })
+        const normalizedNextSkin = nextUiSkin ? normalizeUiSkin(nextUiSkin) : ''
+        const targetSkin = (normalizedNextSkin && normalizedNextSkin !== 'custom')
+          ? normalizedNextSkin
+          : (store.uiSkin === 'custom' ? DEFAULT_UI_SKIN : '')
+        if (targetSkin) {
+          saveUiSkin(targetSkin, { syncServer: false })
+        }
+        if (syncServer) {
+          runtimeRefs.localSkinChangedAt = Date.now()
+          if (typeof runtimeRefs.syncThemeToServer === 'function') {
+            runtimeRefs.syncThemeToServer({
+              customSkin: null,
+              ...(targetSkin ? { uiSkin: targetSkin } : {}),
+            })
+          }
+        }
+        return null
+      }
       const prev = store.customSkin || {}
       const baseMerged = { ...prev, ...(nextPartial || {}), updatedAt: (nextPartial && Number(nextPartial.updatedAt)) || Date.now() }
       if (wallpaperBlob && typeof Blob !== 'undefined' && wallpaperBlob instanceof Blob) {
@@ -3211,6 +3243,10 @@ window.__ModuleLoader__.load({
         void deleteCustomWallpaperBlob()
       }
       return clean
+    }
+
+    function clearCustomSkin(options = {}) {
+      return saveCustomSkin(null, options)
     }
 
     function openThemeStudio(subTab = '') {
@@ -43051,6 +43087,7 @@ window.__ModuleLoader__.load({
       const [jsonBoxOpen, setJsonBoxOpen] = React.useState(false)
       const [jsonImportText, setJsonImportText] = React.useState('')
 
+      const entrySnapshotRef = React.useRef(null)
       const snapshotRef = React.useRef(null)
       const savedInSessionRef = React.useRef(false)
       const previewingCustomRef = React.useRef(!embedded)
@@ -43067,15 +43104,23 @@ window.__ModuleLoader__.load({
         draftPreviewUrlRef.current = ''
       }
 
-      const restoreSnapshot = () => {
+      const restoreSnapshot = (force = false) => {
         pendingBlobRef.current = null
         revokeDraftPreviewUrl()
-        const snap = snapshotRef.current
-        if (snap && (previewingCustomRef.current || !embedded)) {
-          applyCustomSkinStyle(snap.prevCustom)
-          applyDomSkinAttr(snap.prevSkin)
-          patch({ customSkin: snap.prevCustom })
-          saveUiSkin(snap.prevSkin)
+        const snap = force ? (entrySnapshotRef.current || snapshotRef.current) : snapshotRef.current
+        if (snap && (force || previewingCustomRef.current || !embedded)) {
+          if (force && snap.prevSkin !== 'custom' && !snap.hadCustom && (savedInSessionRef.current || (view && view.uiSkin === 'custom'))) {
+            saveCustomSkin(null, { nextUiSkin: snap.prevSkin })
+            applyDomSkinAttr(snap.prevSkin)
+          } else if (force && savedInSessionRef.current && snap.prevSkin === 'custom') {
+            saveCustomSkin(snap.prevCustom, { activate: true })
+            applyDomSkinAttr('custom')
+          } else {
+            applyCustomSkinStyle(snap.prevCustom)
+            applyDomSkinAttr(snap.prevSkin)
+            patch({ customSkin: snap.prevCustom })
+            saveUiSkin(snap.prevSkin)
+          }
         }
         previewingCustomRef.current = false
       }
@@ -43084,7 +43129,9 @@ window.__ModuleLoader__.load({
         if (!active) return undefined
         const prevSkin = (view && view.uiSkin) || 'glass'
         const prevCustom = normalizeCustomSkinConfig(view && view.customSkin)
-        snapshotRef.current = { prevSkin, prevCustom }
+        const hadCustom = prevSkin === 'custom' && Number(prevCustom && prevCustom.updatedAt) > 0
+        entrySnapshotRef.current = { prevSkin, prevCustom, hadCustom }
+        snapshotRef.current = { prevSkin, prevCustom, hadCustom }
         savedInSessionRef.current = false
         const startPreview = !embedded || prevSkin === 'custom'
         previewingCustomRef.current = startPreview
@@ -43102,7 +43149,7 @@ window.__ModuleLoader__.load({
           applyCustomSkinStyle(prevCustom)
         }
         return () => {
-          if (!savedInSessionRef.current) restoreSnapshot()
+          if (!savedInSessionRef.current) restoreSnapshot(false)
         }
       }, [active])
 
@@ -43140,8 +43187,8 @@ window.__ModuleLoader__.load({
       if (!active) return null
 
       const cancelAndClose = () => {
+        restoreSnapshot(true)
         savedInSessionRef.current = false
-        restoreSnapshot()
         if (typeof onRequestClose === 'function') onRequestClose()
       }
 
@@ -78409,6 +78456,115 @@ window.__ModuleLoader__.load({
       return false
     }
 
+    const CUI_DIY_PREV_SKIN_STORAGE_KEY = 'dsh-chief:diy-prev-skin-v1'
+    const cuiDiyPreApplySnapshots = new Map()
+
+    function readSessionPreApplyMap() {
+      try {
+        if (typeof sessionStorage === 'undefined' || typeof sessionStorage.getItem !== 'function') return {}
+        const raw = sessionStorage.getItem(CUI_DIY_PREV_SKIN_STORAGE_KEY)
+        if (!raw) return {}
+        const parsed = JSON.parse(raw)
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+      } catch {
+        return {}
+      }
+    }
+
+    function writeSessionPreApplyMap(mapObj) {
+      try {
+        if (typeof sessionStorage === 'undefined') return
+        const keys = Object.keys(mapObj || {})
+        if (!keys.length) {
+          if (typeof sessionStorage.removeItem === 'function') sessionStorage.removeItem(CUI_DIY_PREV_SKIN_STORAGE_KEY)
+          return
+        }
+        if (typeof sessionStorage.setItem === 'function') {
+          sessionStorage.setItem(CUI_DIY_PREV_SKIN_STORAGE_KEY, JSON.stringify(mapObj))
+        }
+      } catch {}
+    }
+
+    function toSessionSafeSnapshot(snap) {
+      if (!snap || typeof snap !== 'object') return null
+      if (!snap.customSkin || typeof snap.customSkin !== 'object') return { ...snap, customSkin: null }
+      const cs = { ...snap.customSkin }
+      if (typeof cs.bgImageUrl === 'string' && (cs.bgImageUrl.startsWith('data:') || cs.bgImageUrl.startsWith('blob:'))) {
+        cs.bgImageUrl = ''
+      }
+      return { ...snap, customSkin: cs }
+    }
+
+    function cuiDiyCapturePreApplySnapshot(slot, view) {
+      const key = slot === 'wallpaper' ? 'wallpaper' : 'preset'
+      const activeSkin = String((view && view.uiSkin) || '').trim() || 'classic'
+      const hadCustom = activeSkin === 'custom'
+      const snap = {
+        uiSkin: activeSkin,
+        hadCustom,
+        customSkin: hadCustom && view && view.customSkin ? { ...view.customSkin } : null,
+      }
+      cuiDiyPreApplySnapshots.set(key, snap)
+      const stored = readSessionPreApplyMap()
+      stored[key] = toSessionSafeSnapshot(snap)
+      writeSessionPreApplyMap(stored)
+      return snap
+    }
+
+    function cuiDiyConsumePreApplySnapshot(slot) {
+      const key = slot === 'wallpaper' ? 'wallpaper' : 'preset'
+      const memSnap = cuiDiyPreApplySnapshots.get(key) || null
+      cuiDiyPreApplySnapshots.delete(key)
+      const stored = readSessionPreApplyMap()
+      const diskSnap = stored[key] && typeof stored[key] === 'object' ? stored[key] : null
+      if (Object.prototype.hasOwnProperty.call(stored, key)) {
+        delete stored[key]
+        writeSessionPreApplyMap(stored)
+      }
+      return memSnap || diskSnap || null
+    }
+
+    function cuiDiyClearPreApplySnapshots() {
+      cuiDiyPreApplySnapshots.clear()
+      writeSessionPreApplyMap({})
+    }
+
+    function cuiDiyUnapplyPreset(view, v3Theme = CUI_DEFAULT_THEME) {
+      const snap = cuiDiyConsumePreApplySnapshot('preset')
+      if (snap && snap.hadCustom && snap.customSkin) {
+        saveCustomSkin({ ...snap.customSkin, updatedAt: Date.now() }, { activate: true })
+        return { restored: 'custom', uiSkin: 'custom' }
+      }
+      const targetSkin = (snap && snap.uiSkin && snap.uiSkin !== 'custom')
+        ? snap.uiSkin
+        : cuiSkinFromTheme(v3Theme)
+      saveCustomSkin(null, { nextUiSkin: targetSkin })
+      return { restored: 'base', uiSkin: targetSkin }
+    }
+
+    function cuiDiyUnapplyWallpaper(view, v3Theme = CUI_DEFAULT_THEME) {
+      const snap = cuiDiyConsumePreApplySnapshot('wallpaper')
+      if (snap && !snap.hadCustom) {
+        const targetSkin = (snap.uiSkin && snap.uiSkin !== 'custom')
+          ? snap.uiSkin
+          : cuiSkinFromTheme(v3Theme)
+        saveCustomSkin(null, { nextUiSkin: targetSkin })
+        return { restored: 'base', uiSkin: targetSkin }
+      }
+      if (snap && snap.hadCustom && snap.customSkin) {
+        saveCustomSkin({ ...snap.customSkin, updatedAt: Date.now() }, { activate: true })
+        return { restored: 'custom', uiSkin: 'custom' }
+      }
+      saveCustomSkin({
+        bgImageUrl: '',
+        bgImageStorage: '',
+        bgImageMeta: null,
+        bgGradient: '',
+        bgImageEnabled: false,
+      }, { activate: true })
+      return { restored: 'cleared-wallpaper', uiSkin: 'custom' }
+    }
+
     function cuiDiyBuildWallpaperBundle(view, draftSkin = null) {
       const src = (draftSkin && typeof draftSkin === 'object') ? draftSkin : ((view && view.customSkin) || {})
       const httpsUrl = (src.bgImageUrl && String(src.bgImageUrl).startsWith('https://')) ? String(src.bgImageUrl) : ''
@@ -78880,6 +79036,7 @@ window.__ModuleLoader__.load({
 
       const handleApplyPreset = preset => {
         if (!preset) return
+        cuiDiyCapturePreApplySnapshot('preset', view)
         const cur = (view && view.customSkin) || {}
         const saved = saveCustomSkin({
           ...cur,
@@ -78887,6 +79044,13 @@ window.__ModuleLoader__.load({
           source: 'manual',
         }, { activate: true })
         patch({ notice: bi(`已应用色板「${saved.name || preset.zh}」`, `Applied "${saved.name || preset.en}"`) })
+      }
+
+      const handleUnapplyPreset = preset => {
+        cuiDiyUnapplyPreset(view, v3Theme)
+        const labelZh = (preset && preset.zh) || '预设'
+        const labelEn = (preset && preset.en) || labelZh
+        patch({ notice: bi(`已取消应用色板「${labelZh}」，已恢复应用前配色`, `Unapplied "${labelEn}", restored previous colors`) })
       }
 
       const handleRemixPreset = preset => {
@@ -78902,6 +79066,7 @@ window.__ModuleLoader__.load({
 
       const handleApplyWallpaper = wp => {
         if (!wp) return
+        cuiDiyCapturePreApplySnapshot('wallpaper', view)
         const cur = (view && view.customSkin) || {}
         const hasCustomColors = Boolean(cur && cur.accentHex)
         const baseColors = hasCustomColors ? cur : CUI_DIY_COLOR_PRESETS[0].diySeed
@@ -78921,6 +79086,13 @@ window.__ModuleLoader__.load({
           source: 'manual',
         }, { activate: true })
         patch({ notice: bi(`已应用壁纸「${wp.name || saved.name}」（保留当前配色）`, `Applied wallpaper "${wp.nameEn || wp.name}" (palette kept)`) })
+      }
+
+      const handleUnapplyWallpaper = wp => {
+        cuiDiyUnapplyWallpaper(view, v3Theme)
+        const labelZh = (wp && (wp.name || wp.id)) || '壁纸'
+        const labelEn = (wp && (wp.nameEn || wp.name || wp.id)) || labelZh
+        patch({ notice: bi(`已取消应用壁纸「${labelZh}」`, `Unapplied wallpaper "${labelEn}"`) })
       }
 
       const handleRemixWallpaper = wp => {
@@ -79508,13 +79680,12 @@ window.__ModuleLoader__.load({
                               }, bi('微调', 'Remix')),
                               h('button', {
                                 type: 'button',
-                                className: 'cui-btn',
+                                className: isActive ? 'dnb-mini-btn' : 'cui-btn',
                                 'data-tone': isActive ? undefined : 'primary',
-                                'data-cui-diy-apply-preset': entry.id,
-                                disabled: isActive,
+                                ...(isActive ? { 'data-cui-diy-unapply-preset': entry.id } : { 'data-cui-diy-apply-preset': entry.id }),
                                 style: { height: 24, padding: '0 9px', fontSize: 11 },
-                                onClick: () => handleApplyPreset(preset),
-                              }, isActive ? bi('已应用', 'Active') : bi('应用', 'Apply')))),
+                                onClick: () => (isActive ? handleUnapplyPreset(preset) : handleApplyPreset(preset)),
+                              }, isActive ? bi('取消应用', 'Unapply') : bi('应用', 'Apply')))),
                         )
                       }
 
@@ -79550,13 +79721,12 @@ window.__ModuleLoader__.load({
                               }, bi('微调', 'Tune')),
                               h('button', {
                                 type: 'button',
-                                className: 'cui-btn',
+                                className: isActive ? 'dnb-mini-btn' : 'cui-btn',
                                 'data-tone': isActive ? undefined : 'primary',
-                                'data-cui-diy-apply-wallpaper': entry.id,
-                                disabled: isActive,
+                                ...(isActive ? { 'data-cui-diy-unapply-wallpaper': entry.id } : { 'data-cui-diy-apply-wallpaper': entry.id }),
                                 style: { height: 24, padding: '0 9px', fontSize: 11 },
-                                onClick: () => handleApplyWallpaper(wp),
-                              }, isActive ? bi('已应用', 'Active') : bi('用壁纸', 'Apply')))),
+                                onClick: () => (isActive ? handleUnapplyWallpaper(wp) : handleApplyWallpaper(wp)),
+                              }, isActive ? bi('取消应用', 'Unapply') : bi('用壁纸', 'Apply')))),
                         )
                       }
 
@@ -79720,7 +79890,9 @@ window.__ModuleLoader__.load({
                               'data-cui-diy-restore-base': '1',
                               'data-cui-tip': bi('清除叠加色板与壁纸，恢复当前基础主题原色', 'Clear palette & wallpaper overlay'),
                               onClick: () => {
-                                if (onSelectV3Theme) onSelectV3Theme(v3Theme)
+                                cuiDiyClearPreApplySnapshots()
+                                cuiSaveTheme(v3Theme)
+                                saveCustomSkin(null, { nextUiSkin: cuiSkinFromTheme(v3Theme) })
                                 patch({ notice: bi('已还原基础主题原色', 'Restored base colors') })
                               },
                             }, bi('还原原色', 'Reset'))

@@ -529,7 +529,162 @@ async function run() {
     assert.ok(builtClient.includes('唤醒对话'), 'M10: client.js includes one-click wake chat action')
     assert.equal(builtClient.includes('\u505a\u68a6'), false, 'M9: client.js zero banned term')
 
-    console.log('V300_MISSION_GATE OK (M1-M10 = 10/10)')
+    // M11: Issue #13 — DIY Workshop preset/wallpaper unapply, snapshot rollback & saveCustomSkin(null)
+    const workshopSrc = fs.readFileSync(path.join(PKG, 'src/client/v3/diy-workshop.js'), 'utf8')
+    const themeDiySrc = fs.readFileSync(path.join(PKG, 'src/client/components/modals/theme-diy.js'), 'utf8')
+    assert.ok(workshopSrc.includes('data-cui-diy-unapply-preset'), 'M11: diy-workshop.js exposes unapply-preset trigger')
+    assert.ok(workshopSrc.includes('data-cui-diy-unapply-wallpaper'), 'M11: diy-workshop.js exposes unapply-wallpaper trigger')
+    assert.equal(workshopSrc.includes('disabled: isActive'), false, 'M11: active preset/wallpaper cards are never disabled')
+    assert.ok(themeDiySrc.includes('entrySnapshotRef') && themeDiySrc.includes('restoreSnapshot(true)'), 'M11: theme-diy.js preserves entrySnapshotRef and forces rollback on cancelAndClose')
+    assert.ok(builtClient.includes('data-cui-diy-unapply-preset') && builtClient.includes('data-cui-diy-unapply-wallpaper'), 'M11: built client.js includes unapply preset & wallpaper attrs')
+
+    const schemaMediaMod = await import(modUrl('src/server/core/schema-media-ext.js'))
+    assert.equal(schemaMediaMod.normalizeServerCustomSkin(null), null, 'M11: server normalizeServerCustomSkin(null) clears customSkin')
+
+    const customThemeMod = await import(modUrl('src/client/custom-theme.js'))
+    const clientStoreMod = await import(modUrl('src/client/store.js'))
+    const workshopMod = await import(modUrl('src/client/v3/diy-workshop.js'))
+
+    const mkMemStorage = () => {
+      const m = new Map()
+      return {
+        getItem: k => (m.has(String(k)) ? m.get(String(k)) : null),
+        setItem: (k, v) => { m.set(String(k), String(v)) },
+        removeItem: k => { m.delete(String(k)) },
+        clear: () => { m.clear() },
+      }
+    }
+    const prevLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    const prevSessionStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+    const prevSyncTheme = clientStoreMod.runtimeRefs.syncThemeToServer
+    const prevStoreUiSkin = clientStoreMod.store.uiSkin
+    const prevStoreCustomSkin = clientStoreMod.store.customSkin
+    const syncedPatches = []
+    try {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: mkMemStorage() })
+      Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, writable: true, value: mkMemStorage() })
+      clientStoreMod.runtimeRefs.syncThemeToServer = (payload) => { syncedPatches.push(payload) }
+
+      const eyeCarePreset = workshopMod.CUI_DIY_COLOR_PRESETS[0]
+      assert.ok(eyeCarePreset && eyeCarePreset.diySeed, 'M11: eye-care preset seed exists')
+
+      // Case 1: Base theme -> apply preset -> unapply preset
+      clientStoreMod.saveUiSkin('editorial', { syncServer: false })
+      workshopMod.cuiDiyCapturePreApplySnapshot('preset', {
+        uiSkin: clientStoreMod.store.uiSkin,
+        customSkin: clientStoreMod.store.customSkin,
+      })
+      clientStoreMod.saveCustomSkin({ ...eyeCarePreset.diySeed, source: 'manual' }, { activate: true })
+      assert.equal(clientStoreMod.store.uiSkin, 'custom', 'M11 Case 1: preset activates custom skin')
+      assert.ok(globalThis.localStorage.getItem(customThemeMod.CUSTOM_SKIN_STORAGE_KEY), 'M11 Case 1: preset writes localStorage customSkin')
+      syncedPatches.length = 0
+      const unapplyBase = workshopMod.cuiDiyUnapplyPreset(
+        { uiSkin: clientStoreMod.store.uiSkin, customSkin: clientStoreMod.store.customSkin },
+        'linen',
+      )
+      assert.deepEqual(unapplyBase, { restored: 'base', uiSkin: 'editorial' }, 'M11 Case 1: unapply returns to pre-apply base theme')
+      assert.equal(clientStoreMod.store.uiSkin, 'editorial', 'M11 Case 1: store.uiSkin restored to editorial')
+      assert.equal(globalThis.localStorage.getItem(customThemeMod.CUSTOM_SKIN_STORAGE_KEY), null, 'M11 Case 1: customSkin localStorage cleared')
+      assert.equal(clientStoreMod.store.customSkin.updatedAt, 0, 'M11 Case 1: store.customSkin reset to default updatedAt=0')
+      assert.equal(syncedPatches.at(-1)?.customSkin, null, 'M11 Case 1: server sync sends customSkin: null')
+      assert.equal(syncedPatches.at(-1)?.uiSkin, 'editorial', 'M11 Case 1: server sync sends uiSkin: editorial')
+
+      // Case 2: Custom skin X -> apply preset -> unapply preset restores X
+      clientStoreMod.saveCustomSkin({
+        name: 'CustomX',
+        accentHex: '#aa3366',
+        secondaryHex: '#4488cc',
+        warmHex: '#eeaa44',
+        bgTintHex: '#181022',
+        source: 'manual',
+      }, { activate: true })
+      workshopMod.cuiDiyCapturePreApplySnapshot('preset', {
+        uiSkin: clientStoreMod.store.uiSkin,
+        customSkin: clientStoreMod.store.customSkin,
+      })
+      clientStoreMod.saveCustomSkin({ ...eyeCarePreset.diySeed, source: 'manual' }, { activate: true })
+      assert.equal(clientStoreMod.store.customSkin.accentHex, eyeCarePreset.diySeed.accentHex)
+      const unapplyCustom = workshopMod.cuiDiyUnapplyPreset(
+        { uiSkin: clientStoreMod.store.uiSkin, customSkin: clientStoreMod.store.customSkin },
+        'slate',
+      )
+      assert.deepEqual(unapplyCustom, { restored: 'custom', uiSkin: 'custom' }, 'M11 Case 2: unapply restores previous custom skin')
+      assert.equal(clientStoreMod.store.uiSkin, 'custom')
+      assert.equal(clientStoreMod.store.customSkin.accentHex, '#aa3366', 'M11 Case 2: accentHex restored to CustomX')
+      assert.equal(clientStoreMod.store.customSkin.bgTintHex, '#181022', 'M11 Case 2: bgTintHex restored to CustomX')
+
+      // Case 3: No snapshot fallback unapply preset -> base theme from v3Theme
+      workshopMod.cuiDiyClearPreApplySnapshots()
+      clientStoreMod.saveCustomSkin({ ...eyeCarePreset.diySeed, source: 'manual' }, { activate: true })
+      syncedPatches.length = 0
+      const unapplyFallback = workshopMod.cuiDiyUnapplyPreset(
+        { uiSkin: clientStoreMod.store.uiSkin, customSkin: clientStoreMod.store.customSkin },
+        'linen',
+      )
+      assert.deepEqual(unapplyFallback, { restored: 'base', uiSkin: 'editorial' }, 'M11 Case 3: fallback unapply restores v3Theme base skin')
+      assert.equal(globalThis.localStorage.getItem(customThemeMod.CUSTOM_SKIN_STORAGE_KEY), null)
+      assert.equal(syncedPatches.at(-1)?.customSkin, null)
+
+      // Case 4a: Base theme -> apply wallpaper -> unapply wallpaper restores base theme
+      clientStoreMod.saveUiSkin('classic', { syncServer: false })
+      workshopMod.cuiDiyCapturePreApplySnapshot('wallpaper', {
+        uiSkin: clientStoreMod.store.uiSkin,
+        customSkin: clientStoreMod.store.customSkin,
+      })
+      clientStoreMod.saveCustomSkin({
+        bgImageUrl: 'https://raw.githubusercontent.com/gluztm/dsh-chief-hub/main/wallpapers/demo.png',
+        bgImageStorage: 'https',
+        bgImageEnabled: true,
+        source: 'manual',
+      }, { activate: true })
+      syncedPatches.length = 0
+      const unapplyWpBase = workshopMod.cuiDiyUnapplyWallpaper(
+        { uiSkin: clientStoreMod.store.uiSkin, customSkin: clientStoreMod.store.customSkin },
+        'slate',
+      )
+      assert.deepEqual(unapplyWpBase, { restored: 'base', uiSkin: 'classic' }, 'M11 Case 4a: wallpaper unapply restores classic')
+      assert.equal(clientStoreMod.store.uiSkin, 'classic')
+      assert.equal(syncedPatches.at(-1)?.customSkin, null)
+
+      // Case 4b: Custom skin Y -> apply wallpaper -> unapply wallpaper keeps colors and clears wallpaper
+      clientStoreMod.saveCustomSkin({
+        name: 'CustomY',
+        accentHex: '#bb4477',
+        bgTintHex: '#101820',
+        bgImageUrl: '',
+        bgImageStorage: '',
+        bgImageEnabled: false,
+        source: 'manual',
+      }, { activate: true })
+      workshopMod.cuiDiyCapturePreApplySnapshot('wallpaper', {
+        uiSkin: clientStoreMod.store.uiSkin,
+        customSkin: clientStoreMod.store.customSkin,
+      })
+      clientStoreMod.saveCustomSkin({
+        bgImageUrl: 'https://raw.githubusercontent.com/gluztm/dsh-chief-hub/main/wallpapers/demo.png',
+        bgImageStorage: 'https',
+        bgImageEnabled: true,
+        source: 'manual',
+      }, { activate: true })
+      const unapplyWpCustom = workshopMod.cuiDiyUnapplyWallpaper(
+        { uiSkin: clientStoreMod.store.uiSkin, customSkin: clientStoreMod.store.customSkin },
+        'slate',
+      )
+      assert.deepEqual(unapplyWpCustom, { restored: 'custom', uiSkin: 'custom' }, 'M11 Case 4b: wallpaper unapply restores CustomY')
+      assert.equal(clientStoreMod.store.customSkin.accentHex, '#bb4477')
+      assert.equal(clientStoreMod.store.customSkin.bgImageUrl, '')
+      assert.equal(clientStoreMod.store.customSkin.bgImageEnabled, false)
+    } finally {
+      workshopMod.cuiDiyClearPreApplySnapshots()
+      clientStoreMod.runtimeRefs.syncThemeToServer = prevSyncTheme
+      clientStoreMod.patch({ uiSkin: prevStoreUiSkin, customSkin: prevStoreCustomSkin })
+      if (prevLocalStorage) Object.defineProperty(globalThis, 'localStorage', prevLocalStorage)
+      else delete globalThis.localStorage
+      if (prevSessionStorage) Object.defineProperty(globalThis, 'sessionStorage', prevSessionStorage)
+      else delete globalThis.sessionStorage
+    }
+
+    console.log('V300_MISSION_GATE OK (M1-M11 = 11/11)')
   } finally {
     unregEvent?.()
     process.env.HOME = prevEnv.HOME

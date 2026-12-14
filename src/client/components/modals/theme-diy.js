@@ -64,6 +64,7 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
   const [jsonBoxOpen, setJsonBoxOpen] = React.useState(false)
   const [jsonImportText, setJsonImportText] = React.useState('')
 
+  const entrySnapshotRef = React.useRef(null)
   const snapshotRef = React.useRef(null)
   const savedInSessionRef = React.useRef(false)
   const previewingCustomRef = React.useRef(!embedded)
@@ -80,15 +81,23 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
     draftPreviewUrlRef.current = ''
   }
 
-  const restoreSnapshot = () => {
+  const restoreSnapshot = (force = false) => {
     pendingBlobRef.current = null
     revokeDraftPreviewUrl()
-    const snap = snapshotRef.current
-    if (snap && (previewingCustomRef.current || !embedded)) {
-      applyCustomSkinStyle(snap.prevCustom)
-      applyDomSkinAttr(snap.prevSkin)
-      patch({ customSkin: snap.prevCustom })
-      saveUiSkin(snap.prevSkin)
+    const snap = force ? (entrySnapshotRef.current || snapshotRef.current) : snapshotRef.current
+    if (snap && (force || previewingCustomRef.current || !embedded)) {
+      if (force && snap.prevSkin !== 'custom' && !snap.hadCustom && (savedInSessionRef.current || (view && view.uiSkin === 'custom'))) {
+        saveCustomSkin(null, { nextUiSkin: snap.prevSkin })
+        applyDomSkinAttr(snap.prevSkin)
+      } else if (force && savedInSessionRef.current && snap.prevSkin === 'custom') {
+        saveCustomSkin(snap.prevCustom, { activate: true })
+        applyDomSkinAttr('custom')
+      } else {
+        applyCustomSkinStyle(snap.prevCustom)
+        applyDomSkinAttr(snap.prevSkin)
+        patch({ customSkin: snap.prevCustom })
+        saveUiSkin(snap.prevSkin)
+      }
     }
     previewingCustomRef.current = false
   }
@@ -97,7 +106,9 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
     if (!active) return undefined
     const prevSkin = (view && view.uiSkin) || 'glass'
     const prevCustom = normalizeCustomSkinConfig(view && view.customSkin)
-    snapshotRef.current = { prevSkin, prevCustom }
+    const hadCustom = prevSkin === 'custom' && Number(prevCustom && prevCustom.updatedAt) > 0
+    entrySnapshotRef.current = { prevSkin, prevCustom, hadCustom }
+    snapshotRef.current = { prevSkin, prevCustom, hadCustom }
     savedInSessionRef.current = false
     const startPreview = !embedded || prevSkin === 'custom'
     previewingCustomRef.current = startPreview
@@ -115,7 +126,7 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
       applyCustomSkinStyle(prevCustom)
     }
     return () => {
-      if (!savedInSessionRef.current) restoreSnapshot()
+      if (!savedInSessionRef.current) restoreSnapshot(false)
     }
   }, [active])
 
@@ -153,8 +164,8 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
   if (!active) return null
 
   const cancelAndClose = () => {
+    restoreSnapshot(true)
     savedInSessionRef.current = false
-    restoreSnapshot()
     if (typeof onRequestClose === 'function') onRequestClose()
   }
 

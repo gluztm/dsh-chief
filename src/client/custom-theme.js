@@ -300,6 +300,15 @@ export function writeSavedCustomSkin(cfg) {
   return clean
 }
 
+export function clearSavedCustomSkin() {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
+      localStorage.removeItem(CUSTOM_SKIN_STORAGE_KEY)
+    }
+  } catch {}
+  return normalizeCustomSkinConfig(DEFAULT_CUSTOM_SKIN)
+}
+
 function diyHexToRgb(hex) {
   const clean = sanitizeCustomHex(hex, '#8b7cf6').slice(1)
   return {

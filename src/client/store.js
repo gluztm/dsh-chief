@@ -10,6 +10,7 @@ import { readSavedUiLang } from './i18n.js'
 import {
   readSavedCustomSkin,
   writeSavedCustomSkin,
+  clearSavedCustomSkin,
   applyCustomSkinStyle,
   normalizeCustomSkinConfig,
   saveCustomWallpaperBlob,
@@ -1225,7 +1226,30 @@ export function bridgeOptionalHostPluginFaces(ctx) {
   } catch {}
 }
 
-export function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = undefined, syncServer = true } = {}) {
+export function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = undefined, syncServer = true, nextUiSkin = undefined } = {}) {
+  if (nextPartial === null) {
+    const resetCfg = clearSavedCustomSkin()
+    void deleteCustomWallpaperBlob()
+    applyCustomSkinStyle(resetCfg)
+    patch({ customSkin: resetCfg })
+    const normalizedNextSkin = nextUiSkin ? normalizeUiSkin(nextUiSkin) : ''
+    const targetSkin = (normalizedNextSkin && normalizedNextSkin !== 'custom')
+      ? normalizedNextSkin
+      : (store.uiSkin === 'custom' ? DEFAULT_UI_SKIN : '')
+    if (targetSkin) {
+      saveUiSkin(targetSkin, { syncServer: false })
+    }
+    if (syncServer) {
+      runtimeRefs.localSkinChangedAt = Date.now()
+      if (typeof runtimeRefs.syncThemeToServer === 'function') {
+        runtimeRefs.syncThemeToServer({
+          customSkin: null,
+          ...(targetSkin ? { uiSkin: targetSkin } : {}),
+        })
+      }
+    }
+    return null
+  }
   const prev = store.customSkin || {}
   const baseMerged = { ...prev, ...(nextPartial || {}), updatedAt: (nextPartial && Number(nextPartial.updatedAt)) || Date.now() }
   if (wallpaperBlob && typeof Blob !== 'undefined' && wallpaperBlob instanceof Blob) {
@@ -1267,6 +1291,10 @@ export function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = u
     void deleteCustomWallpaperBlob()
   }
   return clean
+}
+
+export function clearCustomSkin(options = {}) {
+  return saveCustomSkin(null, options)
 }
 
 export function openThemeStudio(subTab = '') {
