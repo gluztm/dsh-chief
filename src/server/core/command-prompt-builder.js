@@ -35,6 +35,7 @@ export async function buildChiefAskPromptContext({
   quickAction,
   _resumeCtx,
   _fromLeadRequest,
+  _trustedFinalGate = false,
   _wallBlockerEscalation,
   isVoiceChat,
   rootId,
@@ -256,7 +257,7 @@ export async function buildChiefAskPromptContext({
     )
   }
   const explicitCompactReq = !imageBlocks.length && isExplicitCompactCommand(input)
-  const statusOnlyInquiry = !imageBlocks.length && !explicitCompactReq && quickAction !== 'consult_chief' && !_wallBlockerEscalation && isPureStatusInquiry(input)
+  const statusOnlyInquiry = !imageBlocks.length && !explicitCompactReq && !_fromLeadRequest && quickAction !== 'consult_chief' && !_wallBlockerEscalation && isPureStatusInquiry(input)
   const userExplicitDirect = /(?:(?:助手|参谋长).*?(?:亲自|自己|直接|别找主)|你自己(?:动手|改|跑|查|写)|别派发|勿转主对话)/.test(input)
   const hasLiveLead = Boolean(
     deps
@@ -274,15 +275,18 @@ export async function buildChiefAskPromptContext({
     && permissionMode === 'chief',
   )
 
+  const isLeadFinalGate = Boolean(_fromLeadRequest && _trustedFinalGate === true)
   const askReasonKind = isVoiceChat
     ? 'voice_chat'
     : (statusOnlyInquiry
         ? 'quick_status'
-        : (/筑墙|物理墙|拦截规则|guard.?wall/i.test(input)
-            ? 'craft_wall'
-            : (isBlankContext
-                ? 'blank_explore'
-                : ((effCfg.tacticalModes && effCfg.tacticalModes.intervention) ? 'strong_intervention' : 'ask_chat'))))
+        : (_fromLeadRequest
+            ? (isLeadFinalGate ? 'lead_final_gate' : 'lead_collab_request')
+            : (/筑墙|物理墙|拦截规则|guard.?wall/i.test(input)
+                ? 'craft_wall'
+                : (isBlankContext
+                    ? 'blank_explore'
+                    : ((effCfg.tacticalModes && effCfg.tacticalModes.intervention) ? 'strong_intervention' : 'ask_chat')))))
 
   const extProjectKey = resolveProjectKey(cwdForPromptWalls || '')
   const isWorkModeForExtMem = ['wall_blocked', 'craft_wall', 'strong_intervention', 'quick_status'].includes(askReasonKind) || Boolean(_wallBlockerEscalation)
@@ -330,6 +334,14 @@ export async function buildChiefAskPromptContext({
             ? ['- 若用户在聊天中透露了个人偏好、习惯节奏或轻量大概细节线索，可在同一个 JSON 中附带可选 `"memoryChanges": [{"op":"add","category":"preference|discipline|architecture|progress|team","text":"一句轻便记忆"}]`（注意：长篇可复现经验、排障步骤与避坑清单请入档案柜，勿堆进记忆）。']
             : []),
           '- 若用户明确要求“先整理成任务草稿给我看、确认后再发给主对话”，可在同一个 JSON 中附加可选 `"handoffDraft": "给主对话的简明执行指令"`（前端会弹出人工确认按钮后再发送）。',
+        ]
+      : []),
+    ...(_fromLeadRequest
+      ? [
+          '',
+          '🧾 【L3 协同批复证据边界铁律】：',
+          '- 严禁把只读读取 `verification_report.json` / `README.md` 或只读 `node -e` 统计写成“我实际运行了 `npm run verify` / 我亲自实测通过”；',
+          '- 只有本轮真正通过 `run_command` 完整执行并拿到 exitCode 的命令，才可称为「亲自实测」；未亲自重跑时，必须明确写“仅核对报告文件，未重跑验收”。系统会在发回主对话时自动比对工具审计记录。',
         ]
       : []),
     ...(_wallBlockerEscalation

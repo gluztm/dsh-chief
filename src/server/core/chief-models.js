@@ -16,6 +16,8 @@ import {
   loadChiefState,
   mutateChiefState,
   checkManagedBudgetBeforeCall,
+  authorizeManagedProviderAttempt,
+  renewManagedReservationLease,
   recordChiefLlmUsage,
 } from './chief-state.js'
 
@@ -540,15 +542,56 @@ export function estimateTokensRough(text = '') {
   return Math.max(1, Math.round(cjk * 0.72 + rest * 0.28))
 }
 
-function extractUsageMetrics(rawUsage, promptText = '', outputText = '') {
+function readExplicitUsageNumbers(rawUsage) {
   const u = rawUsage && typeof rawUsage === 'object' ? rawUsage : null
-  const inRaw = u ? Number(u.inputTokens ?? u.promptTokens ?? u.prompt_tokens ?? u.input_tokens ?? 0) : 0
-  const outRaw = u ? Number(u.outputTokens ?? u.completionTokens ?? u.completion_tokens ?? u.output_tokens ?? 0) : 0
-  if (Number.isFinite(inRaw) && Number.isFinite(outRaw) && (inRaw > 0 || outRaw > 0)) {
+  if (!u) return null
+  const inRaw = u.inputTokens ?? u.promptTokens ?? u.prompt_tokens ?? u.input_tokens
+  const outRaw = u.outputTokens ?? u.completionTokens ?? u.completion_tokens ?? u.output_tokens
+  const inNum = Number(inRaw)
+  const outNum = Number(outRaw)
+  const hasInputField = inRaw !== undefined && inRaw !== null && Number.isFinite(inNum) && inNum >= 0
+  const hasOutputField = outRaw !== undefined && outRaw !== null && Number.isFinite(outNum) && outNum >= 0
+  if (!hasInputField && !hasOutputField) return null
+  const inputTokens = hasInputField ? Math.round(inNum) : 0
+  const outputTokens = hasOutputField ? Math.round(outNum) : 0
+  if (inputTokens === 0 && outputTokens === 0 && !u.estimated) return null
+  return {
+    hasInputField,
+    hasOutputField,
+    hasInput: hasInputField && inputTokens > 0,
+    hasOutput: hasOutputField && outputTokens > 0,
+    inputTokens,
+    outputTokens,
+    estimated: Boolean(u.estimated),
+  }
+}
+
+function mergeStreamUsage(acc, incoming) {
+  const next = readExplicitUsageNumbers(incoming)
+  if (!next) return acc
+  if (!acc) return { ...next }
+  return {
+    hasInputField: Boolean(acc.hasInputField || next.hasInputField),
+    hasOutputField: Boolean(acc.hasOutputField || next.hasOutputField),
+    hasInput: Boolean(acc.hasInput || next.hasInput),
+    hasOutput: Boolean(acc.hasOutput || next.hasOutput),
+    inputTokens: Math.max(acc.inputTokens || 0, next.inputTokens || 0),
+    outputTokens: Math.max(acc.outputTokens || 0, next.outputTokens || 0),
+    estimated: Boolean(acc.estimated || next.estimated),
+  }
+}
+
+function extractUsageMetrics(rawUsage, promptText = '', outputText = '') {
+  const explicit = readExplicitUsageNumbers(rawUsage)
+  if (explicit) {
+    const hasPrompt = String(promptText || '').length > 0
+    const hasOut = String(outputText || '').length > 0
+    const needEstIn = !explicit.hasInputField || (explicit.inputTokens === 0 && hasPrompt)
+    const needEstOut = !explicit.hasOutputField || (explicit.outputTokens === 0 && hasOut)
     return {
-      inputTokens: Math.max(0, Math.round(inRaw)),
-      outputTokens: Math.max(0, Math.round(outRaw)),
-      estimated: false,
+      inputTokens: needEstIn ? estimateTokensRough(promptText) : explicit.inputTokens,
+      outputTokens: needEstOut ? estimateTokensRough(outputText) : explicit.outputTokens,
+      estimated: Boolean(explicit.estimated || needEstIn || needEstOut),
     }
   }
   return {
@@ -565,7 +608,7 @@ function makeAbortError(reason = 'advisor_aborted') {
   return err
 }
 
-async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MAX_TOKENS, sessionId = '', imageBlocks = [], desiredEffort = 'medium', timeoutMs = 0, signal = null) {
+async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MAX_TOKENS, sessionId = '', imageBlocks = [], desiredEffort = 'medium', timeoutMs = 0, signal = null, hardCapMaxTokens = 0, attemptHooks = null) {
   if (signal && signal.aborted) {
     throw makeAbortError(signal.reason || 'advisor_aborted')
   }
@@ -574,9 +617,11 @@ async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MA
   const efforts = Array.isArray(caps.efforts) ? caps.efforts : []
   const effort = resolveAlignedModelEffort(desiredEffort, efforts)
 
-  const targetBudget = Math.max(Number(maxTokens) || 0, SUMMARY_MAX_TOKENS)
+  const rawTargetBudget = Math.max(Number(maxTokens) || 0, SUMMARY_MAX_TOKENS)
+  const targetBudget = hardCapMaxTokens > 0 ? Math.min(rawTargetBudget, hardCapMaxTokens) : rawTargetBudget
   const firstBudget = modelDefaultMaxTokens ? Math.min(modelDefaultMaxTokens, targetBudget) : targetBudget
-  const retryBudget = firstBudget < targetBudget ? targetBudget : SUMMARY_RETRY_MAX_TOKENS
+  const rawRetryBudget = firstBudget < targetBudget ? targetBudget : SUMMARY_RETRY_MAX_TOKENS
+  const retryBudget = hardCapMaxTokens > 0 ? Math.min(rawRetryBudget, hardCapMaxTokens) : rawRetryBudget
   const budgets = retryBudget > firstBudget ? [firstBudget, retryBudget] : [firstBudget]
   const safeImages = Array.isArray(imageBlocks) ? imageBlocks : []
   const promptBasis = `${system || ''}\n${userText || ''}`
@@ -616,36 +661,80 @@ async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MA
       signal: controller.signal,
     }
 
+    let lastStreamUsage = null
+    let lastPartialText = ''
     try {
       const dshLlm = await loadDshLlm()
       if (dshLlm && typeof dshLlm.BlockAssembler === 'function') {
         const assembler = new dshLlm.BlockAssembler()
         let streamUsage = null
-        for await (const chunk of llm.stream(request)) {
-          if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
-          assembler.push(chunk)
-          if (chunk && typeof chunk === 'object' && (chunk.usage || chunk.type === 'usage')) {
-            streamUsage = chunk.usage || chunk
+        try {
+          for await (const chunk of llm.stream(request)) {
+            // 先合并当前块已返回的用量（兼容分块 input/output 分开上报），再检查取消信号
+            assembler.push(chunk)
+            if (chunk && typeof chunk === 'object') {
+              if (chunk.usage || chunk.type === 'usage') {
+                streamUsage = mergeStreamUsage(streamUsage, chunk.usage || chunk)
+                lastStreamUsage = streamUsage
+              } else if (chunk.type === 'finish' && chunk.reason?.usage) {
+                streamUsage = mergeStreamUsage(streamUsage, chunk.reason.usage)
+                lastStreamUsage = streamUsage
+              }
+            }
+            const asmUsageNow = assembler.usage || assembler.finish?.usage || assembler.finish?.reason?.usage
+            if (asmUsageNow) {
+              streamUsage = mergeStreamUsage(streamUsage, asmUsageNow)
+              lastStreamUsage = streamUsage
+            }
+            if (signal && signal.aborted) {
+              lastPartialText = assembler
+                .blocks()
+                .filter(b => b && b.type === 'text' && typeof b.text === 'string')
+                .map(b => b.text)
+                .join('\n')
+                .trim()
+              throw makeAbortError(signal.reason || 'advisor_aborted')
+            }
           }
+        } catch (asmErr) {
+          if (!lastPartialText) {
+            try {
+              lastPartialText = assembler
+                .blocks()
+                .filter(b => b && b.type === 'text' && typeof b.text === 'string')
+                .map(b => b.text)
+                .join('\n')
+                .trim()
+            } catch {}
+          }
+          throw asmErr
         }
-        if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
         const finish = assembler.finish
-        if (finish && (finish.kind === 'error' || finish.kind === 'aborted')) {
-          const err = new Error(finish.failure?.message || finish.failure?.code || finish.kind || 'LLM request error')
-          err.failure = finish.failure
-          if (finish.kind === 'aborted' && signal && signal.aborted) {
-            err.aborted = true
-            err.abortReason = String(signal.reason || 'advisor_aborted')
-          }
-          throw err
+        const resolvedUsageRaw = assembler.usage || finish?.usage || finish?.reason?.usage
+        if (resolvedUsageRaw) {
+          streamUsage = mergeStreamUsage(streamUsage, resolvedUsageRaw)
         }
+        if (streamUsage) lastStreamUsage = streamUsage
         const text = assembler
           .blocks()
           .filter(b => b && b.type === 'text' && typeof b.text === 'string')
           .map(b => b.text)
           .join('\n')
           .trim()
-        const usage = extractUsageMetrics(assembler.usage || finish?.usage || finish?.reason?.usage || streamUsage, promptBasis, text)
+        lastPartialText = text
+        if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
+        if (finish && (finish.kind === 'error' || finish.kind === 'aborted')) {
+          const err = new Error(finish.failure?.message || finish.failure?.code || finish.kind || 'LLM request error')
+          err.failure = finish.failure
+          if (streamUsage) err.partialUsage = extractUsageMetrics(streamUsage, promptBasis, text)
+          else if (text) err.partialUsage = extractUsageMetrics(null, promptBasis, text)
+          if (finish.kind === 'aborted' && signal && signal.aborted) {
+            err.aborted = true
+            err.abortReason = String(signal.reason || 'advisor_aborted')
+          }
+          throw err
+        }
+        const usage = extractUsageMetrics(streamUsage, promptBasis, text)
         return { text, finishKind: finish?.kind || '', modelRef: route.ref, thinkingEffort: effort || 'none', usage }
       }
 
@@ -654,31 +743,49 @@ async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MA
       let finishKind = ''
       let streamUsage = null
       for await (const chunk of llm.stream(request)) {
-        if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
-        if (!chunk || typeof chunk !== 'object') continue
-        if (chunk.usage || chunk.type === 'usage') {
-          streamUsage = chunk.usage || chunk
-        }
-        if (chunk.type === 'text-delta' || chunk.type === 'text_delta') {
-          if (typeof chunk.text === 'string') parts.push(chunk.text)
-          else if (typeof chunk.delta === 'string') parts.push(chunk.delta)
-        } else if (chunk.type === 'text' && typeof chunk.text === 'string') parts.push(chunk.text)
-        else if (typeof chunk.content === 'string') parts.push(chunk.content)
-        else if (chunk.type === 'finish') {
-          finishKind = chunk.reason?.kind || chunk.finishReason || ''
-          if (chunk.reason?.usage) streamUsage = chunk.reason.usage
-          if (finishKind === 'error') {
-            const err = new Error(chunk.reason?.failure?.message || 'LLM stream error')
-            err.failure = chunk.reason?.failure
-            throw err
+        // 先合并当前块已返回的用量与文本增量，再检查取消信号
+        if (chunk && typeof chunk === 'object') {
+          if (chunk.usage || chunk.type === 'usage') {
+            streamUsage = mergeStreamUsage(streamUsage, chunk.usage || chunk)
+            lastStreamUsage = streamUsage
+          }
+          if (chunk.type === 'text-delta' || chunk.type === 'text_delta') {
+            if (typeof chunk.text === 'string') parts.push(chunk.text)
+            else if (typeof chunk.delta === 'string') parts.push(chunk.delta)
+          } else if (chunk.type === 'text' && typeof chunk.text === 'string') parts.push(chunk.text)
+          else if (typeof chunk.content === 'string') parts.push(chunk.content)
+          else if (chunk.type === 'finish') {
+            finishKind = chunk.reason?.kind || chunk.finishReason || ''
+            if (chunk.reason?.usage) {
+              streamUsage = mergeStreamUsage(streamUsage, chunk.reason.usage)
+              lastStreamUsage = streamUsage
+            }
           }
         }
+        lastPartialText = parts.join('').trim()
+        if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
+        if (chunk && typeof chunk === 'object' && chunk.type === 'finish' && finishKind === 'error') {
+          const err = new Error(chunk.reason?.failure?.message || 'LLM stream error')
+          err.failure = chunk.reason?.failure
+          if (streamUsage) err.partialUsage = extractUsageMetrics(streamUsage, promptBasis, lastPartialText)
+          else if (lastPartialText) err.partialUsage = extractUsageMetrics(null, promptBasis, lastPartialText)
+          throw err
+        }
       }
-      if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
       const text = parts.join('').trim()
+      lastPartialText = text
+      if (signal && signal.aborted) throw makeAbortError(signal.reason || 'advisor_aborted')
       const usage = extractUsageMetrics(streamUsage, promptBasis, text)
       return { text, finishKind, modelRef: route.ref, thinkingEffort: effort || 'none', usage }
     } catch (err) {
+      if (err && !err.partialUsage) {
+        if (lastStreamUsage) {
+          err.partialUsage = extractUsageMetrics(lastStreamUsage, promptBasis, lastPartialText)
+        } else if (lastPartialText && lastPartialText.length > 0) {
+          // 断流前已产生实质文本输出但无 usage 块，保守估算计入当轮成本
+          err.partialUsage = extractUsageMetrics(null, promptBasis, lastPartialText)
+        }
+      }
       if (signal && signal.aborted && err && !err.aborted) {
         err.aborted = true
         err.abortReason = String(signal.reason || 'advisor_aborted')
@@ -696,8 +803,53 @@ async function callOneRoute(llm, route, system, userText, maxTokens = SUMMARY_MA
     thinkingEffort: effort || 'none',
     usage: extractUsageMetrics(null, promptBasis, ''),
   }
+  const hasBeforeAttempt = attemptHooks && typeof attemptHooks.beforeAttempt === 'function'
+  const reportUsage = attemptHooks && typeof attemptHooks.onAttemptUsage === 'function'
+    ? attemptHooks.onAttemptUsage
+    : null
   for (let i = 0; i < budgets.length; i += 1) {
-    const res = await runOnce(budgets[i])
+    let attemptBudget = budgets[i]
+    if (hasBeforeAttempt) {
+      const auth = attemptHooks.beforeAttempt(attemptBudget, i > 0)
+      if (auth && !auth.allowed) {
+        if (auth.stopped) {
+          return {
+            text: lastRes.text || '',
+            finishKind: lastRes.finishKind || '',
+            truncated: Boolean(lastRes.finishKind === 'max-tokens' || lastRes.finishKind === 'length'),
+            abortedByStop: true,
+            abortReason: auth.reason || '当前已触发急停开关，已中止后续模型调用',
+            modelRef: lastRes.modelRef,
+            thinkingEffort: lastRes.thinkingEffort,
+            usage: lastRes.usage,
+          }
+        }
+        return {
+          text: i > 0 && lastRes.text ? lastRes.text : '',
+          finishKind: lastRes.finishKind || '',
+          truncated: Boolean(i > 0 && lastRes.text && (lastRes.finishKind === 'max-tokens' || lastRes.finishKind === 'length')),
+          budgetBlocked: !(i > 0 && lastRes.text),
+          retryStoppedByBudget: Boolean(i > 0 && lastRes.text),
+          budgetReason: auth.reason || '剩余硬预算不足，已停止重试',
+          modelRef: i > 0 && lastRes.text ? lastRes.modelRef : route.ref,
+          thinkingEffort: i > 0 && lastRes.text ? lastRes.thinkingEffort : (effort || 'none'),
+          usage: lastRes.usage,
+        }
+      }
+      if (auth && Number(auth.hardMaxOutputTokens) > 0) {
+        attemptBudget = Math.min(attemptBudget, Number(auth.hardMaxOutputTokens))
+      }
+    }
+    let res
+    try {
+      res = await runOnce(attemptBudget)
+      if (reportUsage) reportUsage(res.usage)
+    } catch (err) {
+      if (reportUsage && err && err.partialUsage) {
+        reportUsage(err.partialUsage)
+      }
+      throw err
+    }
     lastRes = res
     if (res.text && res.finishKind !== 'max-tokens' && res.finishKind !== 'length') {
       return { text: res.text, finishKind: res.finishKind || '', truncated: false, modelRef: res.modelRef, thinkingEffort: res.thinkingEffort, usage: res.usage }
@@ -729,22 +881,27 @@ async function filterVisionRoutes(llm, queue) {
   return [...visionRoutes, ...unknownRoutes]
 }
 
-export async function callChiefLlm(deps, {
-  sessionId = '',
-  system,
-  prompt,
-  maxTokens = SUMMARY_MAX_TOKENS,
-  imageBlocks = [],
-  allowTextFallbackOnVisionMiss = false,
-  reasonKind = '',
-  userText = '',
-  isBlankContext = false,
-  tactical = null,
-  effortOverride = '',
-  allowFollowFallback = true,
-  timeoutMs = 0,
-  signal = null,
-}) {
+export async function callChiefLlm(deps, callOpts) {
+  const safeCallOpts = callOpts && typeof callOpts === 'object' ? callOpts : {}
+  const {
+    sessionId = '',
+    system,
+    prompt,
+    maxTokens = SUMMARY_MAX_TOKENS,
+    imageBlocks = [],
+    allowTextFallbackOnVisionMiss = false,
+    reasonKind = '',
+    userText = '',
+    isBlankContext = false,
+    tactical = null,
+    effortOverride = '',
+    allowFollowFallback = true,
+    timeoutMs = 0,
+    signal = null,
+  } = safeCallOpts
+  const maxTokensExplicit = Boolean(
+    Object.prototype.hasOwnProperty.call(safeCallOpts, 'maxTokens') && safeCallOpts.maxTokens !== undefined && Number(safeCallOpts.maxTokens) > 0,
+  )
   const safeImages = Array.isArray(imageBlocks) ? imageBlocks : []
   const rootSid = (deps && deps.resolveRootSessionId ? deps.resolveRootSessionId(sessionId) : '') || String(sessionId || '').trim()
   const st = loadChiefState()
@@ -760,206 +917,442 @@ export async function callChiefLlm(deps, {
       })
     : cfgEffort
 
-  const budgetCheck = checkManagedBudgetBeforeCall(rootSid, reasonKind)
+  const estInTokens = Math.max(0, Math.ceil((String(system || '').length + String(prompt || '').length) / 3))
+  const budgetCheck = checkManagedBudgetBeforeCall(rootSid, reasonKind, {
+    estimatedInputTokens: estInTokens,
+    maxTokens,
+    maxTokensExplicit,
+  })
   if (budgetCheck && !budgetCheck.allowed) {
     return {
       ok: false,
       budgetExceeded: true,
-      budgetTripped: true,
+      budgetTripped: Boolean(budgetCheck.tripped),
+      ...(budgetCheck.stopped ? { emergencyStopped: true } : {}),
+      ...(budgetCheck.capacityFull ? { budgetCapacityFull: true } : {}),
+      ...(budgetCheck.tokenCapacityFull ? { tokenCapacityFull: true } : {}),
+      ...(budgetCheck.tokenInsufficient ? { tokenInsufficient: true } : {}),
+      ...(budgetCheck.dreamCapped ? { dreamCapped: true } : {}),
+      ...(budgetCheck.finalGateExhausted ? { finalGateExhausted: true } : {}),
+      ...(budgetCheck.runModeOff ? { runModeOff: true } : {}),
       error: budgetCheck.reason || '已触发托管硬预算熔断',
       thinkingEffort: desiredEffort,
       thinkingEffortMode,
     }
   }
 
-  if (signal && signal.aborted) {
-    return {
-      ok: false,
-      aborted: true,
-      abortReason: String(signal.reason || 'advisor_aborted'),
-      error: 'advisor_aborted',
-      thinkingEffort: desiredEffort,
-      thinkingEffortMode,
-    }
-  }
-
-  const promptBasis = `${system || ''}\n${prompt || ''}`
-
-  if (deps && typeof deps.callLlmOverride === 'function') {
-    const overrideRes = await deps.callLlmOverride({
-      sessionId,
-      system,
-      prompt,
-      maxTokens,
-      imageBlocks: safeImages,
-      allowTextFallbackOnVisionMiss,
-      reasonKind,
-      desiredEffort,
-      thinkingEffortMode,
-      allowFollowFallback,
-      timeoutMs,
-      signal,
-    })
-    if (overrideRes && typeof overrideRes === 'object') {
-      const usage = extractUsageMetrics(overrideRes.usage, promptBasis, overrideRes.text || '')
-      const ledgerRec = recordChiefLlmUsage(rootSid, {
-        reasonKind,
-        modelRef: overrideRes.modelRef || 'override',
-        inputTokens: usage.inputTokens,
-        outputTokens: usage.outputTokens,
-        estimated: usage.estimated,
-        ok: overrideRes.ok !== false,
-      })
-      return {
-        thinkingEffort: overrideRes.thinkingEffort || desiredEffort,
-        thinkingEffortMode: overrideRes.thinkingEffortMode || thinkingEffortMode,
-        usage,
-        ...(ledgerRec && ledgerRec.tripped ? { budgetTripped: true } : {}),
-        ...overrideRes,
-      }
-    }
-    return overrideRes
-  }
-  const llm = deps.getLlm ? deps.getLlm() : null
-  if (!llm || typeof llm.stream !== 'function') {
-    return { ok: false, error: '当前环境未挂载 LLM 服务', thinkingEffort: desiredEffort, thinkingEffortMode }
-  }
-  const catalog = await listChiefModels(deps, false, sessionId)
-  const regSet = typeof llm.listProviders === 'function'
-    ? new Set((llm.listProviders() || []).filter(p => p && p.id && !String(p.id).startsWith('local-agent')).map(p => String(p.id)))
+  const hardCapMaxTokens = budgetCheck && Number(budgetCheck.hardMaxOutputTokens) > 0
+    ? Number(budgetCheck.hardMaxOutputTokens)
+    : 0
+  const effectiveMaxTokens = hardCapMaxTokens > 0 ? Math.min(maxTokens, hardCapMaxTokens) : maxTokens
+  const reservationId = (budgetCheck && budgetCheck.reservationId) || ''
+  const reservationGeneration = (budgetCheck && Number(budgetCheck.reservationGeneration)) || 0
+  const leaseTimer = reservationId
+    ? setInterval(() => {
+        try { renewManagedReservationLease(rootSid, reservationId) } catch {}
+      }, 60_000)
     : null
-  const baseQueue = buildRouteQueue(catalog.models, catalog.selectedRef, catalog.followRef || catalog.defaultRef, deps, sessionId, regSet, { allowFollowFallback })
-  if (!baseQueue.length) {
-    return { ok: false, error: '未找到可用的助手模型，请在 DSH 设置中配置模型供应商', thinkingEffort: desiredEffort, thinkingEffortMode }
+  leaseTimer?.unref?.()
+  let settledReservation = false
+  const settleUsage = (payload) => {
+    settledReservation = true
+    return recordChiefLlmUsage(rootSid, {
+      ...payload,
+      reservationId,
+      reservationGeneration,
+    })
   }
 
-  let queue = baseQueue
-  let sendImages = safeImages
-  let degradedToTextOnly = false
-  if (safeImages.length > 0) {
-    const visionQueue = await filterVisionRoutes(llm, baseQueue)
-    if (visionQueue.length > 0) {
-      queue = visionQueue
-    } else if (allowTextFallbackOnVisionMiss) {
-      queue = baseQueue
-      sendImages = []
-      degradedToTextOnly = true
-    } else {
-      return {
-        ok: false,
-        error: '当前助手及备选模型均不支持图片输入（仅纯文本），请在右上角切换支持视觉的多模态模型（如 Gemini / Claude / GPT-4o / Qwen-VL 等）后再试。',
-        thinkingEffort: desiredEffort,
-        thinkingEffortMode,
-      }
-    }
-  }
-
-  let lastError = '模型返回内容为空'
-  for (const route of queue.slice(0, 4)) {
+  try {
     if (signal && signal.aborted) {
       return {
         ok: false,
         aborted: true,
         abortReason: String(signal.reason || 'advisor_aborted'),
         error: 'advisor_aborted',
+        thinkingEffort: desiredEffort,
+        thinkingEffortMode,
+      }
+    }
+
+    const promptBasis = `${system || ''}\n${prompt || ''}`
+
+    if (deps && typeof deps.callLlmOverride === 'function') {
+      const overrideRes = await deps.callLlmOverride({
+        sessionId,
+        system,
+        prompt,
+        maxTokens: effectiveMaxTokens,
+        imageBlocks: safeImages,
+        allowTextFallbackOnVisionMiss,
+        reasonKind,
+        desiredEffort,
+        thinkingEffortMode,
+        allowFollowFallback,
+        timeoutMs,
+        signal,
+      })
+      if (overrideRes && typeof overrideRes === 'object') {
+        if (overrideRes.aborted || (signal && signal.aborted)) {
+          const parsedOvUsage = readExplicitUsageNumbers(overrideRes.usage)
+          const partialOvText = String(overrideRes.text || '').trim()
+          const ovUsage = (parsedOvUsage || partialOvText.length > 0)
+            ? extractUsageMetrics(overrideRes.usage, promptBasis, partialOvText)
+            : null
+          const hasOvSpend = Boolean(ovUsage && (ovUsage.inputTokens + ovUsage.outputTokens) > 0)
+          settleUsage({
+            reasonKind,
+            modelRef: overrideRes.modelRef || 'override',
+            inputTokens: hasOvSpend ? ovUsage.inputTokens : 0,
+            outputTokens: hasOvSpend ? ovUsage.outputTokens : 0,
+            estimated: Boolean(ovUsage && ovUsage.estimated),
+            ok: false,
+            status: 'aborted',
+            providerAttempts: hasOvSpend ? 1 : 0,
+          })
+          return {
+            thinkingEffort: overrideRes.thinkingEffort || desiredEffort,
+            thinkingEffortMode: overrideRes.thinkingEffortMode || thinkingEffortMode,
+            ...overrideRes,
+            ...(ovUsage ? { usage: { ...overrideRes.usage, ...ovUsage } } : {}),
+          }
+        }
+        const usage = extractUsageMetrics(overrideRes.usage, promptBasis, overrideRes.text || '')
+        const ledgerRec = settleUsage({
+          reasonKind,
+          modelRef: overrideRes.modelRef || 'override',
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          estimated: usage.estimated,
+          ok: overrideRes.ok !== false,
+          status: overrideRes.ok === false ? 'failed' : 'completed',
+        })
+        return {
+          thinkingEffort: overrideRes.thinkingEffort || desiredEffort,
+          thinkingEffortMode: overrideRes.thinkingEffortMode || thinkingEffortMode,
+          ...overrideRes,
+          usage: { ...overrideRes.usage, ...usage },
+          ...(ledgerRec && ledgerRec.tripped ? { budgetTripped: true } : {}),
+        }
+      }
+      settleUsage({ reasonKind, modelRef: 'override', status: 'aborted', ok: false, providerAttempts: 0 })
+      return overrideRes
+    }
+    const llm = deps.getLlm ? deps.getLlm() : null
+    if (!llm || typeof llm.stream !== 'function') {
+      return { ok: false, error: '当前环境未挂载 LLM 服务', thinkingEffort: desiredEffort, thinkingEffortMode }
+    }
+    const catalog = await listChiefModels(deps, false, sessionId)
+    const regSet = typeof llm.listProviders === 'function'
+      ? new Set((llm.listProviders() || []).filter(p => p && p.id && !String(p.id).startsWith('local-agent')).map(p => String(p.id)))
+      : null
+    const baseQueue = buildRouteQueue(catalog.models, catalog.selectedRef, catalog.followRef || catalog.defaultRef, deps, sessionId, regSet, { allowFollowFallback })
+    if (!baseQueue.length) {
+      return { ok: false, error: '未找到可用的助手模型，请在 DSH 设置中配置模型供应商', thinkingEffort: desiredEffort, thinkingEffortMode }
+    }
+
+    let queue = baseQueue
+    let sendImages = safeImages
+    let degradedToTextOnly = false
+    if (safeImages.length > 0) {
+      const visionQueue = await filterVisionRoutes(llm, baseQueue)
+      if (visionQueue.length > 0) {
+        queue = visionQueue
+      } else if (allowTextFallbackOnVisionMiss) {
+        queue = baseQueue
+        sendImages = []
+        degradedToTextOnly = true
+      } else {
+        return {
+          ok: false,
+          error: '当前助手及备选模型均不支持图片输入（仅纯文本），请在右上角切换支持视觉的多模态模型（如 Gemini / Claude / GPT-4o / Qwen-VL 等）后再试。',
+          thinkingEffort: desiredEffort,
+          thinkingEffortMode,
+        }
+      }
+    }
+
+    const attemptLedger = { inputTokens: 0, outputTokens: 0, attempts: 0, estimated: false, lastInputTokens: 0, lastModelRef: '' }
+    const recordAttemptUsage = (u, refFallback = '') => {
+      if (!u || typeof u !== 'object') return
+      const inT = Math.max(0, Math.round(Number(u.inputTokens) || 0))
+      const outT = Math.max(0, Math.round(Number(u.outputTokens) || 0))
+      attemptLedger.attempts += 1
+      attemptLedger.inputTokens += inT
+      attemptLedger.outputTokens += outT
+      attemptLedger.lastInputTokens = Math.max(attemptLedger.lastInputTokens, inT)
+      if (u.estimated) attemptLedger.estimated = true
+      if (refFallback) attemptLedger.lastModelRef = refFallback
+    }
+    const buildAccumulatedUsage = () => ({
+      inputTokens: attemptLedger.inputTokens,
+      outputTokens: attemptLedger.outputTokens,
+      estimated: attemptLedger.estimated,
+    })
+    const authorizeNextAttempt = (requestedMaxTokens, forceRetry = false) => {
+      return authorizeManagedProviderAttempt(rootSid, {
+        reservationId,
+        reservationGeneration,
+        reasonKind,
+        estimatedInputTokens: Math.max(estInTokens, attemptLedger.lastInputTokens),
+        requestedMaxTokens,
+        maxTokensExplicit,
+        consumedTokensSoFar: attemptLedger.inputTokens + attemptLedger.outputTokens,
+        isRetry: Boolean(forceRetry || attemptLedger.attempts > 0),
+      })
+    }
+
+    let lastError = '模型返回内容为空'
+    let stopAbortedReason = ''
+    let budgetBlockedReason = ''
+    for (const route of queue.slice(0, 4)) {
+      if (signal && signal.aborted) {
+        if (attemptLedger.attempts > 0) {
+          settleUsage({
+            reasonKind,
+            modelRef: attemptLedger.lastModelRef || route.ref,
+            ...buildAccumulatedUsage(),
+            ok: false,
+            status: 'aborted',
+            providerAttempts: attemptLedger.attempts,
+          })
+        }
+        return {
+          ok: false,
+          aborted: true,
+          abortReason: String(signal.reason || 'advisor_aborted'),
+          error: 'advisor_aborted',
+          degradedToTextOnly,
+          thinkingEffort: desiredEffort,
+          thinkingEffortMode,
+          ...(attemptLedger.attempts > 0 ? { usage: buildAccumulatedUsage(), providerAttempts: attemptLedger.attempts } : {}),
+        }
+      }
+      const routeHooks = {
+        beforeAttempt: (reqMax, isRetryAttempt) => authorizeNextAttempt(reqMax, isRetryAttempt || attemptLedger.attempts > 0),
+        onAttemptUsage: (u) => recordAttemptUsage(u, route.ref),
+      }
+      try {
+        const res = await callOneRoute(llm, route, system, prompt, effectiveMaxTokens, sessionId, sendImages, desiredEffort, timeoutMs, signal, hardCapMaxTokens, routeHooks)
+        if (res.abortedByStop) {
+          stopAbortedReason = res.abortReason || '当前已触发急停开关，已中止后续模型调用'
+          break
+        }
+        if (res.text) {
+          const usage = attemptLedger.attempts > 0
+            ? buildAccumulatedUsage()
+            : (res.usage || extractUsageMetrics(null, promptBasis, res.text))
+          const ledgerRec = settleUsage({
+            reasonKind,
+            modelRef: res.modelRef,
+            inputTokens: usage.inputTokens,
+            outputTokens: usage.outputTokens,
+            estimated: usage.estimated,
+            ok: true,
+            status: 'completed',
+            providerAttempts: Math.max(1, attemptLedger.attempts),
+          })
+          return {
+            ok: true,
+            text: res.text,
+            finishKind: res.finishKind || '',
+            truncated: Boolean(res.truncated),
+            modelRef: res.modelRef,
+            degradedToTextOnly,
+            thinkingEffort: res.thinkingEffort || desiredEffort,
+            thinkingEffortMode,
+            usage,
+            providerAttempts: Math.max(1, attemptLedger.attempts),
+            ...(ledgerRec && ledgerRec.tripped ? { budgetTripped: true } : {}),
+          }
+        }
+        if (res.budgetBlocked) {
+          budgetBlockedReason = res.budgetReason || lastError
+          lastError = budgetBlockedReason
+          break
+        }
+        lastError = `${route.ref} 返回内容为空`
+        markRouteFailure(route, new Error(lastError))
+      } catch (err) {
+        if ((err && err.aborted) || (signal && signal.aborted)) {
+          if (attemptLedger.attempts > 0) {
+            settleUsage({
+              reasonKind,
+              modelRef: attemptLedger.lastModelRef || route.ref,
+              ...buildAccumulatedUsage(),
+              ok: false,
+              status: 'aborted',
+              providerAttempts: attemptLedger.attempts,
+            })
+          }
+          return {
+            ok: false,
+            aborted: true,
+            abortReason: String((err && err.abortReason) || (signal && signal.reason) || 'advisor_aborted'),
+            error: 'advisor_aborted',
+            degradedToTextOnly,
+            thinkingEffort: desiredEffort,
+            thinkingEffortMode,
+            ...(attemptLedger.attempts > 0 ? { usage: buildAccumulatedUsage(), providerAttempts: attemptLedger.attempts } : {}),
+          }
+        }
+        lastError = String(err && err.message ? err.message : err)
+        if (sendImages.length > 0 && allowTextFallbackOnVisionMiss) {
+          const visionFallbackHooks = {
+            beforeAttempt: (reqMax) => authorizeNextAttempt(reqMax, true),
+            onAttemptUsage: (u) => recordAttemptUsage(u, route.ref),
+          }
+          try {
+            const textRes = await callOneRoute(llm, route, system, prompt, effectiveMaxTokens, sessionId, [], desiredEffort, timeoutMs, signal, hardCapMaxTokens, visionFallbackHooks)
+            if (textRes.abortedByStop) {
+              stopAbortedReason = textRes.abortReason || '当前已触发急停开关，已中止后续模型调用'
+              break
+            }
+            if (textRes.text) {
+              const usage = attemptLedger.attempts > 0
+                ? buildAccumulatedUsage()
+                : (textRes.usage || extractUsageMetrics(null, promptBasis, textRes.text))
+              const ledgerRec = settleUsage({
+                reasonKind,
+                modelRef: textRes.modelRef,
+                inputTokens: usage.inputTokens,
+                outputTokens: usage.outputTokens,
+                estimated: usage.estimated,
+                ok: true,
+                status: 'completed',
+                providerAttempts: Math.max(1, attemptLedger.attempts),
+              })
+              return {
+                ok: true,
+                text: textRes.text,
+                finishKind: textRes.finishKind || '',
+                truncated: Boolean(textRes.truncated),
+                modelRef: textRes.modelRef,
+                degradedToTextOnly: true,
+                thinkingEffort: textRes.thinkingEffort || desiredEffort,
+                thinkingEffortMode,
+                usage,
+                providerAttempts: Math.max(1, attemptLedger.attempts),
+                ...(ledgerRec && ledgerRec.tripped ? { budgetTripped: true } : {}),
+              }
+            }
+            if (textRes.budgetBlocked) {
+              budgetBlockedReason = textRes.budgetReason || lastError
+              lastError = budgetBlockedReason
+              markRouteFailure(route, err)
+              break
+            }
+          } catch (fallbackErr) {
+            if ((fallbackErr && fallbackErr.aborted) || (signal && signal.aborted)) {
+              if (attemptLedger.attempts > 0) {
+                settleUsage({
+                  reasonKind,
+                  modelRef: attemptLedger.lastModelRef || route.ref,
+                  ...buildAccumulatedUsage(),
+                  ok: false,
+                  status: 'aborted',
+                  providerAttempts: attemptLedger.attempts,
+                })
+              }
+              return {
+                ok: false,
+                aborted: true,
+                abortReason: String((fallbackErr && fallbackErr.abortReason) || (signal && signal.reason) || 'advisor_aborted'),
+                error: 'advisor_aborted',
+                degradedToTextOnly,
+                thinkingEffort: desiredEffort,
+                thinkingEffortMode,
+                ...(attemptLedger.attempts > 0 ? { usage: buildAccumulatedUsage(), providerAttempts: attemptLedger.attempts } : {}),
+              }
+            }
+          }
+        }
+        markRouteFailure(route, err)
+      }
+    }
+    if (stopAbortedReason) {
+      const stopUsage = attemptLedger.attempts > 0 ? buildAccumulatedUsage() : { inputTokens: 0, outputTokens: 0, estimated: false }
+      const ledgerRec = settleUsage({
+        reasonKind,
+        modelRef: attemptLedger.lastModelRef || (queue[0] ? queue[0].ref : ''),
+        inputTokens: stopUsage.inputTokens,
+        outputTokens: stopUsage.outputTokens,
+        estimated: stopUsage.estimated,
+        ok: false,
+        status: 'aborted',
+        providerAttempts: attemptLedger.attempts,
+      })
+      return {
+        ok: false,
+        aborted: true,
+        emergencyStopped: true,
+        error: stopAbortedReason,
+        degradedToTextOnly,
+        thinkingEffort: desiredEffort,
+        thinkingEffortMode,
+        ...(attemptLedger.attempts > 0 ? { usage: stopUsage, providerAttempts: attemptLedger.attempts } : {}),
+        ...(ledgerRec && ledgerRec.tripped ? { budgetTripped: true } : {}),
+      }
+    }
+    if (budgetBlockedReason && attemptLedger.attempts === 0) {
+      settleUsage({
+        reasonKind,
+        modelRef: queue[0] ? queue[0].ref : '',
+        inputTokens: 0,
+        outputTokens: 0,
+        estimated: false,
+        ok: false,
+        status: 'aborted',
+        providerAttempts: 0,
+      })
+      return {
+        ok: false,
+        budgetExceeded: true,
+        tokenInsufficient: true,
+        error: budgetBlockedReason,
         degradedToTextOnly,
         thinkingEffort: desiredEffort,
         thinkingEffortMode,
       }
     }
-    try {
-      const res = await callOneRoute(llm, route, system, prompt, maxTokens, sessionId, sendImages, desiredEffort, timeoutMs, signal)
-      if (res.text) {
-        const usage = res.usage || extractUsageMetrics(null, promptBasis, res.text)
-        const ledgerRec = recordChiefLlmUsage(rootSid, {
+    const failUsage = attemptLedger.attempts > 0
+      ? buildAccumulatedUsage()
+      : { ...extractUsageMetrics(null, promptBasis, ''), outputTokens: 0 }
+    settleUsage({
+      reasonKind,
+      modelRef: attemptLedger.lastModelRef || (queue[0] ? queue[0].ref : ''),
+      inputTokens: failUsage.inputTokens,
+      outputTokens: failUsage.outputTokens,
+      estimated: failUsage.estimated,
+      ok: false,
+      status: 'failed',
+      providerAttempts: attemptLedger.attempts,
+    })
+    return {
+      ok: false,
+      error: lastError,
+      degradedToTextOnly,
+      thinkingEffort: desiredEffort,
+      thinkingEffortMode,
+      ...(attemptLedger.attempts > 0 ? { usage: failUsage, providerAttempts: attemptLedger.attempts } : {}),
+    }
+  } finally {
+    if (leaseTimer) {
+      try { clearInterval(leaseTimer) } catch {}
+    }
+    if (reservationId && !settledReservation) {
+      try {
+        recordChiefLlmUsage(rootSid, {
           reasonKind,
-          modelRef: res.modelRef,
-          inputTokens: usage.inputTokens,
-          outputTokens: usage.outputTokens,
-          estimated: usage.estimated,
-          ok: true,
-        })
-        return {
-          ok: true,
-          text: res.text,
-          finishKind: res.finishKind || '',
-          truncated: Boolean(res.truncated),
-          modelRef: res.modelRef,
-          degradedToTextOnly,
-          thinkingEffort: res.thinkingEffort || desiredEffort,
-          thinkingEffortMode,
-          usage,
-          ...(ledgerRec && ledgerRec.tripped ? { budgetTripped: true } : {}),
-        }
-      }
-      lastError = `${route.ref} 返回内容为空`
-      markRouteFailure(route, new Error(lastError))
-    } catch (err) {
-      if ((err && err.aborted) || (signal && signal.aborted)) {
-        return {
           ok: false,
-          aborted: true,
-          abortReason: String((err && err.abortReason) || (signal && signal.reason) || 'advisor_aborted'),
-          error: 'advisor_aborted',
-          degradedToTextOnly,
-          thinkingEffort: desiredEffort,
-          thinkingEffortMode,
-        }
-      }
-      lastError = String(err && err.message ? err.message : err)
-      if (sendImages.length > 0 && allowTextFallbackOnVisionMiss) {
-        try {
-          const textRes = await callOneRoute(llm, route, system, prompt, maxTokens, sessionId, [], desiredEffort, timeoutMs, signal)
-          if (textRes.text) {
-            const usage = textRes.usage || extractUsageMetrics(null, promptBasis, textRes.text)
-            const ledgerRec = recordChiefLlmUsage(rootSid, {
-              reasonKind,
-              modelRef: textRes.modelRef,
-              inputTokens: usage.inputTokens,
-              outputTokens: usage.outputTokens,
-              estimated: usage.estimated,
-              ok: true,
-            })
-            return {
-              ok: true,
-              text: textRes.text,
-              finishKind: textRes.finishKind || '',
-              truncated: Boolean(textRes.truncated),
-              modelRef: textRes.modelRef,
-              degradedToTextOnly: true,
-              thinkingEffort: textRes.thinkingEffort || desiredEffort,
-              thinkingEffortMode,
-              usage,
-              ...(ledgerRec && ledgerRec.tripped ? { budgetTripped: true } : {}),
-            }
-          }
-        } catch (fallbackErr) {
-          if ((fallbackErr && fallbackErr.aborted) || (signal && signal.aborted)) {
-            return {
-              ok: false,
-              aborted: true,
-              abortReason: String((fallbackErr && fallbackErr.abortReason) || (signal && signal.reason) || 'advisor_aborted'),
-              error: 'advisor_aborted',
-              degradedToTextOnly,
-              thinkingEffort: desiredEffort,
-              thinkingEffortMode,
-            }
-          }
-        }
-      }
-      markRouteFailure(route, err)
+          status: 'aborted',
+          reservationId,
+          reservationGeneration,
+          providerAttempts: 0,
+        })
+      } catch {}
     }
   }
-  const failUsage = extractUsageMetrics(null, promptBasis, '')
-  recordChiefLlmUsage(rootSid, {
-    reasonKind,
-    modelRef: queue[0] ? queue[0].ref : '',
-    inputTokens: failUsage.inputTokens,
-    outputTokens: 0,
-    estimated: true,
-    ok: false,
-  })
-  return { ok: false, error: lastError, degradedToTextOnly, thinkingEffort: desiredEffort, thinkingEffortMode }
 }
 
 /* -------------------------------------------------------------------------- */

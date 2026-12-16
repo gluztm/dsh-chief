@@ -367,6 +367,7 @@ export function createAutoContinueEngine(options = {}) {
     getAgent,
     createMessage = null,
     isChiefStopped = () => false,
+    hostResumeEnabled = () => false,
     canAutoContinue = null,
     resolveRootSessionId = (sid) => sid,
     onLog = () => {},
@@ -377,6 +378,7 @@ export function createAutoContinueEngine(options = {}) {
   } = options
 
   const sessions = new Map()
+  const startedAt = Date.now()
   const BLOCKED_NOTIFY_SKIPPED = new Set([
     'run-mode-off',
     'advisor-readonly',
@@ -409,6 +411,9 @@ export function createAutoContinueEngine(options = {}) {
         sessionId: sid,
         consecutive: 0,
         inFlight: false,
+        revision: 0,
+        liveTurn: false,
+        hostResuming: false,
         lastAttemptAt: 0,
         lastIncomingWorkAt: 0,
         pendingIncomingRelay: false,
@@ -469,6 +474,7 @@ export function createAutoContinueEngine(options = {}) {
   function cancelPending(sessionId, why = '') {
     const st = getSessionState(sessionId)
     if (!st) return false
+    st.revision++
     let had = false
     if (st.timer) {
       clearTimeout(st.timer)
@@ -488,6 +494,8 @@ export function createAutoContinueEngine(options = {}) {
     const st = getSessionState(sessionId)
     if (!st) return { ok: false, skipped: 'invalid-session' }
     if (st.inFlight) return { ok: false, skipped: 'in-flight' }
+    if (st.hostResuming) return { ok: false, skipped: 'host-resuming' }
+    const revision = st.revision
     st.inFlight = true
     st.timer = null
     try {
@@ -572,6 +580,12 @@ export function createAutoContinueEngine(options = {}) {
     }
     const msgId = String(envelope.id)
 
+    // Host followup, user stop or plugin disposal can win during any await above.
+    if (sessions.get(sessionId) !== st || st.revision !== revision || st.hostResuming ||
+        isChiefStopped(rootId, sessionId) || agent.status === 'running') {
+      return { ok: false, skipped: 'superseded' }
+    }
+
     st.lastAttemptAt = Date.now()
     trackEcho(st, msgId)
     try {
@@ -596,6 +610,7 @@ export function createAutoContinueEngine(options = {}) {
   function schedule(sessionId, trigger, opts = {}) {
     const st = getSessionState(sessionId)
     if (!st) return { scheduled: false, reason: 'invalid-session' }
+    if (st.hostResuming) return { scheduled: false, reason: 'host-resuming' }
     const rootId = resolveRootSessionId(sessionId) || sessionId
     if (isChiefStopped(rootId, sessionId)) {
       st.stats.skippedStopped += 1
@@ -627,6 +642,8 @@ export function createAutoContinueEngine(options = {}) {
     switch (event.type) {
       case 'turn/start':
         cancelPending(sessionId)
+        st.liveTurn = !event.replay && !(Number(event.time) < startedAt)
+        st.hostResuming = false
         st.sawModelActivity = false
         st.turnOutput = 'none'
         st.sawReasoning = false
@@ -709,12 +726,24 @@ export function createAutoContinueEngine(options = {}) {
         st.tools.hadExternalWaitTool = true
         return null
 
+      case 'agent/inbox/spliced':
+        if (!Array.isArray(data.inserted) || !data.inserted.some(m => m?.source?.kind === 'session-auto-resume')) return null
+        cancelPending(sessionId)
+        st.hostResuming = true
+        return { action: 'host-resume', scheduled: false }
+
+      case 'message/user':
       case 'user/message':
         if (isNonAppendSurfaceOp(event.surfaceOp)) return null
         if (isOurMessage(st, event)) return { action: 'ignored-echo' }
         {
           const msg = data.message && typeof data.message === 'object' ? data.message : data
           const srcKind = String((data.source && data.source.kind) || (msg.source && msg.source.kind) || '').trim()
+          if (srcKind === 'session-auto-resume') {
+            cancelPending(sessionId)
+            st.hostResuming = !st.liveTurn
+            return { action: 'host-resume', scheduled: false }
+          }
           const senderSid = String((data.source && data.source.senderSessionId) || (msg.source && msg.source.senderSessionId) || '').trim()
           if (srcKind === 'dsh-chief-digest' || srcKind === 'dsh-chief-update' || srcKind === 'dsh-chief-inquiry' || srcKind === 'dsh-chief' || srcKind === 'dsh-chief-ext-context') {
             return { action: 'ignored-echo' }
@@ -751,8 +780,17 @@ export function createAutoContinueEngine(options = {}) {
         return null
 
       case 'turn/end': {
+        const liveTurn = st.liveTurn
+        st.liveTurn = false
         const parsed = classifyTurnEndReason(data.reason, data)
         if (!parsed) return null
+        // A restored transcript may end in an interruption without a live start.
+        if ((parsed.kind === 'interrupted' || parsed.nestedKind === 'interrupted') &&
+            (st.hostResuming || (!liveTurn && hostResumeEnabled() !== false))) {
+          cancelPending(sessionId)
+          st.hostResuming = true
+          return { action: 'host-resume', scheduled: false }
+        }
         st.lastToolSummary = st.tools.summary()
         const hadPendingRelay = st.pendingIncomingRelay
         st.pendingIncomingRelay = false

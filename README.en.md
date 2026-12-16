@@ -26,7 +26,7 @@ Save the rule in your project notes and put “Test 1000, 1001, 1500 and 1501 g�
 
 Start on **Home** in simple mode to see progress and blockers. Choose **Check Risks** for an independent read-only review, or switch to expert mode to adjust permissions and memory.
 
-[Read the v3.0.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0)
+[Read the v3.1.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 archive](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0)
 
 > **Permission boundary**: Chief's permissions govern Chief only. Your main chat, subagents, and external CLI tools keep their own permissions. Casual chats where Chief is not enabled remain strictly **0-byte, 0-UI, and 0-block** isolated.
 
@@ -41,6 +41,19 @@ Start on **Home** in simple mode to see progress and blockers. Choose **Check Ri
 - **🧠 Global & Project Memory Isolation**: Built-in notebook physically isolates `MEMORY.md` (Global) from `projects/<projectKey>/MEMORY.md` (Project); toggling Memory off also stops `@lead` digest memory injection; engineering dossiers pull on demand via a `2,400T` Cognitive Desktop with KV-safe Cold-Resume Compact.
 - **🔌 Satellite Extension Bus (`dsh-chief.extension/v1`)**: Exposes Pipe A engineering context slots, Pipe B isolated persona/vibe lane, 15 redacted lifecycle events, and official Child Slots with instant DnD & Disconnect-All controls (100% standalone without satellites).
 - **💰 Cost-Safe & Instant Halt**: `Off` and `Patrol` make `0` idle background calls; hit red `⏹ Halt` anytime to stop all background activity.
+
+</details>
+
+<details>
+<summary>v3.1.0 Reliability Hardening: Credible Gate Audits, Isolated Budgets & Compaction Loader</summary>
+
+- **🛡️ Precision Redline Guard (H1)**: Eliminates false positives on normal relative imports while keeping strict credential/destructive-command blocks and full Unicode/CJK filename extension enforcement (e.g. `配置.json`, `项目.db`).
+- **📋 Test-Mutation & Shared Command Semantics (H2)**: Detects threshold weakening across compound assertions, scientific notation, underscore literals, commented-out checks, multi-statement failure blocks (including adding `&& cond` to fail-guards), and per-clause `&& → ||` relaxations; shares a quote-aware parser with H3 encoding working directory, script path, and scope-affecting flags (`--full` / `--quick`).
+- **📎 Examiner Provenance Ledger (H3)**: Separates locally executed exit-0 checks from failed, unknown-exit, or read-only inspection steps, preserving multi-argument test commands (e.g. `pytest -q test_a.py`) and blocking cross-project/cross-scope pass spoofing.
+- **🏦 Three-Pool Isolated Hard Budgets (H4)**: Separates `regular`, `dream` sub-quota, and `finalGate` reserve (`5` calls) into untruncated per-pool reservations with pre-call token reservation, per-provider-attempt budget & emergency-stop re-checks across truncation retries/fallbacks plus cumulative usage settlement, live-process TTL immunity, and uniform `off`-mode rejection.
+- **⚡ Delta Board Digest & Generation Lock (H5)**: Pushes incremental section diffs to preserve KV cache and retries across consecutive invalidations so both message delivery and cache commits stay generation-locked.
+- **🧩 DSH 0.3.0-rc.2 Lazy Compaction Summary & Hard Timeout (H6)**: Fetches `compaction/summary` records on demand keyed by `(sessionAddress, seq)` with strict sequence verification, Hook-safe component separation, and a hard timeout race.
+- **⭐ GitHub Star Global 3-State Persistence (H7)**: Persists lit/unlit status to `~/.dsh/chief/github-star-state.json` (overridable via `DSH_CHIEF_DATA_DIR` / `DSH_HOME`) with 3-state semantics (`unset` / `starred` / `unstarred`), monotonic `syncSeq` ordering to reject stale concurrent writes, and truthful disk-write error reporting. Stored globally per machine (not scoped by GitHub account); public star-count fluctuations no longer clear lit stars outside an explicit unstar flow.
 
 </details>
 
@@ -63,8 +76,8 @@ Start on **Home** in simple mode to see progress and blockers. Choose **Check Ri
 # Install directly from GitHub main
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# Install v3.0.0 prebuilt Release tarball
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.0.0/dsh-chief-3.0.0.tgz
+# Install v3.1.0 prebuilt Release tarball
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.1.0/dsh-chief-3.1.0.tgz
 ```
 
 - **Guard Wall preset packs on demand**: Open **DIY Workshop → Community → Guard Walls** to install packs. Manage scope (`Global / Project / Paused`) or remove local rules anytime without disabling built-in mistake protection.
@@ -72,7 +85,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 | DeepSeek Harness (DSH) Version | Panel / Board / Vaults / Safety Gate | Named Subagent Tree (`task.dispatch` / `team.*`) | Notes |
 | :--- | :---: | :---: | :--- |
-| **`>= 0.2.2-rc.5` (incl. `0.2.3+` / `0.3.0-rc.1`)** | Full support | Full support | Adapted for Cordis 4.2, 3-generation fail-closed HTTP guards, reload-safe sidebar tabs, and native confirmation dialogs |
+| **`>= 0.2.2-rc.5` (incl. `0.2.3+` / `0.3.0-rc.2`)** | Full support | Full support | Adapted for Cordis 4.2, 3-generation fail-closed HTTP guards, reload-safe sidebar tabs, native dialogs & lazy compaction summary |
 | `0.2.2-rc.2 ~ 0.2.2-rc.4` | Full support | Full support | Native subagent name resolution and `tools/pre-execute` hooks |
 | `0.2.0 ~ 0.2.2-rc.1` | Panel works | Upgrade notice | Safely restricts unsafe `team.*` calls and prompts host upgrade |
 
@@ -188,7 +201,7 @@ Captured in DSH Web with Chief v3.0.0 using a fictional bookstore project. Selec
 - **🎨 DIY Workshop & Fixed 5-Theme Order**: Unified Community / Skin & Wallpaper / Plugins tabs with 1-click desktop satellite install and video wallpapers (with sound/volume); 5 themes stay in fixed order without jumping; Global & Project memory physically isolated.
 - **🛡️ Safety & Guard Wall Overhaul**: Direct Codex dispatch defaults to read-only and refuses unsupported hosts; Guard Wall presets move to on-demand Workshop installs; equal-height cards with flat merged titles.
 
-Read the full `v1.0.0` – `v3.0.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
+Read the full `v1.0.0` – `v3.1.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
 
 </details>
 
@@ -214,13 +227,13 @@ Read the full `v1.0.0` – `v3.0.0` history in 👉 **[Changelog (`CHANGELOG.md`
 </details>
 
 <details>
-<summary>Modular Architecture, 5 Model Tools & Local Security Guarantees (v3.0.0)</summary>
+<summary>Modular Architecture, 5 Model Tools & Local Security Guarantees (v3.1.0)</summary>
 
-`v3.0.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`75` server modules + `index.js`, `92` client modules). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
+`v3.1.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`79` server modules + `index.js`, `93` client modules). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
 
 | Layer | Module Scope | Key Boundaries & Guarantees |
 | :--- | :--- | :--- |
-| **Frontend (`src/client/`)** | `92` modules (incl. 5-theme `v3/` single-pass glass, `mission-room`, `diy-workshop`, `stt-settings`, `blocker-bar`, zero-dep `markdown`) | Sidebar + full-tab view; 38 same-origin loopback routes (3-tier fail-closed `401/403`) |
+| **Frontend (`src/client/`)** | `93` modules (incl. 5-theme `v3/` single-pass glass, `mission-room`, `diy-workshop`, `stt-settings`, `blocker-bar`, `compaction-divider`, zero-dep `markdown`) | Sidebar + full-tab view; 38 same-origin loopback routes (3-tier fail-closed `401/403`) |
 | **Safety & Storage Kernel (`src/server/safety/` etc.)** | `9` modules in `src/server/safety/` + `chief-executor.js` (MD5 checksum locked) | `O_EXCL` cross-process atomic locks; compound/inline/symlink/quote-backslash de-obfuscation; `[REDACTED]` scrubbing |
 | **Extension Bus & Long-Run Hygiene (`src/server/extensions/` etc.)** | `extension-bus.js`, `mission-store.js`, `chief-stt.js`, `hygiene-cold-compact.js`, `hygiene-subagent-retire.js` | Pipe A/B isolation, decoupled Task Lines, Open STT routing, KV-safe Cold-Resume Compact, and non-destructive subagent archiving |
 

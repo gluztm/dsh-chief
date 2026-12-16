@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { renderDigest } from '../memory/digest.js'
+import { renderDigestParts, renderDigestDelta } from '../memory/digest.js'
 import { appendMemory, captureTurn } from '../memory/memory.js'
 import {
   buildNotice,
@@ -263,6 +263,10 @@ export function createRuntimeHooks(deps) {
     }
 
     const autoContinue = createAutoContinueEngine({
+      hostResumeEnabled: () => {
+        try { return runtime.get('sessionAutoResume') ? true : undefined }
+        catch { return true } // Unknown ownership: do not resend a restored interruption.
+      },
       createMessage: (text, sourceKind) => buildMessageEnvelope(text, sourceKind),
       getAgent: async (sid) => {
         try {
@@ -529,6 +533,8 @@ export function createRuntimeHooks(deps) {
     const DIGEST_CACHE_TRIM = 192
     const DIGEST_REINJECT_MS = 30 * 60_000
     const DIGEST_REINJECT_STEPS = 25
+    const PIPE_A_REINJECT_MS = 10 * 60_000
+    const PIPE_A_REINJECT_STEPS = 20
     const STABLE_CHIEF_PROMPT_ANCHOR = [
       '## 参谋看板（DSH 助手指挥看板 · 父子代理与跨对话互通）',
       '实时看板由 `agent/pre-step` 通道以 `dsh-chief-digest` 消息随步骤按需尾插注入；请直接依据对话中最新一条看板上下文执行协同，勿重复索取。',
@@ -540,6 +546,45 @@ export function createRuntimeHooks(deps) {
       }
       return deps.hostState.digestSeenByAgent
     }
+
+    const getPipeAStableMap = () => {
+      if (!(deps.hostState.pipeAStableSeen instanceof Map)) {
+        deps.hostState.pipeAStableSeen = new Map()
+      }
+      return deps.hostState.pipeAStableSeen
+    }
+
+    const getCacheGenMap = () => {
+      if (!(deps.hostState.cacheGenMap instanceof Map)) {
+        deps.hostState.cacheGenMap = new Map()
+      }
+      return deps.hostState.cacheGenMap
+    }
+
+    const bumpCacheGen = (id) => {
+      const key = String(id || '').trim()
+      if (!key) return 0
+      const m = getCacheGenMap()
+      const next = (m.get(key) || 0) + 1
+      m.set(key, next)
+      if (m.size > DIGEST_CACHE_MAX * 2) {
+        const oldest = m.keys().next().value
+        if (oldest !== undefined) m.delete(oldest)
+      }
+      return next
+    }
+
+    const readCacheGen = (rootId, agentId) => {
+      const m = getCacheGenMap()
+      return `${m.get(String(rootId || '').trim()) || 0}:${m.get(String(agentId || '').trim()) || 0}`
+    }
+
+    const normalizePipeAForAntiChurn = (text) => String(text || '')
+      .replace(/\b24h=\S+/gi, '24h=<tok>')
+      .replace(/~[\d.]+\s*[kmg]?tok\b/gi, '~<tok>')
+      .replace(/\$[\d]+(?:\.\d+)?/g, '$<usd>')
+      .replace(/\s+/g, ' ')
+      .trim()
 
     const touchDigestSeen = (digestSeen, agentId, entry) => {
       digestSeen.delete(agentId)
@@ -555,13 +600,31 @@ export function createRuntimeHooks(deps) {
     const invalidateDigestCacheForSession = (sessionId) => {
       const target = String(sessionId || '').trim()
       if (!target) return
+      bumpCacheGen(target)
+      const affectedRoots = new Set([target])
       const digestSeen = getDigestSeenMap()
       for (const [agentId, seen] of digestSeen) {
-        if (agentId === target || (seen && seen.sessionId === target)) {
+        if (agentId === target || (seen && (seen.sessionId === target || seen.rootId === target))) {
+          if (seen && seen.rootId) affectedRoots.add(seen.rootId)
           digestSeen.delete(agentId)
+          bumpCacheGen(agentId)
         }
       }
-      try { extensionBus.invalidateExtContextCache(target) } catch {}
+      const pipeASeen = getPipeAStableMap()
+      for (const [k, seen] of pipeASeen) {
+        if (
+          k.startsWith(`${target}::`)
+          || k.endsWith(`::${target}`)
+          || (seen && (seen.sessionId === target || seen.agentId === target))
+        ) {
+          if (seen && seen.sessionId) affectedRoots.add(seen.sessionId)
+          pipeASeen.delete(k)
+        }
+      }
+      for (const rid of affectedRoots) {
+        bumpCacheGen(rid)
+        try { extensionBus.invalidateExtContextCache(rid) } catch {}
+      }
     }
     deps.invalidateDigestCacheForSession = invalidateDigestCacheForSession
     if (deps.hostState) deps.hostState.invalidateDigestCacheForSession = invalidateDigestCacheForSession
@@ -622,10 +685,11 @@ export function createRuntimeHooks(deps) {
     const isDigestFresh = (seen, sessionId, hash, hasContent, now) => {
       if (!seen || seen.sessionId !== sessionId || seen.hash !== hash) return false
       if (!hasContent) return true
-      const elapsedMs = now - (Number(seen.at) || 0)
+      const fullAnchorAt = Number(seen.lastFullAt || seen.at) || 0
+      const elapsedMs = now - fullAnchorAt
       if (elapsedMs >= DIGEST_REINJECT_MS) return false
-      const nextSteps = (Number(seen.stepsSince) || 0) + 1
-      if (nextSteps >= DIGEST_REINJECT_STEPS) return false
+      const nextStepsFromFull = (Number(seen.stepsSinceFull ?? seen.stepsSince) || 0) + 1
+      if (nextStepsFromFull >= DIGEST_REINJECT_STEPS) return false
       return true
     }
 
@@ -688,16 +752,21 @@ export function createRuntimeHooks(deps) {
         chiefPermissionMode: archCtx.chiefPermissionMode,
         disableMemoryDigest,
       }
-      const text = renderDigest(board, extras)
-      if (!text) return null
-      return { text, hasContent: hasSubstantiveBoardState(board, extras) }
+      const parts = renderDigestParts(board, extras)
+      if (!parts || !parts.fullText) return null
+      return {
+        text: parts.fullText,
+        parts,
+        hash: parts.substantiveHash,
+        hasContent: hasSubstantiveBoardState(board, extras),
+      }
     }
 
-    const buildDigestMessage = async (agent, curId, now) => {
+    const buildDigestMessage = async (agent, curId, rootId, now) => {
       const rendered = renderChiefDigestFor(curId, agent)
       if (!rendered || !rendered.text) return null
-      const { text, hasContent } = rendered
-      const hash = createHash('sha1').update(text).digest('hex')
+      const { text, parts, hasContent } = rendered
+      const hash = rendered.hash || createHash('sha1').update(text).digest('hex')
       const sessionId = String((agent && agent.session && agent.session.id) || '').trim() || curId
       const digestSeen = getDigestSeenMap()
       const prevSeen = digestSeen.get(curId)
@@ -705,14 +774,45 @@ export function createRuntimeHooks(deps) {
         touchDigestSeen(digestSeen, curId, {
           ...prevSeen,
           stepsSince: (Number(prevSeen.stepsSince) || 0) + 1,
+          stepsSinceFull: (Number(prevSeen.stepsSinceFull ?? prevSeen.stepsSince) || 0) + 1,
         })
         return null
       }
-      const message = await buildMessageEnvelope(text, DIGEST_SOURCE_KIND, {
+      const fullAnchorAt = Number(prevSeen && (prevSeen.lastFullAt || prevSeen.at)) || 0
+      const nextStepsFromFull = (Number(prevSeen && (prevSeen.stepsSinceFull ?? prevSeen.stepsSince)) || 0) + 1
+      const needFullByPolicy = Boolean(
+        !prevSeen
+        || prevSeen.sessionId !== sessionId
+        || !prevSeen.parts
+        || (hasContent && (
+          (now - fullAnchorAt) >= DIGEST_REINJECT_MS
+          || nextStepsFromFull >= DIGEST_REINJECT_STEPS
+        )),
+      )
+      let payloadText = text
+      let isDelta = false
+      if (!needFullByPolicy) {
+        const deltaText = renderDigestDelta(prevSeen.parts, parts)
+        if (!deltaText) return null
+        payloadText = deltaText
+        isDelta = true
+      }
+      const message = await buildMessageEnvelope(payloadText, DIGEST_SOURCE_KIND, {
         form: 'digest',
+        ...(isDelta ? { delta: true } : {}),
         hash: hash.slice(0, 12),
       })
-      return { message, sessionId, hash, hasContent }
+      return {
+        message,
+        sessionId,
+        rootId,
+        hash,
+        parts,
+        hasContent,
+        isDelta,
+        lastFullAt: isDelta ? fullAnchorAt : now,
+        stepsSinceFull: isDelta ? nextStepsFromFull : 0,
+      }
     }
 
     ctx.effect(() => ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
@@ -725,41 +825,107 @@ export function createRuntimeHooks(deps) {
         if (!curId) return decision
         const rootId = resolveRootSessionId(curId, agent) || curId
         if (!isSessionActive(rootId, agent)) return decision
-        const now = Date.now()
-        const digest = await buildDigestMessage(agent, curId, now)
-        const deltaMsg = await consumePreStepDelta(makeChiefDeps(runtime), agent)
-        let extMsg = null
-        try {
-          const curIdent = resolveAgentIdentity(runtime, curId, agent)
-          const extOut = await extensionBus.collectPipeAContext({
-            sessionId: rootId,
-            agentId: curId,
-            agentName: (curIdent && curIdent.self) || (agent && agent.name) || '',
-            isMain: rootId === curId,
-          })
-          if (extOut && extOut.text) {
-            extMsg = await buildMessageEnvelope(extOut.text, EXT_CONTEXT_SOURCE_KIND, {
-              form: 'ext-context',
-              totalTokens: extOut.totalTokens || 0,
-              providersIncluded: extOut.providersIncluded || 0,
+
+        const collectPipeAEnvelope = async (genNow) => {
+          let extMsgLocal = null
+          let commitPipeA = null
+          try {
+            const curIdent = resolveAgentIdentity(runtime, curId, agent)
+            const extOut = await extensionBus.collectPipeAContext({
+              sessionId: rootId,
+              agentId: curId,
+              agentName: (curIdent && curIdent.self) || (agent && agent.name) || '',
+              isMain: rootId === curId,
             })
+            if (readCacheGen(rootId, curId) !== genNow) {
+              return { invalidated: true, extMsg: null, commitPipeA: null }
+            }
+            if (extOut && extOut.text) {
+              const pipeKey = `${rootId}::${curId}`
+              const stableHash = createHash('sha1').update(normalizePipeAForAntiChurn(extOut.text)).digest('hex')
+              const pipeASeen = getPipeAStableMap()
+              const prevPipe = pipeASeen.get(pipeKey)
+              const nowCheck = Date.now()
+              const pipeFresh = Boolean(
+                prevPipe
+                && prevPipe.hash === stableHash
+                && (nowCheck - (Number(prevPipe.at) || 0)) < PIPE_A_REINJECT_MS
+                && ((Number(prevPipe.stepsSince) || 0) + 1) < PIPE_A_REINJECT_STEPS,
+              )
+              if (pipeFresh) {
+                commitPipeA = () => {
+                  pipeASeen.set(pipeKey, {
+                    ...prevPipe,
+                    agentId: curId,
+                    stepsSince: (Number(prevPipe.stepsSince) || 0) + 1,
+                  })
+                }
+              } else {
+                extMsgLocal = await buildMessageEnvelope(extOut.text, EXT_CONTEXT_SOURCE_KIND, {
+                  form: 'ext-context',
+                  totalTokens: extOut.totalTokens || 0,
+                  providersIncluded: extOut.providersIncluded || 0,
+                })
+                commitPipeA = () => {
+                  pipeASeen.delete(pipeKey)
+                  pipeASeen.set(pipeKey, { sessionId: rootId, agentId: curId, hash: stableHash, at: nowCheck, stepsSince: 0 })
+                  if (pipeASeen.size > DIGEST_CACHE_MAX) {
+                    for (const k of pipeASeen.keys()) {
+                      pipeASeen.delete(k)
+                      if (pipeASeen.size <= DIGEST_CACHE_TRIM) break
+                    }
+                  }
+                }
+              }
+            }
+          } catch {}
+          return { invalidated: false, extMsg: extMsgLocal, commitPipeA }
+        }
+
+        const deltaMsg = await consumePreStepDelta(makeChiefDeps(runtime), agent)
+        const MAX_GEN_RETRIES = 4
+        let attemptGen = 0
+        let digest = null
+        let pipeRes = { invalidated: false, extMsg: null, commitPipeA: null }
+        let genStable = false
+
+        for (let attempt = 0; attempt < MAX_GEN_RETRIES; attempt++) {
+          attemptGen = readCacheGen(rootId, curId)
+          const now = Date.now()
+          digest = await buildDigestMessage(agent, curId, rootId, now)
+          pipeRes = await collectPipeAEnvelope(attemptGen)
+          if (!pipeRes.invalidated && readCacheGen(rootId, curId) === attemptGen) {
+            genStable = true
+            break
           }
-        } catch {}
+        }
+
         const digestSeen = getDigestSeenMap()
         const commitNow = Date.now()
-        // Recheck after the awaits in case another pre-step already appended this digest.
+        // 代次锁同时保护“消息投递”和“缓存写回”，绝不把过期 GEN-1 看板喂给主模型
+        const genMatchedAtCommit = Boolean(genStable && readCacheGen(rootId, curId) === attemptGen)
         const appendDigest = Boolean(
-          digest && !isDigestFresh(digestSeen.get(curId), digest.sessionId, digest.hash, digest.hasContent, commitNow),
+          genMatchedAtCommit
+          && digest
+          && !isDigestFresh(digestSeen.get(curId), digest.sessionId, digest.hash, digest.hasContent, commitNow),
         )
+        const extMsg = genMatchedAtCommit ? pipeRes.extMsg : null
+        if (genMatchedAtCommit && typeof pipeRes.commitPipeA === 'function') {
+          pipeRes.commitPipeA()
+        }
         const injected = [appendDigest && digest.message, deltaMsg, extMsg].filter(Boolean)
         if (!injected.length) return decision
         const updatedDecision = { ...decision, messages: [...decision.messages, ...injected] }
-        if (appendDigest) {
+        if (appendDigest && genMatchedAtCommit) {
           touchDigestSeen(digestSeen, curId, {
             sessionId: digest.sessionId,
+            rootId: digest.rootId,
             hash: digest.hash,
+            parts: digest.parts,
             at: commitNow,
+            lastFullAt: digest.isDelta ? digest.lastFullAt : commitNow,
             stepsSince: 0,
+            stepsSinceFull: digest.isDelta ? digest.stepsSinceFull : 0,
           })
           emitChiefLifecycleEvent('chief:digest-updated', {
             sessionId: rootId,
@@ -811,11 +977,16 @@ export function createRuntimeHooks(deps) {
     // 2) Whatever plan or subagent delegation the model executed is mirrored into the board.
     ctx.effect(() => ctx.on('tools/result', (exec, result) => {
       try {
-        if (!exec || !result || result.isError) return
+        if (!exec || !result) return
         const caller = exec.agent || null
         const sessionId = caller && caller.id ? String(caller.id) : ''
         const rootId = resolveRootSessionId(sessionId, caller) || sessionId
         if (!isSessionActive(rootId, caller)) return
+        if (exec.callId && deps.receipts) {
+          deps.receipts.observe(rootId, sessionId, { type: 'tool/result',
+            data: { callId: exec.callId, isError: result.isError, result: result.value } })
+        }
+        if (result.isError) return
         if (exec.name === 'todo_write') syncPlanFromTodos(exec.arguments, rootId)
         else if (exec.name === 'create_goal' || exec.name === 'update_goal') syncObjective(exec.name, exec.arguments, rootId)
         else if (exec.name === 'subagent' || exec.name === 'subagent_fork' || exec.name === 'send_message' || exec.name === 'interrupt_agent') {
@@ -1129,6 +1300,14 @@ export function createRuntimeHooks(deps) {
         }
         const rootIdForAct = resolveRootSessionId(id) || id
         if (!isSessionActive(rootIdForAct)) return
+        if (deps.receipts && ['turn/start', 'turn/end', 'tool/call', 'tool/result'].includes(event.type)) {
+          try {
+            deps.receipts.observe(rootIdForAct, id, event,
+              event.type === 'turn/start' ? getSessionCwd(runtime, rootIdForAct) : '')
+          } catch (err) {
+            console.warn('[chief] receipt unavailable', err?.code || 'storage')
+          }
+        }
         if (
           id === rootIdForAct
           && (
@@ -1188,7 +1367,7 @@ export function createRuntimeHooks(deps) {
           noteCallResult(id, event.data)
           handleMidTurnSpinCheck(id, rootIdForAct)
         }
-        autoContinue.onSessionEvent(session, event)
+        const recovery = autoContinue.onSessionEvent(session, event)
 
         if (event.type === 'turn/end') {
           recordLiveToolActivity(rootIdForAct, id, event)
@@ -1214,6 +1393,7 @@ export function createRuntimeHooks(deps) {
           if (isStoppedByUserOrPolicy || reason === 'interrupted' || nestedReason === 'interrupted') {
             cancelActiveAdvisorConsult(rootIdForAct, 'turn_aborted')
           }
+          if (recovery?.action === 'host-resume' || recovery?.scheduled || isExplicitStopped(rootIdForAct, id)) return
           const abnormalTrig = (reason === 'error' || nestedReason === 'error')
             ? 'turn_error'
             : ((reason === 'interrupted' || nestedReason === 'interrupted' || reason === 'max-tokens' || reason === 'no-visible-output') ? 'stream_interrupted' : '')

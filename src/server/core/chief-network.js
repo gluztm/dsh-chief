@@ -771,6 +771,9 @@ export async function deliverCrossMessage(deps, {
   envelopeKind = 'relay',
   taskId = '',
   inquiryId = '',
+  expectedRoot = '',
+  stillAllowed = null,
+  recordMailbox = true,
   readOnly = false,
   images = [],
   imageBlocks: preAdmittedBlocks = null,
@@ -809,6 +812,7 @@ export async function deliverCrossMessage(deps, {
 
   const rootId = (deps.resolveRootSessionId && deps.resolveRootSessionId(fromSession)) || String(fromSession || directoryRootFallback(fromSession))
   const rawTargetPre = String(target || 'lead').trim().replace(/^@/, '')
+  if (expectedRoot && !['lead', 'peer-session:' + expectedRoot].includes(rawTargetPre)) return { ok: false }
   if (/^(?:chief|dsh-chief|助手|参谋长|参谋)$/i.test(rawTargetPre)) {
     const cleanChiefBody = cleanMultiline(text, 2400)
     if (envelopeKind === 'inquiry_reply') {
@@ -1037,6 +1041,9 @@ export async function deliverCrossMessage(deps, {
   }
 
   const peer = matchTargetPeer(directory.targets, rawTarget)
+  if (expectedRoot && (peer?.rootId !== expectedRoot || peer?.id !== expectedRoot || peer?.routable === false)) {
+    return { ok: false, error: '接收窗口已变化，请核对投递状态' }
+  }
   if (peer && peer._ambiguous) {
     return {
       ok: false,
@@ -1102,6 +1109,7 @@ export async function deliverCrossMessage(deps, {
   }
 
   return deliverSinglePeer(deps, directory, peer, {
+    stillAllowed,
     fromSession,
     fromRootId: senderRootId,
     fromLabel,
@@ -1113,7 +1121,7 @@ export async function deliverCrossMessage(deps, {
     imageBlocks: admittedBlocks,
     savedImagePaths: savedPaths,
     recordBoardLog,
-    recordMailbox: true,
+    recordMailbox,
   })
 }
 
@@ -1122,6 +1130,7 @@ function directoryRootFallback(fromSession) {
 }
 
 async function deliverSinglePeer(deps, directory, peer, {
+  stillAllowed = null,
   fromSession,
   fromRootId = '',
   fromLabel,
@@ -1155,6 +1164,9 @@ async function deliverSinglePeer(deps, directory, peer, {
   const imgSuffix = imgCount > 0 ? ` [附图 ×${imgCount}]` : ''
   const imgNoticeBlock = buildSavedImageNotice(safePaths)
   const textWithImagePaths = imgNoticeBlock ? `${text}\n${imgNoticeBlock}` : text
+  if (isCrossSession && envelopeKind === 'execution_request' && deps.receipts && !taskId) {
+    taskId = deps.receipts.taskKey(senderRoot, targetRoot, subject, text)
+  }
   const headerTag = envelopeKind === 'execution_request'
     ? `[EXECUTION_REQUEST${taskId ? ' #' + taskId : ''} · 来自 ${fromLabel}]`
     : (envelopeKind === 'inquiry'
@@ -1178,6 +1190,9 @@ async function deliverSinglePeer(deps, directory, peer, {
       ? 'lead'
       : ((cleanFromLabel && !/^agent$/i.test(cleanFromLabel)) ? cleanFromLabel : fromSession)
     footerGuide = `（如需回复发件方「${localReplyTarget}」，请调用 chief_board({ action: "mail.send", target: "${localReplyTarget}", text: "…" })；如需本窗口助手协助可另调 chief_board({ action: "chief.request", text: "…" })）`
+  }
+  if (isCrossSession && envelopeKind === 'execution_request' && deps.receipts && taskId) {
+    footerGuide += ' 仅在委派真正完成或取消时调用 chief_advisor(mode="report_task", taskId=上述编号, outcome="completed" 或 "cancelled")。'
   }
   const formatted = `${headerTag}${subject ? ' ' + subject : ''}\n${textWithImagePaths}\n\n${footerGuide}`
 
@@ -1414,6 +1429,16 @@ async function deliverSinglePeer(deps, directory, peer, {
           ...(taskId ? { taskId } : {}),
         }, safeBlocks)
         try {
+          if (stillAllowed && !stillAllowed()) return { ok: false, error: '投递前权限或任务线发生了变化' }
+          let claim
+          if (stillAllowed && typeof targetAgent.followup !== 'function') return { ok: false, error: '缺少排队接口' }
+          if (isCrossSession && envelopeKind === 'execution_request' && deps.receipts) {
+            if (!deps.decisionScope(senderRoot) || !deps.decisionScope(targetRoot) || !taskId || actualId !== targetRoot) {
+              return { ok: false, error: '需有效派单编号和两个已启用、未停止的主窗口' }
+            }
+            claim = deps.receipts.claim(senderRoot, targetRoot, taskId, deps.getSessionCwd(targetRoot))
+            if (!claim) return { ok: false, error: '该派单可能已送达或现场不可核对，请先核对任务状态，勿重复执行' }
+          }
           if (mode === 'steer' && targetAgent.status === 'running' && typeof targetAgent.steer === 'function') {
             const r = targetAgent.steer(envelope)
             if (r && typeof r.then === 'function') await r
@@ -1424,7 +1449,7 @@ async function deliverSinglePeer(deps, directory, peer, {
             resolvedVia = `${lookupSource}:agent-steer`
             errorNote = ''
             hadHardError = false
-          } else if (targetAgent.status !== 'running' && typeof targetAgent.followup === 'function') {
+          } else if ((targetAgent.status !== 'running' || stillAllowed) && typeof targetAgent.followup === 'function') {
             const r = targetAgent.followup(envelope)
             if (r && typeof r.then === 'function') await r
             deliveredPhysical = true
@@ -1453,6 +1478,10 @@ async function deliverSinglePeer(deps, directory, peer, {
             resolvedVia = `${lookupSource}:agent-steer-text`
             errorNote = ''
             hadHardError = false
+          }
+          if (claim && deliveredPhysical) {
+            try { deps.receipts.assigned(claim) }
+            catch (err) { console.warn('[chief] assignment receipt unavailable', err?.code || 'storage') }
           }
         } catch (err) {
           errorNote = String(err && err.message ? err.message : err)

@@ -209,7 +209,7 @@ try {
     'src/server/safety/command-analyzer.js': 'e8756b7ef41d94ba219f762b7563f014',
     'src/server/safety/guard-walls.js': '0eba862d8e2571fa5a89970f61d35363',
     'src/server/safety/index.js': '3c9661bd7e281b911413493982a71cce',
-    'src/server/safety/invariant-guards.js': '1f03c39765f1400e265f0fe4d1799de7',
+    'src/server/safety/invariant-guards.js': 'a542490e1dd1456b837eb78c4d638689',
     'src/server/safety/path-guard.js': 'b480219776335b5f9b35ebe3686fc023',
     'src/server/safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
     'src/server/safety/policy-plugin.js': 'f24fff12e577effa2cd99f3db38219a1',

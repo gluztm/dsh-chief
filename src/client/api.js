@@ -499,6 +499,7 @@ export function adoptSession(source, sessionId, inputActions) {
           chiefMeta: {
             ...(store.chiefMeta || {}),
             missionMeta: null,
+            receipts: null,
             modelRef: '',
             followModelRef: '',
             resolvedModelRef: '',

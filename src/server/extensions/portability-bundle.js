@@ -265,8 +265,16 @@ function collectRuntimeDomain(deps, { sessionId = '', auditLimit = 200 } = {}) {
         ? 'dnd'
         : (effCfg.runMode === 'managed' ? 'away' : (effCfg.runMode === 'patrol' ? 'working' : 'casual')))
 
+  // Project only counters. Never include raw decisions, annotations, task IDs or filenames.
+  const receipt = rootSid && effCfg.sessionEnabled ? deps?.receipts?.summary(rootSid) : null
   const runtimeStatus = {
     schema: 'dsh-chief.runtime-status/v1',
+    ...(receipt ? { receiptStats: {
+      status: receipt.latest?.status || 'unknown',
+      waiting: receipt.question?.count || 0,
+      recentResults: receipt.results?.length || 0,
+      unconfirmed: receipt.delivery ? receipt.delivery.expected - receipt.delivery.sent : 0,
+    } } : {}),
     collectedAt: new Date().toISOString(),
     coreVersion: BACKEND_BUILD,
     runMode: effCfg.runMode || 'off',

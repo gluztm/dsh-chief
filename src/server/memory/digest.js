@@ -13,6 +13,7 @@
  *    (`todo_write`, `create_goal`, `update_goal`) into the board.
  */
 
+import { createHash } from 'node:crypto'
 import { normalizeCursorBlocked, parsePlanStepInput } from '../board/board-schema.js'
 
 const DIGEST_BUDGET = 2500
@@ -488,21 +489,37 @@ function chiefPostureLine(permissionMode) {
   return '🛡️ 权限 posture=L3 参谋长模式 (chief · 已主动确认风险)：助手拥有最高自主实权（全盘读写、测试命令、切换/协调主子代理与压缩）；主模型/子代理严守安全防护硬规则与禁止红线。'
 }
 
-/** The injected section. Never throws: a broken digest must not break a prompt. */
-export function renderDigest(board, extras) {
+const VOLATILE_DIGEST_SECTIONS = new Set(['活跃会话', '交接痕迹'])
+
+/**
+ * Render board digest into full text + structured substantive sections for incremental delta injection.
+ * Volatile sections (`活跃会话`, `交接痕迹`) are included in `fullText` but excluded from `substantiveHash`.
+ */
+export function renderDigestParts(board, extras) {
   try {
     const head = ['## 参谋看板（DSH 助手指挥看板 · 父子代理与跨对话互通）']
+    const metaLines = []
     const mode = modeLine(board)
-    if (mode) head.push(mode)
+    if (mode) {
+      head.push(mode)
+      metaLines.push(mode)
+    }
     if (extras && extras.missionMeta && extras.missionMeta.isMapped) {
       const mm = extras.missionMeta
       const stSuffix = mm.status && mm.status !== 'active' ? ' (' + mm.status + ')' : ''
-      head.push('🧵 任务线：「' + clamp(mm.title || mm.missionId, 40) + '」· 第 ' + (Number(mm.generation) || 1) + ' 段对话' + stSuffix)
+      const mLine = '🧵 任务线：「' + clamp(mm.title || mm.missionId, 40) + '」· 第 ' + (Number(mm.generation) || 1) + ' 段对话' + stSuffix
+      head.push(mLine)
+      metaLines.push(mLine)
     }
-    head.push(chiefPostureLine(extras && extras.chiefPermissionMode))
+    const postureLine = chiefPostureLine(extras && extras.chiefPermissionMode)
+    head.push(postureLine)
+    metaLines.push(postureLine)
+
+    let objectiveLine = ''
     if (board.objective) {
       const owner = board.objectiveBy ? '（' + ownerName(board.objectiveBy) + ' 设定）' : ''
-      head.push('目标' + owner + ': ' + clamp(board.objective, 200))
+      objectiveLine = '目标' + owner + ': ' + clamp(board.objective, 200)
+      head.push(objectiveLine)
     }
     const bLines = boundsLines(board)
     if (bLines.length) head.push(...bLines)
@@ -510,9 +527,10 @@ export function renderDigest(board, extras) {
     if (subLines.length) head.push(...subLines)
 
     const blockerTasks = (Array.isArray(board.tasks) ? board.tasks : []).filter(t => t.status === 'blocked')
-    if (blockerTasks.length) {
-      head.push('⛔ 未解阻塞 ' + blockerTasks.length + ' 条：' + blockerTasks.slice(0, 3).map(t => '#' + t.id + ' ' + clamp(t.title, 50)).join(' · '))
-    }
+    const blockerLine = blockerTasks.length
+      ? '⛔ 未解阻塞 ' + blockerTasks.length + ' 条：' + blockerTasks.slice(0, 3).map(t => '#' + t.id + ' ' + clamp(t.title, 50)).join(' · ')
+      : ''
+    if (blockerLine) head.push(blockerLine)
 
     const hideMemory = Boolean(extras && extras.disableMemoryDigest)
     const tailReserve =
@@ -549,6 +567,14 @@ export function renderDigest(board, extras) {
 
     const body = []
     const dropped = []
+    const substantiveParts = [
+      { key: '状态', text: metaLines.join('\n') },
+      { key: '目标', text: objectiveLine },
+      { key: '边界', text: bLines.join('\n') },
+      { key: '子代理', text: subLines.join('\n') },
+      { key: '阻塞', text: blockerLine },
+    ]
+
     let used = head.join('\n').length
     for (const section of sections) {
       const hold = hasAnchors ? section.hold || 0 : 0
@@ -559,18 +585,28 @@ export function renderDigest(board, extras) {
         continue
       }
       const lines = section.build(room)
-      if (!lines.length) continue
+      if (!lines.length) {
+        if (!VOLATILE_DIGEST_SECTIONS.has(section.key)) {
+          substantiveParts.push({ key: section.key, text: '' })
+        }
+        continue
+      }
       let block = lines.join('\n')
       if (block.length > room) {
         block = block.slice(0, room - 24) + '\n  …（' + section.key + '已截断）'
         dropped.push(section.key + '（截断）')
       }
       body.push(block)
+      if (!VOLATILE_DIGEST_SECTIONS.has(section.key)) {
+        substantiveParts.push({ key: section.key, text: block })
+      }
       used += block.length + 1
     }
 
     if (!body.length && !board.objective) {
-      head.push('板子尚空：启动多步工作前必须先调 chief_board({ action: "graph.plan", objective, tasks }) 建立分层任务图（写明 parentId、blockedBy 与负责 subagent）。')
+      const emptyTip = '板子尚空：启动多步工作前必须先调 chief_board({ action: "graph.plan", objective, tasks }) 建立分层任务图（写明 parentId、blockedBy 与负责 subagent）。'
+      head.push(emptyTip)
+      substantiveParts.push({ key: '空板提示', text: emptyTip })
     }
     const hostPlatform = extras && extras.platform ? String(extras.platform) : process.platform
     const winPsTip = hostPlatform === 'win32'
@@ -590,13 +626,54 @@ export function renderDigest(board, extras) {
       head.push('预算不够，这些段没进：' + dropped.join('、') + '。需要就用 chief_board snapshot 取全量。')
     }
     const coreText = head.concat(body).join('\n')
-    let text = [coreText, rulesText].filter(Boolean).join('\n')
+    let fullText = [coreText, rulesText].filter(Boolean).join('\n')
     const maxLen = DIGEST_BUDGET + rulesText.length + 200
-    if (text.length > maxLen) text = text.slice(0, maxLen) + '\n…（看板摘要已截断，用 chief_board 取全量）'
-    return text
+    if (fullText.length > maxLen) fullText = fullText.slice(0, maxLen) + '\n…（看板摘要已截断，用 chief_board 取全量）'
+    const rulesHash = createHash('sha1').update(rulesText || '').digest('hex')
+    const substantiveHash = createHash('sha1')
+      .update(substantiveParts.map(p => `${p.key}:${p.text}`).join('\n---\n') + `\n===\nrules:${rulesHash}`)
+      .digest('hex')
+    return { fullText, rulesText, rulesHash, substantiveParts, substantiveHash }
   } catch {
-    return ''
+    return { fullText: '', rulesText: '', rulesHash: '', substantiveParts: [], substantiveHash: '' }
   }
+}
+
+export function renderDigestDelta(prevParts, nextParts) {
+  try {
+    if (!nextParts || !Array.isArray(nextParts.substantiveParts)) return ''
+    if (!prevParts || !Array.isArray(prevParts.substantiveParts)) return nextParts.fullText || ''
+    const prevMap = new Map(prevParts.substantiveParts.map(p => [p.key, p.text || '']))
+    const changed = []
+    for (const part of nextParts.substantiveParts) {
+      const nextText = part.text || ''
+      const prevText = prevMap.has(part.key) ? prevMap.get(part.key) : ''
+      if (nextText === prevText) continue
+      if (nextText) changed.push(nextText)
+      else if (prevText) changed.push(`（${part.key} 已清空）`)
+    }
+    const rulesChanged = Boolean(
+      prevParts.rulesHash
+      && nextParts.rulesHash
+      && prevParts.rulesHash !== nextParts.rulesHash
+      && nextParts.rulesText,
+    )
+    if (rulesChanged) {
+      changed.push(nextParts.rulesText)
+    }
+    if (!changed.length) return ''
+    return [
+      rulesChanged ? '## 参谋看板 · 增量变更（含最新执行铁律）' : '## 参谋看板 · 增量变更（其余段落与铁律未变）',
+      ...changed,
+    ].join('\n')
+  } catch {
+    return (nextParts && nextParts.fullText) || ''
+  }
+}
+
+/** The injected section. Never throws: a broken digest must not break a prompt. */
+export function renderDigest(board, extras) {
+  return renderDigestParts(board, extras).fullText
 }
 
 /** todo_write → plan. Returns the mapped steps, or null when nothing usable. */

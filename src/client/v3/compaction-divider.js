@@ -133,6 +133,29 @@ const CUI_CMP_RAW_CSS = `
   flex: 1;
   min-width: 0;
 }
+.cui-cmp-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.cui-cmp-status {
+  font-size: 12.5px;
+  color: var(--dsw-alias-text-l3, #9ca3af);
+}
+.cui-cmp-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(248, 113, 113, 0.32);
+  background: rgba(248, 113, 113, 0.10);
+  color: #fca5a5;
+  font-size: 12px;
+}
 .cui-cmp-copy {
   display: inline-flex;
   align-items: center;
@@ -368,6 +391,14 @@ html[data-ds-theme-source="light"] .cui-cmp-native {
   background: rgba(15, 23, 42, 0.03);
   color: #334155;
 }
+html[data-ds-theme-source="light"] .cui-cmp-status {
+  color: #64748b;
+}
+html[data-ds-theme-source="light"] .cui-cmp-error {
+  border-color: rgba(220, 38, 38, 0.28);
+  background: rgba(220, 38, 38, 0.06);
+  color: #b91c1c;
+}
 `
 
 export function ensureCuiCompactionDividerStyle() {
@@ -383,6 +414,7 @@ export function cuiCmpResolveEffectiveSessionId(props, storeView) {
   const s = props && props.session && typeof props.session === 'object' ? props.session : null
   return String(
     (s && (s.sessionId || s.id))
+    || (props && props.cuiSessionId)
     || (props && props.sessionId)
     || (storeView && storeView.sessionId)
     || '',
@@ -541,17 +573,55 @@ function CuiCmpChevronIcon({ open }) {
   )
 }
 
-export function cuiCmpExtractSummaryText(compaction, command = null) {
-  const raw = compaction && typeof compaction === 'object' ? compaction.summary : compaction
-  let text = ''
-  if (typeof raw === 'string') {
-    text = raw.trim()
-  } else if (Array.isArray(raw)) {
-    text = raw
-      .map(b => (b && typeof b === 'object' ? (b.type === 'text' ? String(b.text || '') : (typeof b.text === 'string' ? b.text : '')) : (typeof b === 'string' ? b : '')))
-      .join('')
-      .trim()
+const CUI_CMP_SUMMARY_CACHE_MAX = 64
+const CUI_CMP_REMOTE_TIMEOUT_MS = 12_000
+const _cuiCmpSummaryCache = new Map()
+const _cuiCmpLoaderIds = new WeakMap()
+let _cuiCmpNextLoaderId = 1
+
+function cuiCmpLoaderIdentity(fn) {
+  if (typeof fn !== 'function') return 'none'
+  let id = _cuiCmpLoaderIds.get(fn)
+  if (!id) {
+    id = _cuiCmpNextLoaderId++
+    _cuiCmpLoaderIds.set(fn, id)
   }
+  return `loader#${id}`
+}
+
+function cuiCmpExtractBlocksText(raw) {
+  if (typeof raw === 'string') return raw.trim()
+  if (!Array.isArray(raw)) return ''
+  return raw
+    .map(b => (
+      b && typeof b === 'object'
+        ? (b.type === 'text' ? String(b.text || '') : (typeof b.text === 'string' ? b.text : ''))
+        : (typeof b === 'string' ? b : '')
+    ))
+    .join('')
+    .trim()
+}
+
+export function cuiCmpResolveSummaryEventSeq(compaction) {
+  if (!compaction || typeof compaction !== 'object') return null
+  const seq = compaction.summaryEventSeq
+  return Number.isSafeInteger(seq) && seq >= 0 ? seq : null
+}
+
+export function cuiCmpExtractInlineSummary(compaction) {
+  const raw = compaction && typeof compaction === 'object' ? compaction.summary : compaction
+  return cuiCmpExtractBlocksText(raw)
+}
+
+export function cuiCmpExtractSummaryFromEvent(event) {
+  if (!event || typeof event !== 'object' || event.type !== 'compaction/summary') return ''
+  const data = event.data && typeof event.data === 'object' ? event.data : null
+  if (!data) return ''
+  return cuiCmpExtractBlocksText(data.summary)
+}
+
+export function cuiCmpExtractSummaryText(compaction, command = null) {
+  const text = cuiCmpExtractInlineSummary(compaction)
   if (text) return text
   const outcome = command && typeof command === 'object' && command.outcome && typeof command.outcome === 'object'
     ? command.outcome
@@ -560,10 +630,262 @@ export function cuiCmpExtractSummaryText(compaction, command = null) {
   return String(outcome.text || outcome.message || '').trim()
 }
 
-function CuiCmpNativeCompactionFallback({ compaction, command = null }) {
+function cuiCmpResolveSessionAddress(ctx, sessionId) {
+  const sid = String(sessionId || '').trim()
+  const subResolver = ctx && ctx.sessions && typeof ctx.sessions.subagentAddress === 'function'
+    ? ctx.sessions.subagentAddress
+    : null
+  const child = sid && subResolver ? subResolver.call(ctx.sessions, sid) : undefined
+  if (child && typeof child === 'object') {
+    return { kind: 'subagent', ...child }
+  }
+  return { kind: 'session', sessionId: sid }
+}
+
+function cuiCmpAddressIdentity(address) {
+  if (address && address.kind === 'subagent') {
+    return [address.parentSessionId, address.childSessionId, address.mode]
+  }
+  return [address ? address.sessionId : '']
+}
+
+export async function cuiCmpLoadRemoteSummary(ctx, sessionId, summarySeq, signal, opts = {}) {
+  const sid = String(sessionId || '').trim()
+  if (!sid || !Number.isSafeInteger(summarySeq) || summarySeq < 0) {
+    return { ok: false, error: bi('未找到该压缩节点的摘要正文', 'Summary content not found for this compaction node') }
+  }
+  const address = cuiCmpResolveSessionAddress(ctx, sid)
+  const cacheKey = `${JSON.stringify(cuiCmpAddressIdentity(address))}:${summarySeq}`
+  if (_cuiCmpSummaryCache.has(cacheKey)) {
+    const cached = _cuiCmpSummaryCache.get(cacheKey)
+    if (cached) return { ok: true, text: cached }
+  }
+  const fetchEvents = ctx && ctx.remote && ctx.remote.session && typeof ctx.remote.session.events === 'function'
+    ? ctx.remote.session.events
+    : null
+  if (!fetchEvents) {
+    return { ok: false, error: bi('当前宿主未暴露历史摘要读取接口', 'Host session event reader unavailable') }
+  }
+  const effectiveTimeoutMs = Number(opts && opts.timeoutMs) > 0
+    ? Math.max(10, Math.round(Number(opts.timeoutMs)))
+    : CUI_CMP_REMOTE_TIMEOUT_MS
+  const timeoutController = new AbortController()
+  let timedOut = false
+  let result
+  try {
+    const fetchPromise = Promise.resolve().then(() =>
+      fetchEvents.call(
+        ctx.remote.session,
+        { address, throughSeq: summarySeq, maxMessages: 1 },
+        timeoutController.signal,
+      ),
+    )
+    fetchPromise.catch(() => {})
+    const raced = await new Promise((resolve, reject) => {
+      let settled = false
+      let timeoutTimer = null
+      const cleanup = () => {
+        if (timeoutTimer !== null) {
+          clearTimeout(timeoutTimer)
+          timeoutTimer = null
+        }
+        if (signal && typeof signal.removeEventListener === 'function') {
+          signal.removeEventListener('abort', onExternalAbort)
+        }
+      }
+      const finish = (fn, val) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        fn(val)
+      }
+      const onExternalAbort = () => {
+        timeoutController.abort()
+        finish(resolve, { __race: 'aborted' })
+      }
+      timeoutTimer = setTimeout(() => {
+        timedOut = true
+        timeoutController.abort()
+        finish(resolve, { __race: 'timeout' })
+      }, effectiveTimeoutMs)
+      if (signal) {
+        if (signal.aborted) {
+          onExternalAbort()
+          return
+        }
+        if (typeof signal.addEventListener === 'function') {
+          signal.addEventListener('abort', onExternalAbort, { once: true })
+        }
+      }
+      fetchPromise.then(
+        value => finish(resolve, { __race: 'ok', value }),
+        err => finish(reject, err),
+      )
+    })
+    if (raced.__race === 'aborted' || (signal && signal.aborted)) {
+      return { ok: false, aborted: true, error: '' }
+    }
+    if (raced.__race === 'timeout' || timedOut) {
+      return { ok: false, timedOut: true, error: bi('读取压缩摘要超时，请重试', 'Timed out loading compaction summary; please retry') }
+    }
+    result = raced.value
+  } catch (err) {
+    if (signal && signal.aborted) return { ok: false, aborted: true, error: '' }
+    if (timedOut) {
+      return { ok: false, timedOut: true, error: bi('读取压缩摘要超时，请重试', 'Timed out loading compaction summary; please retry') }
+    }
+    return {
+      ok: false,
+      error: (err && err.message) ? String(err.message) : bi('读取压缩摘要失败', 'Failed to load compaction summary'),
+    }
+  }
+  if (signal && signal.aborted) return { ok: false, aborted: true, error: '' }
+  if (timedOut) {
+    return { ok: false, timedOut: true, error: bi('读取压缩摘要超时，请重试', 'Timed out loading compaction summary; please retry') }
+  }
+  if (!result || !result.ok || !result.value || !Array.isArray(result.value.records)) {
+    return { ok: false, error: bi('读取压缩摘要失败', 'Failed to load compaction summary') }
+  }
+  const records = result.value.records
+  // 严格匹配事件 seq 与类型，绝不接受错序号事件或污染缓存
+  const exact = records.find(
+    entry => entry && entry.event && entry.event.seq === summarySeq && entry.event.type === 'compaction/summary',
+  )
+  const targetEvent = exact ? exact.event : null
+  const text = cuiCmpExtractSummaryFromEvent(targetEvent)
+  if (!text) {
+    return { ok: false, error: bi('未找到匹配该序号的压缩摘要正文', 'Summary content not found for this compaction sequence') }
+  }
+  if (_cuiCmpSummaryCache.size >= CUI_CMP_SUMMARY_CACHE_MAX) {
+    const oldestKey = _cuiCmpSummaryCache.keys().next().value
+    if (oldestKey !== undefined) _cuiCmpSummaryCache.delete(oldestKey)
+  }
+  _cuiCmpSummaryCache.set(cacheKey, text)
+  return { ok: true, text }
+}
+
+function cuiCmpOpenSummarySidebar(ctx, sessionId, summarySeq, markdown) {
+  const opener = ctx && ctx.sidebarRight && typeof ctx.sidebarRight.openContent === 'function'
+    ? ctx.sidebarRight.openContent
+    : null
+  const text = String(markdown || '').trim()
+  if (!opener || !text) return false
+  const address = cuiCmpResolveSessionAddress(ctx, sessionId)
+  const identity = cuiCmpAddressIdentity(address)
+  const keyTag = Number.isSafeInteger(summarySeq) ? summarySeq : 'inline'
+  opener.call(
+    ctx.sidebarRight,
+    'compaction-summary',
+    { summaryMarkdown: text },
+    { key: JSON.stringify([...identity, keyTag]) },
+  )
+  return true
+}
+
+function useCuiCmpResolvedSummary({ expanded, compaction, command = null, sessionKey = '', loadSummary = null }) {
+  const inlineSummary = cuiCmpExtractInlineSummary(compaction)
+  const summarySeq = cuiCmpResolveSummaryEventSeq(compaction)
+  const fallbackOutcome = cuiCmpExtractSummaryText(null, command)
+  const scopeKey = String(sessionKey || '').trim() || cuiCmpLoaderIdentity(loadSummary)
+  const requestKey = summarySeq !== null ? `${scopeKey}::${summarySeq}` : ''
+  const [state, setState] = React.useState(() => ({
+    key: '',
+    text: '',
+    loading: false,
+    error: '',
+    tick: 0,
+  }))
+  const abortRef = React.useRef(null)
+
+  React.useEffect(() => {
+    if (!expanded || inlineSummary || !requestKey || typeof loadSummary !== 'function') {
+      if (abortRef.current) {
+        abortRef.current.abort()
+        abortRef.current = null
+      }
+      return undefined
+    }
+    if (state.key === requestKey && state.text) {
+      return undefined
+    }
+    const controller = new AbortController()
+    abortRef.current = controller
+    setState(prev => ({
+      key: requestKey,
+      text: prev.key === requestKey ? prev.text : '',
+      loading: true,
+      error: '',
+      tick: prev.tick,
+    }))
+    Promise.resolve(loadSummary(summarySeq, controller.signal))
+      .then((res) => {
+        if (controller.signal.aborted) return
+        if (res && res.ok && res.text) {
+          setState(prev => ({ key: requestKey, text: res.text, loading: false, error: '', tick: prev.tick }))
+        } else if (!res || !res.aborted) {
+          setState(prev => ({
+            key: requestKey,
+            text: '',
+            loading: false,
+            error: (res && res.error) ? res.error : bi('未找到匹配该序号的压缩摘要正文', 'Summary content not found for this compaction sequence'),
+            tick: prev.tick,
+          }))
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return
+        setState(prev => ({
+          key: requestKey,
+          text: '',
+          loading: false,
+          error: (err && err.message) ? String(err.message) : bi('读取压缩摘要失败', 'Failed to load compaction summary'),
+          tick: prev.tick,
+        }))
+      })
+    return () => {
+      controller.abort()
+      if (abortRef.current === controller) abortRef.current = null
+    }
+  }, [expanded, inlineSummary, requestKey, summarySeq, loadSummary, state.tick])
+
+  if (inlineSummary) {
+    return { text: inlineSummary, loading: false, error: '', hasSummaryBody: true, retry: null }
+  }
+  if (requestKey && typeof loadSummary === 'function') {
+    const matched = state.key === requestKey
+    const loadedText = matched ? state.text : ''
+    const isLoading = matched ? state.loading : Boolean(expanded)
+    const errText = matched ? state.error : ''
+    const retry = () => setState(prev => ({ key: requestKey, text: '', error: '', loading: Boolean(expanded), tick: prev.tick + 1 }))
+    if (loadedText) {
+      return { text: loadedText, loading: false, error: '', hasSummaryBody: true, retry }
+    }
+    if (isLoading) {
+      return { text: '', loading: true, error: '', hasSummaryBody: false, retry }
+    }
+    return { text: fallbackOutcome, loading: false, error: errText, hasSummaryBody: false, retry }
+  }
+  return {
+    text: fallbackOutcome,
+    loading: false,
+    error: '',
+    hasSummaryBody: Boolean(fallbackOutcome),
+    retry: null,
+  }
+}
+
+function CuiCmpNativeCompactionFallback({ compaction, command = null, sessionKey = '', loadSummary = null }) {
   const [expanded, setExpanded] = React.useState(false)
-  const summaryText = cuiCmpExtractSummaryText(compaction, command)
+  const resolved = useCuiCmpResolvedSummary({ expanded, compaction, command, sessionKey, loadSummary })
   const stats = cuiCmpFormatStats(compaction)
+  let bodyContent = null
+  if (resolved.loading) {
+    bodyContent = bi('正在读取压缩摘要…', 'Loading compaction summary…')
+  } else if (resolved.error) {
+    bodyContent = resolved.text ? `${resolved.error}\n\n${resolved.text}` : resolved.error
+  } else {
+    bodyContent = resolved.text || bi('（暂无摘要正文）', '(No summary body available)')
+  }
   return h(
     'div',
     {
@@ -583,17 +905,22 @@ function CuiCmpNativeCompactionFallback({ compaction, command = null }) {
       h('span', { style: { opacity: 0.72, fontSize: 11 } }, expanded ? bi('收起', 'Hide') : bi('查看摘要', 'View summary')),
     ),
     expanded
-      ? h(
-          'div',
-          { className: 'cui-cmp-native-body' },
-          summaryText || bi('（暂无摘要正文）', '(No summary body available)'),
-        )
+      ? h('div', { className: 'cui-cmp-native-body' }, bodyContent)
       : null,
   )
 }
 
-export function CuiCmpExpandedSummaryCard({ summaryText = '', copied = false, onCopy = null }) {
+export function CuiCmpExpandedSummaryCard({
+  summaryText = '',
+  copied = false,
+  onCopy = null,
+  loading = false,
+  error = '',
+  onRetry = null,
+  onOpenSidebar = null,
+}) {
   const cleanSummary = String(summaryText || '').trim()
+  const showActions = !loading && Boolean(cleanSummary) && (typeof onCopy === 'function' || typeof onOpenSidebar === 'function')
   return h(
     'div',
     { className: 'cui-cmp-card', 'data-cui-compaction-card': '1' },
@@ -608,30 +935,64 @@ export function CuiCmpExpandedSummaryCard({ summaryText = '', copied = false, on
           'Messages above this divider are no longer sent to the model and are replaced by this summary. You can still scroll up to read full history.',
         ),
       ),
-      cleanSummary && typeof onCopy === 'function'
-        ? h('button', {
-            type: 'button',
-            className: 'cui-cmp-copy',
-            'data-cui-compaction-copy': '1',
-            'data-copied': copied ? '1' : '0',
-            onClick: onCopy,
-          }, copied ? bi('已复制', 'Copied') : bi('复制', 'Copy'))
+      showActions
+        ? h(
+            'div',
+            { className: 'cui-cmp-actions' },
+            typeof onOpenSidebar === 'function'
+              ? h('button', {
+                  type: 'button',
+                  className: 'cui-cmp-copy',
+                  'data-cui-compaction-sidebar': '1',
+                  onClick: onOpenSidebar,
+                }, bi('侧栏查看', 'Open sidebar'))
+              : null,
+            typeof onCopy === 'function'
+              ? h('button', {
+                  type: 'button',
+                  className: 'cui-cmp-copy',
+                  'data-cui-compaction-copy': '1',
+                  'data-copied': copied ? '1' : '0',
+                  onClick: onCopy,
+                }, copied ? bi('已复制', 'Copied') : bi('复制', 'Copy'))
+              : null,
+          )
         : null,
     ),
     h(
       'div',
       { className: 'cui-cmp-body' },
-      cleanSummary
-        ? h(CuiMarkdownBody, { text: cleanSummary, allowRawToggle: false })
-        : h('div', { className: 'cui-cmp-empty' }, bi('已生成压缩截断标记（当前节点未附带摘要文本）', 'Compaction checkpoint active (no summary body on this node)')),
+      loading
+        ? h('div', { className: 'cui-cmp-status', 'data-cui-compaction-loading': '1' }, bi('正在读取压缩摘要…', 'Loading compaction summary…'))
+        : h(
+            React.Fragment,
+            null,
+            error
+              ? h(
+                  'div',
+                  { className: 'cui-cmp-error', 'data-cui-compaction-error': '1' },
+                  h('span', null, error),
+                  typeof onRetry === 'function'
+                    ? h('button', { type: 'button', className: 'cui-cmp-copy', onClick: onRetry }, bi('重试', 'Retry'))
+                    : null,
+                )
+              : null,
+            cleanSummary
+              ? h(CuiMarkdownBody, { text: cleanSummary, allowRawToggle: false })
+              : (!error
+                  ? h('div', { className: 'cui-cmp-empty' }, bi('已生成压缩截断标记（当前节点未附带摘要文本）', 'Compaction checkpoint active (no summary body on this node)'))
+                  : null),
+          ),
     ),
   )
 }
 
-function ChiefCompactionDividerBody({ compaction, chiefActive, command = null }) {
+function ChiefActiveCompactionDivider({ compaction, command = null, sessionKey = '', loadSummary = null, openSidebar = null }) {
   const [expanded, setExpanded] = React.useState(false)
   const [copied, setCopied] = React.useState(false)
   const timerRef = React.useRef(null)
+  const resolved = useCuiCmpResolvedSummary({ expanded, compaction, command, sessionKey, loadSummary })
+  const summarySeq = cuiCmpResolveSummaryEventSeq(compaction)
 
   React.useEffect(() => {
     ensureCuiCompactionDividerStyle()
@@ -640,11 +1001,15 @@ function ChiefCompactionDividerBody({ compaction, chiefActive, command = null })
     }
   }, [])
 
-  if (!chiefActive) {
-    return h(CuiCmpNativeCompactionFallback, { compaction, command })
-  }
+  React.useEffect(() => {
+    setCopied(false)
+    if (timerRef.current) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }, [sessionKey, summarySeq])
 
-  const summaryText = cuiCmpExtractSummaryText(compaction, command)
+  const summaryText = resolved.text
   const stats = cuiCmpFormatStats(compaction)
 
   const onCopy = e => {
@@ -655,6 +1020,13 @@ function ChiefCompactionDividerBody({ compaction, chiefActive, command = null })
     if (timerRef.current) clearTimeout(timerRef.current)
     timerRef.current = setTimeout(() => setCopied(false), 1500)
   }
+
+  const handleOpenSidebar = typeof openSidebar === 'function' && resolved.hasSummaryBody && summaryText
+    ? (e) => {
+        if (e && e.stopPropagation) e.stopPropagation()
+        openSidebar(summarySeq, summaryText)
+      }
+    : null
 
   return h(
     'div',
@@ -686,34 +1058,127 @@ function ChiefCompactionDividerBody({ compaction, chiefActive, command = null })
       ),
       h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
     ),
-    expanded ? h(CuiCmpExpandedSummaryCard, { summaryText, copied, onCopy }) : null,
+    expanded
+      ? h(CuiCmpExpandedSummaryCard, {
+          summaryText,
+          copied,
+          onCopy,
+          loading: resolved.loading,
+          error: resolved.error,
+          onRetry: resolved.retry,
+          onOpenSidebar: handleOpenSidebar,
+        })
+      : null,
+  )
+}
+
+export function ChiefCompactionDividerBody({ compaction, chiefActive, command = null, sessionKey = '', loadSummary = null, openSidebar = null }) {
+  if (!chiefActive) {
+    return h(CuiCmpNativeCompactionFallback, { compaction, command, sessionKey, loadSummary })
+  }
+  return h(ChiefActiveCompactionDivider, { compaction, command, sessionKey, loadSummary, openSidebar })
+}
+
+function renderCompactionProgressDivider({ status, error, chiefActive }) {
+  const isRunning = status === 'running'
+  if (isRunning) {
+    if (!chiefActive) {
+      return h(
+        'div',
+        { className: 'cui-cmp-native', 'data-cui-compaction-native': '1' },
+        bi('正在压缩上下文…', 'Compacting context…'),
+      )
+    }
+    return h(
+      'div',
+      { className: 'cui-cmp-wrap', 'data-cui-compaction-running': '1' },
+      h(
+        'div',
+        { className: 'cui-cmp-bar' },
+        h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
+        h(
+          'span',
+          { className: 'cui-cmp-running-pill' },
+          h('span', { className: 'cui-cmp-pulse', 'aria-hidden': 'true' }),
+          bi('正在压缩以上内容为摘要…', 'Compacting conversation above into summary…'),
+        ),
+        h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
+      ),
+    )
+  }
+  const errMsg = String(error || '').trim() || (
+    status === 'interrupted'
+      ? bi('压缩已中断', 'Compaction interrupted')
+      : bi('压缩未完成', 'Compaction did not complete')
+  )
+  if (!chiefActive) {
+    return h(
+      'div',
+      { className: 'cui-cmp-native', 'data-cui-compaction-native': '1' },
+      errMsg,
+    )
+  }
+  return h(
+    'div',
+    { className: 'cui-cmp-wrap', 'data-cui-compaction-outcome': 'error' },
+    h(
+      'div',
+      { className: 'cui-cmp-bar' },
+      h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
+      h(
+        'span',
+        { className: 'cui-cmp-running-pill' },
+        h(CuiCmpBoxIcon, null),
+        errMsg,
+      ),
+      h('span', { className: 'cui-cmp-line', 'aria-hidden': 'true' }),
+    ),
   )
 }
 
 export function ChiefCompactionNodeView(props = {}) {
   const storeView = useStore()
+  const sessionKey = cuiCmpResolveEffectiveSessionId(props, storeView)
   const chiefActive = useCuiCmpChiefActive(props, storeView)
   const compaction = (props && props.node && props.node.data && typeof props.node.data === 'object')
     ? props.node.data
     : null
-  return h(ChiefCompactionDividerBody, { compaction, chiefActive })
+  const loadSummary = typeof props.cuiLoadSummary === 'function' ? props.cuiLoadSummary : null
+  const openSidebar = typeof props.cuiOpenSidebar === 'function' ? props.cuiOpenSidebar : null
+
+  React.useEffect(() => {
+    ensureCuiCompactionDividerStyle()
+  }, [])
+
+  if (compaction && compaction.kind === 'compaction-progress') {
+    return renderCompactionProgressDivider({
+      status: compaction.status,
+      error: compaction.error,
+      chiefActive,
+    })
+  }
+
+  return h(ChiefCompactionDividerBody, { compaction, chiefActive, sessionKey, loadSummary, openSidebar })
 }
 
 export function ChiefManualCompactionNodeView(props = {}) {
   const storeView = useStore()
+  const sessionKey = cuiCmpResolveEffectiveSessionId(props, storeView)
   const chiefActive = useCuiCmpChiefActive(props, storeView)
   const data = (props && props.node && props.node.data && typeof props.node.data === 'object')
     ? props.node.data
     : null
   const compaction = data && data.compaction && typeof data.compaction === 'object' ? data.compaction : null
   const command = data && data.command && typeof data.command === 'object' ? data.command : null
+  const loadSummary = typeof props.cuiLoadSummary === 'function' ? props.cuiLoadSummary : null
+  const openSidebar = typeof props.cuiOpenSidebar === 'function' ? props.cuiOpenSidebar : null
 
   React.useEffect(() => {
     ensureCuiCompactionDividerStyle()
   }, [])
 
   if (compaction) {
-    return h(ChiefCompactionDividerBody, { compaction, chiefActive, command })
+    return h(ChiefCompactionDividerBody, { compaction, chiefActive, command, sessionKey, loadSummary, openSidebar })
   }
 
   const outcome = command && command.outcome && typeof command.outcome === 'object' ? command.outcome : null
@@ -772,13 +1237,24 @@ export function ChiefManualCompactionNodeView(props = {}) {
   )
 }
 
+function createCompactionSlotInjector(ctx) {
+  return sessionId => ({
+    cuiSessionId: sessionId,
+    cuiLoadSummary: (summarySeq, signal) => cuiCmpLoadRemoteSummary(ctx, sessionId, summarySeq, signal),
+    cuiOpenSidebar: ctx && ctx.sidebarRight && typeof ctx.sidebarRight.openContent === 'function'
+      ? (summarySeq, markdown) => cuiCmpOpenSummarySidebar(ctx, sessionId, summarySeq, markdown)
+      : null,
+  })
+}
+
 export function registerChiefCompactionDividers(ctx) {
   if (!ctx || !ctx.effect || !ctx.slots) return
+  const inject = createCompactionSlotInjector(ctx)
   ctx.effect(
     () =>
       ctx.slots.inject('conversation.chat.node', () =>
         ctx.slots.register(
-          { name: 'conversation.chat.node', key: 'compaction', priority: -10 },
+          { name: 'conversation.chat.node', key: 'compaction', priority: -10, inject },
           ChiefCompactionNodeView,
         ),
       ),
@@ -788,7 +1264,7 @@ export function registerChiefCompactionDividers(ctx) {
     () =>
       ctx.slots.inject('conversation.chat.node', () =>
         ctx.slots.register(
-          { name: 'conversation.chat.node', key: 'manual-compaction', priority: -10 },
+          { name: 'conversation.chat.node', key: 'manual-compaction', priority: -10, inject },
           ChiefManualCompactionNodeView,
         ),
       ),

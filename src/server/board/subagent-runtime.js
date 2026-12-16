@@ -7,6 +7,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { createHash } from 'node:crypto'
+import { listGuardWalls } from '../chief-executor.js'
 import { answerMemory } from '../memory/memory.js'
 import {
   loadChiefState,
@@ -1117,6 +1119,16 @@ export function createSubagentRuntime(deps) {
       getLlm: () => deps.hostState.activeLlm || (rt && typeof rt.get === 'function' ? rt.get('llm') : null),
       getAttachments: () => safe(() => (rt && typeof rt.get === 'function' ? rt.get('attachments') : null), null),
       getSessionCwd: (sid) => getSessionCwd(rt, sid),
+      receipts: deps.receipts,
+      decisionScope: (sid) => {
+        const cfg = resolveWorkspaceConfig(loadChiefState(), sid)
+        if (!cfg.sessionEnabled || cfg.stopped || cfg.paceMode === 'stopped' || deps.isRetiredSession?.(sid)) return ''
+        const cwd = getSessionCwd(rt, sid)
+        const board = boardForSession(boardFileFor(sid))
+        const walls = listGuardWalls({ cwd }).filter(w => w.activeNow)
+        return createHash('sha256').update(JSON.stringify([cwd, board?.bounds, walls,
+          cfg.permissionMode, cfg.runMode, cfg.globalSafetyGuardEnabled, cfg.sessionSafetyGuardEnabled])).digest('hex')
+      },
       getAgentStatus(sid) {
         const agents = rt && typeof rt.get === 'function' ? rt.get('agents') : null
         const ag = agents && typeof agents.get === 'function' ? agents.get(sid) : null

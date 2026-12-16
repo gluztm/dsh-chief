@@ -1189,7 +1189,7 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
 }
 
 
-export async function fetchGithubStarStatus({ checkPersonal = true, force = false } = {}) {
+export async function fetchGithubStarStatus({ checkPersonal = true, force = false, syncLocalStar = null, syncSeq = 0 } = {}) {
   try {
     const value = await call('chief/fact', {
       method: 'POST',
@@ -1199,20 +1199,33 @@ export async function fetchGithubStarStatus({ checkPersonal = true, force = fals
         op: 'github.star_status',
         checkPersonal: Boolean(checkPersonal),
         force: Boolean(force),
+        ...(typeof syncLocalStar === 'boolean' ? { syncLocalStar } : {}),
+        ...(Number(syncSeq) > 0 ? { syncSeq: Math.round(Number(syncSeq)) } : {}),
       }),
     })
     if (value && value.ok) {
+      const curStar = store.githubStarState || {}
+      const prevRev = Number(curStar.persistedRevision) || 0
+      const nextRev = Number(value.persistedRevision) || 0
+      const isStaleRev = prevRev > 0 && nextRev < prevRev
       patch({
         githubStarState: {
-          ...(store.githubStarState || {}),
-          starCount: typeof value.starCount === 'number' ? value.starCount : (store.githubStarState && store.githubStarState.starCount) ?? null,
-          starred: typeof value.starred === 'boolean' ? value.starred : null,
+          ...curStar,
+          starCount: typeof value.starCount === 'number' ? value.starCount : curStar.starCount ?? null,
+          starred: isStaleRev ? (curStar.starred ?? null) : (typeof value.starred === 'boolean' ? value.starred : null),
+          persistedStarred: isStaleRev ? Boolean(curStar.persistedStarred) : Boolean(value.persistedStarred),
+          persistedState: isStaleRev ? (curStar.persistedState || 'unset') : (value.persistedState || 'unset'),
+          persistedRevision: isStaleRev ? prevRev : nextRev,
+          persistStatus: isStaleRev ? (curStar.persistStatus || 'unchanged') : (value.persistStatus || 'unchanged'),
           ghAvailable: Boolean(value.ghAvailable),
           ghAuthenticated: Boolean(value.ghAuthenticated),
           syncedVia: value.syncedVia || 'public',
           busy: false,
         },
       })
+      if (isStaleRev) {
+        return { ...value, staleIgnoredByClient: true }
+      }
     }
     return value
   } catch {
@@ -1234,11 +1247,18 @@ export async function toggleGithubStarApi({ desired = null } = {}) {
       }),
     })
     if (value && value.ok) {
+      const curStar = store.githubStarState || prevState
+      const prevRev = Number(curStar.persistedRevision) || 0
+      const nextRev = Number(value.persistedRevision) || 0
+      const isStaleRev = prevRev > 0 && nextRev < prevRev
       patch({
         githubStarState: {
-          ...prevState,
-          starCount: typeof value.starCount === 'number' ? value.starCount : prevState.starCount ?? null,
-          starred: typeof value.starred === 'boolean' ? value.starred : prevState.starred ?? null,
+          ...curStar,
+          starCount: typeof value.starCount === 'number' ? value.starCount : curStar.starCount ?? null,
+          starred: isStaleRev ? (curStar.starred ?? null) : (typeof value.starred === 'boolean' ? value.starred : curStar.starred ?? null),
+          ...(!isStaleRev && typeof value.persistedStarred === 'boolean' ? { persistedStarred: value.persistedStarred } : {}),
+          ...(!isStaleRev && value.persistedState ? { persistedState: value.persistedState } : {}),
+          ...(!isStaleRev && nextRev > 0 ? { persistedRevision: nextRev } : {}),
           ghAvailable: Boolean(value.ghAvailable),
           ghAuthenticated: Boolean(value.ghAuthenticated),
           syncedVia: value.syncedVia || 'public',

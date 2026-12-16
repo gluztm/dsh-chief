@@ -87,6 +87,8 @@ export async function handleChiefFact(ctx, req, res) {
             subprocessSvc: subSvc,
             checkPersonal: Boolean(body.checkPersonal),
             force: Boolean(body.force),
+            syncLocalStar: typeof body.syncLocalStar === 'boolean' ? body.syncLocalStar : null,
+            syncSeq: Number(body.syncSeq) || 0,
           })
         : await toggleGithubStar({
             subprocessSvc: subSvc,

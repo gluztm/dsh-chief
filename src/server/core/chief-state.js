@@ -107,6 +107,8 @@ import {
   CHIEF_THINKING_EFFORTS,
   ALERT_EVENTS_CAP,
   CHIEF_UI_LANGS,
+  DEFAULT_FINAL_GATE_RESERVE_CALLS,
+  isFinalGateReasonKind,
   normalizeAlertEvent,
   normalizeLockedModelEfforts,
   resolveAlignedModelEffort,
@@ -143,6 +145,8 @@ import {
   applyUpdateChiefConfig,
   applyRecordWorkspaceAlertEvent,
   applyCheckManagedBudgetBeforeCall,
+  applyAuthorizeManagedProviderAttempt,
+  applyRenewManagedReservationLease,
   applyRecordChiefLlmUsage,
   applySetBubbleHarnessMembership,
   applySetBubbleManualLock,
@@ -174,6 +178,8 @@ export {
   CHIEF_THINKING_EFFORTS,
   ALERT_EVENTS_CAP,
   LLM_LEDGER_RECENT_CAP,
+  DEFAULT_FINAL_GATE_RESERVE_CALLS,
+  isFinalGateReasonKind,
   DEFAULT_MANAGED_BUDGET_MAX_CALLS,
   DEFAULT_MANAGED_BUDGET_MAX_TOKENS,
   CHIEF_UI_LANGS,
@@ -1294,8 +1300,16 @@ export function recordWorkspaceAlertEvent(rootSessionId, spec = {}) {
   return applyRecordWorkspaceAlertEvent(rootSessionId, spec, { mutateChiefState, ensureWorkspace })
 }
 
-export function checkManagedBudgetBeforeCall(rootSessionId, reasonKind = '') {
-  return applyCheckManagedBudgetBeforeCall(rootSessionId, reasonKind, { loadChiefState, mutateChiefState, ensureWorkspace, pushAuditToWs })
+export function checkManagedBudgetBeforeCall(rootSessionId, reasonKind = '', budgetOpts = {}) {
+  return applyCheckManagedBudgetBeforeCall(rootSessionId, reasonKind, { loadChiefState, mutateChiefState, ensureWorkspace, pushAuditToWs }, budgetOpts)
+}
+
+export function authorizeManagedProviderAttempt(rootSessionId, attemptOpts = {}) {
+  return applyAuthorizeManagedProviderAttempt(rootSessionId, attemptOpts, { mutateChiefState, ensureWorkspace })
+}
+
+export function renewManagedReservationLease(rootSessionId, reservationId = '') {
+  return applyRenewManagedReservationLease(rootSessionId, reservationId, { mutateChiefState, ensureWorkspace })
 }
 
 export function recordChiefLlmUsage(rootSessionId, {
@@ -1305,8 +1319,16 @@ export function recordChiefLlmUsage(rootSessionId, {
   outputTokens = 0,
   estimated = false,
   ok = true,
+  status = '',
+  reservationId = '',
+  reservationGeneration = 0,
+  providerAttempts = 0,
 } = {}) {
-  return applyRecordChiefLlmUsage(rootSessionId, { reasonKind, modelRef, inputTokens, outputTokens, estimated, ok }, { mutateChiefState, ensureWorkspace, pushAuditToWs })
+  return applyRecordChiefLlmUsage(
+    rootSessionId,
+    { reasonKind, modelRef, inputTokens, outputTokens, estimated, ok, status, reservationId, reservationGeneration, providerAttempts },
+    { mutateChiefState, ensureWorkspace, pushAuditToWs },
+  )
 }
 
 export function setBubbleHarnessMembership(rootId, { provider, label = '', role = '', joined = true } = {}) {

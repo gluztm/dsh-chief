@@ -22,6 +22,7 @@ import {
   copyText,
   retractExternalMemoryApi,
   mutateArchiveApi,
+  updateSecConfig,
 } from '../api.js'
 import { buildSessionReportMarkdown, downloadSessionReportMarkdown } from '../report.js'
 import { speakChiefText, stopChiefSpeech } from '../tts.js'
@@ -140,6 +141,9 @@ export function ChiefTab({ board, view, themeId = '' }) {
     ? clampTitle(sixGoalRows[0].body, 28)
     : digestStatusText
   const chiefLedger = sec.llmLedger || (view.chiefMeta && view.chiefMeta.llmLedgerSummary) || null
+  const managedRun = chiefLedger && chiefLedger.managedRun ? chiefLedger.managedRun : null
+  const finalGateReserve = Math.max(1, Number((managedRun && managedRun.finalGateReserve) || (chiefLedger && chiefLedger.budget && chiefLedger.budget.finalGateReserve) || 5))
+  const finalGateRemain = managedRun ? Math.max(0, finalGateReserve - (Number(managedRun.finalGateCalls) || 0)) : finalGateReserve
   const ledgerTotalCalls = chiefLedger ? (Number(chiefLedger.totalCalls) || 0) : 0
   const ledgerTotalTok = chiefLedger ? (Number(chiefLedger.totalTokens) || 0) : 0
   const ledgerChipLabel = ledgerTotalTok >= 1000
@@ -370,6 +374,39 @@ export function ChiefTab({ board, view, themeId = '' }) {
                 onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
               }, (view.secRegenerating || narrative.summarizing) ? bi('整理中…', 'Updating…') : bi('刷新进展', 'Refresh')),
             ),
+            managedRun && managedRun.tripped
+              ? h(
+                  'div',
+                  {
+                    className: 'cui-banner',
+                    'data-cui-budget-tripped-banner': '1',
+                    style: {
+                      marginTop: 8,
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(255, 107, 107, 0.45)',
+                      background: 'rgba(255, 107, 107, 0.12)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    },
+                  },
+                  h(
+                    'div',
+                    { style: { flex: '1 1 180px', fontSize: 12, lineHeight: 1.45 } },
+                    h('strong', { style: { color: '#ff6b6b' } }, bi('🛑 托管后台预算已熔断 · ', '🛑 Managed budget tripped · ')),
+                    h('span', null, managedRun.trippedReason || bi('常规后台监督已暂停，人工问答不受影响。', 'Background patrol paused; manual Q&A still works.')),
+                    h('span', { style: { opacity: 0.85, marginLeft: 6 } }, bi(`（终检保底剩余 ${finalGateRemain}/${finalGateReserve}）`, ` (Final gate reserve ${finalGateRemain}/${finalGateReserve})`)),
+                  ),
+                  h('button', {
+                    type: 'button',
+                    className: 'cui-btn',
+                    onClick: () => void updateSecConfig({ resetManagedBudget: true }),
+                  }, bi('重置预算', 'Reset budget')),
+                )
+              : null,
             simpleTasks.length > 0
               ? h(
                   'div',

@@ -54,6 +54,7 @@ import {
   updateExternalMemoryItem,
   removeExternalMemoryItem,
 } from '../memory/external-memory.js'
+import { attachProvenanceToCollabReply } from './evidence-provenance.js'
 import {
   applyFactChanges,
   applyBoardOps,
@@ -288,21 +289,52 @@ export async function applyChiefAskPostActions({
     }
 
     // L3 Chief mode: execute via explicit execution_request envelope (never impersonate user)
+    let relayTextToSend = r.text
+    let relayProv = null
+    if (_fromLeadRequest && isLeadTarget) {
+      relayProv = attachProvenanceToCollabReply(
+        r.text,
+        Array.isArray(loopToolRecords) ? loopToolRecords : [],
+        { cwd: resolveSessionWorkspaceCwd(deps, rootId) },
+      )
+      relayTextToSend = relayProv.text
+      if (relayProv.hasMismatch) {
+        mutateChiefState((s) => {
+          const ws = ensureWorkspace(s, rootId)
+          pushAuditToWs(ws, {
+            mode: permissionMode,
+            stage: 'provenance_guard',
+            rule: 'unverified_execution_claim',
+            decision: 'corrected',
+            operation: '协同批复提前投递证据纠偏',
+            target: String(targetName),
+            reason: `提前投递正文声称未证实命令: ${relayProv.unverifiedClaims.map(c => c.command).join(', ')}`,
+            outcome: 'corrected',
+            by: 'chief',
+          })
+        })
+      }
+    }
     const deliv = await deliverCrossMessage(deps, {
       fromSession: rootId,
       fromLabel: 'DSH 参谋长 (执行请求)',
       target: targetName,
       subject: r.subject || '',
-      text: r.text,
+      text: relayTextToSend,
       mode: relayMode,
       envelopeKind: 'execution_request',
       taskId: r.taskId || '',
       imageBlocks,
       savedImagePaths,
     })
+    if (relayProv) {
+      deliv.provenance = relayProv.provenance
+      deliv.unverifiedClaims = relayProv.unverifiedClaims
+      deliv.hasMismatch = relayProv.hasMismatch
+    }
     if (isLeadTarget && !deliv.deliveryError && (!deliv.ok || (isBlankContext && !deliv.deliveredPhysical)) && typeof deps.stagePendingTransfer === 'function') {
       const staged = deps.stagePendingTransfer(
-        `[DSH 参谋长预派发指令${r.subject ? ' · ' + r.subject : ''}]\n${r.text}`,
+        `[DSH 参谋长预派发指令${r.subject ? ' · ' + r.subject : ''}]\n${relayTextToSend}`,
         rootId,
         { by: 'chief', subject: r.subject || '' },
       )

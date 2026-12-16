@@ -143,6 +143,7 @@ export function applySecView(viewData) {
       tts: cfg.tts !== undefined ? cfg.tts : (prevMeta.tts || null),
       stt: cfg.stt !== undefined ? cfg.stt : (prevMeta.stt || null),
       missionMeta: viewData.missionMeta !== undefined ? viewData.missionMeta : (prevMeta.missionMeta || null),
+      receipts: viewData.receipts !== undefined ? viewData.receipts : (prevMeta.receipts || null),
       remotePager: cfg.remotePager !== undefined ? cfg.remotePager : (prevMeta.remotePager || null),
       uiLang: nextUiLang,
       managedBudgetMaxCalls: cfg.managedBudgetMaxCalls !== undefined ? cfg.managedBudgetMaxCalls : (prevMeta.managedBudgetMaxCalls ?? 30),

@@ -6,6 +6,7 @@ import { loadChiefState, resolveWorkspaceConfig } from './chief.js'
 import { normalizeSttConfig, redactSttConfigForUi } from './state-schema.js'
 import { getSttProvidersCatalog, probeChiefStt } from '../extensions/chief-stt.js'
 import '../extensions/chief-tts.js'
+import { deliverCrossMessage } from './chief-network.js'
 
 export async function handleMissions(ctx, req, res) {
   const { deps, runtime, sendJson, readBody, requirePost, resolveBoundRootSid } = ctx
@@ -15,6 +16,24 @@ export async function handleMissions(ctx, req, res) {
     const op = typeof body.op === 'string' ? body.op.trim() : 'list'
     const sessionId = typeof body.session === 'string' ? body.session.trim() : ''
     const rootSid = resolveBoundRootSid(sessionId)
+
+    if (op === 'answer' || op === 'revision') {
+      const chief = ctx.makeChiefDeps(runtime)
+      const result = await deps.receipts.respond(rootSid, body, chief.decisionScope, async (target, text, stillAllowed) => {
+        const sid = target.worker.sid
+        if (!/^[\w-]+$/.test(sid)) return false
+        const out = await deliverCrossMessage(chief, {
+          fromSession: rootSid, fromLabel: '任务线答复', mode: 'followup',
+          target: sid === rootSid ? 'lead' : 'peer-session:' + sid, expectedRoot: sid, stillAllowed,
+          subject: op === 'revision' ? '用户提出修改' : '工程取舍（不改变权限）',
+          text: (target.task ? '任务 #' + target.task + '\n' : '') + text,
+          recordMailbox: false, recordBoardLog: false,
+        })
+        return out.deliveredPhysical && out.resolvedAgentId === sid
+      })
+      sendJson(res, result.ok ? 200 : 409, result)
+      return
+    }
 
     if (op === 'list') {
       const missions = typeof deps.listMissions === 'function' ? deps.listMissions(runtime) : []

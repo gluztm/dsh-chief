@@ -26,7 +26,7 @@
 
 第一次用，精简模式的「主页」就能看进度和卡点。想让另一个模型复核，点「检查风险」请只读顾问看一遍。需要细调权限和记忆时，再切到专家模式。
 
-[查看 v3.0.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0)
+[查看 v3.1.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 归档](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0)
 
 > **权限边界**：小助手的权限设置只约束它自己；主对话、子代理和外部工具各自保留独立权限。未启用助手的普通对话保持严格 **0 字节、0 界面、0 拦截** 隔离。
 
@@ -41,6 +41,19 @@
 - **🧠 记忆与档案双层隔离**：自带记忆拆分为「全局记忆」与「本项目记忆」，关闭记忆总开关时同步停止向主对话注入记忆段落；工程定论通过 `2,400T` 认知桌面按需拉取，支持隔夜冷对话瘦身（保护热 KV 缓存）与已完成子代理归档。
 - **🔌 卫星扩展总线（`dsh-chief.extension/v1`）**：开放工程上下文槽、隔离语音/人格通道、15 类脱敏事件流与官方插槽，带一键断开总闸与免打扰模式（不装任何卫星插件同样 100% 完整可用）。
 - **💰 省钱且随时急停**：`关停 / 巡检` 空闲 0 后台调用；输入栏红钮 `⏹ 急停` 立即打断所有后台动作。
+
+</details>
+
+<details>
+<summary>v3.1.0 专项硬化：考官可信度、三池硬预算与压缩摘要按需拉取</summary>
+
+- **🛡️ 安全红线精准识别（H1）**：放行正常相对路径导入不再误伤编码流，同时保留完整内置凭据/删盘硬拦截，并完整支持中文/Unicode 文件名红线匹配（如 `配置.json`、`项目.db`）。
+- **📋 改卷红牌与结构化语义审计（H2）**：识别复合断言、科学计数法、数字下划线、注释屏蔽、多语句失败分支（含向 `if (...) throw` 追加合取条件）与 `&& → ||` 降门行为；与 H3 共享引号感知命令分词器，区分合理 `cd <dir> && verify`、`node a/verify.mjs`、范围参数（`--full` / `--quick`）、多参数测试运行器及伪成功复合命令。
+- **📎 考官证据台账防伪（H3）**：硬绑定「亲自实跑零退出命令」与「只读核查/失败/未知退出码命令」，精确区分不同目录/范围的验收身份，防止仅读二手报告、早期通过或跨项目验收冒充当前独立实测。
+- **🏦 三池物理隔离硬预算（H4）**：`常规池`、`巡检子配额`、`完工终检保底池（默认 5 次）` 在途预占彻底分池存储且永不截断，支持并发 Token 预占、截断重试/切路/视觉降级前的实际请求级预算与急停复检及累积结算、本进程超时豁免、在途取消不误熔断，以及 `off` 模式统一拒发后台协同。
+- **⚡ 增量看板防竞态与代次锁（H5）**：`pre-step` 仅在标题行/区块实质变动时推送增量 Diff，连续压缩失效时通过多轮代次对齐直接投递最新看板并保护缓存写回。
+- **🧩 DSH 0.3.0-rc.2 压缩摘要按需拉取与硬超时（H6）**：按 `(会话地址, seq)` 惰性读取远程历史摘要并严格校验序号，Hook 启用切换安全无崩溃，远程拉取具备 12 秒硬竞速超时保护。
+- **⭐ GitHub Star 全局三态持久化（H7）**：点星/取消状态同步落盘至 `~/.dsh/chief/github-star-state.json`（支持 `DSH_CHIEF_DATA_DIR` / `DSH_HOME`），通过三态（`unset` / `starred` / `unstarred`）与单调操作序号（`syncSeq`）防止旧窗口或并发乱序覆盖，磁盘写入失败时如实返回错误；该文件为单机全局状态（不按多 GitHub 账号隔离），公开计数波动（未处于取消等待期）不再误灭已点亮状态。
 
 </details>
 
@@ -63,8 +76,8 @@
 # 从 GitHub main 最新代码安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v3.0.0 预构建离线包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.0.0/dsh-chief-3.0.0.tgz
+# 安装 v3.1.0 预构建离线包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.1.0/dsh-chief-3.1.0.tgz
 ```
 
 - **按需安装拦截墙预设包**：前往 **「DIY 工坊 → 社区 → 拦截墙」** 挑选安装；安装后在工坊或安全边界页的「已安装预设包」即可切换 `全局 / 仅本工程 / 已暂停` 或移除（删除仅移除本地规则，不会关闭内置防误操作检查）。
@@ -72,7 +85,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 | DeepSeek Harness (DSH) 版本 | 面板 / 看板 / 档案 / 拦截 | 命名子代理树 (`task.dispatch` / `team.*`) | 说明 |
 | :--- | :---: | :---: | :--- |
-| **`>= 0.2.2-rc.5`（含 `0.2.3+` / `0.3.0-rc.1`）** | 完整可用 | 完整可用 | 已适配 Cordis 4.2、三代 fail-closed HTTP 鉴权、侧栏热重载防重挂载与原生确认弹窗 |
+| **`>= 0.2.2-rc.5`（含 `0.2.3+` / `0.3.0-rc.2`）** | 完整可用 | 完整可用 | 已适配 Cordis 4.2、三代 fail-closed HTTP 鉴权、侧栏热重载防重挂载、原生确认弹窗与 `0.3.0-rc.2` 压缩摘要按需拉取 |
 | `0.2.2-rc.2 ~ 0.2.2-rc.4` | 完整可用 | 完整可用 | 原生支持子代理名称解析与 `tools/pre-execute` 拦截 |
 | `0.2.0 ~ 0.2.2-rc.1` | 正常挂载 | 提示升级 | 自动限缩高风险子代理派发并提示升级宿主 |
 
@@ -188,7 +201,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 - **🎨 DIY 工坊与五套固定主题**：工坊三栏整合社区 / 皮肤壁纸 / 卫星插件，支持动态视频壁纸（含音量控制）；五套主题位置永久固定不跳位，记忆支持全局与本项目双层隔离。
 - **🛡️ 安全与拦截规则升级**：面板直连 Codex 默认只读拒发无声明旧后台；拦截墙预设改去工坊按需安装；合并规则卡片等高对齐、去套娃命名。
 
-查看 `v1.0.0` – `v3.0.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
+查看 `v1.0.0` – `v3.1.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
 
 </details>
 
@@ -214,13 +227,13 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>模块架构、5 个模型工具与本地安全边界（v3.0.0）</summary>
+<summary>模块架构、5 个模型工具与本地安全边界（v3.1.0）</summary>
 
-`v3.0.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 75 模块 + `index.js` 与 `src/client/` 92 模块），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
+`v3.1.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 79 模块 + `index.js` 与 `src/client/` 93 模块），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
 
 | 分层 | 模块范围 | 关键边界与机制 |
 | :--- | :--- | :--- |
-| **前端视图 (`src/client/`)** | `92` 模块（含 `v3/` 五套主题与单层静态毛玻璃、`mission-room`、`diy-workshop`、`stt-settings`、`blocker-bar`、原生 `markdown` 渲染等） | 右侧栏与顶部大屏双形态；38 条同源环回 API（三代 fail-closed 鉴权 `401/403`） |
+| **前端视图 (`src/client/`)** | `93` 模块（含 `v3/` 五套主题与单层静态毛玻璃、`mission-room`、`diy-workshop`、`stt-settings`、`blocker-bar`、`compaction-divider`、原生 `markdown` 渲染等） | 右侧栏与顶部大屏双形态；38 条同源环回 API（三代 fail-closed 鉴权 `401/403`） |
 | **安全与存储内核 (`src/server/safety/` 等)** | `src/server/safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
 | **扩展总线与长程防膨胀 (`src/server/extensions/` 等)** | `extension-bus.js`、`mission-store.js`、`chief-stt.js`、`hygiene-cold-compact.js`、`hygiene-subagent-retire.js` | Pipe A 工程槽 / Pipe B 0 字节隔离、任务线指针解耦、开放 STT 路由与冷对话三阶段瘦身 |
 

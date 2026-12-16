@@ -965,13 +965,14 @@ export function createModelTools(deps) {
         + 'mode="consult" (default): PROACTIVELY call before major multi-file/core edits (stage="before_edit"), '
         + 'after 2 stuck attempts (stage="stuck"), before pivoting (stage="pivot"), and before declaring complex work done (stage="before_done"), '
         + 'or use stage="general" for open checkpoints. Works even in L0, never edits files or blocks on unavailability. '
-        + 'mode="request_support": ask the user directly for missing resources/auth or relief from a false-positive custom guard wall.',
+        + 'mode="request_support": ask the user directly for missing resources/auth or relief from a false-positive custom guard wall. '
+        + 'For an assigned cross-window design question, use category="decision", taskId, decisionKey and question. This never grants permission.',
       parameters: {
         type: 'object',
         properties: {
           mode: {
             type: 'string',
-            enum: ['consult', 'request_support'],
+            enum: ['consult', 'request_support', 'report_task'],
             description: 'Operation mode: "consult" (second opinion, default) or "request_support" (ask user for resource/auth/unblock).',
           },
           stage: {
@@ -985,9 +986,12 @@ export function createModelTools(deps) {
           },
           category: {
             type: 'string',
-            enum: ['resource', 'auth', 'unblock_rule'],
+            enum: ['resource', 'auth', 'unblock_rule', 'decision'],
             description: 'Support category for mode="request_support".',
           },
+          taskId: { type: 'string', description: 'For decision or report_task: exact cross-window EXECUTION_REQUEST task id.' },
+          outcome: { type: 'string', enum: ['completed', 'cancelled'], description: 'report_task closes a delegation and withdraws its questions. Never use for progress.' },
+          decisionKey: { type: 'string', description: 'For a shared design question only: stable issue and constraint version, e.g. compat.api.v1. Never use for access or approvals.' },
           title: {
             type: 'string',
             description: 'Short user-facing card headline for mode="request_support".',
@@ -1036,7 +1040,23 @@ export function createModelTools(deps) {
         const identity = resolveAgentIdentity(runtime, rawSession, callerAgent)
         const byDefault = identity && identity.isChild ? identity.self : 'lead'
         const mode = str(passed.mode, 'consult')
+        if (mode === 'report_task') {
+          const chief = makeChiefDeps(runtime)
+          const actual = callerAgent?.id
+          const ok = actual && actual === session && chief.decisionScope(actual) &&
+            chief.receipts?.settle(actual, passed.taskId, passed.outcome)
+          return ok ? { ok: true, message: '委派已结案', category: 'report_task' } : { ok: false, error: '无法核对委派' }
+        }
         if (mode === 'request_support') {
+          if (passed.category === 'decision') {
+            const chief = makeChiefDeps(runtime)
+            const actual = callerAgent?.id && resolveRootSessionId(callerAgent.id, callerAgent)
+            const id = actual && actual === session && actual === callerAgent.id && chief.receipts?.ask(
+              actual, chief.getSessionCwd(actual), passed, chief.decisionScope)
+            return id
+              ? { ok: true, category: 'decision', title: '工程取舍', message: '已提交到派单窗口，等待答复。只推进不依赖该决定的工作。', questionId: id }
+              : { ok: false, error: '未匹配当前派单、工作区或问题版本，请核对任务后再提问。' }
+          }
           const sRes = submitAdvisorSupportRequest(makeChiefDeps(runtime), {
             sessionId: rawSession || session,
             callerAgent,

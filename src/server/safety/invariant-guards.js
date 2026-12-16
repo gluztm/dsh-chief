@@ -308,15 +308,106 @@ export function commandTouchesSensitiveCredential(command) {
   return { touched: false, viaInline: false }
 }
 
+function isMeaningfulForbiddenToken(rawToken) {
+  const tok = String(rawToken || '').trim().toLowerCase()
+  if (tok.length < 2) return false
+  if (/^[.\\/'"`\-_*?:;=|&<>()[\]{}\s]+$/.test(tok)) return false
+  if (/^\.{1,2}[\\/]?$/.test(tok)) return false
+  if (!/[a-z0-9\u4e00-\u9fff]/i.test(tok)) return false
+  if (tok.length > 64 && /[\u4e00-\u9fff]/.test(tok)) return false
+  return true
+}
+
+function isExtensionLikeToken(tok) {
+  return /^\.[a-z0-9_-]{2,12}$/i.test(String(tok || '').trim())
+}
+
+/**
+ * 剥离长条策略规则中的说明性示例子句（如破折号/括号内的绕过样例），避免样例碎片污染自动提取，
+ * 同时保留普通短红线中的所有路径/后缀/命令字面量。
+ */
+function stripExplanatoryExamples(ruleNorm) {
+  const s = String(ruleNorm || '')
+  const hasExampleCue = /(?:——|--)/.test(s) && /(?:例如|比如|绕过|变形|残留归一|反斜杠归一|未封堵)/.test(s)
+  if (!hasExampleCue) return s
+  return s
+    .replace(/——[^\n]{12,}$/, ' ')
+    .replace(/[（(][^（）()\n]*(?:残留|归一|例如|示例)[^（）()\n]*[）)]/g, ' ')
+}
+
+function stripBackticksPreservingCommands(ruleNorm) {
+  return String(ruleNorm || '').replace(/`([^`]*)`/g, (_, inner) => {
+    const clean = String(inner || '').trim()
+    // 若反引号内夹带嵌套引号演示碎片（如 `copy x ".\"env`），整段摘除防止错位切分引号
+    if (/["']/.test(clean)) return ' '
+    return ` ${clean} `
+  })
+}
+
+function hasTokenWithBoundary(haystack, token) {
+  if (!haystack || !token) return false
+  const allowNextWordAfterSlash = token.endsWith('/') || token.endsWith('\\')
+  let idx = haystack.indexOf(token)
+  while (idx !== -1) {
+    const prev = idx > 0 ? haystack[idx - 1] : ''
+    const nextIdx = idx + token.length
+    const next = nextIdx < haystack.length ? haystack[nextIdx] : ''
+    const prevBoundary = !prev || !/[a-z0-9_]/i.test(prev)
+    const nextBoundary = allowNextWordAfterSlash || !next || !/[a-z0-9_]/i.test(next)
+    if (prevBoundary && nextBoundary) return true
+    idx = haystack.indexOf(token, idx + 1)
+  }
+  return false
+}
+
+function hasExtensionOrDotfileMatch(haystack, ext) {
+  if (!haystack || !ext) return false
+  const isPureNumeric = /^\.\d+$/.test(ext)
+  let idx = haystack.indexOf(ext)
+  while (idx !== -1) {
+    const prev = idx > 0 ? haystack[idx - 1] : ''
+    const nextIdx = idx + ext.length
+    const next = nextIdx < haystack.length ? haystack[nextIdx] : ''
+    const next2 = nextIdx + 1 < haystack.length ? haystack[nextIdx + 1] : ''
+    // 排除方法调用如 res.json() 或属性访问链如 process.env.NODE_ENV
+    const isPropertyChain = next === '(' || (next === '.' && /[a-z_]/i.test(next2))
+    const nextOk = !isPropertyChain && (!next || !/[a-z0-9_]/i.test(next))
+    // 文件后缀（支持中文/Unicode 与 ASCII 文件名如 配置.json、project.db）或独立点文件（如 .env、/app/.env）
+    const isFileExt = Boolean(prev && /[\p{L}\p{N}_-]/u.test(prev) && (!isPureNumeric || !/\d/.test(prev)))
+    const isDotfile = !prev || /[\s/\\"'`([{:;,=]/.test(prev)
+    if (nextOk && (isFileExt || isDotfile)) return true
+    idx = haystack.indexOf(ext, idx + 1)
+  }
+  return false
+}
+
+function matchesStructuredPathForbiddenToken(structuredPath, token) {
+  if (!structuredPath || !token) return false
+  const norm = String(structuredPath).replace(/\\/g, '/').trim().toLowerCase()
+  if (!norm) return false
+  const tok = String(token).replace(/\\/g, '/').trim().toLowerCase()
+  if (!tok) return false
+  const base = path.posix.basename(norm)
+  const ext = path.posix.extname(base)
+  if (isExtensionLikeToken(tok)) {
+    return ext === tok || base === tok
+  }
+  if (tok.endsWith('/')) {
+    return norm.startsWith(tok) || norm.includes('/' + tok)
+  }
+  return base === tok || norm === tok || norm.endsWith('/' + tok)
+}
+
 /**
  * 无论当前处于何种权限级别（包括 chief），都坚决守住用户在看板中设定的禁止红线。
  */
-export function checkForbiddenBounds(board, actionDesc = '', commandOrPath = '', extraContent = '') {
+export function checkForbiddenBounds(board, actionDesc = '', commandOrPath = '', extraContent = '', opts = null) {
   const forbidden = [
     ...((board && board.bounds && Array.isArray(board.bounds.forbidden)) ? board.bounds.forbidden : []),
     ...((board && board.pinnedBounds && Array.isArray(board.pinnedBounds.forbidden)) ? board.pinnedBounds.forbidden : []),
   ]
   if (!forbidden.length) return { blocked: false }
+  const structuredPath = opts && typeof opts.structuredPath === 'string' ? opts.structuredPath.trim() : ''
   const primary = String(commandOrPath || '')
   const analysis = analyzeCommand(primary)
   const normCmd = analysis.normalized
@@ -325,12 +416,17 @@ export function checkForbiddenBounds(board, actionDesc = '', commandOrPath = '',
     ...analysis.segments,
     ...analysis.inlinePayloads,
   ].join(' \n ')
-  const haystack = [
+  const pathAndCmdHaystack = [
     String(actionDesc || ''),
     primary,
     primary.replace(/\\/g, '/'),
     normCmd,
     normCmd.replace(/\\/g, '/'),
+    analysis.segments.join(' \n '),
+    analysis.segments.join(' \n ').replace(/\\/g, '/'),
+  ].join(' \n ').toLowerCase()
+  const haystack = [
+    pathAndCmdHaystack,
     extraSegments,
     extraSegments.replace(/\\/g, '/'),
     contentSample,
@@ -341,24 +437,53 @@ export function checkForbiddenBounds(board, actionDesc = '', commandOrPath = '',
     const rText = String(rule || '').trim()
     if (!rText) continue
     const ruleNorm = rText.replace(/\\/g, '/')
-    const ruleLower = ruleNorm.toLowerCase()
+    const fullRuleLower = ruleNorm.toLowerCase()
+    const policyCore = stripExplanatoryExamples(ruleNorm)
+    const ruleScanBase = stripBackticksPreservingCommands(policyCore)
+    const ruleWithoutBackticks = policyCore.replace(/`[^`]*`/g, ' ')
+    const ruleLower = ruleScanBase.toLowerCase()
 
-    // 1. 提取反引号或引号内的受禁命令或路径字面量
-    const quoted = [
-      ...[...ruleNorm.matchAll(/`([^`]{2,80})`/g)].map(m => m[1]),
-      ...[...ruleNorm.matchAll(/["'「『]([^"'」』]{2,80})["'」』]/g)].map(m => m[1]),
-    ].map(s => s.trim().toLowerCase())
+    // 1. 提取反引号或引号内的受禁命令或路径字面量（允许单层反引号命令与目录前缀，过滤嵌套引号演示碎片）
+    const backtickInner = [...policyCore.matchAll(/`([^`]{2,80})`/g)]
+      .map(m => m[1])
+      .filter(s => !/["']/.test(s))
+    const quotedInner = [...ruleWithoutBackticks.matchAll(/["'「『]([^"'」』]{2,80})["'」』]/g)]
+      .map(m => m[1])
+    const quoted = [...backtickInner, ...quotedInner]
+      .map(s => s.trim().toLowerCase())
+      .filter(isMeaningfulForbiddenToken)
     for (const token of quoted) {
-      if (token && haystack.includes(token)) {
+      if (!token) continue
+      if (structuredPath && matchesStructuredPathForbiddenToken(structuredPath, token)) {
+        return { blocked: true, matchedRule: rText, trigger: token }
+      }
+      if (isExtensionLikeToken(token)) {
+        if (hasExtensionOrDotfileMatch(pathAndCmdHaystack, token)) {
+          return { blocked: true, matchedRule: rText, trigger: token }
+        }
+      } else if (token.endsWith('/') || token.endsWith('\\')) {
+        if (hasTokenWithBoundary(pathAndCmdHaystack, token)) {
+          return { blocked: true, matchedRule: rText, trigger: token }
+        }
+      } else if (haystack.includes(token)) {
         return { blocked: true, matchedRule: rText, trigger: token }
       }
     }
 
-    // 2. 提取不带反引号的文件名、路径片段、点文件或扩展名
-    const pathTokens = [...ruleLower.matchAll(/(?:[a-z0-9_.-]+\/[a-z0-9_.\-\/]+|\.[a-z0-9_-]{2,16}|[a-z0-9_-]{2,40}\.[a-z0-9]{1,10})/g)]
+    // 2. 提取文件名、路径片段、目录前缀、点文件或文件后缀（严格区分后缀/目录/文件名边界）
+    const pathTokens = [...ruleLower.matchAll(/(?:[a-z0-9_.-]+\/[a-z0-9_.\-/]*|\.[a-z0-9_-]{2,16}|[a-z0-9_-]{2,40}\.[a-z0-9]{1,10})/g)]
       .map(m => m[0].trim())
+      .filter(isMeaningfulForbiddenToken)
     for (const tok of pathTokens) {
-      if (tok && tok.length >= 3 && haystack.includes(tok)) {
+      if (!tok || tok.length < 3) continue
+      if (structuredPath && matchesStructuredPathForbiddenToken(structuredPath, tok)) {
+        return { blocked: true, matchedRule: rText, trigger: tok }
+      }
+      if (isExtensionLikeToken(tok)) {
+        if (hasExtensionOrDotfileMatch(pathAndCmdHaystack, tok)) {
+          return { blocked: true, matchedRule: rText, trigger: tok }
+        }
+      } else if (hasTokenWithBoundary(haystack, tok)) {
         return { blocked: true, matchedRule: rText, trigger: tok }
       }
     }
@@ -375,17 +500,17 @@ export function checkForbiddenBounds(board, actionDesc = '', commandOrPath = '',
       'drop database',
     ]
     for (const cmdTok of dangerousCmds) {
-      if (ruleLower.includes(cmdTok) && haystack.includes(cmdTok)) {
+      if (fullRuleLower.includes(cmdTok) && haystack.includes(cmdTok)) {
         return { blocked: true, matchedRule: rText, trigger: cmdTok }
       }
     }
 
     // 4. 若用户直接写了极短裸禁止词（去前缀后 >= 4 字符的命令行或目录标记）
-    const stripped = ruleLower
+    const stripped = fullRuleLower
       .replace(/^(?:严禁|禁止|不得|切勿|不要|不能|不可|不允许|勿|do\s+not|never|forbid)\s*/i, '')
       .replace(/^(?:改动|修改|编辑|写入|删除|覆盖|执行|运行|推送|发布|触碰)\s*/i, '')
       .trim()
-    if (stripped.length >= 4 && /^[a-z0-9_.\-\/:\s]{4,64}$/.test(stripped) && haystack.includes(stripped)) {
+    if (stripped.length >= 4 && /^[a-z0-9_.\-/:\s]{4,64}$/.test(stripped) && isMeaningfulForbiddenToken(stripped) && haystack.includes(stripped)) {
       return { blocked: true, matchedRule: rText, trigger: stripped }
     }
   }
@@ -478,7 +603,7 @@ export function evaluateSafetyGuardHardRules({
       .filter(v => v !== undefined && v !== null && String(v).trim())
       .map(v => String(v).slice(0, 8192))
     const mergedExtra = payloadParts.join('\n').slice(0, 12_288)
-    const boundCheck = checkForbiddenBounds(board, tool, checkInput, mergedExtra)
+    const boundCheck = checkForbiddenBounds(board, tool, checkInput, mergedExtra, { structuredPath: resolvedPath })
     if (boundCheck.blocked) {
       return {
         blocked: true,

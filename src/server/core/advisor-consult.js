@@ -354,6 +354,37 @@ export async function consultChiefAdvisor(deps, {
   const safeDigestText = digest && digest.text ? clamp(scrubExternalMemoryText(digest.text), tierSpec.maxChars) : ''
   const sendImages = (allowVision && digest && Array.isArray(digest.imageBlocks)) ? digest.imageBlocks : []
 
+  let testMutationAuditBlock = ''
+  if (cleanStage === 'before_done' && deps && deps.receipts) {
+    try {
+      const receiptSnap = typeof deps.receipts.latestTurn === 'function'
+        ? deps.receipts.latestTurn(rootId)
+        : (typeof deps.receipts.summary === 'function' ? deps.receipts.summary(rootId)?.latest : null)
+      const mutations = Array.isArray(receiptSnap?.recentTestMutations) && receiptSnap.recentTestMutations.length
+        ? receiptSnap.recentTestMutations
+        : (Array.isArray(receiptSnap?.testMutations) ? receiptSnap.testMutations : [])
+      if (mutations.length > 0) {
+        const highRisk = mutations.filter(m => m && m.thresholdWeakened).slice(-12)
+        const normal = mutations.filter(m => m && !m.thresholdWeakened).slice(-6)
+        const ordered = [...highRisk, ...normal]
+        const lines = ordered.map((m, idx) => {
+          const flags = [
+            m.afterGate ? '已跑过门禁后修改' : '修改',
+            m.thresholdWeakened ? '疑似下调断言/阈值' : (m.confidence === 'unknown' ? '无法自动判定阈值变化(需人工核对)' : ''),
+          ].filter(Boolean).join(' · ')
+          const diffPart = (m.oldSnippet || m.newSnippet)
+            ? ` | 变更: ${clamp(m.oldSnippet || '(空)', 90)} -> ${clamp(m.newSnippet || '(空)', 90)}`
+            : ''
+          return `  ${idx + 1}. [${flags}] ${m.file}${diffPart}`
+        })
+        testMutationAuditBlock = [
+          '⚠️ 【验收脚本变更红牌审计】执行者在验收期间修改了以下测试/验收脚本，请重点审查是否存在降低验收门槛或删改失败断言：',
+          ...lines,
+        ].join('\n')
+      }
+    } catch {}
+  }
+
   const consultPrompt = [
     `会诊阶段：${stageLabel} (${cleanStage}) · 上下文窗口：${tierSpec.labelZh} (${tierSpec.id}) · 期望输出语言：${uiLang === 'en' ? 'English' : '简体中文'}`,
     `工作区核心目标：${safeObjective || '（未锁定目标，请对照下方原始诉求核验）'}`,
@@ -364,6 +395,7 @@ export async function consultChiefAdvisor(deps, {
     `主代理本次具体咨询关注点：${safeQuestion || '请按当前所处阶段帮忙核对需求遗漏、潜在风险及立即可执行的验证方法。'}`,
     `当前计划进度：${planSteps.length ? planSteps.slice(0, 12).map((s, i) => `${i + 1}.${s.done ? '[✓]' : '[ ]'} ${clamp(scrubExternalMemoryText(s.text), 60)}`).join('；') : '（空）'}`,
     `当前边界约定：禁止[${(bounds.forbidden || []).map(x => scrubExternalMemoryText(x)).join('；') || '无'}] | 必做[${(bounds.allowed || []).map(x => scrubExternalMemoryText(x)).join('；') || '无'}] | 注意[${(bounds.notes || []).map(x => scrubExternalMemoryText(x)).join('；') || '无'}]`,
+    ...(testMutationAuditBlock ? [testMutationAuditBlock] : []),
     ...(sendImages.length > 0 ? [`附带对话截图：已透传最近 ${sendImages.length} 张对话图片/报错截图供视觉核验。`] : []),
     ...(prevConsultText ? [`上一次顾问会诊结论（请追踪主代理采纳或偏差情况）：\n${prevConsultText}`] : []),
     ...(safeDigestText ? [`最近对话与工具结果摘要：\n${safeDigestText}`] : ['最近对话摘要：（调用方未附带会话历史，请重点结合问题与目标给建议）']),
@@ -413,7 +445,7 @@ export async function consultChiefAdvisor(deps, {
   try {
     llmRes = await callChiefLlm(deps, {
       sessionId: rootId,
-      reasonKind: 'advisor_consult',
+      reasonKind: cleanStage === 'before_done' ? 'advisor_final_gate' : 'advisor_consult',
       system: ADVISOR_CONSULT_SYSTEM,
       prompt: consultPrompt,
       userText: safeQuestion || safeLatest || safeObjective || stageLabel,

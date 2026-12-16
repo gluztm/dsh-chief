@@ -119,6 +119,19 @@ export const ALERT_EVENTS_CAP = 20
 
 export const LLM_LEDGER_RECENT_CAP = 20
 
+export const DEFAULT_FINAL_GATE_RESERVE_CALLS = 5
+
+export const MANAGED_BUDGET_CALLS_MAX = 500
+
+export const MANAGED_BUDGET_TOKENS_MAX = 5_000_000
+
+export const FINAL_GATE_RESERVE_MAX = 20
+
+export function isFinalGateReasonKind(reasonKind = '') {
+  const rk = String(reasonKind || '').trim().toLowerCase()
+  return rk === 'advisor_final_gate' || rk === 'lead_final_gate'
+}
+
 
 export const CHIEF_UI_LANGS = ['auto', 'zh', 'en']
 
@@ -209,7 +222,7 @@ export function normalizeManagedBudgetCalls(raw) {
   const n = Number(raw)
   if (!Number.isFinite(n)) return DEFAULT_MANAGED_BUDGET_MAX_CALLS
   if (n <= 0) return 0
-  return Math.min(500, Math.max(3, Math.round(n)))
+  return Math.min(MANAGED_BUDGET_CALLS_MAX, Math.max(3, Math.round(n)))
 }
 
 export function normalizeManagedBudgetTokens(raw) {
@@ -217,7 +230,7 @@ export function normalizeManagedBudgetTokens(raw) {
   const n = Number(raw)
   if (!Number.isFinite(n)) return DEFAULT_MANAGED_BUDGET_MAX_TOKENS
   if (n <= 0) return 0
-  return Math.min(5_000_000, Math.max(10_000, Math.round(n)))
+  return Math.min(MANAGED_BUDGET_TOKENS_MAX, Math.max(10_000, Math.round(n)))
 }
 
 export function classifyChiefLlmCategory(reasonKind = '') {
@@ -239,6 +252,9 @@ export function classifyChiefLlmCategory(reasonKind = '') {
     || rk === 'strong_intervention'
     || rk === 'hazard_diagnosis'
     || rk === 'advisor_consult'
+    || rk === 'advisor_final_gate'
+    || rk === 'lead_final_gate'
+    || rk === 'lead_collab_request'
     || rk === 'idle_watchdog'
     || rk === 'config_activated'
   ) {
@@ -279,8 +295,22 @@ export function emptyLlmLedger() {
     },
     managedRun: {
       startedAt: 0,
+      generation: 1,
       calls: 0,
       tokens: 0,
+      providerAttempts: 0,
+      finalGateCalls: 0,
+      finalGateReserve: DEFAULT_FINAL_GATE_RESERVE_CALLS,
+      dreamCalls: 0,
+      abortedCalls: 0,
+      failedCalls: 0,
+      expiredCalls: 0,
+      pendingByPool: {
+        regular: [],
+        dream: [],
+        finalGate: [],
+      },
+      awaitingResume: false,
       tripped: false,
       trippedAt: 0,
       trippedReason: '',
@@ -305,10 +335,62 @@ export function normalizeLlmLedger(raw) {
     base.byCategory[k] = { calls: clampCalls(c.calls), tokens: clampTokens(c.tokens) }
   }
   const mr = raw.managedRun && typeof raw.managedRun === 'object' ? raw.managedRun : {}
+  const mrGen = Math.max(1, clampCalls(mr.generation || 1))
+  const seenIds = new Set()
+  const normReservationEntry = (r, fallbackPool) => {
+    if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !r.id) return null
+    const id = clamp(r.id, 64)
+    if (!id || seenIds.has(id)) return null
+    seenIds.add(id)
+    const pool = r.pool === 'finalGate' ? 'finalGate' : (r.pool === 'dream' ? 'dream' : (fallbackPool || 'regular'))
+    return {
+      id,
+      generation: Math.max(1, clampCalls(r.generation || mrGen)),
+      pool,
+      reservedAt: nonNegTs(r.reservedAt),
+      leaseAt: nonNegTs(r.leaseAt) || nonNegTs(r.reservedAt),
+      reservedTokens: clampTokens(r.reservedTokens),
+      pid: Math.max(0, Math.round(Number(r.pid) || 0)),
+    }
+  }
+  const pendingByPool = { regular: [], dream: [], finalGate: [] }
+  const rawPools = mr.pendingByPool && typeof mr.pendingByPool === 'object' ? mr.pendingByPool : {}
+  for (const poolKey of ['regular', 'dream', 'finalGate']) {
+    const arr = Array.isArray(rawPools[poolKey]) ? rawPools[poolKey] : []
+    for (const r of arr) {
+      const entry = normReservationEntry(r, poolKey)
+      if (entry) pendingByPool[entry.pool].push(entry)
+    }
+  }
+  if (Array.isArray(mr.pendingReservations)) {
+    for (const r of mr.pendingReservations) {
+      const entry = normReservationEntry(r, 'regular')
+      if (entry) pendingByPool[entry.pool].push(entry)
+    }
+  }
+  if (pendingByPool.regular.length > MANAGED_BUDGET_CALLS_MAX) {
+    pendingByPool.regular = pendingByPool.regular.slice(-MANAGED_BUDGET_CALLS_MAX)
+  }
+  if (pendingByPool.dream.length > MANAGED_BUDGET_CALLS_MAX) {
+    pendingByPool.dream = pendingByPool.dream.slice(-MANAGED_BUDGET_CALLS_MAX)
+  }
+  if (pendingByPool.finalGate.length > FINAL_GATE_RESERVE_MAX) {
+    pendingByPool.finalGate = pendingByPool.finalGate.slice(-FINAL_GATE_RESERVE_MAX)
+  }
   base.managedRun = {
     startedAt: nonNegTs(mr.startedAt),
+    generation: mrGen,
     calls: clampCalls(mr.calls),
     tokens: clampTokens(mr.tokens),
+    providerAttempts: clampCalls(mr.providerAttempts),
+    finalGateCalls: clampCalls(mr.finalGateCalls),
+    finalGateReserve: mr.finalGateReserve !== undefined ? Math.min(FINAL_GATE_RESERVE_MAX, Math.max(1, clampCalls(mr.finalGateReserve))) : DEFAULT_FINAL_GATE_RESERVE_CALLS,
+    dreamCalls: clampCalls(mr.dreamCalls),
+    abortedCalls: clampCalls(mr.abortedCalls),
+    failedCalls: clampCalls(mr.failedCalls),
+    expiredCalls: clampCalls(mr.expiredCalls),
+    pendingByPool,
+    awaitingResume: Boolean(mr.awaitingResume),
     tripped: Boolean(mr.tripped),
     trippedAt: nonNegTs(mr.trippedAt),
     trippedReason: clamp(mr.trippedReason || '', 220),
@@ -343,6 +425,14 @@ export function summarizeLlmLedger(rawLedger, cfg = null) {
   const maxTokens = cfg && cfg.managedBudgetMaxTokens !== undefined
     ? normalizeManagedBudgetTokens(cfg.managedBudgetMaxTokens)
     : DEFAULT_MANAGED_BUDGET_MAX_TOKENS
+  const pools = ledger.managedRun.pendingByPool || { regular: [], dream: [], finalGate: [] }
+  const genNow = ledger.managedRun.generation
+  const inFlightByPool = {
+    regular: Array.isArray(pools.regular) ? pools.regular.filter(r => r && r.generation === genNow).length : 0,
+    dream: Array.isArray(pools.dream) ? pools.dream.filter(r => r && r.generation === genNow).length : 0,
+    finalGate: Array.isArray(pools.finalGate) ? pools.finalGate.filter(r => r && r.generation === genNow).length : 0,
+  }
+  const inFlight = inFlightByPool.regular + inFlightByPool.dream + inFlightByPool.finalGate
   return {
     totalCalls: ledger.totalCalls,
     totalInputTokens: ledger.totalInputTokens,
@@ -354,10 +444,16 @@ export function summarizeLlmLedger(rawLedger, cfg = null) {
       dream: { ...ledger.byCategory.dream },
       other: { ...ledger.byCategory.other },
     },
-    managedRun: { ...ledger.managedRun },
+    managedRun: {
+      ...ledger.managedRun,
+      pendingByPool: undefined,
+      inFlight,
+      inFlightByPool,
+    },
     budget: {
       maxCalls,
       maxTokens,
+      finalGateReserve: ledger.managedRun.finalGateReserve || DEFAULT_FINAL_GATE_RESERVE_CALLS,
     },
     recent: ledger.recent.slice(-8),
   }

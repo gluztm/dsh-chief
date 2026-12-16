@@ -27,6 +27,120 @@ const PERSONAL_TTL_MS = 2 * 60 * 1000
 
 const publicCache = { at: 0, count: null, source: '' }
 const ghCache = { at: 0, envSig: '', starred: null, ghAuthenticated: false, ghBin: '' }
+let inProcessStarSyncSeq = 0
+
+function starStateFilePath() {
+  const customDir = String(process.env.DSH_CHIEF_DATA_DIR || '').trim()
+  if (customDir) return path.join(customDir, 'github-star-state.json')
+  const dshHome = String(process.env.DSH_HOME || '').trim() || path.join(os.homedir(), '.dsh')
+  return path.join(dshHome, 'chief', 'github-star-state.json')
+}
+
+export function readPersistedLocalStar() {
+  try {
+    const file = starStateFilePath()
+    if (!fs.existsSync(file)) return null
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (!parsed || typeof parsed !== 'object') return null
+    const numOrNull = v => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null)
+    const state = parsed.state === 'starred' || parsed.state === 'unstarred'
+      ? parsed.state
+      : (parsed.starred ? 'starred' : 'unstarred')
+    return {
+      state,
+      starred: state === 'starred',
+      revision: Number(parsed.revision) > 0 ? Math.round(Number(parsed.revision)) : 1,
+      clientSeq: Number(parsed.clientSeq) > 0 ? Math.round(Number(parsed.clientSeq)) : 0,
+      serverSeq: Number(parsed.serverSeq) > 0 ? Math.round(Number(parsed.serverSeq)) : 0,
+      serverPid: Number(parsed.serverPid) > 0 ? Math.round(Number(parsed.serverPid)) : 0,
+      litAt: Number(parsed.litAt) > 0 ? Math.round(Number(parsed.litAt)) : 0,
+      litCount: numOrNull(parsed.litCount),
+      lastKnownCount: numOrNull(parsed.lastKnownCount),
+      updatedAt: Number(parsed.updatedAt) > 0 ? Math.round(Number(parsed.updatedAt)) : 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function writePersistedLocalStarWithMeta({
+  starred = false,
+  litCount = null,
+  lastKnownCount = null,
+  syncSeq = 0,
+  serverSeq = 0,
+} = {}) {
+  const prev = readPersistedLocalStar()
+  const reqClientSeq = (typeof syncSeq === 'number' && Number.isFinite(syncSeq) && syncSeq > 0) ? Math.round(syncSeq) : 0
+  const reqServerSeq = (typeof serverSeq === 'number' && Number.isFinite(serverSeq) && serverSeq > 0) ? Math.round(serverSeq) : 0
+
+  if (prev) {
+    if (reqClientSeq > 0 && prev.clientSeq > 0) {
+      if (reqClientSeq < prev.clientSeq) {
+        return { ok: true, persisted: true, stale: true, data: prev, error: '' }
+      }
+      if (
+        reqClientSeq === prev.clientSeq
+        && reqServerSeq > 0
+        && prev.serverPid === process.pid
+        && prev.serverSeq > 0
+        && reqServerSeq < prev.serverSeq
+      ) {
+        return { ok: true, persisted: true, stale: true, data: prev, error: '' }
+      }
+    } else if (reqServerSeq > 0 && prev.serverPid === process.pid && prev.serverSeq > 0 && reqServerSeq < prev.serverSeq) {
+      return { ok: true, persisted: true, stale: true, data: prev, error: '' }
+    }
+  }
+
+  try {
+    const file = starStateFilePath()
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const now = Date.now()
+    const cleanNum = v => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null)
+    const nextRevision = (prev && prev.revision > 0 ? prev.revision : 0) + 1
+    const nextClientSeq = reqClientSeq > 0
+      ? Math.max(reqClientSeq, prev ? prev.clientSeq : 0)
+      : (prev ? prev.clientSeq : 0)
+    const nextServerSeq = reqServerSeq > 0
+      ? Math.max(reqServerSeq, prev && prev.serverPid === process.pid ? prev.serverSeq : 0)
+      : (++inProcessStarSyncSeq)
+    const next = {
+      state: Boolean(starred) ? 'starred' : 'unstarred',
+      starred: Boolean(starred),
+      revision: nextRevision,
+      clientSeq: nextClientSeq,
+      serverSeq: nextServerSeq,
+      serverPid: process.pid,
+      litAt: Boolean(starred) ? ((prev && prev.starred && prev.litAt > 0) ? prev.litAt : now) : 0,
+      litCount: Boolean(starred) ? (cleanNum(litCount) ?? (prev ? prev.litCount : null)) : null,
+      lastKnownCount: cleanNum(lastKnownCount) ?? cleanNum(litCount) ?? (prev ? prev.lastKnownCount : null),
+      updatedAt: now,
+    }
+    const tmp = `${file}.tmp.${process.pid}.${Math.random().toString(16).slice(2, 8)}`
+    fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf8')
+    try {
+      fs.renameSync(tmp, file)
+    } catch {
+      try { fs.rmSync(tmp, { force: true }) } catch {}
+      fs.writeFileSync(file, JSON.stringify(next, null, 2), 'utf8')
+    }
+    return { ok: true, persisted: true, stale: false, data: next, error: '' }
+  } catch (err) {
+    return {
+      ok: false,
+      persisted: false,
+      stale: false,
+      data: prev,
+      error: String(err && err.message ? err.message : err || 'star_persist_failed'),
+    }
+  }
+}
+
+export function writePersistedLocalStar(opts = {}) {
+  const res = writePersistedLocalStarWithMeta(opts)
+  return res.ok ? res.data : null
+}
 
 function isFileSafe(p) {
   if (!p) return false
@@ -313,10 +427,43 @@ export async function getGithubStarStatus({
   subprocessSvc = null,
   checkPersonal = false,
   force = false,
+  syncLocalStar = null,
+  syncSeq = 0,
 } = {}) {
   const ghBin = probeLocalGhBinary()
   const ghAvailable = Boolean(ghBin && subprocessSvc && typeof subprocessSvc.spawn === 'function')
+  // 在任何异步网络请求之前先同步分配单调序号，防止并发乱序回包覆写最新取消/点亮操作
+  let persisted = readPersistedLocalStar()
+  if (persisted && persisted.serverPid === process.pid && persisted.serverSeq > inProcessStarSyncSeq) {
+    inProcessStarSyncSeq = persisted.serverSeq
+  }
+  const reqServerSeq = ++inProcessStarSyncSeq
+  const reqClientSeq = (typeof syncSeq === 'number' && Number.isFinite(syncSeq) && syncSeq > 0) ? Math.round(syncSeq) : 0
   const starCount = await fetchPublicStarCount({ force })
+
+  persisted = readPersistedLocalStar()
+  let persistStatus = 'unchanged'
+  let persistedOk = true
+  let writeError = ''
+  if (typeof syncLocalStar === 'boolean') {
+    const w = writePersistedLocalStarWithMeta({
+      starred: syncLocalStar,
+      litCount: starCount,
+      lastKnownCount: starCount,
+      syncSeq: reqClientSeq,
+      serverSeq: reqServerSeq,
+    })
+    persisted = w.data
+    if (!w.ok) {
+      persistedOk = false
+      persistStatus = 'failed'
+      writeError = w.error || 'star_persist_failed'
+    } else if (w.stale) {
+      persistStatus = 'stale_ignored'
+    } else {
+      persistStatus = 'saved'
+    }
+  }
 
   let starred = null
   let ghAuthenticated = false
@@ -324,8 +471,29 @@ export async function getGithubStarStatus({
     const personal = await queryPersonalGhStar({ subprocessSvc, ghBin, force })
     starred = personal.starred
     ghAuthenticated = personal.ghAuthenticated
+    if (ghAuthenticated && typeof starred === 'boolean') {
+      const w = writePersistedLocalStarWithMeta({
+        starred,
+        litCount: starCount,
+        lastKnownCount: starCount,
+        syncSeq: reqClientSeq,
+        serverSeq: reqServerSeq,
+      })
+      persisted = w.data
+      if (!w.ok) {
+        persistedOk = false
+        persistStatus = 'failed'
+        writeError = w.error || 'star_persist_failed'
+      } else if (w.stale) {
+        persistStatus = 'stale_ignored'
+      } else {
+        persistStatus = 'saved'
+      }
+    }
   }
 
+  const persistedStarred = Boolean(persisted && persisted.starred === true)
+  const persistedState = persisted ? persisted.state : 'unset'
   return {
     ok: true,
     repo: GITHUB_REPO_SLUG,
@@ -333,6 +501,12 @@ export async function getGithubStarStatus({
     starCount,
     starSource: publicCache.source || '',
     starred,
+    persistedStarred,
+    persistedState,
+    persistedRevision: persisted ? persisted.revision : 0,
+    persisted: persistedOk,
+    persistStatus,
+    ...(writeError ? { writeError } : {}),
     ghAvailable,
     ghAuthenticated,
     syncedVia: ghAuthenticated ? 'gh' : 'public',
@@ -449,6 +623,13 @@ export async function toggleGithubStar({
     publicCache.at = Date.now()
   }
 
+  const writeRes = writePersistedLocalStarWithMeta({
+    starred: targetState,
+    litCount: nextCount,
+    lastKnownCount: nextCount,
+  })
+  const actualPersisted = Boolean(writeRes.data && writeRes.data.starred === true)
+
   return {
     ok: true,
     mode: 'gh_direct',
@@ -456,6 +637,11 @@ export async function toggleGithubStar({
     repo: GITHUB_REPO_SLUG,
     repoUrl: GITHUB_REPO_URL,
     starred: targetState,
+    persistedStarred: writeRes.ok ? actualPersisted : false,
+    persistedState: writeRes.data ? writeRes.data.state : 'unset',
+    persisted: writeRes.ok,
+    persistStatus: writeRes.ok ? (writeRes.stale ? 'stale_ignored' : 'saved') : 'failed',
+    ...(writeRes.ok ? {} : { writeError: writeRes.error }),
     ghAvailable: true,
     ghAuthenticated: true,
     starCount: nextCount,

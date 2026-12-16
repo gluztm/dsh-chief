@@ -61,6 +61,7 @@ import {
   stripModelControlMarkup,
 } from './chief-state.js'
 import { isChiefSessionEnabled, scrubExternalMemoryText } from './state-schema.js'
+import { attachProvenanceToCollabReply } from './evidence-provenance.js'
 import { callChiefLlm, sessionModelRef } from './chief-models.js'
 import { listPeerDirectory, deliverCrossMessage } from './chief-network.js'
 import { getChiefView } from './chief-view.js'
@@ -1295,14 +1296,50 @@ export async function handleLeadDirectRequestToChief(deps, {
       ...(execRes && execRes.view ? { view: execRes.view } : {}),
     }
   }
-  if (!alreadyRelayed && execRes && execRes.reply) {
+  const relayedMatch = alreadyRelayed && Array.isArray(execRes.relays)
+    ? execRes.relays.find(r => r && r.ok && r.provenance)
+    : null
+  const provOut = relayedMatch
+    ? {
+        text: (execRes && execRes.reply) || '',
+        provenance: relayedMatch.provenance,
+        unverifiedClaims: Array.isArray(relayedMatch.unverifiedClaims) ? relayedMatch.unverifiedClaims : [],
+        hasMismatch: Boolean(relayedMatch.hasMismatch),
+      }
+    : (execRes && execRes.reply
+        ? attachProvenanceToCollabReply(
+            execRes.reply,
+            Array.isArray(execRes.toolRecords) ? execRes.toolRecords : [],
+            { cwd: resolveSessionWorkspaceCwd(deps, rootId) },
+          )
+        : { text: (execRes && execRes.reply) || '', provenance: null, unverifiedClaims: [], hasMismatch: false })
+  const finalCollabReply = provOut.text
+
+  if (!relayedMatch && provOut.hasMismatch) {
+    mutateChiefState((s) => {
+      const ws = ensureWorkspace(s, rootId)
+      pushAuditToWs(ws, {
+        mode: permissionMode,
+        stage: 'provenance_guard',
+        rule: 'unverified_execution_claim',
+        decision: 'corrected',
+        operation: '协同批复证据纠偏',
+        target: 'lead',
+        reason: `批复声称执行未落账命令: ${provOut.unverifiedClaims.map(c => c.command).join(', ')}`,
+        outcome: 'corrected',
+        by: 'chief',
+      })
+    })
+  }
+
+  if (!alreadyRelayed && finalCollabReply) {
     try {
       await deliverCrossMessage(deps, {
         fromSession: rootId,
         fromLabel: 'DSH 助手 (L3 协同批复)',
         target: 'lead',
         subject: subject || '助手协同批复',
-        text: execRes.reply,
+        text: finalCollabReply,
         mode: 'steer',
         envelopeKind: 'execution_request',
         taskId: ledgerTaskId,
@@ -1318,7 +1355,7 @@ export async function handleLeadDirectRequestToChief(deps, {
         kind: 'tool_execution',
         status: execRes && execRes.ok === false ? 'failed' : 'completed',
         originalText: `[主对话直传求助 · ${fromLabel}] ${cleanBody}`,
-        lastReceipt: clamp((execRes && (execRes.reply || execRes.error)) || 'L3 参谋长已完成处置', 220),
+        lastReceipt: clamp(finalCollabReply || (execRes && execRes.error) || 'L3 参谋长已完成处置', 220),
         resolvedAt: Date.now(),
       })
     }
@@ -1328,7 +1365,9 @@ export async function handleLeadDirectRequestToChief(deps, {
     mode: 'chief',
     actionTaken: 'executed_directly',
     taskId: ledgerTaskId,
-    reply: (execRes && execRes.reply) || '',
+    reply: finalCollabReply,
+    provenance: provOut.provenance,
+    unverifiedClaims: provOut.unverifiedClaims,
     ...(execRes && execRes.view ? { view: execRes.view } : {}),
   }
 }

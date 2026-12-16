@@ -14,6 +14,7 @@
 
 import { createBoardStore } from './src/server/board/board-store.js'
 import { createMissionStore } from './src/server/board/mission-store.js'
+import { createTurnReceipts } from './src/server/board/turn-receipts.js'
 import { registerMissionIdResolver, registerRetiredSessionChecker } from './src/server/core/chief-state.js'
 import { createModelTools } from './src/server/core/model-tools.js'
 import { createApiRoutes } from './src/server/core/api-routes.js'
@@ -87,6 +88,7 @@ Object.assign(deps, boardStore)
 // 1b) Mission store: logical Mission <-> disposable Session pointer layer (ADR-08)
 const missionStore = createMissionStore(deps)
 Object.assign(deps, missionStore)
+deps.receipts = createTurnReceipts(deps)
 registerMissionIdResolver(missionStore.resolveMissionId)
 registerRetiredSessionChecker(missionStore.isRetiredSession)
 

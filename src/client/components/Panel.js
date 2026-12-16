@@ -72,6 +72,11 @@ const GITHUB_STAR_ACTIVE_POLL_MS = 120 * 1000
 
 let pendingWebStarMem = null
 let lastPublicStarSyncAt = 0
+let lastClientStarSyncSeq = 0
+const nextClientStarSyncSeq = () => {
+  lastClientStarSyncSeq = Math.max(Date.now(), lastClientStarSyncSeq + 1)
+  return lastClientStarSyncSeq
+}
 
 function readSavedStarState() {
   try {
@@ -245,6 +250,22 @@ function GithubStarButton({ ghState }) {
     pending && ((pending.mode === 'unstar' && starredRef.current) || (pending.mode === 'star' && !starredRef.current)),
   )
 
+  const restorePersistedLocalStar = (liveCount = null) => {
+    starredRef.current = true
+    setLocalStarred(true)
+    persistLocalStar(true)
+    const effectiveCount = typeof liveCount === 'number' && Number.isFinite(liveCount)
+      ? Math.round(liveCount)
+      : (typeof gsRef.current.starCount === 'number' && Number.isFinite(gsRef.current.starCount) ? Math.round(gsRef.current.starCount) : null)
+    const meta = readStarMeta()
+    writeStarMeta({
+      litAt: meta && meta.litAt ? meta.litAt : Date.now(),
+      litCount: meta && typeof meta.litCount === 'number' ? meta.litCount : effectiveCount,
+      lastKnownCount: effectiveCount !== null ? effectiveCount : (meta ? meta.lastKnownCount : null),
+      lastSyncAt: Date.now(),
+    })
+  }
+
   const markVerifiedStarred = (showThanks = false, liveCount = null) => {
     clearPendingStar()
     clearWatchTimers()
@@ -260,6 +281,7 @@ function GithubStarButton({ ghState }) {
       lastKnownCount: effectiveCount,
       lastSyncAt: Date.now(),
     })
+    void fetchGithubStarStatus({ checkPersonal: false, force: false, syncLocalStar: true, syncSeq: nextClientStarSyncSeq() })
     setBurstKey(k => k + 1)
     if (showThanks) {
       patch({
@@ -275,6 +297,7 @@ function GithubStarButton({ ghState }) {
     starredRef.current = false
     setLocalStarred(false)
     persistLocalStar(false)
+    void fetchGithubStarStatus({ checkPersonal: false, force: false, syncLocalStar: false, syncSeq: nextClientStarSyncSeq() })
     if (showNotice) {
       patch({
         notice: bi('☆ 检测到仓库 Star -1，已同步取消本机点亮状态', '☆ Star count decreased — cleared local starred status'),
@@ -297,8 +320,10 @@ function GithubStarButton({ ghState }) {
       })
       return false
     }
+    const pending = readPendingStar()
     const refCnt = typeof meta.lastKnownCount === 'number' ? meta.lastKnownCount : meta.litCount
-    if (typeof refCnt === 'number' && cleanLive < refCnt) {
+    // 仅当用户主动进入 unstar 等待确认期时，公开计数下降才熄灭本机点亮状态；绝不因他人取关或 CDN 缓存波动误灭星
+    if (pending && pending.mode === 'unstar' && typeof refCnt === 'number' && cleanLive < refCnt) {
       markVerifiedUnstarred(showNotice)
       return true
     }
@@ -446,10 +471,24 @@ function GithubStarButton({ ghState }) {
       }
       const needForceOnBoot = starredRef.current && !ghSyncedRef.current
       void fetchGithubStarStatus({ checkPersonal: true, force: needForceOnBoot }).then(res => {
-        if (!res || unmountedRef.current) return
+        if (!res || res.staleIgnoredByClient || unmountedRef.current) return
         if (typeof res.starCount === 'number') {
           lastPublicStarSyncAt = Date.now()
-          if (starredRef.current && !ghSyncedRef.current) {
+        }
+        const backendSynced = res.syncedVia === 'gh' && typeof res.starred === 'boolean'
+        if (!backendSynced) {
+          if (res.persistedState === 'starred' || (res.persistedState !== 'unstarred' && res.persistedStarred)) {
+            if (!starredRef.current) restorePersistedLocalStar(res.starCount)
+          } else if (res.persistedState === 'unstarred' && starredRef.current && !readPendingStar()) {
+            // 服务端显式记为 unstarred，同步清理旧窗口残留的 localStorage 避免回写反扑
+            clearStarMeta()
+            starredRef.current = false
+            setLocalStarred(false)
+            persistLocalStar(false)
+          } else if (starredRef.current && (res.persistedState === 'unset' || res.persistedState === undefined) && !res.persistedStarred && !readPendingStar()) {
+            void fetchGithubStarStatus({ checkPersonal: false, force: false, syncLocalStar: true, syncSeq: nextClientStarSyncSeq() })
+          }
+          if (typeof res.starCount === 'number' && starredRef.current) {
             reconcileLitStarWithLiveCount(res.starCount, false)
           }
         }
@@ -479,7 +518,17 @@ function GithubStarButton({ ghState }) {
   }, [])
 
   React.useEffect(() => {
-    if (!ghSynced) return
+    if (!ghSynced) {
+      if ((gs.persistedState === 'starred' || (gs.persistedState !== 'unstarred' && gs.persistedStarred)) && !starredRef.current) {
+        restorePersistedLocalStar(gs.starCount)
+      } else if (gs.persistedState === 'unstarred' && starredRef.current && !readPendingStar()) {
+        clearStarMeta()
+        starredRef.current = false
+        setLocalStarred(false)
+        persistLocalStar(false)
+      }
+      return
+    }
     clearPendingStar()
     if (gs.starred) {
       setLocalStarred(true)
@@ -492,7 +541,7 @@ function GithubStarButton({ ghState }) {
       setLocalStarred(false)
       persistLocalStar(false)
     }
-  }, [ghSynced, gs.starred, gs.starCount])
+  }, [ghSynced, gs.starred, gs.persistedStarred, gs.persistedState, gs.persistedRevision, gs.starCount])
 
   React.useEffect(() => {
     const triggerReturnCheck = (reason) => {

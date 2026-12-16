@@ -155,6 +155,8 @@ export async function handleSnapshot(ctx, req, res) {
         chiefName: effCfg.chiefName || '',
         chatterMode: effCfg.chatterMode || 'keypoint',
         sessionEnabled: Boolean(effCfg.sessionEnabled),
+        receipts: effCfg.sessionEnabled && rootSid && ctx.deps?.receipts
+          ? ctx.deps.receipts.summary(rootSid) : null,
         defaultAutoEnableSessions: Boolean(effCfg.defaultAutoEnableSessions),
         globalSafetyGuardEnabled: effCfg.globalSafetyGuardEnabled !== false,
         sessionSafetyGuardEnabled: effCfg.sessionSafetyGuardEnabled !== false,

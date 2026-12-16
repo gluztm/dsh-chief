@@ -73,6 +73,7 @@ import { CuiDocsView } from './docs-view.js'
 import { CuiThemePickerGallery } from './theme-pickers.js'
 import { ChiefBlockerBar } from './blocker-bar.js'
 import { CuiMissionBanner, CuiMissionCommandRoom } from './mission-room.js'
+import { CuiReceiptSummary } from './receipt-summary.js'
 import { CuiDiyWorkshopHub } from './diy-workshop.js'
 
 const CUI_CHATTER_CYCLE = ['silent', 'keypoint', 'chatty']
@@ -1383,6 +1384,8 @@ export function CuiWorkbench({
       : null,
     h(SuggestionBanner, { view }),
     h(CuiMissionBanner, { view }),
+    meta.sessionEnabled && meta.receipts && !meta.missionMeta?.retired
+      ? h(CuiReceiptSummary, { key: view.sessionId, view, expert: !isSimpleMode }) : null,
     h(SearchDrawer, { view }),
     view.sessionId && meta.sessionEnabled === false && !(meta.missionMeta && meta.missionMeta.retired)
       ? h(
