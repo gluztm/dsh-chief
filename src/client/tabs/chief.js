@@ -4,6 +4,7 @@
 import { React, h } from '../react-runtime.js'
 import { THINKING_EFFORT_OPTIONS } from '../constants.js'
 import { bi } from '../i18n.js'
+import { effortMeta } from '../i18n.js'
 import { store, patch, saveUiExperienceMode } from '../store.js'
 import {
   clampTitle,
@@ -14,6 +15,7 @@ import {
 } from '../utils.js'
 import {
   loadChiefView,
+  loadChiefModels,
   loadArchiveDetail,
   submitChiefBar,
   triggerAdvisorConsultApi,
@@ -309,6 +311,109 @@ export function ChiefTab({ board, view, themeId = '' }) {
     )
   })()
 
+  const homeModelBarNode = (() => {
+    const mMeta = view.chiefMeta || {}
+    if (mMeta.sessionEnabled === false) return null
+    const catalog = view.secModelsCatalog || (sec && sec.models) || null
+    const followRef = (catalog && (catalog.followRef || catalog.defaultRef)) || mMeta.followModelRef || ''
+    const chiefRawRef = mMeta.modelRef || followRef || ''
+    const chiefOff = chiefRawRef === '__none__'
+    const chiefName = chiefOff
+      ? bi('已关闭', 'Off')
+      : (chiefRawRef
+          ? shortModelName(chiefRawRef, catalog, true)
+          : bi('跟随主对话', 'Follow Lead'))
+    const chiefEffort = effortMeta(mMeta.thinkingEffort || 'auto')
+    const hasExplicitAdvisor = Boolean(mMeta.advisorModelRef && String(mMeta.advisorModelRef).trim())
+    const advisorOff = chiefOff || mMeta.advisorEnabled === false || mMeta.advisorDisabled === true
+    const advisorName = advisorOff
+      ? bi('已暂停', 'Paused')
+      : (hasExplicitAdvisor
+          ? shortModelName(mMeta.advisorModelRef, catalog, true)
+          : chiefName)
+    const advisorEffort = effortMeta(mMeta.advisorThinkingEffort || mMeta.thinkingEffort || 'auto')
+    const openModelSlot = (slotKey, e) => {
+      if (e && e.stopPropagation) e.stopPropagation()
+      patch({
+        secModelMenuOpen: true,
+        secModelMenuSlot: slotKey,
+        secPermMenuOpen: false,
+        tacticalMenuOpen: false,
+        secPaceMenuOpen: false,
+      })
+      void loadChiefModels()
+    }
+    return h(
+      'div',
+      {
+        className: 'cui-home-model-grid',
+        'data-cui-home-model-bar': '1',
+      },
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'cui-home-model-tile',
+          'data-cui-home-model-slot': 'chief',
+          'data-role': 'chief',
+          'data-off': chiefOff ? '1' : '0',
+          'data-cui-tip-title': bi('⚡ 日常参谋（快模型）', '⚡ Daily Chief (Fast Model)'),
+          'data-cui-tip-meta': chiefRawRef || bi('默认跟随主对话', 'Follows @lead'),
+          'data-cui-tip': bi(
+            '负责日常问答、进度摘要、轻量巡检与梦境梳理，优先低延迟与省额度。点击直接切换日常参谋模型与思考深度。',
+            'Handles daily Q&A, summaries, routine patrol & memory整理 with low latency/cost. Click to pick Chief model & effort.',
+          ),
+          onClick: e => openModelSlot('chief', e),
+        },
+        h(
+          'div',
+          { className: 'cui-home-model-hd' },
+          h('span', { className: 'cui-home-model-role' },
+            h('span', { className: 'cui-home-model-dot', 'aria-hidden': 'true' }),
+            bi('日常参谋', 'Chief')),
+          h('span', { className: 'cui-home-model-badge' }, chiefOff ? bi('停用', 'Off') : chiefEffort.shortLabel),
+        ),
+        h('div', { className: 'cui-home-model-name' }, chiefName),
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'cui-home-model-tile',
+          'data-cui-home-model-slot': 'advisor',
+          'data-role': 'advisor',
+          'data-explicit': hasExplicitAdvisor && !advisorOff ? '1' : '0',
+          'data-off': advisorOff ? '1' : '0',
+          'data-cui-tip-title': bi('🩺 考官顾问（强模型把关）', '🩺 Examiner Advisor (Strong Model)'),
+          'data-cui-tip-meta': advisorOff
+            ? bi('当前已暂停', 'Paused')
+            : (hasExplicitAdvisor
+                ? `${bi('独立强模 · ', 'Dedicated · ')}${mMeta.advisorModelRef}`
+                : bi('未单设 · 暂跟日常参谋', 'Fallback · Same as Chief')),
+          'data-cui-tip': bi(
+            '专责完工前终检、计划前把关、连续卡死与改卷红牌等关键节点（只读复核，绝不改代码）。建议单独选更强的推理模型与日常参谋区分，点击即可配置。',
+            'Read-only second-opinion examiner for before_done, before_plan, stuck loops & red cards (never edits code). Click to assign a stronger model.',
+          ),
+          onClick: e => openModelSlot('advisor', e),
+        },
+        h(
+          'div',
+          { className: 'cui-home-model-hd' },
+          h('span', { className: 'cui-home-model-role' },
+            h('span', { className: 'cui-home-model-dot', 'aria-hidden': 'true' }),
+            bi('考官顾问', 'Advisor')),
+          h('span', { className: 'cui-home-model-badge' },
+            advisorOff
+              ? bi('已关', 'Off')
+              : (hasExplicitAdvisor
+                  ? `${bi('独立', 'Exam')} · ${advisorEffort.shortLabel}`
+                  : bi('跟随参谋', 'Follows'))),
+        ),
+        h('div', { className: 'cui-home-model-name' }, advisorName),
+      ),
+    )
+  })()
+
   if (isSimpleMode) {
     const simpleTasks = (board && Array.isArray(board.tasks)) ? board.tasks : []
     const simpleDone = simpleTasks.filter(t => t && t.status === 'done').length
@@ -333,6 +438,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
         'data-cui-theme': resolvedTheme,
       },
       chiefDeskBarNode,
+      homeModelBarNode,
       // 1. Hero Card: Progress Snapshot or Warm Empty Onboarding (.cui-chief-onboarding preserved)
       isZeroTokenEmptyPlaceholder && simpleTasks.length === 0
         ? h(
@@ -370,12 +476,6 @@ export function ChiefTab({ board, view, themeId = '' }) {
                 h('div', { className: 'cui-simple-hero-title' }, bi('当前进展', 'Progress')),
                 h('div', { className: 'cui-simple-hero-sub' }, digestStatusText),
               ),
-              h('button', {
-                type: 'button',
-                className: 'cui-btn',
-                disabled: Boolean(view.secRegenerating || narrative.summarizing),
-                onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
-              }, (view.secRegenerating || narrative.summarizing) ? bi('整理中…', 'Updating…') : bi('刷新进展', 'Refresh')),
             ),
             managedRun && managedRun.tripped
               ? h(
@@ -482,6 +582,23 @@ export function ChiefTab({ board, view, themeId = '' }) {
         h(
           'div',
           { className: 'cui-simple-big-grid', 'data-cui-simple-big-actions': '1' },
+          !isEmptyFirstRun
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'cui-simple-big-btn',
+                  'data-tone': 'accent',
+                  'data-cui-simple-btn': 'progress',
+                  'data-cui-tip-title': bi('📊 更新进度摘要', '📊 Refresh Progress Summary'),
+                  'data-cui-tip': bi('让日常参谋结合最新对话梳理刚做了什么、改动范围与下一步', 'Ask Chief to summarize latest changes & next step'),
+                  disabled: Boolean(view.secRegenerating || narrative.summarizing),
+                  onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
+                },
+                h('span', { className: 'cui-simple-big-ico', 'aria-hidden': 'true' }, '📊'),
+                h('span', { className: 'cui-simple-big-label' }, (view.secRegenerating || narrative.summarizing) ? bi('整理中…', 'Updating…') : bi('更新进度', 'Check Progress')),
+              )
+            : null,
           h(
             'button',
             {
@@ -489,7 +606,8 @@ export function ChiefTab({ board, view, themeId = '' }) {
               className: 'cui-simple-big-btn',
               ...(isEmptyFirstRun ? { 'data-tone': 'accent' } : {}),
               'data-cui-simple-btn': 'advise',
-              'data-cui-tip': isEmptyFirstRun ? bi('了解用途和起点', 'Find a starting point') : bi('找出卡点和建议', 'Identify blockers'),
+              'data-cui-tip-title': isEmptyFirstRun ? bi('💡 认识这个项目', '💡 Explore Project') : bi('💡 下一步建议', '💡 Next Steps'),
+              'data-cui-tip': isEmptyFirstRun ? bi('结合当前目录了解项目用途与建议起点（只读不改文件）', 'Understand project structure & starting point (read-only)') : bi('找出当前卡点并给出最省力的 1~2 步推进思路', 'Identify blockers & 1-2 concrete next steps'),
               disabled: Boolean(view.secBusy),
               onClick: () => void submitChiefBar(
                 isEmptyFirstRun
@@ -507,7 +625,8 @@ export function ChiefTab({ board, view, themeId = '' }) {
               type: 'button',
               className: 'cui-simple-big-btn',
               'data-cui-simple-btn': 'advisor',
-              'data-cui-tip': bi('只读复核，不改文件', 'Second opinion on risks & missing checks'),
+              'data-cui-tip-title': bi('🩺 请考官顾问检查风险', '🩺 Examiner Risk Check'),
+              'data-cui-tip': bi('由考官模型只读复核当前目标、红线、改动与遗漏测试，绝不改文件', 'Ask strong Advisor model for a read-only second opinion on risks & missing checks'),
               disabled: advBusyNow,
               onClick: () => void triggerAdvisorConsultApi({ stage: 'general' }),
             },
@@ -521,7 +640,8 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   type: 'button',
                   className: 'cui-simple-big-btn',
                   'data-cui-simple-btn': 'threads',
-                  'data-cui-tip': bi('上下文聊长了？打包进度带进新对话继续', 'Carry progress into a clean new chat seamlessly'),
+                  'data-cui-tip-title': bi('↪ 打包交接换新窗', '↪ Carry Progress to New Chat'),
+                  'data-cui-tip': bi('当前对话变长时，打包目标、进展与边界到清爽新会话无缝续接', 'Package goals, progress & bounds cleanly into a fresh chat'),
                   onClick: () => {
                     if (view.sessionId) patch({ missionSwapModalOpen: true })
                     else patch({ tab: 'missions', settingsOpen: false, themeOpen: false })
@@ -614,6 +734,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
       'data-cui-theme': resolvedTheme,
     },
     chiefDeskBarNode,
+    homeModelBarNode,
     h(AdvisorTurnTail, {
       sessionId: view.sessionId,
       variant: 'panel',

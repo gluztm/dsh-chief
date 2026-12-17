@@ -446,6 +446,7 @@ export const store = {
   secMode: 'steer',
   secLatestReply: null,
   secModelMenuOpen: false,
+  secModelMenuSlot: 'chief',
   secPaceMenuOpen: false,
   secPermMenuOpen: false,
   tacticalMenuOpen: false,

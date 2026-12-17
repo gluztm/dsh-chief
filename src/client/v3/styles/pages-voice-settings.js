@@ -3618,23 +3618,110 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     color: var(--cui-muted, var(--dnb-text-2));
     padding: 0 2px;
   }
-  .cui-simple-big-grid {
+  .cui-home-model-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @container (max-width: 280px) {
+    .cui-home-model-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .cui-home-model-tile {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: var(--cui-btn-radius, 10px);
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 76%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 84%, transparent);
+    color: var(--cui-text, var(--dnb-text));
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color 140ms ease, background 140ms ease;
+  }
+  .cui-home-model-tile:hover {
+    background: var(--cui-card-hover, var(--dnb-card-hover));
+    border-color: var(--cui-accent-border, var(--dnb-accent-border));
+  }
+  .cui-home-model-tile[data-role="advisor"][data-explicit="1"] {
+    border-color: color-mix(in srgb, var(--cui-amber, var(--dnb-amber, var(--dnb-accent))) 52%, var(--cui-border, var(--dnb-border)));
+    background: color-mix(in srgb, var(--cui-amber, var(--dnb-amber, var(--dnb-accent))) 8%, var(--cui-card, var(--dnb-card)));
+  }
+  .cui-home-model-tile[data-off="1"] {
+    opacity: 0.62;
+  }
+  .cui-home-model-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 6px;
+  }
+  .cui-home-model-role {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--cui-muted, var(--dnb-text-2));
+    white-space: nowrap;
+  }
+  .cui-home-model-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--cui-accent-hi, var(--dnb-accent));
+  }
+  .cui-home-model-tile[data-role="advisor"] .cui-home-model-dot {
+    background: var(--cui-amber, var(--dnb-amber, var(--dnb-accent)));
+  }
+  .cui-home-model-tile[data-off="1"] .cui-home-model-dot {
+    background: var(--cui-muted, var(--dnb-text-3));
+  }
+  .cui-home-model-badge {
+    font-size: 10px;
+    font-weight: 500;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--cui-well, var(--dnb-fill));
+    color: var(--cui-muted, var(--dnb-text-2));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cui-home-model-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cui-text, var(--dnb-text));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cui-simple-big-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @container (max-width: 280px) {
+    .cui-simple-big-grid {
+      grid-template-columns: 1fr;
+    }
   }
   .cui-simple-big-btn {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 5px 11px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 72%, transparent);
-    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 72%, transparent);
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--cui-btn-radius, 10px);
+    border: 1px solid var(--cui-border, var(--dnb-border));
+    background: var(--cui-card, var(--dnb-card));
     color: var(--cui-text, var(--dnb-text));
     text-align: left;
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
     transition: border-color 140ms ease, background 140ms ease, color 140ms ease;

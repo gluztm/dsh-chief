@@ -22,7 +22,12 @@ import {
 import { Icon, EffortFanGauge, renderStructuredText } from '../common.js'
 
 export function ModelPickerPopover({ view }) {
-  const [modelSlot, setModelSlot] = React.useState('chief')
+  const [modelSlot, setModelSlot] = React.useState(view && view.secModelMenuSlot === 'advisor' ? 'advisor' : 'chief')
+  React.useEffect(() => {
+    if (view && view.secModelMenuOpen) {
+      setModelSlot(view.secModelMenuSlot === 'advisor' ? 'advisor' : 'chief')
+    }
+  }, [Boolean(view && view.secModelMenuOpen), view && view.secModelMenuSlot])
   if (!view.secModelMenuOpen) return null
   const catalog = view.secModelsCatalog || (view.secView && view.secView.models) || null
   const advisorMeta = view.chiefMeta || {}
@@ -119,7 +124,10 @@ export function ModelPickerPopover({ view }) {
                 color: activeTab ? 'var(--dnb-accent)' : undefined,
                 background: activeTab ? 'rgba(10, 132, 255, 0.10)' : undefined,
               },
-              onClick: () => setModelSlot(tab.id),
+              onClick: () => {
+                setModelSlot(tab.id)
+                patch({ secModelMenuSlot: tab.id })
+              },
             }, bi(tab.zh, tab.en))
           }),
         ),
