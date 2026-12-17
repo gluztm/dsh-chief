@@ -67,6 +67,8 @@ import { shouldInspectRelayAsCommand } from './command-helpers.js'
 import { abortConsultOnUserMessage, cancelActiveAdvisorConsult } from './advisor-consult.js'
 import { emitChiefLifecycleEvent } from './state-schema.js'
 import { createChiefExtensionBus, EXT_CONTEXT_SOURCE_KIND } from '../extensions/extension-bus.js'
+import { createHostJobsMonitor } from '../extensions/host-jobs-monitor.js'
+import { createCancelFenceRegistry, createIdempotentDeliveryRegistry } from './collab-guardrails.js'
 import { evaluateColdResumeStateSync, executeColdResumeCompact } from '../extensions/hygiene-cold-compact.js'
 import {
   recordSubagentFinished,
@@ -505,6 +507,32 @@ export function createRuntimeHooks(deps) {
       autoContinue.dispose()
     }, 'dsh-chief: auto-continue cleanup')
 
+    const hostJobsMonitor = createHostJobsMonitor({
+      resolveRootSessionId: (sid) => resolveRootSessionId(sid) || sid,
+      isSessionActive: (sid) => isSessionActive(sid),
+      onJobSettled: (job) => {
+        try {
+          if (!job || !job.rootId) return
+          const file = boardFileFor(job.rootId)
+          withBoardLock(file, () => {
+            const board = loadBoard(file)
+            const exitStr = job.exitCode !== null ? `exit=${job.exitCode}` : (job.status || 'settled')
+            const artPart = job.artifactPath ? `, 产物: ${job.artifactPath}` : ''
+            pushLog(board, `📡 后台任务已结束：${job.label} (${exitStr}${artPart})`, 'chief', job.sessionId || job.rootId)
+            saveBoard(board, file)
+          })
+        } catch {}
+      },
+    })
+    deps.hostState.hostJobsMonitor = hostJobsMonitor
+    if (!deps.hostState.cancelFence) deps.hostState.cancelFence = createCancelFenceRegistry()
+    if (!deps.hostState.deliveryIdempotency) deps.hostState.deliveryIdempotency = createIdempotentDeliveryRegistry()
+    hostJobsMonitor.attachToContext(ctx)
+    ctx.effect(() => () => {
+      if (deps.hostState.hostJobsMonitor === hostJobsMonitor) deps.hostState.hostJobsMonitor = null
+      hostJobsMonitor.dispose()
+    }, 'dsh-chief: host jobs monitor cleanup')
+
     ctx.inject(['llm'], llmCtx => {
       let ownLlm = null
       try {
@@ -521,9 +549,25 @@ export function createRuntimeHooks(deps) {
       ctx.effect(() => {
         const d1 = ctx.on('llm/adapters-updated', () => invalidateChiefModelCatalog())
         const d2 = ctx.on('settings/document-updated', () => invalidateChiefModelCatalog())
+        const handleWorkflowEvent = (payload) => {
+          try {
+            const sid = String((payload && (payload.sessionId || payload.rootId || payload.conversationId || (payload.session && payload.session.id))) || '')
+            const rootId = sid ? (resolveRootSessionId(sid) || sid) : ''
+            if (!rootId || !isSessionActive(rootId)) return
+            if (deps.receipts && typeof deps.receipts.recordWorkflowReview === 'function') {
+              deps.receipts.recordWorkflowReview(rootId, payload)
+            }
+          } catch {}
+        }
+        const d3 = ctx.on('workflow/review-completed', handleWorkflowEvent)
+        const d4 = ctx.on('workflow/settled', handleWorkflowEvent)
+        const d5 = ctx.on('review/verdict', handleWorkflowEvent)
         return () => {
           if (typeof d1 === 'function') d1()
           if (typeof d2 === 'function') d2()
+          if (typeof d3 === 'function') d3()
+          if (typeof d4 === 'function') d4()
+          if (typeof d5 === 'function') d5()
         }
       }, 'dsh-chief: model catalog invalidation listeners')
     }
@@ -545,6 +589,32 @@ export function createRuntimeHooks(deps) {
         deps.hostState.digestSeenByAgent = new Map()
       }
       return deps.hostState.digestSeenByAgent
+    }
+
+    const SELF_BOARD_WRITE_ACTIONS = new Set([
+      'plan.set', 'graph.plan', 'task.add', 'task.batch', 'task.update',
+      'task.claim', 'task.release', 'task.dispatch', 'task.verify',
+      'team.steer', 'team.interrupt', 'cursor.set',
+      'objective.set', 'bounds.set', 'bounds.add', 'log.add', 'mode.set', 'note.add',
+    ])
+    const selfBoardWriteMap = new Map()
+
+    const noteSelfBoardWrite = (agentId, rootId, toolName, rawArgs) => {
+      if (String(toolName || '') !== 'chief_board') return
+      let act = ''
+      try {
+        const obj = typeof rawArgs === 'string' ? JSON.parse(rawArgs) : rawArgs
+        act = obj && typeof obj.action === 'string' ? obj.action.trim() : ''
+      } catch {}
+      if (!isPlanWrite(toolName, rawArgs) && !SELF_BOARD_WRITE_ACTIONS.has(act)) return
+      const aid = String(agentId || '').trim()
+      if (!aid) return
+      selfBoardWriteMap.delete(aid)
+      selfBoardWriteMap.set(aid, { rootId: String(rootId || '').trim(), at: Date.now(), pendingEchoSkip: true })
+      if (selfBoardWriteMap.size > 128) {
+        const oldest = selfBoardWriteMap.keys().next().value
+        if (oldest !== undefined) selfBoardWriteMap.delete(oldest)
+      }
     }
 
     const getPipeAStableMap = () => {
@@ -603,6 +673,11 @@ export function createRuntimeHooks(deps) {
       bumpCacheGen(target)
       const affectedRoots = new Set([target])
       const digestSeen = getDigestSeenMap()
+      for (const [aid, entry] of selfBoardWriteMap) {
+        if (aid === target || (entry && entry.rootId === target)) {
+          selfBoardWriteMap.delete(aid)
+        }
+      }
       for (const [agentId, seen] of digestSeen) {
         if (agentId === target || (seen && (seen.sessionId === target || seen.rootId === target))) {
           if (seen && seen.rootId) affectedRoots.add(seen.rootId)
@@ -792,6 +867,21 @@ export function createRuntimeHooks(deps) {
       let payloadText = text
       let isDelta = false
       if (!needFullByPolicy) {
+        const selfWrite = selfBoardWriteMap.get(curId)
+        if (selfWrite && selfWrite.pendingEchoSkip === true && (now - (selfWrite.at || 0)) <= 30_000) {
+          selfBoardWriteMap.delete(curId)
+          touchDigestSeen(digestSeen, curId, {
+            sessionId,
+            rootId,
+            hash,
+            parts,
+            at: now,
+            lastFullAt: fullAnchorAt || now,
+            stepsSince: 0,
+            stepsSinceFull: nextStepsFromFull,
+          })
+          return null
+        }
         const deltaText = renderDigestDelta(prevSeen.parts, parts)
         if (!deltaText) return null
         payloadText = deltaText
@@ -1358,6 +1448,7 @@ export function createRuntimeHooks(deps) {
           recordLiveToolActivity(rootIdForAct, id, event)
           const turn = event.data.turn
           noteToolCall(id, turn)
+          noteSelfBoardWrite(id, rootIdForAct, event.data.name, event.data.arguments)
           if (isPlanWrite(event.data.name, event.data.arguments)) notePlanWrite(id, turn)
           if (isExternalWaitTool(event.data.name, event.data.arguments)) noteExternalWait(id, turn)
           noteCallTrail(id, event.data.name, event.data.arguments)
@@ -1375,6 +1466,10 @@ export function createRuntimeHooks(deps) {
           if (deps.hostState && deps.hostState.lastModelTurnAt instanceof Map) {
             deps.hostState.lastModelTurnAt.set(id, endNow)
             if (rootIdForAct && rootIdForAct !== id) deps.hostState.lastModelTurnAt.set(rootIdForAct, endNow)
+          }
+          if (deps.hostState && deps.hostState.cancelFence && typeof deps.hostState.cancelFence.release === 'function') {
+            deps.hostState.cancelFence.release(id)
+            if (rootIdForAct && id === rootIdForAct) deps.hostState.cancelFence.release(rootIdForAct)
           }
           if (rootIdForAct && rootIdForAct !== id) {
             recordSubagentFinished(rootIdForAct, id, endNow)
@@ -1582,6 +1677,7 @@ export function createRuntimeHooks(deps) {
             const linkedForGuard = linkedPeersForSession(runtime, rootId || 'global')
             hasLinkedPeers = Boolean(linkedForGuard && Number(linkedForGuard.linkedPeersCount) > 0)
           } catch {}
+          const hasActiveHostJob = Boolean(hostJobsMonitor && hostJobsMonitor.hasActiveJobs(rootId))
           const verdict = shouldGuard({
             board,
             session: agent && agent.session,
@@ -1592,6 +1688,7 @@ export function createRuntimeHooks(deps) {
             maxInterventionTurns,
             hasRunningSubagent,
             hasLinkedPeers,
+            hasActiveHostJob,
           })
           if (!verdict) {
             saveBoard(board, file)

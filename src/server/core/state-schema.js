@@ -297,6 +297,10 @@ export function emptyLlmLedger() {
       dream: { calls: 0, tokens: 0 },
       other: { calls: 0, tokens: 0 },
     },
+    byRole: {
+      chief: { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+      advisor: { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+    },
     managedRun: {
       startedAt: 0,
       generation: 1,
@@ -337,6 +341,18 @@ export function normalizeLlmLedger(raw) {
   for (const k of ['chat', 'review', 'dream', 'other']) {
     const c = rawCats[k] && typeof rawCats[k] === 'object' ? rawCats[k] : {}
     base.byCategory[k] = { calls: clampCalls(c.calls), tokens: clampTokens(c.tokens) }
+  }
+  const rawRoles = raw.byRole && typeof raw.byRole === 'object' ? raw.byRole : {}
+  for (const rk of ['chief', 'advisor']) {
+    const rObj = rawRoles[rk] && typeof rawRoles[rk] === 'object' ? rawRoles[rk] : {}
+    const rIn = clampTokens(rObj.inputTokens)
+    const rOut = clampTokens(rObj.outputTokens)
+    base.byRole[rk] = {
+      calls: clampCalls(rObj.calls),
+      inputTokens: rIn,
+      outputTokens: rOut,
+      totalTokens: clampTokens(rObj.totalTokens) || clampTokens(rIn + rOut),
+    }
   }
   const mr = raw.managedRun && typeof raw.managedRun === 'object' ? raw.managedRun : {}
   const mrGen = Math.max(1, clampCalls(mr.generation || 1))
@@ -409,6 +425,7 @@ export function normalizeLlmLedger(raw) {
         id: typeof r.id === 'string' && r.id ? r.id : nextId('llm'),
         at: nonNegTs(r.at) || Date.now(),
         category: ['chat', 'review', 'dream', 'other'].includes(r.category) ? r.category : 'other',
+        ...(r.tierRole === 'advisor' || r.tierRole === 'chief' ? { tierRole: r.tierRole } : {}),
         reasonKind: clamp(r.reasonKind || '', 40),
         modelRef: clamp(r.modelRef || '', 80),
         inputTokens: inTok,
@@ -447,6 +464,10 @@ export function summarizeLlmLedger(rawLedger, cfg = null) {
       review: { ...ledger.byCategory.review },
       dream: { ...ledger.byCategory.dream },
       other: { ...ledger.byCategory.other },
+    },
+    byRole: {
+      chief: { ...ledger.byRole.chief },
+      advisor: { ...ledger.byRole.advisor },
     },
     managedRun: {
       ...ledger.managedRun,
@@ -571,6 +592,13 @@ export function normalizeThinkingEffort(raw) {
   return 'auto'
 }
 
+export function normalizeOptionalThinkingEffort(raw) {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+  if (!s || s === 'follow') return ''
+  if (CHIEF_THINKING_EFFORTS.includes(s)) return s
+  return ''
+}
+
 export function normalizeTeamEffortMode(raw) {
   return String(raw || '').trim().toLowerCase() === 'manual' ? 'manual' : 'auto'
 }
@@ -667,6 +695,7 @@ export function normalizePendingApproval(raw) {
     payloadHash,
     capabilityScope,
     taskId,
+    epoch: Math.max(1, Number(raw.epoch) || 1),
     resumeTaskId: taskId,
     expiresAt: Math.max(0, Number(raw.expiresAt) || 0),
     dedupeKey: clamp(raw.dedupeKey || '', 120),
@@ -871,6 +900,7 @@ export function emptyWorkspace() {
     flippedPrecipitatedIds: [],
     llmLedger: emptyLlmLedger(),
     alertEvents: [],
+    controlEpoch: 1,
     bubbleHarnesses: [],
     bubbleLock: { manualLocked: false, lockedAt: 0, reason: '' },
   }
@@ -1279,6 +1309,16 @@ export function normalizeWorkspace(raw) {
             ...(src.config.modelRef.trim() === ADVISOR_MODEL_NONE ? { advisorDisabled: true } : {}),
           }
         : {}),
+      ...(typeof src.config.advisorModelRef === 'string'
+        ? {
+            advisorModelRef: (src.config.advisorModelRef.trim() === ADVISOR_MODEL_NONE || src.config.advisorModelRef.trim() === 'follow')
+              ? ''
+              : src.config.advisorModelRef.trim(),
+          }
+        : {}),
+      ...(typeof src.config.advisorThinkingEffort === 'string' && normalizeOptionalThinkingEffort(src.config.advisorThinkingEffort)
+        ? { advisorThinkingEffort: normalizeOptionalThinkingEffort(src.config.advisorThinkingEffort) }
+        : {}),
       ...(typeof src.config.advisorDisabled === 'boolean' ? { advisorDisabled: src.config.advisorDisabled } : {}),
       ...(typeof src.config.advisorContextTier === 'string' ? { advisorContextTier: normalizeAdvisorContextTier(src.config.advisorContextTier) } : {}),
       ...(typeof src.config.advisorVision === 'boolean' ? { advisorVision: src.config.advisorVision } : {}),
@@ -1326,6 +1366,7 @@ export function normalizeWorkspace(raw) {
     if (base.bubbleHarnesses.length >= 12) break
   }
   const rawBl = src.bubbleLock && typeof src.bubbleLock === 'object' ? src.bubbleLock : {}
+  base.controlEpoch = Math.max(1, Number(src.controlEpoch) || 1)
   base.bubbleLock = {
     manualLocked: Boolean(rawBl.manualLocked),
     lockedAt: Math.max(0, Number(rawBl.lockedAt) || 0),
@@ -1431,6 +1472,14 @@ export function resolveWorkspaceConfig(state, sessionId = '') {
   const modelRef = rawWsModelRef !== undefined
     ? (rawWsModelRef === ADVISOR_MODEL_NONE ? '' : rawWsModelRef)
     : (advisorDefaultModelRef || (typeof base.modelRef === 'string' ? base.modelRef.trim() : ''))
+  const rawWsAdvisorModelRef = wsCfg && typeof wsCfg.advisorModelRef === 'string' ? wsCfg.advisorModelRef.trim() : undefined
+  const advisorModelRef = rawWsAdvisorModelRef !== undefined
+    ? ((rawWsAdvisorModelRef === ADVISOR_MODEL_NONE || rawWsAdvisorModelRef === 'follow') ? '' : rawWsAdvisorModelRef)
+    : (typeof base.advisorModelRef === 'string' ? base.advisorModelRef.trim() : '')
+  const rawWsAdvisorEffort = wsCfg && typeof wsCfg.advisorThinkingEffort === 'string' ? wsCfg.advisorThinkingEffort : undefined
+  const advisorThinkingEffort = rawWsAdvisorEffort !== undefined
+    ? normalizeOptionalThinkingEffort(rawWsAdvisorEffort)
+    : normalizeOptionalThinkingEffort(base.advisorThinkingEffort)
   const globalSafetyGuardEnabled = baseTactical.safetyGuardEnabled !== false
   const sessionSafetyGuardEnabled = !(wsCfg && wsCfg.tacticalModes && wsCfg.tacticalModes.safetyGuardEnabled === false)
   const mergedTactical = wsCfg && wsCfg.tacticalModes
@@ -1497,6 +1546,8 @@ export function resolveWorkspaceConfig(state, sessionId = '') {
         : DEFAULT_MANAGED_BUDGET_MAX_TOKENS)
   return {
     modelRef,
+    advisorModelRef,
+    advisorThinkingEffort,
     advisorEnabled,
     advisorDefaultModelRef,
     advisorDisabled,
@@ -1626,6 +1677,10 @@ export function normalizeState(raw) {
     version: STATE_VERSION,
     config: {
       modelRef: typeof cfg.modelRef === 'string' ? (cfg.modelRef.trim() === ADVISOR_MODEL_NONE ? '' : cfg.modelRef.trim()) : '',
+      advisorModelRef: typeof cfg.advisorModelRef === 'string'
+        ? ((cfg.advisorModelRef.trim() === ADVISOR_MODEL_NONE || cfg.advisorModelRef.trim() === 'follow') ? '' : cfg.advisorModelRef.trim())
+        : '',
+      advisorThinkingEffort: normalizeOptionalThinkingEffort(cfg.advisorThinkingEffort),
       advisorEnabled: typeof cfg.advisorEnabled === 'boolean' ? cfg.advisorEnabled : true,
       advisorDefaultModelRef: typeof cfg.advisorDefaultModelRef === 'string' ? cfg.advisorDefaultModelRef.trim() : '',
       advisorContextTier: normalizeAdvisorContextTier(cfg.advisorContextTier),

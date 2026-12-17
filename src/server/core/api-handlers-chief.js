@@ -74,6 +74,8 @@ export async function handleChiefView(ctx, req, res) {
         advisorContextTier: effCfg.advisorContextTier || 'standard',
         advisorVision: effCfg.advisorVision !== false,
         modelRef: effCfg.modelRef || '',
+        advisorModelRef: effCfg.advisorModelRef || '',
+        advisorThinkingEffort: effCfg.advisorThinkingEffort || '',
         advisorDefaultModelRef: effCfg.advisorDefaultModelRef || '',
         active: consults.active || null,
         recent: Array.isArray(consults.history) ? consults.history : (Array.isArray(consults.recent) ? consults.recent : []),
@@ -181,6 +183,20 @@ export async function handleChiefAsk(ctx, req, res) {
           by: 'operator',
         })
         reply = '已在本对话单独关闭顾问（设为「无」，不影响其他对话，之前选过的模型已保留）。'
+      } else if (/^exam(?:\s+(.*))?$/i.test(arg)) {
+        const examArg = String((/^exam(?:\s+(.*))?$/i.exec(arg) || [])[1] || '').trim()
+        const isFollow = !examArg || examArg.toLowerCase() === 'follow' || examArg.toLowerCase() === 'auto'
+        updateChiefConfig({
+          sessionId: rootSid,
+          advisorModelRef: isFollow ? '' : examArg,
+          ...(isFollow ? {} : { advisorDisabled: false }),
+          _fromUiPanel: true,
+          byUser: true,
+          by: 'operator',
+        })
+        reply = isFollow
+          ? '已将考官顾问模型恢复为「跟随日常参谋模型」。'
+          : `已将本对话考官顾问（强模型）切换为：${examArg}`
       } else if (arg && lowArg !== 'status') {
         updateChiefConfig({
           sessionId: rootSid,
@@ -196,7 +212,7 @@ export async function handleChiefAsk(ctx, req, res) {
       const cfgAfter = resolveWorkspaceConfig(stAfter, rootSid)
       const enabledAfter = isChiefSessionEnabled(stAfter, rootSid)
       if (!reply) {
-        reply = `顾问状态：全局总开关 ${cfgAfter.advisorEnabled !== false ? '开启' : '已关闭'}｜本对话 ${cfgAfter.advisorDisabled ? '无（已停用）' : (cfgAfter.modelRef || cfgAfter.advisorDefaultModelRef || '跟随主对话')}｜上下文档位 ${cfgAfter.advisorContextTier || 'standard'}｜带图 ${cfgAfter.advisorVision !== false ? '开' : '关'}`
+        reply = `顾问状态：全局总开关 ${cfgAfter.advisorEnabled !== false ? '开启' : '已关闭'}｜日常参谋 ${cfgAfter.advisorDisabled ? '无（已停用）' : (cfgAfter.modelRef || cfgAfter.advisorDefaultModelRef || '跟随主对话')}｜考官顾问 ${cfgAfter.advisorModelRef || '跟随日常参谋'}｜上下文档位 ${cfgAfter.advisorContextTier || 'standard'}｜带图 ${cfgAfter.advisorVision !== false ? '开' : '关'}`
       }
       const view = enabledAfter
         ? await getChiefView(makeChiefDeps(runtime), rootSid, { autoSummarize: false }).catch(() => null)
@@ -213,6 +229,8 @@ export async function handleChiefAsk(ctx, req, res) {
           advisorContextTier: cfgAfter.advisorContextTier || 'standard',
           advisorVision: cfgAfter.advisorVision !== false,
           modelRef: cfgAfter.modelRef || '',
+          advisorModelRef: cfgAfter.advisorModelRef || '',
+          advisorThinkingEffort: cfgAfter.advisorThinkingEffort || '',
           advisorDefaultModelRef: cfgAfter.advisorDefaultModelRef || '',
         },
         ...(view ? { view } : {}),
@@ -311,6 +329,19 @@ export async function handleChiefConfig(ctx, req, res) {
         ok: true,
         cancelled,
         advisorConsults: getAdvisorConsultState(rootSid),
+      })
+      return
+    }
+    if (cleanBody.hostJobAction && typeof cleanBody.hostJobAction === 'object') {
+      const mon = deps && deps.hostState ? deps.hostState.hostJobsMonitor : null
+      if (!mon || typeof mon.controlJob !== 'function') {
+        sendJson(res, 200, { ok: false, unavailable: true, error: '当前环境未挂载后台任务监视器' })
+        return
+      }
+      const ctrlRes = await mon.controlJob(rootSid, cleanBody.hostJobAction)
+      sendJson(res, 200, {
+        ...ctrlRes,
+        hostJobs: mon.listJobs(rootSid),
       })
       return
     }

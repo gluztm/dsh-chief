@@ -170,6 +170,8 @@ export function applySecView(viewData) {
         ? viewData.flippedPrecipitatedIds.length
         : (prevMeta.flippedCount || 0),
       modelRef: pinnedRef,
+      advisorModelRef: typeof cfg.advisorModelRef === 'string' ? cfg.advisorModelRef : (prevMeta.advisorModelRef || ''),
+      advisorThinkingEffort: typeof cfg.advisorThinkingEffort === 'string' ? cfg.advisorThinkingEffort : (prevMeta.advisorThinkingEffort || ''),
       followModelRef: followRef,
       resolvedModelRef: resolvedRef,
       advisorEnabled: typeof cfg.advisorEnabled === 'boolean' ? cfg.advisorEnabled : (prevMeta.advisorEnabled !== false),
@@ -181,6 +183,8 @@ export function applySecView(viewData) {
       advisorContextTier: ['compact', 'standard', 'wide'].includes(cfg.advisorContextTier) ? cfg.advisorContextTier : (prevMeta.advisorContextTier || 'standard'),
       advisorVision: typeof cfg.advisorVision === 'boolean' ? cfg.advisorVision : (prevMeta.advisorVision !== false),
       advisorConsults: viewData.advisorConsults !== undefined ? viewData.advisorConsults : (prevMeta.advisorConsults || null),
+      hostJobs: Array.isArray(viewData.hostJobs) ? viewData.hostJobs : (prevMeta.hostJobs || []),
+      safetyGuardReminder: viewData.safetyGuardReminder !== undefined ? viewData.safetyGuardReminder : (prevMeta.safetyGuardReminder || null),
       pendingSuggestions,
       factsCount,
       mailboxCount,

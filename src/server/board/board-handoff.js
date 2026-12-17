@@ -46,6 +46,87 @@ import {
   safe,
 } from './board-schema.js'
 
+export function buildDeterministicFactHandoff({ board, receiptSummary = null, events = [] } = {}) {
+  const b = board && typeof board === 'object' ? board : emptyBoard()
+  const plan = Array.isArray(b.plan) ? b.plan.filter(Boolean) : []
+  const tasks = Array.isArray(b.tasks) ? b.tasks.filter(Boolean) : []
+  const latest = receiptSummary && receiptSummary.latest ? receiptSummary.latest : null
+
+  const goals = {
+    objective: String(b.objective || '').trim(),
+    openPlanSteps: plan.filter(s => !s.done).map(s => ({ id: s.id, text: String(s.text || '').slice(0, 200) })).slice(0, 12),
+  }
+  const completed = {
+    planSteps: plan.filter(s => s.done).map(s => ({ id: s.id, text: String(s.text || '').slice(0, 200) })).slice(0, 16),
+    tasks: tasks.filter(t => t.status === 'done').map(t => ({ id: t.id, title: String(t.title || '').slice(0, 120), evidence: String(t.evidence || '').slice(0, 200) })).slice(0, 16),
+  }
+  const todo = {
+    planSteps: plan.filter(s => !s.done).map(s => ({ id: s.id, text: String(s.text || '').slice(0, 200) })).slice(0, 16),
+    tasks: tasks
+      .filter(t => t.status !== 'done')
+      .map(t => ({
+        id: t.id,
+        status: t.status,
+        title: String(t.title || '').slice(0, 120),
+        ...(Array.isArray(t.writeScopes) && t.writeScopes.length ? { writeScopes: t.writeScopes } : {}),
+      }))
+      .slice(0, 16),
+  }
+
+  const touchedSet = new Set([
+    ...(Array.isArray(latest && latest.touched) ? latest.touched : []),
+    ...(Array.isArray(latest && latest.written) ? latest.written : []),
+  ])
+  const writtenList = Array.isArray(latest && latest.written) ? latest.written.slice(0, 100) : []
+  const files = [...touchedSet].slice(0, 100)
+  const diffs = {
+    writtenCount: writtenList.length,
+    writtenFiles: writtenList,
+    testMutated: Boolean(latest && latest.testMutated),
+  }
+
+  const checksObj = (latest && latest.checks && typeof latest.checks === 'object') ? latest.checks : {}
+  const verifications = Object.entries(checksObj).map(([name, c]) => {
+    const rec = c && typeof c === 'object' ? c : {}
+    const status = String(rec.status || 'unknown')
+    const exitZeroObserved = status === 'passed'
+    const assertionsPassed = Boolean(status === 'passed' && !rec.unverifiedAssertions)
+    return {
+      name,
+      status,
+      exitZeroObserved,
+      assertionsPassed,
+      seq: rec.seq ?? null,
+    }
+  })
+
+  const eventPointers = (Array.isArray(events) ? events : [])
+    .slice(-20)
+    .map((ev, idx) => {
+      if (!ev || typeof ev !== 'object') return null
+      return {
+        eventIndex: Number.isFinite(Number(ev.eventIndex)) ? Number(ev.eventIndex) : idx,
+        seq: Number.isFinite(Number(ev.seq)) ? Number(ev.seq) : idx,
+        type: String(ev.type || ''),
+        label: String(ev.label || (ev.data && (ev.data.name || ev.data.type)) || ev.type || '').slice(0, 80),
+      }
+    })
+    .filter(Boolean)
+
+  return {
+    schema: 'deterministic-fact-handoff/v1',
+    generatedAt: nowMs(),
+    goals,
+    completed,
+    todo,
+    files,
+    diffs,
+    verifications,
+    ...(receiptSummary && receiptSummary.workflowGate ? { workflowGate: receiptSummary.workflowGate } : {}),
+    eventPointers,
+  }
+}
+
 export function createBoardHandoffHelpers(deps, shared) {
   const agentOf = (...args) => deps.agentOf(...args)
   const boardFile = (...args) => deps.boardFile(...args)
@@ -711,6 +792,7 @@ export function createBoardHandoffHelpers(deps, shared) {
     syncPlanFromTodos,
     syncObjective,
     buildHandoffMessage,
+    buildDeterministicFactHandoff,
     injectInto,
     deployStateToTargetChief,
     transferChief,

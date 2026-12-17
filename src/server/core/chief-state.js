@@ -489,6 +489,7 @@ export function enqueueApprovalToWs(ws, item = {}) {
     ...item,
     status: 'pending',
     dedupeKey: dKey,
+    epoch: Math.max(1, Number(item.epoch || ws.controlEpoch) || 1),
     payloadHash: computeApprovalPayloadHash(kind, payload),
     expiresAt: Number(item.expiresAt) || (now + DEFAULT_RESUME_TTL_MS),
   })
@@ -1420,6 +1421,7 @@ export function renewManagedReservationLease(rootSessionId, reservationId = '') 
 
 export function recordChiefLlmUsage(rootSessionId, {
   reasonKind = '',
+  tierRole = '',
   modelRef = '',
   inputTokens = 0,
   outputTokens = 0,
@@ -1432,7 +1434,7 @@ export function recordChiefLlmUsage(rootSessionId, {
 } = {}) {
   return applyRecordChiefLlmUsage(
     rootSessionId,
-    { reasonKind, modelRef, inputTokens, outputTokens, estimated, ok, status, reservationId, reservationGeneration, providerAttempts },
+    { reasonKind, tierRole, modelRef, inputTokens, outputTokens, estimated, ok, status, reservationId, reservationGeneration, providerAttempts },
     { mutateChiefState, ensureWorkspace, pushAuditToWs },
   )
 }

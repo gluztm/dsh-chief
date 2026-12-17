@@ -41,6 +41,8 @@ import {
 } from './chief-state.js'
 import { scrubExternalMemoryText } from './state-schema.js'
 import { callChiefLlm, formatChiefModelLabel, sessionModelRef } from './chief-models.js'
+import { resolveEffectiveTierModel } from './model-tier-router.js'
+import { formatWorkflowEvidenceForAdvisor } from '../board/workflow-review-bridge.js'
 import { extractLatestTurnDigest, stripUndefinedDeep } from './turn-digest.js'
 
 export const ADVISOR_CONSULT_STAGES = Object.freeze({
@@ -133,6 +135,8 @@ export function getAdvisorConsultState(rootSessionId = '') {
       advisorDisabled: false,
       advisorEffectiveEnabled: false,
       modelRef: '',
+      advisorModelRef: '',
+      advisorThinkingEffort: '',
       advisorContextTier: 'standard',
       advisorVision: true,
       active: null,
@@ -153,6 +157,8 @@ export function getAdvisorConsultState(rootSessionId = '') {
     advisorDisabled: Boolean(cfg.advisorDisabled),
     advisorEffectiveEnabled: Boolean(enabled && cfg.advisorEffectiveEnabled),
     modelRef: cfg.modelRef || '',
+    advisorModelRef: cfg.advisorModelRef || '',
+    advisorThinkingEffort: cfg.advisorThinkingEffort || '',
     advisorContextTier: cfg.advisorContextTier || 'standard',
     advisorVision: cfg.advisorVision !== false,
     active: enabled ? sanitizeActiveConsult(activeConsults.get(rootId)) : null,
@@ -231,7 +237,8 @@ export async function consultChiefAdvisor(deps, {
 
   const ws = getMissionWorkspace(state, rootId) || (state.workspaces && state.workspaces[rootId]) || null
   const effCfg = resolveWorkspaceConfig(state, rootId)
-  const explicitRef = String(effCfg.modelRef || '').trim()
+  const tierModelSpec = resolveEffectiveTierModel(effCfg, 'advisor')
+  const explicitRef = String(tierModelSpec.modelRef || '').trim()
   const hasExplicitAdvisor = Boolean(explicitRef)
   const leadModelRef = sessionModelRef(deps, rawSid || rootId) || String((ws && ws.config && ws.config.followModelRef) || '').trim()
   const sameAsLeadModel = !hasExplicitAdvisor || Boolean(leadModelRef && leadModelRef === explicitRef)
@@ -355,6 +362,7 @@ export async function consultChiefAdvisor(deps, {
   const sendImages = (allowVision && digest && Array.isArray(digest.imageBlocks)) ? digest.imageBlocks : []
 
   let testMutationAuditBlock = ''
+  let workflowReviewEvidenceBlock = ''
   if (cleanStage === 'before_done' && deps && deps.receipts) {
     try {
       const receiptSnap = typeof deps.receipts.latestTurn === 'function'
@@ -382,6 +390,9 @@ export async function consultChiefAdvisor(deps, {
           ...lines,
         ].join('\n')
       }
+      if (Array.isArray(receiptSnap?.workflowReviews) && receiptSnap.workflowReviews.length > 0) {
+        workflowReviewEvidenceBlock = formatWorkflowEvidenceForAdvisor(receiptSnap.workflowReviews, receiptSnap.workflowGate)
+      }
     } catch {}
   }
 
@@ -396,6 +407,7 @@ export async function consultChiefAdvisor(deps, {
     `当前计划进度：${planSteps.length ? planSteps.slice(0, 12).map((s, i) => `${i + 1}.${s.done ? '[✓]' : '[ ]'} ${clamp(scrubExternalMemoryText(s.text), 60)}`).join('；') : '（空）'}`,
     `当前边界约定：禁止[${(bounds.forbidden || []).map(x => scrubExternalMemoryText(x)).join('；') || '无'}] | 必做[${(bounds.allowed || []).map(x => scrubExternalMemoryText(x)).join('；') || '无'}] | 注意[${(bounds.notes || []).map(x => scrubExternalMemoryText(x)).join('；') || '无'}]`,
     ...(testMutationAuditBlock ? [testMutationAuditBlock] : []),
+    ...(workflowReviewEvidenceBlock ? [workflowReviewEvidenceBlock] : []),
     ...(sendImages.length > 0 ? [`附带对话截图：已透传最近 ${sendImages.length} 张对话图片/报错截图供视觉核验。`] : []),
     ...(prevConsultText ? [`上一次顾问会诊结论（请追踪主代理采纳或偏差情况）：\n${prevConsultText}`] : []),
     ...(safeDigestText ? [`最近对话与工具结果摘要：\n${safeDigestText}`] : ['最近对话摘要：（调用方未附带会话历史，请重点结合问题与目标给建议）']),
@@ -445,6 +457,9 @@ export async function consultChiefAdvisor(deps, {
   try {
     llmRes = await callChiefLlm(deps, {
       sessionId: rootId,
+      tierRole: 'advisor',
+      stage: cleanStage,
+      hasRedCard: Boolean(testMutationAuditBlock),
       reasonKind: cleanStage === 'before_done' ? 'advisor_final_gate' : 'advisor_consult',
       system: ADVISOR_CONSULT_SYSTEM,
       prompt: consultPrompt,

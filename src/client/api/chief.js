@@ -232,6 +232,8 @@ export async function updateSecConfig(nextCfg) {
     const resolvedAdvisorTier = cfgObj && ['compact', 'standard', 'wide'].includes(cfgObj.advisorContextTier) ? cfgObj.advisorContextTier : null
     const resolvedAdvisorVision = cfgObj && typeof cfgObj.advisorVision === 'boolean' ? cfgObj.advisorVision : null
     const resolvedAdvisorModelRef = cfgObj && typeof cfgObj.modelRef === 'string' ? cfgObj.modelRef : null
+    const resolvedExaminerModelRef = cfgObj && typeof cfgObj.advisorModelRef === 'string' ? cfgObj.advisorModelRef : null
+    const resolvedExaminerEffort = cfgObj && typeof cfgObj.advisorThinkingEffort === 'string' ? cfgObj.advisorThinkingEffort : null
     const updatedSubagents = resolvedLocks && Array.isArray(store.subagents)
       ? store.subagents.map(ag => {
           if (!ag || typeof ag !== 'object') return ag
@@ -248,7 +250,7 @@ export async function updateSecConfig(nextCfg) {
     patch({
       compactInputDraft: null,
       compactLowWarning: value.compactLowWarning || '',
-      ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedStt !== null || resolvedPager !== null || resolvedAdvisorEnabled !== null || resolvedAdvisorDefaultModelRef !== null || resolvedAdvisorDisabled !== null || resolvedAdvisorEffective !== null || resolvedAdvisorTier !== null || resolvedAdvisorVision !== null || resolvedAdvisorModelRef !== null)
+      ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedStt !== null || resolvedPager !== null || resolvedAdvisorEnabled !== null || resolvedAdvisorDefaultModelRef !== null || resolvedAdvisorDisabled !== null || resolvedAdvisorEffective !== null || resolvedAdvisorTier !== null || resolvedAdvisorVision !== null || resolvedAdvisorModelRef !== null || resolvedExaminerModelRef !== null || resolvedExaminerEffort !== null)
         ? {
             chiefMeta: {
               ...store.chiefMeta,
@@ -265,6 +267,8 @@ export async function updateSecConfig(nextCfg) {
               ...(resolvedAdvisorTier !== null ? { advisorContextTier: resolvedAdvisorTier } : {}),
               ...(resolvedAdvisorVision !== null ? { advisorVision: resolvedAdvisorVision } : {}),
               ...(resolvedAdvisorModelRef !== null ? { modelRef: resolvedAdvisorModelRef } : {}),
+              ...(resolvedExaminerModelRef !== null ? { advisorModelRef: resolvedExaminerModelRef } : {}),
+              ...(resolvedExaminerEffort !== null ? { advisorThinkingEffort: resolvedExaminerEffort } : {}),
               ...(resolvedLocks ? { lockedModelEfforts: resolvedLocks } : {}),
               ...(resolvedTeamEffortMode ? { teamEffortMode: resolvedTeamEffortMode === 'manual' ? 'manual' : 'auto' } : {}),
               ...(resolvedSessionEnabled !== null ? { sessionEnabled: resolvedSessionEnabled } : {}),
@@ -368,6 +372,16 @@ export async function updateSecConfig(nextCfg) {
       patch({ notice: rmMap[nextCfg.runMode] || '已更新运行方式' })
     } else if (typeof nextCfg.thinkingEffort === 'string') {
       patch({ notice: `🧠 思考深度已切到「${nextCfg.thinkingEffort === 'auto' ? '自动' : nextCfg.thinkingEffort}」` })
+    } else if (typeof nextCfg.advisorThinkingEffort === 'string') {
+      patch({ notice: `🩺 考官顾问思考深度已设为「${nextCfg.advisorThinkingEffort ? nextCfg.advisorThinkingEffort : '跟随日常参谋'}」` })
+    } else if (typeof nextCfg.advisorModelRef === 'string') {
+      const cat = (value && value.view && value.view.models) || store.secModelsCatalog
+      const examLabel = nextCfg.advisorModelRef ? fullModelWithChannel(nextCfg.advisorModelRef, cat) : ''
+      patch({
+        notice: nextCfg.advisorModelRef
+          ? `🩺 考官顾问（强模型）已设为：${examLabel}`
+          : '🩺 考官顾问已切回「跟随日常参谋模型」',
+      })
     } else if (typeof nextCfg.modelRef === 'string') {
       const cat = (value && value.view && value.view.models) || store.secModelsCatalog
       const followHint = (cat && (cat.followLabel || fullModelWithChannel(cat.followRef || cat.defaultRef, cat))) || ''

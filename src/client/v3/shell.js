@@ -1386,6 +1386,36 @@ export function CuiWorkbench({
     h(CuiMissionBanner, { view }),
     meta.sessionEnabled && meta.receipts && !meta.missionMeta?.retired
       ? h(CuiReceiptSummary, { key: view.sessionId, view, expert: !isSimpleMode }) : null,
+    view.safetyGuardReminder && view.safetyGuardReminder.disabled
+      ? h(
+          'div',
+          { className: 'cui-banner', 'data-tone': 'warn', 'data-cui-safety-reminder': '1' },
+          h('span', null, view.safetyGuardReminder.globalDisabled
+            ? bi('⚠️ 全局安全护栏已关闭，高危操作将不再受硬墙拦截。', '⚠️ Global Safety Guard is OFF — high-risk walls disabled.')
+            : bi('⚠️ 当前会话安全护栏已关闭，建议仅在受控调试期间临时关闭。', '⚠️ Session Safety Guard is OFF.')),
+          h('button', {
+            type: 'button',
+            className: 'cui-btn',
+            'data-tone': 'primary',
+            onClick: () => void updateSecConfig(
+              view.safetyGuardReminder.globalDisabled
+                ? { globalSafetyGuardEnabled: true, ...(view.safetyGuardReminder.sessionDisabled ? { tacticalModes: { safetyGuardEnabled: true } } : {}) }
+                : { tacticalModes: { safetyGuardEnabled: true } },
+            ),
+          }, bi('一键恢复安全护栏', 'Re-enable Guard')),
+        )
+      : null,
+    !isSimpleMode && Array.isArray(view.hostJobs) && view.hostJobs.some(j => j && (j.status === 'running' || j.status === 'stopping'))
+      ? (() => {
+          const activeJobs = view.hostJobs.filter(j => j && (j.status === 'running' || j.status === 'stopping'))
+          return h(
+            'div',
+            { className: 'cui-banner', 'data-cui-host-jobs-banner': '1', style: { fontSize: 11 } },
+            h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+              `${bi('📡 后台作业运行中', '📡 Active Host Jobs')} (${activeJobs.length}): ${activeJobs.slice(0, 2).map(j => j.label || j.kind || j.jobId).join(' · ')}`),
+          )
+        })()
+      : null,
     h(SearchDrawer, { view }),
     view.sessionId && meta.sessionEnabled === false && !(meta.missionMeta && meta.missionMeta.retired)
       ? h(

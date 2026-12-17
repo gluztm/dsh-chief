@@ -20,6 +20,11 @@ import {
   renewManagedReservationLease,
   recordChiefLlmUsage,
 } from './chief-state.js'
+import {
+  resolveModelTierRole,
+  resolveEffectiveTierModel,
+  claimAdvisorEscalation,
+} from './model-tier-router.js'
 
 let dshLlmModulePromise = null
 
@@ -298,6 +303,7 @@ export async function listChiefModels(deps, fresh = false, sessionId = '') {
   const rootSid = (deps && deps.resolveRootSessionId ? deps.resolveRootSessionId(sessionId) : '') || String(sessionId || '').trim()
   const effCfg = resolveWorkspaceConfig(state, rootSid)
   let selectedRef = effCfg.modelRef || ''
+  const advisorSelectedRef = effCfg.advisorModelRef || ''
 
   const leadRef = sessionModelRef(deps, sessionId)
   const profileDefaultRef = profileDefaultModelRef(runtime)
@@ -305,14 +311,18 @@ export async function listChiefModels(deps, fresh = false, sessionId = '') {
 
   if (!llm || typeof llm.listProviders !== 'function' || typeof llm.listModels !== 'function') {
     const resolvedRef = selectedRef || followRef || ''
+    const advisorResolvedRef = advisorSelectedRef || resolvedRef
     return {
       available: false,
       selectedRef,
+      advisorSelectedRef,
       followRef,
       followLabel: formatChiefModelLabel(followRef, [], [], false),
       defaultRef: followRef,
       resolvedRef,
       resolvedLabel: formatChiefModelLabel(resolvedRef, [], [], true),
+      advisorResolvedRef,
+      advisorResolvedLabel: formatChiefModelLabel(advisorResolvedRef, [], [], true),
       models: [],
     }
   }
@@ -414,9 +424,18 @@ export async function listChiefModels(deps, fresh = false, sessionId = '') {
   if (selectedRef && selectedRef !== followRef && selectedRef !== profileDefaultRef) {
     await ensureListed(selectedRef, false)
   }
+  if (advisorSelectedRef && advisorSelectedRef !== followRef && advisorSelectedRef !== profileDefaultRef && advisorSelectedRef !== selectedRef) {
+    await ensureListed(advisorSelectedRef, false)
+  }
 
   const picked = pickRouteFromItems(items, selectedRef, followRef, deps, sessionId, registeredProviderIds)
   const resolvedRef = (picked && picked.ref) || selectedRef || followRef || ''
+  const pickedAdvisor = advisorSelectedRef
+    ? pickRouteFromItems(items, advisorSelectedRef, followRef, deps, sessionId, registeredProviderIds)
+    : null
+  const advisorResolvedRef = advisorSelectedRef
+    ? ((pickedAdvisor && pickedAdvisor.ref) || advisorSelectedRef)
+    : resolvedRef
   let supportedEfforts = []
   let defaultEffort = ''
   if (resolvedRef) {
@@ -430,11 +449,14 @@ export async function listChiefModels(deps, fresh = false, sessionId = '') {
   return {
     available: items.length > 0 || Boolean(resolvedRef),
     selectedRef,
+    advisorSelectedRef,
     followRef,
     followLabel: formatChiefModelLabel(followRef, items, rawProviders, false),
     defaultRef: followRef,
     resolvedRef,
     resolvedLabel: formatChiefModelLabel(resolvedRef, items, rawProviders, true),
+    advisorResolvedRef,
+    advisorResolvedLabel: formatChiefModelLabel(advisorResolvedRef, items, rawProviders, true),
     supportedEfforts,
     defaultEffort,
     models: items,
@@ -895,10 +917,33 @@ export async function callChiefLlm(deps, callOpts) {
     isBlankContext = false,
     tactical = null,
     effortOverride = '',
+    tierRole = '',
+    stage = '',
+    forceAdvisor = false,
+    routerEscalation = false,
+    escalationEventKey = '',
+    stuckCount = 0,
+    hasRedCard = false,
     allowFollowFallback = true,
     timeoutMs = 0,
     signal = null,
   } = safeCallOpts
+  if (routerEscalation || escalationEventKey) {
+    const escGuard = claimAdvisorEscalation(escalationEventKey, {
+      fromRole: tierRole || 'chief',
+    })
+    if (!escGuard.allowed) {
+      return {
+        ok: false,
+        blocked: true,
+        code: escGuard.code,
+        error: escGuard.reason || '单次事件禁止重复或递归升级至考官顾问',
+      }
+    }
+  }
+  const tierDecision = tierRole === 'advisor' || tierRole === 'chief'
+    ? { role: tierRole, hardRule: '', escalated: Boolean(routerEscalation) }
+    : resolveModelTierRole({ reasonKind, stage, forceAdvisor, routerEscalation, stuckCount, hasRedCard })
   const maxTokensExplicit = Boolean(
     Object.prototype.hasOwnProperty.call(safeCallOpts, 'maxTokens') && safeCallOpts.maxTokens !== undefined && Number(safeCallOpts.maxTokens) > 0,
   )
@@ -906,7 +951,8 @@ export async function callChiefLlm(deps, callOpts) {
   const rootSid = (deps && deps.resolveRootSessionId ? deps.resolveRootSessionId(sessionId) : '') || String(sessionId || '').trim()
   const st = loadChiefState()
   const effCfg = resolveWorkspaceConfig(st, rootSid)
-  const cfgEffort = normalizeThinkingEffort(effortOverride || effCfg.thinkingEffort || 'auto')
+  const tierTarget = resolveEffectiveTierModel(effCfg, tierDecision.role)
+  const cfgEffort = normalizeThinkingEffort(effortOverride || tierTarget.thinkingEffort || effCfg.thinkingEffort || 'auto')
   const thinkingEffortMode = cfgEffort === 'auto' ? 'auto' : 'manual'
   const desiredEffort = cfgEffort === 'auto'
     ? decideAdaptiveChiefEffort({
@@ -957,6 +1003,7 @@ export async function callChiefLlm(deps, callOpts) {
   const settleUsage = (payload) => {
     settledReservation = true
     return recordChiefLlmUsage(rootSid, {
+      tierRole: tierDecision.role,
       ...payload,
       reservationId,
       reservationGeneration,
@@ -986,6 +1033,8 @@ export async function callChiefLlm(deps, callOpts) {
         imageBlocks: safeImages,
         allowTextFallbackOnVisionMiss,
         reasonKind,
+        tierRole: tierDecision.role,
+        targetModelRef: tierTarget.modelRef,
         desiredEffort,
         thinkingEffortMode,
         allowFollowFallback,
@@ -1011,6 +1060,7 @@ export async function callChiefLlm(deps, callOpts) {
             providerAttempts: hasOvSpend ? 1 : 0,
           })
           return {
+            tierRole: tierDecision.role,
             thinkingEffort: overrideRes.thinkingEffort || desiredEffort,
             thinkingEffortMode: overrideRes.thinkingEffortMode || thinkingEffortMode,
             ...overrideRes,
@@ -1020,7 +1070,7 @@ export async function callChiefLlm(deps, callOpts) {
         const usage = extractUsageMetrics(overrideRes.usage, promptBasis, overrideRes.text || '')
         const ledgerRec = settleUsage({
           reasonKind,
-          modelRef: overrideRes.modelRef || 'override',
+          modelRef: overrideRes.modelRef || tierTarget.modelRef || 'override',
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
           estimated: usage.estimated,
@@ -1028,6 +1078,7 @@ export async function callChiefLlm(deps, callOpts) {
           status: overrideRes.ok === false ? 'failed' : 'completed',
         })
         return {
+          tierRole: tierDecision.role,
           thinkingEffort: overrideRes.thinkingEffort || desiredEffort,
           thinkingEffortMode: overrideRes.thinkingEffortMode || thinkingEffortMode,
           ...overrideRes,
@@ -1046,7 +1097,10 @@ export async function callChiefLlm(deps, callOpts) {
     const regSet = typeof llm.listProviders === 'function'
       ? new Set((llm.listProviders() || []).filter(p => p && p.id && !String(p.id).startsWith('local-agent')).map(p => String(p.id)))
       : null
-    const baseQueue = buildRouteQueue(catalog.models, catalog.selectedRef, catalog.followRef || catalog.defaultRef, deps, sessionId, regSet, { allowFollowFallback })
+    const selectedForCall = (tierDecision.role === 'advisor' && tierTarget.modelRef)
+      ? tierTarget.modelRef
+      : catalog.selectedRef
+    const baseQueue = buildRouteQueue(catalog.models, selectedForCall, catalog.followRef || catalog.defaultRef, deps, sessionId, regSet, { allowFollowFallback })
     if (!baseQueue.length) {
       return { ok: false, error: '未找到可用的助手模型，请在 DSH 设置中配置模型供应商', thinkingEffort: desiredEffort, thinkingEffortMode }
     }
@@ -1158,6 +1212,7 @@ export async function callChiefLlm(deps, callOpts) {
             finishKind: res.finishKind || '',
             truncated: Boolean(res.truncated),
             modelRef: res.modelRef,
+            tierRole: tierDecision.role,
             degradedToTextOnly,
             thinkingEffort: res.thinkingEffort || desiredEffort,
             thinkingEffortMode,
@@ -1228,6 +1283,7 @@ export async function callChiefLlm(deps, callOpts) {
                 finishKind: textRes.finishKind || '',
                 truncated: Boolean(textRes.truncated),
                 modelRef: textRes.modelRef,
+                tierRole: tierDecision.role,
                 degradedToTextOnly: true,
                 thinkingEffort: textRes.thinkingEffort || desiredEffort,
                 thinkingEffortMode,
@@ -1344,6 +1400,7 @@ export async function callChiefLlm(deps, callOpts) {
       try {
         recordChiefLlmUsage(rootSid, {
           reasonKind,
+          tierRole: tierDecision.role,
           ok: false,
           status: 'aborted',
           reservationId,

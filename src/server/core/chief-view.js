@@ -40,6 +40,7 @@ import { getAdvisorConsultState } from './advisor-consult.js'
 import { collectClusterPeerProgress, listPeerDirectory, computeBubbleState } from './chief-network.js'
 import { evaluateColdResumeStateSync } from '../extensions/hygiene-cold-compact.js'
 import { computeSubagentRetirementStatus } from '../extensions/hygiene-subagent-retire.js'
+import { loadRepoChiefPolicy } from '../extensions/repo-policy-loader.js'
 import { collectLiveConversationsDigest } from './turn-digest.js'
 
 let idleAutoPilotHook = null
@@ -727,6 +728,17 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
   const retireInfo = rootId && rootId !== 'global'
     ? computeSubagentRetirementStatus(deps, { sessionId: rootId, state: finalState, board })
     : { completedAllCount: 0, completedRetirableCount: 0, archivedCount: 0, archivedSubagents: [] }
+  const repoPolicyRes = loadRepoChiefPolicy(wsCwd)
+  const progressBoard = latestBoardBeforeSync || board || {}
+  const progressTasks = Array.isArray(progressBoard.tasks) ? progressBoard.tasks : []
+  const boardProgressStatus = {
+    total: progressTasks.length,
+    done: progressTasks.filter(t => t && t.status === 'done').length,
+    doing: progressTasks.filter(t => t && t.status === 'doing').length,
+    blocked: progressTasks.filter(t => t && t.status === 'blocked').length,
+    ready: progressTasks.filter(t => t && (t.status === 'todo' || t.status === 'ready')).length,
+    cursorStep: (progressBoard.cursor && progressBoard.cursor.expectedTaskId) || '',
+  }
   const extBus = deps && deps.hostState && deps.hostState.extensionBus
   const extensionsMeta = extBus && typeof extBus.getStatusSummary === 'function'
     ? extBus.getStatusSummary(rootId)
@@ -797,6 +809,18 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     activeWork: getChiefActiveWork(rootId),
     advisorConsults: getAdvisorConsultState(rootId),
     llmLedger: summarizeLlmLedger(ownWs.llmLedger, effectiveConfig),
+    repoPolicy: repoPolicyRes && repoPolicyRes.present ? repoPolicyRes : null,
+    boardProgressStatus,
+    hostJobs: (deps && deps.hostState && deps.hostState.hostJobsMonitor && typeof deps.hostState.hostJobsMonitor.listJobs === 'function')
+      ? deps.hostState.hostJobsMonitor.listJobs(rootId)
+      : [],
+    safetyGuardReminder: (!effectiveConfig.globalSafetyGuardEnabled || !effectiveConfig.sessionSafetyGuardEnabled)
+      ? {
+          disabled: true,
+          globalDisabled: !effectiveConfig.globalSafetyGuardEnabled,
+          sessionDisabled: !effectiveConfig.sessionSafetyGuardEnabled,
+        }
+      : null,
     alertEvents: (Array.isArray(ownWs.alertEvents) ? ownWs.alertEvents : []).slice(-12),
     bubble: computeBubbleState(deps, rootId, finalState, directory),
     auditLog: (Array.isArray(ownWs.auditLog) ? ownWs.auditLog : []).slice(-50).reverse(),

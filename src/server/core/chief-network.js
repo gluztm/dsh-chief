@@ -39,6 +39,7 @@ import {
 } from './chief-state.js'
 import { isChiefSessionEnabled } from './state-schema.js'
 import { loadDshLlm } from './chief-models.js'
+import { stripQuotedMentions, checkRelayHopLimit } from './collab-guardrails.js'
 
 let chiefDirectRequestHook = null
 
@@ -779,8 +780,43 @@ export async function deliverCrossMessage(deps, {
   imageBlocks: preAdmittedBlocks = null,
   savedImagePaths: preSavedPaths = null,
   recordBoardLog = true,
+  relayDepth = 0,
+  relayLimit = 0,
+  clientMessageId = '',
+  instanceId = '',
 }) {
-  const cleanBody = cleanMultiline(text, 2400)
+  const hopCheck = checkRelayHopLimit(relayDepth, relayLimit)
+  if (!hopCheck.allowed) {
+    return { ok: false, error: hopCheck.reason || 'relay_hop_limit_exceeded', code: hopCheck.code, relayDepth: hopCheck.depth, relayLimit: hopCheck.limit }
+  }
+  const fence = deps && deps.hostState && deps.hostState.cancelFence
+  const targetProbe = String(instanceId || target || '').trim()
+  if (fence && typeof fence.check === 'function') {
+    const targetFence = targetProbe ? fence.check(targetProbe) : null
+    const senderFence = fromSession ? fence.check(String(fromSession).trim()) : null
+    if ((targetFence && targetFence.fenced) || (senderFence && senderFence.fenced)) {
+      return { ok: false, fenced: true, error: 'cancel_fence_active' }
+    }
+  }
+  const idem = deps && deps.hostState && deps.hostState.deliveryIdempotency
+  const idemCid = clientMessageId
+    ? `${String(instanceId || '').trim()}:${String(fromSession || '').trim()}:${String(target || '').trim()}:${String(clientMessageId).trim()}`
+    : ''
+  if (idemCid && idem && typeof idem.registerBeforeSend === 'function') {
+    const reg = idem.registerBeforeSend({ clientMessageId: idemCid, target: String(target || ''), content: String(text || '') })
+    if (reg && !reg.allowed && reg.duplicate) {
+      return { ok: true, deduped: true, idempotent: true, status: reg.status, clientMessageId: String(clientMessageId) }
+    }
+  }
+  const finishDelivery = (result) => {
+    if (idemCid && idem && typeof idem.markOutcome === 'function') {
+      idem.markOutcome(idemCid, result && result.ok ? 'delivered' : 'failed', {
+        detail: result && result.error ? String(result.error) : (result && result.routedStatus ? String(result.routedStatus) : ''),
+      })
+    }
+    return result
+  }
+  const cleanBody = stripQuotedMentions(cleanMultiline(text, 2400))
   const rawImages = Array.isArray(images) ? images : []
   const hasPreAdmitted = Array.isArray(preAdmittedBlocks) && preAdmittedBlocks.length > 0
   let savedPaths = Array.isArray(preSavedPaths) ? preSavedPaths : []
@@ -1108,7 +1144,13 @@ export async function deliverCrossMessage(deps, {
     }
   }
 
-  return deliverSinglePeer(deps, directory, peer, {
+  if (fence && typeof fence.check === 'function' && peer && peer.id) {
+    const peerFence = fence.check(peer.id)
+    if (peerFence && peerFence.fenced) {
+      return finishDelivery({ ok: false, fenced: true, error: 'cancel_fence_active', targetId: peer.id })
+    }
+  }
+  const singleRes = await deliverSinglePeer(deps, directory, peer, {
     stillAllowed,
     fromSession,
     fromRootId: senderRootId,
@@ -1123,6 +1165,7 @@ export async function deliverCrossMessage(deps, {
     recordBoardLog,
     recordMailbox,
   })
+  return finishDelivery(singleRes)
 }
 
 function directoryRootFallback(fromSession) {

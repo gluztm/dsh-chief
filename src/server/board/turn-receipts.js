@@ -4,6 +4,8 @@ import { createHash, randomUUID } from 'node:crypto'
 
 import { redactSecretString, containsLeakedSecret } from '../extensions/portability-redactor.js'
 import { parseVerificationCommand } from '../core/command-semantics.js'
+import { normalizeWorkflowReviewEvidence, evaluateWorkflowGate } from './workflow-review-bridge.js'
+import { computeQuestionSimilarity, MAX_SEMANTIC_MERGE_PROBES_PER_MISSION, computeAttentionBill } from './attention-ledger.js'
 
 const approval = /授权|权限|放行|提权|审批|密钥|密码|解除拦截|暂停规则|\b(?:approve|permission|authorize|password|token|credential|sudo|grant|unblock)\b/i
 const sensitive = value => containsLeakedSecret(value) || redactSecretString(value) !== value
@@ -800,7 +802,7 @@ export function createTurnReceipts(deps) {
     const closed = new Set(rows.filter(r => r.type === 'answer').map(r => r.questionId))
     return rows.filter(r => r.type === 'question' && !closed.has(r.id) && waiters(rows, r).length)
   }
-  function ask(sid, cwd, { taskId, decisionKey, question }, canUse) {
+  function ask(sid, cwd, { taskId, decisionKey, question, semanticMerge = null }, canUse) {
     const worker = binding(sid)
     const text = String(question || '').trim()
     if (!worker || !taskId || !text || sensitive(text) || approval.test(text) || sensitive(decisionKey) || text.length > 1200 || !/^[\w.:-]{1,96}$/.test(decisionKey || '')) return null
@@ -815,12 +817,53 @@ export function createTurnReceipts(deps) {
     let questionId
     transact(link.owner.mid, rows => {
       if (!rows.some(r => r.type === 'assignment' && r.op === link.op)) return
-      const match = pending(rows).find(r => r.identity === identity)
-      questionId = match?.id || randomUUID()
-      if (!match) return { type: 'question', id: questionId, identity, owner: link.owner, scope, workerScope, text, op: link.op }
-      if (match.op !== link.op && !rows.some(r => r.questionId === questionId && r.op === link.op)) {
-        return { type: 'join', questionId, op: link.op }
+      const openList = pending(rows)
+      const match = openList.find(r => r.identity === identity)
+      if (match) {
+        questionId = match.id
+        if (match.op !== link.op && !rows.some(r => r.questionId === questionId && r.op === link.op)) {
+          return { type: 'join', questionId, op: link.op, mergedBy: 'exact' }
+        }
+        return
       }
+      // W-2: deterministic secondary lightweight semantic merge under same owner/generation/repo/scopes
+      const candidates = openList.filter(r =>
+        r.owner && r.owner.sid === link.owner.sid
+        && r.owner.generation === link.owner.generation
+        && r.key === link.key
+        && r.scope === scope
+        && r.workerScope === workerScope
+        && !approval.test(String(r.text || '')),
+      )
+      let semanticHit = null
+      for (const cand of candidates) {
+        const sim = computeQuestionSimilarity(cand.text, text)
+        const sameDecisionKey = Boolean(cand.decisionKey && decisionKey && cand.decisionKey === decisionKey)
+        if ((sameDecisionKey && sim >= 0.45) || sim >= 0.62) {
+          semanticHit = cand
+          break
+        }
+      }
+      let usedProbe = false
+      if (!semanticHit && candidates.length > 0 && typeof semanticMerge === 'function') {
+        const probeCount = rows.filter(r => r.type === 'join' && r.usedProbe).length
+        if (probeCount < MAX_SEMANTIC_MERGE_PROBES_PER_MISSION) {
+          try {
+            const hitId = semanticMerge({ question: text, decisionKey, candidates: candidates.map(c => ({ id: c.id, text: c.text, decisionKey: c.decisionKey || '' })) })
+            if (hitId) semanticHit = candidates.find(c => c.id === hitId) || null
+            usedProbe = true
+          } catch {}
+        }
+      }
+      if (semanticHit) {
+        questionId = semanticHit.id
+        if (semanticHit.op !== link.op && !rows.some(r => r.questionId === questionId && r.op === link.op)) {
+          return { type: 'join', questionId, op: link.op, mergedBy: 'semantic', ...(usedProbe ? { usedProbe: true } : {}) }
+        }
+        return
+      }
+      questionId = randomUUID()
+      return { type: 'question', id: questionId, identity, decisionKey, key: link.key, owner: link.owner, scope, workerScope, text, op: link.op }
     })
     return questionId
   }
@@ -854,6 +897,19 @@ export function createTurnReceipts(deps) {
     transact(ref.mid, () => ({ type: 'returned', op, finalTurn }))
     return true
   }
+  function recordWorkflowReview(sid, rawReview, policy = undefined) {
+    const ref = binding(sid)
+    const review = normalizeWorkflowReviewEvidence(rawReview)
+    if (!ref || !review) return null
+    const rec = transact(ref.mid, () => ({ type: 'workflow_review', owner: ref, review }))
+    if (!rec) return null
+    const rows = read(ref.mid)
+    const reviews = rows
+      .filter(r => r.type === 'workflow_review' && r.owner && r.owner.sid === sid && r.owner.generation === ref.generation && r.review)
+      .map(r => r.review)
+      .slice(-16)
+    return { record: rec, review, workflowGate: evaluateWorkflowGate(reviews, policy) }
+  }
   function summary(sid) {
     try { return inspect(sid) }
     catch { return { unavailable: true } }
@@ -865,6 +921,12 @@ export function createTurnReceipts(deps) {
     const genTurns = rows.filter(r => r.type === 'turn' && r.ref.sid === sid && r.ref.generation === ref.generation)
     const latest = genTurns[genTurns.length - 1]
     const recentTestMutations = genTurns.slice(-5).flatMap(r => Array.isArray(r.testMutations) ? r.testMutations : []).slice(-40)
+    const workflowReviews = rows
+      .filter(r => r.type === 'workflow_review' && r.owner && r.owner.sid === sid && r.owner.generation === ref.generation && r.review)
+      .map(r => r.review)
+      .slice(-16)
+    const workflowGate = workflowReviews.length > 0 ? evaluateWorkflowGate(workflowReviews) : null
+    const attentionBill = computeAttentionBill(rows)
     const q = pending(rows).find(r => valid(r.owner))
     const current = r => r.owner.sid === sid && r.owner.generation === ref.generation
     const answered = rows.findLast(r => (r.type === 'answer' || r.type === 'revision') && (!r.owner || current(r)))
@@ -872,7 +934,7 @@ export function createTurnReceipts(deps) {
     const assigned = new Set(rows.filter(r => r.type === 'assignment').map(r => r.op))
     const unconfirmed = rows.filter(r => r.type === 'claim' && current(r) && !assigned.has(r.op)).length
     const results = [...new Map(rows.filter(r => r.type === 'result' && current(r)).map(r => [r.op, r])).values()]
-    if (!latest && !q && !answered && !results.length && !unconfirmed) return null
+    if (!latest && !q && !answered && !results.length && !unconfirmed && !workflowReviews.length) return null
     const peers = results.map(r => ({ task: r.task, status: status(r), at: r.at }))
     return {
       unconfirmed, total: peers.length,
@@ -882,6 +944,8 @@ export function createTurnReceipts(deps) {
         testMutated: Boolean(latest.testMutated),
         testMutations: Array.isArray(latest.testMutations) ? latest.testMutations : [],
         recentTestMutations },
+      ...(workflowReviews.length > 0 ? { workflowReviews, workflowGate } : {}),
+      attentionBill,
       question: q && { id: q.id, text: redactSecretString(q.text), count: waiters(rows, q).length },
       delivery: answered && { sent: outcome?.sent || 0, expected: answered.targets.length, at: answered.at },
       results: peers.sort((a, b) => b.at - a.at).slice(0, 10),
@@ -903,11 +967,17 @@ export function createTurnReceipts(deps) {
         ...genTurns.slice(-5).flatMap(r => Array.isArray(r.testMutations) ? r.testMutations : []),
         ...activeMutations,
       ].slice(-40)
-      if (!latest && !recentTestMutations.length) return null
+      const workflowReviews = rows
+        .filter(r => r.type === 'workflow_review' && r.owner && r.owner.sid === sid && r.owner.generation === ref.generation && r.review)
+        .map(r => r.review)
+        .slice(-16)
+      const workflowGate = workflowReviews.length > 0 ? evaluateWorkflowGate(workflowReviews) : null
+      if (!latest && !recentTestMutations.length && !workflowReviews.length) return null
       return {
         latest,
         testMutated: Boolean((latest && latest.testMutated) || recentTestMutations.length > 0),
         recentTestMutations,
+        ...(workflowReviews.length > 0 ? { workflowReviews, workflowGate } : {}),
       }
     } catch {
       return null
@@ -948,5 +1018,5 @@ export function createTurnReceipts(deps) {
     return { ok: true, sent, expected: action.targets.length }
   }
   const taskKey = (...parts) => 'dispatch-' + hash(parts).slice(0, 24)
-  return { claim, assigned, ask, observe, summary, latestTurn, respond, settle, taskKey }
+  return { claim, assigned, ask, observe, recordWorkflowReview, summary, latestTurn, respond, settle, taskKey }
 }

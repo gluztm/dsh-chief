@@ -638,6 +638,7 @@ export async function handleApprovalDecision(deps, {
   approvalId = '',
   decision = 'reject',
   reason = '',
+  expectedEpoch = 0,
 } = {}) {
   const rootId = (deps && typeof deps.resolveRootSessionId === 'function' ? deps.resolveRootSessionId(sessionId) : '') || String(sessionId || 'global')
   let found = null
@@ -648,6 +649,7 @@ export async function handleApprovalDecision(deps, {
   let hashMismatch = false
   let expiredApproval = false
   let downgradedBlocked = false
+  let staleEpoch = false
 
   mutateChiefState((state) => {
     const ws = ensureWorkspace(state, rootId)
@@ -670,6 +672,30 @@ export async function handleApprovalDecision(deps, {
         reason: existingNonPending ? '该操作审批已处理完毕，拒绝重复提交或重放' : '未找到对应的 pending approvalId，拒绝执行',
         outcome: 'rejected',
         by: 'operator',
+      }, rootId)
+      return
+    }
+
+    const wsEpoch = Math.max(1, Number(ws.controlEpoch) || 1)
+    const itemEpoch = Math.max(1, Number(item.epoch) || 1)
+    const reqEpoch = Number(expectedEpoch) || 0
+    if (decision === 'approve' && ((reqEpoch > 0 && reqEpoch !== wsEpoch) || itemEpoch < wsEpoch)) {
+      staleEpoch = true
+      found = { ...item, payload: item.payload ? { ...item.payload } : {} }
+      item.status = 'expired'
+      item.resolvedAt = Date.now()
+      item.resolvedBy = 'epoch_lock'
+      item.resultMessage = `审批控制纪元已过期（请求纪元=${reqEpoch || itemEpoch}，当前纪元=${wsEpoch}）`
+      pushAuditToWs(ws, {
+        mode: currentMode,
+        stage: 'permission_gate',
+        rule: 'stale_approval_epoch',
+        decision: 'stale_approval_epoch',
+        operation: item.operationLabel,
+        target: item.targetLabel,
+        reason: `控制纪元已切换（req=${reqEpoch || itemEpoch}, ws=${wsEpoch}），拒绝执行过期审批`,
+        outcome: 'rejected',
+        by: 'safety_guard',
       }, rootId)
       return
     }
@@ -832,6 +858,7 @@ export async function handleApprovalDecision(deps, {
   })
 
   if (!found) return { ok: false, error: existingNonPending ? '该操作授权已处理完毕，禁止重复放行' : '未找到该待确认操作或已处理完毕' }
+  if (staleEpoch) return { ok: false, staleEpoch: true, error: '当前控制纪元已切换（可能已触发紧急刹车），历史审批已作废，请重新发起确认' }
   if (expiredApproval) return { ok: false, expired: true, error: '该操作授权已过期，拒绝执行，请重新发起确认' }
   if (downgradedBlocked) return { ok: false, downgraded: true, error: '当前会话已降级至只读/助手档（L0/L1），拒绝执行历史 L2+ 实权审批' }
   if (hashMismatch) return { ok: false, tampered: true, error: '审批载荷哈希校验失败，已拒绝执行并写入安全审计' }

@@ -34,6 +34,7 @@ import {
   pushAlertEventToWs,
   normalizeRunMode,
   normalizeThinkingEffort,
+  normalizeOptionalThinkingEffort,
   normalizeTeamEffortMode,
   nextId,
   clamp,
@@ -64,6 +65,7 @@ import {
   ADVISOR_MODEL_NONE,
   normalizeAdvisorContextTier,
 } from './state-schema.js'
+import { resolveModelTierRole } from './model-tier-router.js'
 
 const presenceConfigListeners = new Set()
 
@@ -118,6 +120,8 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     'presenceDnd',
     'advisorEnabled',
     'advisorDefaultModelRef',
+    'advisorModelRef',
+    'advisorThinkingEffort',
   ])
   const META_CFG_KEYS = new Set([
     'sessionId',
@@ -156,7 +160,7 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
   const isAdvisorGlobalOnly = Boolean(
     safePatch.advisorScope === 'global'
     && payloadKeys.length > 0
-    && payloadKeys.every(k => ['advisorEnabled', 'advisorDefaultModelRef', 'advisorContextTier', 'advisorVision'].includes(k)),
+    && payloadKeys.every(k => ['advisorEnabled', 'advisorDefaultModelRef', 'advisorModelRef', 'advisorThinkingEffort', 'advisorContextTier', 'advisorVision'].includes(k)),
   )
   const isGlobalPrefOnly = isAdvisorGlobalOnly || (payloadKeys.length > 0 && payloadKeys.every(k => GLOBAL_ONLY_CFG_KEYS.has(k)))
   const isDefaultAutoOnly = payloadKeys.length === 1 && payloadKeys[0] === 'defaultAutoEnableSessions'
@@ -286,6 +290,13 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
         const defRef = safePatch.advisorDefaultModelRef.trim()
         state.config.advisorDefaultModelRef = defRef === ADVISOR_MODEL_NONE ? '' : defRef
       }
+      if (typeof safePatch.advisorModelRef === 'string') {
+        const advRef = safePatch.advisorModelRef.trim()
+        state.config.advisorModelRef = (advRef === ADVISOR_MODEL_NONE || advRef === 'follow') ? '' : advRef
+      }
+      if (typeof safePatch.advisorThinkingEffort === 'string') {
+        state.config.advisorThinkingEffort = normalizeOptionalThinkingEffort(safePatch.advisorThinkingEffort)
+      }
       if (safePatch.advisorScope === 'global' || sid === 'global') {
         if (typeof safePatch.advisorContextTier === 'string') {
           state.config.advisorContextTier = normalizeAdvisorContextTier(safePatch.advisorContextTier)
@@ -355,6 +366,18 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
         ws.config.paceMode = 'manual'
         ws.config.stopped = true
         ws.runtimeGuard.interventionTurns = 0
+        ws.controlEpoch = Math.max(1, Number(ws.controlEpoch) || 1) + 1
+        if (Array.isArray(ws.pendingApprovals)) {
+          const stopAt = Date.now()
+          for (const pending of ws.pendingApprovals) {
+            if (pending && pending.status === 'pending') {
+              pending.status = 'expired'
+              pending.resolvedAt = stopAt
+              pending.resolvedBy = 'emergency_stop'
+              pending.resultMessage = '紧急刹车已推进控制纪元，历史待审批已作废'
+            }
+          }
+        }
         ws.runtimeGuard.unchangedCount = 0
         ws.runtimeGuard.circuitBroken = false
         ws.runtimeGuard.circuitReason = ''
@@ -623,6 +646,16 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
           }
         }
       }
+      if (allowModelRef && typeof safePatch.advisorModelRef === 'string') {
+        const rawAdvMod = safePatch.advisorModelRef.trim()
+        targetCfg.advisorModelRef = (rawAdvMod === ADVISOR_MODEL_NONE || rawAdvMod === 'follow') ? '' : rawAdvMod
+        if (!isGlobalTarget && rawAdvMod && rawAdvMod !== ADVISOR_MODEL_NONE && rawAdvMod !== 'follow' && safePatch.advisorDisabled === undefined) {
+          targetCfg.advisorDisabled = false
+        }
+      }
+      if (typeof safePatch.advisorThinkingEffort === 'string') {
+        targetCfg.advisorThinkingEffort = normalizeOptionalThinkingEffort(safePatch.advisorThinkingEffort)
+      }
       if (!isGlobalTarget && typeof safePatch.advisorDisabled === 'boolean') {
         targetCfg.advisorDisabled = safePatch.advisorDisabled
       }
@@ -834,6 +867,13 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     if (typeof safePatch.advisorDefaultModelRef === 'string') {
       const defRef = safePatch.advisorDefaultModelRef.trim()
       state.config.advisorDefaultModelRef = defRef === ADVISOR_MODEL_NONE ? '' : defRef
+    }
+    if (typeof safePatch.advisorModelRef === 'string' && (sid === 'global' || safePatch.advisorScope === 'global')) {
+      const advRef = safePatch.advisorModelRef.trim()
+      state.config.advisorModelRef = (advRef === ADVISOR_MODEL_NONE || advRef === 'follow') ? '' : advRef
+    }
+    if (typeof safePatch.advisorThinkingEffort === 'string' && (sid === 'global' || safePatch.advisorScope === 'global')) {
+      state.config.advisorThinkingEffort = normalizeOptionalThinkingEffort(safePatch.advisorThinkingEffort)
     }
     if (typeof safePatch.sessionEnabled === 'boolean') {
       ws.config.sessionEnabled = safePatch.sessionEnabled
@@ -1428,6 +1468,7 @@ export function applyAuthorizeManagedProviderAttempt(rootSessionId, attemptOpts 
 
 export function applyRecordChiefLlmUsage(rootSessionId, {
   reasonKind = '',
+  tierRole = '',
   modelRef = '',
   inputTokens = 0,
   outputTokens = 0,
@@ -1440,6 +1481,9 @@ export function applyRecordChiefLlmUsage(rootSessionId, {
 } = {}, { mutateChiefState, ensureWorkspace, pushAuditToWs }) {
   const rootId = String(rootSessionId || 'global').trim() || 'global'
   const category = classifyChiefLlmCategory(reasonKind)
+  const effectiveTierRole = (tierRole === 'advisor' || tierRole === 'chief')
+    ? tierRole
+    : resolveModelTierRole({ reasonKind }).role
   const inTok = Math.min(LLM_LEDGER_TOKENS_MAX, Math.max(0, Math.round(Number(inputTokens) || 0)))
   const outTok = Math.min(LLM_LEDGER_TOKENS_MAX, Math.max(0, Math.round(Number(outputTokens) || 0)))
   const totTok = Math.min(LLM_LEDGER_TOKENS_MAX, inTok + outTok)
@@ -1499,10 +1543,22 @@ export function applyRecordChiefLlmUsage(rootSessionId, {
     if (!ledger.byCategory[category]) ledger.byCategory[category] = { calls: 0, tokens: 0 }
     ledger.byCategory[category].calls = Math.min(LLM_LEDGER_CALLS_MAX, ledger.byCategory[category].calls + 1)
     ledger.byCategory[category].tokens = Math.min(LLM_LEDGER_TOKENS_MAX, ledger.byCategory[category].tokens + totTok)
+    if (!ledger.byRole || typeof ledger.byRole !== 'object') {
+      ledger.byRole = {
+        chief: { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+        advisor: { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+      }
+    }
+    const roleStat = ledger.byRole[effectiveTierRole] || (ledger.byRole[effectiveTierRole] = { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 })
+    roleStat.calls = Math.min(LLM_LEDGER_CALLS_MAX, (roleStat.calls || 0) + 1)
+    roleStat.inputTokens = Math.min(LLM_LEDGER_TOKENS_MAX, (roleStat.inputTokens || 0) + inTok)
+    roleStat.outputTokens = Math.min(LLM_LEDGER_TOKENS_MAX, (roleStat.outputTokens || 0) + outTok)
+    roleStat.totalTokens = Math.min(LLM_LEDGER_TOKENS_MAX, (roleStat.totalTokens || 0) + totTok)
     ledger.recent.push({
       id: nextId('llm'),
       at: now,
       category,
+      tierRole: effectiveTierRole,
       reasonKind: clamp(reasonKind || '', 40),
       modelRef: clamp(modelRef || '', 80),
       inputTokens: inTok,

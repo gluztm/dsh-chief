@@ -56,6 +56,8 @@ import {
   asList,
   normalizeTags,
   normalizeTask,
+  normalizeWriteScopes,
+  detectWriteScopeConflicts,
   reconcileTaskDependencies,
   resolveActivePlanStepId,
   normalizeNote,
@@ -430,6 +432,7 @@ export function createBoardActions(deps) {
         intent: clipInto(clips, 'task.intent', str(args.intent, ''), CAP_TASK_INTENT),
         evidence: clipInto(clips, 'task.evidence', str(args.evidence, ''), CAP_TASK_EVIDENCE),
         blockedBy: Array.isArray(args.blockedBy) ? args.blockedBy : (typeof args.blockedBy === 'string' && args.blockedBy ? args.blockedBy.split(',').map(s => s.trim()) : []),
+        writeScopes: args.writeScopes,
         parentId: parentIdVal,
         planStepId: planStepIdVal,
         targetPlanStepId: targetPlanStepIdVal,
@@ -437,10 +440,21 @@ export function createBoardActions(deps) {
         createdAt: nowMs(),
         updatedAt: nowMs(),
       })
+      const writeScopeConflicts = task.status === 'doing' && Array.isArray(task.writeScopes) && task.writeScopes.length > 0
+        ? detectWriteScopeConflicts(task, board.tasks)
+        : []
       board.tasks.push(task)
       reconcileTaskDependencies(board, by, session)
       pushLog(board, '新建任务：' + task.title, by, session)
-      return clipped({ ok: true, task, board: saveBoard(board, file) }, clips)
+      if (writeScopeConflicts.length > 0) {
+        pushLog(board, `⚠️ 写入范围重叠预警：#${task.id} 与 ${writeScopeConflicts.map(c => `#${c.taskId}`).join('、')} 存在写入路径重叠`, by, session)
+      }
+      return clipped({
+        ok: true,
+        task,
+        ...(writeScopeConflicts.length ? { writeScopeConflicts } : {}),
+        board: saveBoard(board, file),
+      }, clips)
     }
 
     if (action === 'graph.plan' || action === 'task.batch') {
@@ -668,10 +682,21 @@ export function createBoardActions(deps) {
       }
       if (typeof args.preset === 'string') task.preset = str(args.preset, '').slice(0, 80)
       if (typeof args.session === 'string') task.session = str(args.session, '').slice(0, 200)
+      if (args.writeScopes !== undefined) {
+        const nextScopes = normalizeWriteScopes(args.writeScopes)
+        if (nextScopes.length) task.writeScopes = nextScopes
+        else delete task.writeScopes
+      }
       const prevStatus = task.status
       if (STATUSES.includes(args.status)) task.status = args.status
       if (PRIORITIES.includes(args.priority)) task.priority = args.priority
       task.updatedAt = nowMs()
+      const writeScopeConflicts = task.status === 'doing' && Array.isArray(task.writeScopes) && task.writeScopes.length > 0
+        ? detectWriteScopeConflicts(task, board.tasks)
+        : []
+      if (writeScopeConflicts.length > 0) {
+        pushLog(board, `⚠️ 写入范围重叠预警：#${task.id} 与 ${writeScopeConflicts.map(c => `#${c.taskId}`).join('、')} 存在写入路径重叠`, by, session)
+      }
       const unlocked = reconcileTaskDependencies(board, by, session)
       if (prevStatus !== task.status) {
         pushLog(board, '任务状态更新：#' + task.id + ' ' + task.title.slice(0, 40) + ' → ' + task.status + (task.evidence && task.status === 'done' ? '（验证：' + task.evidence.slice(0, 50) + '）' : ''), by, session)
@@ -683,7 +708,13 @@ export function createBoardActions(deps) {
           || (task.title && task.title.length >= 6 ? plan.find(s => s.text.startsWith(task.title)) : null)
         if (step) step.done = task.status === 'done'
       }
-      return clipped({ ok: true, task, unlocked, board: saveBoard(board, file) }, clips)
+      return clipped({
+        ok: true,
+        task,
+        unlocked,
+        ...(writeScopeConflicts.length ? { writeScopeConflicts } : {}),
+        board: saveBoard(board, file),
+      }, clips)
     }
 
     if (action === 'task.verify') {

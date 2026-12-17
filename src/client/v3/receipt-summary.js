@@ -9,7 +9,7 @@ export function CuiReceiptSummary({ view, expert }) {
   const [busy, setBusy] = React.useState(false)
   const [notice, setNotice] = React.useState('')
   const meta = view.chiefMeta
-  const { latest, question, results, delivery } = meta.receipts
+  const { latest, question, results, delivery, workflowGate, workflowReviews, attentionBill } = meta.receipts
   const sid = view.sessionId
   const id = question?.id || latest?.id
   const editing = open && open === id
@@ -74,5 +74,17 @@ export function CuiReceiptSummary({ view, expert }) {
       ...testMutations.map((m, idx) => h('div', { key: `tm-${idx}`, style: { color: '#ff8787' } },
         `${bi('⚠️ 改卷记录 ', '⚠️ Test edit ')}${m.file}${m.thresholdWeakened ? bi('（阈值/断言变动）', ' (weakened)') : ''}`
         + (m.oldSnippet || m.newSnippet ? ` · ${m.oldSnippet || ''} → ${m.newSnippet || ''}` : ''))),
+      ...(Array.isArray(workflowReviews) && workflowReviews.length > 0
+        ? [
+            h('div', { key: 'wf-gate', 'data-cui-workflow-gate': workflowGate?.status || 'pending' },
+              `${bi('📋 团队评审门禁', '📋 Workflow Gate')} · ${workflowGate?.summary || `${workflowReviews.length}`}`),
+          ]
+        : []),
+      ...(attentionBill
+        ? [
+            h('div', { key: 'att-bill', 'data-cui-attention-bill': attentionBill.verdict || 'clean', style: { color: attentionBill.verdict === 'needs_attention' ? '#ff8787' : 'var(--cui-muted)' } },
+              `${bi('🧾 注意力账单', '🧾 Attention Bill')} · ${attentionBill.verdict} · Q=${attentionBill.questionsAsked}/M=${attentionBill.questionsMerged}(S=${attentionBill.semanticMerged})/Re=${attentionBill.reasks}/Dup=${attentionBill.duplicateDispatches}`),
+          ]
+        : []),
       ...(results || []).map(r => h('div', { key: r.task + r.at }, r.task + ' · ' + labels[r.status]))))
 }

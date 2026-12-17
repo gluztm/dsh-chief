@@ -306,9 +306,68 @@ export function normalizeTags(list) {
     .slice(0, 12)
 }
 
+export function normalizeWriteScopes(raw) {
+  const list = Array.isArray(raw)
+    ? raw
+    : (typeof raw === 'string' && raw.trim() ? raw.split(/[\r\n,，]+/) : [])
+  const seen = new Set()
+  const out = []
+  for (const item of list) {
+    let s = String(item || '').trim().replaceAll('\\', '/')
+    while (s.startsWith('./')) s = s.slice(2)
+    s = s.replace(/\/{2,}/g, '/')
+    if (!s || seen.has(s)) continue
+    seen.add(s)
+    out.push(s.slice(0, 160))
+    if (out.length >= 12) break
+  }
+  return out
+}
+
+function writeScopesOverlap(aRaw, bRaw) {
+  const a = String(aRaw || '').trim().replace(/\/+$/, '') || '.'
+  const b = String(bRaw || '').trim().replace(/\/+$/, '') || '.'
+  if (a === '*' || b === '*' || a === '.' || b === '.') return true
+  if (a === b) return true
+  return b.startsWith(`${a}/`) || a.startsWith(`${b}/`)
+}
+
+export function detectWriteScopeConflicts(targetTask, allTasks = []) {
+  const target = targetTask && typeof targetTask === 'object' ? targetTask : null
+  if (!target) return []
+  const targetScopes = normalizeWriteScopes(target.writeScopes)
+  if (!targetScopes.length) return []
+  const conflicts = []
+  for (const other of Array.isArray(allTasks) ? allTasks : []) {
+    if (!other || other.id === target.id) continue
+    const active = other.status === 'doing' || (Number(other.dispatchedAt) > 0 && other.status !== 'done')
+    if (!active) continue
+    const otherScopes = normalizeWriteScopes(other.writeScopes)
+    if (!otherScopes.length) continue
+    const overlappingScopes = []
+    for (const ts of targetScopes) {
+      for (const os of otherScopes) {
+        if (writeScopesOverlap(ts, os)) {
+          overlappingScopes.push(`${ts} <-> ${os}`)
+        }
+      }
+    }
+    if (overlappingScopes.length > 0) {
+      conflicts.push({
+        taskId: other.id,
+        title: String(other.title || '').slice(0, 80),
+        owner: String(other.owner || other.subagent || ''),
+        overlappingScopes: [...new Set(overlappingScopes)].slice(0, 8),
+      })
+    }
+  }
+  return conflicts
+}
+
 export function normalizeTask(raw) {
   const task = raw && typeof raw === 'object' ? raw : {}
   const status = STATUSES.includes(task.status) ? task.status : 'todo'
+  const writeScopes = normalizeWriteScopes(task.writeScopes)
   return {
     id: str(task.id, newId('t')),
     title: str(task.title, '').slice(0, 240),
@@ -322,6 +381,7 @@ export function normalizeTask(raw) {
     dispatchedAt: typeof task.dispatchedAt === 'number' ? task.dispatchedAt : 0,
     intent: str(task.intent, '').slice(0, 600),
     evidence: str(task.evidence, '').slice(0, 600),
+    ...(writeScopes.length ? { writeScopes } : {}),
     blockedBy: Array.isArray(task.blockedBy) ? task.blockedBy.map(item => str(item, '')).filter(Boolean) : [],
     parentId: str(task.parentId, '').slice(0, 200),
     planStepId: str(task.planStepId, '').slice(0, 120),

@@ -2317,6 +2317,8 @@ window.__ModuleLoader__.load({
         },
         flippedCount: 0,
         modelRef: '',
+        advisorModelRef: '',
+        advisorThinkingEffort: '',
         followModelRef: '',
         resolvedModelRef: '',
         advisorEnabled: true,
@@ -2326,6 +2328,8 @@ window.__ModuleLoader__.load({
         advisorContextTier: 'standard',
         advisorVision: true,
         advisorConsults: null,
+        hostJobs: [],
+        safetyGuardReminder: null,
         pendingSuggestions: 0,
         factsCount: 0,
         mailboxCount: 0,
@@ -5440,6 +5444,8 @@ window.__ModuleLoader__.load({
             ? viewData.flippedPrecipitatedIds.length
             : (prevMeta.flippedCount || 0),
           modelRef: pinnedRef,
+          advisorModelRef: typeof cfg.advisorModelRef === 'string' ? cfg.advisorModelRef : (prevMeta.advisorModelRef || ''),
+          advisorThinkingEffort: typeof cfg.advisorThinkingEffort === 'string' ? cfg.advisorThinkingEffort : (prevMeta.advisorThinkingEffort || ''),
           followModelRef: followRef,
           resolvedModelRef: resolvedRef,
           advisorEnabled: typeof cfg.advisorEnabled === 'boolean' ? cfg.advisorEnabled : (prevMeta.advisorEnabled !== false),
@@ -5451,6 +5457,8 @@ window.__ModuleLoader__.load({
           advisorContextTier: ['compact', 'standard', 'wide'].includes(cfg.advisorContextTier) ? cfg.advisorContextTier : (prevMeta.advisorContextTier || 'standard'),
           advisorVision: typeof cfg.advisorVision === 'boolean' ? cfg.advisorVision : (prevMeta.advisorVision !== false),
           advisorConsults: viewData.advisorConsults !== undefined ? viewData.advisorConsults : (prevMeta.advisorConsults || null),
+          hostJobs: Array.isArray(viewData.hostJobs) ? viewData.hostJobs : (prevMeta.hostJobs || []),
+          safetyGuardReminder: viewData.safetyGuardReminder !== undefined ? viewData.safetyGuardReminder : (prevMeta.safetyGuardReminder || null),
           pendingSuggestions,
           factsCount,
           mailboxCount,
@@ -7325,6 +7333,8 @@ window.__ModuleLoader__.load({
         const resolvedAdvisorTier = cfgObj && ['compact', 'standard', 'wide'].includes(cfgObj.advisorContextTier) ? cfgObj.advisorContextTier : null
         const resolvedAdvisorVision = cfgObj && typeof cfgObj.advisorVision === 'boolean' ? cfgObj.advisorVision : null
         const resolvedAdvisorModelRef = cfgObj && typeof cfgObj.modelRef === 'string' ? cfgObj.modelRef : null
+        const resolvedExaminerModelRef = cfgObj && typeof cfgObj.advisorModelRef === 'string' ? cfgObj.advisorModelRef : null
+        const resolvedExaminerEffort = cfgObj && typeof cfgObj.advisorThinkingEffort === 'string' ? cfgObj.advisorThinkingEffort : null
         const updatedSubagents = resolvedLocks && Array.isArray(store.subagents)
           ? store.subagents.map(ag => {
               if (!ag || typeof ag !== 'object') return ag
@@ -7341,7 +7351,7 @@ window.__ModuleLoader__.load({
         patch({
           compactInputDraft: null,
           compactLowWarning: value.compactLowWarning || '',
-          ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedStt !== null || resolvedPager !== null || resolvedAdvisorEnabled !== null || resolvedAdvisorDefaultModelRef !== null || resolvedAdvisorDisabled !== null || resolvedAdvisorEffective !== null || resolvedAdvisorTier !== null || resolvedAdvisorVision !== null || resolvedAdvisorModelRef !== null)
+          ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedStt !== null || resolvedPager !== null || resolvedAdvisorEnabled !== null || resolvedAdvisorDefaultModelRef !== null || resolvedAdvisorDisabled !== null || resolvedAdvisorEffective !== null || resolvedAdvisorTier !== null || resolvedAdvisorVision !== null || resolvedAdvisorModelRef !== null || resolvedExaminerModelRef !== null || resolvedExaminerEffort !== null)
             ? {
                 chiefMeta: {
                   ...store.chiefMeta,
@@ -7358,6 +7368,8 @@ window.__ModuleLoader__.load({
                   ...(resolvedAdvisorTier !== null ? { advisorContextTier: resolvedAdvisorTier } : {}),
                   ...(resolvedAdvisorVision !== null ? { advisorVision: resolvedAdvisorVision } : {}),
                   ...(resolvedAdvisorModelRef !== null ? { modelRef: resolvedAdvisorModelRef } : {}),
+                  ...(resolvedExaminerModelRef !== null ? { advisorModelRef: resolvedExaminerModelRef } : {}),
+                  ...(resolvedExaminerEffort !== null ? { advisorThinkingEffort: resolvedExaminerEffort } : {}),
                   ...(resolvedLocks ? { lockedModelEfforts: resolvedLocks } : {}),
                   ...(resolvedTeamEffortMode ? { teamEffortMode: resolvedTeamEffortMode === 'manual' ? 'manual' : 'auto' } : {}),
                   ...(resolvedSessionEnabled !== null ? { sessionEnabled: resolvedSessionEnabled } : {}),
@@ -7461,6 +7473,16 @@ window.__ModuleLoader__.load({
           patch({ notice: rmMap[nextCfg.runMode] || '已更新运行方式' })
         } else if (typeof nextCfg.thinkingEffort === 'string') {
           patch({ notice: `🧠 思考深度已切到「${nextCfg.thinkingEffort === 'auto' ? '自动' : nextCfg.thinkingEffort}」` })
+        } else if (typeof nextCfg.advisorThinkingEffort === 'string') {
+          patch({ notice: `🩺 考官顾问思考深度已设为「${nextCfg.advisorThinkingEffort ? nextCfg.advisorThinkingEffort : '跟随日常参谋'}」` })
+        } else if (typeof nextCfg.advisorModelRef === 'string') {
+          const cat = (value && value.view && value.view.models) || store.secModelsCatalog
+          const examLabel = nextCfg.advisorModelRef ? fullModelWithChannel(nextCfg.advisorModelRef, cat) : ''
+          patch({
+            notice: nextCfg.advisorModelRef
+              ? `🩺 考官顾问（强模型）已设为：${examLabel}`
+              : '🩺 考官顾问已切回「跟随日常参谋模型」',
+          })
         } else if (typeof nextCfg.modelRef === 'string') {
           const cat = (value && value.view && value.view.models) || store.secModelsCatalog
           const followHint = (cat && (cat.followLabel || fullModelWithChannel(cat.followRef || cat.defaultRef, cat))) || ''
@@ -42552,12 +42574,14 @@ window.__ModuleLoader__.load({
 
 
     function ModelPickerPopover({ view }) {
+      const [modelSlot, setModelSlot] = React.useState('chief')
       if (!view.secModelMenuOpen) return null
       const catalog = view.secModelsCatalog || (view.secView && view.secView.models) || null
       const advisorMeta = view.chiefMeta || {}
-      const currentRef = advisorMeta.modelRef || ''
+      const isExamSlot = modelSlot === 'advisor'
+      const currentRef = isExamSlot ? (advisorMeta.advisorModelRef || '') : (advisorMeta.modelRef || '')
       const advisorGlobalEnabled = advisorMeta.advisorEnabled !== false
-      const advisorDisabled = Boolean(advisorMeta.advisorDisabled) || currentRef === '__none__'
+      const advisorDisabled = Boolean(advisorMeta.advisorDisabled) || (advisorMeta.modelRef || '') === '__none__'
       const advisorContextTier = ['compact', 'standard', 'wide'].includes(advisorMeta.advisorContextTier)
         ? advisorMeta.advisorContextTier
         : 'standard'
@@ -42623,18 +42647,55 @@ window.__ModuleLoader__.load({
               zIndex: 9999,
             },
           },
-          h('div', { style: { padding: '6px 10px 8px', borderBottom: '1px solid var(--dnb-border)', marginBottom: 4 } },
+          h('div', { style: { padding: '6px 10px 6px', borderBottom: '1px solid var(--dnb-border)', marginBottom: 4 } },
+            h('div', {
+              'data-cui-model-tier-tabs': '1',
+              style: { display: 'flex', gap: 4, marginBottom: 6 },
+            },
+              [
+                { id: 'chief', zh: '日常参谋（快模型）', en: 'Chief · Fast' },
+                { id: 'advisor', zh: '考官顾问（强模型）', en: 'Advisor · Exam' },
+              ].map(tab => {
+                const activeTab = modelSlot === tab.id
+                return h('button', {
+                  key: tab.id,
+                  type: 'button',
+                  className: 'dnb-mini-btn',
+                  'data-cui-model-tier-tab': tab.id,
+                  style: {
+                    flex: 1,
+                    fontSize: 10,
+                    padding: '3px 6px',
+                    fontWeight: activeTab ? 700 : 500,
+                    borderColor: activeTab ? 'var(--dnb-accent)' : undefined,
+                    color: activeTab ? 'var(--dnb-accent)' : undefined,
+                    background: activeTab ? 'rgba(10, 132, 255, 0.10)' : undefined,
+                  },
+                  onClick: () => setModelSlot(tab.id),
+                }, bi(tab.zh, tab.en))
+              }),
+            ),
             h('div', { style: { fontSize: 10.5, fontWeight: 700, color: 'var(--dnb-text-3)', marginBottom: 4 } },
-              bi('思考深度（拖弧线调整 · 点中间自动）', 'Thinking Depth (drag arc · tap center for Auto)')),
+              isExamSlot
+                ? bi('考官思考深度（点中间恢复跟随日常参谋）', 'Advisor Effort (tap center to follow Chief)')
+                : bi('思考深度（拖弧线调整 · 点中间自动）', 'Thinking Depth (drag arc · tap center for Auto)')),
             h(EffortFanGauge, {
               compact: true,
               skin: view.uiSkin,
-              value: (view.chiefMeta && view.chiefMeta.thinkingEffort) || 'auto',
-              onChange: nextKey => void updateSecConfig({ thinkingEffort: nextKey }),
+              value: isExamSlot
+                ? (advisorMeta.advisorThinkingEffort || advisorMeta.thinkingEffort || 'auto')
+                : (advisorMeta.thinkingEffort || 'auto'),
+              onChange: nextKey => void updateSecConfig(
+                isExamSlot
+                  ? { advisorThinkingEffort: nextKey === 'auto' ? '' : nextKey }
+                  : { thinkingEffort: nextKey },
+              ),
             }),
           ),
           h('div', { style: { padding: '5px 10px 4px', fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-text-3)' } },
-            bi('选择助手使用的模型', 'Choose Chief Model')),
+            isExamSlot
+              ? bi('选择考官顾问模型（用于完工终检、卡点会诊与红牌仲裁）', 'Choose Examiner Advisor (final gate, stuck & red-card)')
+              : bi('选择日常参谋使用的模型', 'Choose Chief Model')),
           !advisorGlobalEnabled
             ? h(
                 'div',
@@ -42666,24 +42727,33 @@ window.__ModuleLoader__.load({
             'div',
             {
               className: 'dnb-menu-item',
-              style: { justifyContent: 'space-between', gap: 8, fontWeight: (!currentRef && !advisorDisabled) ? 600 : 400, color: (!currentRef && !advisorDisabled) ? 'var(--dnb-accent)' : undefined },
+              style: {
+                justifyContent: 'space-between',
+                gap: 8,
+                fontWeight: (!currentRef && (isExamSlot || !advisorDisabled)) ? 600 : 400,
+                color: (!currentRef && (isExamSlot || !advisorDisabled)) ? 'var(--dnb-accent)' : undefined,
+              },
               onClick: () => {
                 patch({ secModelMenuOpen: false })
-                void updateSecConfig({ modelRef: '', advisorDisabled: false })
+                void updateSecConfig(
+                  isExamSlot
+                    ? { advisorModelRef: '' }
+                    : { modelRef: '', advisorDisabled: false },
+                )
               },
             },
             h('div', { style: { minWidth: 0, flex: 1 } },
-              h('div', null, bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
-              followSubtitle
+              h('div', null, isExamSlot ? bi('✦ 跟随日常参谋模型', '✦ Follow Chief model') : bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
+              (isExamSlot ? (advisorMeta.modelRef ? fullModelWithChannel(advisorMeta.modelRef, catalog) : followSubtitle) : followSubtitle)
                 ? h('div', {
                     style: { fontSize: 10.5, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-                    title: followRef,
-                  }, followSubtitle)
+                    title: isExamSlot ? (advisorMeta.modelRef || followRef) : followRef,
+                  }, isExamSlot ? (advisorMeta.modelRef ? fullModelWithChannel(advisorMeta.modelRef, catalog) : followSubtitle) : followSubtitle)
                 : null,
             ),
-            (!currentRef && !advisorDisabled) ? h(Icon, { name: 'check', size: 13 }) : null,
+            (!currentRef && (isExamSlot || !advisorDisabled)) ? h(Icon, { name: 'check', size: 13 }) : null,
           ),
-          h(
+          !isExamSlot ? h(
             'div',
             {
               className: 'dnb-menu-item',
@@ -42700,7 +42770,7 @@ window.__ModuleLoader__.load({
                 bi('保留之前所选模型，不影响其他对话', 'Keeps saved model config; does not affect other chats')),
             ),
             advisorDisabled ? h(Icon, { name: 'check', size: 13 }) : null,
-          ),
+          ) : null,
           providers.map(prov =>
             h(
               'div',
@@ -42714,7 +42784,7 @@ window.__ModuleLoader__.load({
                   : (prov.needsKey ? h('span', { style: { fontSize: 9.5 } }, '未配密钥') : null),
               ),
               (prov.models || []).map(mod => {
-                const active = !advisorDisabled && currentRef === mod.ref
+                const active = (isExamSlot || !advisorDisabled) && currentRef === mod.ref
                 return h(
                   'div',
                   {
@@ -42724,7 +42794,11 @@ window.__ModuleLoader__.load({
                     style: { justifyContent: 'space-between', gap: 6, fontWeight: active ? 600 : 400, color: active ? 'var(--dnb-accent)' : undefined },
                     onClick: () => {
                       patch({ secModelMenuOpen: false })
-                      void updateSecConfig({ modelRef: mod.ref, advisorDisabled: false })
+                      void updateSecConfig(
+                        isExamSlot
+                          ? { advisorModelRef: mod.ref, advisorDisabled: false }
+                          : { modelRef: mod.ref, advisorDisabled: false },
+                      )
                     },
                   },
                   h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 } }, mod.label || mod.id),
@@ -79880,7 +79954,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false)
       const [notice, setNotice] = React.useState('')
       const meta = view.chiefMeta
-      const { latest, question, results, delivery } = meta.receipts
+      const { latest, question, results, delivery, workflowGate, workflowReviews, attentionBill } = meta.receipts
       const sid = view.sessionId
       const id = question?.id || latest?.id
       const editing = open && open === id
@@ -79945,6 +80019,18 @@ window.__ModuleLoader__.load({
           ...testMutations.map((m, idx) => h('div', { key: `tm-${idx}`, style: { color: '#ff8787' } },
             `${bi('⚠️ 改卷记录 ', '⚠️ Test edit ')}${m.file}${m.thresholdWeakened ? bi('（阈值/断言变动）', ' (weakened)') : ''}`
             + (m.oldSnippet || m.newSnippet ? ` · ${m.oldSnippet || ''} → ${m.newSnippet || ''}` : ''))),
+          ...(Array.isArray(workflowReviews) && workflowReviews.length > 0
+            ? [
+                h('div', { key: 'wf-gate', 'data-cui-workflow-gate': workflowGate?.status || 'pending' },
+                  `${bi('📋 团队评审门禁', '📋 Workflow Gate')} · ${workflowGate?.summary || `${workflowReviews.length}`}`),
+              ]
+            : []),
+          ...(attentionBill
+            ? [
+                h('div', { key: 'att-bill', 'data-cui-attention-bill': attentionBill.verdict || 'clean', style: { color: attentionBill.verdict === 'needs_attention' ? '#ff8787' : 'var(--cui-muted)' } },
+                  `${bi('🧾 注意力账单', '🧾 Attention Bill')} · ${attentionBill.verdict} · Q=${attentionBill.questionsAsked}/M=${attentionBill.questionsMerged}(S=${attentionBill.semanticMerged})/Re=${attentionBill.reasks}/Dup=${attentionBill.duplicateDispatches}`),
+              ]
+            : []),
           ...(results || []).map(r => h('div', { key: r.task + r.at }, r.task + ' · ' + labels[r.status]))))
     }
 
@@ -83509,6 +83595,36 @@ window.__ModuleLoader__.load({
         h(CuiMissionBanner, { view }),
         meta.sessionEnabled && meta.receipts && !meta.missionMeta?.retired
           ? h(CuiReceiptSummary, { key: view.sessionId, view, expert: !isSimpleMode }) : null,
+        view.safetyGuardReminder && view.safetyGuardReminder.disabled
+          ? h(
+              'div',
+              { className: 'cui-banner', 'data-tone': 'warn', 'data-cui-safety-reminder': '1' },
+              h('span', null, view.safetyGuardReminder.globalDisabled
+                ? bi('⚠️ 全局安全护栏已关闭，高危操作将不再受硬墙拦截。', '⚠️ Global Safety Guard is OFF — high-risk walls disabled.')
+                : bi('⚠️ 当前会话安全护栏已关闭，建议仅在受控调试期间临时关闭。', '⚠️ Session Safety Guard is OFF.')),
+              h('button', {
+                type: 'button',
+                className: 'cui-btn',
+                'data-tone': 'primary',
+                onClick: () => void updateSecConfig(
+                  view.safetyGuardReminder.globalDisabled
+                    ? { globalSafetyGuardEnabled: true, ...(view.safetyGuardReminder.sessionDisabled ? { tacticalModes: { safetyGuardEnabled: true } } : {}) }
+                    : { tacticalModes: { safetyGuardEnabled: true } },
+                ),
+              }, bi('一键恢复安全护栏', 'Re-enable Guard')),
+            )
+          : null,
+        !isSimpleMode && Array.isArray(view.hostJobs) && view.hostJobs.some(j => j && (j.status === 'running' || j.status === 'stopping'))
+          ? (() => {
+              const activeJobs = view.hostJobs.filter(j => j && (j.status === 'running' || j.status === 'stopping'))
+              return h(
+                'div',
+                { className: 'cui-banner', 'data-cui-host-jobs-banner': '1', style: { fontSize: 11 } },
+                h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                  `${bi('📡 后台作业运行中', '📡 Active Host Jobs')} (${activeJobs.length}): ${activeJobs.slice(0, 2).map(j => j.label || j.kind || j.jobId).join(' · ')}`),
+              )
+            })()
+          : null,
         h(SearchDrawer, { view }),
         view.sessionId && meta.sessionEnabled === false && !(meta.missionMeta && meta.missionMeta.retired)
           ? h(

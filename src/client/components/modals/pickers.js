@@ -22,12 +22,14 @@ import {
 import { Icon, EffortFanGauge, renderStructuredText } from '../common.js'
 
 export function ModelPickerPopover({ view }) {
+  const [modelSlot, setModelSlot] = React.useState('chief')
   if (!view.secModelMenuOpen) return null
   const catalog = view.secModelsCatalog || (view.secView && view.secView.models) || null
   const advisorMeta = view.chiefMeta || {}
-  const currentRef = advisorMeta.modelRef || ''
+  const isExamSlot = modelSlot === 'advisor'
+  const currentRef = isExamSlot ? (advisorMeta.advisorModelRef || '') : (advisorMeta.modelRef || '')
   const advisorGlobalEnabled = advisorMeta.advisorEnabled !== false
-  const advisorDisabled = Boolean(advisorMeta.advisorDisabled) || currentRef === '__none__'
+  const advisorDisabled = Boolean(advisorMeta.advisorDisabled) || (advisorMeta.modelRef || '') === '__none__'
   const advisorContextTier = ['compact', 'standard', 'wide'].includes(advisorMeta.advisorContextTier)
     ? advisorMeta.advisorContextTier
     : 'standard'
@@ -93,18 +95,55 @@ export function ModelPickerPopover({ view }) {
           zIndex: 9999,
         },
       },
-      h('div', { style: { padding: '6px 10px 8px', borderBottom: '1px solid var(--dnb-border)', marginBottom: 4 } },
+      h('div', { style: { padding: '6px 10px 6px', borderBottom: '1px solid var(--dnb-border)', marginBottom: 4 } },
+        h('div', {
+          'data-cui-model-tier-tabs': '1',
+          style: { display: 'flex', gap: 4, marginBottom: 6 },
+        },
+          [
+            { id: 'chief', zh: '日常参谋（快模型）', en: 'Chief · Fast' },
+            { id: 'advisor', zh: '考官顾问（强模型）', en: 'Advisor · Exam' },
+          ].map(tab => {
+            const activeTab = modelSlot === tab.id
+            return h('button', {
+              key: tab.id,
+              type: 'button',
+              className: 'dnb-mini-btn',
+              'data-cui-model-tier-tab': tab.id,
+              style: {
+                flex: 1,
+                fontSize: 10,
+                padding: '3px 6px',
+                fontWeight: activeTab ? 700 : 500,
+                borderColor: activeTab ? 'var(--dnb-accent)' : undefined,
+                color: activeTab ? 'var(--dnb-accent)' : undefined,
+                background: activeTab ? 'rgba(10, 132, 255, 0.10)' : undefined,
+              },
+              onClick: () => setModelSlot(tab.id),
+            }, bi(tab.zh, tab.en))
+          }),
+        ),
         h('div', { style: { fontSize: 10.5, fontWeight: 700, color: 'var(--dnb-text-3)', marginBottom: 4 } },
-          bi('思考深度（拖弧线调整 · 点中间自动）', 'Thinking Depth (drag arc · tap center for Auto)')),
+          isExamSlot
+            ? bi('考官思考深度（点中间恢复跟随日常参谋）', 'Advisor Effort (tap center to follow Chief)')
+            : bi('思考深度（拖弧线调整 · 点中间自动）', 'Thinking Depth (drag arc · tap center for Auto)')),
         h(EffortFanGauge, {
           compact: true,
           skin: view.uiSkin,
-          value: (view.chiefMeta && view.chiefMeta.thinkingEffort) || 'auto',
-          onChange: nextKey => void updateSecConfig({ thinkingEffort: nextKey }),
+          value: isExamSlot
+            ? (advisorMeta.advisorThinkingEffort || advisorMeta.thinkingEffort || 'auto')
+            : (advisorMeta.thinkingEffort || 'auto'),
+          onChange: nextKey => void updateSecConfig(
+            isExamSlot
+              ? { advisorThinkingEffort: nextKey === 'auto' ? '' : nextKey }
+              : { thinkingEffort: nextKey },
+          ),
         }),
       ),
       h('div', { style: { padding: '5px 10px 4px', fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-text-3)' } },
-        bi('选择助手使用的模型', 'Choose Chief Model')),
+        isExamSlot
+          ? bi('选择考官顾问模型（用于完工终检、卡点会诊与红牌仲裁）', 'Choose Examiner Advisor (final gate, stuck & red-card)')
+          : bi('选择日常参谋使用的模型', 'Choose Chief Model')),
       !advisorGlobalEnabled
         ? h(
             'div',
@@ -136,24 +175,33 @@ export function ModelPickerPopover({ view }) {
         'div',
         {
           className: 'dnb-menu-item',
-          style: { justifyContent: 'space-between', gap: 8, fontWeight: (!currentRef && !advisorDisabled) ? 600 : 400, color: (!currentRef && !advisorDisabled) ? 'var(--dnb-accent)' : undefined },
+          style: {
+            justifyContent: 'space-between',
+            gap: 8,
+            fontWeight: (!currentRef && (isExamSlot || !advisorDisabled)) ? 600 : 400,
+            color: (!currentRef && (isExamSlot || !advisorDisabled)) ? 'var(--dnb-accent)' : undefined,
+          },
           onClick: () => {
             patch({ secModelMenuOpen: false })
-            void updateSecConfig({ modelRef: '', advisorDisabled: false })
+            void updateSecConfig(
+              isExamSlot
+                ? { advisorModelRef: '' }
+                : { modelRef: '', advisorDisabled: false },
+            )
           },
         },
         h('div', { style: { minWidth: 0, flex: 1 } },
-          h('div', null, bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
-          followSubtitle
+          h('div', null, isExamSlot ? bi('✦ 跟随日常参谋模型', '✦ Follow Chief model') : bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
+          (isExamSlot ? (advisorMeta.modelRef ? fullModelWithChannel(advisorMeta.modelRef, catalog) : followSubtitle) : followSubtitle)
             ? h('div', {
                 style: { fontSize: 10.5, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-                title: followRef,
-              }, followSubtitle)
+                title: isExamSlot ? (advisorMeta.modelRef || followRef) : followRef,
+              }, isExamSlot ? (advisorMeta.modelRef ? fullModelWithChannel(advisorMeta.modelRef, catalog) : followSubtitle) : followSubtitle)
             : null,
         ),
-        (!currentRef && !advisorDisabled) ? h(Icon, { name: 'check', size: 13 }) : null,
+        (!currentRef && (isExamSlot || !advisorDisabled)) ? h(Icon, { name: 'check', size: 13 }) : null,
       ),
-      h(
+      !isExamSlot ? h(
         'div',
         {
           className: 'dnb-menu-item',
@@ -170,7 +218,7 @@ export function ModelPickerPopover({ view }) {
             bi('保留之前所选模型，不影响其他对话', 'Keeps saved model config; does not affect other chats')),
         ),
         advisorDisabled ? h(Icon, { name: 'check', size: 13 }) : null,
-      ),
+      ) : null,
       providers.map(prov =>
         h(
           'div',
@@ -184,7 +232,7 @@ export function ModelPickerPopover({ view }) {
               : (prov.needsKey ? h('span', { style: { fontSize: 9.5 } }, '未配密钥') : null),
           ),
           (prov.models || []).map(mod => {
-            const active = !advisorDisabled && currentRef === mod.ref
+            const active = (isExamSlot || !advisorDisabled) && currentRef === mod.ref
             return h(
               'div',
               {
@@ -194,7 +242,11 @@ export function ModelPickerPopover({ view }) {
                 style: { justifyContent: 'space-between', gap: 6, fontWeight: active ? 600 : 400, color: active ? 'var(--dnb-accent)' : undefined },
                 onClick: () => {
                   patch({ secModelMenuOpen: false })
-                  void updateSecConfig({ modelRef: mod.ref, advisorDisabled: false })
+                  void updateSecConfig(
+                    isExamSlot
+                      ? { advisorModelRef: mod.ref, advisorDisabled: false }
+                      : { modelRef: mod.ref, advisorDisabled: false },
+                  )
                 },
               },
               h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 } }, mod.label || mod.id),

@@ -684,7 +684,7 @@ export function openWork(board) {
  * Decide whether this close is premature. Every condition must hold, so the
  * guard stays out of ordinary conversation.
  */
-export function shouldGuard({ board, session, sessionId, turn, settings, strongIntervention = false, maxInterventionTurns = 0, hasRunningSubagent = false, hasLinkedPeers = false }) {
+export function shouldGuard({ board, session, sessionId, turn, settings, strongIntervention = false, maxInterventionTurns = 0, hasRunningSubagent = false, hasLinkedPeers = false, hasActiveHostJob = false }) {
   const flags = settings || {}
   if (flags.guardIdle === false) return null
   const turnNum = Number(turn)
@@ -718,7 +718,7 @@ export function shouldGuard({ board, session, sessionId, turn, settings, strongI
   const calledExternalWait = turnCalledExternalWait(sessionId, turn, session)
   const cursorBlocked = Boolean(board && board.cursor && String(board.cursor.blocked || '').trim())
   const allOpenTasksBlocked = work.tasks.length > 0 && work.tasks.every(t => t.status === 'blocked')
-  const hasExternalWaitGrounding = calledExternalWait || Boolean(hasRunningSubagent) || Boolean(hasLinkedPeers) || cursorBlocked || allOpenTasksBlocked
+  const hasExternalWaitGrounding = calledExternalWait || Boolean(hasRunningSubagent) || Boolean(hasLinkedPeers) || Boolean(hasActiveHostJob) || cursorBlocked || allOpenTasksBlocked
   const waitingExternalText = isWaitingExternalInputText(answer.lastText)
   if (waitingExternalText && hasExternalWaitGrounding) {
     return null
