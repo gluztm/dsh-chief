@@ -48,6 +48,10 @@ async function run() {
   const guardrailsMod = await import(modUrl('src/server/core/collab-guardrails.js'))
   const approvalsMod = await import(modUrl('src/server/core/chief-approvals.js'))
   const chiefMod = await import(modUrl('src/server/core/chief.js'))
+  const missionMod = await import(modUrl('src/server/board/mission-store.js'))
+  const boardStoreMod = await import(modUrl('src/server/board/board-store.js'))
+  const clientStoreMod = await import(modUrl('src/client/store.js'))
+  const missionRoomMod = await import(modUrl('src/client/v3/mission-room.js'))
 
   try {
     // W7-1: Backward-compatible fallback & explicit advisor slot
@@ -535,6 +539,80 @@ async function run() {
     assert.equal(staleRes.ok, false)
     assert.equal(staleRes.staleEpoch, true, 'W5-4 approval with stale expectedEpoch must be rejected')
     console.log('[W5-4 PASS] Control epoch lock & emergency stop approval expiry verified')
+
+    // W6-2: Host session archive <-> mission auto-sync + CuiMissionBanner anti-stickiness guards
+    const repoW6 = path.join(tmpHome, 'repo-w62')
+    fs.mkdirSync(repoW6, { recursive: true })
+    let mockArchivedIds = []
+    let mockActiveIds = ['sess-w62-auto', 'sess-w62-manual', 'sess-w62-new']
+    const mockWr = {
+      get archivedSessionIds() { return mockArchivedIds },
+      list: () => [{ id: 'ws-w62', path: repoW6, sessionIds: mockActiveIds, archivedSessionIds: mockArchivedIds }],
+    }
+    const mockMissionRt = {
+      get: (name) => {
+        if (name === 'workspaceRegistry') return mockWr
+        if (name === 'workingDirectory') return { defaultDirectory: repoW6, get: () => repoW6 }
+        if (name === 'sessions') return { get: (id) => (mockActiveIds.includes(id) ? { id } : null), list: () => mockActiveIds.map(id => ({ id })) }
+        return null
+      },
+    }
+    const missionDeps = {
+      hostState: { liveToolActivity: new Map() },
+      resolveRootSessionId: (s) => String(s || '').trim() || 'global',
+      getSessionCwd: () => repoW6,
+      resolveWorkspaceIdForSession: () => 'ws-w62',
+      sessionName: (s) => `Session ${s}`,
+    }
+    Object.assign(missionDeps, boardStoreMod.createBoardStore(missionDeps))
+    const mStore = missionMod.createMissionStore(missionDeps)
+    const mAuto = mStore.ensureImplicitMissionForSession(mockMissionRt, 'sess-w62-auto', { title: 'Auto Archive Line' })
+    const mManual = mStore.ensureImplicitMissionForSession(mockMissionRt, 'sess-w62-manual', { title: 'Manual Archive Line' })
+    assert.equal(mAuto.status, 'active')
+    assert.equal(mManual.status, 'active')
+
+    // Host archives sess-w62-auto -> mission auto-archives and disappears from same-repo candidates
+    mockArchivedIds = ['sess-w62-auto']
+    mockActiveIds = ['sess-w62-manual', 'sess-w62-new']
+    const listAfterHostArch = mStore.listMissions(mockMissionRt)
+    const recAuto = listAfterHostArch.find(m => m.id === mAuto.id)
+    assert.equal(recAuto.status, 'archived', 'W6-2 mission auto-archives when activeSessionId is archived in host')
+    const candsAfterArch = mStore.findCandidateMissionsForCwd(mockMissionRt, repoW6, 'sess-w62-new')
+    assert.equal(candsAfterArch.some(c => c.id === mAuto.id), false, 'W6-2 auto-archived mission excluded from same-repo candidates')
+
+    // Manually archive mManual, then unarchive both on host: mAuto restores, mManual stays archived
+    mStore.setMissionStatus(mManual.id, 'archived', mockMissionRt)
+    mockArchivedIds = []
+    mockActiveIds = ['sess-w62-auto', 'sess-w62-manual', 'sess-w62-new']
+    const listAfterUnarch = mStore.listMissions(mockMissionRt)
+    assert.equal(listAfterUnarch.find(m => m.id === mAuto.id).status, 'active', 'W6-2 host-archived mission restores when host unarchives')
+    assert.equal(listAfterUnarch.find(m => m.id === mManual.id).status, 'archived', 'W6-2 manually-archived mission stays archived after host unarchive')
+
+    // CuiMissionBanner anti-stickiness guards
+    const candPayload = [{ id: mAuto.id, title: 'Auto Archive Line', objective: 'Ship clean UI', generation: 1 }]
+    const mkBannerView = (overrides = {}) => ({
+      sessionId: 'sess-w62-new',
+      tab: 'chief',
+      settingsOpen: false,
+      themeOpen: false,
+      missionClaimDismissed: clientStoreMod.store.missionClaimDismissed || {},
+      secView: { chat: [] },
+      chiefMeta: {
+        sessionEnabled: true,
+        missionMeta: { isMapped: false, retired: false, candidateMissions: candPayload },
+        ...(overrides.chiefMeta || {}),
+      },
+      ...overrides,
+    })
+    assert.equal(missionRoomMod.CuiMissionBanner({ view: mkBannerView({ chiefMeta: { sessionEnabled: false, missionMeta: { isMapped: false, retired: false, candidateMissions: candPayload } } }), board: {} }), null, 'W6-2 hidden when sessionEnabled=false')
+    assert.equal(missionRoomMod.CuiMissionBanner({ view: mkBannerView({ tab: 'missions' }), board: {} }), null, 'W6-2 hidden on missions tab')
+    assert.equal(missionRoomMod.CuiMissionBanner({ view: mkBannerView({ secView: { chat: [{ id: 'c1', text: 'hi' }] } }), board: {} }), null, 'W6-2 hidden once chat has activity')
+    assert.equal(missionRoomMod.CuiMissionBanner({ view: mkBannerView(), board: { objective: 'Own work' } }), null, 'W6-2 hidden once board has objective/tasks')
+    const visibleBanner = missionRoomMod.CuiMissionBanner({ view: mkBannerView(), board: {} })
+    assert.ok(visibleBanner && visibleBanner.props && visibleBanner.props['data-cui-mission-claim-banner'] === '1', 'W6-2 shows claim banner on fresh active chief home')
+    clientStoreMod.dismissMissionClaim('sess-w62-new', mAuto.id)
+    assert.equal(missionRoomMod.CuiMissionBanner({ view: mkBannerView(), board: {} }), null, 'W6-2 stays hidden after dismissMissionClaim')
+    console.log('[W6-2 PASS] Host archive <-> mission sync & CuiMissionBanner anti-stickiness guards verified')
 
     console.log('V330_WAVE2_GATE OK (W0..W7 & S-1..2 all passed)')
   } finally {

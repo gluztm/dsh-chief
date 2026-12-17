@@ -28,6 +28,22 @@ const FONT_SCALE_STORAGE_KEY = 'dsh-chief:font-scale'
 const CLAUDE_FONT_STORAGE_KEY = 'dsh-chief:claude-font'
 const UI_EXPERIENCE_MODE_KEY = 'dsh-chief:ui-experience-mode'
 const CUSTOM_NAV_ICONS_KEY = 'dsh-chief:custom-nav-icons'
+const MISSION_CLAIM_DISMISSED_KEY = 'dsh_chief_mission_claim_dismissed_v1'
+
+function readSavedMissionClaimDismissed() {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+      const raw = localStorage.getItem(MISSION_CLAIM_DISMISSED_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed
+        }
+      }
+    }
+  } catch {}
+  return {}
+}
 
 export const CUI_ALL_PRIMARY_NAV_KEYS = ['chief', 'tasks', 'missions', 'peers', 'archive', 'extmem']
 export const CUI_ALL_TOOL_NAV_KEYS = ['boundaries', 'extensions', 'portability', 'theme', 'settings']
@@ -463,7 +479,7 @@ export const store = {
   missionNewTitle: '',
   missionNewCwd: '',
   missionNewObj: '',
-  missionClaimDismissed: {},
+  missionClaimDismissed: readSavedMissionClaimDismissed(),
   mainPageMode: 'workbench',
   uiLangPref: readSavedUiLang(),
   uiSkin: readSavedUiSkin(),
@@ -1016,12 +1032,42 @@ export function saveUiExperienceMode(mode, { silent = false } = {}) {
     uiExperienceMode: next,
     ...(silent
       ? {}
-      : {
-          notice: next === 'expert'
-            ? '已切到专家模式，权限不变'
-            : '已切到精简模式，权限不变',
-        }),
+    : {
+        notice: next === 'expert'
+          ? '已切到专家模式，权限不变'
+          : '已切到精简模式，权限不变',
+      }),
   })
+  return next
+}
+
+export function dismissMissionClaim(sid = '', missionId = '') {
+  const cleanSid = String(sid || '').trim()
+  if (!cleanSid) return store.missionClaimDismissed || {}
+  const cleanMid = String(missionId || '').trim()
+  const base = (store.missionClaimDismissed && typeof store.missionClaimDismissed === 'object')
+    ? store.missionClaimDismissed
+    : {}
+  const next = { ...base, [cleanSid]: true }
+  if (cleanMid) next[`${cleanSid}:${cleanMid}`] = true
+  const keys = Object.keys(next)
+  if (keys.length > 80) {
+    const trimmed = {}
+    for (const k of keys.slice(-80)) trimmed[k] = next[k]
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+        localStorage.setItem(MISSION_CLAIM_DISMISSED_KEY, JSON.stringify(trimmed))
+      }
+    } catch {}
+    patch({ missionClaimDismissed: trimmed })
+    return trimmed
+  }
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(MISSION_CLAIM_DISMISSED_KEY, JSON.stringify(next))
+    }
+  } catch {}
+  patch({ missionClaimDismissed: next })
   return next
 }
 

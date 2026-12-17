@@ -1383,7 +1383,7 @@ export function CuiWorkbench({
         )
       : null,
     h(SuggestionBanner, { view }),
-    h(CuiMissionBanner, { view }),
+    h(CuiMissionBanner, { view, board }),
     meta.sessionEnabled && meta.receipts && !meta.missionMeta?.retired
       ? h(CuiReceiptSummary, { key: view.sessionId, view, expert: !isSimpleMode }) : null,
     view.safetyGuardReminder && view.safetyGuardReminder.disabled

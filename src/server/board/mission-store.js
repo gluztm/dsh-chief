@@ -101,6 +101,7 @@ function normalizeMissionRecord(raw, idFallback = '') {
     cwd: str(raw.cwd, '').slice(0, 500),
     workspaceId: str(raw.workspaceId, '').slice(0, 128),
     status: ['active', 'paused', 'completed', 'archived'].includes(raw.status) ? raw.status : 'active',
+    archivedReason: str(raw.archivedReason, '').slice(0, 64),
     activeSessionId: cleanSid(raw.activeSessionId),
     generation: Math.max(0, Math.round(Number(raw.generation) || history.length || 0)),
     sessionHistory: history,
@@ -698,6 +699,128 @@ export function createMissionStore(deps) {
     return out
   }
 
+  function reconcileHostArchivedMissions(runtime) {
+    if (!runtime || typeof runtime.get !== 'function') return
+    let wr = null
+    let sessSvc = null
+    try {
+      wr = runtime.get('workspaceRegistry')
+      sessSvc = runtime.get('sessions')
+    } catch {}
+    if (!wr) return
+
+    const archivedSet = collectHostArchivedSessionIds(runtime)
+    const knownActiveSet = new Set()
+    try {
+      if (typeof wr.list === 'function') {
+        const wsList = wr.list()
+        for (const ws of Array.isArray(wsList) ? wsList : []) {
+          if (!ws) continue
+          for (const sid of Array.isArray(ws.sessionIds) ? ws.sessionIds : []) {
+            const clean = cleanSid(sid)
+            if (clean && !archivedSet.has(clean)) knownActiveSet.add(clean)
+          }
+        }
+      }
+    } catch {}
+    try {
+      if (sessSvc && typeof sessSvc.list === 'function') {
+        const list = sessSvc.list()
+        for (const s of Array.isArray(list) ? list : []) {
+          const sid = cleanSid(s && (s.id || s.sessionId))
+          if (sid && !archivedSet.has(sid)) knownActiveSet.add(sid)
+        }
+      }
+    } catch {}
+
+    const canRestoreActive = (sid) => {
+      if (!sid || archivedSet.has(sid)) return false
+      if (knownActiveSet.has(sid)) return true
+      if (sessSvc && typeof sessSvc.get === 'function') {
+        try { if (sessSvc.get(sid)) return true } catch {}
+      }
+      return knownActiveSet.size === 0
+    }
+
+    const snapStore = loadMissionStore()
+    let needsMutation = false
+    for (const m of Object.values(snapStore.missions || {})) {
+      if (!m) continue
+      const activeSid = cleanSid(m.activeSessionId)
+      if (!activeSid) continue
+      if (m.status === 'active' && archivedSet.has(activeSid)) {
+        needsMutation = true
+        break
+      }
+      if (m.status === 'archived' && m.archivedReason === 'host_session_archived' && canRestoreActive(activeSid)) {
+        needsMutation = true
+        break
+      }
+    }
+    if (!needsMutation) return
+
+    const retireSids = []
+    const restoreSids = []
+    const now = nowMs()
+    withMissionLock((store, commit) => {
+      let changed = false
+      for (const m of Object.values(store.missions || {})) {
+        if (!m) continue
+        const activeSid = cleanSid(m.activeSessionId)
+        if (!activeSid) continue
+        if (m.status === 'active' && archivedSet.has(activeSid)) {
+          m.status = 'archived'
+          m.archivedReason = 'host_session_archived'
+          m.updatedAt = now
+          if (Array.isArray(m.sessionHistory)) {
+            for (const h of m.sessionHistory) {
+              if (h && h.sessionId === activeSid && h.status === 'active') {
+                h.status = 'retired'
+                h.retiredAt = now
+                h.reason = 'host_session_archived'
+              }
+            }
+          }
+          retireSids.push(activeSid)
+          changed = true
+        } else if (m.status === 'archived' && m.archivedReason === 'host_session_archived' && canRestoreActive(activeSid)) {
+          m.status = 'active'
+          m.archivedReason = ''
+          m.updatedAt = now
+          if (Array.isArray(m.sessionHistory)) {
+            for (const h of m.sessionHistory) {
+              if (h && h.sessionId === activeSid && h.status === 'retired' && h.reason === 'host_session_archived') {
+                h.status = 'active'
+                h.retiredAt = 0
+                h.reason = 'host_session_unarchived'
+              }
+            }
+          }
+          restoreSids.push(activeSid)
+          changed = true
+        }
+      }
+      if (changed) commit(store)
+    })
+
+    for (const sid of retireSids) {
+      retirePhysicalSession(sid, 'host_session_archived')
+    }
+    for (const sid of restoreSids) {
+      try {
+        activateChiefSession(sid, { force: true })
+        mutateChiefState((state) => {
+          const ws = ensureWorkspace(state, sid)
+          if (ws && ws.config && typeof ws.config === 'object') {
+            ws.config.sessionEnabled = true
+            ws.config.stopped = false
+            if (ws.config.paceMode === 'stopped') ws.config.paceMode = 'manual'
+          }
+        })
+      } catch {}
+    }
+  }
+
   function renameMission(missionId, title, runtime = null) {
     const mId = cleanSid(missionId)
     const cleanTitle = str(title, '').replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -730,7 +853,28 @@ export function createMissionStore(deps) {
       prevStatus = msn.status
       sessionIds = collectMissionSessionIds(msn)
       msn.status = status
-      msn.updatedAt = nowMs()
+      msn.archivedReason = status === 'archived' ? 'manual' : ''
+      const now = nowMs()
+      if (Array.isArray(msn.sessionHistory)) {
+        if (status === 'archived') {
+          for (const h of msn.sessionHistory) {
+            if (h && h.status === 'active') {
+              h.status = 'retired'
+              h.retiredAt = now
+              h.reason = 'mission_archived'
+            }
+          }
+        } else if (prevStatus === 'archived' && status === 'active' && msn.activeSessionId) {
+          for (const h of msn.sessionHistory) {
+            if (h && h.sessionId === msn.activeSessionId && h.status === 'retired') {
+              h.status = 'active'
+              h.retiredAt = 0
+              h.reason = 'mission_unarchived'
+            }
+          }
+        }
+      }
+      msn.updatedAt = now
       commit(store)
       return { ok: true, mission: { ...msn } }
     })
@@ -1324,6 +1468,7 @@ export function createMissionStore(deps) {
   }
 
   function listMissions(runtime) {
+    reconcileHostArchivedMissions(runtime)
     const store = loadMissionStore()
     return Object.values(store.missions)
       .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0))
@@ -1332,6 +1477,7 @@ export function createMissionStore(deps) {
   }
 
   function findCandidateMissionsForCwd(runtime, cwd, excludeSessionId = '') {
+    reconcileHostArchivedMissions(runtime)
     const normTarget = normalizeCwdKey(cwd)
     if (!normTarget) return []
     const excludeRoot = resolvePhysicalRoot(excludeSessionId)
@@ -1347,6 +1493,7 @@ export function createMissionStore(deps) {
   }
 
   function buildMissionMetaForSnapshot(runtime, sessionId = '') {
+    reconcileHostArchivedMissions(runtime)
     const rootSid = resolvePhysicalRoot(sessionId)
     const binding = getSessionBinding(rootSid)
     if (binding.isMapped && binding.mission) {

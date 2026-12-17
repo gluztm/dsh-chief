@@ -1980,6 +1980,22 @@ window.__ModuleLoader__.load({
     const CLAUDE_FONT_STORAGE_KEY = 'dsh-chief:claude-font'
     const UI_EXPERIENCE_MODE_KEY = 'dsh-chief:ui-experience-mode'
     const CUSTOM_NAV_ICONS_KEY = 'dsh-chief:custom-nav-icons'
+    const MISSION_CLAIM_DISMISSED_KEY = 'dsh_chief_mission_claim_dismissed_v1'
+
+    function readSavedMissionClaimDismissed() {
+      try {
+        if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+          const raw = localStorage.getItem(MISSION_CLAIM_DISMISSED_KEY)
+          if (raw) {
+            const parsed = JSON.parse(raw)
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              return parsed
+            }
+          }
+        }
+      } catch {}
+      return {}
+    }
 
     const CUI_ALL_PRIMARY_NAV_KEYS = ['chief', 'tasks', 'missions', 'peers', 'archive', 'extmem']
     const CUI_ALL_TOOL_NAV_KEYS = ['boundaries', 'extensions', 'portability', 'theme', 'settings']
@@ -2415,7 +2431,7 @@ window.__ModuleLoader__.load({
       missionNewTitle: '',
       missionNewCwd: '',
       missionNewObj: '',
-      missionClaimDismissed: {},
+      missionClaimDismissed: readSavedMissionClaimDismissed(),
       mainPageMode: 'workbench',
       uiLangPref: readSavedUiLang(),
       uiSkin: readSavedUiSkin(),
@@ -2968,12 +2984,42 @@ window.__ModuleLoader__.load({
         uiExperienceMode: next,
         ...(silent
           ? {}
-          : {
-              notice: next === 'expert'
-                ? '已切到专家模式，权限不变'
-                : '已切到精简模式，权限不变',
-            }),
+        : {
+            notice: next === 'expert'
+              ? '已切到专家模式，权限不变'
+              : '已切到精简模式，权限不变',
+          }),
       })
+      return next
+    }
+
+    function dismissMissionClaim(sid = '', missionId = '') {
+      const cleanSid = String(sid || '').trim()
+      if (!cleanSid) return store.missionClaimDismissed || {}
+      const cleanMid = String(missionId || '').trim()
+      const base = (store.missionClaimDismissed && typeof store.missionClaimDismissed === 'object')
+        ? store.missionClaimDismissed
+        : {}
+      const next = { ...base, [cleanSid]: true }
+      if (cleanMid) next[`${cleanSid}:${cleanMid}`] = true
+      const keys = Object.keys(next)
+      if (keys.length > 80) {
+        const trimmed = {}
+        for (const k of keys.slice(-80)) trimmed[k] = next[k]
+        try {
+          if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+            localStorage.setItem(MISSION_CLAIM_DISMISSED_KEY, JSON.stringify(trimmed))
+          }
+        } catch {}
+        patch({ missionClaimDismissed: trimmed })
+        return trimmed
+      }
+      try {
+        if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+          localStorage.setItem(MISSION_CLAIM_DISMISSED_KEY, JSON.stringify(next))
+        }
+      } catch {}
+      patch({ missionClaimDismissed: next })
       return next
     }
 
@@ -78518,7 +78564,7 @@ window.__ModuleLoader__.load({
       })
     }
 
-    function CuiMissionBanner({ view }) {
+    function CuiMissionBanner({ view, board = null }) {
       const [busy, setBusy] = React.useState(false)
       const meta = (view && view.chiefMeta) || {}
       const mm = meta.missionMeta || null
@@ -78580,15 +78626,30 @@ window.__ModuleLoader__.load({
         )
       }
 
+      if (meta.sessionEnabled === false) return null
+      const curTab = (view && view.tab) || 'chief'
+      if ((view && (view.settingsOpen || view.themeOpen)) || curTab !== 'chief') return null
+      const secChat = view && view.secView && Array.isArray(view.secView.chat) ? view.secView.chat : []
+      const hasBoardProgress = Boolean(
+        board && (
+          String(board.objective || '').trim()
+          || (Array.isArray(board.tasks) && board.tasks.length > 0)
+          || (Array.isArray(board.plan) && board.plan.length > 0)
+        ),
+      )
+      if (secChat.length > 0 || hasBoardProgress) return null
+
       const dismissedMap = (view && view.missionClaimDismissed) || {}
       const candidates = !mm.isMapped && Array.isArray(mm.candidateMissions) ? mm.candidateMissions : []
-      if (candidates.length === 0 || dismissedMap[sid]) return null
+      if (candidates.length === 0) return null
       const primary = candidates[0]
+      if (dismissedMap[sid] || (primary && dismissedMap[`${sid}:${primary.id}`])) return null
 
       return h(
         'div',
         {
           className: 'cui-banner',
+          'data-cui-mission-claim-banner': '1',
           style: {
             margin: '6px 10px 0',
             padding: '8px 10px',
@@ -78615,13 +78676,22 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button',
             className: 'dnb-icon-btn',
+            'data-cui-mission-claim-dismiss': '1',
             style: { width: 20, height: 20 },
-            title: bi('暂不处理', 'Dismiss'),
-            onClick: () => patch({ missionClaimDismissed: { ...dismissedMap, [sid]: true } }),
+            title: bi('暂不接入，不再提示', 'Dismiss'),
+            onClick: () => dismissMissionClaim(sid, primary.id),
           }, h(Icon, { name: 'x', size: 12 })),
         ),
         primary.objective
-          ? h('div', { style: { fontSize: 11, color: 'var(--dnb-text-2, var(--cui-text-2))' } }, primary.objective)
+          ? h('div', {
+              style: {
+                fontSize: 11,
+                color: 'var(--dnb-text-2, var(--cui-text-2))',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              },
+            }, primary.objective)
           : null,
         h(
           'div',
@@ -78651,12 +78721,21 @@ window.__ModuleLoader__.load({
               setBusy(true)
               try {
                 await createIndependentMissionApi(sid, '')
-                patch({ missionClaimDismissed: { ...dismissedMap, [sid]: true } })
+                dismissMissionClaim(sid, primary.id)
               } finally {
                 setBusy(false)
               }
             },
           }, bi('✨ 新建独立任务线', '✨ Start Independent Task Line')),
+          h('button', {
+            type: 'button',
+            className: 'dnb-pill',
+            disabled: busy,
+            'data-cui-mission-claim-skip': '1',
+            style: { fontSize: 11.5, padding: '3px 10px', opacity: 0.85 },
+            'data-cui-tip': bi('不接入也不新建任务线，本对话按轻量化方式继续', 'Dismiss banner and continue without binding a task line'),
+            onClick: () => dismissMissionClaim(sid, primary.id),
+          }, bi('暂不接入', 'Not now')),
         ),
       )
     }
@@ -83847,7 +83926,7 @@ window.__ModuleLoader__.load({
             )
           : null,
         h(SuggestionBanner, { view }),
-        h(CuiMissionBanner, { view }),
+        h(CuiMissionBanner, { view, board }),
         meta.sessionEnabled && meta.receipts && !meta.missionMeta?.retired
           ? h(CuiReceiptSummary, { key: view.sessionId, view, expert: !isSimpleMode }) : null,
         view.safetyGuardReminder && view.safetyGuardReminder.disabled

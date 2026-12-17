@@ -6,7 +6,7 @@
  */
 
 import { React, h } from '../react-runtime.js'
-import { patch, store, isSubagentSessionId } from '../store.js'
+import { patch, store, isSubagentSessionId, dismissMissionClaim } from '../store.js'
 import { bi } from '../i18n.js'
 import { shortSession, relativeTimeLabel, isInternalProbeName } from '../utils.js'
 import {
@@ -223,7 +223,7 @@ function cuiMissionResolveSegments(m, hostSess, liveState) {
   })
 }
 
-export function CuiMissionBanner({ view }) {
+export function CuiMissionBanner({ view, board = null }) {
   const [busy, setBusy] = React.useState(false)
   const meta = (view && view.chiefMeta) || {}
   const mm = meta.missionMeta || null
@@ -285,15 +285,30 @@ export function CuiMissionBanner({ view }) {
     )
   }
 
+  if (meta.sessionEnabled === false) return null
+  const curTab = (view && view.tab) || 'chief'
+  if ((view && (view.settingsOpen || view.themeOpen)) || curTab !== 'chief') return null
+  const secChat = view && view.secView && Array.isArray(view.secView.chat) ? view.secView.chat : []
+  const hasBoardProgress = Boolean(
+    board && (
+      String(board.objective || '').trim()
+      || (Array.isArray(board.tasks) && board.tasks.length > 0)
+      || (Array.isArray(board.plan) && board.plan.length > 0)
+    ),
+  )
+  if (secChat.length > 0 || hasBoardProgress) return null
+
   const dismissedMap = (view && view.missionClaimDismissed) || {}
   const candidates = !mm.isMapped && Array.isArray(mm.candidateMissions) ? mm.candidateMissions : []
-  if (candidates.length === 0 || dismissedMap[sid]) return null
+  if (candidates.length === 0) return null
   const primary = candidates[0]
+  if (dismissedMap[sid] || (primary && dismissedMap[`${sid}:${primary.id}`])) return null
 
   return h(
     'div',
     {
       className: 'cui-banner',
+      'data-cui-mission-claim-banner': '1',
       style: {
         margin: '6px 10px 0',
         padding: '8px 10px',
@@ -320,13 +335,22 @@ export function CuiMissionBanner({ view }) {
       h('button', {
         type: 'button',
         className: 'dnb-icon-btn',
+        'data-cui-mission-claim-dismiss': '1',
         style: { width: 20, height: 20 },
-        title: bi('暂不处理', 'Dismiss'),
-        onClick: () => patch({ missionClaimDismissed: { ...dismissedMap, [sid]: true } }),
+        title: bi('暂不接入，不再提示', 'Dismiss'),
+        onClick: () => dismissMissionClaim(sid, primary.id),
       }, h(Icon, { name: 'x', size: 12 })),
     ),
     primary.objective
-      ? h('div', { style: { fontSize: 11, color: 'var(--dnb-text-2, var(--cui-text-2))' } }, primary.objective)
+      ? h('div', {
+          style: {
+            fontSize: 11,
+            color: 'var(--dnb-text-2, var(--cui-text-2))',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          },
+        }, primary.objective)
       : null,
     h(
       'div',
@@ -356,12 +380,21 @@ export function CuiMissionBanner({ view }) {
           setBusy(true)
           try {
             await createIndependentMissionApi(sid, '')
-            patch({ missionClaimDismissed: { ...dismissedMap, [sid]: true } })
+            dismissMissionClaim(sid, primary.id)
           } finally {
             setBusy(false)
           }
         },
       }, bi('✨ 新建独立任务线', '✨ Start Independent Task Line')),
+      h('button', {
+        type: 'button',
+        className: 'dnb-pill',
+        disabled: busy,
+        'data-cui-mission-claim-skip': '1',
+        style: { fontSize: 11.5, padding: '3px 10px', opacity: 0.85 },
+        'data-cui-tip': bi('不接入也不新建任务线，本对话按轻量化方式继续', 'Dismiss banner and continue without binding a task line'),
+        onClick: () => dismissMissionClaim(sid, primary.id),
+      }, bi('暂不接入', 'Not now')),
     ),
   )
 }
