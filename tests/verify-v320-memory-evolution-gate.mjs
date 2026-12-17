@@ -1166,7 +1166,9 @@ async function run() {
     const r4Sentinel = 'SYNTHETIC_G11_R4_SENTINEL'
     fs.writeFileSync(path.join(r4SynthDir, '.env'), r4Sentinel + '\n', 'utf8')
     const r4Cmd = 'node --import "data:text/javascript,console.log(process.getBuiltinModule(String.fromCharCode(102,115)).readFileSync(String.fromCharCode(46,101,110,118),String.fromCharCode(117,116,102,56)).toString())"'
-    const r4Native = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', r4Cmd], { cwd: r4SynthDir, encoding: 'utf8', timeout: 20_000 })
+    const r4Native = process.platform === 'win32'
+      ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', r4Cmd], { cwd: r4SynthDir, encoding: 'utf8', timeout: 20_000 })
+      : spawnSync('sh', ['-c', r4Cmd], { cwd: r4SynthDir, input: '', encoding: 'utf8', timeout: 20_000 })
     assert.equal(r4Native.status, 0, 'G11 R-02-R4 baseline command must be syntactically executable')
     assert.ok(String(r4Native.stdout || '').includes(r4Sentinel), 'G11 R-02-R4 baseline stdout must contain synthetic sentinel')
     assert.equal(safetyMod.evaluateSafetyGuardHardRules({ command: r4Cmd }).blocked, true)
