@@ -326,22 +326,24 @@ export function TasksTab({ board, view = null, themeId = '' }) {
       'data-cui-page': 'tasks',
       'data-cui-theme': resolvedTheme,
     },
-    h(CuiPageLeadBand, {
-      themeId: resolvedTheme,
-      code: '02 FLOW',
-      titleZh: '目标推进与任务流',
-      titleEn: 'Goal & Task Flow',
-      subZh: runningAgentsCount > 0
-        ? `${runningAgentsCount} 个子代理在忙`
-        : (planSteps.length > 0 ? `共 ${planSteps.length} 个阶段步骤` : '把目标拆解成清晰流水线'),
-      subEn: runningAgentsCount > 0 ? `${runningAgentsCount} workers running` : 'Structured execution flow',
-      metaText: [
-        flowStages.length > 0 ? bi(`步骤 ${bentoMeta.doneSteps}/${flowStages.length}`, `${bentoMeta.doneSteps}/${flowStages.length} steps`) : '',
-        allTasks.length > 0 ? bi(`任务 ${doneTotal}/${allTasks.length}`, `${doneTotal}/${allTasks.length} tasks`) : (flowStages.length === 0 ? bi('任务 0/0', '0/0 tasks') : ''),
-        trulyBlockedTotal > 0 ? bi(`${trulyBlockedTotal} 受阻`, `${trulyBlockedTotal} blocked`) : '',
-      ].filter(Boolean).join(' · '),
-      tone: trulyBlockedTotal > 0 ? 'warn' : (runningAgentsCount > 0 ? 'accent' : 'ok'),
-    }),
+    !(planSteps.length > 0 || allTasks.length > 0 || Boolean(board && board.objective))
+      ? h(CuiPageLeadBand, {
+          themeId: resolvedTheme,
+          code: '02 FLOW',
+          titleZh: '目标推进与任务流',
+          titleEn: 'Goal & Task Flow',
+          subZh: runningAgentsCount > 0
+            ? `${runningAgentsCount} 个子代理在忙`
+            : (planSteps.length > 0 ? `共 ${planSteps.length} 个阶段步骤` : '把目标拆解成清晰流水线'),
+          subEn: runningAgentsCount > 0 ? `${runningAgentsCount} workers running` : 'Structured execution flow',
+          metaText: [
+            flowStages.length > 0 ? bi(`步骤 ${bentoMeta.doneSteps}/${flowStages.length}`, `${bentoMeta.doneSteps}/${flowStages.length} steps`) : '',
+            allTasks.length > 0 ? bi(`任务 ${doneTotal}/${allTasks.length}`, `${doneTotal}/${allTasks.length} tasks`) : (flowStages.length === 0 ? bi('任务 0/0', '0/0 tasks') : ''),
+            trulyBlockedTotal > 0 ? bi(`${trulyBlockedTotal} 受阻`, `${trulyBlockedTotal} blocked`) : '',
+          ].filter(Boolean).join(' · '),
+          tone: trulyBlockedTotal > 0 ? 'warn' : (runningAgentsCount > 0 ? 'accent' : 'ok'),
+        })
+      : null,
     h(PlanTab, {
       board,
       topSlot: null,

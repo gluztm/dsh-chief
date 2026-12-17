@@ -2669,22 +2669,6 @@ export function CuiWorkbench({
               'button',
               {
                 type: 'button',
-                className: 'cui-prm-status-state',
-                'data-state': mutePillState,
-                title: bi('切换本对话助手状态、后台模式或查看用量', 'Toggle chat mute, run mode or inspect usage'),
-                onClick: e => {
-                  e.stopPropagation()
-                  setMoreOpen(false)
-                  setUsageOpen(v => !v)
-                },
-              },
-              h('span', { className: 'cui-prm-status-dot', 'aria-hidden': 'true' }),
-              h('span', null, mutePillLabel),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
                 className: 'cui-prm-status-btn',
                 title: bi('查看 Token 用量与账本详情', 'Inspect token usage & ledger'),
                 onClick: e => {

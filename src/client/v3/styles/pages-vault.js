@@ -722,14 +722,19 @@ export const CSS_CUI_PAGES_VAULT = `
   .cui-chief-desk-bar {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     flex-wrap: wrap;
-    padding: 4px 8px;
-    margin-bottom: 2px;
+    padding: 3px 6px;
+    margin-bottom: 1px;
     border-radius: var(--cui-card-radius);
-    border: 1px solid var(--cui-border);
-    border-left: 1px solid var(--cui-border);
+    border: 1px solid color-mix(in srgb, var(--cui-border) 55%, transparent);
     background: transparent;
+    opacity: 0.88;
+    transition: opacity 140ms ease, border-color 140ms ease;
+  }
+  .cui-chief-desk-bar:hover {
+    opacity: 1;
+    border-color: var(--cui-border);
   }
   [data-cui-theme="glass"] .cui-chief-desk-bar {
     backdrop-filter: none;

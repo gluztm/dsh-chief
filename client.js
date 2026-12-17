@@ -30895,14 +30895,19 @@ window.__ModuleLoader__.load({
       .cui-chief-desk-bar {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
         flex-wrap: wrap;
-        padding: 4px 8px;
-        margin-bottom: 2px;
+        padding: 3px 6px;
+        margin-bottom: 1px;
         border-radius: var(--cui-card-radius);
-        border: 1px solid var(--cui-border);
-        border-left: 1px solid var(--cui-border);
+        border: 1px solid color-mix(in srgb, var(--cui-border) 55%, transparent);
         background: transparent;
+        opacity: 0.88;
+        transition: opacity 140ms ease, border-color 140ms ease;
+      }
+      .cui-chief-desk-bar:hover {
+        opacity: 1;
+        border-color: var(--cui-border);
       }
       [data-cui-theme="glass"] .cui-chief-desk-bar {
         backdrop-filter: none;
@@ -35032,11 +35037,11 @@ window.__ModuleLoader__.load({
       .cui-simple-hero {
         display: flex;
         flex-direction: column;
-        gap: 6px;
-        padding: 12px 13px;
+        gap: 5px;
+        padding: 10px 12px;
         border-radius: var(--cui-card-radius, 11px);
-        border: 1px solid var(--cui-border, var(--dnb-border));
-        background: var(--cui-card, var(--dnb-card));
+        border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 68%, transparent);
+        background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 84%, transparent);
         box-shadow: none;
       }
       .cui-simple-hero-badge {
@@ -35155,27 +35160,22 @@ window.__ModuleLoader__.load({
         padding: 0 2px;
       }
       .cui-simple-big-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        display: flex;
+        flex-wrap: wrap;
         gap: 6px;
-      }
-      @container (max-width: 280px) {
-        .cui-simple-big-grid {
-          grid-template-columns: 1fr;
-        }
       }
       .cui-simple-big-btn {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 7px 10px;
-        border-radius: var(--cui-btn-radius, 9px);
-        border: 1px solid var(--cui-border, var(--dnb-border));
-        background: var(--cui-card, var(--dnb-card));
+        gap: 5px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 72%, transparent);
+        background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 72%, transparent);
         color: var(--cui-text, var(--dnb-text));
         text-align: left;
         font: inherit;
-        font-size: 12px;
+        font-size: 11.5px;
         font-weight: 500;
         cursor: pointer;
         transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
@@ -55285,22 +55285,24 @@ window.__ModuleLoader__.load({
           'data-cui-page': 'tasks',
           'data-cui-theme': resolvedTheme,
         },
-        h(CuiPageLeadBand, {
-          themeId: resolvedTheme,
-          code: '02 FLOW',
-          titleZh: '目标推进与任务流',
-          titleEn: 'Goal & Task Flow',
-          subZh: runningAgentsCount > 0
-            ? `${runningAgentsCount} 个子代理在忙`
-            : (planSteps.length > 0 ? `共 ${planSteps.length} 个阶段步骤` : '把目标拆解成清晰流水线'),
-          subEn: runningAgentsCount > 0 ? `${runningAgentsCount} workers running` : 'Structured execution flow',
-          metaText: [
-            flowStages.length > 0 ? bi(`步骤 ${bentoMeta.doneSteps}/${flowStages.length}`, `${bentoMeta.doneSteps}/${flowStages.length} steps`) : '',
-            allTasks.length > 0 ? bi(`任务 ${doneTotal}/${allTasks.length}`, `${doneTotal}/${allTasks.length} tasks`) : (flowStages.length === 0 ? bi('任务 0/0', '0/0 tasks') : ''),
-            trulyBlockedTotal > 0 ? bi(`${trulyBlockedTotal} 受阻`, `${trulyBlockedTotal} blocked`) : '',
-          ].filter(Boolean).join(' · '),
-          tone: trulyBlockedTotal > 0 ? 'warn' : (runningAgentsCount > 0 ? 'accent' : 'ok'),
-        }),
+        !(planSteps.length > 0 || allTasks.length > 0 || Boolean(board && board.objective))
+          ? h(CuiPageLeadBand, {
+              themeId: resolvedTheme,
+              code: '02 FLOW',
+              titleZh: '目标推进与任务流',
+              titleEn: 'Goal & Task Flow',
+              subZh: runningAgentsCount > 0
+                ? `${runningAgentsCount} 个子代理在忙`
+                : (planSteps.length > 0 ? `共 ${planSteps.length} 个阶段步骤` : '把目标拆解成清晰流水线'),
+              subEn: runningAgentsCount > 0 ? `${runningAgentsCount} workers running` : 'Structured execution flow',
+              metaText: [
+                flowStages.length > 0 ? bi(`步骤 ${bentoMeta.doneSteps}/${flowStages.length}`, `${bentoMeta.doneSteps}/${flowStages.length} steps`) : '',
+                allTasks.length > 0 ? bi(`任务 ${doneTotal}/${allTasks.length}`, `${doneTotal}/${allTasks.length} tasks`) : (flowStages.length === 0 ? bi('任务 0/0', '0/0 tasks') : ''),
+                trulyBlockedTotal > 0 ? bi(`${trulyBlockedTotal} 受阻`, `${trulyBlockedTotal} blocked`) : '',
+              ].filter(Boolean).join(' · '),
+              tone: trulyBlockedTotal > 0 ? 'warn' : (runningAgentsCount > 0 ? 'accent' : 'ok'),
+            })
+          : null,
         h(PlanTab, {
           board,
           topSlot: null,
@@ -60194,11 +60196,20 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        h('div', { className: 'dnb-sec-usage-note', style: { fontSize: 11, lineHeight: 1.5, color: 'var(--dnb-text-2)', marginBottom: 4 } },
+        h('div', {
+          className: 'dnb-sec-usage-note',
+          style: {
+            fontSize: 10,
+            lineHeight: 1.3,
+            color: 'var(--dnb-text-3, var(--cui-muted))',
+            opacity: activeTarget === 'auto' ? 0.58 : 0.85,
+            marginBottom: 2,
+          },
+        },
           activeTarget === 'lead'
             ? bi('主对话按宿主权限执行，可能修改文件并消耗模型额度。', 'The main chat uses host permissions and may edit files and consume model credits.')
             : activeTarget === 'auto'
-              ? bi('提问会消耗模型额度，自动摘要可能额外计费。', 'Questions use model credits. Automatic summaries may cost extra.')
+              ? bi('提问消耗模型额度', 'Uses model credits')
               : bi('接收方可能调用模型并按自身权限执行任务。', 'Recipients may use model credits and act with their own permissions.')),
         // Compact Target, Permission & Posture Strip (Simple unified posture vs Expert full chips)
         (() => {
@@ -60206,6 +60217,9 @@ window.__ModuleLoader__.load({
           const showTargetChips = isSimpleMode
             ? (activeTarget !== 'auto' || hasRunningSubagent || String(view.secInput || '').includes('@'))
             : (composerFocused || activeTarget !== 'auto' || hasRunningSubagent || String(view.secInput || '').includes('@'))
+          if (isSimpleMode && !composerFocused && !postureMenuOpen && !showTargetChips && !view.secPermMenuOpen) {
+            return null
+          }
           return h(
             'div',
             { className: 'dnb-sec-targets' },
@@ -60812,6 +60826,7 @@ window.__ModuleLoader__.load({
       const [expandedRecallIds, setExpandedRecallIds] = React.useState({})
       const [simpleProgressExpanded, setSimpleProgressExpanded] = React.useState(false)
       const [simpleShowAllQa, setSimpleShowAllQa] = React.useState(false)
+      const [digestExpanded, setDigestExpanded] = React.useState(false)
 
       React.useEffect(() => {
         void loadChiefView(false)
@@ -61114,7 +61129,7 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     null,
-                    h('div', { className: 'cui-simple-hero-title' }, bi('📊 当前进展', '📊 Progress')),
+                    h('div', { className: 'cui-simple-hero-title' }, bi('当前进展', 'Progress')),
                     h('div', { className: 'cui-simple-hero-sub' }, digestStatusText),
                   ),
                   h('button', {
@@ -61229,22 +61244,6 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'cui-simple-big-grid', 'data-cui-simple-big-actions': '1' },
-              !isEmptyFirstRun
-                ? h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'cui-simple-big-btn',
-                      'data-tone': 'accent',
-                      'data-cui-simple-btn': 'progress',
-                      'data-cui-tip': bi('梳理刚做了什么、下一步该怎么走', 'Plain-English summary of changes & next step'),
-                      disabled: Boolean(view.secRegenerating || narrative.summarizing),
-                      onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
-                    },
-                    h('span', { className: 'cui-simple-big-ico', 'aria-hidden': 'true' }, '📊'),
-                    h('span', { className: 'cui-simple-big-label' }, (view.secRegenerating || narrative.summarizing) ? bi('整理中…', 'Updating…') : bi('更新进度', 'Check Progress')),
-                  )
-                : null,
               h(
                 'button',
                 {
@@ -61377,18 +61376,6 @@ window.__ModuleLoader__.load({
           'data-cui-theme': resolvedTheme,
         },
         chiefDeskBarNode,
-        h(CuiPageLeadBand, {
-          themeId: resolvedTheme,
-          code: '01 BRIEF',
-          titleZh: '汇报与建议',
-          titleEn: 'Brief & Q&A',
-          subZh: modelLabel ? `当前模型 · ${modelLabel}` : '随时问进度与查卡点',
-          subEn: modelLabel || 'Live briefing & Q&A',
-          metaText: ledgerTotalCalls > 0
-            ? ledgerChipLabel
-            : (chat.length > 0 ? bi(`${chat.length} 条对话`, `${chat.length} msgs`) : digestStatusText),
-          tone: alertRows.length > 0 ? 'warn' : 'accent',
-        }),
         h(AdvisorTurnTail, {
           sessionId: view.sessionId,
           variant: 'panel',
@@ -61552,41 +61539,58 @@ window.__ModuleLoader__.load({
             ? h(
                 'div',
                 { className: 'dnb-editorial-body' },
-                goalRow
-                  ? h(
-                      'div',
-                      { className: 'dnb-editorial-goal' },
-                      h('div', { className: 'dnb-editorial-goal-kicker' }, bi('总目标', 'Main Goal')),
-                      h('div', { className: 'dnb-editorial-goal-text' }, goalRow.body),
-                    )
-                  : null,
-                alertRows.length > 0
-                  ? h(
-                      'div',
-                      { className: 'dnb-editorial-alert' },
-                      alertRows.map(ar =>
-                        h(
-                          'div',
-                          { key: ar.key, className: 'dnb-editorial-alert-row', 'data-tone': ar.alertTone },
-                          h('span', { className: 'dnb-editorial-alert-key' }, ar.alertLabel),
-                          h('span', { className: 'dnb-editorial-alert-val' }, ar.body),
+                h(
+                  'div',
+                  {
+                    style: (chat.length > 0 && !digestExpanded)
+                      ? { maxHeight: 210, overflowY: 'auto', paddingRight: 4 }
+                      : undefined,
+                  },
+                  goalRow
+                    ? h(
+                        'div',
+                        { className: 'dnb-editorial-goal' },
+                        h('div', { className: 'dnb-editorial-goal-kicker' }, bi('总目标', 'Main Goal')),
+                        h('div', { className: 'dnb-editorial-goal-text' }, goalRow.body),
+                      )
+                    : null,
+                  alertRows.length > 0
+                    ? h(
+                        'div',
+                        { className: 'dnb-editorial-alert' },
+                        alertRows.map(ar =>
+                          h(
+                            'div',
+                            { key: ar.key, className: 'dnb-editorial-alert-row', 'data-tone': ar.alertTone },
+                            h('span', { className: 'dnb-editorial-alert-key' }, ar.alertLabel),
+                            h('span', { className: 'dnb-editorial-alert-val' }, ar.body),
+                          ),
                         ),
-                      ),
-                    )
-                  : null,
-                mainBriefRows.length > 0
-                  ? h(
-                      'div',
-                      { className: 'dnb-six-brief' },
-                      mainBriefRows.map(row =>
-                        h(
-                          'div',
-                          { key: row.key, className: 'dnb-six-row', 'data-role': row.role || 'plain' },
-                          h('span', { className: 'dnb-six-tag' }, row.shortKey || row.key),
-                          h('span', { className: 'dnb-six-body' }, row.body),
+                      )
+                    : null,
+                  mainBriefRows.length > 0
+                    ? h(
+                        'div',
+                        { className: 'dnb-six-brief' },
+                        mainBriefRows.map(row =>
+                          h(
+                            'div',
+                            { key: row.key, className: 'dnb-six-row', 'data-role': row.role || 'plain' },
+                            h('span', { className: 'dnb-six-tag' }, row.shortKey || row.key),
+                            h('span', { className: 'dnb-six-body' }, row.body),
+                          ),
                         ),
-                      ),
-                    )
+                      )
+                    : null,
+                ),
+                chat.length > 0
+                  ? h('button', {
+                      type: 'button',
+                      className: 'cui-simple-fold-btn',
+                      'data-cui-digest-expand': '1',
+                      style: { marginTop: 4 },
+                      onClick: () => setDigestExpanded(v => !v),
+                    }, digestExpanded ? bi('收起摘要', 'Collapse brief') : bi('展开摘要全文', 'Expand full brief'))
                   : null,
                 h(
                   'div',
@@ -79988,12 +79992,44 @@ window.__ModuleLoader__.load({
         : (Array.isArray(latest?.testMutations) ? latest.testMutations : [])
       const hasTestMutation = Boolean(latest?.testMutated || testMutations.length > 0)
       const hasWeakenedThreshold = testMutations.some(m => m && m.thresholdWeakened)
-      if (!question && !latest && !results?.length && !incomplete && !unconfirmed) return null
+      if (!question && !latest && !results?.length && !incomplete && !unconfirmed && !(Array.isArray(workflowReviews) && workflowReviews.length > 0)) return null
+      const needsAttention = Boolean(
+        question
+        || incomplete
+        || unconfirmed > 0
+        || hasTestMutation
+        || latest?.status === 'failed'
+        || latest?.status === 'stale'
+        || peerStatus === 'failed'
+        || peerStatus === 'stale'
+        || workflowGate?.status === 'blocked'
+        || workflowGate?.status === 'changes_requested'
+        || attentionBill?.verdict === 'needs_attention',
+      )
+      if (!needsAttention && !editing && !notice && !expert) return null
+      const isQuietExpert = Boolean(expert && !needsAttention && !editing && !notice)
       const counts = peerStatus ? bi('协作回执 ', 'Peer receipts ') + total + ' · ' + labels[peerStatus] : ''
-      return h('div', { className: 'cui-banner', style: { flexWrap: 'wrap', gap: 6, overflowWrap: 'anywhere' } },
-        h('span', { style: { flex: '1 1 140px' } }, question
-          ? bi('待决定 ', 'Decision ') + question.text + ' · ' + question.count + bi(' 项等待', ' waiting')
-          : [counts, latest && (counts ? bi('本窗口 ', 'Here ') : '') + labels[latest.status]].filter(Boolean).join(' · ')),
+      const summaryText = question
+        ? bi('待决定 ', 'Decision ') + question.text + ' · ' + question.count + bi(' 项等待', ' waiting')
+        : [counts, latest && (counts ? bi('本窗口 ', 'Here ') : '') + labels[latest.status]].filter(Boolean).join(' · ')
+      return h('div', isQuietExpert
+        ? {
+            className: 'cui-receipt-quiet',
+            'data-cui-receipt-quiet': '1',
+            style: {
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 8,
+              padding: '3px 12px',
+              fontSize: 11,
+              color: 'var(--cui-muted)',
+              borderBottom: '1px solid color-mix(in srgb, var(--cui-border) 55%, transparent)',
+              overflowWrap: 'anywhere',
+            },
+          }
+        : { className: 'cui-banner', style: { flexWrap: 'wrap', gap: 6, overflowWrap: 'anywhere' } },
+        h('span', { style: isQuietExpert ? { opacity: 0.88 } : { flex: '1 1 140px' } }, summaryText || bi('已就绪', 'Ready')),
         hasTestMutation && h('span', {
           role: 'status',
           style: { color: '#ff6b6b', fontWeight: 600 },
@@ -80002,9 +80038,13 @@ window.__ModuleLoader__.load({
           : bi(`⚠️ 验收脚本被修改 ${testMutations.length} 次`, `⚠️ Test script mutated ${testMutations.length}x`)),
         unconfirmed > 0 && h('span', { role: 'status' }, bi('派单待核对 ', 'Unconfirmed dispatches ') + unconfirmed),
         incomplete && h('span', { role: 'status' }, bi('已确认送达 ', 'Delivered ') + delivery.sent + '/' + delivery.expected),
-        id && !editing && h('button', { type: 'button', className: 'cui-btn', disabled: busy || meta.stopped,
-          onClick: () => { setOpen(id); setNotice(''); setDraft('') } },
-          question ? bi('答复', 'Answer') : bi('提出修改', 'Request changes')),
+        id && !editing && h('button', {
+          type: 'button',
+          className: isQuietExpert ? 'cui-simple-fold-btn' : 'cui-btn',
+          style: isQuietExpert ? { fontSize: 11, opacity: 0.85, marginLeft: 'auto' } : undefined,
+          disabled: busy || meta.stopped,
+          onClick: () => { setOpen(id); setNotice(''); setDraft('') },
+        }, question ? bi('答复', 'Answer') : bi('提出修改', 'Request changes')),
         editing && h('div', { style: { width: '100%' } },
           h('textarea', { value: draft, maxLength: 1600, style: { width: '100%', color: 'inherit', background: 'transparent' },
             placeholder: question ? bi('只回复工程取舍，不授予权限', 'Decision only, no permissions') : bi('写下希望修改的地方', 'Describe the change'),
@@ -80012,8 +80052,8 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'cui-btn', disabled: busy || meta.stopped || !draft.trim(), onClick: send }, bi('发送', 'Send')),
           h('button', { type: 'button', className: 'cui-btn', disabled: busy, onClick: () => setOpen('') }, bi('稍后', 'Later'))),
         notice && h('span', { role: 'status' }, notice),
-        expert && h('details', { style: { width: '100%' } },
-          h('summary', null, bi('查看证据', 'Evidence')),
+        expert && h('details', { style: isQuietExpert ? { fontSize: 11 } : { width: '100%' } },
+          h('summary', { style: isQuietExpert ? { cursor: 'pointer', opacity: 0.82 } : undefined }, bi('查看证据', 'Evidence')),
           latest && h('div', null, bi('触达文件 ', 'Touched ') + latest.touched.join(', ') + (latest.truncated ? '…' : '')),
           ...Object.entries(latest?.checks || {}).map(([name, c]) => h('div', { key: name }, name + ' · ' + labels[c.status])),
           ...testMutations.map((m, idx) => h('div', { key: `tm-${idx}`, style: { color: '#ff8787' } },
@@ -84874,22 +84914,6 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'cui-prm-status-right' },
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'cui-prm-status-state',
-                    'data-state': mutePillState,
-                    title: bi('切换本对话助手状态、后台模式或查看用量', 'Toggle chat mute, run mode or inspect usage'),
-                    onClick: e => {
-                      e.stopPropagation()
-                      setMoreOpen(false)
-                      setUsageOpen(v => !v)
-                    },
-                  },
-                  h('span', { className: 'cui-prm-status-dot', 'aria-hidden': 'true' }),
-                  h('span', null, mutePillLabel),
-                ),
                 h(
                   'button',
                   {

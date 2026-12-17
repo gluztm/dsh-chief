@@ -64,6 +64,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
   const [expandedRecallIds, setExpandedRecallIds] = React.useState({})
   const [simpleProgressExpanded, setSimpleProgressExpanded] = React.useState(false)
   const [simpleShowAllQa, setSimpleShowAllQa] = React.useState(false)
+  const [digestExpanded, setDigestExpanded] = React.useState(false)
 
   React.useEffect(() => {
     void loadChiefView(false)
@@ -366,7 +367,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
               h(
                 'div',
                 null,
-                h('div', { className: 'cui-simple-hero-title' }, bi('📊 当前进展', '📊 Progress')),
+                h('div', { className: 'cui-simple-hero-title' }, bi('当前进展', 'Progress')),
                 h('div', { className: 'cui-simple-hero-sub' }, digestStatusText),
               ),
               h('button', {
@@ -481,22 +482,6 @@ export function ChiefTab({ board, view, themeId = '' }) {
         h(
           'div',
           { className: 'cui-simple-big-grid', 'data-cui-simple-big-actions': '1' },
-          !isEmptyFirstRun
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'cui-simple-big-btn',
-                  'data-tone': 'accent',
-                  'data-cui-simple-btn': 'progress',
-                  'data-cui-tip': bi('梳理刚做了什么、下一步该怎么走', 'Plain-English summary of changes & next step'),
-                  disabled: Boolean(view.secRegenerating || narrative.summarizing),
-                  onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
-                },
-                h('span', { className: 'cui-simple-big-ico', 'aria-hidden': 'true' }, '📊'),
-                h('span', { className: 'cui-simple-big-label' }, (view.secRegenerating || narrative.summarizing) ? bi('整理中…', 'Updating…') : bi('更新进度', 'Check Progress')),
-              )
-            : null,
           h(
             'button',
             {
@@ -629,18 +614,6 @@ export function ChiefTab({ board, view, themeId = '' }) {
       'data-cui-theme': resolvedTheme,
     },
     chiefDeskBarNode,
-    h(CuiPageLeadBand, {
-      themeId: resolvedTheme,
-      code: '01 BRIEF',
-      titleZh: '汇报与建议',
-      titleEn: 'Brief & Q&A',
-      subZh: modelLabel ? `当前模型 · ${modelLabel}` : '随时问进度与查卡点',
-      subEn: modelLabel || 'Live briefing & Q&A',
-      metaText: ledgerTotalCalls > 0
-        ? ledgerChipLabel
-        : (chat.length > 0 ? bi(`${chat.length} 条对话`, `${chat.length} msgs`) : digestStatusText),
-      tone: alertRows.length > 0 ? 'warn' : 'accent',
-    }),
     h(AdvisorTurnTail, {
       sessionId: view.sessionId,
       variant: 'panel',
@@ -804,41 +777,58 @@ export function ChiefTab({ board, view, themeId = '' }) {
         ? h(
             'div',
             { className: 'dnb-editorial-body' },
-            goalRow
-              ? h(
-                  'div',
-                  { className: 'dnb-editorial-goal' },
-                  h('div', { className: 'dnb-editorial-goal-kicker' }, bi('总目标', 'Main Goal')),
-                  h('div', { className: 'dnb-editorial-goal-text' }, goalRow.body),
-                )
-              : null,
-            alertRows.length > 0
-              ? h(
-                  'div',
-                  { className: 'dnb-editorial-alert' },
-                  alertRows.map(ar =>
-                    h(
-                      'div',
-                      { key: ar.key, className: 'dnb-editorial-alert-row', 'data-tone': ar.alertTone },
-                      h('span', { className: 'dnb-editorial-alert-key' }, ar.alertLabel),
-                      h('span', { className: 'dnb-editorial-alert-val' }, ar.body),
+            h(
+              'div',
+              {
+                style: (chat.length > 0 && !digestExpanded)
+                  ? { maxHeight: 210, overflowY: 'auto', paddingRight: 4 }
+                  : undefined,
+              },
+              goalRow
+                ? h(
+                    'div',
+                    { className: 'dnb-editorial-goal' },
+                    h('div', { className: 'dnb-editorial-goal-kicker' }, bi('总目标', 'Main Goal')),
+                    h('div', { className: 'dnb-editorial-goal-text' }, goalRow.body),
+                  )
+                : null,
+              alertRows.length > 0
+                ? h(
+                    'div',
+                    { className: 'dnb-editorial-alert' },
+                    alertRows.map(ar =>
+                      h(
+                        'div',
+                        { key: ar.key, className: 'dnb-editorial-alert-row', 'data-tone': ar.alertTone },
+                        h('span', { className: 'dnb-editorial-alert-key' }, ar.alertLabel),
+                        h('span', { className: 'dnb-editorial-alert-val' }, ar.body),
+                      ),
                     ),
-                  ),
-                )
-              : null,
-            mainBriefRows.length > 0
-              ? h(
-                  'div',
-                  { className: 'dnb-six-brief' },
-                  mainBriefRows.map(row =>
-                    h(
-                      'div',
-                      { key: row.key, className: 'dnb-six-row', 'data-role': row.role || 'plain' },
-                      h('span', { className: 'dnb-six-tag' }, row.shortKey || row.key),
-                      h('span', { className: 'dnb-six-body' }, row.body),
+                  )
+                : null,
+              mainBriefRows.length > 0
+                ? h(
+                    'div',
+                    { className: 'dnb-six-brief' },
+                    mainBriefRows.map(row =>
+                      h(
+                        'div',
+                        { key: row.key, className: 'dnb-six-row', 'data-role': row.role || 'plain' },
+                        h('span', { className: 'dnb-six-tag' }, row.shortKey || row.key),
+                        h('span', { className: 'dnb-six-body' }, row.body),
+                      ),
                     ),
-                  ),
-                )
+                  )
+                : null,
+            ),
+            chat.length > 0
+              ? h('button', {
+                  type: 'button',
+                  className: 'cui-simple-fold-btn',
+                  'data-cui-digest-expand': '1',
+                  style: { marginTop: 4 },
+                  onClick: () => setDigestExpanded(v => !v),
+                }, digestExpanded ? bi('收起摘要', 'Collapse brief') : bi('展开摘要全文', 'Expand full brief'))
               : null,
             h(
               'div',

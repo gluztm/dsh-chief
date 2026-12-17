@@ -3496,11 +3496,11 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
   .cui-simple-hero {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 12px 13px;
+    gap: 5px;
+    padding: 10px 12px;
     border-radius: var(--cui-card-radius, 11px);
-    border: 1px solid var(--cui-border, var(--dnb-border));
-    background: var(--cui-card, var(--dnb-card));
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 68%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 84%, transparent);
     box-shadow: none;
   }
   .cui-simple-hero-badge {
@@ -3619,27 +3619,22 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     padding: 0 2px;
   }
   .cui-simple-big-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 6px;
-  }
-  @container (max-width: 280px) {
-    .cui-simple-big-grid {
-      grid-template-columns: 1fr;
-    }
   }
   .cui-simple-big-btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 7px 10px;
-    border-radius: var(--cui-btn-radius, 9px);
-    border: 1px solid var(--cui-border, var(--dnb-border));
-    background: var(--cui-card, var(--dnb-card));
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 72%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 72%, transparent);
     color: var(--cui-text, var(--dnb-text));
     text-align: left;
     font: inherit;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
     cursor: pointer;
     transition: border-color 140ms ease, background 140ms ease, color 140ms ease;

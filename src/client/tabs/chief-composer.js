@@ -850,11 +850,20 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
         )
       : null,
 
-    h('div', { className: 'dnb-sec-usage-note', style: { fontSize: 11, lineHeight: 1.5, color: 'var(--dnb-text-2)', marginBottom: 4 } },
+    h('div', {
+      className: 'dnb-sec-usage-note',
+      style: {
+        fontSize: 10,
+        lineHeight: 1.3,
+        color: 'var(--dnb-text-3, var(--cui-muted))',
+        opacity: activeTarget === 'auto' ? 0.58 : 0.85,
+        marginBottom: 2,
+      },
+    },
       activeTarget === 'lead'
         ? bi('主对话按宿主权限执行，可能修改文件并消耗模型额度。', 'The main chat uses host permissions and may edit files and consume model credits.')
         : activeTarget === 'auto'
-          ? bi('提问会消耗模型额度，自动摘要可能额外计费。', 'Questions use model credits. Automatic summaries may cost extra.')
+          ? bi('提问消耗模型额度', 'Uses model credits')
           : bi('接收方可能调用模型并按自身权限执行任务。', 'Recipients may use model credits and act with their own permissions.')),
     // Compact Target, Permission & Posture Strip (Simple unified posture vs Expert full chips)
     (() => {
@@ -862,6 +871,9 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       const showTargetChips = isSimpleMode
         ? (activeTarget !== 'auto' || hasRunningSubagent || String(view.secInput || '').includes('@'))
         : (composerFocused || activeTarget !== 'auto' || hasRunningSubagent || String(view.secInput || '').includes('@'))
+      if (isSimpleMode && !composerFocused && !postureMenuOpen && !showTargetChips && !view.secPermMenuOpen) {
+        return null
+      }
       return h(
         'div',
         { className: 'dnb-sec-targets' },
