@@ -25,6 +25,7 @@ import {
   defaultChiefMemoryDir,
   listBuiltinMemoryItems,
 } from './external-memory-connectors.js'
+import { fuseAndRerankCandidates } from './memory-retrieval.js'
 
 const EMBEDDING_CACHE_CAP = 500
 export const PROFILE_SECTION_KEYS = ['salutation', 'communication', 'engineering', 'projects', 'traits']
@@ -309,19 +310,32 @@ export async function rerankBuiltinItemsWithEmbeddings(items = [], query = '', e
     if (!Array.isArray(qVec) || !qVec.length) return items
     const weight = Math.min(0.9, Math.max(0.1, Number(embCfg.weight) || 0.45))
 
-    const rescored = items.map((it, idx) => {
+    const vectorScores = new Map()
+    items.forEach((it, idx) => {
       const iVec = cache[itemKeys[idx]]?.vec
-      const vectorScore = Array.isArray(iVec) && iVec.length ? Math.max(0, cosineSimilarity(qVec, iVec)) : 0
-      const baseScore = Number(it.score) || 0
-      const blended = Number((baseScore + vectorScore * 4.5 * weight).toFixed(2))
-      return {
-        ...it,
-        vectorScore: Number(vectorScore.toFixed(3)),
-        score: blended,
-      }
+      const vs = Array.isArray(iVec) && iVec.length ? Math.max(0, cosineSimilarity(qVec, iVec)) : 0
+      const key = String(it?.id || `cand-${idx}`)
+      vectorScores.set(key, vs)
     })
-    rescored.sort((a, b) => (b.score || 0) - (a.score || 0))
-    return rescored
+
+    const fused = fuseAndRerankCandidates(items, q, {
+      topK: items.length,
+      minScore: 0,
+      enableMmr: true,
+      vectorScores,
+      lexWeight: 0.45,
+      graphWeight: 0.25,
+      vecWeight: Math.max(0.75, weight * 2.4),
+      includeAllOnMiss: true,
+    })
+
+    return fused.map((entry) => ({
+      ...entry.item,
+      vectorScore: entry.vectorScore,
+      agreementHit: entry.agreementHit,
+      mmrApplied: entry.mmrApplied,
+      score: entry.score,
+    }))
   } catch {
     return items
   }
@@ -1133,9 +1147,11 @@ export async function distillMemoryBatch({
       const cat = typeof row === 'object' && EXT_MEM_CATEGORIES.includes(row.category) ? row.category : ''
       const explicitScope = typeof row === 'object' && (row.scope === 'workspace' || row.scope === 'global') ? row.scope : ''
       const inferredScope = explicitScope || (projectKey && /(?:本项目|这个项目|本仓库|这个仓库|当前项目|当前仓库|此项目|此仓库|this\s+repo|this\s+project|this\s+workspace)/i.test(txt) ? 'workspace' : 'global')
+      const inferredOrigin = mode === 'llm' ? 'ai' : 'shared'
       const res = addBuiltinMemoryItem(txt, dir, {
         category: cat,
-        pinned: Boolean(typeof row === 'object' && row.pinned),
+        pinned: inferredOrigin === 'ai' ? false : Boolean(typeof row === 'object' && row.pinned),
+        origin: inferredOrigin,
         scope: inferredScope,
         projectKey,
         halfLifeDays: slot.decayHalfLifeDays || 21,

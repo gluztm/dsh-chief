@@ -106,6 +106,11 @@ export function createBoardStore(deps) {
    * the global anchor/settings. */
   const caches = new Map()
 
+  function normalizeLockKey(file) {
+    const resolved = path.resolve(String(file || ''))
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+  }
+
   function loadBoard(file) {
     file = file || boardFile()
     const entry = caches.get(file) || { mtime: -1, board: null }
@@ -116,7 +121,10 @@ export function createBoardStore(deps) {
       caches.set(file, { mtime: stat.mtimeMs, board })
       return board
     } catch (err) {
-      if (!err || err.code !== 'ENOENT') {
+      if (err && err.code === 'ENOENT') {
+        return entry.board && entry.mtime === -1 ? entry.board : emptyBoard()
+      }
+      if (err instanceof SyntaxError) {
         try {
           if (fs.existsSync(file)) {
             const bak = `${file}.corrupt.${Date.now()}.bak`
@@ -124,8 +132,12 @@ export function createBoardStore(deps) {
             console.warn('[dsh-chief] board file corrupted, backed up before reset:', bak, err && err.message ? err.message : err)
           }
         } catch {}
+        if (heldLocks.has(normalizeLockKey(file))) {
+          throw err
+        }
+        return entry.board && entry.mtime === -1 ? entry.board : emptyBoard()
       }
-      return entry.board && entry.mtime === -1 ? entry.board : emptyBoard()
+      throw err
     }
   }
 
@@ -204,8 +216,9 @@ export function createBoardStore(deps) {
    *  my own call stack". */
   function acquireBoardLock(file) {
     file = file || boardFile()
-    if (heldLocks.has(file)) return () => {}
-    const lock = file + '.lock'
+    const lockKey = normalizeLockKey(file)
+    if (heldLocks.has(lockKey)) return () => {}
+    const lock = path.resolve(String(file || '')) + '.lock'
     try {
       fs.mkdirSync(path.dirname(lock), { recursive: true })
     } catch {}
@@ -217,9 +230,9 @@ export function createBoardStore(deps) {
           fs.writeSync(fd, `${process.pid}:${threadId}`)
         } catch {}
         fs.closeSync(fd)
-        heldLocks.add(file)
+        heldLocks.add(lockKey)
         return () => {
-          heldLocks.delete(file)
+          heldLocks.delete(lockKey)
           try {
             fs.unlinkSync(lock)
           } catch {}
@@ -236,8 +249,8 @@ export function createBoardStore(deps) {
         if (!error || !CONTENDED_LOCK_CODES.has(code)) {
           // Best effort: an unwritable lock path must not fail every board write.
           // The rename alone is still atomic, so the only loss is serialisation.
-          heldLocks.add(file)
-          return () => heldLocks.delete(file)
+          heldLocks.add(lockKey)
+          return () => heldLocks.delete(lockKey)
         }
         if (Date.now() >= deadline) {
           // A wedged holder must not freeze the board for the rest of the
@@ -245,6 +258,7 @@ export function createBoardStore(deps) {
           try {
             fs.unlinkSync(lock)
           } catch {}
+          let lastRetryErr = error
           for (let retry = 0; retry < 2; retry += 1) {
             try {
               const fd = fs.openSync(lock, 'wx')
@@ -252,22 +266,24 @@ export function createBoardStore(deps) {
                 fs.writeSync(fd, `${process.pid}:${threadId}`)
               } catch {}
               fs.closeSync(fd)
-              heldLocks.add(file)
+              heldLocks.add(lockKey)
               return () => {
-                heldLocks.delete(file)
+                heldLocks.delete(lockKey)
                 try {
                   fs.unlinkSync(lock)
                 } catch {}
               }
-            } catch {
+            } catch (retryErr) {
+              lastRetryErr = retryErr
               sleepSync(2)
             }
           }
-          try {
-            console.warn('[dsh-chief] acquireBoardLock timed out after break-and-retry, falling back:', lock)
-          } catch {}
-          heldLocks.add(file)
-          return () => heldLocks.delete(file)
+          const timeoutErr = new Error(
+            `[dsh-chief] acquireBoardLock timed out after break-and-retry: ${lock}${lastRetryErr && lastRetryErr.code ? ` (${lastRetryErr.code})` : ''}`,
+          )
+          timeoutErr.code = 'ELOCKTIMEOUT'
+          timeoutErr.cause = lastRetryErr
+          throw timeoutErr
         }
         if (code === 'EEXIST') {
           try {

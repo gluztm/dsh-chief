@@ -1,6 +1,7 @@
 /**
  * External memory, TTS, pager, scenario preset, and UI skin schema normalizers.
  */
+import fs from 'node:fs'
 import path from 'node:path'
 
 export const DEFAULT_MANAGED_BUDGET_MAX_CALLS = 30
@@ -102,15 +103,43 @@ export function normalizeEnvVarName(raw) {
   return isAllowedCredentialEnvName(s) ? s : ''
 }
 
+function resolveRealPathWithAncestorFallback(targetPath) {
+  const abs = path.resolve(targetPath)
+  try {
+    return fs.realpathSync(abs)
+  } catch {
+    let cur = abs
+    const tail = []
+    while (true) {
+      const parent = path.dirname(cur)
+      if (parent === cur) return abs
+      tail.unshift(path.basename(cur))
+      cur = parent
+      try {
+        return path.join(fs.realpathSync(cur), ...tail)
+      } catch {
+        // Keep walking up until an existing ancestor is found
+      }
+    }
+  }
+}
+
+function matchesRestrictedVaultPath(resolved) {
+  if (!resolved || resolved === '/' || /^[a-z]:\/?$/.test(resolved)) return true
+  if (/^(?:[a-z]:)?\/(?:windows|program files(?: \(x86\))?|programdata)(?:\/|$)/i.test(resolved)) return true
+  if (/^\/(?:etc|proc|sys|dev|boot|bin|sbin|usr|lib|var\/run)(?:\/|$)/i.test(resolved)) return true
+  if (/\/(?:\.ssh|\.aws|\.gnupg|\.kube|credential[s]?|AppData\/Local\/Google\/Chrome\/User Data|AppData\/Roaming\/Microsoft\/Credentials)(?:\/|$)/i.test(resolved)) return true
+  return false
+}
+
 export function isUnsafeLocalVaultPath(rawDir) {
   const s = String(rawDir == null ? '' : rawDir).trim()
   if (!s) return false
   try {
-    const resolved = path.resolve(s).replace(/\\/g, '/').toLowerCase()
-    if (!resolved || resolved === '/' || /^[a-z]:\/?$/.test(resolved)) return true
-    if (/^(?:[a-z]:)?\/(?:windows|program files(?: \(x86\))?|programdata)(?:\/|$)/i.test(resolved)) return true
-    if (/^\/(?:etc|proc|sys|dev|boot|bin|sbin|usr|lib|var\/run)(?:\/|$)/i.test(resolved)) return true
-    if (/\/(?:\.ssh|\.aws|\.gnupg|\.kube|credential[s]?|AppData\/Local\/Google\/Chrome\/User Data|AppData\/Roaming\/Microsoft\/Credentials)(?:\/|$)/i.test(resolved)) return true
+    const lexical = path.resolve(s).replace(/\\/g, '/').toLowerCase()
+    if (matchesRestrictedVaultPath(lexical)) return true
+    const real = resolveRealPathWithAncestorFallback(s).replace(/\\/g, '/').toLowerCase()
+    if (matchesRestrictedVaultPath(real)) return true
   } catch {
     return true
   }

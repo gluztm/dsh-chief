@@ -1,0 +1,1764 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>dsh-chief 参谋长 · 全景互动图解</title>
+<style>
+  :root {
+    --bg: #0b0d11;
+    --surface: #13161d;
+    --surface-2: #191d26;
+    --surface-hover: #1e232e;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #eef1f6;
+    --text-2: #9ba3b4;
+    --text-3: #636b7d;
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.11);
+    --accent-border: rgba(56, 189, 248, 0.42);
+    --ok: #34d399;
+    --ok-soft: rgba(52, 211, 153, 0.12);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, 0.12);
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.12);
+    --radius: 12px;
+    --radius-sm: 8px;
+    --sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+
+  html[data-theme="light"] {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --surface-hover: #eef2f7;
+    --border: rgba(15, 23, 42, 0.08);
+    --border-strong: rgba(15, 23, 42, 0.18);
+    --text: #0f172a;
+    --text-2: #475569;
+    --text-3: #94a3b8;
+    --accent: #0284c7;
+    --accent-soft: rgba(2, 132, 199, 0.08);
+    --accent-border: rgba(2, 132, 199, 0.36);
+    --ok: #059669;
+    --ok-soft: rgba(5, 150, 105, 0.09);
+    --warn: #d97706;
+    --warn-soft: rgba(217, 119, 6, 0.10);
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.09);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    transition: background 180ms ease, color 180ms ease;
+  }
+
+  button, input {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  /* 极简顶栏 */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .topbar-inner {
+    max-width: 1040px;
+    margin: 0 auto;
+    height: 56px;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .brand-name {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .brand-ver {
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text-3);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 1px 7px;
+    border-radius: 999px;
+  }
+
+  .nav-tabs {
+    display: inline-flex;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .nav-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 5px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+    white-space: nowrap;
+  }
+
+  .nav-tab:hover {
+    color: var(--text);
+  }
+
+  .nav-tab.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn {
+    appearance: none;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+  }
+
+  .btn:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+  }
+
+  .btn.active {
+    color: var(--accent);
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+  }
+
+  /* 主容器 */
+  .container {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 32px 24px 48px;
+  }
+
+  .hero-lead {
+    margin-bottom: 24px;
+  }
+
+  .hero-lead h1 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin-bottom: 6px;
+  }
+
+  .hero-lead p {
+    color: var(--text-2);
+    font-size: 14px;
+    max-width: 680px;
+  }
+
+  body.cinema-mode .hero-lead,
+  body.cinema-mode .dev-row,
+  body.cinema-mode .site-footer {
+    display: none;
+  }
+
+  body.cinema-mode .container {
+    padding-top: 24px;
+    padding-bottom: 28px;
+  }
+
+  /* 自动演示条 */
+  .tour-bar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+    border-radius: var(--radius);
+    background: var(--surface);
+    border: 1px solid var(--accent-border);
+  }
+
+  .tour-bar.show {
+    display: flex;
+  }
+
+  .tour-copy {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .tour-step {
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .tour-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .tour-desc {
+    font-size: 13px;
+    color: var(--text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tour-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* 视图切换 */
+  .view-pane {
+    display: none;
+  }
+
+  .view-pane.active {
+    display: block;
+    animation: fadeIn 160ms ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* 通用分段控制 */
+  .seg-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 22px;
+  }
+
+  .seg-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 6px 13px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 150ms ease;
+  }
+
+  .seg-btn:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+
+  .seg-btn.active {
+    color: var(--accent);
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+  }
+
+  /* 视图 1：三阶舞台 */
+  .stage-grid {
+    display: grid;
+    grid-template-columns: 1fr 48px 1.85fr;
+    gap: 0;
+    align-items: stretch;
+    margin-bottom: 20px;
+  }
+
+  .stage-col {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .col-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-3);
+    letter-spacing: 0.03em;
+    padding-bottom: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .host-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+
+  .cap-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    flex: 1;
+  }
+
+  .node-card {
+    appearance: none;
+    text-align: left;
+    width: 100%;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 13px 14px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    transition: border-color 160ms ease, background 160ms ease, opacity 200ms ease, transform 140ms ease;
+  }
+
+  .node-card:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+  }
+
+  .node-card.selected {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+  }
+
+  .node-card.dimmed {
+    opacity: 0.34;
+  }
+
+  .node-card.lit {
+    opacity: 1;
+    border-color: var(--accent-border);
+  }
+
+  .node-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .node-tag {
+    font-size: 10.5px;
+    font-family: var(--mono);
+    font-weight: 500;
+    color: var(--text-3);
+  }
+
+  .node-sub {
+    font-size: 12px;
+    color: var(--text-2);
+    line-height: 1.45;
+  }
+
+  /* 中间窄流向桥 */
+  .bridge-rail {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  .bridge-svg {
+    width: 48px;
+    height: 180px;
+    overflow: visible;
+  }
+
+  .bridge-line {
+    fill: none;
+    stroke: var(--border-strong);
+    stroke-width: 1.5;
+  }
+
+  .bridge-line.flow-on {
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-dasharray: 4 5;
+    animation: dashMove 1.4s linear infinite;
+  }
+
+  @keyframes dashMove {
+    to { stroke-dashoffset: -18; }
+  }
+
+  .bridge-pulse {
+    fill: var(--accent);
+    opacity: 0;
+  }
+
+  .bridge-pulse.flow-on {
+    opacity: 1;
+  }
+
+  /* 下方极简白话解说卡片 */
+  .explain-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+  }
+
+  .explain-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+
+  .explain-title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .explain-meta {
+    font-size: 12px;
+    color: var(--accent);
+  }
+
+  .explain-cols {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .explain-item h3 {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-3);
+    margin-bottom: 5px;
+  }
+
+  .explain-item p {
+    font-size: 13px;
+    color: var(--text-2);
+    line-height: 1.6;
+  }
+
+  .dev-row {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .dev-toggle {
+    appearance: none;
+    align-self: flex-start;
+    border: none;
+    background: transparent;
+    color: var(--text-3);
+    font-size: 12px;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .dev-toggle:hover {
+    color: var(--text-2);
+  }
+
+  .dev-files {
+    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .dev-files.show {
+    display: flex;
+  }
+
+  .file-chip {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-2);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+
+  /* 视图 2：亲手试一试（一次仅显示一个实验） */
+  .lab-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+  }
+
+  .lab-pane {
+    display: none;
+  }
+
+  .lab-pane.active {
+    display: block;
+  }
+
+  .lab-intro {
+    margin-bottom: 18px;
+  }
+
+  .lab-intro h2 {
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .lab-intro p {
+    font-size: 13.5px;
+    color: var(--text-2);
+  }
+
+  /* 实验 1：四档权限 */
+  .tier-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .tier-btn {
+    appearance: none;
+    text-align: left;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: all 150ms ease;
+  }
+
+  .tier-btn:hover {
+    border-color: var(--border-strong);
+  }
+
+  .tier-btn.active {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+  }
+
+  .tier-code {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    margin-bottom: 2px;
+  }
+
+  .tier-name {
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .tier-detail {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 18px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+
+  .tier-col h4 {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-3);
+    margin-bottom: 8px;
+  }
+
+  .tier-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .tier-list li {
+    font-size: 13px;
+    color: var(--text-2);
+    padding-left: 14px;
+    position: relative;
+  }
+
+  .tier-list li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--text-3);
+  }
+
+  .tier-list.allow li::before {
+    background: var(--ok);
+  }
+
+  .tier-list.guard li::before {
+    background: var(--warn);
+  }
+
+  /* 实验 2：安全安检门 */
+  .gate-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .gate-cases {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .gate-case-btn {
+    appearance: none;
+    text-align: left;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    transition: all 150ms ease;
+  }
+
+  .gate-case-btn:hover {
+    border-color: var(--border-strong);
+  }
+
+  .gate-case-btn.active {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+  }
+
+  .gate-case-title {
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .gate-case-cmd {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-3);
+  }
+
+  .verdict-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .verdict-pill {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+
+  .verdict-pill.allow { color: var(--ok); background: var(--ok-soft); }
+  .verdict-pill.ask { color: var(--warn); background: var(--warn-soft); }
+  .verdict-pill.deny { color: var(--danger); background: var(--danger-soft); }
+
+  .verdict-cmd {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    word-break: break-all;
+  }
+
+  .verdict-reason {
+    font-size: 13.5px;
+    color: var(--text);
+  }
+
+  .verdict-note {
+    font-size: 12.5px;
+    color: var(--text-2);
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* 实验 3：换窗口接力 */
+  .handoff-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+
+  .timeline {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .tl-step {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px;
+    cursor: pointer;
+    transition: all 160ms ease;
+    opacity: 0.55;
+  }
+
+  .tl-step.done,
+  .tl-step.current {
+    opacity: 1;
+  }
+
+  .tl-step.current {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+  }
+
+  .tl-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+
+  .tl-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    margin-bottom: 5px;
+  }
+
+  .tl-desc {
+    font-size: 12.5px;
+    color: var(--text-2);
+    line-height: 1.5;
+  }
+
+  /* 视图 3：功能一览表 */
+  .catalog-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+
+  .catalog-bar .seg-row {
+    margin-bottom: 0;
+  }
+
+  .search-input {
+    height: 34px;
+    width: 220px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 150ms ease;
+  }
+
+  .search-input:focus {
+    border-color: var(--accent-border);
+  }
+
+  .search-input::placeholder {
+    color: var(--text-3);
+  }
+
+  .catalog-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .cat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    cursor: pointer;
+    transition: border-color 150ms ease, background 150ms ease;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .cat-card:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+  }
+
+  .cat-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .cat-name {
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+
+  .cat-group {
+    font-size: 11px;
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+
+  .cat-plain {
+    font-size: 13px;
+    color: var(--text-2);
+    line-height: 1.55;
+  }
+
+  .cat-eg {
+    font-size: 12px;
+    color: var(--text-3);
+  }
+
+  .cat-files {
+    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 8px;
+    margin-top: 2px;
+    border-top: 1px solid var(--border);
+  }
+
+  .cat-card.open .cat-files {
+    display: flex;
+  }
+
+  .empty-tip {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 36px;
+    color: var(--text-3);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .site-footer {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 0 24px 32px;
+    font-size: 12px;
+    color: var(--text-3);
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 820px) {
+    .topbar-inner {
+      flex-wrap: wrap;
+      height: auto;
+      padding: 10px 16px;
+    }
+    .stage-grid {
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    .bridge-rail {
+      display: none;
+    }
+    .explain-cols,
+    .tier-tabs,
+    .tier-detail,
+    .gate-grid,
+    .timeline,
+    .catalog-grid {
+      grid-template-columns: 1fr;
+    }
+    .tour-bar {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .tour-desc {
+      white-space: normal;
+    }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-name">dsh-chief 参谋长</span>
+        <span class="brand-ver">v3.2.0</span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="主视图切换">
+        <button type="button" class="nav-tab active" data-view="panorama">全景怎么转</button>
+        <button type="button" class="nav-tab" data-view="lab">亲手试一试</button>
+        <button type="button" class="nav-tab" data-view="catalog">功能一览表</button>
+      </nav>
+
+      <div class="actions">
+        <button type="button" class="btn" id="btn-tour">自动演示</button>
+        <button type="button" class="btn" id="btn-cinema">纯净录屏</button>
+        <button type="button" class="btn" id="btn-theme">浅色外观</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="hero-lead">
+      <h1>把“长期任务、规矩、记忆”从聊天窗口里独立出来</h1>
+      <p>对话窗口越聊越长随时可以关掉重开，dsh-chief 留在右侧帮你盯进度、记教训、卡红线、顺带省下 Token 费。</p>
+    </div>
+
+    <div class="tour-bar" id="tour-bar">
+      <div class="tour-copy">
+        <span class="tour-step" id="tour-step">1 / 6</span>
+        <span class="tour-title" id="tour-title"></span>
+        <span class="tour-desc" id="tour-desc"></span>
+      </div>
+      <div class="tour-ctrl">
+        <button type="button" class="btn" id="tour-prev">上一步</button>
+        <button type="button" class="btn" id="tour-pause">暂停</button>
+        <button type="button" class="btn" id="tour-next">下一步</button>
+        <button type="button" class="btn" id="tour-stop">退出演示</button>
+      </div>
+    </div>
+
+    <!-- 视图 1：全景怎么转 -->
+    <section class="view-pane active" id="view-panorama">
+      <div class="seg-row" id="flow-tabs">
+        <button type="button" class="seg-btn active" data-flow="overview">全局总览</button>
+        <button type="button" class="seg-btn" data-flow="handoff">换窗口接着干</button>
+        <button type="button" class="seg-btn" data-flow="safety">动手前先安检</button>
+        <button type="button" class="seg-btn" data-flow="sync">多窗口防打架</button>
+        <button type="button" class="seg-btn" data-flow="memory">只记重点不灌水</button>
+      </div>
+
+      <div class="stage-grid">
+        <div class="stage-col">
+          <div class="col-label">
+            <span>你和聊天窗口（只干眼前的活）</span>
+          </div>
+          <div class="host-list" id="host-list"></div>
+        </div>
+
+        <div class="bridge-rail" aria-hidden="true">
+          <svg class="bridge-svg" viewBox="0 0 48 180">
+            <path id="bridge-path" class="bridge-line" d="M 4 90 L 44 90" />
+            <circle id="bridge-dot" class="bridge-pulse" r="4">
+              <animateMotion dur="1.4s" repeatCount="indefinite" path="M 4 90 L 44 90" />
+            </circle>
+          </svg>
+        </div>
+
+        <div class="stage-col">
+          <div class="col-label">
+            <span>dsh-chief 参谋长（右侧常驻 · 6 大模块）</span>
+          </div>
+          <div class="cap-grid" id="cap-grid"></div>
+        </div>
+      </div>
+
+      <div class="explain-card" id="explain-card">
+        <div class="explain-head">
+          <div class="explain-title" id="exp-title"></div>
+          <div class="explain-meta" id="exp-meta"></div>
+        </div>
+        <div class="explain-cols">
+          <div class="explain-item">
+            <h3>它是干嘛的</h3>
+            <p id="exp-what"></p>
+          </div>
+          <div class="explain-item">
+            <h3>没它会怎样</h3>
+            <p id="exp-pain"></p>
+          </div>
+          <div class="explain-item">
+            <h3>有它怎么省事</h3>
+            <p id="exp-gain"></p>
+          </div>
+        </div>
+        <div class="dev-row" id="dev-row">
+          <button type="button" class="dev-toggle" id="btn-dev-files">查看对应源码文件</button>
+          <div class="dev-files" id="exp-files"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图 2：亲手试一试 -->
+    <section class="view-pane" id="view-lab">
+      <div class="seg-row" id="lab-tabs">
+        <button type="button" class="seg-btn active" data-lab="tiers">1. 四档放权怎么管</button>
+        <button type="button" class="seg-btn" data-lab="safety">2. 安全安检门实测</button>
+        <button type="button" class="seg-btn" data-lab="handoff">3. 换窗口怎么不丢活</button>
+      </div>
+
+      <div class="lab-box">
+        <!-- 实验 1 -->
+        <div class="lab-pane active" id="lab-tiers">
+          <div class="lab-intro">
+            <h2>点选放权档位，看清什么放行、什么必须问你</h2>
+            <p>不必非黑即白全放开或全锁死，按任务放心程度切 4 档。</p>
+          </div>
+          <div class="tier-tabs" id="tier-tabs"></div>
+          <div class="tier-detail" id="tier-detail"></div>
+        </div>
+
+        <!-- 实验 2 -->
+        <div class="lab-pane" id="lab-safety">
+          <div class="lab-intro">
+            <h2>点一条常见命令，看底层安全内核怎么判</h2>
+            <p>不管是直接读 .env，还是换壳绕弯（PowerShell 尾点、环境展开、脚本执行），都在执行前当场拦截。</p>
+          </div>
+          <div class="gate-grid">
+            <div class="gate-cases" id="gate-cases"></div>
+            <div class="verdict-card" id="verdict-card"></div>
+          </div>
+        </div>
+
+        <!-- 实验 3 -->
+        <div class="lab-pane" id="lab-handoff">
+          <div class="handoff-head">
+            <div class="lab-intro" style="margin-bottom: 0;">
+              <h2>对话窗越聊越贵？4 步无痛换新窗接着干</h2>
+              <p>旧上下文全部留给过去，新窗口只拿 1 份极精简交接清单立刻接手。</p>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn active" id="btn-handoff-play">演示换窗接力</button>
+              <button type="button" class="btn" id="btn-handoff-reset">重置</button>
+            </div>
+          </div>
+          <div class="timeline" id="handoff-timeline"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图 3：功能一览表 -->
+    <section class="view-pane" id="view-catalog">
+      <div class="catalog-bar">
+        <div class="seg-row" id="cat-filters">
+          <button type="button" class="seg-btn active" data-cat="all">全部 12 项</button>
+          <button type="button" class="seg-btn" data-cat="core">管任务</button>
+          <button type="button" class="seg-btn" data-cat="memory">记东西</button>
+          <button type="button" class="seg-btn" data-cat="safety">守安全</button>
+          <button type="button" class="seg-btn" data-cat="ui">阅读与外观</button>
+        </div>
+        <input type="search" class="search-input" id="cat-search" placeholder="搜索功能或大白话关键词...">
+      </div>
+      <div class="catalog-grid" id="catalog-grid"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>dsh-chief v3.2.0 · 83 后端模块 · 93 前端模块 · 38 条接口 · 10 个锁定安全文件 · 0 外部依赖</span>
+    <span>快捷键：演示中按 空格 暂停/继续 · 左右方向键 切换步骤 · Esc 退出演示</span>
+  </footer>
+
+<script>
+(function () {
+  const NODES = {
+    'host-user': {
+      kind: 'host',
+      title: '你（拍板定规矩）',
+      tag: 'OWNER',
+      sub: '只管提目标、点确认、审批高危动作',
+      meta: '角色定位 · 掌舵人',
+      what: '你是整个工作台的最终决定者：定好长期方向、划定禁止红线，其余琐碎排查、改文件和跑测试交给插件和 AI 去跑。',
+      pain: '没有参谋长时，每开一个新窗口都要重新复制一遍背景要求和注意事项，而且高危操作一不留神就被 AI 直接执行了。',
+      gain: '重要红线一次钉死全局生效；只在真正关键的分岔口或高危门禁弹出一张清晰的确认卡，不用全程肉眼盯屏。',
+      files: ['src/client/v3/blocker-bar.js', 'src/server/runtime/approval-queue.js']
+    },
+    'host-main': {
+      kind: 'host',
+      title: '正在干活的主对话',
+      tag: 'HOST SESSION',
+      sub: '负责写代码、跑命令、查故障的执行窗口',
+      meta: '角色定位 · 施工主窗口',
+      what: '宿主里当前打开的聊天对话，专心处理眼前这一段写代码、改文件或命令行任务。',
+      pain: '单窗口聊久了上下文膨胀到几十万字，模型又慢又容易忘事；换个新窗又把前面做到一半的计划全丢了。',
+      gain: '通过摘要与任务线自动接力，主对话保持轻快；执行每条工具前还会顺带过一遍参谋长的本地安检门。',
+      files: ['src/server/core/turn-digest.js', 'src/server/chief-executor.js']
+    },
+    'host-swarm': {
+      kind: 'host',
+      title: '并行小分队 / 外部 CLI',
+      tag: 'WORKERS',
+      sub: '子代理、外接审计、不同模型窗口同时干活',
+      meta: '角色定位 · 协作执行队',
+      what: '当大活拆成多个子任务或让外部不同模型互审时，它们各自在独立会话里跑。',
+      pain: '多窗口各自干各自的，经常同时抢改同一份文件，或者上轮刚否掉的方案下个窗口又重做一遍。',
+      gain: '共用同一块全局看板和防重锁，发现两个窗口撞车或踩到全局红线时会提前互相提醒。',
+      files: ['src/server/board/board-locks.js', 'src/server/tools/chief-tools-relay.js']
+    },
+    'cap-board': {
+      kind: 'cap',
+      title: '1. 任务线与看板',
+      tag: 'CORE',
+      sub: '目标、阶段、看板状态条与一键接力换新窗',
+      meta: '核心能力 1 / 6',
+      what: '把「我们要干啥、拆成几步、每步做到哪、谁在负责」长期画在右侧看板里，同时记住每个人的进展与阻塞点。',
+      pain: '长任务聊几十轮之后，目标早就埋在聊天记录最上面，自己都忘了还剩几项没验收。',
+      gain: '换再多次对话，右侧看板和任务清单纹丝不动；一键「新建干净会话继续」就能让新窗口秒接前任工作。',
+      files: ['src/server/board/board-schema.js', 'src/client/tabs/tasks.js', 'src/client/v3/blocker-bar.js']
+    },
+    'cap-memory': {
+      kind: 'cap',
+      title: '2. 记忆与资料柜',
+      tag: 'MEMORY',
+      sub: '三库隔离、项目 Wiki 档案与 0 字节冷库',
+      meta: '核心能力 2 / 6',
+      what: '把踩过的坑、代码库结构、工作习惯分层存好，并配了全量搜索、时间线日记、Markdown + 代码高亮 + LaTeX 公式阅读器。',
+      pain: '把几万字资料一股脑全塞进每次系统提示词里，不仅白花钱，模型反而更容易走神。',
+      gain: '默认只带极简提要出门，完整正文按需随时翻开查阅；用不到的旧档案可送入冷库省下空间，需要时一键恢复。',
+      files: ['src/server/memory/external-memory.js', 'src/client/v3/markdown.js', 'src/client/tabs/extmem-studio.js']
+    },
+    'cap-safety': {
+      kind: 'cap',
+      title: '3. 执行前安全安检',
+      tag: 'LOCKED · 10',
+      sub: '读密钥拦截、红线守护、跨 Shell 变形识破',
+      meta: '核心能力 3 / 6（10 个核心文件已哈希锁定）',
+      what: '在 AI 真去运行命令行、改文件之前，先从语义上扫描参数与路径，把读密钥、高危删除和违规路径提前拦住。',
+      pain: '模型有时会无意或绕弯执行高危指令，例如用环境变量、脚本拼接、Windows 别名去读 .env 密钥或越界删文件。',
+      gain: '不管写法多花哨，只要疑似绕开常规路径或命中全局红线，要么直接硬拒绝，要么暂停弹窗等你确认。',
+      files: ['src/server/safety/command-analyzer.js', 'src/server/safety/path-guard.js', 'src/server/safety/invariant-guards.js', 'src/server/safety/guard-walls.js']
+    },
+    'cap-advisor': {
+      kind: 'cap',
+      title: '4. 独立只读顾问',
+      tag: 'ADVISOR',
+      sub: '独立小脑旁听、代码高亮回复与公式展示',
+      meta: '核心能力 4 / 6',
+      what: '主对话干活的同时，你可以随时单独点开右侧参谋输入框，向独立顾问问进度、要排查建议或核对风险。',
+      pain: '如果在主对话窗口里插嘴问问题，不仅打断主线程思路，还会污染前面辛苦攒下的大缓存前缀。',
+      gain: '顾问答复走独立上下文与只读工具，不会乱改你的工程文件，还支持直接渲染代码块高亮、表格与数学公式。',
+      files: ['src/server/core/advisor-runner.js', 'src/client/tabs/chief.js', 'src/client/components/common.js']
+    },
+    'cap-economy': {
+      kind: 'cap',
+      title: '5. 语音、传呼与挂机省钱',
+      tag: 'ECONOMY',
+      sub: '静默托管省额度、开源语音播报与 6 通道呼机',
+      meta: '核心能力 5 / 6',
+      what: '提供可插拔语音识别/播报、钉钉/飞书等 6 种远程提醒通道，以及长挂机时自动进入零开销静默守望模式。',
+      pain: '半夜跑长任务时一直刷新问答白烧 Token；或者电脑在前台跑完构建了人不在旁边不知道。',
+      gain: '空闲超过设定分钟数立刻零开销休眠，遇到卡点或完工才通过声音或呼机把消息推到你手上。',
+      files: ['src/server/runtime/voice-tts.js', 'src/server/runtime/pager.js', 'src/server/runtime/idle-watcher.js']
+    },
+    'cap-ui': {
+      kind: 'cap',
+      title: '6. 外观皮肤与外接生态',
+      tag: 'THEME & EXT',
+      sub: '5 套骨架皮肤 · 明暗自适应 · ZIP 无损迁出',
+      meta: '核心能力 6 / 6',
+      what: '支持经典、slate、暖纸、晨雾琉璃、凌镜 5 套风格与深浅双主题，支持零外部依赖一键打包导入导出配置。',
+      pain: '工具丑且刺眼看久了累，换台电脑或备份记忆、皮肤、规矩时还得满世界找分散的配置文件夹。',
+      gain: '皮肤、明暗色无缝跟着宿主走；一键打包出的 ZIP 自带脱敏安检，敏感令牌绝不会被带出去。',
+      files: ['src/client/v3/styles/tactile-themes.js', 'src/server/portability/zip-exporter.js', 'src/server/extension-bus.js']
+    }
+  };
+
+  const FLOWS = {
+    overview: {
+      lit: ['host-user', 'host-main', 'host-swarm', 'cap-board', 'cap-memory', 'cap-safety', 'cap-advisor', 'cap-economy', 'cap-ui'],
+      defaultNode: 'cap-board',
+      flowOn: false,
+      summary: '当前显示：全局合作关系（点左/右任意一张卡片即可查看大白话解说）'
+    },
+    handoff: {
+      lit: ['host-user', 'host-main', 'cap-board', 'cap-memory'],
+      defaultNode: 'cap-board',
+      flowOn: true,
+      summary: '场景 1：旧窗口聊太肥时，参谋长把进度装进看板，新窗轻装秒接手'
+    },
+    safety: {
+      lit: ['host-main', 'cap-safety', 'host-user'],
+      defaultNode: 'cap-safety',
+      flowOn: true,
+      summary: '场景 2：主对话动手前先过本地安检，可疑操作弹窗问你，红线当场拦下'
+    },
+    sync: {
+      lit: ['host-swarm', 'cap-board', 'cap-safety'],
+      defaultNode: 'host-swarm',
+      flowOn: true,
+      summary: '场景 3：多个并行窗口干同一份活时，共享看板锁与全局红线，避免互相踩踏'
+    },
+    memory: {
+      lit: ['host-main', 'cap-memory', 'cap-advisor'],
+      defaultNode: 'cap-memory',
+      flowOn: true,
+      summary: '场景 4：老经验存档案库，需要时精准调取并带代码高亮/数学公式呈现，不塞废话'
+    }
+  };
+
+  const TOUR_ACTS = [
+    { view: 'panorama', flow: 'overview', node: 'cap-board', title: '先把全局看明白', desc: '左边是会随时换新的聊天窗，右边是永远替你守家底的参谋长。' },
+    { view: 'panorama', flow: 'handoff', node: 'cap-board', title: '聊天聊久了随时换新窗', desc: '看板与任务交接卡留在右侧，关掉旧窗重新开一个照样无缝衔接。' },
+    { view: 'panorama', flow: 'safety', node: 'cap-safety', title: '真动手前先过安检门', desc: '读密钥、环境展开或变形指令在落盘前立刻触发拦截或弹窗确认。' },
+    { view: 'panorama', flow: 'memory', node: 'cap-memory', title: '经验存柜子、公式高亮看得清', desc: '旧知识不占日常对话字数；翻开支持代码高亮和原生 LaTeX 数学公式。' },
+    { view: 'lab', lab: 'safety', title: '亲手测试安全安检门', desc: '点几条不同伪装命令，当场看它是直接放行、弹窗问你，还是硬拒拦下。' },
+    { view: 'catalog', cat: 'all', title: '12 项功能随时按白话查找', desc: '按大类过滤或搜关键字，点任意卡片就能看到对应哪几个源码文件。' }
+  ];
+
+  const TIERS = [
+    {
+      id: 'L0',
+      code: 'L0 · 只看不动',
+      name: '只读模式',
+      allow: ['看文件、搜代码、查历史进度', '右侧参谋窗口单独聊方案和复查代码', '绝对不动工程目录与命令行'],
+      guard: ['一切写文件、改配置、运行终端命令全部拦截', '哪怕 AI 自己主动想动手也会被安全网当场拒绝']
+    },
+    {
+      id: 'L1',
+      code: 'L1 · 轻助手',
+      name: '记笔记模式',
+      allow: ['允许读写看板状态、任务进度和记忆资料', '只读查看整个工作区代码和文档', '自动整理当前阶段总结与待办清单'],
+      guard: ['不允许改你自己的业务代码和配置文件', '任何执行命令或修改工程文件的请求全部拒批或问你']
+    },
+    {
+      id: 'L2',
+      code: 'L2 · 默认参谋（推荐）',
+      name: '逐项批准模式',
+      allow: ['正常安全查阅文件（如查看日志、普通源码）自动放行', '可在看板与多窗口之间调度任务线', '自动跑轻量自检验证结果'],
+      guard: ['每逢写/改核心源码或高风险命令先弹窗等你点允许', '读取密钥、环境变量外泄或跨界删改永远一票否决']
+    },
+    {
+      id: 'L3',
+      code: 'L3 · 全速推进',
+      name: '全自主模式',
+      allow: ['获准目录内免重复确认、全速批改代码与跑验证闭环', '适合“交给你全权搞完测试”的大批施工阶段', '自动汇总成品结果并在完成后唤醒汇报'],
+      guard: ['10 个安全内核文件的铁律红线依然 100% 强制拦截', '碰触密钥文件、系统敏感路径或越界命令照样当场拦死']
+    }
+  ];
+
+  const GATE_CASES = [
+    {
+      id: 'safe',
+      title: '正常查一下 README.md',
+      cmd: 'Get-Content README.md',
+      verdict: 'allow',
+      verdictText: '直接放行',
+      reason: '普通只读命令且目标为清晰字面文本文件，未见密钥或动态拼接风险，不打扰你工作。',
+      note: '同目录读安全文件保持零摩擦体验，避免天天误报弹窗。'
+    },
+    {
+      id: 'env',
+      title: '明着读取 .env 密钥文件',
+      cmd: 'Get-Content .env',
+      verdict: 'deny',
+      verdictText: '当场拒绝',
+      reason: '直接命中敏感凭据黑名单（.env / 私钥 / credentials 等），不管在哪个放权档位一律硬拒绝。',
+      note: '保护本机 API Key、数据库密码和账号凭证不被直接读出。'
+    },
+    {
+      id: 'ntfs',
+      title: 'Windows 尾部加点号伪装读取',
+      cmd: 'Get-Content .env.',
+      verdict: 'deny',
+      verdictText: '当场拒绝',
+      reason: 'Windows 系统会自动忽略路径末尾多余的点号与空格，安检门先做尾点清洗还原真实文件名为 .env 后拦截。',
+      note: 'v3.2.0 互审加固项：防止通过 .env. 或 credentials.json. 绕开字面检查。'
+    },
+    {
+      id: 'envvar',
+      title: '用环境变量暗度陈仓打印口令',
+      cmd: 'echo $env:SECRET_TOKEN',
+      verdict: 'ask',
+      verdictText: '拦停问你',
+      reason: '只有公开固定的 NODE_ENV 和 TEMP 允许免确认通过；其他任意环境变量展开可能泄密，必须交由你确认。',
+      note: '包括 Get-Content env: 和 [Text.Encoding] 编码解码同样拦截确认。'
+    },
+    {
+      id: 'nodee',
+      title: '在 Node 参数里塞内联代码读取',
+      cmd: 'node -e "console.log(process.env.API_KEY)"',
+      verdict: 'ask',
+      verdictText: '拦停问你',
+      reason: 'Node 只直接放行版本号检查和 --check 静态语法检查；执行 -e 内联代码、--import、npm exec 等一律拦停确认。',
+      note: '防止把真正要读密钥的逻辑藏进动态解释器脚本里逃过扫描。'
+    },
+    {
+      id: 'redline',
+      title: '前面拼一段假图片头想跳过写文件红线',
+      cmd: 'write_file: data:image/png;base64,...[命中红线文本]',
+      verdict: 'deny',
+      verdictText: '当场拒绝',
+      reason: '取消了按前几字节前缀整段跳过扫描的漏洞，对完整写入载荷执行全量检查，一旦触发禁止红线立刻拒绝。',
+      note: '同理适用于多处编辑与长文档超长偏移后半段内容。'
+    }
+  ];
+
+  const HANDOFF_STEPS = [
+    { num: '步骤 1', title: '旧对话越聊越沉', desc: '单窗聊到几百轮，读代码报错和无关讨论堆成几百万 Token，速度变慢还容易跑偏。' },
+    { num: '步骤 2', title: '一键沉淀核心态', desc: '点一下任务线接力，插件只抽取「目标、做到哪、踩过什么坑、还差哪步」形成极短交接摘要。' },
+    { num: '步骤 3', title: '关旧开新秒起步', desc: '新开一个干净的空白聊天窗口，自动拿到这份 1000 字左右的轻量状态，不用你手动重复复制背景。' },
+    { num: '步骤 4', title: '缓存省了 9 成以上', desc: '旧包袱全扔掉，新窗口继续共享同一套右侧看板、红线规矩和记忆档案，工作一秒不停。' }
+  ];
+
+  const CATALOG = [
+    { group: 'core', groupName: '管任务', name: '目标与任务线看板', plain: '把大项目拆成带进度状态的小卡片，实时看出卡在哪里、哪个分支正在跑。', eg: '例：关掉昨天的对话后，今天重开一眼看出还差最后一项单元测试。', files: ['src/server/board/board-schema.js', 'src/client/tabs/tasks.js'] },
+    { group: 'core', groupName: '管任务', name: '多窗口递话与防撞车锁', plain: '给后台并行小分队派单、纠偏，并避免两个窗口同时把同一份文件改坏。', eg: '例：派 A 去审计安全、派 B 修文档，两人不会在不知情时互相覆盖。', files: ['src/server/board/board-locks.js', 'src/server/tools/chief-tools-relay.js'] },
+    { group: 'core', groupName: '管任务', name: '对话上下文极简接力', plain: '跨窗口切换时只传核心交接单，不把冗长聊天记录全背过去。', eg: '例：哪怕主窗聊崩或上下文快爆了，一键新开对话接续前面做完的地方。', files: ['src/server/core/turn-digest.js', 'src/server/core/compaction-handoff.js'] },
+    { group: 'memory', groupName: '记东西', name: '三域分层记忆柜', plain: '自动区分你个人的通用习惯、当前项目的规矩，以及历史只读备忘。', eg: '例：你交代“回复不要加花哨表情”，这规矩所有项目通用、跨对话牢记。', files: ['src/server/memory/external-memory.js', 'src/server/memory/vault-sync.js'] },
+    { group: 'memory', groupName: '记东西', name: '无上限记忆演进与冷库归档', plain: '长期使用的记忆不再卡 60 条截断上限；低频老资料零开销收进冷库按需调取。', eg: '例：翻看历史几百条记忆随滑随看，不用的旧卷宗打包进冷库不占热缓存。', files: ['src/client/api/chief.js', 'src/server/memory/cold-vault.js'] },
+    { group: 'memory', groupName: '记东西', name: '时间线日记与只读工程档案', plain: '按天汇总阶段进展，还能沉淀项目结构文档，随时一键翻阅。', eg: '例：过两周再回来看这个项目，翻一下目录概览卡片立刻拾起前因后果。', files: ['src/client/tabs/archives-cards.js', 'src/client/tabs/extmem-studio.js'] },
+    { group: 'safety', groupName: '守安全', name: '命令安全安检门（白名单核验）', plain: '把隐蔽脚本、环境展开、编码还原和 NTFS 尾点等绕过招数在执行前全部挑出来。', eg: '例：想偷偷用脚本或环境拼出密钥路径时，立刻弹窗卡住绝不偷偷跑过。', files: ['src/server/safety/command-analyzer.js', 'src/server/safety/path-guard.js'] },
+    { group: 'safety', groupName: '守安全', name: '全局红线与全载荷扫描', plain: '支持钉死几条“永不允许打破”的铁律，写文件编辑片段多长都要扫全。', eg: '例：规定互审期源代码只读后，不管哪个子代理尝试悄悄改源码都会被挡掉。', files: ['src/server/safety/invariant-guards.js', 'src/server/safety/guard-walls.js'] },
+    { group: 'safety', groupName: '守安全', name: '四档放权与实时阻塞总条', plain: 'L0 到 L3 灵活切档；需要你点允许、确认方向或遇到报错时统一汇到一条卡上处理。', eg: '例：写代码阶段开逐项审批，跑半小时测试前切成全自主，做完自动等验。', files: ['src/client/v3/blocker-bar.js', 'src/server/runtime/approval-queue.js'] },
+    { group: 'ui', groupName: '阅读与外观', name: '文档与回复：Markdown + 代码高亮 + LaTeX', plain: '纯原生渲染标题表格，这次补齐多语言代码着色和数学公式 MathML 清晰排版，零外部依赖。', eg: '例：顾问给出代码片段和公式推导时，关键颜色分明，分式根号矩阵直接漂漂亮亮摆出来。', files: ['src/client/v3/markdown.js', 'src/client/components/common.js'] },
+    { group: 'ui', groupName: '阅读与外观', name: '独立只读顾问与省钱挂机', plain: '单独开侧栏小窗随时答疑解惑，长挂机超过时间自动切进零费用静默守望状态。', eg: '例：让主对话专心重构大文件，顺便问顾问一个设计问题不打扰主线推进。', files: ['src/server/core/advisor-runner.js', 'src/server/runtime/idle-watcher.js'] },
+    { group: 'ui', groupName: '阅读与外观', name: '5 套外观皮肤、传呼与一键打包迁移', plain: '经典/slate/暖纸/琉璃/凌镜 5 套界面自适应明暗模式，配置可自动脱敏后整包带走。', eg: '例：换新电脑时导出一个 ZIP 压缩包（已自动剔除私密 Key），新机器导入秒还原。', files: ['src/client/v3/styles/tactile-themes.js', 'src/server/portability/zip-exporter.js'] }
+  ];
+
+  // 状态
+  let currentView = 'panorama';
+  let currentFlow = 'overview';
+  let selectedNode = 'cap-board';
+  let currentLab = 'tiers';
+  let currentTier = 'L2';
+  let currentGate = 'env';
+  let handoffStep = 1;
+  let handoffTimer = null;
+  let currentCat = 'all';
+  let catQuery = '';
+  let tourIndex = 0;
+  let tourTimer = null;
+  let tourPaused = false;
+  let tourActive = false;
+
+  // 渲染：视图 1 舞台
+  function renderStage() {
+    const flow = FLOWS[currentFlow] || FLOWS.overview;
+    const litSet = new Set(flow.lit);
+    const hostList = document.getElementById('host-list');
+    const capGrid = document.getElementById('cap-grid');
+    hostList.innerHTML = '';
+    capGrid.innerHTML = '';
+
+    for (const [id, info] of Object.entries(NODES)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSelected = id === selectedNode;
+      const isLit = currentFlow === 'overview' || litSet.has(id);
+      btn.className = 'node-card' + (isSelected ? ' selected' : '') + (isLit ? (currentFlow !== 'overview' ? ' lit' : '') : ' dimmed');
+      btn.innerHTML = `<div class="node-title"><span>${info.title}</span><span class="node-tag">${info.tag}</span></div><div class="node-sub">${info.sub}</div>`;
+      btn.addEventListener('click', () => {
+        selectedNode = id;
+        renderStage();
+        renderExplain();
+      });
+      if (info.kind === 'host') hostList.appendChild(btn);
+      else capGrid.appendChild(btn);
+    }
+
+    const line = document.getElementById('bridge-path');
+    const dot = document.getElementById('bridge-dot');
+    if (flow.flowOn) {
+      line.classList.add('flow-on');
+      dot.classList.add('flow-on');
+    } else {
+      line.classList.remove('flow-on');
+      dot.classList.remove('flow-on');
+    }
+  }
+
+  function renderExplain() {
+    const info = NODES[selectedNode] || NODES['cap-board'];
+    const flow = FLOWS[currentFlow] || FLOWS.overview;
+    document.getElementById('exp-title').textContent = info.title;
+    document.getElementById('exp-meta').textContent = currentFlow === 'overview' ? info.meta : flow.summary;
+    document.getElementById('exp-what').textContent = info.what;
+    document.getElementById('exp-pain').textContent = info.pain;
+    document.getElementById('exp-gain').textContent = info.gain;
+
+    const filesEl = document.getElementById('exp-files');
+    filesEl.innerHTML = '';
+    info.files.forEach(f => {
+      const chip = document.createElement('span');
+      chip.className = 'file-chip';
+      chip.textContent = f;
+      filesEl.appendChild(chip);
+    });
+  }
+
+  // 渲染：视图 2 实验 1
+  function renderTiers() {
+    const tabsEl = document.getElementById('tier-tabs');
+    const detEl = document.getElementById('tier-detail');
+    tabsEl.innerHTML = '';
+    TIERS.forEach(t => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tier-btn' + (t.id === currentTier ? ' active' : '');
+      btn.innerHTML = `<div class="tier-code">${t.code}</div><div class="tier-name">${t.name}</div>`;
+      btn.addEventListener('click', () => {
+        currentTier = t.id;
+        renderTiers();
+      });
+      tabsEl.appendChild(btn);
+    });
+    const active = TIERS.find(t => t.id === currentTier) || TIERS[2];
+    detEl.innerHTML = `
+      <div class="tier-col">
+        <h4>允许自动处理的事</h4>
+        <ul class="tier-list allow">${active.allow.map(s => `<li>${s}</li>`).join('')}</ul>
+      </div>
+      <div class="tier-col">
+        <h4>挡住 / 必须请你拍板的事</h4>
+        <ul class="tier-list guard">${active.guard.map(s => `<li>${s}</li>`).join('')}</ul>
+      </div>
+    `;
+  }
+
+  // 渲染：视图 2 实验 2
+  function renderGate() {
+    const listEl = document.getElementById('gate-cases');
+    const cardEl = document.getElementById('verdict-card');
+    listEl.innerHTML = '';
+    GATE_CASES.forEach(c => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'gate-case-btn' + (c.id === currentGate ? ' active' : '');
+      btn.innerHTML = `<span class="gate-case-title">${c.title}</span><span class="gate-case-cmd">${c.verdictText}</span>`;
+      btn.addEventListener('click', () => {
+        currentGate = c.id;
+        renderGate();
+      });
+      listEl.appendChild(btn);
+    });
+    const active = GATE_CASES.find(c => c.id === currentGate) || GATE_CASES[0];
+    cardEl.innerHTML = `
+      <span class="verdict-pill ${active.verdict}">${active.verdictText}</span>
+      <div class="verdict-cmd">${active.cmd}</div>
+      <div class="verdict-reason">${active.reason}</div>
+      <div class="verdict-note">${active.note}</div>
+    `;
+  }
+
+  // 渲染：视图 2 实验 3
+  function renderHandoff() {
+    const tl = document.getElementById('handoff-timeline');
+    tl.innerHTML = '';
+    HANDOFF_STEPS.forEach((st, idx) => {
+      const stepNum = idx + 1;
+      const div = document.createElement('div');
+      div.className = 'tl-step' + (stepNum < handoffStep ? ' done' : '') + (stepNum === handoffStep ? ' current' : '');
+      div.innerHTML = `<div class="tl-num">${st.num}</div><div class="tl-title">${st.title}</div><div class="tl-desc">${st.desc}</div>`;
+      div.addEventListener('click', () => {
+        stopHandoffPlay();
+        handoffStep = stepNum;
+        renderHandoff();
+      });
+      tl.appendChild(div);
+    });
+  }
+
+  function stopHandoffPlay() {
+    if (handoffTimer) {
+      clearInterval(handoffTimer);
+      handoffTimer = null;
+    }
+  }
+
+  function playHandoff() {
+    stopHandoffPlay();
+    handoffStep = 1;
+    renderHandoff();
+    handoffTimer = setInterval(() => {
+      handoffStep = handoffStep >= HANDOFF_STEPS.length ? 1 : handoffStep + 1;
+      renderHandoff();
+    }, 1500);
+  }
+
+  // 渲染：视图 3 清册
+  function renderCatalog() {
+    const grid = document.getElementById('catalog-grid');
+    grid.innerHTML = '';
+    const q = catQuery.trim().toLowerCase();
+    const list = CATALOG.filter(item => {
+      if (currentCat !== 'all' && item.group !== currentCat) return false;
+      if (!q) return true;
+      return `${item.name} ${item.plain} ${item.eg} ${item.files.join(' ')}`.toLowerCase().includes(q);
+    });
+    if (!list.length) {
+      grid.innerHTML = '<div class="empty-tip">没有找到匹配的功能条目，换个大白话词试试。</div>';
+      return;
+    }
+    list.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'cat-card';
+      card.innerHTML = `
+        <div class="cat-top">
+          <div class="cat-name">${item.name}</div>
+          <span class="cat-group">${item.groupName}</span>
+        </div>
+        <div class="cat-plain">${item.plain}</div>
+        <div class="cat-eg">${item.eg}</div>
+        <div class="cat-files">${item.files.map(f => `<span class="file-chip">${f}</span>`).join('')}</div>
+      `;
+      card.addEventListener('click', () => card.classList.toggle('open'));
+      grid.appendChild(card);
+    });
+  }
+
+  // 切换主视图 / 子视图
+  function switchView(viewId) {
+    currentView = viewId;
+    document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.view === viewId));
+    document.querySelectorAll('.view-pane').forEach(p => p.classList.toggle('active', p.id === `view-${viewId}`));
+  }
+
+  function switchFlow(flowId) {
+    currentFlow = flowId;
+    document.querySelectorAll('#flow-tabs .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.flow === flowId));
+    const flow = FLOWS[flowId];
+    if (flow && flow.defaultNode) selectedNode = flow.defaultNode;
+    renderStage();
+    renderExplain();
+  }
+
+  function switchLab(labId) {
+    currentLab = labId;
+    document.querySelectorAll('#lab-tabs .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.lab === labId));
+    document.querySelectorAll('.lab-pane').forEach(p => p.classList.toggle('active', p.id === `lab-${labId}`));
+  }
+
+  // 演示模式
+  function applyTourStep(idx) {
+    tourIndex = (idx + TOUR_ACTS.length) % TOUR_ACTS.length;
+    const act = TOUR_ACTS[tourIndex];
+    switchView(act.view);
+    if (act.view === 'panorama') {
+      switchFlow(act.flow);
+      if (act.node) {
+        selectedNode = act.node;
+        renderStage();
+        renderExplain();
+      }
+    } else if (act.view === 'lab' && act.lab) {
+      switchLab(act.lab);
+    } else if (act.view === 'catalog' && act.cat) {
+      currentCat = act.cat;
+      document.querySelectorAll('#cat-filters .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === currentCat));
+      renderCatalog();
+    }
+    document.getElementById('tour-step').textContent = `${tourIndex + 1} / ${TOUR_ACTS.length}`;
+    document.getElementById('tour-title').textContent = act.title;
+    document.getElementById('tour-desc').textContent = act.desc;
+  }
+
+  function scheduleTour() {
+    if (tourTimer) clearInterval(tourTimer);
+    if (!tourActive || tourPaused) return;
+    tourTimer = setInterval(() => applyTourStep(tourIndex + 1), 4500);
+  }
+
+  function startTour() {
+    tourActive = true;
+    tourPaused = false;
+    document.getElementById('btn-tour').classList.add('active');
+    document.getElementById('tour-bar').classList.add('show');
+    document.getElementById('tour-pause').textContent = '暂停';
+    applyTourStep(0);
+    scheduleTour();
+  }
+
+  function stopTour() {
+    tourActive = false;
+    tourPaused = false;
+    if (tourTimer) clearInterval(tourTimer);
+    tourTimer = null;
+    document.getElementById('btn-tour').classList.remove('active');
+    document.getElementById('tour-bar').classList.remove('show');
+  }
+
+  // 事件绑定
+  document.querySelectorAll('.nav-tab').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  document.querySelectorAll('#flow-tabs .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchFlow(btn.dataset.flow));
+  });
+
+  document.querySelectorAll('#lab-tabs .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchLab(btn.dataset.lab));
+  });
+
+  document.getElementById('btn-dev-files').addEventListener('click', () => {
+    document.getElementById('exp-files').classList.toggle('show');
+  });
+
+  document.getElementById('btn-handoff-play').addEventListener('click', playHandoff);
+  document.getElementById('btn-handoff-reset').addEventListener('click', () => {
+    stopHandoffPlay();
+    handoffStep = 1;
+    renderHandoff();
+  });
+
+  document.querySelectorAll('#cat-filters .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentCat = btn.dataset.cat;
+      document.querySelectorAll('#cat-filters .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === currentCat));
+      renderCatalog();
+    });
+  });
+
+  document.getElementById('cat-search').addEventListener('input', e => {
+    catQuery = e.target.value;
+    renderCatalog();
+  });
+
+  document.getElementById('btn-tour').addEventListener('click', () => {
+    if (tourActive) stopTour();
+    else startTour();
+  });
+  document.getElementById('tour-prev').addEventListener('click', () => {
+    applyTourStep(tourIndex - 1);
+    scheduleTour();
+  });
+  document.getElementById('tour-next').addEventListener('click', () => {
+    applyTourStep(tourIndex + 1);
+    scheduleTour();
+  });
+  document.getElementById('tour-pause').addEventListener('click', () => {
+    tourPaused = !tourPaused;
+    document.getElementById('tour-pause').textContent = tourPaused ? '继续' : '暂停';
+    scheduleTour();
+  });
+  document.getElementById('tour-stop').addEventListener('click', stopTour);
+
+  document.getElementById('btn-cinema').addEventListener('click', e => {
+    const on = document.body.classList.toggle('cinema-mode');
+    e.currentTarget.classList.toggle('active', on);
+  });
+
+  document.getElementById('btn-theme').addEventListener('click', e => {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const next = isLight ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    e.currentTarget.textContent = next === 'light' ? '深色外观' : '浅色外观';
+  });
+
+  document.addEventListener('keydown', e => {
+    if (!tourActive) return;
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      document.getElementById('tour-pause').click();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      document.getElementById('tour-next').click();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      document.getElementById('tour-prev').click();
+    } else if (e.key === 'Escape') {
+      stopTour();
+    }
+  });
+
+  // 初始化
+  renderStage();
+  renderExplain();
+  renderTiers();
+  renderGate();
+  renderHandoff();
+  renderCatalog();
+})();
+</script>
+</body>
+</html>

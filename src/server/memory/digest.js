@@ -38,16 +38,16 @@ function boundsLines(board) {
   const pinSet = (col) => new Set(Array.isArray(pinned[col]) ? pinned[col].map(s => String(s).trim()) : [])
   const fmtItem = (col, s, limit = 75) => {
     const clean = String(s || '').trim()
-    return (pinSet(col).has(clean) ? '📌' : '') + clamp(clean, limit)
+    return (pinSet(col).has(clean) ? '[全局]' : '') + clamp(clean, limit)
   }
   const forbidden = Array.isArray(bounds.forbidden) ? bounds.forbidden.filter(Boolean) : []
   const allowed = Array.isArray(bounds.allowed) ? bounds.allowed.filter(Boolean) : []
   const notes = Array.isArray(bounds.notes) ? bounds.notes.filter(Boolean) : []
   if (!forbidden.length && !allowed.length && !notes.length) return []
-  const lines = ['⚖️ 当前生效边界（📌=全局定住跨任务铁律，其余为本任务边界；全体主子代理必须严守）：']
-  if (forbidden.length) lines.push('  🚫 禁止红线: ' + forbidden.slice(0, 6).map(s => fmtItem('forbidden', s)).join(' ； '))
-  if (allowed.length) lines.push('  ✅ 必做事项: ' + allowed.slice(0, 5).map(s => fmtItem('allowed', s)).join(' ； '))
-  if (notes.length) lines.push('  💡 边界注意: ' + notes.slice(0, 4).map(s => fmtItem('notes', s)).join(' ； '))
+  const lines = ['当前生效边界（[全局]=跨任务铁律，其余为本任务边界；全体主子代理必须严守）：']
+  if (forbidden.length) lines.push('  禁止红线: ' + forbidden.slice(0, 6).map(s => fmtItem('forbidden', s)).join(' ； '))
+  if (allowed.length) lines.push('  必做事项: ' + allowed.slice(0, 5).map(s => fmtItem('allowed', s)).join(' ； '))
+  if (notes.length) lines.push('  边界注意: ' + notes.slice(0, 4).map(s => fmtItem('notes', s)).join(' ； '))
   return lines
 }
 
@@ -149,16 +149,32 @@ function matchAgentTask(task, identity) {
   return false
 }
 
+function subagentRosterLines(extras) {
+  const identity = extras && extras.agentIdentity ? extras.agentIdentity : null
+  if (identity && identity.isChild) return []
+  const subagents = Array.isArray(extras && extras.subagents) ? extras.subagents : []
+  const children = subagents.filter(a => a && a.name !== 'lead' && a.verifiedInstance !== false && !a.stale && a.status !== 'stale')
+  if (!children.length) return []
+  const running = children.filter(a => a.status === 'running')
+  const idle = children.filter(a => a.status !== 'running')
+  const shown = [...running.slice(0, 5), ...idle.slice(0, Math.max(0, 4 - running.length))]
+  const summary = shown.map(a => {
+    const tag = a.status === 'running' ? '[运行]' : a.status === 'inactive' ? '[空闲]' : '[异常]'
+    return tag + shortAgentLabel(a.name) + (a.taskId ? '(#' + a.taskId + ')' : '')
+  }).join(' · ')
+  const restCount = Math.max(0, children.length - shown.length)
+  return ['子代理团队 (' + running.length + ' 运行中 / 共 ' + children.length + ' 个): ' + summary + (restCount > 0 ? ' · 另有 ' + restCount + ' 个空闲成员' : '')]
+}
+
 function subagentHeaderLines(board, extras) {
   const lines = []
   const identity = extras && extras.agentIdentity ? extras.agentIdentity : null
-  const subagents = Array.isArray(extras && extras.subagents) ? extras.subagents : []
   const tasks = Array.isArray(board && board.tasks) ? board.tasks : []
   const byId = new Map(tasks.map(t => [t.id, t]))
 
   if (identity && identity.isChild) {
     lines.push(
-      '🤖 子代理协同身份: 你是子代理 `' + identity.self + '`（上级 `' + (identity.parent || 'lead') + '`，与主代理共享同一份根任务图）。',
+      '子代理协同身份: 你是子代理 `' + identity.self + '`（上级 `' + (identity.parent || 'lead') + '`，与主代理共享同一份根任务图）。',
     )
     const mine = tasks.filter(t => matchAgentTask(t, identity))
     if (mine.length) {
@@ -168,7 +184,7 @@ function subagentHeaderLines(board, extras) {
           .filter(dep => dep && dep.evidence)
           .map(dep => '#' + dep.id + ':' + clamp(dep.evidence, 60))
         lines.push(
-          '  🎯 指派给你的任务: [' + t.status + '] #' + t.id + ' ' + clamp(t.title, 70)
+          '  指派给你的任务: [' + t.status + '] #' + t.id + ' ' + clamp(t.title, 70)
             + (t.intent ? ' | 意图: ' + clamp(t.intent, 70) : '')
             + (upEvidences.length ? ' | 上游成果: ' + upEvidences.join(' ; ') : ''),
         )
@@ -179,23 +195,10 @@ function subagentHeaderLines(board, extras) {
     } else {
       lines.push('  ↳ 【强制协同纪律】进展变化必须调 chief_board 更新任务与 evidence；跨代理传话必须调 mail.send；工作中撞墙或发现新禁区必须调 bounds.propose 上报助手！')
     }
-  } else if (subagents.length > 0) {
-    const children = subagents.filter(a => a && a.name !== 'lead' && a.verifiedInstance !== false && !a.stale && a.status !== 'stale')
-    if (children.length > 0) {
-      const running = children.filter(a => a.status === 'running')
-      const idle = children.filter(a => a.status !== 'running')
-      const shown = [...running.slice(0, 5), ...idle.slice(0, Math.max(0, 4 - running.length))]
-      const summary = shown.map(a => {
-        const icon = a.status === 'running' ? '🟢' : a.status === 'inactive' ? '⏸' : '⚠'
-        return icon + shortAgentLabel(a.name) + (a.taskId ? '(#' + a.taskId + ')' : '')
-      }).join(' · ')
-      const restCount = Math.max(0, children.length - shown.length)
-      lines.push('🤖 子代理团队 (' + running.length + ' 运行中 / 共 ' + children.length + ' 个): ' + summary + (restCount > 0 ? ' · 另有 ' + restCount + ' 个空闲成员' : ''))
-    }
   }
   const squad = extras && extras.bubbleSquad ? extras.bubbleSquad : null
   if (extras && Number(extras.linkedPeersCount) > 0) {
-    lines.push('📡 跨窗口协同已开启: 已与 ' + extras.linkedPeersCount + ' 个外部主对话窗口互通，可用 chief_board({ action: "mail.send", target, text }) 跨对话递话（target 见下方联动对话）。跨会话发起挑战/任务请直接发给目标会话名或 ID（对方 lead），勿只发 "chief"（chief 仅通知本会话助手）；指向对方子代理须写「对方会话名/子代理名」。')
+    lines.push('跨窗口协同已开启: 已与 ' + extras.linkedPeersCount + ' 个外部主对话窗口互通，可用 chief_board({ action: "mail.send", target, text }) 跨对话递话（target 见下方联动对话）。跨会话发起挑战/任务请直接发给目标会话名或 ID（对方 lead），勿只发 "chief"（chief 仅通知本会话助手）；指向对方子代理须写「对方会话名/子代理名」。')
   }
   const enrolledHarnesses = squad && Array.isArray(squad.enrolledHarnesses) ? squad.enrolledHarnesses : []
   if (enrolledHarnesses.length) {
@@ -203,7 +206,7 @@ function subagentHeaderLines(board, extras) {
       const flag = h.running ? '运行中' : (h.configured ? '直连就绪' : '已安装待检')
       return (h.label || h.provider) + '(target="' + h.provider + '", ' + flag + ')'
     }).join(' · ')
-    lines.push('🧩 水泡外协 Harness (' + enrolledHarnesses.length + ' 编入' + (squad.locked ? ' · 🔒已锁编队' : '') + '): ' + harnessDesc + ' —— 可调 chief_board({ action: "mail.send", target, text }) 直接派单调用。')
+    lines.push('水泡外协 Harness (' + enrolledHarnesses.length + ' 编入' + (squad.locked ? ' · 已锁编队' : '') + '): ' + harnessDesc + ' —— 可调 chief_board({ action: "mail.send", target, text }) 直接派单调用。')
   }
   const standbyCount = squad ? Number(squad.standbySessionsCount) || 0 : 0
   const availHarnesses = squad && Array.isArray(squad.availableHarnesses) ? squad.availableHarnesses : []
@@ -213,7 +216,7 @@ function subagentHeaderLines(board, extras) {
     if (availHarnesses.length > 0) {
       parts.push(availHarnesses.length + ' 个已装待命 Harness(' + availHarnesses.slice(0, 4).map(h => h.provider).join('/') + ')')
     }
-    lines.push('🪑 队外待命探测: 本机另有 ' + parts.join('、') + '；编队状态可调 team.list / mail.inbox 查询。')
+    lines.push('队外待命探测: 本机另有 ' + parts.join('、') + '；编队状态可调 team.list / mail.inbox 查询。')
   }
   return lines
 }
@@ -276,24 +279,24 @@ function taskLines(board, limit) {
       ? ' [等 ' + unresolvedDeps.join(',') + ']'
       : ''
     const unverified = (Array.isArray(task.assumptions) ? task.assumptions : []).filter(a => !a.verified).length
-    const assumMark = unverified > 0 ? ' ⚠' + unverified + '假设' : ''
+    const assumMark = unverified > 0 ? ' [' + unverified + '未验假设]' : ''
     lines.push('  [' + task.status + (task.priority === 'high' ? '!' : '') + '] #' + task.id + ' ' + clamp(task.title, 72) + owner + parentMark + deps + assumMark)
   }
   if (open.length > shown.length) lines.push('  …还有 ' + (open.length - shown.length) + ' 条，用 chief_board snapshot 取全量')
   if (ready.length) {
-    lines.push('  🔓 前置依赖已全部完成，可立即解锁：' + ready.slice(0, 3).map(task => '#' + task.id + ' ' + clamp(task.title, 34)).join(' · ')
+    lines.push('  前置依赖已全部完成，可立即解锁：' + ready.slice(0, 3).map(task => '#' + task.id + ' ' + clamp(task.title, 34)).join(' · ')
       + ' —— 调 task.dispatch 派发或 task.update 改 doing')
   }
   if (dispatchable.length) {
-    lines.push('  🚀 就绪可并行派发节点 (' + dispatchable.length + ' 个)：' + dispatchable.slice(0, 4).map(t => '#' + t.id + ' ' + clamp(t.title, 28) + (t.owner ? '(@' + t.owner + ')' : '')).join(' · ')
+    lines.push('  就绪可并行派发节点 (' + dispatchable.length + ' 个)：' + dispatchable.slice(0, 4).map(t => '#' + t.id + ' ' + clamp(t.title, 28) + (t.owner ? '(@' + t.owner + ')' : '')).join(' · ')
       + ' —— 可用 chief_board({ action: "task.dispatch", id, agent }) 一键派给子代理')
   }
   if (parentReady.length) {
-    lines.push('  📦 子任务已全部完成，父任务可收尾：' + parentReady.slice(0, 3).map(task => '#' + task.id + ' ' + clamp(task.title, 34)).join(' · ')
+    lines.push('  子任务已全部完成，父任务可收尾：' + parentReady.slice(0, 3).map(task => '#' + task.id + ' ' + clamp(task.title, 34)).join(' · ')
       + ' —— 用 task.update 把父任务标 done 并汇总 evidence')
   }
   if (staleTodo.length) {
-    lines.push('  ⏰ 以下 todo 已停留超过 10 分钟未动：' + staleTodo.slice(0, 3).map(task => '#' + task.id + ' ' + clamp(task.title, 34)).join(' · ')
+    lines.push('  以下 todo 已停留超过 10 分钟未动：' + staleTodo.slice(0, 3).map(task => '#' + task.id + ' ' + clamp(task.title, 34)).join(' · ')
       + ' —— 认领/派发/删除，别让它挂着')
   }
   lines.push('  ↳ 长链改码/跑测每跨过一个里程碑步骤，顺手调 chief_board({ action: "task.update" | "cursor.set" }) 同步一次，避免看板长期滞后。')
@@ -325,25 +328,24 @@ function cursorLines(board) {
   if (blocked) lines.push('  卡在: ' + blocked)
   if (at) {
     const hours = Math.floor((Date.now() - new Date(cursor.at).getTime()) / 3600000)
-    if (hours >= 2) lines.push('  ⚠ 断点已停留超过 2 小时未更新，确认一下是不是该更新 cursor.set 了')
+    if (hours >= 2) lines.push('  [注意] 断点已停留超过 2 小时未更新，确认一下是不是该更新 cursor.set 了')
   }
   return lines
 }
 
-function linkedPeersLines(extras, limit = 4) {
+function linkedPeersLines(extras, limit = 4, opts = {}) {
   const peers = extras && Array.isArray(extras.linkedPeersProgress) ? extras.linkedPeersProgress : []
   if (!peers.length) return []
+  const includeLiveTag = opts.includeLiveTag !== false
   const pulseList = extras && Array.isArray(extras.liveSessionsPulse) ? extras.liveSessionsPulse : []
   const pulseBySid = new Map(pulseList.filter(s => s && s.sessionId).map(s => [s.sessionId, s]))
   const shown = peers.slice(0, limit)
-  const lines = ['🌐 协同网络共享进度（当前联动 ' + peers.length + ' 个主对话 · 退出协同后自动清零）：']
+  const lines = ['协同网络共享进度（当前联动 ' + peers.length + ' 个主对话 · 退出协同后自动清零）：']
   for (const p of shown) {
     const label = clamp(p.name || ownerName(p.rootId), 26)
     const tgt = p.rootId ? ' target="' + clamp(String(p.rootId), 36) + '"' : ''
-    const live = p.rootId ? pulseBySid.get(p.rootId) : null
-    const liveTag = live && live.running
-      ? ' 🟢运行中' + (live.lastTool ? '(' + clamp(live.lastTool, 20) + ')' : '')
-      : ''
+    const live = includeLiveTag && p.rootId ? pulseBySid.get(p.rootId) : null
+    const liveTag = live && live.running ? ' [运行中]' : ''
     const obj = p.objective ? '目标=' + clamp(p.objective, 52) : '暂无总目标'
     const counts = '任务 ' + (Number(p.doneCount) || 0) + '完/' + (Number(p.doingCount) || 0) + '做/' + (Number(p.blockedCount) || 0) + '阻'
     const cur = p.cursorStep ? ' · 断点=' + clamp(p.cursorStep, 36) : ''
@@ -360,7 +362,7 @@ function liveSessionsLines(extras, limit = 5) {
   const running = list.filter(s => s && s.running)
   if (!running.length) return []
   const shown = running.slice(0, limit)
-  const lines = ['🟢 本机正在运行的其他会话（共 ' + running.length + ' 个在跑 · 跨窗协同可经由「协同」页互联后 mail.send）：']
+  const lines = ['本机正在运行的其他会话（共 ' + running.length + ' 个在跑 · 跨窗协同可经由「协同」页互联后 mail.send）：']
   for (const s of shown) {
     const label = clamp(s.title || ownerName(s.sessionId), 26)
     const sidPart = s.sessionId ? ' | id=' + clamp(String(s.sessionId), 36) : ''
@@ -391,7 +393,7 @@ function takenOutArchiveLines(extras, limit, budget) {
     const tokLabel = Number.isFinite(Number(extras && extras.desktopUsedTokens)) && Number(extras.desktopUsedTokens) > 0
       ? ` · ${Number(extras.desktopUsedTokens)}/2400 Tokens`
       : ''
-    const header = `📌 桌面在读档案（主代理与助手同看 · 唯一正文注入源 · ${taken.length} 份${tokLabel}）:`
+    const header = `桌面在读档案（主代理与助手同看 · 唯一正文注入源 · ${taken.length} 份${tokLabel}）:`
     const build = perItem =>
       [header].concat(
         shown.map(item => {
@@ -410,7 +412,7 @@ function takenOutArchiveLines(extras, limit, budget) {
   }
   if (hooks.length) {
     const shownHooks = hooks.slice(0, 6)
-    linesOut.push('🪝 本局档案柜可用钩子（助手已整理 · 需看正文请调 chief_board({ action: "archive.pull", id: "档案ID" }) 拉出）：')
+    linesOut.push('本局档案柜可用钩子（助手已整理 · 需看正文请调 chief_board({ action: "archive.pull", id: "档案ID" }) 拉出）：')
     for (const hItem of shownHooks) {
       const kws = Array.isArray(hItem.hookKeywords) && hItem.hookKeywords.length
         ? ' ' + hItem.hookKeywords.slice(0, 4).map(k => '#' + clamp(k, 14)).join(' ')
@@ -478,22 +480,23 @@ function teamTaskLines(tasks, max) {
 function chiefPostureLine(permissionMode) {
   const mode = String(permissionMode || 'advisor').trim()
   if (mode === 'advisor' || mode === 'read-only') {
-    return '🛡️ 权限 posture=L0 顾问模式 (advisor · 只读默认)：只观察、只分析、只建议；禁改工作区与工作流；需要更高助手协同请调 chief_board({ action: "permission.request", targetMode: "assistant|strategist|chief", reason })。'
+    return '权限 posture=L0 顾问模式 (advisor · 只读默认)：只观察、只分析、只建议；禁改工作区与工作流；需要更高助手协同请调 chief_board({ action: "permission.request", targetMode: "assistant|strategist|chief", reason })。'
   }
   if (mode === 'assistant') {
-    return '🛡️ 权限 posture=L1 助手模式 (assistant)：允许维护看板/记忆/档案；不改项目工作区、不接管主子代理工作流；如需授权请调 chief_board({ action: "permission.request" })。'
+    return '权限 posture=L1 助手模式 (assistant)：允许维护看板/记忆/档案；不改项目工作区、不接管主子代理工作流；如需授权请调 chief_board({ action: "permission.request" })。'
   }
   if (mode === 'strategist' || mode === 'workspace-write' || mode === 'auto-review') {
-    return '🛡️ 权限 posture=L2 参谋模式 (strategist · 逐项授权)：可申请改工作区与调主/子代理工作流，每项受控操作需用户弹窗「允许本次操作」后执行，严守禁止红线。'
+    return '权限 posture=L2 参谋模式 (strategist · 逐项授权)：可申请改工作区与调主/子代理工作流，每项受控操作需用户弹窗「允许本次操作」后执行，严守禁止红线。'
   }
-  return '🛡️ 权限 posture=L3 参谋长模式 (chief · 已主动确认风险)：助手拥有最高自主实权（全盘读写、测试命令、切换/协调主子代理与压缩）；主模型/子代理严守安全防护硬规则与禁止红线。'
+  return '权限 posture=L3 参谋长模式 (chief · 已主动确认风险)：助手拥有最高自主实权（全盘读写、测试命令、切换/协调主子代理与压缩）；主模型/子代理严守安全防护硬规则与禁止红线。'
 }
 
-const VOLATILE_DIGEST_SECTIONS = new Set(['活跃会话', '交接痕迹'])
+const VOLATILE_DIGEST_SECTIONS = new Set(['活跃会话', '子代理运行态', '记忆', '交接痕迹'])
 
 /**
  * Render board digest into full text + structured substantive sections for incremental delta injection.
- * Volatile sections (`活跃会话`, `交接痕迹`) are included in `fullText` but excluded from `substantiveHash`.
+ * Volatile sections (`活跃会话`, `子代理运行态`, `记忆`, `交接痕迹`) are included in `fullText`
+ * after all substantive sections so they neither shift truncation nor trigger hash-churn reinjections.
  */
 export function renderDigestParts(board, extras) {
   try {
@@ -507,7 +510,7 @@ export function renderDigestParts(board, extras) {
     if (extras && extras.missionMeta && extras.missionMeta.isMapped) {
       const mm = extras.missionMeta
       const stSuffix = mm.status && mm.status !== 'active' ? ' (' + mm.status + ')' : ''
-      const mLine = '🧵 任务线：「' + clamp(mm.title || mm.missionId, 40) + '」· 第 ' + (Number(mm.generation) || 1) + ' 段对话' + stSuffix
+      const mLine = '任务线：「' + clamp(mm.title || mm.missionId, 40) + '」· 第 ' + (Number(mm.generation) || 1) + ' 段对话' + stSuffix
       head.push(mLine)
       metaLines.push(mLine)
     }
@@ -528,7 +531,7 @@ export function renderDigestParts(board, extras) {
 
     const blockerTasks = (Array.isArray(board.tasks) ? board.tasks : []).filter(t => t.status === 'blocked')
     const blockerLine = blockerTasks.length
-      ? '⛔ 未解阻塞 ' + blockerTasks.length + ' 条：' + blockerTasks.slice(0, 3).map(t => '#' + t.id + ' ' + clamp(t.title, 50)).join(' · ')
+      ? '未解阻塞 ' + blockerTasks.length + ' 条：' + blockerTasks.slice(0, 3).map(t => '#' + t.id + ' ' + clamp(t.title, 50)).join(' · ')
       : ''
     if (blockerLine) head.push(blockerLine)
 
@@ -542,12 +545,16 @@ export function renderDigestParts(board, extras) {
 
     const unreadNotes = (Array.isArray(board.notes) ? board.notes : []).filter(note => !(note.readBy || []).length)
     const unreadLine = unreadNotes.length
-      ? '📬 未读笔记 ' + unreadNotes.length + ' 条：' + unreadNotes.slice(0, 3).map(n => clamp(n.title || n.body.slice(0, 24), 30)).join(' · ') + (unreadNotes.length > 3 ? ' 等' : '') + '（note.read 打开即标记已读）'
+      ? '未读笔记 ' + unreadNotes.length + ' 条：' + unreadNotes.slice(0, 3).map(n => clamp(n.title || n.body.slice(0, 24), 30)).join(' · ') + (unreadNotes.length > 3 ? ' 等' : '') + '（note.read 打开即标记已读）'
       : ''
 
-    const sections = [
-      { key: '协同进度', build: () => linkedPeersLines(extras, 4), hold: 0 },
-      { key: '活跃会话', build: () => liveSessionsLines(extras, 5), hold: 0 },
+    const substantiveSections = [
+      {
+        key: '协同进度',
+        build: () => linkedPeersLines(extras, 4, { includeLiveTag: true }),
+        stableBuild: () => linkedPeersLines(extras, 4, { includeLiveTag: false }),
+        hold: 0,
+      },
       { key: '规划', build: () => planLines(board, 6), hold: ANCHOR_RESERVE },
       { key: '断点', build: () => cursorLines(board), hold: ANCHOR_RESERVE },
       { key: '待办', build: () => taskLines(board, 10), hold: ANCHOR_RESERVE },
@@ -561,6 +568,11 @@ export function renderDigestParts(board, extras) {
         key: '锚点',
         build: room => anchorLines(board, 3, Math.min(ANCHOR_BUDGET, Math.max(180, room - tailReserve))),
       },
+    ]
+
+    const volatileSections = [
+      { key: '子代理运行态', build: () => subagentRosterLines(extras) },
+      { key: '活跃会话', build: () => liveSessionsLines(extras, 5) },
       { key: '记忆', build: () => (hideMemory ? [] : memoryLines(board, 3)) },
       { key: '交接痕迹', build: () => logLines(board, 3) },
     ]
@@ -576,20 +588,21 @@ export function renderDigestParts(board, extras) {
     ]
 
     let used = head.join('\n').length
-    for (const section of sections) {
-      const hold = hasAnchors ? section.hold || 0 : 0
+    const applySection = (section) => {
+      const isVolatile = VOLATILE_DIGEST_SECTIONS.has(section.key)
+      const hold = (!isVolatile && hasAnchors) ? section.hold || 0 : 0
       const rawRoom = DIGEST_BUDGET - used - hold
-      const room = (section.key === '协同进度' && rawRoom < 260) ? 260 : rawRoom
+      const room = ((section.key === '协同进度' || section.key === '活跃会话') && rawRoom < 260) ? 260 : rawRoom
       if (room < 80) {
         dropped.push(section.key)
-        continue
+        return
       }
       const lines = section.build(room)
       if (!lines.length) {
-        if (!VOLATILE_DIGEST_SECTIONS.has(section.key)) {
+        if (!isVolatile) {
           substantiveParts.push({ key: section.key, text: '' })
         }
-        continue
+        return
       }
       let block = lines.join('\n')
       if (block.length > room) {
@@ -597,11 +610,22 @@ export function renderDigestParts(board, extras) {
         dropped.push(section.key + '（截断）')
       }
       body.push(block)
-      if (!VOLATILE_DIGEST_SECTIONS.has(section.key)) {
-        substantiveParts.push({ key: section.key, text: block })
+      if (!isVolatile) {
+        let stableBlock = block
+        if (typeof section.stableBuild === 'function') {
+          const stableLines = section.stableBuild(room)
+          stableBlock = stableLines.join('\n')
+          if (stableBlock.length > room) {
+            stableBlock = stableBlock.slice(0, room - 24) + '\n  …（' + section.key + '已截断）'
+          }
+        }
+        substantiveParts.push({ key: section.key, text: stableBlock })
       }
       used += block.length + 1
     }
+
+    for (const section of substantiveSections) applySection(section)
+    for (const section of volatileSections) applySection(section)
 
     if (!body.length && !board.objective) {
       const emptyTip = '板子尚空：启动多步工作前必须先调 chief_board({ action: "graph.plan", objective, tasks }) 建立分层任务图（写明 parentId、blockedBy 与负责 subagent）。'
@@ -619,7 +643,7 @@ export function renderDigestParts(board, extras) {
       + '  3. 仅在真正撞墙且确认无解（或用户明确要求记下规矩）时，才调用 chief_board({ action: "bounds.propose", field: "forbidden"|"allowed"|"notes", item: "简明条文", reason: "原因" }) 呈交确认；切勿把日常小问题或开发细节动辄上报成禁止红线。\n'
       + '  4. 关键关口自主会诊与正向求助（顾问把关）：涉及多文件改动/核心结构改造动刀前（before_edit）、连续两轮排查未突破（stuck）、准备推翻原方案改道（pivot）或宣称复杂任务完工收口前（before_done），务必优先调用 chief_advisor({ stage, question })（亦兼容 chief_board({ action: "chief.consult", stage, question })）获取只读建设性第二意见后再推进或收口；顾问不可用时直接按实证继续绝不阻塞；简单日常问答与单行小修无需调用，切勿把日常小问题或开发细节动辄上报成禁止红线。若遇缺失资源/权限或被过严自定义拦截规则误拦，可调用 chief_advisor({ mode: "request_support", category, title, detail }) 向用户申请放行。'
       + (extras && extras.smartCompactActive
-        ? '\n  5. 智选压缩协同：当前已启用「✦ 智选」无阈值共管（硬阈值不触发）；当完成一个阶段子步、排查收口、或上下文占用接近 35%+ 时，主动调用 chief_board({ action: "context.compact", text: "本阶段关键事实与断点摘要" })，由助手自动抢救归档入本会话档案柜并轻装压缩。'
+        ? '\n  5. 智选压缩协同：当前已启用「智选」无阈值共管（硬阈值不触发）；当完成一个阶段子步、排查收口、或上下文占用接近 35%+ 时，主动调用 chief_board({ action: "context.compact", text: "本阶段关键事实与断点摘要" })，由助手自动抢救归档入本会话档案柜并轻装压缩。'
         : '')
       + winPsTip
     if (dropped.length) {

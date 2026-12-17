@@ -69,9 +69,16 @@ function isSensitiveNameOrStream(candidate) {
   const s = String(candidate || '').trim()
   if (!s || s === '$DATA') return false
   const slashNorm = s.replace(/\\/g, '/').toLowerCase()
-  const base = path.basename(slashNorm)
+  // Win32/NTFS ignores dots and spaces at the end of each path component.
+  // Normalize each component before basename/full-path checks so ".env.",
+  // "credentials.json. ", "id_rsa." and "server.pem." remain sensitive.
+  const winNormalized = slashNorm
+    .split('/')
+    .map(seg => (seg === '.' || seg === '..' ? seg : seg.replace(/[. ]+$/g, '')))
+    .join('/')
+  const base = path.basename(winNormalized)
   if (SENSITIVE_CREDENTIAL_BASENAMES.test(base)) return true
-  if (SENSITIVE_CREDENTIAL_FULLPATH.test(slashNorm)) return true
+  if (SENSITIVE_CREDENTIAL_FULLPATH.test(winNormalized)) return true
   return false
 }
 

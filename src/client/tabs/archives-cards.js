@@ -344,6 +344,7 @@ export function renderArchiveFolderDrawer({
 
 export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '', openMenuKey, setOpenMenuKey, onJumpToArchive = null }) {
   const [historyOpen, setHistoryOpen] = React.useState(false)
+  const [lineageOpen, setLineageOpen] = React.useState(false)
   const activeScope = scopeOverride || (view.archiveTabScope === 'global' ? 'global' : 'session')
   const isGlobalScope = activeScope === 'global'
   const isOpen = Boolean(view.archiveOpenFiles && view.archiveOpenFiles[item.id])
@@ -358,6 +359,11 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
   const incomingLinks = relations && Array.isArray(relations.incoming) ? relations.incoming : []
   const staleDeps = relations && Array.isArray(relations.staleDependencies) ? relations.staleDependencies : []
   const historyList = detail && Array.isArray(detail.history) ? detail.history : []
+  const consolidatedIds = Array.isArray(item.consolidatedFrom) ? item.consolidatedFrom : []
+  const scopePool = isGlobalScope
+    ? (Array.isArray(view.globalVaultItems) ? view.globalVaultItems : [])
+    : (Array.isArray(view.archiveItems) ? view.archiveItems : [])
+  const scopeById = new Map(scopePool.filter(Boolean).map(x => [x.id, x]))
 
   const toggleOpenFile = () => {
     const nextOpen = !isOpen
@@ -487,6 +493,70 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
                   flexShrink: 0,
                 },
               }, '⚠️ 已替代')
+            : null,
+          item.status === 'archived'
+            ? h('span', {
+                title: item.archivedReason || '已退索引软归档（保留真值，可恢复为活跃）',
+                style: {
+                  fontSize: 10,
+                  padding: '1px 6px',
+                  borderRadius: 99,
+                  background: 'rgba(148, 163, 184, 0.16)',
+                  border: '1px solid rgba(148, 163, 184, 0.35)',
+                  color: 'var(--dnb-text-3)',
+                  fontWeight: 600,
+                  flexShrink: 0,
+                },
+              }, '📦 已归档')
+            : (!item.supersededBy
+                ? h('span', {
+                    title: bi('当前活跃卷宗（参与索引检索）', 'Active dossier (indexed)'),
+                    style: {
+                      fontSize: 10,
+                      padding: '1px 6px',
+                      borderRadius: 99,
+                      background: 'rgba(16, 185, 129, 0.14)',
+                      border: '1px solid rgba(16, 185, 129, 0.35)',
+                      color: '#10b981',
+                      fontWeight: 600,
+                      flexShrink: 0,
+                    },
+                  }, bi('活跃', 'Active'))
+                : null),
+          consolidatedIds.length > 0
+            ? h('button', {
+                type: 'button',
+                title: bi(`由 ${consolidatedIds.length} 份卷宗整合而来，点击查看溯源原卡`, `Consolidated from ${consolidatedIds.length} dossiers; click to inspect lineage`),
+                style: {
+                  fontSize: 10,
+                  padding: '1px 6px',
+                  borderRadius: 99,
+                  background: 'rgba(139, 92, 246, 0.14)',
+                  border: '1px solid rgba(139, 92, 246, 0.38)',
+                  color: 'var(--dnb-accent)',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                },
+                onClick: e => {
+                  e.stopPropagation()
+                  if (!isOpen) toggleOpenFile()
+                  setLineageOpen(v => !v)
+                },
+              }, `整合 ${consolidatedIds.length}`)
+            : null,
+          item.origin === 'ai'
+            ? h('span', {
+                title: 'AI 推断生成（受防固化约束）',
+                style: {
+                  fontSize: 10,
+                  padding: '1px 5px',
+                  borderRadius: 4,
+                  background: 'var(--dnb-accent-soft)',
+                  color: 'var(--dnb-text-3)',
+                  flexShrink: 0,
+                },
+              }, 'AI推断')
             : null,
         ),
         h(
@@ -707,6 +777,85 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
                   )
                 })
               : h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', padding: '2px 0' } }, '还没拆出要点，点右下角 ⋯ 让助手整理一下。'),
+
+          // Consolidation Lineage Trace (`整合 N`)
+          lineageOpen && consolidatedIds.length > 0
+            ? h(
+                'div',
+                {
+                  className: 'dnb-archive-lineage',
+                  style: {
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 5,
+                    padding: '7px 9px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(139, 92, 246, 0.3)',
+                    background: 'var(--dnb-card)',
+                    fontSize: 11,
+                  },
+                },
+                h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--dnb-text-3)', fontSize: 10.5 } },
+                  h('span', null, bi(`整合溯源（共 ${consolidatedIds.length} 份原卷宗）`, `Consolidated lineage (${consolidatedIds.length} source dossiers)`)),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-mini-btn',
+                    style: { height: 20, fontSize: 10 },
+                    onClick: () => setLineageOpen(false),
+                  }, bi('收起', 'Close')),
+                ),
+                consolidatedIds.map(srcId => {
+                  const src = scopeById.get(srcId) || null
+                  const srcArchived = src ? src.status === 'archived' : true
+                  return h(
+                    'div',
+                    {
+                      key: 'cons-' + srcId,
+                      style: {
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        padding: '4px 6px',
+                        borderRadius: 6,
+                        background: 'var(--dnb-surface-sub, rgba(148,163,184,0.06))',
+                        border: '1px solid var(--dnb-border)',
+                      },
+                    },
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-mini-btn',
+                      style: { flex: 1, textAlign: 'left', justifyContent: 'flex-start', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+                      onClick: e => {
+                        e.stopPropagation()
+                        if (typeof onJumpToArchive === 'function') onJumpToArchive(srcId, (src && src.folder) || '')
+                      },
+                    }, src ? clampTitle(src.title || srcId, 28) : srcId),
+                    h('span', {
+                      style: {
+                        fontSize: 10,
+                        padding: '1px 5px',
+                        borderRadius: 99,
+                        background: srcArchived ? 'rgba(148,163,184,0.16)' : 'rgba(16,185,129,0.14)',
+                        color: srcArchived ? 'var(--dnb-text-3)' : '#10b981',
+                        flexShrink: 0,
+                      },
+                    }, srcArchived ? bi('已归档', 'Archived') : bi('活跃', 'Active')),
+                    srcArchived
+                      ? h('button', {
+                          type: 'button',
+                          className: 'dnb-mini-btn',
+                          style: { height: 20, fontSize: 10, flexShrink: 0 },
+                          onClick: e => {
+                            e.stopPropagation()
+                            void mutateArchiveApi({ op: 'restore', archiveId: srcId, vaultScope: activeScope }, bi('已恢复为活跃', 'Restored'))
+                          },
+                        }, bi('恢复为活跃', 'Restore'))
+                      : null,
+                  )
+                }),
+              )
+            : null,
 
           // WikiLinks & Backlinks
           (outgoingLinks.length > 0 || incomingLinks.length > 0)
@@ -1054,6 +1203,18 @@ export function ArchiveDossierCard({ item, idx, folders, view, scopeOverride = '
                       className: 'dnb-more-item',
                       onClick: () => { setOpenMenuKey(''); void openEditorForThis() },
                     }, '✎ 编辑'),
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-more-item',
+                      onClick: () => {
+                        setOpenMenuKey('')
+                        const isArch = item.status === 'archived'
+                        void mutateArchiveApi(
+                          { op: isArch ? 'restore' : 'archive', archiveId: item.id, vaultScope: activeScope },
+                          isArch ? '已恢复为活跃档案' : '已软归档（保留真值，可一键恢复）',
+                        )
+                      },
+                    }, item.status === 'archived' ? '♻️ 恢复为活跃' : '📦 软归档（退索引）'),
                     h('button', {
                       type: 'button',
                       className: 'dnb-more-item',

@@ -701,6 +701,10 @@ export async function applyChiefAskPostActions({
     for (const failMsg of [...new Set(deliveryFailures)]) {
       permissionStatusNotes.push(`- 【⚠️ 主对话通道受阻】${failMsg}`)
     }
+    const blockedRelays = relayResults.filter(r => r && (r.blockedBySafetyGuard || r.deniedByMode))
+    for (const br of blockedRelays) {
+      permissionStatusNotes.push(`- 【派单未发出 · 拦截回执】发往 @${br.target || 'lead'} 的工作流递话已被安全/权限策略拦截，实际并未送达（${br.error || '受控拦截'}）。`)
+    }
     if (queuedApprovals.length > 0 && !/操作授权|允许本次操作/.test(cleanedParsedReply)) {
       permissionStatusNotes.push(`- 【🛡️ 待逐项确认】已为您弹出「操作授权请求」弹窗（共 ${queuedApprovals.length} 项受控操作），点击「允许本次操作」后才会实际执行。`)
     }

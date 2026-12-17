@@ -654,7 +654,11 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
       }
     } else {
       const composed = typeof deps.composeHandoffFromNarrative === 'function'
-        ? deps.composeHandoffFromNarrative(rootId, narrativeText)
+        ? deps.composeHandoffFromNarrative({
+            board: latestBoardBeforeSync || board,
+            narrativeText,
+            cluster: directory && directory.cluster,
+          })
         : ''
       if (composed && composed.trim()) {
         const saveRes = deps.runAction({

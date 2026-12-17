@@ -40,6 +40,13 @@ import {
   addBuiltinMemoryItem,
   updateBuiltinMemoryItem,
   removeBuiltinMemoryItem,
+  archiveBuiltinMemoryItem,
+  restoreBuiltinMemoryItem,
+  rollbackBuiltinMemoryItem,
+  reinforceBuiltinMemoryItems,
+  applyBuiltinMemoryDecay,
+  readBuiltinMemorySourceEvidence,
+  rebuildBuiltinMemoryIndex,
   builtinMarkdownPrefetch,
   builtinMarkdownSyncTurn,
   discoverLocalMemorySources,
@@ -257,11 +264,12 @@ function formatBoundedSlotLines(slotName, result, charBudget) {
   for (const item of items) {
     if (used >= charBudget) break
     const tag = evidenceBadgeText(item.evidence)
+    const originBadge = item.origin === 'ai' && item.evidence !== 'verified' ? '[AI推断] ' : ''
     const scopeBadge = item.scope === 'workspace' ? '[本项目] ' : ''
     const src = item.source ? ` (${item.source})` : ''
     const supPrefix = item.supersededBy && !String(item.preview || '').startsWith('[已过时') ? '[已过时] ' : ''
     const title = item.title ? `《${clamp(item.title, 44)}》` : ''
-    const line = `- ${tag}${scopeBadge}${src} ${supPrefix}${title}${title ? '：' : ''}${clamp(item.preview, 220)}`
+    const line = `- ${tag}${originBadge}${scopeBadge}${src} ${supPrefix}${title}${title ? '：' : ''}${clamp(item.preview, 220)}`
     if (used + line.length + 1 > charBudget && lines.length > 0) break
     lines.push(line.slice(0, Math.max(40, charBudget - used)))
     used += line.length + 1
@@ -278,7 +286,8 @@ async function runMemorySlotPrefetch(cfg, ctx, signal) {
     const res = builtinMarkdownPrefetch(slot, {
       query: ctx.query,
       topK: poolK,
-      recordHit: !embEnabled,
+      recordHit: false,
+      explicitReinforce: false,
       includeAllOnMiss: embEnabled,
       projectKey: ctx.projectKey || '',
     })
@@ -915,22 +924,34 @@ export async function importExternalMemorySource(rawCfg, { source = null, maxIte
   }
 }
 
-export async function listExternalMemoryItems(rawCfg, { limit = 60, sessionId = '', projectKey = '', workspaceCwd = '', scope = 'all' } = {}) {
+const DEFAULT_EXT_MEM_LIST_LIMIT = 500
+
+export async function listExternalMemoryItems(rawCfg, { limit = DEFAULT_EXT_MEM_LIST_LIMIT, sessionId = '', projectKey = '', workspaceCwd = '', scope = 'all' } = {}) {
   const cfg = normalizeExternalMemoryConfig(rawCfg)
   const slot = cfg.memorySlot
   const kind = (slot && slot.kind) || 'none'
   const halfLifeDays = (slot && slot.decayHalfLifeDays) || 21
+  const dir = (slot && slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const effectiveLimit = Math.max(1, Math.min(2000, Number(limit) || DEFAULT_EXT_MEM_LIST_LIMIT))
   if (kind === 'builtin-md' || kind === 'none') {
-    const dir = (slot && slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
-    const safeKey = sanitizeMemoryProjectKey(projectKey)
     const allItems = listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' })
     const normScope = scope === 'global' || scope === 'workspace' ? scope : 'all'
     const filtered = normScope === 'all'
       ? allItems
       : allItems.filter(it => (it.scope || 'global') === normScope)
-    const items = filtered.slice(0, limit).map(it => enrichMemoryItemForUi(it, halfLifeDays))
-    const globalCount = allItems.filter(it => (it.scope || 'global') === 'global').length
-    const workspaceCount = allItems.filter(it => it.scope === 'workspace').length
+    const ordered = filtered.slice().sort((a, b) => {
+      const archivedDiff = Number(Boolean(a && (a.status === 'archived' || a.supersededBy))) - Number(Boolean(b && (b.status === 'archived' || b.supersededBy)))
+      if (archivedDiff !== 0) return archivedDiff
+      const pinDiff = Number(Boolean(b && b.pinned)) - Number(Boolean(a && a.pinned))
+      if (pinDiff !== 0) return pinDiff
+      return Number((b && (b.updatedAt || b.createdAt)) || 0) - Number((a && (a.updatedAt || a.createdAt)) || 0)
+    })
+    const allEnriched = ordered.map(it => enrichMemoryItemForUi(it, halfLifeDays))
+    const items = allEnriched.slice(0, effectiveLimit)
+    const globalCount = allItems.filter(it => (it.scope || 'global') === 'global' && it.status !== 'archived').length
+    const workspaceCount = allItems.filter(it => it.scope === 'workspace' && it.status !== 'archived').length
+    const archivedCount = allItems.filter(it => it.status === 'archived').length
     return {
       ok: true,
       kind: kind === 'none' ? 'builtin-md' : kind,
@@ -938,14 +959,15 @@ export async function listExternalMemoryItems(rawCfg, { limit = 60, sessionId = 
       memoryPath: defaultChiefMemoryFile(dir),
       workspaceMemoryPath: workspaceChiefMemoryFile(dir, safeKey),
       projectKey: safeKey,
-      counts: { all: allItems.length, global: globalCount, workspace: workspaceCount },
+      counts: { all: allItems.length, global: globalCount, workspace: workspaceCount, archived: archivedCount },
+      truncated: ordered.length > items.length,
       items,
-      stats: summarizeMemoryStats(items, halfLifeDays),
+      stats: summarizeMemoryStats(allEnriched, halfLifeDays),
     }
   }
   if (kind === 'markdown-vault') {
     try {
-      const res = markdownVaultPrefetch(slot, { query: '', topK: Math.min(20, limit) })
+      const res = markdownVaultPrefetch(slot, { query: '', topK: Math.min(100, effectiveLimit) })
       const items = (res.items || []).map(it => enrichMemoryItemForUi(it, halfLifeDays))
       return {
         ok: true,
@@ -966,7 +988,7 @@ export async function listExternalMemoryItems(rawCfg, { limit = 60, sessionId = 
     workspaceCwd,
     projectKey,
   })
-  const items = Array.isArray(probe && probe.items) ? probe.items.slice(0, limit).map(it => enrichMemoryItemForUi(it, halfLifeDays)) : []
+  const items = Array.isArray(probe && probe.items) ? probe.items.slice(0, effectiveLimit).map(it => enrichMemoryItemForUi(it, halfLifeDays)) : []
   return {
     ok: Boolean(probe && probe.ok),
     kind,
@@ -977,17 +999,49 @@ export async function listExternalMemoryItems(rawCfg, { limit = 60, sessionId = 
   }
 }
 
-export async function addExternalMemoryItem(rawCfg, { text = '', category = '', pinned = false, scope = 'global', source = '', weight = '', sessionId = '', projectKey = '', workspaceCwd = '' } = {}) {
+export async function addExternalMemoryItem(rawCfg, {
+  text = '',
+  category = '',
+  pinned = false,
+  scope = 'global',
+  source = '',
+  weight = '',
+  origin = '',
+  slot = '',
+  importance,
+  ttlCategory = '',
+  replaces = [],
+  evidence = '',
+  sourceEvidence = '',
+  sessionId = '',
+  projectKey = '',
+  workspaceCwd = '',
+} = {}) {
   const cfg = normalizeExternalMemoryConfig(rawCfg)
   const cleanText = scrubExternalMemoryText(text).replace(/[\r\n]+/g, ' ').trim()
   if (!cleanText) return { ok: false, error: '请先输入要记住的内容' }
-  const slot = cfg.memorySlot
-  const kind = (slot && slot.kind) || 'none'
-  const halfLifeDays = (slot && slot.decayHalfLifeDays) || 21
+  const memSlot = cfg.memorySlot
+  const kind = (memSlot && memSlot.kind) || 'none'
+  const halfLifeDays = (memSlot && memSlot.decayHalfLifeDays) || 21
   if (kind === 'builtin-md' || kind === 'none') {
-    const dir = (slot && slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
+    const dir = (memSlot && memSlot.vaultPath && memSlot.vaultPath.trim()) || defaultChiefMemoryDir()
     const safeKey = sanitizeMemoryProjectKey(projectKey)
-    const out = addBuiltinMemoryItem(cleanText, dir, { category, pinned, scope, projectKey: safeKey, source, weight, halfLifeDays })
+    const out = addBuiltinMemoryItem(cleanText, dir, {
+      category,
+      pinned,
+      scope,
+      projectKey: safeKey,
+      source,
+      weight,
+      halfLifeDays,
+      ...(origin ? { origin } : {}),
+      ...(slot ? { slot } : {}),
+      ...(importance !== undefined ? { importance } : {}),
+      ...(ttlCategory ? { ttlCategory } : {}),
+      ...(Array.isArray(replaces) && replaces.length ? { replaces } : (typeof replaces === 'string' && replaces ? { replaces } : {})),
+      ...(evidence ? { evidence } : {}),
+      ...(sourceEvidence ? { sourceEvidence } : {}),
+    })
     if (!out || !out.ok) return out
     const allItems = Array.isArray(out.items) ? out.items : []
     const items = allItems.map(it => enrichMemoryItemForUi(it, halfLifeDays))
@@ -997,8 +1051,9 @@ export async function addExternalMemoryItem(rawCfg, { text = '', category = '', 
       workspaceMemoryPath: workspaceChiefMemoryFile(dir, safeKey),
       counts: {
         all: allItems.length,
-        global: allItems.filter(it => (it.scope || 'global') === 'global').length,
-        workspace: allItems.filter(it => it.scope === 'workspace').length,
+        global: allItems.filter(it => (it.scope || 'global') === 'global' && it.status !== 'archived').length,
+        workspace: allItems.filter(it => it.scope === 'workspace' && it.status !== 'archived').length,
+        archived: allItems.filter(it => it.status === 'archived').length,
       },
       item: out.item ? enrichMemoryItemForUi(out.item, halfLifeDays) : null,
       items,
@@ -1011,7 +1066,7 @@ export async function addExternalMemoryItem(rawCfg, { text = '', category = '', 
   const syncCfg = {
     ...cfg,
     enabled: true,
-    memorySlot: { ...slot, enabled: true, autoSyncChat: true },
+    memorySlot: { ...memSlot, enabled: true, autoSyncChat: true },
   }
   const res = await syncChiefTurnAsync(syncCfg, {
     userText: cleanText,
@@ -1030,7 +1085,23 @@ export async function addExternalMemoryItem(rawCfg, { text = '', category = '', 
   }
 }
 
-export async function updateExternalMemoryItem(rawCfg, { id = '', text, category, pinned, reinforce = false, scope, currentScope, projectKey = '', workspaceCwd = '' } = {}) {
+export async function updateExternalMemoryItem(rawCfg, {
+  id = '',
+  text,
+  category,
+  pinned,
+  reinforce = false,
+  status,
+  archivedReason,
+  origin,
+  slot: memKeySlot,
+  importance,
+  ttlCategory,
+  scope,
+  currentScope,
+  projectKey = '',
+  workspaceCwd = '',
+} = {}) {
   const cfg = normalizeExternalMemoryConfig(rawCfg)
   const slot = cfg.memorySlot
   const kind = (slot && slot.kind) || 'none'
@@ -1040,7 +1111,19 @@ export async function updateExternalMemoryItem(rawCfg, { id = '', text, category
     const safeKey = sanitizeMemoryProjectKey(projectKey)
     const out = updateBuiltinMemoryItem(
       id,
-      { text, category, pinned, reinforce, ...(scope ? { scope } : {}) },
+      {
+        text,
+        category,
+        pinned,
+        reinforce,
+        ...(status !== undefined ? { status } : {}),
+        ...(archivedReason !== undefined ? { archivedReason } : {}),
+        ...(origin !== undefined ? { origin } : {}),
+        ...(memKeySlot !== undefined ? { slot: memKeySlot } : {}),
+        ...(importance !== undefined ? { importance } : {}),
+        ...(ttlCategory !== undefined ? { ttlCategory } : {}),
+        ...(scope ? { scope } : {}),
+      },
       dir,
       { halfLifeDays, projectKey: safeKey, ...(currentScope ? { currentScope } : {}) },
     )
@@ -1053,8 +1136,9 @@ export async function updateExternalMemoryItem(rawCfg, { id = '', text, category
       workspaceMemoryPath: workspaceChiefMemoryFile(dir, safeKey),
       counts: {
         all: allItems.length,
-        global: allItems.filter(it => (it.scope || 'global') === 'global').length,
-        workspace: allItems.filter(it => it.scope === 'workspace').length,
+        global: allItems.filter(it => (it.scope || 'global') === 'global' && it.status !== 'archived').length,
+        workspace: allItems.filter(it => it.scope === 'workspace' && it.status !== 'archived').length,
+        archived: allItems.filter(it => it.status === 'archived').length,
       },
       item: out.item ? enrichMemoryItemForUi(out.item, halfLifeDays) : null,
       items,
@@ -1062,6 +1146,103 @@ export async function updateExternalMemoryItem(rawCfg, { id = '', text, category
     }
   }
   return { ok: false, error: '当前记忆来源为外部托管或只读模式，请在原端修改或切回「自带记事本」进行分类与钉选' }
+}
+
+export async function archiveExternalMemoryItem(rawCfg, { id = '', reason = '', currentScope = '', projectKey = '' } = {}) {
+  const cfg = normalizeExternalMemoryConfig(rawCfg)
+  const slot = cfg.memorySlot || {}
+  const halfLifeDays = slot.decayHalfLifeDays || 21
+  const dir = (slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const out = archiveBuiltinMemoryItem(id, { reason }, dir, { halfLifeDays, projectKey: safeKey, currentScope })
+  if (!out || !out.ok) return out
+  const allItems = Array.isArray(out.items) ? out.items : []
+  const items = allItems.map(it => enrichMemoryItemForUi(it, halfLifeDays))
+  return {
+    ...out,
+    projectKey: safeKey,
+    counts: {
+      all: allItems.length,
+      global: allItems.filter(it => (it.scope || 'global') === 'global' && it.status !== 'archived').length,
+      workspace: allItems.filter(it => it.scope === 'workspace' && it.status !== 'archived').length,
+      archived: allItems.filter(it => it.status === 'archived').length,
+    },
+    item: out.item ? enrichMemoryItemForUi(out.item, halfLifeDays) : null,
+    items,
+    stats: summarizeMemoryStats(items, halfLifeDays),
+  }
+}
+
+export async function restoreExternalMemoryItem(rawCfg, { id = '', currentScope = '', projectKey = '' } = {}) {
+  const cfg = normalizeExternalMemoryConfig(rawCfg)
+  const slot = cfg.memorySlot || {}
+  const halfLifeDays = slot.decayHalfLifeDays || 21
+  const dir = (slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const out = restoreBuiltinMemoryItem(id, dir, { halfLifeDays, projectKey: safeKey, currentScope })
+  if (!out || !out.ok) return out
+  const allItems = Array.isArray(out.items) ? out.items : []
+  const items = allItems.map(it => enrichMemoryItemForUi(it, halfLifeDays))
+  return {
+    ...out,
+    projectKey: safeKey,
+    counts: {
+      all: allItems.length,
+      global: allItems.filter(it => (it.scope || 'global') === 'global' && it.status !== 'archived').length,
+      workspace: allItems.filter(it => it.scope === 'workspace' && it.status !== 'archived').length,
+      archived: allItems.filter(it => it.status === 'archived').length,
+    },
+    item: out.item ? enrichMemoryItemForUi(out.item, halfLifeDays) : null,
+    items,
+    stats: summarizeMemoryStats(items, halfLifeDays),
+  }
+}
+
+export async function rollbackExternalMemoryItem(rawCfg, { id = '', versionIndex = 0, currentScope = '', projectKey = '' } = {}) {
+  const cfg = normalizeExternalMemoryConfig(rawCfg)
+  const slot = cfg.memorySlot || {}
+  const halfLifeDays = slot.decayHalfLifeDays || 21
+  const dir = (slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const out = rollbackBuiltinMemoryItem(id, versionIndex, dir, { halfLifeDays, projectKey: safeKey, currentScope })
+  if (!out || !out.ok) return out
+  const allItems = Array.isArray(out.items) ? out.items : []
+  const items = allItems.map(it => enrichMemoryItemForUi(it, halfLifeDays))
+  return {
+    ...out,
+    projectKey: safeKey,
+    item: out.item ? enrichMemoryItemForUi(out.item, halfLifeDays) : null,
+    items,
+    stats: summarizeMemoryStats(items, halfLifeDays),
+  }
+}
+
+export async function decayExternalMemory(rawCfg, { decayFactor = 0.5, projectKey = '' } = {}) {
+  const cfg = normalizeExternalMemoryConfig(rawCfg)
+  const slot = cfg.memorySlot || {}
+  const dir = (slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
+  return applyBuiltinMemoryDecay(dir, { projectKey: sanitizeMemoryProjectKey(projectKey), decayFactor, halfLifeDays: slot.decayHalfLifeDays || 21 })
+}
+
+export async function reinforceExternalMemoryItems(rawCfg, { ids = [], projectKey = '' } = {}) {
+  const cfg = normalizeExternalMemoryConfig(rawCfg)
+  const slot = cfg.memorySlot || {}
+  const dir = (slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
+  return reinforceBuiltinMemoryItems(ids, dir, { projectKey: sanitizeMemoryProjectKey(projectKey) })
+}
+
+export async function readExternalMemorySource(rawCfg, { idOrRef = '', reinforce = true, projectKey = '' } = {}) {
+  const cfg = normalizeExternalMemoryConfig(rawCfg)
+  const slot = cfg.memorySlot || {}
+  const dir = (slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
+  return readBuiltinMemorySourceEvidence(idOrRef, dir, { projectKey: sanitizeMemoryProjectKey(projectKey), reinforce })
+}
+
+export async function rebuildExternalMemoryIndex(rawCfg, { projectKey = '' } = {}) {
+  const cfg = normalizeExternalMemoryConfig(rawCfg)
+  const slot = cfg.memorySlot || {}
+  const dir = (slot.vaultPath && slot.vaultPath.trim()) || defaultChiefMemoryDir()
+  return rebuildBuiltinMemoryIndex(dir, { projectKey: sanitizeMemoryProjectKey(projectKey), halfLifeDays: slot.decayHalfLifeDays || 21 })
 }
 
 export async function removeExternalMemoryItem(rawCfg, { id = '', scope = '', sessionId = '', projectKey = '', workspaceCwd = '' } = {}) {

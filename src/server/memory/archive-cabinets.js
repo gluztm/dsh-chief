@@ -6,6 +6,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { computeLegacyProjectKeyAliases } from './memory-lifecycle.js'
 import {
   ARCHIVE_VERSION,
   SECRET_PATTERN,
@@ -23,6 +24,7 @@ import {
   cabinetFilePath,
   globalChiefVaultFilePath,
   acquireFileLock,
+  acquireOrderedFileLocks,
   invalidateArchiveCache,
   atomicWriteJson,
   readJsonSafe,
@@ -169,6 +171,24 @@ export function ensureProjectCabinet(targetOpt) {
   try {
     let reg = normalizeRegistry(readJsonSafe(regFile, null))
     let dirty = false
+
+    // Compat read: map legacy projectKey alias (e.g. sha256 variants) to canonical projectKey without losing old cabinets
+    if (!reg.projects[projectKey] && (opts.cwd || opts.projectKey)) {
+      const aliases = computeLegacyProjectKeyAliases(opts.cwd || opts.projectKey)
+      const matchedAlias = aliases.find(alias => alias !== projectKey && reg.projects[alias])
+      if (matchedAlias) {
+        const legacyProj = reg.projects[matchedAlias]
+        reg.projects[projectKey] = {
+          ...legacyProj,
+          projectKey,
+          cabinets: Array.isArray(legacyProj.cabinets)
+            ? legacyProj.cabinets.map(c => ({ ...c, projectKey }))
+            : [],
+        }
+        delete reg.projects[matchedAlias]
+        dirty = true
+      }
+    }
 
     // 1. One-time lossless migration from legacy `%DSH_HOME%/chief/archives.json` -> `cabinets/cab-main.json`
     if (!reg.migratedLegacy && fs.existsSync(legacyFile)) {
@@ -651,15 +671,33 @@ export function bootstrapArchivesFromSharedBoard({ sharedFile, loadBoard, saveBo
  */
 export function loadGlobalVaultRaw(targetOpt) {
   const file = globalChiefVaultFilePath(targetOpt)
-  if (!fs.existsSync(file)) {
-    return normalizeArchiveStore({
-      isSystemGlobalVault: true,
-      projectKey: 'global',
-      updatedAt: 0,
-      items: [],
-    })
+  let rawText
+  try {
+    rawText = fs.readFileSync(file, 'utf8')
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      return normalizeArchiveStore({
+        isSystemGlobalVault: true,
+        projectKey: 'global',
+        updatedAt: 0,
+        items: [],
+      })
+    }
+    throw err
   }
-  const parsed = readJsonSafe(file, null)
+  let parsed
+  try {
+    parsed = JSON.parse(rawText)
+  } catch (err) {
+    try {
+      if (fs.existsSync(file)) {
+        const bak = `${file}.corrupt.${Date.now()}.bak`
+        fs.copyFileSync(file, bak)
+        console.warn('[dsh-chief] global vault corrupted, backed up:', bak, err && err.message ? err.message : err)
+      }
+    } catch {}
+    throw err
+  }
   return normalizeArchiveStore({
     ...(parsed && typeof parsed === 'object' ? parsed : {}),
     isSystemGlobalVault: true,
@@ -709,20 +747,23 @@ export function loadArchiveStore(targetOpt) {
     setCachedArchiveStore(file, st.mtimeMs, store)
     return store
   } catch (err) {
-    if (!err || err.code !== 'ENOENT') {
+    if (err && err.code === 'ENOENT') {
+      return normalizeArchiveStore({
+        cabinetId: resolved.cabinetId,
+        cabinetName: resolved.cabinetName,
+        projectKey: resolved.projectKey,
+      })
+    }
+    if (err instanceof SyntaxError) {
       try {
         if (fs.existsSync(file)) {
           const bak = `${file}.corrupt.${Date.now()}.bak`
           fs.copyFileSync(file, bak)
-          console.warn('[dsh-chief] archive store corrupted, backed up before reset:', bak, err && err.message ? err.message : err)
+          console.warn('[dsh-chief] archive store corrupted, backed up:', bak, err && err.message ? err.message : err)
         }
       } catch {}
     }
-    return normalizeArchiveStore({
-      cabinetId: resolved.cabinetId,
-      cabinetName: resolved.cabinetName,
-      projectKey: resolved.projectKey,
-    })
+    throw err
   }
 }
 
@@ -752,9 +793,30 @@ export function saveArchiveStore(store, targetOpt) {
 }
 
 export function withArchiveLock(targetOpt, fn) {
-  const resolved = ensureProjectCabinet(targetOpt)
-  if (resolved.vaultScope === 'global') {
-    const file = globalChiefVaultFilePath(targetOpt)
+  const opts = resolveTargetOpts(targetOpt)
+  const regFile = cabinetRegistryPath(opts.customSharedBoardFile)
+  // Always lock registry -> archive store file to match mutateCabinetRegistry() and prevent Group A AB-BA inversion.
+  const releaseReg = acquireFileLock(regFile)
+  try {
+    const resolved = ensureProjectCabinet(targetOpt)
+    if (resolved.vaultScope === 'global') {
+      const file = globalChiefVaultFilePath(targetOpt)
+      const release = acquireFileLock(file)
+      invalidateArchiveCache()
+      try {
+        return fn(file, resolved)
+      } finally {
+        release()
+      }
+    }
+    if (resolved.unboundSession || !resolved.cabinetFile) {
+      return {
+        ok: false,
+        unboundSession: true,
+        error: '当前为空白新对话（尚未绑定会话 ID），请先在主会话发送一条消息，或切换到「🌐 全局档案柜」',
+      }
+    }
+    const file = resolved.cabinetFile
     const release = acquireFileLock(file)
     invalidateArchiveCache()
     try {
@@ -762,21 +824,44 @@ export function withArchiveLock(targetOpt, fn) {
     } finally {
       release()
     }
-  }
-  if (resolved.unboundSession || !resolved.cabinetFile) {
-    return {
-      ok: false,
-      unboundSession: true,
-      error: '当前为空白新对话（尚未绑定会话 ID），请先在主会话发送一条消息，或切换到「🌐 全局档案柜」',
-    }
-  }
-  const file = resolved.cabinetFile
-  const release = acquireFileLock(file)
-  invalidateArchiveCache()
-  try {
-    return fn(file, resolved)
   } finally {
-    release()
+    releaseReg()
+  }
+}
+
+export function withArchiveLocks(targetOpts, fn) {
+  const list = Array.isArray(targetOpts) ? targetOpts : [targetOpts]
+  const regFiles = []
+  for (const t of list) {
+    const opts = resolveTargetOpts(t)
+    regFiles.push(cabinetRegistryPath(opts.customSharedBoardFile))
+  }
+  const releaseReg = acquireOrderedFileLocks(regFiles)
+  try {
+    const resolvedList = list.map(t => ensureProjectCabinet(t))
+    for (const resolved of resolvedList) {
+      if (resolved.vaultScope !== 'global' && (resolved.unboundSession || !resolved.cabinetFile)) {
+        return {
+          ok: false,
+          unboundSession: true,
+          error: '当前为空白新对话（尚未绑定会话 ID），请先在主会话发送一条消息，或切换到「🌐 全局档案柜」',
+        }
+      }
+    }
+    const storeFiles = resolvedList.map((resolved, idx) => (
+      resolved.vaultScope === 'global'
+        ? globalChiefVaultFilePath(list[idx])
+        : resolved.cabinetFile
+    ))
+    const releaseStores = acquireOrderedFileLocks(storeFiles)
+    invalidateArchiveCache()
+    try {
+      return fn(resolvedList, storeFiles)
+    } finally {
+      releaseStores()
+    }
+  } finally {
+    releaseReg()
   }
 }
 

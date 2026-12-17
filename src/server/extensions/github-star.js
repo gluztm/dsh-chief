@@ -639,6 +639,7 @@ export async function toggleGithubStar({
     starred: targetState,
     persistedStarred: writeRes.ok ? actualPersisted : false,
     persistedState: writeRes.data ? writeRes.data.state : 'unset',
+    persistedRevision: writeRes.data ? writeRes.data.revision : 0,
     persisted: writeRes.ok,
     persistStatus: writeRes.ok ? (writeRes.stale ? 'stale_ignored' : 'saved') : 'failed',
     ...(writeRes.ok ? {} : { writeError: writeRes.error }),

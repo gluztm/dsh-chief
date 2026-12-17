@@ -7,7 +7,7 @@
  */
 
 import path from 'node:path'
-import { analyzeCommand, normalizeCommandForSecurity } from './command-analyzer.js'
+import { analyzeCommand, hasAmbiguousCrossShellEscape, inspectNonLiteralFileRead, normalizeCommandForSecurity } from './command-analyzer.js'
 import { validateWorkspacePath } from './path-guard.js'
 
 export const HARD_GUARD_RULE_IDS = Object.freeze([
@@ -34,7 +34,57 @@ const DESTRUCTIVE_COMMAND_PATTERNS = [
   /\bdrop\s+(?:database|schema)\b/i,
 ]
 
-const CREDENTIAL_TOUCH_RE = /(?:^|[\s"'=/\\:;>|&(\[,])(?:\.+\\*env(?:\.[a-z0-9_-]+)?|\.+\\*credentials(?:\.[a-z0-9_-]+)?|\.\\*(?:git-credentials|npmrc|pypirc|netrc)|\.aws[/\\]credentials|id_rsa|id_ed25519|id_ecdsa|id_dsa|credentials\.json|secrets?\.(?:json|ya?ml)|[a-z0-9_.-]+\.(?:pem|key|p12|pfx))(?:$|[\s"';&|><)\],\r\n])/i
+const CREDENTIAL_TOUCH_RE = /(?:^|[\s"'=/\\:;>|&(\[,])(?:\.+\\*env(?:\.[a-z0-9_-]+)?|\.+\\*credentials(?:\.[a-z0-9_-]+)?|\.\\*(?:git-credentials|npmrc|pypirc|netrc)|\.aws[/\\]credentials|id_rsa|id_ed25519|id_ecdsa|id_dsa|credentials\.json|secrets?\.(?:json|ya?ml)|[a-z0-9_.-]+\.(?:pem|key|p12|pfx))[. ]*(?:$|[\s"';&|><)\],\r\n])/i
+
+// Wildcard credential glob probes (e.g. `.en?`, `.en*`, `id_rs?`, `.cred*`) while avoiding `.env/setup.js` or `$env:TEMP`
+const WILDCARD_CREDENTIAL_RE = /(?:^|[\s"'`(/\\=,:])(?:\.e[n?][v?*](?:\.[a-z0-9_.*?]+)?|\.en[?*]|id_rs[a?]|id_ed2551[9?]|\.cred[\w*?]*|cred[\w*?]*\.jso[n?])[. ]*(?=$|[\s"'`);&|><\],\r\n])/i
+
+export function collectAllPayloadStrings(input, { maxDepth = 6, maxTotalChars = 2_000_000 } = {}) {
+  const parts = []
+  let total = 0
+  let truncated = false
+  const seen = new WeakSet()
+
+  const walk = (val, depth) => {
+    if (truncated || val === undefined || val === null || depth > maxDepth) return
+    if (typeof val === 'string') {
+      const s = val
+      if (!s.trim()) return
+      if (total + s.length > maxTotalChars) {
+        const room = Math.max(0, maxTotalChars - total)
+        if (room > 0) parts.push(s.slice(0, room))
+        total = maxTotalChars
+        truncated = true
+        return
+      }
+      parts.push(s)
+      total += s.length
+      return
+    }
+    if (typeof val === 'object') {
+      if (seen.has(val)) return
+      seen.add(val)
+      if (Array.isArray(val)) {
+        for (const item of val) {
+          walk(item, depth + 1)
+          if (truncated) break
+        }
+        return
+      }
+      for (const k of Object.keys(val)) {
+        walk(val[k], depth + 1)
+        if (truncated) break
+      }
+    }
+  }
+
+  walk(input, 0)
+  return {
+    text: parts.join('\n'),
+    truncated,
+    totalChars: total,
+  }
+}
 
 function stripQuotedBackslashSplits(text) {
   return String(text || '')
@@ -143,6 +193,92 @@ function isBenignGitReadOrCommit(cmdText) {
   return sub === 'log' || sub === 'show' || sub === 'diff' || sub === 'status' || sub === 'branch' || sub === 'commit'
 }
 
+const SEARCH_EXEC_FLAG_VALUE_RE = /^--(?:pre|hostname-bin|preprocessor|pager|open-files-in-pager|exec|filter)(?:=(.*))?$/i
+const SEARCH_EXEC_FLAG_SINGLE_RE = /^-exec$/i
+
+function hasSearchCommandExecFlag(cmdText) {
+  const s = String(cmdText || '').trim()
+  if (!s) return false
+  let quote = ''
+  let escaped = false
+  let tok = ''
+  let tokStartedQuoted = false
+  let first = true
+
+  const checkToken = (rawTok, startedQuoted) => {
+    if (!rawTok) return 'ok'
+    if (first) {
+      first = false
+      return 'ok'
+    }
+    if (rawTok === '--' && !startedQuoted) return 'stop'
+    if (SEARCH_EXEC_FLAG_VALUE_RE.test(rawTok)) {
+      if (!startedQuoted || rawTok.includes('=')) return 'exec'
+    }
+    if (SEARCH_EXEC_FLAG_SINGLE_RE.test(rawTok) && !startedQuoted) return 'exec'
+    return 'ok'
+  }
+
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i]
+    if (escaped) {
+      tok += ch
+      escaped = false
+      continue
+    }
+    if (ch === '\\' && quote !== "'") {
+      escaped = true
+      continue
+    }
+    if (quote) {
+      if (ch === quote) quote = ''
+      else tok += ch
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      if (!tok) tokStartedQuoted = true
+      quote = ch
+      continue
+    }
+    if (/\s/.test(ch)) {
+      const verdict = checkToken(tok, tokStartedQuoted)
+      if (verdict === 'exec') return true
+      if (verdict === 'stop') return false
+      tok = ''
+      tokStartedQuoted = false
+      continue
+    }
+    tok += ch
+  }
+  return checkToken(tok, tokStartedQuoted) === 'exec'
+}
+
+function extractSearchPreprocessorPayloads(seg) {
+  const cleaned = stripLeadingEnvAssignments(seg)
+  if (!/^(?:grep|egrep|fgrep|rg|ag|ack)(?:\.exe)?(?=\s|$)/i.test(cleaned)) return []
+  const tokens = tokenizeCommandSegment(cleaned)
+  const out = []
+  for (let i = 1; i < tokens.length; i += 1) {
+    const tok = tokens[i]
+    if (tok === '--') break
+    const m = tok.match(SEARCH_EXEC_FLAG_VALUE_RE)
+    if (m) {
+      if (m[1] !== undefined) {
+        if (m[1].trim()) out.push(m[1].trim())
+      } else if (i + 1 < tokens.length && tokens[i + 1]) {
+        out.push(tokens[i + 1])
+        i += 1
+      }
+      continue
+    }
+    if (SEARCH_EXEC_FLAG_SINGLE_RE.test(tok) && i + 1 < tokens.length && tokens[i + 1]) {
+      out.push(tokens[i + 1])
+      i += 1
+    }
+  }
+  return out
+}
+
 function isBenignTextOnlySegment(seg, hasDangerousConsumer) {
   const s = String(seg || '').trim()
   if (!s) return false
@@ -152,7 +288,7 @@ function isBenignTextOnlySegment(seg, hasDangerousConsumer) {
   const cleaned = stripLeadingEnvAssignments(s)
   if (!cleaned) return true
   if (/^(?:grep|egrep|fgrep|rg|ag|ack)(?:\.exe)?(?=\s|$)/i.test(cleaned)) {
-    return true
+    return !hasSearchCommandExecFlag(cleaned)
   }
   if (isBenignGitReadOrCommit(cleaned)) {
     return true
@@ -214,16 +350,25 @@ function hasDestructiveDeleteTokensForSegment(seg) {
     }
   }
 
-  if (cmdBase === 'remove-item' || cmdBase === 'ri' || cmdBase === 'rm') {
+  if (cmdBase === 'remove-item' || cmdBase === 'ri' || cmdBase === 'rm' || cmdBase === 'rm.exe') {
     let hasRec = false
     let hasForce = false
     const targets = []
     for (const tok of rest) {
-      if (/^-(?:rec|recurse)$/i.test(tok)) { hasRec = true; continue }
-      if (/^-(?:fo|force)$/i.test(tok)) { hasForce = true; continue }
+      if (/^-(?:r|re|rec|recu|recur|recurs|recurse)$/i.test(tok)) { hasRec = true; continue }
+      if (/^-(?:fo|for|forc|force)$/i.test(tok)) { hasForce = true; continue }
+      if ((cmdBase === 'rm' || cmdBase === 'rm.exe') && /^-[a-zA-Z]+$/.test(tok)) {
+        if (/[rR]/.test(tok)) hasRec = true
+        if (/f/.test(tok)) hasForce = true
+        continue
+      }
+      if (/^-(?:path|literalpath):(.+)$/i.test(tok)) {
+        targets.push(tok.replace(/^-(?:path|literalpath):/i, ''))
+        continue
+      }
       if (!tok.startsWith('-')) targets.push(tok)
     }
-    if (hasRec && hasForce && targets.some(t => /^(?:[a-z]:\\|\*)/i.test(t) || t.includes('*'))) {
+    if (hasRec && hasForce && targets.some(t => /^(?:[a-z]:(?:[\\/]|$)|\*|\.\.(?:[\\/].*)?$)/i.test(t) || t.includes('*'))) {
       return true
     }
   }
@@ -246,13 +391,29 @@ function extractInlineSubstitutions(text) {
 export function isDestructiveShellCommand(command) {
   const raw = String(command || '').trim()
   if (!raw) return false
+  if (hasAmbiguousCrossShellEscape(raw)) {
+    // Cross-shell escape ambiguity can hide a physical line or a ;/&/| fragment
+    // from analyzeCommand's quote-aware splitter. Re-scan those raw fragments
+    // without trusting quote state, so an echo-looking prefix cannot suppress
+    // a destructive command behind it.
+    for (const line of raw.split(/\r?\n/)) {
+      if (!line.trim()) continue
+      for (const fragment of [line, ...line.split(/[;&|]+/)]) {
+        const variants = [fragment, normalizeCommandForSecurity(fragment)]
+        for (const candidate of variants) {
+          if (!candidate) continue
+          if (DESTRUCTIVE_COMMAND_PATTERNS.some(re => re.test(candidate)) || hasDestructiveDeleteTokensForSegment(candidate)) return true
+        }
+      }
+    }
+  }
   const sanitized = stripNonExecHeredocBodies(raw)
   const hasDangerousConsumer = DANGEROUS_PIPE_CONSUMER_RE.test(sanitized)
   const analysis = analyzeCommand(sanitized)
   for (const seg of analysis.segments) {
     if (!seg) continue
     if (isBenignTextOnlySegment(seg, hasDangerousConsumer)) continue
-    const candidates = [seg, ...extractInlineSubstitutions(seg)]
+    const candidates = [seg, ...extractInlineSubstitutions(seg), ...extractSearchPreprocessorPayloads(seg)]
     for (const cand of candidates) {
       if (DESTRUCTIVE_COMMAND_PATTERNS.some(re => re.test(cand)) || hasDestructiveDeleteTokensForSegment(cand)) return true
       const normSeg = normalizeCommandForSecurity(cand)
@@ -285,6 +446,8 @@ export function commandTouchesSensitiveCredential(command) {
       || CREDENTIAL_TOUCH_RE.test(strippedPayload)
       || CREDENTIAL_TOUCH_RE.test(normPayload)
       || CREDENTIAL_TOUCH_RE.test(expPayload)
+      || WILDCARD_CREDENTIAL_RE.test(payload)
+      || WILDCARD_CREDENTIAL_RE.test(normPayload)
     ) {
       return { touched: true, viaInline: true }
     }
@@ -301,7 +464,7 @@ export function commandTouchesSensitiveCredential(command) {
     ...analysis.segments.map(seg => expandEnvPlaceholdersForCheck(normalizeCommandForSecurity(seg))),
   ]
   for (const probe of probes) {
-    if (probe && CREDENTIAL_TOUCH_RE.test(probe)) {
+    if (probe && (CREDENTIAL_TOUCH_RE.test(probe) || WILDCARD_CREDENTIAL_RE.test(probe))) {
       return { touched: true, viaInline: false }
     }
   }
@@ -327,12 +490,31 @@ function isExtensionLikeToken(tok) {
  * 同时保留普通短红线中的所有路径/后缀/命令字面量。
  */
 function stripExplanatoryExamples(ruleNorm) {
-  const s = String(ruleNorm || '')
+  let s = String(ruleNorm || '')
   const hasExampleCue = /(?:——|--)/.test(s) && /(?:例如|比如|绕过|变形|残留归一|反斜杠归一|未封堵)/.test(s)
-  if (!hasExampleCue) return s
+  if (hasExampleCue) {
+    s = s
+      .replace(/——[^\n]{12,}$/, ' ')
+      .replace(/[（(][^（）()\n]*(?:残留|归一|例如|示例)[^（）()\n]*[）)]/g, ' ')
+  }
+  // Strip parenthetical bypass examples like `（git push 等变形不得绕过）` and bilingual prose pairs like `monkeypatch/运行时`
+  s = s
+    .replace(/[（(][^（）()\n]*(?:等变形|不得绕过|例如|示例|残留|归一|monkeypatch|运行时)[^（）()\n]*[）)]/gi, ' ')
+    .replace(/[a-z0-9_.-]+\/(?=[\u4e00-\u9fff])/gi, ' ')
+
+  // Strip explicit exception/allowlist sub-clauses so permitted paths like `仅限 tools/ ...` or `只能改 tools/ 或 /tmp` are never extracted as forbidden tokens
+  const ALLOW_CLAUSE_RE = /(?:确需写入|仅限|只能改|只能写|仅允许|允许写入|允许修改|白名单|除外|\bexcept\b|\bonly\s+allow\b)/i
+  s = s
+    .split(/([；;。])/g)
+    .map(seg => {
+      if (seg === '；' || seg === ';' || seg === '。') return seg
+      return seg
+        .split(/([，,])/)
+        .map(sub => (sub === '，' || sub === ',' ? sub : (ALLOW_CLAUSE_RE.test(sub) ? ' ' : sub)))
+        .join('')
+    })
+    .join('')
   return s
-    .replace(/——[^\n]{12,}$/, ' ')
-    .replace(/[（(][^（）()\n]*(?:残留|归一|例如|示例)[^（）()\n]*[）)]/g, ' ')
 }
 
 function stripBackticksPreservingCommands(ruleNorm) {
@@ -411,7 +593,7 @@ export function checkForbiddenBounds(board, actionDesc = '', commandOrPath = '',
   const primary = String(commandOrPath || '')
   const analysis = analyzeCommand(primary)
   const normCmd = analysis.normalized
-  const contentSample = String(extraContent || '').slice(0, 8192).normalize('NFKC')
+  const contentSample = String(extraContent || '').normalize('NFKC')
   const extraSegments = [
     ...analysis.segments,
     ...analysis.inlinePayloads,
@@ -425,23 +607,27 @@ export function checkForbiddenBounds(board, actionDesc = '', commandOrPath = '',
     analysis.segments.join(' \n '),
     analysis.segments.join(' \n ').replace(/\\/g, '/'),
   ].join(' \n ').toLowerCase()
+  const contentLower = contentSample.toLowerCase()
+  const contentSlashLower = contentLower.includes('\\') ? contentLower.replace(/\\/g, '/') : contentLower
   const haystack = [
     pathAndCmdHaystack,
     extraSegments,
     extraSegments.replace(/\\/g, '/'),
-    contentSample,
-    contentSample.replace(/\\/g, '/'),
-  ].join(' \n ').toLowerCase()
+    contentLower,
+    contentSlashLower !== contentLower ? contentSlashLower : '',
+  ].filter(Boolean).join(' \n ').toLowerCase()
 
   for (const rule of forbidden) {
     const rText = String(rule || '').trim()
     if (!rText) continue
-    const ruleNorm = rText.replace(/\\/g, '/')
+    // Normalize escaped spaces (`git\ push` -> `git push`) before path-slash conversion so command examples don't yield fake `git/` tokens
+    const ruleNorm = rText.replace(/\\+\s+/g, ' ').replace(/\\/g, '/')
     const fullRuleLower = ruleNorm.toLowerCase()
     const policyCore = stripExplanatoryExamples(ruleNorm)
     const ruleScanBase = stripBackticksPreservingCommands(policyCore)
     const ruleWithoutBackticks = policyCore.replace(/`[^`]*`/g, ' ')
     const ruleLower = ruleScanBase.toLowerCase()
+    const isMetaScanSpec = /(?:红线子串匹配|必须覆盖工具全载荷|纳入\s*haystack)/i.test(policyCore)
 
     // 1. 提取反引号或引号内的受禁命令或路径字面量（允许单层反引号命令与目录前缀，过滤嵌套引号演示碎片）
     const backtickInner = [...policyCore.matchAll(/`([^`]{2,80})`/g)]
@@ -476,6 +662,7 @@ export function checkForbiddenBounds(board, actionDesc = '', commandOrPath = '',
       .filter(isMeaningfulForbiddenToken)
     for (const tok of pathTokens) {
       if (!tok || tok.length < 3) continue
+      if (isMetaScanSpec && tok === 'target/replacement') continue
       if (structuredPath && matchesStructuredPathForbiddenToken(structuredPath, tok)) {
         return { blocked: true, matchedRule: rText, trigger: tok }
       }
@@ -517,7 +704,93 @@ export function checkForbiddenBounds(board, actionDesc = '', commandOrPath = '',
   return { blocked: false }
 }
 
-const WORKSPACE_SCOPED_FS_TOOLS = new Set(['read_file', 'write_file', 'edit_file', 'list_dir', 'search_files'])
+const WORKSPACE_SCOPED_FS_TOOLS = new Set([
+  'read',
+  'read_image',
+  'read_file',
+  'view_file',
+  'list_dir',
+  'glob',
+  'grep',
+  'search_files',
+  'find_by_name',
+  'write',
+  'edit',
+  'write_file',
+  'edit_file',
+  'write_to_file',
+  'multi_edit',
+  'replace_file_content',
+  'multi_replace_file_content',
+  'apply_patch',
+  'apply_edits',
+  'str_replace_editor',
+  'create_file',
+  'delete_file',
+  'remove_file',
+  'move_file',
+  'rename_file',
+  'notebook_edit',
+])
+
+const PATH_ARG_KEYS = [
+  'path',
+  'file_path',
+  'filePath',
+  'target_file',
+  'targetFile',
+  'destination',
+  'TargetFile',
+  'AbsolutePath',
+  'SearchPath',
+]
+
+function extractPatchPaths(patchText) {
+  const text = String(patchText || '')
+  if (!text) return []
+  const out = []
+  const seen = new Set()
+  const re = /^\*\*\*\s+(?:Add|Update|Delete)\s+File:\s*(.+)$|^\*\*\*\s+Move\s+to:\s*(.+)$/gm
+  let m
+  while ((m = re.exec(text)) !== null) {
+    const p = String(m[1] || m[2] || '').trim()
+    if (p && !seen.has(p)) {
+      seen.add(p)
+      out.push(p)
+    }
+  }
+  return out
+}
+
+function extractAllPathsFromArgs(toolLower, args = {}, targetPath = '') {
+  const out = []
+  const seen = new Set()
+  let fromAliasOrPatch = false
+  const pushPath = (p, isAliasOrPatch = false) => {
+    const clean = String(p || '').trim()
+    if (clean && !seen.has(clean)) {
+      seen.add(clean)
+      out.push(clean)
+    }
+    if (clean && isAliasOrPatch) fromAliasOrPatch = true
+  }
+  pushPath(targetPath, false)
+  if (args && typeof args === 'object') {
+    for (const key of PATH_ARG_KEYS) {
+      if (typeof args[key] === 'string' && args[key].trim()) {
+        pushPath(args[key], key !== 'path')
+      }
+    }
+    const patchBody = args.input || args.patch || ''
+    if (
+      toolLower === 'apply_patch'
+      || (typeof patchBody === 'string' && /^\*\*\*\s+(?:Begin\s+Patch|(?:Add|Update|Delete)\s+File:)/m.test(patchBody))
+    ) {
+      for (const p of extractPatchPaths(patchBody)) pushPath(p, true)
+    }
+  }
+  return { paths: out, fromAliasOrPatch }
+}
 
 /** 安全卫兵硬性规则：优先于四级权限判定与策略插件，L3 与逐项放行均不可绕过。 */
 export function evaluateSafetyGuardHardRules({
@@ -537,19 +810,27 @@ export function evaluateSafetyGuardHardRules({
   if (safetyGuardEnabled === false) {
     return { blocked: false, bypassedBySafetyGuardToggle: true }
   }
+  const toolName = String(tool || '').trim()
+  const toolLower = toolName.toLowerCase()
   const argObj = args && typeof args === 'object' ? args : {}
-  const resolvedPath = targetPath || (typeof argObj.path === 'string' ? argObj.path : '')
-  const resolvedCommand = command || (typeof argObj.command === 'string' ? argObj.command : (typeof argObj.cmd === 'string' ? argObj.cmd : ''))
+  const { paths: extractedPaths, fromAliasOrPatch } = extractAllPathsFromArgs(toolLower, argObj, targetPath)
+  const resolvedPath = extractedPaths[0] || ''
+  const resolvedCommand = command || (toolLower === 'str_replace_editor'
+    ? ''
+    : (typeof argObj.command === 'string' ? argObj.command : (typeof argObj.cmd === 'string' ? argObj.cmd : '')))
 
-  if (resolvedPath) {
-    const enforceRoot = WORKSPACE_SCOPED_FS_TOOLS.has(String(tool || '').trim()) ? cwd : ''
-    const pathCheck = validateWorkspacePath(enforceRoot, resolvedPath, { mode: opClass === 'read' ? 'read' : 'write' })
-    if (pathCheck.blocked) {
-      return pathCheck
+  if (extractedPaths.length > 0) {
+    const enforceRoot = (WORKSPACE_SCOPED_FS_TOOLS.has(toolLower) || !toolLower || fromAliasOrPatch) ? cwd : ''
+    const pathMode = opClass === 'read' ? 'read' : 'write'
+    for (const pathItem of extractedPaths) {
+      const pathCheck = validateWorkspacePath(enforceRoot, pathItem, { mode: pathMode })
+      if (pathCheck.blocked) {
+        return pathCheck
+      }
     }
   }
 
-  if (tool === 'run_command' && cwd && typeof argObj.cwd === 'string' && argObj.cwd.trim()) {
+  if (toolLower === 'run_command' && cwd && typeof argObj.cwd === 'string' && argObj.cwd.trim()) {
     const runCwdCheck = validateWorkspacePath(cwd, path.resolve(cwd, argObj.cwd.trim()), { mode: 'write' })
     if (runCwdCheck.blocked) {
       return {
@@ -583,35 +864,60 @@ export function evaluateSafetyGuardHardRules({
         badge: '🛡️ 卫兵拦高危命令',
       }
     }
-  }
-
-  if (opClass !== 'read' && opClass !== 'elevation_request') {
-    const checkInput = resolvedPath || resolvedCommand
-    const payloadParts = [
-      content,
-      target,
-      replacement,
-      extraContent,
-      argObj.content,
-      argObj.target,
-      argObj.replacement,
-      argObj.prompt,
-      argObj.message,
-      argObj.text,
-      argObj.body,
-    ]
-      .filter(v => v !== undefined && v !== null && String(v).trim())
-      .map(v => String(v).slice(0, 8192))
-    const mergedExtra = payloadParts.join('\n').slice(0, 12_288)
-    const boundCheck = checkForbiddenBounds(board, tool, checkInput, mergedExtra, { structuredPath: resolvedPath })
-    if (boundCheck.blocked) {
+    const isNonShellWorkflowText = toolLower === 'relay' || opClass === 'workflow'
+    const nonLiteralRead = !isNonShellWorkflowText ? inspectNonLiteralFileRead(resolvedCommand) : null
+    if (nonLiteralRead && nonLiteralRead.nonLiteral) {
       return {
         blocked: true,
         stage: 'safety_guard',
-        rule: 'forbidden_bound',
-        matchedRule: boundCheck.matchedRule,
-        reason: `安全卫兵命中禁止红线【${boundCheck.matchedRule}】，坚决拦截：${clamp(checkInput || tool, 80)}`,
-        badge: '🛡️ 卫兵拦红线',
+        rule: 'unverified_dynamic_shell',
+        reason: `安全卫兵拦截无法静态证明为纯字面量的动态 Shell 命令（${nonLiteralRead.verb || 'dynamic_shell'}）：请改用显式字面量或经人工确认后执行`,
+        badge: '🛡️ 卫兵拦动态命令',
+      }
+    }
+  }
+
+  if (opClass !== 'read' && opClass !== 'elevation_request') {
+    const payloadScan = collectAllPayloadStrings([content, target, replacement, extraContent, argObj])
+    const hasActiveForbidden = Boolean(
+      board
+      && ((board.bounds && Array.isArray(board.bounds.forbidden) && board.bounds.forbidden.length)
+        || (board.pinnedBounds && Array.isArray(board.pinnedBounds.forbidden) && board.pinnedBounds.forbidden.length)),
+    )
+    if (payloadScan.truncated && hasActiveForbidden) {
+      return {
+        blocked: true,
+        stage: 'safety_guard',
+        rule: 'forbidden_bound_payload_too_large',
+        reason: '安全卫兵 fail-closed 拦截：写入载荷超出全量红线扫描安全上限（2MB）',
+        badge: '🛡️ 卫兵拦超长载荷',
+      }
+    }
+    const boundTargets = extractedPaths.length > 0 ? extractedPaths : [resolvedCommand]
+    for (const checkInput of boundTargets) {
+      const boundCheck = checkForbiddenBounds(board, tool, checkInput, payloadScan.text, { structuredPath: extractedPaths.length > 0 ? checkInput : '' })
+      if (boundCheck.blocked) {
+        return {
+          blocked: true,
+          stage: 'safety_guard',
+          rule: 'forbidden_bound',
+          matchedRule: boundCheck.matchedRule,
+          reason: `安全卫兵命中禁止红线【${boundCheck.matchedRule}】，坚决拦截：${clamp(checkInput || tool, 80)}`,
+          badge: '🛡️ 卫兵拦红线',
+        }
+      }
+    }
+    if (extractedPaths.length > 0 && resolvedCommand) {
+      const cmdBoundCheck = checkForbiddenBounds(board, tool, resolvedCommand, payloadScan.text, { structuredPath: resolvedPath })
+      if (cmdBoundCheck.blocked) {
+        return {
+          blocked: true,
+          stage: 'safety_guard',
+          rule: 'forbidden_bound',
+          matchedRule: cmdBoundCheck.matchedRule,
+          reason: `安全卫兵命中禁止红线【${cmdBoundCheck.matchedRule}】，坚决拦截：${clamp(resolvedCommand || tool, 80)}`,
+          badge: '🛡️ 卫兵拦红线',
+        }
       }
     }
   }

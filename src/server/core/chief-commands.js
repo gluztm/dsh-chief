@@ -110,6 +110,7 @@ export async function askOrCommandChief(deps, {
   voiceInboxCustomDir = '',
   _resumeCtx = null,
   _fromLeadRequest = false,
+  _trustedFinalGate = false,
   _wallBlockerEscalation = false,
 }) {
   const isVoiceChat = Boolean(voiceChat)
@@ -492,6 +493,7 @@ export async function askOrCommandChief(deps, {
     quickAction,
     _resumeCtx,
     _fromLeadRequest,
+    _trustedFinalGate: _trustedFinalGate === true,
     _wallBlockerEscalation,
     isVoiceChat,
     rootId,

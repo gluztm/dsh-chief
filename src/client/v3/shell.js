@@ -1351,7 +1351,7 @@ export function CuiWorkbench({
   const bannersNode = h(
     React.Fragment,
     null,
-    cursorText
+    cursorText && (!isSimpleMode || cursorBlocked)
       ? h(
           'div',
           {
@@ -1368,7 +1368,7 @@ export function CuiWorkbench({
           h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, cursorText),
         )
       : null,
-    liveActivityText
+    !isSimpleMode && liveActivityText
       ? h(
           'div',
           {

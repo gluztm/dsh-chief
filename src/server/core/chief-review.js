@@ -119,6 +119,9 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
   if (inFlightReviews.has(rootId)) {
     return { ok: false, skipped: 'in-flight' }
   }
+  inFlightReviews.add(rootId)
+  let reviewWorkId = ''
+  try {
   const errTrack = reviewErrorTrackByRoot.get(rootId)
   if (!force && errTrack && errTrack.backoffUntil > Date.now()) {
     return { ok: false, skipped: 'error-backoff', retryAfterMs: errTrack.backoffUntil - Date.now() }
@@ -253,16 +256,14 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
   }
 
   lastReviewAtByRoot.set(rootId, now)
-  inFlightReviews.add(rootId)
   const isAutoPilotActiveNow = Boolean(runMode === 'managed' && !effCfgBefore.stopped)
-  const reviewWorkId = beginChiefActiveWork(rootId, {
+  reviewWorkId = beginChiefActiveWork(rootId, {
     tone: 'neon',
     tab: '',
     label: runMode === 'patrol'
       ? '助手正在巡检异常与诊断边界中...'
       : (isAutoPilotActiveNow ? '助手正在托管督导巡检中...' : '助手正在后台复盘研判中...'),
   })
-  try {
   const {
     speaker,
     numberedFacts,
@@ -1015,7 +1016,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
   }
   } finally {
     inFlightReviews.delete(rootId)
-    endChiefActiveWork(rootId, reviewWorkId)
+    if (reviewWorkId) endChiefActiveWork(rootId, reviewWorkId)
   }
 }
 

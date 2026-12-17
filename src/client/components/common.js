@@ -22,6 +22,7 @@ import {
 } from '../api.js'
 import { buildSessionReportMarkdown } from '../report.js'
 import { CUI_THEMES, CUI_THEME_ORDER, cuiSkinFromTheme, cuiSaveTheme } from '../v3/themes.js'
+import { CuiMarkdownBody, cuiMdRenderInline, cuiMdHasBlockRichSyntax } from '../v3/markdown.js'
 
 export function isWallPack(wall) {
   return /^(?:preset-|hub-wall-)[a-z0-9._-]+$/i.test(wall?.id || '')
@@ -989,15 +990,8 @@ export function parseNarrativeBlocks(raw) {
 
 function renderInlineStrongText(raw) {
   const txt = String(raw || '')
-  if (!txt.includes('**')) return txt
-  const parts = txt.split(/(\*\*[^*\n]{1,120}\*\*)/g)
-  if (parts.length === 1) return txt
-  return parts.map((part, idx) => {
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return h('strong', { key: idx, style: { fontWeight: 600, color: 'var(--dnb-text)' } }, part.slice(2, -2))
-    }
-    return part
-  })
+  if (!txt) return txt
+  return cuiMdRenderInline(txt, 'st')
 }
 
 export function renderStructuredItem(item, key) {
@@ -1045,9 +1039,23 @@ export function renderStructuredItem(item, key) {
 }
 
 export function renderStructuredText(rawText) {
+  const rawStr = String(rawText || '')
+  const cleanedRaw = rawStr
+    .split(/\r?\n/)
+    .filter(ln => !/^\[dsh-mnemon:/i.test(ln.trim()))
+    .join('\n')
+    .replace(/\[dsh-mnemon:[^\]]*\][\s\S]*/gi, '')
+    .trim()
+  if (cleanedRaw && cuiMdHasBlockRichSyntax(cleanedRaw)) {
+    return h(CuiMarkdownBody, {
+      text: cleanedRaw,
+      allowRawToggle: false,
+      className: 'dnb-structured-md',
+    })
+  }
   const blocks = parseNarrativeBlocks(rawText)
   if (!blocks.length) {
-    return h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, String(rawText || ''))
+    return h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, rawStr)
   }
   return h(
     'div',

@@ -16,6 +16,29 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { clamp, scrubExternalMemoryText, isAllowedCredentialEnvName, isUnsafeLocalVaultPath } from '../core/state-schema.js'
+import {
+  normalizeProjectKeyInput,
+  computeLegacyProjectKeyAliases,
+  normalizeMemoryOrigin,
+  normalizeEvidenceLevel,
+  canOriginOverwrite,
+  sanitizeOriginPin,
+  isTrustedForReuse,
+  normalizeMemoryStatus,
+  normalizeMemorySlot,
+  normalizeConsolidatedFrom,
+  inferTtlCategory,
+  normalizeImportance,
+  computeTypedMemoryLifecycle,
+  computeDecayedHitCount,
+} from './memory-lifecycle.js'
+import {
+  writeSourceEvidence,
+  readSourceEvidence,
+  loadOrRebuildDerivedIndex,
+  markDerivedIndexDirty,
+  fuseAndRerankCandidates,
+} from './memory-retrieval.js'
 
 const MCP_PROTOCOL_VERSION = '2024-11-05'
 const MCP_CACHE_TTL_MS = 60_000
@@ -599,18 +622,73 @@ export async function chiefHttpProbe(slotCfg, slotName, { testQuery = '当前项
 /* -------------------------------------------------------------- markdown-vault */
 
 const MD_SKIP_DIRS = new Set(['node_modules', '.git', '.obsidian', 'private', '.trash', 'dist', 'build'])
+const MD_ALLOW_DOT_DIRS = new Set(['.memory', '.openclaw'])
+const PLUGIN_SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build'])
 const MD_MAX_FILES = 120
 const MD_MAX_FILE_BYTES = 64 * 1024
 const MD_MAX_DEPTH = 3
 
 const CREDENTIAL_BASENAME_SKIP_RE = /^(?:\.env(?:\..+)?|credentials\.json|secrets?\.(?:json|yaml|yml)|id_(?:rsa|ed25519|ecdsa)(?:\.pub)?)$/i
 
-function collectMarkdownFiles(rootDir, depth = 0, out = []) {
+function pathVisitKey(p) {
+  return process.platform === 'win32' ? p.toLowerCase() : p
+}
+
+function resolveSafeTraversalEntry(fullPath, ent, { skipDirs = MD_SKIP_DIRS, skipDocFiles = false, allowDotDirs = null } = {}) {
+  let isSymlink = Boolean(ent && typeof ent.isSymbolicLink === 'function' && ent.isSymbolicLink())
+  let realPath = ''
+  try {
+    realPath = path.resolve(fs.realpathSync(fullPath))
+  } catch {
+    return null
+  }
+  const normFull = path.resolve(fullPath)
+  if (pathVisitKey(normFull) !== pathVisitKey(realPath)) isSymlink = true
+  if (isUnsafeLocalVaultPath(realPath)) return null
+
+  const realBase = path.basename(realPath)
+  if (!realBase || CREDENTIAL_BASENAME_SKIP_RE.test(realBase)) return null
+  if (isSymlink) {
+    if (realBase.startsWith('.') && !(allowDotDirs && allowDotDirs.has(realBase))) return null
+    if (skipDirs && skipDirs.has(realBase)) return null
+  }
+
+  let st = null
+  try {
+    st = fs.statSync(realPath)
+  } catch {
+    return null
+  }
+  if (st.isDirectory()) {
+    if (skipDirs && skipDirs.has(realBase)) return null
+    if (realBase === 'node_modules' || /[/\\]node_modules(?:[/\\]|$)/i.test(realPath)) return null
+    return { kind: 'dir', path: fullPath, realPath }
+  }
+  if (st.isFile()) {
+    if (skipDocFiles && DOC_FILE_SKIP_RE.test(realBase)) return null
+    return { kind: 'file', path: fullPath, realPath }
+  }
+  return null
+}
+
+function collectMarkdownFiles(rootDir, depth = 0, out = [], state = null) {
   if (depth > MD_MAX_DEPTH || out.length >= MD_MAX_FILES) return out
-  if (depth === 0 && isUnsafeLocalVaultPath(rootDir)) return out
+  if (isUnsafeLocalVaultPath(rootDir)) return out
+  let realRoot = ''
+  try {
+    realRoot = path.resolve(fs.realpathSync(rootDir))
+  } catch {
+    return out
+  }
+  if (isUnsafeLocalVaultPath(realRoot)) return out
+  const tracker = state || { visitedDirs: new Set(), seenFiles: new Set() }
+  const dirKey = pathVisitKey(realRoot)
+  if (tracker.visitedDirs.has(dirKey)) return out
+  tracker.visitedDirs.add(dirKey)
+
   let entries = []
   try {
-    entries = fs.readdirSync(rootDir, { withFileTypes: true })
+    entries = fs.readdirSync(realRoot, { withFileTypes: true })
   } catch {
     return out
   }
@@ -618,15 +696,26 @@ function collectMarkdownFiles(rootDir, depth = 0, out = []) {
     if (out.length >= MD_MAX_FILES) break
     const name = ent.name
     if (!name || CREDENTIAL_BASENAME_SKIP_RE.test(name)) continue
-    if (name.startsWith('.')) {
-      if (name !== '.memory' && name !== '.openclaw') continue
-    }
+    if (name.startsWith('.') && !MD_ALLOW_DOT_DIRS.has(name)) continue
     if (MD_SKIP_DIRS.has(name)) continue
     const full = path.join(rootDir, name)
-    if (ent.isDirectory()) {
-      collectMarkdownFiles(full, depth + 1, out)
-    } else if (ent.isFile() && /\.(?:md|markdown|txt)$/i.test(name)) {
-      out.push(full)
+    const resolved = resolveSafeTraversalEntry(full, ent, {
+      skipDirs: MD_SKIP_DIRS,
+      allowDotDirs: MD_ALLOW_DOT_DIRS,
+    })
+    if (!resolved) continue
+    if (resolved.kind === 'dir') {
+      collectMarkdownFiles(resolved.path, depth + 1, out, tracker)
+    } else if (
+      resolved.kind === 'file'
+      && /\.(?:md|markdown|txt)$/i.test(name)
+      && /\.(?:md|markdown|txt)$/i.test(path.basename(resolved.realPath))
+    ) {
+      const fileKey = pathVisitKey(resolved.realPath)
+      if (!tracker.seenFiles.has(fileKey)) {
+        tracker.seenFiles.add(fileKey)
+        out.push(full)
+      }
     }
   }
   return out
@@ -780,8 +869,12 @@ export function extractMemoryKeywords(text) {
 }
 
 export function computeMemoryVitality(item, halfLifeDays = 21, nowMs = Date.now()) {
+  const it = item && typeof item === 'object' ? item : {}
+  if (it.ttlCategory || it.status === 'archived' || Number.isFinite(Number(it.importance))) {
+    return computeTypedMemoryLifecycle(it, { halfLifeDays, nowMs })
+  }
   const hl = Math.max(3, Math.min(365, Math.round(Number(halfLifeDays) || 21)))
-  const rawDate = String((item && (item.lastActive || item.date)) || '').trim()
+  const rawDate = String((it && (it.lastActive || it.date)) || '').trim()
   let ts = 0
   if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
     const [y, m, d] = rawDate.split('-').map(Number)
@@ -790,15 +883,15 @@ export function computeMemoryVitality(item, halfLifeDays = 21, nowMs = Date.now(
     ts = nowMs - 3 * 86400000
   }
   const daysSince = Math.max(0, Number(((nowMs - ts) / 86400000).toFixed(1)))
-  if (item && item.pinned) {
-    return { vitality: 100, daysSince, stage: 'pinned', halfLifeDays: hl }
+  if (it && it.pinned) {
+    return { vitality: 100, daysSince, stage: 'pinned', halfLifeDays: hl, expired: false, protected: true }
   }
-  const hits = Math.max(0, Number((item && item.hits) || 0))
+  const hits = Math.max(0, Number((it && it.hits) || 0))
   const effectiveHalfLife = hl * (1 + Math.min(8, hits) * 0.45)
   const retention = Math.exp((-daysSince * Math.LN2) / effectiveHalfLife)
   const vitality = Math.round(Math.max(0.12, Math.min(1, retention)) * 100)
   const stage = vitality >= 72 ? 'fresh' : (vitality >= 40 ? 'warm' : 'fading')
-  return { vitality, daysSince, stage, halfLifeDays: hl }
+  return { vitality, daysSince, stage, halfLifeDays: hl, expired: false, protected: false }
 }
 
 export function defaultChiefMemoryDir() {
@@ -830,10 +923,98 @@ export function sanitizeMemoryProjectKey(projectKey = '') {
 }
 
 export function workspaceChiefMemoryFile(customDir = '', projectKey = '') {
-  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const safeKey = resolveSafeProjectKey(projectKey)
   if (!safeKey) return ''
   const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
   return path.join(dir, 'projects', safeKey, 'MEMORY.md')
+}
+
+export function resolveSafeProjectKey(rawKey = '') {
+  const s = String(rawKey == null ? '' : rawKey).trim()
+  if (!s) return ''
+  if ((/[\\/:]/.test(s) || path.isAbsolute(s)) && !s.includes('..')) {
+    return sanitizeMemoryProjectKey(normalizeProjectKeyInput(s))
+  }
+  return sanitizeMemoryProjectKey(s)
+}
+
+function resolveExistingWorkspaceMemoryFile(customDir = '', projectKey = '') {
+  const safeKey = resolveSafeProjectKey(projectKey)
+  if (!safeKey) return ''
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  const primary = workspaceChiefMemoryFile(dir, safeKey)
+  if (primary && fs.existsSync(primary)) return primary
+  const aliases = computeLegacyProjectKeyAliases(projectKey)
+  for (const alias of aliases) {
+    const cleanAlias = sanitizeMemoryProjectKey(alias)
+    if (!cleanAlias) continue
+    const cand = path.join(dir, 'projects', cleanAlias, 'MEMORY.md')
+    if (fs.existsSync(cand)) return cand
+  }
+  return primary
+}
+
+function builtinScopeDir(customDir = '', scope = 'global', safeKey = '') {
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  if (scope === 'workspace' && safeKey) {
+    return path.join(dir, 'projects', safeKey)
+  }
+  return dir
+}
+
+function builtinHistoryFile(customDir = '', scope = 'global', safeKey = '') {
+  return path.join(builtinScopeDir(customDir, scope, safeKey), 'MEMORY_HISTORY.json')
+}
+
+function builtinIndexFile(customDir = '', scope = 'global', safeKey = '') {
+  return path.join(builtinScopeDir(customDir, scope, safeKey), 'MEMORY_INDEX.json')
+}
+
+function readBuiltinHistoryMap(customDir = '', scope = 'global', safeKey = '') {
+  const file = builtinHistoryFile(customDir, scope, safeKey)
+  if (!file || !fs.existsSync(file)) return {}
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+    return raw && typeof raw === 'object' && raw.byId && typeof raw.byId === 'object' ? raw.byId : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeBuiltinHistoryMap(byId, customDir = '', scope = 'global', safeKey = '') {
+  const file = builtinHistoryFile(customDir, scope, safeKey)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.${Date.now().toString(36)}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify({ version: 1, byId }, null, 2), 'utf8')
+  fs.renameSync(tmp, file)
+}
+
+function pushBuiltinHistorySnapshot(item, { customDir = '', scope = 'global', safeKey = '', reason = '' } = {}) {
+  if (!item || !item.id) return
+  const byId = readBuiltinHistoryMap(customDir, scope, safeKey)
+  const prev = Array.isArray(byId[item.id]) ? byId[item.id] : []
+  const snap = {
+    text: item.text || '',
+    category: item.category || 'preference',
+    pinned: Boolean(item.pinned),
+    origin: normalizeMemoryOrigin(item.origin, 'shared'),
+    status: normalizeMemoryStatus(item.status),
+    slot: item.slot || '',
+    importance: Number.isFinite(Number(item.importance)) ? Number(item.importance) : 0.5,
+    ttlCategory: item.ttlCategory || 'factual',
+    supersededBy: item.supersededBy || '',
+    reason: clamp(reason || '', 120),
+    savedAt: Date.now(),
+  }
+  byId[item.id] = [snap, ...prev].slice(0, 10)
+  try {
+    writeBuiltinHistoryMap(byId, customDir, scope, safeKey)
+  } catch {}
+}
+
+function markBuiltinIndexesDirty(customDir = '', safeKey = '') {
+  markDerivedIndexDirty(builtinIndexFile(customDir, 'global', ''))
+  if (safeKey) markDerivedIndexDirty(builtinIndexFile(customDir, 'workspace', safeKey))
 }
 
 const GLOBAL_MEMORY_HEADER = '# DSH 助手记忆本 (MEMORY.md)\n\n> 本文件为纯文本 Markdown，你可以随时用记事本或 Obsidian 打开修改；仅对助手生效，对主对话 @lead 保持 0 字节隔离。\n\n'
@@ -861,6 +1042,16 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
     let supersededBy = ''
     let customSource = ''
     let customWeight = ''
+    let origin = ''
+    let status = 'active'
+    let archivedAt = 0
+    let archivedReason = ''
+    let slot = ''
+    let importance
+    let ttlCategory = ''
+    let evidence = ''
+    let consolidatedFrom = []
+    let sourceRef = ''
     for (const part of parts) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(part)) {
         if (!date) date = part
@@ -883,12 +1074,47 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
         customSource = part.slice(4).trim().slice(0, 80)
       } else if (part.startsWith('w=')) {
         customWeight = part.slice(2).trim().slice(0, 16)
+      } else if (part.startsWith('origin=')) {
+        origin = normalizeMemoryOrigin(part.slice(7).trim(), 'shared')
+      } else if (part.startsWith('status=')) {
+        status = normalizeMemoryStatus(part.slice(7).trim())
+      } else if (part.startsWith('archAt=')) {
+        archivedAt = Math.max(0, Number(part.slice(7).trim()) || 0)
+      } else if (part.startsWith('archReason=')) {
+        archivedReason = part.slice(11).trim().slice(0, 140)
+      } else if (part.startsWith('slot=')) {
+        slot = normalizeMemorySlot(part.slice(5).trim())
+      } else if (part.startsWith('imp=')) {
+        const val = Number(part.slice(4).trim())
+        if (Number.isFinite(val)) importance = val
+      } else if (part.startsWith('ttl=')) {
+        ttlCategory = inferTtlCategory(part.slice(4).trim())
+      } else if (part.startsWith('ev=')) {
+        evidence = normalizeEvidenceLevel(part.slice(3).trim())
+      } else if (part.startsWith('cons=')) {
+        consolidatedFrom = normalizeConsolidatedFrom(part.slice(5).trim().split(','))
+      } else if (part.startsWith('srcRef=')) {
+        sourceRef = part.slice(7).trim().slice(0, 80)
       }
     }
     if (!id) id = `line-${lineIndex}`
     const resolvedCat = category || inferMemoryCategory(text)
+    const resolvedOrigin = origin || 'shared'
+    const resolvedEvidence = evidence || normalizeEvidenceLevel('', resolvedOrigin)
+    const resolvedTtl = ttlCategory || inferTtlCategory('', resolvedCat, text)
+    const resolvedImp = normalizeImportance(importance, { pinned, category: resolvedCat })
     const resolvedLast = lastActive || date
-    const vit = computeMemoryVitality({ date, lastActive: resolvedLast, pinned, hits }, halfLifeDays)
+    const vit = computeTypedMemoryLifecycle({
+      date,
+      lastActive: resolvedLast,
+      pinned,
+      hits,
+      status,
+      importance: resolvedImp,
+      ttlCategory: resolvedTtl,
+      category: resolvedCat,
+      text,
+    }, { halfLifeDays })
     return {
       id,
       date,
@@ -900,13 +1126,26 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
       pinned,
       hits,
       supersededBy,
+      origin: resolvedOrigin,
+      status,
+      archivedAt,
+      archivedReason,
+      slot,
+      importance: resolvedImp,
+      ttlCategory: resolvedTtl,
+      ttlDays: vit.ttlDays,
+      effectiveTtlDays: vit.effectiveTtlDays,
+      expired: Boolean(vit.expired),
+      protected: Boolean(vit.protected),
+      consolidatedFrom,
+      sourceRef,
       vitality: vit.vitality,
       daysSince: vit.daysSince,
       stage: vit.stage,
       keywords: extractMemoryKeywords(text),
       source: customSource || 'MEMORY.md',
       ...(customWeight ? { weight: customWeight } : {}),
-      evidence: 'recorded',
+      evidence: resolvedEvidence,
       lineIndex,
     }
   }
@@ -914,7 +1153,19 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
   if (pm && pm[1].trim()) {
     const text = pm[1].trim()
     const resolvedCat = inferMemoryCategory(text)
-    const vit = computeMemoryVitality({ date: '', lastActive: '', pinned: false, hits: 0 }, halfLifeDays)
+    const resolvedTtl = inferTtlCategory('', resolvedCat, text)
+    const resolvedImp = normalizeImportance(undefined, { pinned: false, category: resolvedCat })
+    const vit = computeTypedMemoryLifecycle({
+      date: '',
+      lastActive: '',
+      pinned: false,
+      hits: 0,
+      status: 'active',
+      importance: resolvedImp,
+      ttlCategory: resolvedTtl,
+      category: resolvedCat,
+      text,
+    }, { halfLifeDays })
     return {
       id: `line-${lineIndex}`,
       date: '',
@@ -926,6 +1177,19 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
       pinned: false,
       hits: 0,
       supersededBy: '',
+      origin: 'shared',
+      status: 'active',
+      archivedAt: 0,
+      archivedReason: '',
+      slot: '',
+      importance: resolvedImp,
+      ttlCategory: resolvedTtl,
+      ttlDays: vit.ttlDays,
+      effectiveTtlDays: vit.effectiveTtlDays,
+      expired: Boolean(vit.expired),
+      protected: Boolean(vit.protected),
+      consolidatedFrom: [],
+      sourceRef: '',
       vitality: vit.vitality,
       daysSince: vit.daysSince,
       stage: vit.stage,
@@ -938,6 +1202,10 @@ function parseBuiltinLine(trimmed, lineIndex, halfLifeDays = 21) {
   return null
 }
 
+function cleanMetaVal(val, max = 80) {
+  return String(val || '').replace(/[\]|\r\n]/g, ' ').trim().slice(0, max)
+}
+
 function formatBuiltinLine(item) {
   const dateStr = item.date && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
     ? item.date
@@ -946,18 +1214,31 @@ function formatBuiltinLine(item) {
     ? item.id
     : `cm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   const cat = BUILTIN_ACCEPTED_CATEGORIES.includes(item.category) ? item.category : inferMemoryCategory(item.text)
-  const pin = item.pinned ? 1 : 0
+  const origin = normalizeMemoryOrigin(item.origin, 'shared')
+  const pin = sanitizeOriginPin(origin, item.pinned) ? 1 : 0
   const hits = Math.max(0, Math.round(Number(item.hits) || 0))
   const last = item.lastActive && /^\d{4}-\d{2}-\d{2}$/.test(item.lastActive) ? item.lastActive : dateStr
-  const sup = item.supersededBy ? ` | sup=${String(item.supersededBy).replace(/[\]|\r\n]/g, '').trim().slice(0, 80)}` : ''
-  const rawSrc = item.source && item.source !== 'MEMORY.md'
-    ? String(item.source).replace(/[\]|\r\n]/g, '').trim().slice(0, 80)
+  const sup = item.supersededBy ? ` | sup=${cleanMetaVal(item.supersededBy, 80)}` : ''
+  const rawSrc = item.source && item.source !== 'MEMORY.md' && item.source !== 'workspace/MEMORY.md'
+    ? cleanMetaVal(item.source, 80)
     : ''
   const srcMeta = rawSrc ? ` | src=${rawSrc}` : ''
   const wMeta = item.weight && item.weight !== 'normal'
-    ? ` | w=${String(item.weight).replace(/[\]|\r\n]/g, '').trim().slice(0, 16)}`
+    ? ` | w=${cleanMetaVal(item.weight, 16)}`
     : ''
-  return `- [${dateStr} | id=${id} | cat=${cat} | pin=${pin} | hits=${hits} | last=${last}${sup}${srcMeta}${wMeta}] ${item.text}`
+  const originMeta = item.origin ? ` | origin=${origin}` : ''
+  const status = normalizeMemoryStatus(item.status)
+  const statusMeta = status === 'archived' ? ' | status=archived' : ''
+  const archAtMeta = status === 'archived' && Number(item.archivedAt) > 0 ? ` | archAt=${Math.round(Number(item.archivedAt))}` : ''
+  const archReasonMeta = status === 'archived' && item.archivedReason ? ` | archReason=${cleanMetaVal(item.archivedReason, 120)}` : ''
+  const slotMeta = item.slot ? ` | slot=${cleanMetaVal(item.slot, 64)}` : ''
+  const impMeta = Number.isFinite(Number(item.importance)) && Number(item.importance) !== 0.5 ? ` | imp=${Number(item.importance).toFixed(2)}` : ''
+  const ttlMeta = item.ttlCategory ? ` | ttl=${cleanMetaVal(item.ttlCategory, 24)}` : ''
+  const evMeta = item.evidence ? ` | ev=${cleanMetaVal(item.evidence, 24)}` : ''
+  const consList = normalizeConsolidatedFrom(item.consolidatedFrom)
+  const consMeta = consList.length ? ` | cons=${consList.map(x => cleanMetaVal(x, 36)).join(',')}` : ''
+  const srcRefMeta = item.sourceRef ? ` | srcRef=${cleanMetaVal(item.sourceRef, 80)}` : ''
+  return `- [${dateStr} | id=${id} | cat=${cat} | pin=${pin} | hits=${hits} | last=${last}${sup}${srcMeta}${wMeta}${originMeta}${statusMeta}${archAtMeta}${archReasonMeta}${slotMeta}${impMeta}${ttlMeta}${evMeta}${consMeta}${srcRefMeta}] ${item.text}`
 }
 
 function writeBuiltinLinesAtomic(file, lines) {
@@ -998,37 +1279,68 @@ function readBuiltinMemoryFile(file, { halfLifeDays = 21, scope = 'global', proj
 }
 
 export function listBuiltinMemoryItems(customDir = '', { halfLifeDays = 21, projectKey = '', scope = 'all' } = {}) {
-  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const safeKey = resolveSafeProjectKey(projectKey)
   const normScope = scope === 'global' || scope === 'workspace' ? scope : 'all'
   const globalItems = normScope === 'workspace'
     ? []
     : readBuiltinMemoryFile(defaultChiefMemoryFile(customDir), { halfLifeDays, scope: 'global', projectKey: '' })
-  const wsFile = safeKey && normScope !== 'global' ? workspaceChiefMemoryFile(customDir, safeKey) : ''
+  const wsFile = safeKey && normScope !== 'global' ? resolveExistingWorkspaceMemoryFile(customDir, projectKey) : ''
   const wsItems = wsFile
     ? readBuiltinMemoryFile(wsFile, { halfLifeDays, scope: 'workspace', projectKey: safeKey })
     : []
-  return [...wsItems, ...globalItems]
+  const historyMapGlobal = normScope === 'workspace' ? {} : readBuiltinHistoryMap(customDir, 'global', '')
+  const historyMapWs = (safeKey && normScope !== 'global') ? readBuiltinHistoryMap(customDir, 'workspace', safeKey) : {}
+  const attachHistory = (it) => {
+    const hist = it.scope === 'workspace' ? historyMapWs[it.id] : historyMapGlobal[it.id]
+    return Array.isArray(hist) && hist.length ? { ...it, historyCount: hist.length } : it
+  }
+  return [...wsItems, ...globalItems].map(attachHistory)
 }
 
 function buildBuiltinEntryFromOpts(cleaned, opts = {}, scope = 'global', safeKey = '') {
   const halfLifeDays = opts && opts.halfLifeDays ? opts.halfLifeDays : 21
-  const dateStr = new Date().toISOString().slice(0, 10)
+  const dateStr = (opts && typeof opts.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(opts.date))
+    ? opts.date
+    : new Date().toISOString().slice(0, 10)
+  const lastActive = (opts && typeof opts.lastActive === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(opts.lastActive))
+    ? opts.lastActive
+    : dateStr
   const id = `cm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   const category = (opts && typeof opts.category === 'string' && BUILTIN_ACCEPTED_CATEGORIES.includes(opts.category))
     ? opts.category
     : inferMemoryCategory(cleaned)
-  const pinned = Boolean(opts && opts.pinned)
+  const origin = normalizeMemoryOrigin(opts && opts.origin, 'user')
+  const pinned = sanitizeOriginPin(origin, Boolean(opts && opts.pinned))
   const customSource = opts && typeof opts.source === 'string' ? opts.source.trim().slice(0, 80) : ''
   const customWeight = opts && typeof opts.weight === 'string' ? opts.weight.trim().slice(0, 16) : ''
+  const slot = normalizeMemorySlot(opts && opts.slot)
+  const ttlCategory = inferTtlCategory(opts && opts.ttlCategory, category, cleaned)
+  const importance = normalizeImportance(opts && opts.importance, { pinned, category })
+  const evidence = normalizeEvidenceLevel(opts && opts.evidence, origin)
+  const status = normalizeMemoryStatus(opts && opts.status)
+  const archivedAt = status === 'archived' ? (Number(opts && opts.archivedAt) || Date.now()) : 0
+  const archivedReason = status === 'archived' ? clamp((opts && opts.archivedReason) || '', 120) : ''
+  const consolidatedFrom = normalizeConsolidatedFrom(opts && opts.consolidatedFrom)
+  const sourceRef = opts && typeof opts.sourceRef === 'string' ? opts.sourceRef.trim().slice(0, 80) : ''
   return {
     id,
     date: dateStr,
-    lastActive: dateStr,
+    lastActive,
     category,
     pinned,
-    hits: 0,
+    hits: Math.max(0, Math.round(Number(opts && opts.hits) || 0)),
     source: customSource,
     weight: customWeight,
+    origin,
+    status,
+    archivedAt,
+    archivedReason,
+    slot,
+    importance,
+    ttlCategory,
+    evidence,
+    consolidatedFrom,
+    sourceRef,
     text: cleaned,
     halfLifeDays,
     scope,
@@ -1041,12 +1353,64 @@ export function addBuiltinMemoryItem(rawText, customDir = '', opts = {}) {
   if (!cleaned) return { ok: false, error: '记忆内容不能为空' }
   const halfLifeDays = opts && opts.halfLifeDays ? opts.halfLifeDays : 21
   const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
-  const safeKey = sanitizeMemoryProjectKey(opts && opts.projectKey)
+  const safeKey = resolveSafeProjectKey(opts && opts.projectKey)
   const targetScope = (opts && opts.scope === 'workspace' && safeKey) ? 'workspace' : 'global'
   const file = targetScope === 'workspace' ? workspaceChiefMemoryFile(dir, safeKey) : defaultChiefMemoryFile(dir)
+  const incomingOrigin = normalizeMemoryOrigin(opts && opts.origin, 'user')
+  const incomingSlot = normalizeMemorySlot(opts && opts.slot)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const existingInTarget = readBuiltinMemoryFile(file, { halfLifeDays, scope: targetScope, projectKey: safeKey })
-  const dup = existingInTarget.find(it => it.text === cleaned)
+
+  // Pre-validate replaces authority before writing anything (two-phase commit safety)
+  const replaceIds = Array.isArray(opts && opts.replaces)
+    ? opts.replaces.map(x => String(x || '').trim()).filter(Boolean)
+    : (opts && typeof opts.replaces === 'string' && opts.replaces.trim() ? [opts.replaces.trim()] : [])
+  const replaceMatches = []
+  for (const rid of replaceIds) {
+    const loc = locateBuiltinEntryInFile(file, rid, halfLifeDays, targetScope, safeKey)
+    if (loc) {
+      const auth = canOriginOverwrite(loc.parsed.origin, incomingOrigin)
+      if (!auth.allowed) {
+        return { ok: false, blocked: true, code: auth.code, error: auth.reason }
+      }
+      replaceMatches.push(loc)
+    }
+  }
+
+  // Slot overwrite guard (anti-hallucination self-reinforcement)
+  if (incomingSlot) {
+    const slotMatch = existingInTarget.find(it => it.slot === incomingSlot && it.status !== 'archived' && !it.supersededBy)
+    if (slotMatch) {
+      const auth = canOriginOverwrite(slotMatch.origin, incomingOrigin)
+      if (!auth.allowed) {
+        return { ok: false, blocked: true, code: auth.code, error: auth.reason }
+      }
+      if (slotMatch.text === cleaned && opts.forceUpdate !== true) {
+        return {
+          ok: true,
+          deduplicated: true,
+          item: slotMatch,
+          items: listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' }),
+          memoryPath: file,
+          scope: targetScope,
+          projectKey: targetScope === 'workspace' ? safeKey : '',
+        }
+      }
+      return updateBuiltinMemoryItem(slotMatch.id, {
+        text: cleaned,
+        ...(opts.category ? { category: opts.category } : {}),
+        ...(typeof opts.pinned === 'boolean' ? { pinned: sanitizeOriginPin(incomingOrigin, opts.pinned) } : {}),
+        origin: incomingOrigin,
+        slot: incomingSlot,
+        ...(opts.importance !== undefined ? { importance: opts.importance } : {}),
+        ...(opts.ttlCategory ? { ttlCategory: opts.ttlCategory } : {}),
+        ...(opts.evidence ? { evidence: opts.evidence } : {}),
+        ...(opts.sourceEvidence ? { sourceEvidence: opts.sourceEvidence } : {}),
+      }, dir, { halfLifeDays, projectKey: safeKey, currentScope: targetScope, callerOrigin: incomingOrigin })
+    }
+  }
+
+  const dup = existingInTarget.find(it => it.text === cleaned && it.status !== 'archived' && !it.supersededBy)
   if (dup) {
     return {
       ok: true,
@@ -1058,7 +1422,17 @@ export function addBuiltinMemoryItem(rawText, customDir = '', opts = {}) {
       projectKey: targetScope === 'workspace' ? safeKey : '',
     }
   }
-  const entry = buildBuiltinEntryFromOpts(cleaned, opts, targetScope, safeKey)
+
+  let sourceRef = opts && typeof opts.sourceRef === 'string' ? opts.sourceRef.trim().slice(0, 80) : ''
+  if (opts && typeof opts.sourceEvidence === 'string' && opts.sourceEvidence.trim()) {
+    const ev = writeSourceEvidence(builtinScopeDir(dir, targetScope, safeKey), opts.sourceEvidence, {
+      label: clamp(cleaned, 60),
+      scrubFn: scrubExternalMemoryText,
+    })
+    if (ev.ok) sourceRef = ev.sourceRef
+  }
+
+  const entry = buildBuiltinEntryFromOpts(cleaned, { ...opts, origin: incomingOrigin, sourceRef }, targetScope, safeKey)
   const line = `${formatBuiltinLine(entry)}\n`
   const header = targetScope === 'workspace' ? workspaceMemoryHeader(safeKey) : GLOBAL_MEMORY_HEADER
   const prev = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : header
@@ -1066,6 +1440,34 @@ export function addBuiltinMemoryItem(rawText, customDir = '', opts = {}) {
   const tmp = `${file}.${process.pid}.${Date.now().toString(36)}.tmp`
   fs.writeFileSync(tmp, nextContent, 'utf8')
   fs.renameSync(tmp, file)
+
+  // Phase 2: after new item is committed, mark superseded entries with history snapshot
+  if (replaceMatches.length > 0) {
+    try {
+      const lines = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n')
+      let changed = false
+      for (const loc of replaceMatches) {
+        const freshLoc = locateBuiltinEntryInFile(file, loc.parsed.id, halfLifeDays, targetScope, safeKey)
+        if (!freshLoc) continue
+        pushBuiltinHistorySnapshot(freshLoc.parsed, {
+          customDir: dir,
+          scope: targetScope,
+          safeKey,
+          reason: opts.supersededReason || `replaced_by:${entry.id}`,
+        })
+        const rawSource = freshLoc.parsed.source === 'workspace/MEMORY.md' || freshLoc.parsed.source === 'MEMORY.md' ? '' : (freshLoc.parsed.source || '')
+        lines[freshLoc.idx] = formatBuiltinLine({
+          ...freshLoc.parsed,
+          source: rawSource,
+          supersededBy: entry.id,
+        })
+        changed = true
+      }
+      if (changed) writeBuiltinLinesAtomic(file, lines)
+    } catch {}
+  }
+
+  markBuiltinIndexesDirty(dir, safeKey)
   const itemsAfter = listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' })
   const createdItem = itemsAfter.find(it => it.id === entry.id && it.scope === targetScope) || {
     id: entry.id,
@@ -1076,12 +1478,19 @@ export function addBuiltinMemoryItem(rawText, customDir = '', opts = {}) {
     preview: cleaned,
     category: entry.category,
     pinned: entry.pinned,
-    hits: 0,
-    ...computeMemoryVitality({ date: entry.date, lastActive: entry.lastActive, pinned: entry.pinned, hits: 0 }, halfLifeDays),
+    hits: entry.hits,
+    origin: entry.origin,
+    status: entry.status,
+    slot: entry.slot,
+    importance: entry.importance,
+    ttlCategory: entry.ttlCategory,
+    sourceRef: entry.sourceRef,
+    consolidatedFrom: entry.consolidatedFrom,
+    ...computeTypedMemoryLifecycle(entry, { halfLifeDays }),
     keywords: extractMemoryKeywords(cleaned),
     source: entry.source || (targetScope === 'workspace' ? 'workspace/MEMORY.md' : 'MEMORY.md'),
     ...(entry.weight ? { weight: entry.weight } : {}),
-    evidence: 'recorded',
+    evidence: entry.evidence,
     scope: targetScope,
     projectKey: targetScope === 'workspace' ? safeKey : '',
   }
@@ -1113,7 +1522,7 @@ function locateBuiltinEntryInFile(file, target, halfLifeDays, scope, safeKey) {
 
 function resolveBuiltinCandidateLocations(dir, safeKey, preferredScope = '') {
   const globalFile = defaultChiefMemoryFile(dir)
-  const wsFile = safeKey ? workspaceChiefMemoryFile(dir, safeKey) : ''
+  const wsFile = safeKey ? resolveExistingWorkspaceMemoryFile(dir, safeKey) : ''
   if (preferredScope === 'workspace') {
     return wsFile ? [{ file: wsFile, scope: 'workspace' }] : []
   }
@@ -1131,7 +1540,7 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
   if (!target) return { ok: false, error: '缺少待更新的记忆 ID' }
   const halfLifeDays = opts && opts.halfLifeDays ? opts.halfLifeDays : 21
   const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
-  const safeKey = sanitizeMemoryProjectKey((opts && opts.projectKey) || (patchFields && patchFields.projectKey) || '')
+  const safeKey = resolveSafeProjectKey((opts && opts.projectKey) || (patchFields && patchFields.projectKey) || '')
   const preferredScope = (opts && (opts.currentScope || opts.scope)) || ''
   const cands = resolveBuiltinCandidateLocations(dir, safeKey, preferredScope)
   let found = null
@@ -1151,6 +1560,18 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
   }
 
   const parsed = found.parsed
+  const hasExplicitOrigin = (opts && opts.callerOrigin !== undefined && opts.callerOrigin !== '')
+    || (patchFields && patchFields.origin !== undefined && patchFields.origin !== '')
+  const incomingOrigin = hasExplicitOrigin
+    ? normalizeMemoryOrigin((opts && opts.callerOrigin) || patchFields.origin, parsed.origin || 'shared')
+    : (parsed.origin || 'shared')
+  if (hasExplicitOrigin) {
+    const auth = canOriginOverwrite(parsed.origin, incomingOrigin)
+    if (!auth.allowed) {
+      return { ok: false, blocked: true, code: auth.code, error: auth.reason }
+    }
+  }
+
   const cleanText = typeof patchFields.text === 'string' && patchFields.text.trim()
     ? clamp(scrubExternalMemoryText(patchFields.text.replace(/[\r\n]+/g, ' ')), 360)
     : parsed.text
@@ -1158,11 +1579,62 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
   const nextCat = (typeof patchFields.category === 'string' && BUILTIN_ACCEPTED_CATEGORIES.includes(patchFields.category))
     ? patchFields.category
     : parsed.category
-  const nextPin = typeof patchFields.pinned === 'boolean' ? patchFields.pinned : parsed.pinned
+  const nextPin = typeof patchFields.pinned === 'boolean'
+    ? (incomingOrigin === 'ai' ? parsed.pinned : patchFields.pinned)
+    : parsed.pinned
   const nextSup = patchFields.supersededBy !== undefined
     ? String(patchFields.supersededBy || '').trim().slice(0, 80)
     : (parsed.supersededBy || '')
+  const nextStatus = patchFields.status !== undefined
+    ? normalizeMemoryStatus(patchFields.status)
+    : (parsed.status || 'active')
+  const nextArchivedAt = nextStatus === 'archived'
+    ? (Number(patchFields.archivedAt) || parsed.archivedAt || Date.now())
+    : 0
+  const nextArchivedReason = nextStatus === 'archived'
+    ? clamp(patchFields.archivedReason !== undefined ? patchFields.archivedReason : (parsed.archivedReason || ''), 120)
+    : ''
+  const nextSlot = patchFields.slot !== undefined ? normalizeMemorySlot(patchFields.slot) : (parsed.slot || '')
+  const nextImp = patchFields.importance !== undefined
+    ? normalizeImportance(patchFields.importance, { pinned: nextPin, category: nextCat })
+    : normalizeImportance(parsed.importance, { pinned: nextPin, category: nextCat })
+  const nextTtl = patchFields.ttlCategory !== undefined
+    ? inferTtlCategory(patchFields.ttlCategory, nextCat, cleanText)
+    : (parsed.ttlCategory || inferTtlCategory('', nextCat, cleanText))
+  const nextOrigin = (patchFields.origin !== undefined && patchFields.origin !== '')
+    ? incomingOrigin
+    : (parsed.origin || 'shared')
+  const nextEvidence = patchFields.evidence !== undefined
+    ? normalizeEvidenceLevel(patchFields.evidence, nextOrigin)
+    : (parsed.evidence || 'recorded')
+  const nextCons = Array.isArray(patchFields.consolidatedFrom)
+    ? normalizeConsolidatedFrom(patchFields.consolidatedFrom)
+    : (Array.isArray(parsed.consolidatedFrom) ? parsed.consolidatedFrom : [])
+  let nextSrcRef = parsed.sourceRef || ''
+  if (typeof patchFields.sourceEvidence === 'string' && patchFields.sourceEvidence.trim()) {
+    const ev = writeSourceEvidence(builtinScopeDir(dir, found.scope, safeKey), patchFields.sourceEvidence, {
+      label: clamp(cleanText, 60),
+      scrubFn: scrubExternalMemoryText,
+    })
+    if (ev.ok) nextSrcRef = ev.sourceRef
+  }
+
   const reinforce = Boolean(patchFields.reinforce)
+  const isContentOrMetaMutation = cleanText !== parsed.text
+    || nextCat !== parsed.category
+    || nextPin !== parsed.pinned
+    || nextStatus !== (parsed.status || 'active')
+    || nextSup !== (parsed.supersededBy || '')
+    || nextSlot !== (parsed.slot || '')
+  if (isContentOrMetaMutation && !parsed.id.startsWith('line-')) {
+    pushBuiltinHistorySnapshot(parsed, {
+      customDir: dir,
+      scope: found.scope,
+      safeKey,
+      reason: patchFields.historyReason || (nextStatus === 'archived' ? 'archived' : 'updated'),
+    })
+  }
+
   const nextHits = reinforce ? (parsed.hits + 1) : parsed.hits
   const todayStr = new Date().toISOString().slice(0, 10)
   const nextLast = reinforce ? todayStr : (parsed.lastActive || parsed.date || todayStr)
@@ -1180,6 +1652,16 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
     supersededBy: nextSup,
     source: rawSource,
     weight: parsed.weight || '',
+    origin: nextOrigin,
+    status: nextStatus,
+    archivedAt: nextArchivedAt,
+    archivedReason: nextArchivedReason,
+    slot: nextSlot,
+    importance: nextImp,
+    ttlCategory: nextTtl,
+    evidence: nextEvidence,
+    consolidatedFrom: nextCons,
+    sourceRef: nextSrcRef,
     text: cleanText,
   })
 
@@ -1212,6 +1694,7 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
     writeBuiltinLinesAtomic(dstFile, nextDstLines)
     const remainingSrcLines = found.lines.filter((_, idx) => idx !== found.idx)
     writeBuiltinLinesAtomic(found.file, remainingSrcLines)
+    markBuiltinIndexesDirty(dir, safeKey)
     const itemsAfter = listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' })
     return {
       ok: true,
@@ -1226,6 +1709,7 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
   const nextLines = found.lines.slice()
   nextLines[found.idx] = updatedLine
   writeBuiltinLinesAtomic(found.file, nextLines)
+  markBuiltinIndexesDirty(dir, safeKey)
   const itemsAfter = listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' })
   return {
     ok: true,
@@ -1237,12 +1721,152 @@ export function updateBuiltinMemoryItem(idOrText, patchFields = {}, customDir = 
   }
 }
 
+export function archiveBuiltinMemoryItem(idOrText, { reason = '退索引软归档', callerOrigin = '' } = {}, customDir = '', opts = {}) {
+  return updateBuiltinMemoryItem(idOrText, {
+    status: 'archived',
+    archivedAt: Date.now(),
+    archivedReason: reason || '退索引软归档',
+    historyReason: 'soft_archive',
+  }, customDir, { ...opts, ...(callerOrigin ? { callerOrigin } : {}) })
+}
+
+export function restoreBuiltinMemoryItem(idOrText, customDir = '', opts = {}) {
+  return updateBuiltinMemoryItem(idOrText, {
+    status: 'active',
+    archivedAt: 0,
+    archivedReason: '',
+    supersededBy: '',
+    historyReason: 'restore_active',
+  }, customDir, opts)
+}
+
+export function rollbackBuiltinMemoryItem(idOrText, versionIndex = 0, customDir = '', opts = {}) {
+  const target = String(idOrText || '').trim()
+  if (!target) return { ok: false, error: '缺少待回滚的记忆 ID' }
+  const halfLifeDays = opts && opts.halfLifeDays ? opts.halfLifeDays : 21
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  const safeKey = resolveSafeProjectKey(opts && opts.projectKey)
+  const preferredScope = (opts && (opts.currentScope || opts.scope)) || ''
+  const cands = resolveBuiltinCandidateLocations(dir, safeKey, preferredScope)
+  let found = null
+  for (const c of cands) {
+    found = locateBuiltinEntryInFile(c.file, target, halfLifeDays, c.scope, safeKey)
+    if (found) break
+  }
+  if (!found) return { ok: false, error: '未找到待回滚的记忆条目' }
+  const histMap = readBuiltinHistoryMap(dir, found.scope, safeKey)
+  const historyList = Array.isArray(histMap[found.parsed.id]) ? histMap[found.parsed.id] : []
+  const vIdx = Math.max(0, Math.floor(Number(versionIndex) || 0))
+  const snap = historyList[vIdx]
+  if (!snap) return { ok: false, error: `历史快照版本 [${vIdx}] 不存在` }
+  return updateBuiltinMemoryItem(found.parsed.id, {
+    text: snap.text || found.parsed.text,
+    category: snap.category || found.parsed.category,
+    pinned: Boolean(snap.pinned),
+    status: snap.status || 'active',
+    supersededBy: snap.supersededBy || '',
+    slot: snap.slot || '',
+    importance: snap.importance,
+    ttlCategory: snap.ttlCategory,
+    historyReason: `rollback:${vIdx}`,
+  }, dir, { halfLifeDays, projectKey: safeKey, currentScope: found.scope })
+}
+
+export function reinforceBuiltinMemoryItems(itemsOrIds = [], customDir = '', { projectKey = '' } = {}) {
+  const list = Array.isArray(itemsOrIds) ? itemsOrIds : [itemsOrIds]
+  if (!list.length) return { ok: true, reinforcedCount: 0 }
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const seen = new Set()
+  const deduped = []
+  for (const entry of list) {
+    const id = entry && typeof entry === 'object' ? String(entry.id || '').trim() : String(entry || '').trim()
+    if (!id || id.startsWith('line-') || seen.has(id)) continue
+    seen.add(id)
+    deduped.push(entry)
+  }
+  if (!deduped.length) return { ok: true, reinforcedCount: 0 }
+  touchBuiltinMemoryHits(deduped, dir, safeKey)
+  return { ok: true, reinforcedCount: deduped.length, reinforcedIds: [...seen] }
+}
+
+export function applyBuiltinMemoryDecay(customDir = '', { projectKey = '', decayFactor = 0.5, halfLifeDays = 21 } = {}) {
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const files = [
+    { file: defaultChiefMemoryFile(dir), scope: 'global' },
+    ...(safeKey ? [{ file: resolveExistingWorkspaceMemoryFile(dir, safeKey), scope: 'workspace' }] : []),
+  ]
+  let decayedCount = 0
+  let protectedCount = 0
+  for (const entry of files) {
+    if (!entry.file || !fs.existsSync(entry.file)) continue
+    const lines = fs.readFileSync(entry.file, 'utf8').replace(/\r\n/g, '\n').split('\n')
+    let changed = false
+    const nextLines = lines.map((line, idx) => {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('>')) return line
+      const parsed = parseBuiltinLine(trimmed, idx, halfLifeDays)
+      if (!parsed || parsed.status === 'archived') return line
+      if (parsed.protected) {
+        protectedCount += 1
+        return line
+      }
+      const nextHits = computeDecayedHitCount(parsed, { decayFactor })
+      if (nextHits === parsed.hits) return line
+      changed = true
+      decayedCount += 1
+      const rawSrc = parsed.source === 'workspace/MEMORY.md' || parsed.source === 'MEMORY.md' ? '' : (parsed.source || '')
+      return formatBuiltinLine({ ...parsed, source: rawSrc, hits: nextHits })
+    })
+    if (changed) writeBuiltinLinesAtomic(entry.file, nextLines)
+  }
+  if (decayedCount > 0) markBuiltinIndexesDirty(dir, safeKey)
+  return { ok: true, decayedCount, protectedCount }
+}
+
+export function readBuiltinMemorySourceEvidence(idOrRef, customDir = '', { projectKey = '', reinforce = true } = {}) {
+  const key = String(idOrRef || '').trim()
+  if (!key) return { ok: false, error: '缺少记忆 ID 或证据切片引用' }
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const items = listBuiltinMemoryItems(dir, { projectKey: safeKey, scope: 'all' })
+  const matchedItem = items.find(it => it.id === key || it.sourceRef === key)
+  const sourceRef = matchedItem ? matchedItem.sourceRef : key
+  const targetScope = matchedItem && matchedItem.scope === 'workspace' ? 'workspace' : 'global'
+  if (!sourceRef) return { ok: false, error: '该记忆条目未关联独立原文证据切片' }
+  let ev = readSourceEvidence(builtinScopeDir(dir, targetScope, safeKey), sourceRef)
+  if (!ev.ok && targetScope === 'workspace') {
+    ev = readSourceEvidence(builtinScopeDir(dir, 'global', ''), sourceRef)
+  }
+  if (!ev.ok) return ev
+  if (reinforce && matchedItem && matchedItem.status !== 'archived') {
+    touchBuiltinMemoryHits([matchedItem], dir, safeKey)
+  }
+  return {
+    ok: true,
+    itemId: matchedItem ? matchedItem.id : '',
+    sourceRef,
+    evidence: ev,
+  }
+}
+
+export function rebuildBuiltinMemoryIndex(customDir = '', { projectKey = '', halfLifeDays = 21 } = {}) {
+  const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
+  const safeKey = sanitizeMemoryProjectKey(projectKey)
+  const all = listBuiltinMemoryItems(dir, { halfLifeDays, projectKey: safeKey, scope: 'all' })
+  const indexPath = builtinIndexFile(dir, safeKey ? 'workspace' : 'global', safeKey)
+  markDerivedIndexDirty(indexPath)
+  const res = loadOrRebuildDerivedIndex(indexPath, all)
+  return { ok: true, rebuilt: res.rebuilt, docCount: res.index.docCount, indexPath }
+}
+
 export function removeBuiltinMemoryItem(idOrText, customDir = '', opts = {}) {
   const target = String(idOrText || '').trim()
   if (!target) return { ok: false, error: '缺少待删除的记忆 ID' }
   const halfLifeDays = opts && opts.halfLifeDays ? opts.halfLifeDays : 21
   const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
-  const safeKey = sanitizeMemoryProjectKey(opts && opts.projectKey)
+  const safeKey = resolveSafeProjectKey(opts && opts.projectKey)
   const preferredScope = (opts && (opts.scope || opts.currentScope)) || ''
   const cands = resolveBuiltinCandidateLocations(dir, safeKey, preferredScope)
   let found = null
@@ -1262,6 +1886,7 @@ export function removeBuiltinMemoryItem(idOrText, customDir = '', opts = {}) {
   }
   const kept = found.lines.filter((_, idx) => idx !== found.idx)
   writeBuiltinLinesAtomic(found.file, kept)
+  markBuiltinIndexesDirty(dir, safeKey)
   return {
     ok: true,
     removed: target,
@@ -1313,11 +1938,26 @@ function touchBuiltinMemoryHits(itemsOrIds = [], customDir = '', projectKey = ''
   }
   const dir = customDir && String(customDir).trim() ? String(customDir).trim() : defaultChiefMemoryDir()
   touchFileMemoryHits(defaultChiefMemoryFile(dir), globalIds)
-  const wsFile = workspaceChiefMemoryFile(dir, projectKey)
+  const wsFile = resolveExistingWorkspaceMemoryFile(dir, projectKey)
   if (wsFile && wsIds.size > 0) touchFileMemoryHits(wsFile, wsIds)
 }
 
-export function builtinMarkdownPrefetch(slotCfg, { query, topK = 5, recordHit = false, includeAllOnMiss = false, includeSuperseded = false, projectKey = '' } = {}) {
+export function builtinMarkdownPrefetch(slotCfg, {
+  query,
+  topK,
+  recordHit = false,
+  explicitReinforce = false,
+  invocationMode = '',
+  includeAllOnMiss = false,
+  includeSuperseded = false,
+  includeArchived = false,
+  includeExpired = false,
+  trustedOnly = false,
+  minScore,
+  enableMmr = true,
+  projectKey = '',
+} = {}) {
+  const effectiveTopK = Math.max(1, Number(topK !== undefined ? topK : (slotCfg && slotCfg.topK)) || 5)
   const dir = (slotCfg && slotCfg.vaultPath && slotCfg.vaultPath.trim()) || defaultChiefMemoryDir()
   const halfLifeDays = (slotCfg && slotCfg.decayHalfLifeDays) || 21
   const safeKey = sanitizeMemoryProjectKey(projectKey)
@@ -1325,58 +1965,77 @@ export function builtinMarkdownPrefetch(slotCfg, { query, topK = 5, recordHit = 
   if (!rawAll.length) {
     return { items: [], promptText: '', providerLabel: '自带记事本' }
   }
-  const pool = includeSuperseded ? rawAll : rawAll.filter(it => !it.supersededBy)
+  const pool = rawAll.filter((it) => {
+    if (!it) return false
+    if (!includeArchived && it.status === 'archived') return false
+    if (!includeSuperseded && it.supersededBy) return false
+    if (!includeExpired && it.expired) return false
+    if (trustedOnly && !isTrustedForReuse(it)) return false
+    return true
+  })
   if (!pool.length) {
     return { items: [], promptText: '', providerLabel: '自带记事本' }
   }
-  // Enforce Index-first 200-line ceiling: prioritize pinned + highest vitality items when MEMORY.md grows large
+  // Enforce Index-first 200-line ceiling on active retrieval index without truncating truth MEMORY.md
   const all = pool.length > MAX_MEMORY_INDEX_LINES
     ? pool.slice().sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.vitality || 0) - (a.vitality || 0)).slice(0, MAX_MEMORY_INDEX_LINES)
     : pool
-  const tokens = tokenizeBilingualQuery(query)
-  const scored = all.map((it, idx) => {
-    const hay = it.text.toLowerCase()
-    let lexScore = 0
-    for (const tok of tokens) {
-      if (hay.includes(tok)) lexScore += tok.length >= 4 ? 2.4 : 1.4
-    }
-    const pinBonus = it.pinned ? 1.1 : 0
-    const vitBonus = ((it.vitality || 50) / 100) * 0.6
-    const wsBonus = it.scope === 'workspace' ? 0.35 : 0
-    const recencyBonus = Math.max(0, 0.45 - idx * 0.02)
-    let total = lexScore + pinBonus + vitBonus + wsBonus + recencyBonus
-    let preview = it.preview
-    if (it.supersededBy) {
-      total *= 0.3
-      preview = `[已过时 -> 见 ${it.supersededBy}] ${it.preview}`
-    }
-    return { ...it, preview, lexScore, score: Number(total.toFixed(2)) }
-  })
-  const hits = scored.filter(x => x.lexScore >= 1.2 || (x.pinned && x.lexScore > 0))
-  let picked = hits.sort((a, b) => b.score - a.score).slice(0, topK)
-  if (picked.length < topK) {
+
+  const indexPath = builtinIndexFile(dir, safeKey ? 'workspace' : 'global', safeKey)
+  const { index: derivedIndex } = loadOrRebuildDerivedIndex(indexPath, all)
+
+  const qStr = String(query || '').trim()
+  let picked = []
+  if (qStr) {
+    const fused = fuseAndRerankCandidates(all, qStr, {
+      topK: effectiveTopK,
+      minScore: Number.isFinite(Number(minScore)) ? Number(minScore) : (includeAllOnMiss ? 0 : 0.2),
+      enableMmr,
+      derivedIndex,
+      includeAllOnMiss,
+    })
+    picked = fused.map(({ item: it, score, lexScore, graphScore, agreementHit, mmrApplied }) => {
+      let preview = it.preview
+      if (it.supersededBy) {
+        preview = `[已过时 -> 见 ${it.supersededBy}] ${it.preview}`
+      }
+      return {
+        ...it,
+        preview,
+        lexScore,
+        graphScore,
+        agreementHit,
+        mmrApplied,
+        score: Number(score.toFixed(3)),
+      }
+    })
+  }
+
+  if (picked.length < effectiveTopK && (!qStr || includeAllOnMiss)) {
     const pickedIds = new Set(picked.map(p => `${p.scope || 'global'}:${p.id}`))
-    const pinnedExtras = scored.filter(x => x.pinned && !pickedIds.has(`${x.scope || 'global'}:${x.id}`))
+    const pinnedExtras = all.filter(x => x.pinned && !pickedIds.has(`${x.scope || 'global'}:${x.id}`))
     for (const pe of pinnedExtras) {
-      if (picked.length >= topK) break
-      picked.push(pe)
+      if (picked.length >= effectiveTopK) break
+      picked.push({ ...pe, score: Number(pe.score) || 1 })
       pickedIds.add(`${pe.scope || 'global'}:${pe.id}`)
     }
-  }
-  if (includeAllOnMiss && picked.length < topK) {
-    const pickedIds = new Set(picked.map(p => `${p.scope || 'global'}:${p.id}`))
-    for (const cand of scored) {
-      if (picked.length >= topK) break
-      const key = `${cand.scope || 'global'}:${cand.id}`
-      if (!pickedIds.has(key)) {
-        picked.push(cand)
-        pickedIds.add(key)
+    if (includeAllOnMiss) {
+      for (const cand of all) {
+        if (picked.length >= effectiveTopK) break
+        const key = `${cand.scope || 'global'}:${cand.id}`
+        if (!pickedIds.has(key)) {
+          picked.push({ ...cand, score: Number(cand.score) || 0.1 })
+          pickedIds.add(key)
+        }
       }
     }
-  } else if (!picked.length && all.length <= 8) {
-    picked = scored.slice(0, Math.min(4, topK))
+  } else if (!qStr && !picked.length && all.length <= 8) {
+    picked = all.slice(0, Math.min(4, effectiveTopK)).map(it => ({ ...it, score: 0.5 }))
   }
-  if (recordHit && picked.length > 0) {
+
+  // Zero passive self-reinforcement: ONLY explicit tool invocation or explicitReinforce flag increments hits
+  const allowReinforce = explicitReinforce === true || (invocationMode === 'explicit_tool' && recordHit === true)
+  if (allowReinforce && picked.length > 0) {
     touchBuiltinMemoryHits(picked, dir, safeKey)
   }
   return {
@@ -1408,30 +2067,46 @@ const DOC_FILE_SKIP_RE = /^(?:readme|changelog|history|contributing|license|code
 function collectPluginReadableFiles(rootDirs = [], maxFiles = 36) {
   const files = []
   const seen = new Set()
+  const visitedDirs = new Set()
   const walk = (dir, depth) => {
     if (depth > 2 || files.length >= maxFiles) return
-    if (depth === 0 && isUnsafeLocalVaultPath(dir)) return
+    if (!dir || isUnsafeLocalVaultPath(dir)) return
+    let realDir = ''
     let ents = []
     try {
-      if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return
-      if (/[/\\]node_modules(?:[/\\]|$)/i.test(path.resolve(dir))) return
-      ents = fs.readdirSync(dir, { withFileTypes: true })
+      realDir = path.resolve(fs.realpathSync(dir))
+      if (isUnsafeLocalVaultPath(realDir)) return
+      if (!fs.statSync(realDir).isDirectory()) return
+      if (/[/\\]node_modules(?:[/\\]|$)/i.test(realDir)) return
+      const dirKey = pathVisitKey(realDir)
+      if (visitedDirs.has(dirKey)) return
+      visitedDirs.add(dirKey)
+      ents = fs.readdirSync(realDir, { withFileTypes: true })
     } catch {
       return
     }
     for (const ent of ents) {
       if (files.length >= maxFiles) break
       const name = ent.name
-      if (!name || name === 'node_modules' || name === '.git' || name === 'dist' || name === 'build') continue
+      if (!name || PLUGIN_SKIP_DIRS.has(name)) continue
       if (DOC_FILE_SKIP_RE.test(name) || CREDENTIAL_BASENAME_SKIP_RE.test(name)) continue
       const full = path.join(dir, name)
-      if (ent.isDirectory()) {
-        walk(full, depth + 1)
-      } else if (ent.isFile() && PLUGIN_DATA_EXT_RE.test(name)) {
-        const norm = path.resolve(full)
-        if (!seen.has(norm)) {
-          seen.add(norm)
-          files.push(norm)
+      const resolved = resolveSafeTraversalEntry(full, ent, {
+        skipDirs: PLUGIN_SKIP_DIRS,
+        skipDocFiles: true,
+      })
+      if (!resolved) continue
+      if (resolved.kind === 'dir') {
+        walk(resolved.path, depth + 1)
+      } else if (
+        resolved.kind === 'file'
+        && PLUGIN_DATA_EXT_RE.test(name)
+        && PLUGIN_DATA_EXT_RE.test(path.basename(resolved.realPath))
+      ) {
+        const fileKey = pathVisitKey(resolved.realPath)
+        if (!seen.has(fileKey)) {
+          seen.add(fileKey)
+          files.push(resolved.realPath)
         }
       }
     }
@@ -1440,7 +2115,111 @@ function collectPluginReadableFiles(rootDirs = [], maxFiles = 36) {
   return files
 }
 
-export async function discoverLocalMemorySources({ cordisProviders = [] } = {}) {
+export async function probeLocalOllamaEmbedding({
+  endpoint = '',
+  timeoutMs = 350,
+  fetchImpl = fetch,
+} = {}) {
+  const rawBase = String(
+    endpoint
+    || (process.env && process.env.DSH_CHIEF_OLLAMA_URL)
+    || 'http://127.0.0.1:11434',
+  ).trim().replace(/\/+$/, '')
+  if (!rawBase || typeof fetchImpl !== 'function') {
+    return { online: false, endpoint: rawBase, models: [], recommendedModel: '' }
+  }
+  const ac = new AbortController()
+  const timer = setTimeout(() => { try { ac.abort() } catch {} }, Math.max(120, Math.min(3000, Number(timeoutMs) || 350)))
+  timer.unref?.()
+  try {
+    const res = await fetchImpl(`${rawBase}/api/tags`, {
+      method: 'GET',
+      headers: { accept: 'application/json' },
+      signal: ac.signal,
+    })
+    if (!res || !res.ok) return { online: false, endpoint: rawBase, models: [], recommendedModel: '' }
+    const data = await res.json().catch(() => null)
+    const rows = data && Array.isArray(data.models) ? data.models : []
+    const allNames = rows.map(m => String((m && (m.name || m.model)) || '').trim()).filter(Boolean)
+    const embedModels = allNames.filter(n => /embed|bge|minilm|nomic|mxbai|gte|e5/i.test(n))
+    return {
+      online: true,
+      endpoint: rawBase,
+      models: embedModels,
+      recommendedModel: embedModels[0] || '',
+    }
+  } catch {
+    return { online: false, endpoint: rawBase, models: [], recommendedModel: '' }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function cosineSimilarityUnit(vecA, vecB) {
+  if (!Array.isArray(vecA) || !Array.isArray(vecB) || !vecA.length || vecA.length !== vecB.length) return 0
+  let dot = 0
+  let normA = 0
+  let normB = 0
+  for (let i = 0; i < vecA.length; i += 1) {
+    const a = Number(vecA[i]) || 0
+    const b = Number(vecB[i]) || 0
+    dot += a * b
+    normA += a * a
+    normB += b * b
+  }
+  if (normA <= 0 || normB <= 0) return 0
+  const cos = dot / (Math.sqrt(normA) * Math.sqrt(normB))
+  return Math.max(0, Math.min(1, cos))
+}
+
+export async function computeLocalEmbeddingScores({
+  endpoint = '',
+  model = '',
+  query = '',
+  texts = [],
+  timeoutMs = 1800,
+  fetchImpl = fetch,
+} = {}) {
+  const cleanQ = String(query || '').trim()
+  const docs = (Array.isArray(texts) ? texts : []).map(t => String(t || '').trim().slice(0, 800)).filter(Boolean).slice(0, 48)
+  const base = String(
+    endpoint
+    || (process.env && process.env.DSH_CHIEF_OLLAMA_URL)
+    || 'http://127.0.0.1:11434',
+  ).trim().replace(/\/+$/, '')
+  const effModel = String(model || 'nomic-embed-text').trim()
+  if (!cleanQ || !docs.length || !base || !effModel || typeof fetchImpl !== 'function') {
+    return { ok: false, error: 'invalid_local_embedding_input', scores: [] }
+  }
+  const ac = new AbortController()
+  const timer = setTimeout(() => { try { ac.abort() } catch {} }, Math.max(300, Math.min(8000, Number(timeoutMs) || 1800)))
+  timer.unref?.()
+  try {
+    const res = await fetchImpl(`${base}/api/embed`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ model: effModel, input: [cleanQ, ...docs] }),
+      signal: ac.signal,
+    })
+    if (!res || !res.ok) {
+      return { ok: false, error: `ollama_http_${res ? res.status : 'error'}`, scores: [] }
+    }
+    const data = await res.json().catch(() => null)
+    const embs = data && Array.isArray(data.embeddings) ? data.embeddings : []
+    if (embs.length < docs.length + 1) {
+      return { ok: false, error: 'incomplete_embeddings', scores: [] }
+    }
+    const qVec = embs[0]
+    const scores = docs.map((_, idx) => Number(cosineSimilarityUnit(qVec, embs[idx + 1]).toFixed(4)))
+    return { ok: true, model: effModel, scores }
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err || 'ollama_unreachable'), scores: [] }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function discoverLocalMemorySources({ cordisProviders = [], probeLocalVector = true } = {}) {
   const sources = []
   const builtinDir = defaultChiefMemoryDir()
   const builtinItems = listBuiltinMemoryItems(builtinDir)
@@ -1507,6 +2286,25 @@ export async function discoverLocalMemorySources({ cordisProviders = [] } = {}) 
         memorySlot: { enabled: true, kind: 'mcp-http', label: 'MCP 记忆服务', endpoint: probeEndpoint },
       },
     })
+  }
+
+  if (probeLocalVector !== false) {
+    const ollama = await probeLocalOllamaEmbedding({ timeoutMs: 350 })
+    if (ollama.online && ollama.recommendedModel) {
+      sources.push({
+        id: 'local-ollama-embed',
+        kind: 'local-vector',
+        slot: 'memory',
+        pluginSlot: 'memory',
+        importable: false,
+        title: '本地 Ollama 零 Key 向量',
+        badge: '免 Key 在线',
+        subtitle: `已检测到 ${ollama.recommendedModel}，可作为检索语义加权辅助`,
+        available: true,
+        endpoint: ollama.endpoint,
+        model: ollama.recommendedModel,
+      })
+    }
   }
 
   // Scan personal open Markdown memory directories only (never scrape node_modules or plugin docs)

@@ -1,6 +1,8 @@
 # `dsh-chief` 模块架构说明（开发参考）
 
-当前版本 `3.1.0` 在 `3.0.1-rc1` 的 `board/turn-receipts.js` 与 `v3/receipt-summary.js` 基础上，新增 `core/evidence-provenance.js`（考官证据来源硬绑定与口供纠偏）、验收脚本改卷红牌审计、后台三池预算隔离（含 `before_done` 不可挪用终检保底池）、按段增量 Diff 看板与 Pipe A 去抖，以及安全内核 `safety/invariant-guards.js` 反引号剥离与词边界防误杀加固。
+当前版本 `3.2.0` 在 `3.1.0` 基础之上新增 `M-1` 至 `M-5` 可信记忆与轻版 SOP 演进模块（`memory-retrieval.js`、`memory-lifecycle.js`、`dream-consolidation.js`、`memory-sop-reuse.js`），完善跨窗建议复用（审批决策强制保留人工确认），并将安全内核静态分析层收紧为正向命令行白名单、修复跨 Shell 引号分裂与 Windows NTFS 尾部点号/空格路径规范化，同时更新 `SECURITY.md` 明确静态护栏与宿主/OS 边界。
+
+> 想用大白话和互动动画快速看懂全部模块，可直接用浏览器打开 [visual-guide.html](visual-guide.html)。
 
 > **依赖规范**
 > 1. **依赖方向**：`index.js` ──装配──▶ `{ board-store, subagent-runtime, board-actions, board-handoff, model-tools, api-routes, runtime-hooks }` ──跨域仅走门面──▶ `chief.js` / `archives.js` ──安全执行唯一通路──▶ `chief-executor.js` ──安全内核──▶ `safety/*.js`
@@ -12,7 +14,7 @@
 
 ---
 
-## 一、宿主装配与后端业务层（77 个后端模块，含 9 个安全模块）
+## 一、宿主装配与后端业务层（83 个后端模块，含 9 个安全模块）
 
 ### 1. 宿主装配入口与看板 / 工具 / 路由 / 外设外延（`index.js` + 拆分模块）
 
@@ -20,7 +22,7 @@
   - 持有进程唯一 `hostState`（含 `activeAutoContinue`、`subagentRootMap`、`extensionBus`、`coldCompactInFlight` 与纯内存零写盘 `liveToolActivity` 脉搏 Map 等）与 `deps` 总线，按序装配工厂模块并对外转调：`apply`、`resolveWorkspaceIdForSession`、`getSessionCwd`、`executeHostSessionCompaction`、`deployStateToTargetChief`、`transferChief`。
   - 避免多实例各自持锁导致状态冲突。
 - **`board-schema.js` & `board-store.js` & `mission-store.js` & `subagent-runtime.js`**
-  - `board-schema.js`：维护常量、字段长度上限（`BODY_LIMIT` 等）、任务 DAG 归一化、工作流进度推演、`normalizeCursorBlocked`、`emptyBoard` 与版本标识 `BACKEND_BUILD = '3.1.0'`。
+  - `board-schema.js`：维护常量、字段长度上限（`BODY_LIMIT` 等）、任务 DAG 归一化、工作流进度推演、`normalizeCursorBlocked`、`emptyBoard` 与版本标识 `BACKEND_BUILD = '3.2.0'`。
   - `board-store.js`：负责看板 JSON 文件缓存、跨进程 `O_EXCL` 文件锁与带 `threadId` 的原子重命名写盘，自动合并全局红线 `pinnedBounds`；`sessionBoardFile` 支持按 `resolveMissionId` 解析常驻任务线载体。
   - `mission-store.js`（`v3.0.0` 新增 `ADR-08`）：维护 `%DSH_HOME%/chief/mission-bindings.json` 指针绑定表，实现物理执行尺（`resolveRootSessionId`）× 逻辑资产尺（`resolveMissionId`）双寻址、单活会话锁（退役会话写拒绝与只读锁定）与「在新对话中继续 `pitStopSwapMission`」（原位零拷贝切换 `@lead` 并落盘交班卡），绝不改动 `%DSH_HOME%/sessions/*.jsonl`。
   - `subagent-runtime.js`：解析子代理树谱系、工作区 `cwd` / `workspaceId`、会话 Token 用量（精确在 `compaction/summary` / `compaction/applied` 边界截断历史 `usage` 扫描，防止压后虚高）；`executeHostSessionCompaction` 优先走原生 `commands:/compact` 并回退 `compaction.compactNow`，将宿主温和跳过提示（`could not produce a useful/smaller summary` 等）归类为 `noop` 避免误报红框。
@@ -65,7 +67,7 @@
   - **`state-schema.js` / `schema-{media-ext,text-utils}.js` & `state-media.js` & `chief-state.js` / `state-config-ops.js` (L1)**：状态结构标准化（含 `chatterMode` 全局 3 档交互频率、`advisorEnabled` / `advisorDefaultModelRef` / `advisorDisabled` / `advisorContextTier` / `advisorVision` 三层顾问配置及 `__none__` 无损留存、`support_request` 正向支持建议）、媒体持久化与 `chief-state.json` `O_EXCL` 互斥锁管理；支持 `sessionEnabled` / `defaultAutoEnableSessions`、人类专控 `globalSafetyGuardEnabled`、3 档情景预设、`taskLedger` / `llmLedger` / `managedRun` 熔断及 `alertEvents`（5s 去重 + 20 条上限）。
   - **`chief-models.js` (L2)**：可用模型目录缓存、失败冷却队列、`llm.resolveModelInfo` 能力自适应、`allowFollowFallback` 独立顾问保护（超时 `timeoutMs` 可配、禁止代答）、Token 预算核查与 `ctx.llm` 调用。
   - **`network-harness.js` & `chief-network.js` (L3) & `chief-view.js` (L4)**：免 `ccSwitch` 探测并派发本机 `Codex` / `Claude Code`（`pair` 渠道 + 虚拟根）、跨窗口信封与邮箱管理、待命池过滤及 `getChiefView` 六行态势汇总。
-  - **`chief-archives.js` (L5) & `chief-compaction.js` (L6)**：回合收割、经验沉淀、托管后台「🌙 梦境漫游 2.0」（对照原文审计过期档案、每柜上限 5 份的主题 Wiki 自动综合与启发式臃肿合并，不改代码），以及空闲等待、Token 测算和抢救压缩。
+  - **`chief-archives.js` (L5) & `chief-compaction.js` (L6) & `memory/{memory-retrieval,memory-lifecycle,dream-consolidation,memory-sop-reuse}.js`**：回合收割、经验沉淀、托管后台「🌙 梦境漫游 3.0」（真值/索引分离、软归档、融合检索、来源分级与生命周期折半、`整合 N` 原子回滚及轻版 `slot: sop:*` 候选规程提炼），以及空闲等待、Token 测算和抢救压缩。
   - **`turn-digest.js` & `advisor-consult.js` & `command-helpers.js` / `command-ops.js` / `command-{prompt-builder,post-actions}.js` / `chief-commands.js` (L7)**：无环对话摘要提取（含多模态图片与 `stripUndefinedDeep`）、独立顾问会诊引擎（`consultChiefAdvisor`，5 分钟限时、`AbortController` 即时取消、`truncated` 截断标示、fail-open 及 `/advisor` 零消耗斜杠指令）与 `submitAdvisorSupportRequest` 正向支持通道、自然语言指令解析（`askOrCommandChief`）、双通道档案注入、思考强度调控与 `lockedModelEfforts` 锁定校验。
   - **`chief-approvals.js` (L8) & `chief-review.js` / `review-helpers.js` (L9)**：建议卡与一站式批量执行、`payloadHash` 核验、审批后自动续跑恢复，以及基于 `runMode` (`off`/`patrol`/`managed`) 的巡检、首尾初心摘要与 4 项审稿纪律、3 档 `chatterMode` 旁白与 5 条件自动休眠守护。
   - 辅助模块：`auto-continue.js`（适配 DSH 紧凑流终态识别）、`digest.js`、`handoff.js`、`idle-guard.js`。
@@ -84,7 +86,7 @@
 
 ## 五、客户端 ES Module 结构（`src/client/` 93 模块 → `client.js`）
 
-由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)（`93` 模块），`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `3.1.0`。
+由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)（`93` 模块），`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `3.2.0`。
 
 - **宿主入口与语音基础**：`entry.js`（注册右侧栏、主页面及 `13` 个 UI 槽，带 `sidebarRightTabs` 热重载防重注册容错）、`react-runtime.js`、`constants.js`、`i18n.js`（`zh/en` 切换）、`store.js`（唯一客户端可变状态，含 `archiveInFlightScopes` 按作用域并发刷新锁与宿主毛玻璃持久化）、`utils.js`、`notify.js`、`report.js`、`custom-theme.js`（WCAG 双模派生 + 社区配色 + JSON 导入导出 + 服务端同步）、`tts.js`（跨热重载/标签页全局音频互斥协调器）与 `voice-recorder.js`（去直流/增益归一化、600ms 自适应预录 VAD 与三层唤醒匹配）。
 - **通信与样式**：`api.js` + `api/{archives,board,chief,transport,v300}.js`（含 `setBoundScope` 规矩三态切换、L0 巡检只读明示，及 `/missions` 任务线管理/接力切换与 `/stt/probe` 在线探测调用）；`styles.js` + `styles/{archives,base,bubble,chief,extmem,modals,skins,tasks-flow,theme,tts,v180}.js` 及 `styles/skins/{cards,components,palettes,surfaces}.js`（遵循 `<head>` 单例按序注入、`hostGlass`/`Glass` 单通道静态 `::before` 毛玻璃及 `[data-status="waiting"]` 琥珀排队态配色）。

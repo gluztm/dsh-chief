@@ -13,7 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { threadId } from 'node:worker_threads'
-import { analyzeCommand, normalizeCommandForSecurity } from './command-analyzer.js'
+import { analyzeCommand, inspectNonLiteralFileRead, normalizeCommandForSecurity } from './command-analyzer.js'
 import {
   HUMAN_BOUNDS_CONFIRM_TOKEN,
   hasForbiddenNtfsAds,
@@ -25,6 +25,7 @@ import {
 } from './path-guard.js'
 import {
   checkForbiddenBounds,
+  collectAllPayloadStrings,
   commandTouchesSensitiveCredential,
   isDestructiveShellCommand,
 } from './invariant-guards.js'
@@ -922,24 +923,22 @@ export function evaluatePreExecuteDefense({
     return { decision: 'allow', bypassedBySafetyGuardToggle: true }
   }
 
-  const extraText = [
-    argObj.content,
-    argObj.new_string,
-    argObj.new_str,
-    argObj.insert_text,
-    argObj.file_text,
-    argObj.input,
-    argObj.target,
-    argObj.replacement,
-    argObj.TargetContent,
-    argObj.ReplacementContent,
-    argObj.CodeContent,
-    argObj.text,
-  ]
-    .filter(v => v !== undefined && v !== null && String(v).trim())
-    .map(v => String(v).slice(0, 8192))
-    .join('\n')
-    .slice(0, 12_288)
+  const payloadScan = collectAllPayloadStrings(argObj)
+  const extraText = payloadScan.text
+  const hasActiveForbidden = Boolean(
+    board
+    && ((board.bounds && Array.isArray(board.bounds.forbidden) && board.bounds.forbidden.length)
+      || (board.pinnedBounds && Array.isArray(board.pinnedBounds.forbidden) && board.pinnedBounds.forbidden.length)),
+  )
+  if (payloadScan.truncated && (isShell || isWrite) && hasActiveForbidden) {
+    return {
+      decision: 'deny',
+      stage: 'safety_guard',
+      rule: 'forbidden_bound_payload_too_large',
+      reason: '安全卫兵事前拦截（fail-closed）：写入或执行载荷超出全量红线扫描上限（2MB）',
+      badge: '🛡️ 事前拦超长载荷',
+    }
+  }
 
   // 2) Built-in non-overridable pre-execute invariant checks for commands
   if (resolvedCmd) {
@@ -990,6 +989,16 @@ export function evaluatePreExecuteDefense({
         badge: '🛡️ 事前拦红线',
       }
     }
+    const nonLiteralRead = inspectNonLiteralFileRead(resolvedCmd)
+    if (nonLiteralRead.nonLiteral) {
+      return {
+        decision: 'ask',
+        stage: 'safety_guard',
+        rule: 'unverified_dynamic_shell',
+        reason: `检测到无法静态证明为纯字面量的动态 Shell 命令（${nonLiteralRead.verb || 'dynamic_shell'}），默认交人工确认后执行`,
+        badge: '⚠️ 动态命令需确认',
+      }
+    }
   }
 
   // 3) Built-in invariant checks for file paths (all paths including apply_patch targets)
@@ -1033,7 +1042,7 @@ export function evaluatePreExecuteDefense({
           badge: writeCheck.badge || '🛡️ 事前拦越界写',
         }
       }
-      const boundPathCheck = checkForbiddenBounds(board, toolName, absTarget, extraText)
+      const boundPathCheck = checkForbiddenBounds(board, toolName, absTarget, extraText, { structuredPath: absTarget })
       if (boundPathCheck.blocked) {
         return {
           decision: 'deny',
@@ -1043,6 +1052,20 @@ export function evaluatePreExecuteDefense({
           reason: `安全卫兵命中禁止红线【${boundPathCheck.matchedRule}】，事前拒止改动 ${path.basename(pathItem)}`,
           badge: '🛡️ 事前拦红线',
         }
+      }
+    }
+  }
+
+  if (allPaths.length === 0 && isWrite && extraText) {
+    const boundWriteCheck = checkForbiddenBounds(board, toolName, '', extraText)
+    if (boundWriteCheck.blocked) {
+      return {
+        decision: 'deny',
+        stage: 'safety_guard',
+        rule: 'forbidden_bound',
+        matchedRule: boundWriteCheck.matchedRule,
+        reason: `安全卫兵命中禁止红线【${boundWriteCheck.matchedRule}】，事前拒止写入操作`,
+        badge: '🛡️ 事前拦红线',
       }
     }
   }

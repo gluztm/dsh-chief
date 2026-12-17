@@ -755,8 +755,8 @@ const backendFiles = ['index.js', ...walkServerJs(path.join(PKG, 'src', 'server'
   )
   assert.equal(
     execMod.evaluateSafetyGuardHardRules({ command: String.raw`node .\env\setup.js` }).blocked,
-    false,
-    'Legitimate .\\env\\ directory path MUST NOT false-positive',
+    true,
+    'R-02-R5: local Node script execution must require confirmation regardless of directory name',
   )
   assert.equal(
     execMod.evaluateSafetyGuardHardRules({ command: 'echo %NODE_ENV% && echo $env:TEMP' }).blocked,

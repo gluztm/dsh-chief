@@ -1348,6 +1348,7 @@ export async function listExternalMemoryApi(config = null, opts = {}) {
       body: JSON.stringify({
         session: store.sessionId || '',
         op: 'ext_mem.list',
+        ...(opts && Number.isFinite(Number(opts.limit)) && Number(opts.limit) > 0 ? { limit: Number(opts.limit) } : {}),
         ...(opts && typeof opts.scope === 'string' && opts.scope ? { scope: opts.scope } : {}),
         ...(config && typeof config === 'object' ? { config } : {}),
       }),
@@ -1382,7 +1383,7 @@ export async function addExternalMemoryApi(text, opts = {}) {
   }
 }
 
-export async function updateExternalMemoryApi({ id = '', text, category, pinned, reinforce = false, scope, currentScope } = {}) {
+export async function updateExternalMemoryApi({ id = '', text, category, pinned, reinforce = false, status, archivedReason, origin, slot, importance, ttlCategory, scope, currentScope } = {}) {
   try {
     const value = await call('chief/fact', {
       method: 'POST',
@@ -1394,6 +1395,12 @@ export async function updateExternalMemoryApi({ id = '', text, category, pinned,
         ...(typeof text === 'string' ? { text } : {}),
         ...(typeof category === 'string' && category ? { category } : {}),
         ...(typeof pinned === 'boolean' ? { pinned } : {}),
+        ...(typeof status === 'string' && status ? { status } : {}),
+        ...(typeof archivedReason === 'string' ? { archivedReason } : {}),
+        ...(typeof origin === 'string' && origin ? { origin } : {}),
+        ...(typeof slot === 'string' ? { slot } : {}),
+        ...(importance !== undefined ? { importance } : {}),
+        ...(typeof ttlCategory === 'string' && ttlCategory ? { ttlCategory } : {}),
         ...(typeof scope === 'string' && scope ? { scope } : {}),
         ...(typeof currentScope === 'string' && currentScope ? { currentScope } : {}),
         ...(reinforce ? { reinforce: true } : {}),
@@ -1411,6 +1418,127 @@ export async function updateExternalMemoryApi({ id = '', text, category, pinned,
     return value
   } catch (error) {
     const msg = String((error && error.message) || error || '更新失败')
+    patch({ error: msg })
+    return { ok: false, error: msg }
+  }
+}
+
+export async function archiveExternalMemoryApi({ id = '', reason = '', currentScope = '' } = {}) {
+  try {
+    const value = await call('chief/fact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: store.sessionId || '',
+        op: 'ext_mem.archive',
+        id: String(id || ''),
+        ...(reason ? { reason } : {}),
+        ...(currentScope ? { currentScope } : {}),
+      }),
+    })
+    if (value && value.ok) {
+      patch({ notice: bi('📦 已退索引软归档（真值保留，可随时恢复）', '📦 Soft-archived (truth preserved)') })
+    }
+    return value
+  } catch (error) {
+    const msg = String((error && error.message) || error || '归档失败')
+    patch({ error: msg })
+    return { ok: false, error: msg }
+  }
+}
+
+export async function restoreExternalMemoryApi({ id = '', currentScope = '' } = {}) {
+  try {
+    const value = await call('chief/fact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: store.sessionId || '',
+        op: 'ext_mem.restore',
+        id: String(id || ''),
+        ...(currentScope ? { currentScope } : {}),
+      }),
+    })
+    if (value && value.ok) {
+      patch({ notice: bi('♻️ 已恢复为活跃记忆并重新加入检索索引', '♻️ Restored to active memory') })
+    }
+    return value
+  } catch (error) {
+    const msg = String((error && error.message) || error || '恢复失败')
+    patch({ error: msg })
+    return { ok: false, error: msg }
+  }
+}
+
+export async function rollbackExternalMemoryApi({ id = '', versionIndex = 0, currentScope = '' } = {}) {
+  try {
+    const value = await call('chief/fact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: store.sessionId || '',
+        op: 'ext_mem.rollback',
+        id: String(id || ''),
+        versionIndex: Number(versionIndex) || 0,
+        ...(currentScope ? { currentScope } : {}),
+      }),
+    })
+    if (value && value.ok) {
+      patch({ notice: bi('已回滚到历史版本', 'Rolled back to previous snapshot') })
+    }
+    return value
+  } catch (error) {
+    const msg = String((error && error.message) || error || '回滚失败')
+    patch({ error: msg })
+    return { ok: false, error: msg }
+  }
+}
+
+export async function distillSopMemoryApi({ missionId = '', title = '', notes = '', scope = 'workspace' } = {}) {
+  try {
+    const value = await call('chief/fact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: store.sessionId || '',
+        op: 'ext_mem.distill_sop',
+        ...(missionId ? { missionId: String(missionId) } : {}),
+        ...(title ? { title: String(title) } : {}),
+        ...(notes ? { notes: String(notes) } : {}),
+        ...(scope ? { scope: String(scope) } : {}),
+      }),
+    })
+    if (value && value.ok) {
+      patch({ notice: bi('已生成规程草案，可在记忆页一键采用', 'SOP draft saved. Review & adopt it in Memory.') })
+    }
+    return value
+  } catch (error) {
+    const msg = String((error && error.message) || error || '沉淀规程失败')
+    patch({ error: msg })
+    return { ok: false, error: msg }
+  }
+}
+
+export async function adoptSopMemoryApi({ id = '', currentScope = '', promoteTo = 'user', targetSlot = '' } = {}) {
+  try {
+    const value = await call('chief/fact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        session: store.sessionId || '',
+        op: 'ext_mem.adopt_sop',
+        id: String(id || ''),
+        ...(currentScope ? { currentScope } : {}),
+        promoteTo: promoteTo === 'shared' ? 'shared' : 'user',
+        ...(targetSlot ? { targetSlot: String(targetSlot) } : {}),
+      }),
+    })
+    if (value && value.ok) {
+      patch({ notice: bi('已采用规程并升格为确认定论（保留回滚快照）', 'SOP adopted as confirmed rule (rollback kept)') })
+    }
+    return value
+  } catch (error) {
+    const msg = String((error && error.message) || error || '采用规程失败')
     patch({ error: msg })
     return { ok: false, error: msg }
   }

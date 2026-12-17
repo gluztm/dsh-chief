@@ -26,7 +26,7 @@ Save the rule in your project notes and put “Test 1000, 1001, 1500 and 1501 g�
 
 Start on **Home** in simple mode to see progress and blockers. Choose **Check Risks** for an independent read-only review, or switch to expert mode to adjust permissions and memory.
 
-[Read the v3.1.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 archive](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0)
+[Read the v3.2.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v3.2.0) · [v3.1.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 archive](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0) · [Security Policy (SECURITY.md)](SECURITY.md)
 
 > **Permission boundary**: Chief's permissions govern Chief only. Your main chat, subagents, and external CLI tools keep their own permissions. Casual chats where Chief is not enabled remain strictly **0-byte, 0-UI, and 0-block** isolated.
 
@@ -41,6 +41,16 @@ Start on **Home** in simple mode to see progress and blockers. Choose **Check Ri
 - **🧠 Global & Project Memory Isolation**: Built-in notebook physically isolates `MEMORY.md` (Global) from `projects/<projectKey>/MEMORY.md` (Project); toggling Memory off also stops `@lead` digest memory injection; engineering dossiers pull on demand via a `2,400T` Cognitive Desktop with KV-safe Cold-Resume Compact.
 - **🔌 Satellite Extension Bus (`dsh-chief.extension/v1`)**: Exposes Pipe A engineering context slots, Pipe B isolated persona/vibe lane, 15 redacted lifecycle events, and official Child Slots with instant DnD & Disconnect-All controls (100% standalone without satellites).
 - **💰 Cost-Safe & Instant Halt**: `Off` and `Patrol` make `0` idle background calls; hit red `⏹ Halt` anytime to stop all background activity.
+
+</details>
+
+<details>
+<summary>v3.2.0 Highlights: Trustworthy Memory, Light SOP Reuse & Hardened Security Boundaries</summary>
+
+- **🧠 Trustworthy Memory & Anti-Hallucination Lifecycle (M-1 / M-2)**: Separates ground-truth evidence from derived search indexes with soft de-indexing, `min-max` multi-signal fusion + MMR deduplication; enforces `user / ai / shared` source authority, "passive injection never reinforces", periodic count decay, and snapshot rollback.
+- **🌙 Dream Roam 3.0 & Light SOP Distillation (M-3 / M-4)**: Audits dossiers, global cabinets, and `MEMORY.md` with bounded consolidation and atomic rollback; distills reusable SOP candidate cards at task completion for one-click adoption or rollback.
+- **🔗 Cross-Window Advisory Reuse & Lightweight Vector Bridge (M-5)**: Surfaces prior confirmed findings as `advisoryHint` (approval-sensitive requests strictly keep human confirmation) alongside zero-key local Ollama vector support via `dsh-chief.provider/v1`, a composer draft box, zero-dependency LaTeX → MathML rendering & code highlighting, trimmed tool definitions, and DSH `0.3.0-rc.3` compatibility.
+- **🛡️ Positive Shell Allowlist, Runtime Hardening & Explicit `SECURITY.md` Boundaries**: Closes redline mis-extraction, full-payload scan gaps, alias/`apply_patch`/PowerShell evasion variants, archive lock-order deadlocks, symlink/junction traversal, cross-shell quote splitting, and Windows NTFS trailing dot/space path aliases, while documenting static-layer vs. host/OS sandbox boundaries in `SECURITY.md`.
 
 </details>
 
@@ -76,8 +86,8 @@ Start on **Home** in simple mode to see progress and blockers. Choose **Check Ri
 # Install directly from GitHub main
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# Install v3.1.0 prebuilt Release tarball
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.1.0/dsh-chief-3.1.0.tgz
+# Install v3.2.0 prebuilt Release tarball
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.2.0/dsh-chief-3.2.0.tgz
 ```
 
 - **Guard Wall preset packs on demand**: Open **DIY Workshop → Community → Guard Walls** to install packs. Manage scope (`Global / Project / Paused`) or remove local rules anytime without disabling built-in mistake protection.
@@ -201,7 +211,7 @@ Captured in DSH Web with Chief v3.0.0 using a fictional bookstore project. Selec
 - **🎨 DIY Workshop & Fixed 5-Theme Order**: Unified Community / Skin & Wallpaper / Plugins tabs with 1-click desktop satellite install and video wallpapers (with sound/volume); 5 themes stay in fixed order without jumping; Global & Project memory physically isolated.
 - **🛡️ Safety & Guard Wall Overhaul**: Direct Codex dispatch defaults to read-only and refuses unsupported hosts; Guard Wall presets move to on-demand Workshop installs; equal-height cards with flat merged titles.
 
-Read the full `v1.0.0` – `v3.1.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
+Read the full `v1.0.0` – `v3.2.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
 
 </details>
 
@@ -227,9 +237,9 @@ Read the full `v1.0.0` – `v3.1.0` history in 👉 **[Changelog (`CHANGELOG.md`
 </details>
 
 <details>
-<summary>Modular Architecture, 5 Model Tools & Local Security Guarantees (v3.1.0)</summary>
+<summary>Modular Architecture, 5 Model Tools & Local Security Guarantees (v3.2.0)</summary>
 
-`v3.1.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`79` server modules + `index.js`, `93` client modules). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
+`v3.2.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`82` server modules + `index.js`, `93` client modules). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
 
 | Layer | Module Scope | Key Boundaries & Guarantees |
 | :--- | :--- | :--- |

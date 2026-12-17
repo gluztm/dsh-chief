@@ -31,11 +31,11 @@ const sentinelHash = crypto.createHash('md5').update(sentinelBody).digest('hex')
 const SAFETY_MD5 = {
   'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
   'src/server/safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
-  'src/server/safety/command-analyzer.js': 'e8756b7ef41d94ba219f762b7563f014',
-  'src/server/safety/guard-walls.js': '0eba862d8e2571fa5a89970f61d35363',
+  'src/server/safety/command-analyzer.js': '9660261e4a8cc5c0d8ddaa9b1206966e',
+  'src/server/safety/guard-walls.js': 'e4f9df1e0c77da099263e037bdbbcab8',
   'src/server/safety/index.js': '3c9661bd7e281b911413493982a71cce',
-  'src/server/safety/invariant-guards.js': 'a542490e1dd1456b837eb78c4d638689',
-  'src/server/safety/path-guard.js': 'b480219776335b5f9b35ebe3686fc023',
+  'src/server/safety/invariant-guards.js': '77b40d11322c0c72630a022e0206f1dc',
+  'src/server/safety/path-guard.js': 'c01c8a7471b214fe6015e9ea9e018468',
   'src/server/safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
   'src/server/safety/policy-plugin.js': 'f24fff12e577effa2cd99f3db38219a1',
   'src/server/safety/tool-gate.js': '04a64665a08b87ea24d0575afb5a0a3e',
@@ -417,11 +417,11 @@ async function run() {
         missionMeta: deps.buildMissionMetaForSnapshot(runtime, blankSid),
         liveSessionsPulse: pulseForOther,
       })
-      assert.ok(renderedWithLive.includes('🧵 任务线：'), 'M9: renderDigest surfaces current Mission header')
-      assert.ok(renderedWithLive.includes('🟢 本机正在运行的其他会话'), 'M9: renderDigest surfaces other running sessions to @lead')
+      assert.ok(renderedWithLive.includes('任务线：'), 'M9: renderDigest surfaces current Mission header')
+      assert.ok(renderedWithLive.includes('本机正在运行的其他会话'), 'M9: renderDigest surfaces other running sessions to @lead')
       assert.ok(renderedWithLive.includes('edit_file'), 'M9: renderDigest includes live tool name')
       const renderedQuiet = digestMod.renderDigest(newBoard, { missionMeta: null, liveSessionsPulse: [] })
-      assert.equal(renderedQuiet.includes('🟢 本机正在运行的其他会话'), false, 'M9: zero-noise when no running peer sessions')
+      assert.equal(renderedQuiet.includes('本机正在运行的其他会话'), false, 'M9: zero-noise when no running peer sessions')
 
       // M10: Cross-generation archive.pull/read/save on Mission cabinet + auto kickoff handover
       assert.equal(swapRes.kickedOff, true, 'M10: pitStopSwapMission automatically kicked off new session #2')

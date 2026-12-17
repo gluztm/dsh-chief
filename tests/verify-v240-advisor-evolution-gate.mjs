@@ -1134,7 +1134,7 @@ try {
       { rootId: e8DormantPeer, name: 'Gamma休眠窗口', objective: '单测补全', doneCount: 1, doingCount: 1, blockedCount: 0, cursorStep: '构建中' },
     ],
   })
-  assert.ok(crowdedDigest.includes('🌐 协同网络共享进度'), 'E8.4 digest must keep linkedPeersProgress visible even on full/crowded boards')
+  assert.ok(crowdedDigest.includes('协同网络共享进度'), 'E8.4 digest must keep linkedPeersProgress visible even on full/crowded boards')
   assert.ok(crowdedDigest.includes(`target="${e8MutedPeer}"`) && crowdedDigest.includes(`target="${e8DormantPeer}"`), 'E8.4 digest must keep all peer target IDs unclipped')
   assert.ok(crowdedDigest.includes('【强制执行铁律'), 'E8.4 digest must retain rules block after body')
 

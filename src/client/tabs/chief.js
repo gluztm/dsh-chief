@@ -62,6 +62,8 @@ export function ChiefTab({ board, view, themeId = '' }) {
   const [emptyStatusExpanded, setEmptyStatusExpanded] = React.useState(false)
   const [expandedReplyIds, setExpandedReplyIds] = React.useState({})
   const [expandedRecallIds, setExpandedRecallIds] = React.useState({})
+  const [simpleProgressExpanded, setSimpleProgressExpanded] = React.useState(false)
+  const [simpleShowAllQa, setSimpleShowAllQa] = React.useState(false)
 
   React.useEffect(() => {
     void loadChiefView(false)
@@ -364,7 +366,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
               h(
                 'div',
                 null,
-                h('div', { className: 'cui-simple-hero-title' }, bi('📊 当前进展一览', '📊 Live Progress')),
+                h('div', { className: 'cui-simple-hero-title' }, bi('📊 当前进展', '📊 Progress')),
                 h('div', { className: 'cui-simple-hero-sub' }, digestStatusText),
               ),
               h('button', {
@@ -427,7 +429,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
               ? h(
                   'div',
                   { className: 'cui-simple-summary-list' },
-                  simpleSummaryLines.slice(0, 4).map(row =>
+                  (simpleProgressExpanded ? simpleSummaryLines.slice(0, 6) : simpleSummaryLines.slice(0, 2)).map(row =>
                     h(
                       'div',
                       { key: row.key, className: 'cui-simple-summary-item', 'data-role': row.role || 'plain' },
@@ -435,28 +437,47 @@ export function ChiefTab({ board, view, themeId = '' }) {
                       h('span', { className: 'cui-simple-summary-body' }, row.body),
                     ),
                   ),
+                  simpleSummaryLines.length > 2
+                    ? h('button', {
+                        type: 'button',
+                        className: 'cui-simple-fold-btn',
+                        onClick: () => setSimpleProgressExpanded(v => !v),
+                      }, simpleProgressExpanded
+                        ? bi('收起详情', 'Show less')
+                        : bi(`展开更多 (${Math.min(simpleSummaryLines.length, 6) - 2})`, `Show more (${Math.min(simpleSummaryLines.length, 6) - 2})`))
+                    : null,
                 )
               : (blocks.length > 0
-                  ? h(
-                      'div',
-                      { className: 'cui-simple-summary-list' },
-                      blocks.slice(0, 2).map((blk, i) =>
-                        h(
-                          'div',
-                          { key: i, className: 'cui-simple-summary-block' },
-                          blk.heading ? renderStructuredHeading(blk.heading, false) : null,
-                          (blk.items || []).slice(0, 4).map((it, j) => renderStructuredItem(it, `s-${i}-${j}`)),
+                  ? (() => {
+                      const flatCount = blocks.slice(0, 2).reduce((sum, b) => sum + ((b && b.items) ? b.items.length : 0), 0)
+                      const visibleBlocks = simpleProgressExpanded ? blocks.slice(0, 2) : blocks.slice(0, 1)
+                      return h(
+                        'div',
+                        { className: 'cui-simple-summary-list' },
+                        visibleBlocks.map((blk, i) =>
+                          h(
+                            'div',
+                            { key: i, className: 'cui-simple-summary-block' },
+                            blk.heading ? renderStructuredHeading(blk.heading, true) : null,
+                            (blk.items || []).slice(0, simpleProgressExpanded ? 4 : 2).map((it, j) => renderStructuredItem(it, `s-${i}-${j}`)),
+                          ),
                         ),
-                      ),
-                    )
+                        (blocks.length > 1 || flatCount > 2)
+                          ? h('button', {
+                              type: 'button',
+                              className: 'cui-simple-fold-btn',
+                              onClick: () => setSimpleProgressExpanded(v => !v),
+                            }, simpleProgressExpanded ? bi('收起详情', 'Show less') : bi('展开详情', 'Show details'))
+                          : null,
+                      )
+                    })()
                   : null),
           ),
 
-      // 2. Quick Actions (2 focused actions on fresh empty chat; 2x2 once progress/chat exists)
+      // 2. Quick Actions (Compact single-line capsules without large emoji bricks)
       sMeta.sessionEnabled !== false && h(
         'div',
         { className: 'cui-simple-big-section' },
-        h('div', { className: 'cui-simple-sec-label' }, bi('点选后直接提问', 'Ask now')),
         h(
           'div',
           { className: 'cui-simple-big-grid', 'data-cui-simple-big-actions': '1' },
@@ -468,13 +489,12 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   className: 'cui-simple-big-btn',
                   'data-tone': 'accent',
                   'data-cui-simple-btn': 'progress',
+                  'data-cui-tip': bi('梳理刚做了什么、下一步该怎么走', 'Plain-English summary of changes & next step'),
                   disabled: Boolean(view.secRegenerating || narrative.summarizing),
                   onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
                 },
-                h('div', { className: 'cui-simple-big-ico' }, '📊'),
-                h('div', { className: 'cui-simple-big-txt' },
-                  h('strong', null, (view.secRegenerating || narrative.summarizing) ? bi('正在整理进度…', 'Summarizing…') : bi('看懂当前进度', 'Check Progress')),
-                  h('span', null, bi('梳理刚做了什么、下一步该怎么走', 'Plain-English summary of changes & next step'))),
+                h('span', { className: 'cui-simple-big-ico', 'aria-hidden': 'true' }, '📊'),
+                h('span', { className: 'cui-simple-big-label' }, (view.secRegenerating || narrative.summarizing) ? bi('整理中…', 'Updating…') : bi('更新进度', 'Check Progress')),
               )
             : null,
           h(
@@ -484,6 +504,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
               className: 'cui-simple-big-btn',
               ...(isEmptyFirstRun ? { 'data-tone': 'accent' } : {}),
               'data-cui-simple-btn': 'advise',
+              'data-cui-tip': isEmptyFirstRun ? bi('了解用途和起点', 'Find a starting point') : bi('找出卡点和建议', 'Identify blockers'),
               disabled: Boolean(view.secBusy),
               onClick: () => void submitChiefBar(
                 isEmptyFirstRun
@@ -492,10 +513,8 @@ export function ChiefTab({ board, view, themeId = '' }) {
                 'consult_chief',
               ),
             },
-            h('div', { className: 'cui-simple-big-ico' }, '💡'),
-            h('div', { className: 'cui-simple-big-txt' },
-              h('strong', null, view.secBusy ? bi('思考主意中…', 'Thinking…') : (isEmptyFirstRun ? bi('认识这个项目', 'Explore this project') : bi('下一步做什么', 'Suggest next steps'))),
-              h('span', null, isEmptyFirstRun ? bi('了解用途和起点', 'Find a starting point') : bi('找出卡点和建议', 'Identify blockers'))),
+            h('span', { className: 'cui-simple-big-ico', 'aria-hidden': 'true' }, '💡'),
+            h('span', { className: 'cui-simple-big-label' }, view.secBusy ? bi('思考中…', 'Thinking…') : (isEmptyFirstRun ? bi('认识这个项目', 'Explore project') : bi('下一步建议', 'Next steps'))),
           ),
           h(
             'button',
@@ -503,13 +522,12 @@ export function ChiefTab({ board, view, themeId = '' }) {
               type: 'button',
               className: 'cui-simple-big-btn',
               'data-cui-simple-btn': 'advisor',
+              'data-cui-tip': bi('只读复核，不改文件', 'Second opinion on risks & missing checks'),
               disabled: advBusyNow,
               onClick: () => void triggerAdvisorConsultApi({ stage: 'general' }),
             },
-            h('div', { className: 'cui-simple-big-ico' }, '🩺'),
-            h('div', { className: 'cui-simple-big-txt' },
-              h('strong', null, advBusyNow ? bi('顾问把关中…', 'Reviewing…') : bi('检查风险', 'Check risks')),
-              h('span', null, bi('只读复核，不改文件', 'Second opinion on risks & missing checks'))),
+            h('span', { className: 'cui-simple-big-ico', 'aria-hidden': 'true' }, '🩺'),
+            h('span', { className: 'cui-simple-big-label' }, advBusyNow ? bi('把关中…', 'Reviewing…') : bi('检查风险', 'Check risks')),
           ),
           !isEmptyFirstRun
             ? h(
@@ -518,21 +536,20 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   type: 'button',
                   className: 'cui-simple-big-btn',
                   'data-cui-simple-btn': 'threads',
+                  'data-cui-tip': bi('上下文聊长了？打包进度带进新对话继续', 'Carry progress into a clean new chat seamlessly'),
                   onClick: () => {
                     if (view.sessionId) patch({ missionSwapModalOpen: true })
                     else patch({ tab: 'missions', settingsOpen: false, themeOpen: false })
                   },
                 },
-                h('div', { className: 'cui-simple-big-ico' }, '↪'),
-                h('div', { className: 'cui-simple-big-txt' },
-                  h('strong', null, bi('在新对话中继续', 'Continue in New Chat')),
-                  h('span', null, bi('上下文聊长了？打包进度带进新对话继续', 'Carry progress into a clean new chat seamlessly'))),
+                h('span', { className: 'cui-simple-big-ico', 'aria-hidden': 'true' }, '↪'),
+                h('span', { className: 'cui-simple-big-label' }, bi('换新窗续接', 'New Chat')),
               )
             : null,
         ),
       ),
 
-      // 3. Advisor Tail & Clean Q&A Conversation Feed
+      // 3. Advisor Tail & Clean Q&A Conversation Feed (default latest 2 turns)
       h(AdvisorTurnTail, {
         sessionId: view.sessionId,
         variant: 'panel',
@@ -542,11 +559,10 @@ export function ChiefTab({ board, view, themeId = '' }) {
         ? h(
             'div',
             { className: 'cui-simple-big-section' },
-            h('div', { className: 'cui-simple-sec-label' }, bi(`最近对话回答 (${simpleTurns.length})`, `Recent Q&A (${simpleTurns.length})`)),
             h(
               'div',
               { className: 'dnb-qa-stream' },
-              simpleTurns.slice(0, 8).map(turn => {
+              (simpleShowAllQa ? simpleTurns.slice(0, 8) : simpleTurns.slice(0, 2)).map(turn => {
                 const q = turn.question
                 const ttsState = view.ttsPlayer || {}
                 return h(
@@ -591,6 +607,15 @@ export function ChiefTab({ board, view, themeId = '' }) {
                 )
               }),
             ),
+            simpleTurns.length > 2
+              ? h('button', {
+                  type: 'button',
+                  className: 'cui-simple-fold-btn',
+                  onClick: () => setSimpleShowAllQa(v => !v),
+                }, simpleShowAllQa
+                  ? bi('只看最近 2 轮', 'Show recent 2')
+                  : bi(`查看更早 ${Math.min(simpleTurns.length, 8) - 2} 轮对话`, `Show ${Math.min(simpleTurns.length, 8) - 2} earlier turns`))
+              : null,
           )
         : null,
     )

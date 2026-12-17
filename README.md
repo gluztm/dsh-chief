@@ -10,7 +10,7 @@
 
 <sub>普通对话零介入 · 新会话默认 L0 只读 · 0 外部依赖 · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">B 站实机演示 (BV1Fksq6iEw8)</a></sub>
 
-**简体中文** · [English](README.en.md) · [30 秒上手](#30-秒上手) · [工作方式](#10-秒选对工作方式) · [界面一览](#核心界面一览) · [深入了解](#深入了解) · [更新日志](CHANGELOG.md)
+**简体中文** · [English](README.en.md) · [互动全景图解](docs/visual-guide.html) · [30 秒上手](#30-秒上手) · [工作方式](#10-秒选对工作方式) · [界面一览](#核心界面一览) · [深入了解](#深入了解) · [更新日志](CHANGELOG.md)
 
 </div>
 
@@ -26,7 +26,7 @@
 
 第一次用，精简模式的「主页」就能看进度和卡点。想让另一个模型复核，点「检查风险」请只读顾问看一遍。需要细调权限和记忆时，再切到专家模式。
 
-[查看 v3.1.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 归档](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0)
+[查看 v3.2.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v3.2.0) · [v3.1.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 归档](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0) · [安全边界 (SECURITY.md)](SECURITY.md)
 
 > **权限边界**：小助手的权限设置只约束它自己；主对话、子代理和外部工具各自保留独立权限。未启用助手的普通对话保持严格 **0 字节、0 界面、0 拦截** 隔离。
 
@@ -41,6 +41,16 @@
 - **🧠 记忆与档案双层隔离**：自带记忆拆分为「全局记忆」与「本项目记忆」，关闭记忆总开关时同步停止向主对话注入记忆段落；工程定论通过 `2,400T` 认知桌面按需拉取，支持隔夜冷对话瘦身（保护热 KV 缓存）与已完成子代理归档。
 - **🔌 卫星扩展总线（`dsh-chief.extension/v1`）**：开放工程上下文槽、隔离语音/人格通道、15 类脱敏事件流与官方插槽，带一键断开总闸与免打扰模式（不装任何卫星插件同样 100% 完整可用）。
 - **💰 省钱且随时急停**：`关停 / 巡检` 空闲 0 后台调用；输入栏红钮 `⏹ 急停` 立即打断所有后台动作。
+
+</details>
+
+<details>
+<summary>v3.2.0 升级亮点：可信长期记忆、轻版 SOP 规程与静态安全边界收口</summary>
+
+- **🧠 可信记忆与防幻觉固化（M-1 / M-2）**：真值原文与衍生索引分离、退索引软归档与 `min-max` 多路融合 + MMR 去重检索；区分 `user / ai / shared` 来源并落地「被动注入绝不强化」、热度折半与高优免衰减，全变更留快照可回滚。
+- **🌙 梦境漫游 3.0 & 轻版 SOP 规程（M-3 / M-4）**：梦境纠错同步覆盖全局档案与内置 `MEMORY.md`，聚簇整合支持原子回滚；复杂任务结项提炼候选 SOP 规程卡（一键采用或回滚，0 额外表结构）。
+- **🔗 跨窗定论建议与工具瘦身（M-5）**：跨窗工程疑问优先检索历史定论作为 `advisoryHint`（审批决策强制保留弹窗，绝不静默跳过）；沿 `dsh-chief.provider/v1` 支持零 Key 本地 Ollama 轻量向量，并附参谋输入框草稿盒、零依赖 LaTeX → MathML 公式渲染与语法高亮，适配 DSH `0.3.0-rc.3`。
+- **🛡️ 安全白名单收口、并发防呆与 `SECURITY.md`**：修复红线误提取、全载荷扫描死角、路径别名/`apply_patch`/PowerShell 变形拦截、存储锁序死锁与 symlink/junction 穿越，发布边界声明 `SECURITY.md` 明确插件静态分析与宿主/OS 沙箱分工。
 
 </details>
 
@@ -76,8 +86,8 @@
 # 从 GitHub main 最新代码安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v3.1.0 预构建离线包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.1.0/dsh-chief-3.1.0.tgz
+# 安装 v3.2.0 预构建离线包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.2.0/dsh-chief-3.2.0.tgz
 ```
 
 - **按需安装拦截墙预设包**：前往 **「DIY 工坊 → 社区 → 拦截墙」** 挑选安装；安装后在工坊或安全边界页的「已安装预设包」即可切换 `全局 / 仅本工程 / 已暂停` 或移除（删除仅移除本地规则，不会关闭内置防误操作检查）。
@@ -201,7 +211,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 - **🎨 DIY 工坊与五套固定主题**：工坊三栏整合社区 / 皮肤壁纸 / 卫星插件，支持动态视频壁纸（含音量控制）；五套主题位置永久固定不跳位，记忆支持全局与本项目双层隔离。
 - **🛡️ 安全与拦截规则升级**：面板直连 Codex 默认只读拒发无声明旧后台；拦截墙预设改去工坊按需安装；合并规则卡片等高对齐、去套娃命名。
 
-查看 `v1.0.0` – `v3.1.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
+查看 `v1.0.0` – `v3.2.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
 
 </details>
 
@@ -227,9 +237,9 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>模块架构、5 个模型工具与本地安全边界（v3.1.0）</summary>
+<summary>模块架构、5 个模型工具与本地安全边界（v3.2.0）</summary>
 
-`v3.1.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 79 模块 + `index.js` 与 `src/client/` 93 模块），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
+`v3.2.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 82 模块 + `index.js` 与 `src/client/` 93 模块），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
 
 | 分层 | 模块范围 | 关键边界与机制 |
 | :--- | :--- | :--- |

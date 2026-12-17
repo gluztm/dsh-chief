@@ -9,6 +9,16 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { threadId } from 'node:worker_threads'
+import {
+  normalizeProjectKeyInput,
+  normalizeMemoryOrigin,
+  normalizeEvidenceLevel,
+  normalizeMemoryStatus,
+  normalizeMemorySlot,
+  normalizeConsolidatedFrom,
+  inferTtlCategory,
+  normalizeImportance,
+} from './memory-lifecycle.js'
 
 export const ARCHIVE_VERSION = 2
 
@@ -154,21 +164,7 @@ export function normalizeCwd(cwd) {
 }
 
 export function resolveProjectKey(cwd = '') {
-  const raw = str(cwd, '').trim()
-  if (!raw) return 'proj-default'
-  if (/^proj-[a-z0-9._-]+$/i.test(raw) && !raw.includes('\\') && !raw.includes('/')) {
-    return raw.slice(0, 64)
-  }
-  const norm = normalizeCwd(raw)
-  if (!norm) return 'proj-default'
-  const baseRaw = path.basename(norm) || 'workspace'
-  const safeBase = baseRaw
-    .toLowerCase()
-    .replace(/[^a-z0-9\u4e00-\u9fa5._-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 22) || 'ws'
-  const hash8 = crypto.createHash('sha1').update(norm).digest('hex').slice(0, 8)
-  return `proj-${safeBase}-${hash8}`
+  return normalizeProjectKeyInput(cwd)
 }
 
 function chiefRootDir(targetOpt) {
@@ -277,6 +273,15 @@ export function precipitatedFilePath(_projectKey = 'proj-default', targetOpt) {
   return globalPrecipitatedFilePath(targetOpt)
 }
 
+export function archiveEvidenceBaseDir(targetOpt) {
+  return path.join(chiefRootDir(targetOpt), 'archive-evidence')
+}
+
+export function archiveDerivedIndexPath(cabinetId = 'global', targetOpt) {
+  const safe = String(cabinetId || 'global').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 72) || 'global'
+  return path.join(chiefRootDir(targetOpt), 'indexes', `${safe}.index.json`)
+}
+
 export function normalizeArchiveTitleKey(title) {
   return String(title || '').trim().replace(/\s+/g, ' ').toLowerCase()
 }
@@ -302,9 +307,15 @@ function sleepSync(ms) {
 
 const CONTENDED_ARCHIVE_LOCK_CODES = new Set(['EEXIST', 'EPERM', 'EACCES', 'EBUSY'])
 
+export function normalizeLockKey(file) {
+  const resolved = path.resolve(String(file || ''))
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
 export function acquireFileLock(file) {
-  if (heldArchiveLocks.has(file)) return () => {}
-  const lock = file + '.lock'
+  const lockKey = normalizeLockKey(file)
+  if (heldArchiveLocks.has(lockKey)) return () => {}
+  const lock = path.resolve(String(file || '')) + '.lock'
   try {
     fs.mkdirSync(path.dirname(lock), { recursive: true })
   } catch {}
@@ -316,9 +327,9 @@ export function acquireFileLock(file) {
         fs.writeSync(fd, `${process.pid}:${threadId}`)
       } catch {}
       fs.closeSync(fd)
-      heldArchiveLocks.add(file)
+      heldArchiveLocks.add(lockKey)
       return () => {
-        heldArchiveLocks.delete(file)
+        heldArchiveLocks.delete(lockKey)
         try {
           fs.unlinkSync(lock)
         } catch {}
@@ -333,13 +344,14 @@ export function acquireFileLock(file) {
         continue
       }
       if (!err || !CONTENDED_ARCHIVE_LOCK_CODES.has(code)) {
-        heldArchiveLocks.add(file)
-        return () => heldArchiveLocks.delete(file)
+        heldArchiveLocks.add(lockKey)
+        return () => heldArchiveLocks.delete(lockKey)
       }
       if (Date.now() >= deadline) {
         try {
           fs.unlinkSync(lock)
         } catch {}
+        let lastRetryErr = err
         for (let retry = 0; retry < 2; retry += 1) {
           try {
             const fd = fs.openSync(lock, 'wx')
@@ -347,22 +359,24 @@ export function acquireFileLock(file) {
               fs.writeSync(fd, `${process.pid}:${threadId}`)
             } catch {}
             fs.closeSync(fd)
-            heldArchiveLocks.add(file)
+            heldArchiveLocks.add(lockKey)
             return () => {
-              heldArchiveLocks.delete(file)
+              heldArchiveLocks.delete(lockKey)
               try {
                 fs.unlinkSync(lock)
               } catch {}
             }
-          } catch {
+          } catch (retryErr) {
+            lastRetryErr = retryErr
             sleepSync(2)
           }
         }
-        try {
-          console.warn('[dsh-chief] acquireFileLock timed out after break-and-retry, falling back:', lock)
-        } catch {}
-        heldArchiveLocks.add(file)
-        return () => heldArchiveLocks.delete(file)
+        const timeoutErr = new Error(
+          `[dsh-chief] acquireFileLock timed out after break-and-retry: ${lock}${lastRetryErr && lastRetryErr.code ? ` (${lastRetryErr.code})` : ''}`,
+        )
+        timeoutErr.code = 'ELOCKTIMEOUT'
+        timeoutErr.cause = lastRetryErr
+        throw timeoutErr
       }
       if (code === 'EEXIST') {
         try {
@@ -374,6 +388,36 @@ export function acquireFileLock(file) {
         } catch {}
       }
       sleepSync(2 + Math.floor(Math.random() * 4))
+    }
+  }
+}
+
+export function acquireOrderedFileLocks(files) {
+  const uniqueByKey = new Map()
+  for (const f of Array.isArray(files) ? files : []) {
+    if (!f) continue
+    const key = normalizeLockKey(f)
+    if (!uniqueByKey.has(key)) uniqueByKey.set(key, f)
+  }
+  const ordered = [...uniqueByKey.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0)))
+    .map(([, f]) => f)
+  const releases = []
+  try {
+    for (const f of ordered) {
+      releases.push(acquireFileLock(f))
+    }
+  } catch (err) {
+    while (releases.length) {
+      const rel = releases.pop()
+      try { rel() } catch {}
+    }
+    throw err
+  }
+  return () => {
+    while (releases.length) {
+      const rel = releases.pop()
+      try { rel() } catch {}
     }
   }
 }
@@ -406,10 +450,10 @@ export function atomicWriteJson(file, data) {
 
 export function readJsonSafe(file, fallback = null) {
   try {
-    if (!fs.existsSync(file)) return fallback
     return JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch (err) {
-    if (!err || err.code !== 'ENOENT') {
+    if (err && err.code === 'ENOENT') return fallback
+    if (err instanceof SyntaxError) {
       try {
         if (fs.existsSync(file)) {
           const bak = `${file}.corrupt.${Date.now()}.bak`
@@ -417,8 +461,9 @@ export function readJsonSafe(file, fallback = null) {
           console.warn('[dsh-chief] archive json corrupted, backed up:', bak, err && err.message ? err.message : err)
         }
       } catch {}
+      return fallback
     }
-    return fallback
+    throw err
   }
 }
 
@@ -754,6 +799,11 @@ export function normalizeArchiveHistory(raw) {
       ...(snap.dossierKind ? { dossierKind: normalizeDossierKind(snap.dossierKind) } : {}),
       ...(snap.supersededBy ? { supersededBy: str(snap.supersededBy, '').trim().slice(0, 80) } : {}),
       ...(snap.supersededReason ? { supersededReason: clamp(snap.supersededReason || '', 160) } : {}),
+      ...(snap.status ? { status: normalizeMemoryStatus(snap.status) } : {}),
+      ...(snap.origin ? { origin: normalizeMemoryOrigin(snap.origin, 'shared') } : {}),
+      ...(snap.slot ? { slot: normalizeMemorySlot(snap.slot) } : {}),
+      ...(Number.isFinite(Number(snap.importance)) ? { importance: Number(snap.importance) } : {}),
+      ...(snap.ttlCategory ? { ttlCategory: inferTtlCategory(snap.ttlCategory) } : {}),
       updatedAt: Number(snap.updatedAt) || Date.now(),
       by: clamp(snap.by || 'user', 40),
     })
@@ -881,6 +931,16 @@ export function normalizeArchiveItem(raw) {
   const wikiLinks = extractArchiveWikiLinks(`${body}\n${ptLinkText}`)
   const links = [...new Set([...rawLinks, ...wikiLinks])].slice(0, 20)
   const history = normalizeArchiveHistory(raw.history)
+  const origin = normalizeMemoryOrigin(
+    raw.origin,
+    raw.by === 'user' ? 'user' : ((raw.by === 'chief' || raw.by === 'agent') && raw.organizedBy === 'auto' ? 'shared' : 'shared'),
+  )
+  const evidence = normalizeEvidenceLevel(raw.evidence, origin)
+  const status = normalizeMemoryStatus(raw.status)
+  const slot = normalizeMemorySlot(raw.slot)
+  const importance = normalizeImportance(raw.importance, { paperclip, category: folder })
+  const ttlCategory = inferTtlCategory(raw.ttlCategory, folder, title)
+  const consolidatedFrom = normalizeConsolidatedFrom(raw.consolidatedFrom)
   const hook = deriveHookFromStructuredItem({
     ...raw,
     title,
@@ -924,6 +984,18 @@ export function normalizeArchiveItem(raw) {
     supersededReason: clamp(raw.supersededReason || '', 160),
     compiledFrom: normalizeCompiledFrom(raw.compiledFrom),
     lastAuditedAt: Number(raw.lastAuditedAt) || 0,
+    status,
+    archivedAt: status === 'archived' ? (Number(raw.archivedAt) || Number(raw.updatedAt) || Date.now()) : 0,
+    archivedReason: status === 'archived' ? clamp(raw.archivedReason || '', 160) : '',
+    origin,
+    evidence,
+    slot,
+    importance,
+    ttlCategory,
+    hitCount: Math.max(0, Math.round(Number(raw.hitCount) || 0)),
+    lastReinforcedAt: Number(raw.lastReinforcedAt) || 0,
+    consolidatedFrom,
+    sourceRef: str(raw.sourceRef, '').trim().slice(0, 80),
     by: clamp(raw.by || 'agent', 40),
     sourceSession: str(raw.sourceSession || raw.session, '').trim(),
     createdAt: Number(raw.createdAt) || Date.now(),
@@ -985,10 +1057,10 @@ export function normalizeArchiveStore(raw) {
   }
 
   const normalizer = src.isSystemGlobalVault ? normalizeGlobalVaultEntry : normalizeArchiveItem
+  // Truth layer never silently truncates older entries (ARCHIVE_CAP is soft advisory only)
   const items = (Array.isArray(src.items) ? src.items : [])
     .map(normalizer)
     .filter(Boolean)
-    .slice(0, ARCHIVE_CAP)
 
   let customIdx = 0
   for (const item of items) {

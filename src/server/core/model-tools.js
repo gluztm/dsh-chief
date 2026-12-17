@@ -5,6 +5,8 @@
  */
 
 import { MEMORY_SECTIONS } from '../memory/memory.js'
+import { lookupReusableProjectDecision } from '../memory/memory-sop-reuse.js'
+import { loadChiefState, mutateChiefState, ensureWorkspace, resolveWorkspaceConfig, pushAuditToWs } from './chief-state.js'
 import {
   listPeerDirectory,
   deliverCrossMessage,
@@ -141,41 +143,38 @@ export function createModelTools(deps) {
           'memory.ask',
         ],
         description:
-          'Board operation (MUST be called whenever recording tasks/status/conclusions or relaying messages; plain text alone does NOT update the board or notify peers). '
-          + 'Use "graph.plan" (or "task.batch") to plan a hierarchical/DAG task graph in one call (supports parentId, blockedBy, planStepId, targetPlanStepId, owner/subagent, intent, evidence). '
-          + 'For multi-step workflows, define ordered steps via "plan.set" first and bind tasks/subagents with "planStepId" (and optional "targetPlanStepId") so the workflow topology displays step-by-step progress and subagent return arrows. '
-          + 'Use "task.dispatch" to spawn or message a subagent, "team.steer" to steer a subagent, and "mail.send" to relay messages or dispatch work across lead/subagents/linked sessions/enrolled Bubble harnesses (pass provider id as target). For cross-session challenges/requests, send directly to the peer session handle/id (target peer lead) rather than only "chief" (which only notifies your own local Chief); for a remote subagent use "PeerTitle/subagentName". '
-          + 'Use "inquiry.reply" (inquiryId, text) whenever you see a priority [INQUIRY #id] from DSH Chief — answer accurately and continue your current work immediately without stopping. '
-          + 'Use "chief.request" (subject, text) to ask DSH Chief for cross-session coordination, permission elevation, to report exploration & planning results, or when blocked by an insurmountable guard wall that cannot be bypassed safely. '
-          + 'Use "chief.consult" (stage?: "before_edit"|"stuck"|"pivot"|"before_done"|"general", question?) or standalone tool `chief_advisor` for a synchronous read-only advisor second-opinion before major edits, when stuck, before pivoting, or before declaring done (works even in L0 advisor mode; never edits files or blocks if unavailable). Use `chief_advisor({ mode: "request_support", category, title, detail })` to ask the user directly for missing resources, permissions, or false-positive wall relief. '
-          + 'Use "wall.list" (read-only) to inspect currently active persistent guard walls defending high-risk paths/commands. '
-          + 'Use "bounds.propose" (field: "forbidden"|"allowed"|"notes", item, reason) conservatively—only when the user explicitly requests a long-term rule or when hitting an unresolvable environment/permission hard blocker ("allowed" = 必做事项, "forbidden" = 禁止红线, "notes" = 注意事项); do NOT propose "forbidden" rules for routine dev hiccups or solvable issues (debug first or call "chief.consult"). '
-          + 'Use "permission.request" (targetMode: "assistant"|"strategist"|"chief", reason) when requesting higher DSH Chief permission tier from the user. '
-          + 'Session Engineering Archives ("archive.search", "archive.pull", "archive.read", "archive.save") access ONLY the current conversation\'s Session Cabinet (never Global Cabinet or unflipped Precipitated cold vault). '
-          + 'When you see a hook 🪝 in the digest, call "archive.pull" (with id or title) to read that curated dossier on demand. '
-          + 'When Smart Co-Managed Compaction ("✦ 智选") is enabled, call "context.compact" with a concise phase-summary in "text" at clean phase boundaries to ask DSH Chief to harvest details into this session\'s cabinet and compact.',
+          'Op: graph.plan/task.batch=DAG in 1 call (plan.set first for multi-step; bind planStepId & targetPlanStepId return). '
+          + 'task.dispatch/team.steer/mail.send: subagents/peers/Bubble(target=provider). Cross-session: target peer id or "PeerTitle/subagent", not only "chief"(local). '
+          + 'inquiry.reply(inquiryId,text): reply [INQUIRY #id] & continue. '
+          + 'chief.request(subject,text): coordination/elevation/report/insurmountable wall. '
+          + 'chief.consult/chief_advisor: sync read-only advisor (L0 safe, non-blocking); unblock via chief_advisor(mode="request_support"). '
+          + 'wall.list: active guard walls. '
+          + 'bounds.propose(field,item,reason): conservatively only—user rules/unresolvable blockers ("allowed"=必做,"forbidden"=禁止,"notes"=注意); debug/chief.consult first for solvable issues. '
+          + 'permission.request(targetMode,reason). '
+          + 'archive.*: Session Cabinet ONLY (no Global/cold); pull hooks via archive.pull. '
+          + 'context.compact: under 智选, send summary in text.',
       },
       tasks: {
         type: 'array',
-        description: 'graph.plan / task.batch: array of task nodes to create or update in the DAG. Items may reference each other via id/key in parentId and blockedBy.',
+        description: 'graph.plan/task.batch DAG nodes (id usable in parentId/blockedBy).',
         items: {
           type: 'object',
           properties: {
-            id: { type: 'string', description: 'Task id or temporary symbolic key (e.g. "t1", "api-design") referenced by parentId or blockedBy.' },
-            title: { type: 'string', description: 'Short task title.' },
-            parentId: { type: 'string', description: 'Parent task id/key for hierarchical decomposition.' },
-            planStepId: { type: 'string', description: 'Optional plan step id (from board.plan) this task or subagent branch belongs to; auto-binds to the current active step if omitted.' },
-            targetPlanStepId: { type: 'string', description: 'Optional plan step id that this task/subagent reports back to upon completion (defaults to planStepId; set to a later step for cross-step handoff).' },
-            blockedBy: { type: 'array', items: { type: 'string' }, description: 'Upstream task ids/keys that must finish (done) before this task unlocks.' },
-            owner: { type: 'string', description: 'Assigned subagent name (e.g. "researcher", "coder", "verifier") or owner.' },
-            subagent: { type: 'string', description: 'Subagent name to bind to this task.' },
-            preset: { type: 'string', description: 'Optional subagent provider/preset ("spawn", "fork", or preset id).' },
-            intent: { type: 'string', description: 'Why this task exists / goal.' },
-            evidence: { type: 'string', description: 'Verification criteria (before done) or verification proof (when done).' },
-            note: { type: 'string', description: 'Detailed notes or context.' },
+            id: { type: 'string', description: 'Id/temp key.' },
+            title: { type: 'string' },
+            parentId: { type: 'string' },
+            planStepId: { type: 'string', description: 'Step id (auto: active).' },
+            targetPlanStepId: { type: 'string', description: 'Return step id.' },
+            blockedBy: { type: 'array', items: { type: 'string' } },
+            owner: { type: 'string' },
+            subagent: { type: 'string' },
+            preset: { type: 'string', description: 'spawn/fork/preset id.' },
+            intent: { type: 'string' },
+            evidence: { type: 'string', description: 'Done proof.' },
+            note: { type: 'string' },
             priority: { type: 'string', enum: PRIORITIES },
             status: { type: 'string', enum: STATUSES },
-            assumption: { type: 'string', description: 'Optional assumption to track and verify.' },
+            assumption: { type: 'string' },
           },
           required: ['title'],
           additionalProperties: false,
@@ -183,53 +182,53 @@ export function createModelTools(deps) {
       },
       replace: {
         type: 'boolean',
-        description: 'graph.plan: when true, replaces existing tasks instead of merging.',
+        description: 'graph.plan: replace vs merge.',
       },
       agent: {
         type: 'string',
-        description: 'task.dispatch / team.steer / team.interrupt: target subagent name (e.g. "coder", "reviewer").',
+        description: 'dispatch/steer/interrupt: subagent.',
       },
       subagent: {
         type: 'string',
-        description: 'Alias for agent/owner on task operations.',
+        description: 'Alias: agent/owner.',
       },
       provider: {
         type: 'string',
         enum: ['spawn', 'fork'],
-        description: 'task.dispatch: subagent provider ("spawn" for fresh context, "fork" to inherit conversation history). Default "spawn".',
+        description: 'task.dispatch (def "spawn"=fresh; "fork"=inherit).',
       },
       preset: {
         type: 'string',
-        description: 'task.dispatch / task.add: optional agent_preset for the child subagent.',
+        description: 'dispatch/add: agent_preset.',
       },
       prompt: {
         type: 'string',
-        description: 'task.dispatch / team.steer: extra instructions or steering message delivered to the subagent.',
+        description: 'dispatch/steer: instructions.',
       },
       message: {
         type: 'string',
-        description: 'team.steer: message to deliver to the target subagent.',
+        description: 'team.steer text.',
       },
       force: {
         type: 'boolean',
-        description: 'task.dispatch: when true, dispatch even if upstream blockedBy tasks are not done yet.',
+        description: 'dispatch: ignore blockedBy.',
       },
       mode: {
         type: 'string',
         enum: ['plan', 'goal'],
-        description: 'mode.set: how this board is run. plan = a list of steps being ticked off. goal = one persistent objective steered toward.',
+        description: 'mode.set.',
       },
-      id: { type: 'string', description: 'Task id for update/claim/release/remove/dispatch/verify, or archive id for archive.pull / archive.read / archive.save.' },
-      inquiryId: { type: 'string', description: 'Inquiry id (e.g. inq_xxx) when action is "inquiry.reply".' },
-      noteId: { type: 'string', description: 'Note id for note.write / note.pin / note.unpin / note.remove; omit to create a new note.' },
-      archiveId: { type: 'string', description: 'Archive dossier id for archive.pull / archive.read / archive.save (on-demand session cabinet lookup/pull).' },
-      query: { type: 'string', description: 'Keyword query for archive.search (searched only on explicit user demand).' },
-      folder: { type: 'string', description: 'Filing cabinet drawer id for archive.search / archive.save (coords / incidents / contracts / ops / plans / inbox).' },
-      paperclip: { type: 'string', enum: ['gold', 'silver', 'copper'], description: 'Paperclip importance badge for archive.save ("gold" anchor, "silver" verified, "copper" historical).' },
-      summary: { type: 'string', description: 'Concise 1-line summary for archive.save.' },
+      id: { type: 'string', description: 'Task or archive id.' },
+      inquiryId: { type: 'string', description: 'inquiry.reply id.' },
+      noteId: { type: 'string', description: 'Note id (omit=new).' },
+      archiveId: { type: 'string', description: 'archive.* dossier id.' },
+      query: { type: 'string', description: 'archive.search query.' },
+      folder: { type: 'string', description: 'coords/incidents/contracts/ops/plans/inbox.' },
+      paperclip: { type: 'string', enum: ['gold', 'silver', 'copper'], description: 'archive.save tier.' },
+      summary: { type: 'string', description: 'archive.save summary.' },
       points: {
         type: 'array',
-        description: 'Structured memory points for archive.save: [{ title, cue?, detail }].',
+        description: 'archive.save points.',
         items: {
           type: 'object',
           properties: {
@@ -242,67 +241,67 @@ export function createModelTools(deps) {
           additionalProperties: false,
         },
       },
-      step: { type: 'string', description: 'cursor.set: which plan step is open right now, in your own words.' },
-      next: { type: 'string', description: 'cursor.set: the very next action — concrete enough to execute without re-reading the transcript.' },
-      blocked: { type: 'string', description: 'cursor.set: ONLY fill when execution is genuinely stalled/cannot proceed (e.g. missing credentials, permission denied, unresolved error). MUST pass empty string "" when not blocked — NEVER put "无", "none", user preferences/rules, or resolved notes here.' },
-      clear: { type: 'boolean', description: 'cursor.set: wipe step / next / blocked instead of overwriting them.' },
-      expectedTaskId: { type: 'string', description: 'cursor.set: task id this cursor is working on — the panel highlights that node in the tree.' },
-      memoryId: { type: 'string', description: 'Memory entry id for memory.remove.' },
-      question: { type: 'string', description: 'Question for memory.ask or specific focus for chief.consult; memory.ask answers only from recorded conversation facts.' },
+      step: { type: 'string', description: 'cursor.set: active step.' },
+      next: { type: 'string', description: 'cursor.set: concrete next action (no transcript reread).' },
+      blocked: { type: 'string', description: 'cursor.set: ONLY if stalled; MUST be "" when unblocked (NEVER "无"/"none"/rules/notes).' },
+      clear: { type: 'boolean', description: 'cursor.set: wipe step/next/blocked.' },
+      expectedTaskId: { type: 'string', description: 'cursor.set: task id.' },
+      memoryId: { type: 'string', description: 'memory.remove id.' },
+      question: { type: 'string', description: 'memory.ask (recorded facts only) / chief.consult.' },
       stage: {
         type: 'string',
         enum: ['before_edit', 'stuck', 'pivot', 'before_done', 'general'],
-        description: 'chief.consult: review checkpoint stage (before_edit / stuck / pivot / before_done / general).',
+        description: 'chief.consult stage.',
       },
       section: {
         type: 'string',
         enum: ['progress', 'decision', 'verify', 'open', 'other'],
-        description: 'Memory section for memory.add: progress / decision / verify / open / other.',
+        description: 'memory.add.',
       },
-      body: { type: 'string', description: 'Note body, Markdown allowed.' },
-      tags: { type: 'array', items: { type: 'string' }, description: 'Note tags.' },
-      pinned: { type: 'boolean', description: 'note.write: mark this note pinned (anchor); bounds.add / bounds.pin / bounds.consolidate: when true, pin boundary globally across ALL tasks/sessions (📌); when false, keep boundary scoped to current task only.' },
-      title: { type: 'string', description: 'Task title for task.add (or a rename in task.update); note.write: the note headline.' },
-      note: { type: 'string', description: 'Free-form detail for the task.' },
-      owner: { type: 'string', description: 'task.add / task.claim: who holds this task; defaults to the caller.' },
-      intent: { type: 'string', description: 'task.add / task.update: why this task exists — the reason that survives a compaction.' },
-      evidence: { type: 'string', description: 'task.add / task.update: what would prove it done — a command, a file, a probe name.' },
-      blockedBy: { type: 'array', items: { type: 'string' }, description: 'task.add / task.update: task ids this task waits on — claim refuses while any of them is not done.' },
-      assumption: { type: 'string', description: 'task.add / task.update: record an assumption you are making — stays visible until task.verify marks it true.' },
-      assumptionIndex: { type: 'number', description: 'task.verify: which assumption (0-based) to mark as verified.' },
-      taskId: { type: 'string', description: 'task id for task.update / task.claim / task.release / task.remove / task.verify / task.dispatch (alias for id).' },
-      target: { type: 'string', description: 'task.add / task.update / task.dispatch: who this task is assigned to — visible in tree view as owner label.' },
-      parentId: { type: 'string', description: 'task.add / task.update: parent task id for tree hierarchy — renders the child indented under its parent.' },
-      planStepId: { type: 'string', description: 'task.add / task.update / task.dispatch: optional plan step id (from board.plan) this task or subagent belongs to; auto-binds to the current active step if omitted.' },
-      targetPlanStepId: { type: 'string', description: 'task.add / task.update / task.dispatch: optional plan step id that this task/subagent reports back to upon completion (defaults to planStepId).' },
-      status: { type: 'string', enum: STATUSES, description: 'Task status.' },
-      priority: { type: 'string', enum: PRIORITIES, description: 'Task priority.' },
+      body: { type: 'string', description: 'Note Markdown.' },
+      tags: { type: 'array', items: { type: 'string' } },
+      pinned: { type: 'boolean', description: 'note.write: anchor; bounds.*: true=global, false=task-only.' },
+      title: { type: 'string', description: 'Task/note title.' },
+      note: { type: 'string', description: 'Task detail.' },
+      owner: { type: 'string', description: 'Task owner (def caller).' },
+      intent: { type: 'string', description: 'task.*: why/goal.' },
+      evidence: { type: 'string', description: 'task.*: done proof.' },
+      blockedBy: { type: 'array', items: { type: 'string' }, description: 'task.*: wait ids (blocks claim).' },
+      assumption: { type: 'string', description: 'task.*: unverified assumption.' },
+      assumptionIndex: { type: 'number', description: 'task.verify 0-based index.' },
+      taskId: { type: 'string', description: 'Task id alias.' },
+      target: { type: 'string', description: 'Assignee / recipient.' },
+      parentId: { type: 'string', description: 'Parent task id.' },
+      planStepId: { type: 'string', description: 'Bound step id (auto: active).' },
+      targetPlanStepId: { type: 'string', description: 'Return step id.' },
+      status: { type: 'string', enum: STATUSES },
+      priority: { type: 'string', enum: PRIORITIES },
       field: {
         type: 'string',
         enum: ['allowed', 'must', 'forbidden', 'notes'],
-        description: 'bounds.propose / bounds.set: target boundary column ("forbidden" = 禁止红线, "allowed"/"must" = 必做事项, or "notes" = 注意事项).',
+        description: 'bounds.*: forbidden=禁止, allowed/must=必做, notes=注意.',
       },
-      item: { type: 'string', description: 'bounds.propose / bounds.add / bounds.pin / bounds.remove / bounds.edit / bounds.consolidate: boundary rule text.' },
-      oldItem: { type: 'string', description: 'bounds.edit: existing boundary rule text to replace.' },
-      removeItems: { type: 'array', items: { type: 'string' }, description: 'bounds.consolidate: scattered boundary rules to remove and replace with item.' },
-      reason: { type: 'string', description: 'bounds.propose / permission.request: justification for why this boundary or permission tier is needed.' },
-      targetMode: { type: 'string', enum: ['assistant', 'strategist', 'chief'], description: 'permission.request: requested DSH Chief permission tier.' },
-      items: { type: 'array', items: { type: 'string' }, description: 'bounds.propose (multiple rules) or bounds.set (new contents of column named by field).' },
-      allowed: { type: 'array', items: { type: 'string' }, description: 'bounds.set: the whole 必做 (allowed) column.' },
-      forbidden: { type: 'array', items: { type: 'string' }, description: 'bounds.set: the whole 禁止 column.' },
-      notes: { type: 'array', items: { type: 'string' }, description: 'bounds.set: the whole 注意 column.' },
-      autoInject: { type: 'boolean', description: 'settings.set: hand the digest to every turn of this machine.' },
-      guardIdle: { type: 'boolean', description: 'settings.set: keep steering a turn that closes without doing anything.' },
-      guardMaxPerSession: { type: 'number', description: 'settings.set: how many nudges one Session may take before the guard goes quiet (0-20, default 3).' },
-      guardShortAnswer: { type: 'number', description: 'settings.set: the answer length below which a silent turn counts as an idle close (0-10000, default 600).' },
-      objective: { type: 'string', description: 'The plan objective for plan.set / graph.plan / objective.set.' },
+      item: { type: 'string', description: 'bounds.* rule.' },
+      oldItem: { type: 'string', description: 'bounds.edit target.' },
+      removeItems: { type: 'array', items: { type: 'string' }, description: 'bounds.consolidate sources.' },
+      reason: { type: 'string', description: 'propose/permission reason.' },
+      targetMode: { type: 'string', enum: ['assistant', 'strategist', 'chief'], description: 'permission.request.' },
+      items: { type: 'array', items: { type: 'string' }, description: 'bounds.* list.' },
+      allowed: { type: 'array', items: { type: 'string' }, description: 'bounds.set 必做.' },
+      forbidden: { type: 'array', items: { type: 'string' }, description: 'bounds.set 禁止.' },
+      notes: { type: 'array', items: { type: 'string' }, description: 'bounds.set 注意.' },
+      autoInject: { type: 'boolean', description: 'settings.set: inject digest.' },
+      guardIdle: { type: 'boolean', description: 'settings.set: steer idle closes.' },
+      guardMaxPerSession: { type: 'number', description: 'settings.set: max nudges (0-20, def 3).' },
+      guardShortAnswer: { type: 'number', description: 'settings.set: idle char threshold (0-10000, def 600).' },
+      objective: { type: 'string', description: 'plan.set/graph.plan/objective.set.' },
       steps: {
         type: 'array',
-        description: 'Ordered plan steps for plan.set; each step is { id?, text, done }.',
+        description: 'plan.set steps.',
         items: {
           type: 'object',
           properties: {
-            id: { type: 'string', description: 'Existing step id from the board; omit for a new step.' },
+            id: { type: 'string', description: 'Omit if new.' },
             text: { type: 'string' },
             done: { type: 'boolean' },
           },
@@ -310,23 +309,23 @@ export function createModelTools(deps) {
           additionalProperties: false,
         },
       },
-      text: { type: 'string', description: 'One handoff log line for log.add, or message text for team.steer / mail.send.' },
-      subject: { type: 'string', description: 'mail.send: optional short subject line.' },
+      text: { type: 'string', description: 'log.add/steer/mail/compact text.' },
+      subject: { type: 'string', description: 'mail/chief.request subject.' },
       delivery: {
         type: 'string',
         enum: ['steer', 'followup', 'silent'],
-        description: 'mail.send: delivery posture ("steer" cuts into next step boundary, "followup" queues/wakes next turn, "silent" drops into chief inbox for next pre-step).',
+        description: 'mail.send: steer(next step), followup(next turn), silent(inbox).',
       },
-      readOnly: { type: 'boolean', description: 'mail.send to external Codex: set true for inspections. Requires local read-only CLI sandbox.' },
-      unreadOnly: { type: 'boolean', description: 'mail.inbox: when true, returns only unread messages.' },
+      readOnly: { type: 'boolean', description: 'mail.send(Codex): read-only.' },
+      unreadOnly: { type: 'boolean', description: 'mail.inbox.' },
       reasoningEffort: {
         type: 'string',
         enum: ['off', 'low', 'medium', 'high', 'xhigh'],
-        description: 'task.dispatch: optional model reasoning effort hint (respects user 🔒 lock).',
+        description: 'task.dispatch effort (respects user lock).',
       },
-      by: { type: 'string', description: 'Who acts: an agent label or a user name. Defaults to "agent".' },
-      session: { type: 'string', description: 'Session id that owns the change; the GUI fills it automatically.' },
-      scope: { type: 'string', enum: ['session', 'shared'], description: 'Board to hit. Default "session" = the caller\'s own (or root tree) board; "shared" = the machine-wide anchor board.' },
+      by: { type: 'string', description: 'Actor (def "agent").' },
+      session: { type: 'string', description: 'Session id (auto by GUI).' },
+      scope: { type: 'string', enum: ['session', 'shared'], description: 'session(def) | shared(anchor).' },
     },
     required: ['action'],
     additionalProperties: false,
@@ -336,10 +335,9 @@ export function createModelTools(deps) {
     return {
       name: 'chief_board',
       description:
-        'Shared task graph, subagent team controller, cross-session communication bus, plan, and anchor chief (参谋看板, coordinated by DSH 助手). '
-        + 'MANDATORY DISCIPLINE: (1) Always call this tool to record objectives, task status changes (doing/blocked/done + evidence), or pinned conclusions — oral text alone counts as NOT recorded. '
-        + '(2) Always call "mail.send", "task.dispatch", or "team.steer" when relaying information or delegating across lead/subagents/sessions — oral @mentions do NOT reach peers. '
-        + '(3) When you hit a permission/sandbox/environment wall or are asked to summarize boundaries, call action="bounds.propose" (field="forbidden"|"allowed"|"notes", item, reason; note "allowed" represents 必做事项) to submit to DSH Chief (宰相), who requests user approval before injecting into global bounds.',
+        'Shared task graph, subagents, cross-session bus, plan & session cabinet (参谋看板). '
+        + 'Call tool to persist tasks/evidence/conclusions or message peers (text/@mentions do NOT work). '
+        + 'Propose bounds conservatively ("allowed"=必做).',
       parameters: BOARD_PARAMETERS,
       output: {
         schema: { type: 'object', description: 'The board summary after the operation.' },
@@ -763,21 +761,18 @@ export function createModelTools(deps) {
     return {
       name: 'chief_memory',
       description:
-        'Rolling memory of THIS conversation, kept on its own board: one entry per finished turn, plus anything the human or you mark as worth keeping. '
-        + 'Ask with "memory.ask" (question) to get the entries that match — answered only from what was actually recorded, and it says so when nothing matches. '
-        + 'Write with "memory.add" (text, optional title/section) when a decision, a gate, or a constraint must survive the next turn; '
-        + '"memory.remove" drops one entry by id. Sections: progress / decision / verify / open / other.',
+        'Per-turn conversation rolling memory. memory.ask: answer ONLY from recorded facts (says when none match). memory.add: persist decisions/gates/constraints. memory.remove: delete by id.',
       parameters: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['memory.add', 'memory.remove', 'memory.ask'], description: 'Memory operation.' },
-          text: { type: 'string', description: 'Entry body for memory.add.' },
-          title: { type: 'string', description: 'Short headline for memory.add; defaults to the first 80 chars of text.' },
-          section: { type: 'string', enum: MEMORY_SECTIONS.map(section => section.key), description: 'Section for memory.add.' },
-          memoryId: { type: 'string', description: 'Entry id for memory.remove.' },
-          question: { type: 'string', description: 'Natural-language question for memory.ask.' },
-          session: { type: 'string', description: 'Session whose memory to hit; defaults to the calling Agent.' },
-          scope: { type: 'string', enum: ['session', 'shared'], description: 'Board to hit. Default "session" = this conversation\'s own memory.' },
+          action: { type: 'string', enum: ['memory.add', 'memory.remove', 'memory.ask'] },
+          text: { type: 'string', description: 'memory.add body.' },
+          title: { type: 'string', description: 'memory.add title (def 80 chars).' },
+          section: { type: 'string', enum: MEMORY_SECTIONS.map(section => section.key) },
+          memoryId: { type: 'string', description: 'memory.remove id.' },
+          question: { type: 'string', description: 'memory.ask query.' },
+          session: { type: 'string', description: 'Target session.' },
+          scope: { type: 'string', enum: ['session', 'shared'], description: 'session (def).' },
         },
         required: ['action'],
         additionalProperties: false,
@@ -826,13 +821,11 @@ export function createModelTools(deps) {
     return {
       name: 'chief_boundaries',
       description:
-        'Report this Harness deployment’s live limits: working directory, sandbox mode, workspace-write roots, '
-        + 'profile, the shared chief file, advertised web URL, tool count and process facts. '
-        + 'Use it whenever the answer depends on what this Session is actually allowed to touch.',
+        'Report live Harness limits: cwd, sandbox, writable roots, profile, shared chief file, web URL, tool count & process facts.',
       parameters: {
         type: 'object',
         properties: {
-          session: { type: 'string', description: 'Session to report on; defaults to the calling Agent. Every per-session field is resolved for that Session, not for the process.' },
+          session: { type: 'string', description: 'Target session id (default: caller).' },
         },
         additionalProperties: false,
       },
@@ -858,18 +851,15 @@ export function createModelTools(deps) {
     return {
       name: 'chief_handoff',
       description:
-        'Produce the handover packet for this machine: objective, where the work stands, the ordered next actions with the intent behind each, '
-        + 'the safety bounds to respect before touching anything, key coordinates, what was already tried and failed, and what still waits on the human. '
-        + 'Hand it to a fresh Session when the current context is too heavy, so that Session can continue WITHOUT re-reading or decompressing the old transcript. '
-        + 'A new Session should call this first. Pass mark:true once the packet was actually handed over.',
+        'Handover packet (objective, state, next actions+intent, bounds, coords, failed tries, pending human) so fresh Session resumes WITHOUT rereading transcript. New Session calls first; pass mark:true once handed over.',
       parameters: {
         type: 'object',
         properties: {
-          mark: { type: 'boolean', description: 'Stamp handoff.at/by/session to record that this packet was handed over.' },
-          session: { type: 'string', description: 'Session handing over; defaults to the calling Agent.' },
-          target: { type: 'string', description: 'Deliver instead of just rendering: "new" waits for the next new Session, or pass a live Session id to hand it over now. Only the operator decides this; nothing is transferred on its own.' },
-          autoInject: { type: 'boolean', description: 'Turn the per-turn digest on or off. On by default: the digest is registered at the head of the system prompt so the model keeps the board in view for the whole task. Setting false records the preference; it does not remove the section.' },
-          guardIdle: { type: 'boolean', description: 'Turn the idle-turn guard on or off (on by default): a turn that closes without moving the plan — no plan written, or open steps left untouched, or a short silent answer while work is still open — is steered one more step.' },
+          mark: { type: 'boolean', description: 'Stamp handoff.at/by/session.' },
+          session: { type: 'string', description: 'Source session.' },
+          target: { type: 'string', description: 'Deliver to "new" or live session id (operator only).' },
+          autoInject: { type: 'boolean', description: 'Toggle per-turn digest (def on; false records pref).' },
+          guardIdle: { type: 'boolean', description: 'Toggle idle-turn guard (def on).' },
         },
         additionalProperties: false,
       },
@@ -961,52 +951,47 @@ export function createModelTools(deps) {
     return {
       name: 'chief_advisor',
       description:
-        'Synchronous read-only advisor second-opinion & positive support channel. '
-        + 'mode="consult" (default): PROACTIVELY call before major multi-file/core edits (stage="before_edit"), '
-        + 'after 2 stuck attempts (stage="stuck"), before pivoting (stage="pivot"), and before declaring complex work done (stage="before_done"), '
-        + 'or use stage="general" for open checkpoints. Works even in L0, never edits files or blocks on unavailability. '
-        + 'mode="request_support": ask the user directly for missing resources/auth or relief from a false-positive custom guard wall. '
-        + 'For an assigned cross-window design question, use category="decision", taskId, decisionKey and question. This never grants permission.',
+        'Sync read-only advisor & support (L0 safe, never edits/blocks). '
+        + 'consult(default): call at before_edit / stuck(2x) / pivot / before_done / general. '
+        + 'request_support: ask user for resource/auth or guard relief; cross-window design uses category="decision", taskId, decisionKey, question (never grants permission).',
       parameters: {
         type: 'object',
         properties: {
           mode: {
             type: 'string',
             enum: ['consult', 'request_support', 'report_task'],
-            description: 'Operation mode: "consult" (second opinion, default) or "request_support" (ask user for resource/auth/unblock).',
           },
           stage: {
             type: 'string',
             enum: ['before_edit', 'stuck', 'pivot', 'before_done', 'general'],
-            description: 'Consultation timing for mode="consult".',
           },
           question: {
             type: 'string',
-            description: 'Focused question, concern, or hypothesis to verify with the advisor.',
+            description: 'Focused question/hypothesis.',
           },
           category: {
             type: 'string',
             enum: ['resource', 'auth', 'unblock_rule', 'decision'],
-            description: 'Support category for mode="request_support".',
+            description: 'request_support.',
           },
-          taskId: { type: 'string', description: 'For decision or report_task: exact cross-window EXECUTION_REQUEST task id.' },
-          outcome: { type: 'string', enum: ['completed', 'cancelled'], description: 'report_task closes a delegation and withdraws its questions. Never use for progress.' },
-          decisionKey: { type: 'string', description: 'For a shared design question only: stable issue and constraint version, e.g. compat.api.v1. Never use for access or approvals.' },
+          taskId: { type: 'string', description: 'decision/report_task: EXECUTION_REQUEST task id.' },
+          outcome: { type: 'string', enum: ['completed', 'cancelled'], description: 'report_task: close delegation & withdraw questions. Never use for progress.' },
+          decisionKey: { type: 'string', description: 'Shared design question only: stable key+version (e.g. compat.api.v1). Never for access/approvals.' },
           title: {
             type: 'string',
-            description: 'Short user-facing card headline for mode="request_support".',
+            description: 'request_support headline.',
           },
           detail: {
             type: 'string',
-            description: 'Concrete missing resource, decision needed, or rule blockage explanation.',
+            description: 'Concrete blocker/context.',
           },
           wallId: {
             type: 'string',
-            description: 'Optional guard wall id when category="unblock_rule".',
+            description: 'Wall id (unblock_rule).',
           },
           session: {
             type: 'string',
-            description: 'Target session id; defaults to the calling agent session.',
+            description: 'Target session.',
           },
         },
         additionalProperties: false,
@@ -1051,11 +1036,60 @@ export function createModelTools(deps) {
           if (passed.category === 'decision') {
             const chief = makeChiefDeps(runtime)
             const actual = callerAgent?.id && resolveRootSessionId(callerAgent.id, callerAgent)
-            const id = actual && actual === session && actual === callerAgent.id && chief.receipts?.ask(
+            const scopeOk = actual && actual === session && actual === callerAgent.id && chief.decisionScope(actual)
+            let reuseHit = null
+            if (scopeOk) {
+              const cwdNow = chief.getSessionCwd(actual)
+              const stNow = loadChiefState()
+              const cfgNow = resolveWorkspaceConfig(stNow, actual)
+              const customDir = (cfgNow.externalMemory && cfgNow.externalMemory.memorySlot && cfgNow.externalMemory.memorySlot.vaultPath) || ''
+              reuseHit = lookupReusableProjectDecision({
+                cwd: cwdNow,
+                decisionKey: str(passed.decisionKey, ''),
+                question: str(passed.question || passed.detail, ''),
+                customDir,
+              })
+            }
+            const id = scopeOk && chief.receipts?.ask(
               actual, chief.getSessionCwd(actual), passed, chief.decisionScope)
-            return id
-              ? { ok: true, category: 'decision', title: '工程取舍', message: '已提交到派单窗口，等待答复。只推进不依赖该决定的工作。', questionId: id }
-              : { ok: false, error: '未匹配当前派单、工作区或问题版本，请核对任务后再提问。' }
+            if (!id) {
+              return { ok: false, error: '未匹配当前派单、工作区或问题版本，请核对任务后再提问。' }
+            }
+            if (reuseHit && reuseHit.matched) {
+              try {
+                const stNow = loadChiefState()
+                const cfgNow = resolveWorkspaceConfig(stNow, actual)
+                mutateChiefState((s) => {
+                  const w = ensureWorkspace(s, actual)
+                  pushAuditToWs(w, {
+                    mode: cfgNow.permissionMode,
+                    stage: 'cross_window_reuse',
+                    decision: 'suggested',
+                    operation: 'decision.advisory_hint',
+                    target: str(passed.decisionKey, str(passed.taskId, 'decision')),
+                    reason: reuseHit.citation,
+                    outcome: 'advisory_hint',
+                    by: byDefault,
+                  }, actual)
+                })
+              } catch {}
+              return {
+                ok: true,
+                category: 'decision',
+                title: '工程取舍',
+                questionId: id,
+                advisoryHint: {
+                  answer: reuseHit.answer,
+                  citation: reuseHit.citation,
+                  sourceId: reuseHit.sourceId,
+                  origin: reuseHit.origin,
+                  matchType: reuseHit.matchType,
+                  confidence: reuseHit.confidence,
+                },
+                message: `已提交到派单窗口，等待人工确认（历史定论仅作参考，不自动跳过人工拍板）。参考建议（${reuseHit.citation}）：\n${reuseHit.answer}`,
+              }
+            }
+            return { ok: true, category: 'decision', title: '工程取舍', message: '已提交到派单窗口，等待答复。只推进不依赖该决定的工作。', questionId: id }
           }
           const sRes = submitAdvisorSupportRequest(makeChiefDeps(runtime), {
             sessionId: rawSession || session,

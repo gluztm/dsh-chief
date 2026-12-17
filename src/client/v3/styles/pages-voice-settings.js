@@ -3485,23 +3485,23 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
   }
 
   /* ==========================================================================
-   * Simple Mode Track: Clean Big-Button Cockpit (Out-of-the-box)
+   * Simple Mode Track: Clean Low-Noise Layout (Out-of-the-box)
    * ======================================================================== */
   .cui-simple-home {
     container-type: inline-size;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
   }
   .cui-simple-hero {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    padding: 13px 14px;
-    border-radius: var(--cui-card-radius, 12px);
-    border: 1px solid var(--cui-accent-border, var(--dnb-accent-border));
+    gap: 6px;
+    padding: 12px 13px;
+    border-radius: var(--cui-card-radius, 11px);
+    border: 1px solid var(--cui-border, var(--dnb-border));
     background: var(--cui-card, var(--dnb-card));
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    box-shadow: none;
   }
   .cui-simple-hero-badge {
     align-self: flex-start;
@@ -3514,14 +3514,14 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     border: 1px solid var(--cui-accent-border, var(--dnb-accent-border));
   }
   .cui-simple-hero-title {
-    font-size: 15px;
-    font-weight: 700;
+    font-size: 13.5px;
+    font-weight: 600;
     line-height: 1.35;
     color: var(--cui-text, var(--dnb-text));
   }
   .cui-simple-hero-sub {
-    font-size: 12px;
-    line-height: 1.5;
+    font-size: 11.5px;
+    line-height: 1.48;
     color: var(--cui-muted, var(--dnb-text-2));
   }
   .cui-simple-progress-hd {
@@ -3533,7 +3533,7 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
   .cui-simple-progress-meter {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
     margin-top: 2px;
   }
   .cui-simple-progress-nums {
@@ -3541,8 +3541,8 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     align-items: center;
     justify-content: space-between;
     font-size: 11.5px;
-    font-weight: 600;
-    color: var(--cui-text, var(--dnb-text));
+    font-weight: 500;
+    color: var(--cui-muted, var(--dnb-text-2));
     font-variant-numeric: tabular-nums;
   }
   .cui-simple-progress-pct {
@@ -3552,7 +3552,7 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     color: var(--cui-red, var(--dnb-coral));
   }
   .cui-simple-progress-track {
-    height: 7px;
+    height: 4px;
     border-radius: 999px;
     background: var(--cui-well, var(--dnb-fill));
     overflow: hidden;
@@ -3566,10 +3566,10 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
   .cui-simple-summary-list {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 6px;
     margin-top: 4px;
-    padding-top: 7px;
-    border-top: 1px dashed var(--cui-border, var(--dnb-border));
+    padding-top: 8px;
+    border-top: 1px solid var(--cui-border, var(--dnb-border));
   }
   .cui-simple-summary-item {
     display: flex;
@@ -3584,7 +3584,7 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     font-size: 10.5px;
     font-weight: 600;
     padding: 1px 6px;
-    border-radius: 6px;
+    border-radius: 5px;
     background: var(--cui-well, var(--dnb-fill));
     color: var(--cui-muted, var(--dnb-text-2));
   }
@@ -3592,10 +3592,25 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     flex: 1;
     min-width: 0;
   }
+  .cui-simple-fold-btn {
+    align-self: flex-start;
+    appearance: none;
+    border: none;
+    background: transparent;
+    padding: 2px 0;
+    font: inherit;
+    font-size: 11.5px;
+    color: var(--cui-muted, var(--dnb-text-2));
+    cursor: pointer;
+    transition: color 120ms ease;
+  }
+  .cui-simple-fold-btn:hover {
+    color: var(--cui-accent-hi, var(--dnb-accent));
+  }
   .cui-simple-big-section {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
   }
   .cui-simple-sec-label {
     font-size: 11.5px;
@@ -3606,7 +3621,7 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
   .cui-simple-big-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 6px;
   }
   @container (max-width: 280px) {
     .cui-simple-big-grid {
@@ -3614,23 +3629,24 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     }
   }
   .cui-simple-big-btn {
-    display: flex;
-    align-items: flex-start;
-    gap: 9px;
-    padding: 11px 11px;
-    border-radius: var(--cui-card-radius, 11px);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border-radius: var(--cui-btn-radius, 9px);
     border: 1px solid var(--cui-border, var(--dnb-border));
     background: var(--cui-card, var(--dnb-card));
     color: var(--cui-text, var(--dnb-text));
     text-align: left;
     font: inherit;
+    font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
-    transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
+    transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
   }
   .cui-simple-big-btn:hover:not(:disabled) {
     background: var(--cui-card-hover, var(--dnb-card-hover));
     border-color: var(--cui-accent-border, var(--dnb-accent-border));
-    transform: translateY(-1px);
   }
   .cui-simple-big-btn[data-tone="accent"] {
     border-color: var(--cui-accent-border, var(--dnb-accent-border));
@@ -3641,35 +3657,29 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     cursor: not-allowed;
   }
   .cui-simple-big-ico {
-    font-size: 18px;
-    line-height: 1.1;
+    font-size: 13.5px;
+    line-height: 1;
     flex-shrink: 0;
   }
-  .cui-simple-big-txt {
+  .cui-simple-big-label {
     flex: 1;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .cui-simple-big-txt strong {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--cui-text, var(--dnb-text));
-  }
-  .cui-simple-big-txt span {
-    font-size: 11px;
-    line-height: 1.38;
-    color: var(--cui-muted, var(--dnb-text-2));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .cui-simple-qa-card {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    padding: 10px 11px;
-    border-radius: var(--cui-card-radius, 11px);
-    border: 1px solid var(--cui-border, var(--dnb-border));
-    background: var(--cui-card, var(--dnb-card));
+    gap: 6px;
+    padding: 10px 2px;
+    border-top: 1px solid var(--cui-border, var(--dnb-border));
+    border-radius: 0;
+    background: transparent;
+  }
+  .cui-simple-qa-card:first-child {
+    border-top: none;
+    padding-top: 4px;
   }
   .cui-simple-qa-q {
     display: flex;
@@ -3682,9 +3692,9 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
   .cui-simple-qa-a {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
     font-size: 12.5px;
-    line-height: 1.55;
+    line-height: 1.58;
     color: var(--cui-text, var(--dnb-text));
   }
   .cui-simple-qa-a-ops {
@@ -3692,5 +3702,10 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
     align-items: center;
     gap: 6px;
     justify-content: flex-end;
+    opacity: 0.42;
+    transition: opacity 140ms ease;
+  }
+  .cui-simple-qa-card:hover .cui-simple-qa-a-ops {
+    opacity: 1;
   }
 `

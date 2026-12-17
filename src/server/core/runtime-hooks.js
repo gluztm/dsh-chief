@@ -531,10 +531,10 @@ export function createRuntimeHooks(deps) {
     const DIGEST_SOURCE_KIND = 'dsh-chief-digest'
     const DIGEST_CACHE_MAX = 256
     const DIGEST_CACHE_TRIM = 192
-    const DIGEST_REINJECT_MS = 30 * 60_000
-    const DIGEST_REINJECT_STEPS = 25
-    const PIPE_A_REINJECT_MS = 10 * 60_000
-    const PIPE_A_REINJECT_STEPS = 20
+    const DIGEST_REINJECT_MS = 60 * 60_000
+    const DIGEST_REINJECT_STEPS = 80
+    const PIPE_A_REINJECT_MS = 30 * 60_000
+    const PIPE_A_REINJECT_STEPS = 60
     const STABLE_CHIEF_PROMPT_ANCHOR = [
       '## 参谋看板（DSH 助手指挥看板 · 父子代理与跨对话互通）',
       '实时看板由 `agent/pre-step` 通道以 `dsh-chief-digest` 消息随步骤按需尾插注入；请直接依据对话中最新一条看板上下文执行协同，勿重复索取。',
@@ -1490,8 +1490,11 @@ export function createRuntimeHooks(deps) {
                 || (task.session && String(task.session) === id)
               const SUBAGENT_FAILURE_OR_BLOCK_RE = /(?:❌|⛔|🚨|\[blocked\]|hard[- ]?blocker|权限被拒|被拦截|无法继续|需要您|请用户确认|报错如下|执行失败[：:]|error[：:]|failed[：:]|exception[：:])/i
               const SUBAGENT_EXPLICIT_DONE_RE = /(?:修复成功|验证通过|已全部完成|全部通过)/
-              const looksFailedOrBlocked = SUBAGENT_FAILURE_OR_BLOCK_RE.test(capturedEntry.text) && !SUBAGENT_EXPLICIT_DONE_RE.test(capturedEntry.text)
-              if (matched && capturedEntry && capturedEntry.text && !looksFailedOrBlocked) {
+              const capturedText = capturedEntry && typeof capturedEntry.text === 'string' ? capturedEntry.text : ''
+              const looksFailedOrBlocked = Boolean(capturedText)
+                && SUBAGENT_FAILURE_OR_BLOCK_RE.test(capturedText)
+                && !SUBAGENT_EXPLICIT_DONE_RE.test(capturedText)
+              if (matched && capturedText && !looksFailedOrBlocked) {
                 task.status = 'done'
                 if (!task.evidence) {
                   task.evidence = String(capturedEntry.title || capturedEntry.text).slice(0, CAP_TASK_EVIDENCE)

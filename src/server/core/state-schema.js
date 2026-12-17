@@ -14,6 +14,10 @@
 
 import path from 'node:path'
 import {
+  normalizeMemoryOrigin,
+  normalizeMemorySlot,
+} from '../memory/memory-lifecycle.js'
+import {
   DEFAULT_CHIEF_PERMISSION_MODE,
   normalizePermissionMode,
   normalizeAuditRecord,
@@ -970,15 +974,39 @@ export function normalizeFact(raw) {
   const peerRootIds = Array.isArray(raw.peerRootIds)
     ? [...new Set(raw.peerRootIds.map(x => String(x || '').trim()).filter(Boolean))].slice(0, 16)
     : []
+  const origin = normalizeMemoryOrigin(raw.origin, raw.by === 'user' ? 'user' : 'shared')
+  const slot = normalizeMemorySlot(raw.slot)
+  const supersededBy = typeof raw.supersededBy === 'string' ? raw.supersededBy.trim().slice(0, 80) : ''
+  const supersededReason = clamp(raw.supersededReason || '', 160)
+  const history = Array.isArray(raw.history)
+    ? raw.history
+        .filter(h => h && typeof h === 'object' && typeof h.text === 'string' && h.text.trim())
+        .slice(0, 5)
+        .map(h => ({
+          text: clamp(h.text, FACT_TEXT_MAX),
+          category: validCategories.includes(h.category) ? h.category : category,
+          origin: normalizeMemoryOrigin(h.origin, origin),
+          pinned: Boolean(h.pinned),
+          supersededBy: typeof h.supersededBy === 'string' ? h.supersededBy.trim().slice(0, 80) : '',
+          supersededReason: clamp(h.supersededReason || '', 160),
+          savedAt: Number(h.savedAt) || Date.now(),
+          by: clamp(h.by || 'user', 36),
+        }))
+    : []
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : nextId('fact'),
     text,
     category,
     by: clamp(raw.by || 'chief', 36),
     source: clamp(raw.source || '', 60),
+    origin,
+    ...(slot ? { slot } : {}),
+    ...(supersededBy ? { supersededBy } : {}),
+    ...(supersededReason ? { supersededReason } : {}),
+    ...(history.length ? { history } : {}),
     originRootId: typeof raw.originRootId === 'string' ? raw.originRootId.trim() : '',
     ...(peerRootIds.length ? { peerRootIds } : {}),
-    pinned: Boolean(raw.pinned),
+    pinned: origin === 'ai' ? false : Boolean(raw.pinned),
     addedAt: Number(raw.addedAt) || Date.now(),
     updatedAt: Number(raw.updatedAt) || Number(raw.addedAt) || Date.now(),
   }

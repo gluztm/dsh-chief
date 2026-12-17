@@ -17,6 +17,10 @@ import {
   listExternalMemoryApi,
   addExternalMemoryApi,
   updateExternalMemoryApi,
+  archiveExternalMemoryApi,
+  restoreExternalMemoryApi,
+  rollbackExternalMemoryApi,
+  adoptSopMemoryApi,
   removeExternalMemoryApi,
   probeEmbeddingApi,
   getMemoryProfileApi,
@@ -215,6 +219,7 @@ export function ExternalMemoryTab({ view, embedded = false }) {
   const [bookSearch, setBookSearch] = React.useState('')
   const [editingId, setEditingId] = React.useState('')
   const [editingText, setEditingText] = React.useState('')
+  const [openConsolidatedId, setOpenConsolidatedId] = React.useState('')
 
   // X-ray probe & advanced settings (optional companion/debug blocks default collapsed)
   const [moodExtOpen, setMoodExtOpen] = React.useState(false)
@@ -288,7 +293,7 @@ export function ExternalMemoryTab({ view, embedded = false }) {
     try {
       const [discRes, listRes] = await Promise.all([
         discoverExternalMemoryApi(),
-        listExternalMemoryApi(cfgOverride),
+        listExternalMemoryApi(cfgOverride, { limit: 500 }),
       ])
       if (discRes && Array.isArray(discRes.sources)) setSources(discRes.sources)
       applyListResponse(listRes)
@@ -316,7 +321,7 @@ export function ExternalMemoryTab({ view, embedded = false }) {
   const activeKind = draft.memorySlot.kind || 'none'
   const isEffectiveOn = Boolean(draft.enabled && activeKind !== 'none' && wsPolicy !== 'disabled')
   const halfLifeDays = draft.memorySlot.decayHalfLifeDays || 21
-  const stats = serverStats && serverStats.total === items.length
+  const stats = serverStats && Number.isFinite(Number(serverStats.total)) && Number(serverStats.total) >= items.length
     ? serverStats
     : computeClientStats(items, halfLifeDays)
 
@@ -442,6 +447,26 @@ export function ExternalMemoryTab({ view, embedded = false }) {
 
   const forgetMemory = async id => {
     const res = await removeExternalMemoryApi(id)
+    if (res && res.ok) applyListResponse(res)
+  }
+
+  const archiveMemory = async (id, currentScope = '') => {
+    const res = await archiveExternalMemoryApi({ id, currentScope })
+    if (res && res.ok) applyListResponse(res)
+  }
+
+  const restoreMemory = async (id, currentScope = '') => {
+    const res = await restoreExternalMemoryApi({ id, currentScope })
+    if (res && res.ok) applyListResponse(res)
+  }
+
+  const rollbackMemory = async (id, currentScope = '') => {
+    const res = await rollbackExternalMemoryApi({ id, versionIndex: 0, currentScope })
+    if (res && res.ok) applyListResponse(res)
+  }
+
+  const adoptMemory = async (id, currentScope = '') => {
+    const res = await adoptSopMemoryApi({ id, currentScope, promoteTo: 'user' })
     if (res && res.ok) applyListResponse(res)
   }
 
@@ -1048,8 +1073,8 @@ export function ExternalMemoryTab({ view, embedded = false }) {
               itemsLoading && items.length === 0
                 ? h('div', { style: { fontSize: 12, color: 'var(--dnb-text-3)', padding: 18, textAlign: 'center' } }, bi('正在读取记忆列表…', 'Loading memories…'))
                 : (() => {
-                    const activeBookItems = filteredBookItems.filter(it => it && !it.supersededBy)
-                    const oldBookItems = filteredBookItems.filter(it => it && it.supersededBy)
+                    const activeBookItems = filteredBookItems.filter(it => it && it.status !== 'archived' && !it.supersededBy)
+                    const oldBookItems = filteredBookItems.filter(it => it && (it.status === 'archived' || it.supersededBy))
                     return h(
                       React.Fragment,
                       null,
@@ -1107,8 +1132,24 @@ export function ExternalMemoryTab({ view, embedded = false }) {
                                   { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
                                   h(
                                     'div',
-                                    { style: { display: 'flex', alignItems: 'center', gap: 5 } },
+                                    { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
                                     h('span', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)' } }, bi(m.labelZh, m.labelEn)),
+                                    h('span', {
+                                      className: 'dnb-acc-badge',
+                                      style: { fontSize: 10, color: '#10b981', borderColor: 'rgba(16,185,129,0.35)' },
+                                    }, bi('活跃', 'Active')),
+                                    Array.isArray(it.consolidatedFrom) && it.consolidatedFrom.length > 0
+                                      ? h('button', {
+                                          type: 'button',
+                                          className: 'dnb-mini-btn',
+                                          style: { height: 20, padding: '0 6px', fontSize: 10, color: 'var(--dnb-accent)' },
+                                          title: bi('点击展开整合溯源原条目', 'Expand consolidated source items'),
+                                          onClick: () => setOpenConsolidatedId(openConsolidatedId === it.id ? '' : it.id),
+                                        }, `整合 ${it.consolidatedFrom.length}`)
+                                      : null,
+                                    it.origin === 'ai'
+                                      ? h('span', { className: 'dnb-acc-badge', style: { fontSize: 10, opacity: 0.85 } }, bi('AI推断', 'AI'))
+                                      : null,
                                     it.pinned
                                       ? h('span', { className: 'dnb-acc-badge', 'data-tone': 'amber', style: { fontSize: 10.5 } }, bi('常驻', 'Pinned'))
                                       : null,
@@ -1134,12 +1175,60 @@ export function ExternalMemoryTab({ view, embedded = false }) {
                                         h('button', {
                                           type: 'button',
                                           className: 'dnb-mini-btn',
+                                          onClick: () => void rollbackMemory(it.id, it.scope || ''),
+                                        }, bi('回滚', 'Rollback')),
+                                        (it.origin === 'ai' && it.status !== 'archived')
+                                          ? h('button', {
+                                              type: 'button',
+                                              className: 'dnb-mini-btn',
+                                              'data-cui-adopt-sop': '1',
+                                              'data-tone': 'amber',
+                                              title: bi('采用这条 AI 草案/推断并升格为用户确认定论', 'Adopt this AI draft as user-confirmed rule'),
+                                              onClick: () => void adoptMemory(it.id, it.scope || ''),
+                                            }, bi('采用', 'Adopt'))
+                                          : null,
+                                        h('button', {
+                                          type: 'button',
+                                          className: 'dnb-mini-btn',
+                                          onClick: () => void archiveMemory(it.id, it.scope || ''),
+                                        }, bi('归档', 'Archive')),
+                                        h('button', {
+                                          type: 'button',
+                                          className: 'dnb-mini-btn',
                                           style: { color: 'var(--dnb-coral, #f28b88)' },
                                           onClick: () => void forgetMemory(it.id),
                                         }, bi('忘掉', 'Delete')),
                                       )
                                     : null,
                                 ),
+                                (openConsolidatedId === it.id && Array.isArray(it.consolidatedFrom) && it.consolidatedFrom.length > 0)
+                                  ? h(
+                                      'div',
+                                      { style: { marginTop: 6, padding: '6px 8px', borderRadius: 6, border: '1px solid var(--dnb-border)', background: 'var(--dnb-surface-sub, rgba(148,163,184,0.06))', display: 'flex', flexDirection: 'column', gap: 4 } },
+                                      h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } },
+                                        bi(`整合溯源 (${it.consolidatedFrom.length} 条原记忆)`, `Consolidated Sources (${it.consolidatedFrom.length})`)),
+                                      it.consolidatedFrom.map(srcId => {
+                                        const src = items.find(x => x && x.id === srcId) || null
+                                        const srcArchived = src ? src.status === 'archived' : true
+                                        return h(
+                                          'div',
+                                          { key: 'mem-src-' + srcId, style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 11 } },
+                                          h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--dnb-text-2)' } },
+                                            src ? (src.text || src.preview || srcId) : srcId),
+                                          h('span', { style: { fontSize: 10, color: srcArchived ? 'var(--dnb-text-3)' : '#10b981', flexShrink: 0 } },
+                                            srcArchived ? bi('已归档', 'Archived') : bi('活跃', 'Active')),
+                                          (writable && srcArchived)
+                                            ? h('button', {
+                                                type: 'button',
+                                                className: 'dnb-mini-btn',
+                                                style: { height: 20, fontSize: 10, flexShrink: 0 },
+                                                onClick: () => void restoreMemory(srcId, (src && src.scope) || it.scope || ''),
+                                              }, bi('恢复为活跃', 'Restore'))
+                                            : null,
+                                        )
+                                      }),
+                                    )
+                                  : null,
                               )
                             }),
                           )
@@ -1184,14 +1273,23 @@ export function ExternalMemoryTab({ view, embedded = false }) {
                                       'div',
                                       { key: 'old-mem-' + (it.id || oIdx), className: 'dnb-extmem-old-row' },
                                       h('div', { style: { flex: 1, minWidth: 0 } },
-                                        `${it.text || it.preview}${it.supersededBy ? ` → 已被 ${it.supersededBy} 替代` : ''}`),
+                                        `${it.status === 'archived' ? '[已归档] ' : ''}${it.text || it.preview}${it.supersededBy ? ` → 已被 ${it.supersededBy} 替代` : ''}`),
                                       writable && it.id
-                                        ? h('button', {
-                                            type: 'button',
-                                            className: 'dnb-mini-btn',
-                                            style: { color: 'var(--dnb-coral, #f28b88)', flexShrink: 0 },
-                                            onClick: () => void forgetMemory(it.id),
-                                          }, bi('清除', 'Clear'))
+                                        ? h(
+                                            'div',
+                                            { style: { display: 'flex', gap: 4, flexShrink: 0 } },
+                                            h('button', {
+                                              type: 'button',
+                                              className: 'dnb-mini-btn',
+                                              onClick: () => void restoreMemory(it.id, it.scope || ''),
+                                            }, bi('恢复为活跃', 'Restore')),
+                                            h('button', {
+                                              type: 'button',
+                                              className: 'dnb-mini-btn',
+                                              style: { color: 'var(--dnb-coral, #f28b88)' },
+                                              onClick: () => void forgetMemory(it.id),
+                                            }, bi('清除', 'Clear')),
+                                          )
                                         : null,
                                     )),
                                 )
@@ -1413,9 +1511,12 @@ export function ExternalMemoryTab({ view, embedded = false }) {
                       ),
                       h('div', { className: 'dnb-preset-desc', style: { marginTop: 4, fontSize: 10.5 } },
                         src.kind === 'builtin-md'
-                          ? (stats.total > 0
-                              ? bi(`已记住 ${stats.total} 条 · 纯文本随时改`, `${stats.total} notes saved · Plain MEMORY.md`)
-                              : bi('零配置秒用 · 存为透明 MEMORY.md', 'Zero setup · Plain MEMORY.md'))
+                          ? (() => {
+                              const totalCount = Math.max(Number(stats.total) || 0, Number(src.count) || 0)
+                              return totalCount > 0
+                                ? bi(`已记住 ${totalCount} 条 · 纯文本随时改`, `${totalCount} notes saved · Plain MEMORY.md`)
+                                : bi('零配置秒用 · 存为透明 MEMORY.md', 'Zero setup · Plain MEMORY.md')
+                            })()
                           : src.subtitle),
                     )
                   }),

@@ -390,12 +390,12 @@ try {
     )
     assert.equal(k9Plus15m.messages.length, 1, 'K9: advancing clock +15m must NOT cause minute hash churn')
 
-    Date.now = () => k9NowBase + 29 * 60_000
-    const k9Plus29m = await preStep(
+    Date.now = () => k9NowBase + 59 * 60_000
+    const k9Plus59m = await preStep(
       { agent: { id: sidK9 }, signal: new AbortController().signal },
       async () => ({ kind: 'enter', messages: [userMsg] }),
     )
-    assert.equal(k9Plus29m.messages.length, 1, 'K9: advancing clock +29m must NOT trigger premature reinjection')
+    assert.equal(k9Plus59m.messages.length, 1, 'K9: advancing clock +59m must NOT trigger premature reinjection')
   } finally {
     Date.now = savedDateNow
   }
@@ -408,28 +408,28 @@ try {
   const tdOut = turnDigestMod.extractLatestTurnDigest({ id: sidActive, session: { deriveMessages: () => advisorMockMsgs } }, 0)
   assert.equal(tdOut.turnNumber, 1, 'K9: dsh-chief-digest must not inflate user turnNumber')
   assert.equal(tdOut.text.includes('## 参谋看板'), false, 'K9: dsh-chief-digest must not pollute advisor turn digest')
-  console.log('[K9 PASS] Clock stability (+15m/+29m zero churn) & advisor turn-digest exclusion verified')
+  console.log('[K9 PASS] Clock stability (+15m/+59m zero churn) & advisor turn-digest exclusion verified')
 
-  // K10: ADR-02 dual-condition fallback reinjection (>= 30min OR >= 25 steps, non-empty board only)
+  // K10: ADR-02 dual-condition fallback reinjection (>= 60min OR >= 80 steps, non-empty board only)
   try {
-    // 10a: Time fallback at +30m on non-empty board, then suppressed at +31m
-    Date.now = () => k9NowBase + 30 * 60_000
+    // 10a: Time fallback at +60m on non-empty board, then suppressed at +61m
+    Date.now = () => k9NowBase + 60 * 60_000
     const k10TimeHit = await preStep(
       { agent: { id: sidK9 }, signal: new AbortController().signal },
       async () => ({ kind: 'enter', messages: [userMsg] }),
     )
-    assert.equal(k10TimeHit.messages.length, 2, 'K10a: >= 30min on non-empty board triggers ADR-02 fallback reinject')
+    assert.equal(k10TimeHit.messages.length, 2, 'K10a: >= 60min on non-empty board triggers ADR-02 fallback reinject')
     assert.equal(k10TimeHit.messages[1].source?.kind, 'dsh-chief-digest')
     assert.equal(k10TimeHit.messages[1].source?.hash, k9InitialHash, 'K10a: time fallback reinjects same stable hash')
 
-    Date.now = () => k9NowBase + 31 * 60_000
+    Date.now = () => k9NowBase + 61 * 60_000
     const k10TimeReset = await preStep(
       { agent: { id: sidK9 }, signal: new AbortController().signal },
       async () => ({ kind: 'enter', messages: [userMsg] }),
     )
-    assert.equal(k10TimeReset.messages.length, 1, 'K10a: step right after 30m fallback suppresses duplicate')
+    assert.equal(k10TimeReset.messages.length, 1, 'K10a: step right after 60m fallback suppresses duplicate')
 
-    // 10b: Step fallback at 25 steps on non-empty board with fixed clock, then suppressed on next step
+    // 10b: Step fallback at 80 steps on non-empty board with fixed clock, then suppressed on next step
     const sidK10Steps = 'sess-k10-steps'
     stateMod.activateChiefSession(sidK10Steps, { force: true })
     const k10StepsBoardFile = bus.boardFileFor(sidK10Steps)
@@ -446,29 +446,29 @@ try {
     assert.equal(k10Step1.messages.length, 2, 'K10b: first step injects digest on non-empty board')
     const k10StepHash = k10Step1.messages[1].source?.hash
 
-    for (let s = 2; s <= 25; s += 1) {
+    for (let s = 2; s <= 80; s += 1) {
       const skip = await preStep(
         { agent: { id: sidK10Steps }, signal: new AbortController().signal },
         async () => ({ kind: 'enter', messages: [userMsg] }),
       )
-      assert.equal(skip.messages.length, 1, `K10b: step ${s} (< 25 steps since digest) must stay deduplicated`)
+      assert.equal(skip.messages.length, 1, `K10b: step ${s} (< 80 steps since digest) must stay deduplicated`)
     }
 
-    const k10Step26 = await preStep(
+    const k10Step81 = await preStep(
       { agent: { id: sidK10Steps }, signal: new AbortController().signal },
       async () => ({ kind: 'enter', messages: [userMsg] }),
     )
-    assert.equal(k10Step26.messages.length, 2, 'K10b: step 26 (25 steps since digest) triggers ADR-02 step fallback')
-    assert.equal(k10Step26.messages[1].source?.kind, 'dsh-chief-digest')
-    assert.equal(k10Step26.messages[1].source?.hash, k10StepHash, 'K10b: step fallback reinjects same digest hash')
+    assert.equal(k10Step81.messages.length, 2, 'K10b: step 81 (80 steps since digest) triggers ADR-02 step fallback')
+    assert.equal(k10Step81.messages[1].source?.kind, 'dsh-chief-digest')
+    assert.equal(k10Step81.messages[1].source?.hash, k10StepHash, 'K10b: step fallback reinjects same digest hash')
 
-    const k10Step27 = await preStep(
+    const k10Step82 = await preStep(
       { agent: { id: sidK10Steps }, signal: new AbortController().signal },
       async () => ({ kind: 'enter', messages: [userMsg] }),
     )
-    assert.equal(k10Step27.messages.length, 1, 'K10b: step right after step fallback resets counter and suppresses')
+    assert.equal(k10Step82.messages.length, 1, 'K10b: step right after step fallback resets counter and suppresses')
 
-    // 10c: Empty board must NOT trigger time (>=30m) or step (>=25) fallback reinjection
+    // 10c: Empty board must NOT trigger time (>=60m) or step (>=80) fallback reinjection
     const sidK10Empty = 'sess-k10-empty'
     stateMod.activateChiefSession(sidK10Empty, { force: true })
     const k10EmptyFirst = await preStep(
@@ -477,7 +477,7 @@ try {
     )
     assert.equal(k10EmptyFirst.messages.length, 2, 'K10c: empty board still injects initial baseline digest once')
 
-    for (let s = 2; s <= 30; s += 1) {
+    for (let s = 2; s <= 85; s += 1) {
       Date.now = () => k9NowBase + s * 5 * 60_000
       const emptyFollow = await preStep(
         { agent: { id: sidK10Empty }, signal: new AbortController().signal },
@@ -485,7 +485,7 @@ try {
       )
       assert.equal(emptyFollow.messages.length, 1, `K10c: empty board step ${s} must NEVER trigger ADR-02 fallback`)
     }
-    console.log('[K10 PASS] ADR-02 dual-condition fallback (>=30m / >=25 steps on non-empty board, empty exempt) verified')
+    console.log('[K10 PASS] ADR-02 dual-condition fallback (>=60m / >=80 steps on non-empty board, empty exempt) verified')
   } finally {
     Date.now = savedDateNow
   }

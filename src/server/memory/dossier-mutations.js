@@ -30,13 +30,32 @@ import {
   firstMeaningfulSentence,
   extractStructuredPoints,
   smartParseNoteToDossier,
+  archiveEvidenceBaseDir,
+  archiveDerivedIndexPath,
 } from './archive-core.js'
+import {
+  normalizeMemoryOrigin,
+  normalizeEvidenceLevel,
+  normalizeMemoryStatus,
+  normalizeMemorySlot,
+  normalizeConsolidatedFrom,
+  inferTtlCategory,
+  normalizeImportance,
+  canOriginOverwrite,
+  computeDecayedHitCount,
+} from './memory-lifecycle.js'
+import {
+  writeSourceEvidence,
+  readSourceEvidence,
+  markDerivedIndexDirty,
+} from './memory-retrieval.js'
 import {
   loadGlobalVaultRaw,
   saveGlobalVaultRaw,
   loadArchiveStore,
   saveArchiveStore,
   withArchiveLock,
+  withArchiveLocks,
   mutateCabinetRegistry,
 } from './archive-cabinets.js'
 import {
@@ -60,6 +79,11 @@ export function pushArchiveHistorySnapshot(item, by = 'user') {
     dossierKind: item.dossierKind === 'wiki' ? 'wiki' : 'note',
     supersededBy: str(item.supersededBy, '').trim().slice(0, 80),
     supersededReason: clamp(item.supersededReason || '', 160),
+    status: normalizeMemoryStatus(item.status),
+    origin: normalizeMemoryOrigin(item.origin, 'shared'),
+    slot: normalizeMemorySlot(item.slot),
+    importance: Number.isFinite(Number(item.importance)) ? Number(item.importance) : 0.5,
+    ttlCategory: inferTtlCategory(item.ttlCategory, item.folder || '', item.title || ''),
     updatedAt: Number(item.updatedAt) || Date.now(),
     by: clamp(by || item.by || 'user', 40),
   }
@@ -115,13 +139,12 @@ export function mutateDesktopPinState(op, payload, effectiveTarget, baseOpts) {
     vaultScope: 'global',
   }
 
-  // Always lock session -> global to maintain strict single lock ordering
-  return withArchiveLock(sessionOpt, (_sFile, sResolved) => {
+  // Lock session & global stores in canonical normalized path order to prevent AB-BA deadlocks
+  return withArchiveLocks([sessionOpt, globalOpt], ([sResolved]) => {
     const sessTarget = { ...sessionOpt, cabinetId: sResolved.cabinetId, projectKey: sResolved.projectKey, vaultScope: 'session' }
     const sessStore = loadArchiveStore(sessTarget)
-    return withArchiveLock(globalOpt, () => {
-      const globStore = loadGlobalVaultRaw(globalOpt)
-      const activeStore = targetScope === 'global' ? globStore : sessStore
+    const globStore = loadGlobalVaultRaw(globalOpt)
+    const activeStore = targetScope === 'global' ? globStore : sessStore
       const targetItem = activeStore.items.find(it => it.id === id)
         || activeStore.items.find(it => normalizeArchiveTitleKey(it.title) === normalizeArchiveTitleKey(id))
       if (!targetItem) return { ok: false, error: '未找到该工程档案：' + id }
@@ -223,7 +246,6 @@ export function mutateDesktopPinState(op, payload, effectiveTarget, baseOpts) {
         counts: getThreeTierArchiveCounts(sid, [], sessTarget),
         meta: getArchiveMeta(sid, targetScope === 'global' ? globalOpt : sessTarget),
       }
-    })
   })
 }
 
@@ -281,9 +303,142 @@ export function mutateArchive(payload = {}, targetOpt) {
     }
   }
 
+  if (op === 'copyToGlobal' || op === 'copyToSession') {
+    const targetScope = op === 'copyToGlobal' ? 'global' : 'session'
+    if (targetScope === 'session' && !rootSessionId) {
+      return { ok: false, error: '当前为空白新对话，请先发送一条消息建立会话后再引入本会话档案柜' }
+    }
+    const dstBase = {
+      customSharedBoardFile: baseOpts.customSharedBoardFile,
+      cwd: effectiveTarget.cwd,
+      projectKey: effectiveTarget.projectKey,
+      rootSessionId: targetScope === 'session' ? rootSessionId : '',
+      vaultScope: targetScope,
+      cabinetId: '',
+    }
+    return withArchiveLocks([effectiveTarget, dstBase], ([resolved, dstResolved]) => {
+      const lockTarget = { ...effectiveTarget, cabinetId: resolved.cabinetId, projectKey: resolved.projectKey, rootSessionId: resolved.rootSessionId, vaultScope: resolved.vaultScope }
+      const store = loadArchiveStore(lockTarget)
+      const id = str(payload.archiveId || payload.id, '').trim()
+      const srcItem = store.items.find(it => it.id === id)
+      if (!srcItem) return { ok: false, error: '未找到要复制的工程档案：' + id }
+      const titleKey = normalizeArchiveTitleKey(srcItem.title)
+      const dstTarget = { ...dstBase, cabinetId: dstResolved.cabinetId, projectKey: dstResolved.projectKey, vaultScope: targetScope }
+      const dstStore = targetScope === 'global' ? loadGlobalVaultRaw(dstTarget) : loadArchiveStore(dstTarget)
+      const now = Date.now()
+      let savedItem
+      let copyRes
+
+      if (targetScope === 'global') {
+        const existing = dstStore.items.find(g =>
+          (srcItem.originGlobalId && g.id === srcItem.originGlobalId)
+          || (g.originId && g.originId === srcItem.id)
+          || (titleKey && normalizeArchiveTitleKey(g.title) === titleKey)
+        )
+        const preservedChiefMounts = existing
+          ? (Array.isArray(existing.chiefMountedSessions) ? existing.chiefMountedSessions : [])
+          : (payload.mountChief && rootSessionId ? [rootSessionId] : [])
+        const nextEntry = normalizeGlobalVaultEntry({
+          ...srcItem,
+          id: existing ? existing.id : nextId('glob'),
+          originId: srcItem.id,
+          originGlobalId: '',
+          chiefMountedSessions: preservedChiefMounts,
+          sourceSession: srcItem.sourceSession || rootSessionId,
+          updatedAt: now,
+        })
+        if (existing) {
+          Object.assign(existing, nextEntry)
+          savedItem = existing
+        } else {
+          dstStore.items.unshift(nextEntry)
+          savedItem = nextEntry
+        }
+        saveGlobalVaultRaw(dstStore, dstTarget)
+        const sessSnapshot = resolved.vaultScope === 'session'
+          ? store.items.map(it => (it.id === srcItem.id && payload.removeSource !== true ? { ...it, originGlobalId: savedItem.id } : it))
+          : []
+        const diff = computeSessionGlobalDiff(sessSnapshot, dstStore.items, rootSessionId)
+        copyRes = {
+          ok: true,
+          targetScope: 'global',
+          isSystemGlobalVault: true,
+          targetCabinetId: '',
+          item: savedItem,
+          diffSummary: diff.summary,
+          counts: getThreeTierArchiveCounts(rootSessionId, [], dstBase),
+        }
+      } else {
+        // targetScope === 'session'
+        const mountOnSession = payload.takeOut === true
+        const existingSess = dstStore.items.find(s =>
+          s.originGlobalId === srcItem.id
+          || (srcItem.originId && s.id === srcItem.originId)
+          || (titleKey && normalizeArchiveTitleKey(s.title) === titleKey)
+        )
+        const nextSessItem = normalizeArchiveItem({
+          ...srcItem,
+          id: existingSess ? existingSess.id : nextId('arch'),
+          originGlobalId: srcItem.id,
+          originId: '',
+          takenOutSessions: mountOnSession
+            ? [...new Set([...(existingSess ? (existingSess.takenOutSessions || []) : []), rootSessionId])]
+            : (existingSess ? (existingSess.takenOutSessions || []) : []),
+          sourceSession: rootSessionId,
+          updatedAt: now,
+        })
+        if (existingSess) {
+          Object.assign(existingSess, nextSessItem)
+          savedItem = existingSess
+        } else {
+          dstStore.items.unshift(nextSessItem)
+          savedItem = nextSessItem
+        }
+        saveArchiveStore(dstStore, dstTarget)
+        const globalItems = resolved.vaultScope === 'global' ? store.items : loadGlobalVaultRaw(baseOpts).items
+        const diff = computeSessionGlobalDiff(dstStore.items, globalItems, rootSessionId)
+        copyRes = {
+          ok: true,
+          targetScope: 'session',
+          isSystemGlobalVault: false,
+          targetCabinetId: dstResolved.cabinetId,
+          item: savedItem,
+          diffSummary: diff.summary,
+          counts: getThreeTierArchiveCounts(rootSessionId, [], dstBase),
+        }
+      }
+
+      if (copyRes && copyRes.ok) {
+        if (payload.removeSource === true && resolved.vaultScope !== targetScope) {
+          const idx = store.items.findIndex(it => it.id === id)
+          if (idx >= 0) {
+            store.items.splice(idx, 1)
+            saveArchiveStore(store, lockTarget)
+            copyRes.counts = getThreeTierArchiveCounts(rootSessionId, [], dstBase)
+          }
+        } else if (targetScope === 'global' && resolved.vaultScope === 'session' && copyRes.item && srcItem.originGlobalId !== copyRes.item.id) {
+          srcItem.originGlobalId = copyRes.item.id
+          saveArchiveStore(store, lockTarget)
+        }
+      }
+      return (copyRes && copyRes.ok && !copyRes.cabinetId && !copyRes.isSystemGlobalVault)
+        ? { cabinetId: resolved.cabinetId, isSystemGlobalVault: resolved.vaultScope === 'global', ...copyRes }
+        : copyRes
+    })
+  }
+
   return withArchiveLock(effectiveTarget, (_file, resolved) => {
     const store = loadArchiveStore({ ...effectiveTarget, cabinetId: resolved.cabinetId, rootSessionId: resolved.rootSessionId, vaultScope: resolved.vaultScope })
     const lockTarget = { ...effectiveTarget, cabinetId: resolved.cabinetId, projectKey: resolved.projectKey, rootSessionId: resolved.rootSessionId, vaultScope: resolved.vaultScope }
+    const markIndexDirty = () => {
+      const cabKey = resolved.vaultScope === 'global' ? 'global' : (resolved.cabinetId || 'cabinet')
+      markDerivedIndexDirty(archiveDerivedIndexPath(cabKey, lockTarget))
+    }
+    const resolveIncomingOrigin = (p) => {
+      if (p && p.origin !== undefined && p.origin !== '') return normalizeMemoryOrigin(p.origin, 'shared')
+      if (p && p.by === 'user') return 'user'
+      return 'shared'
+    }
     const runOp = () => {
 
     if (op === 'createFolder' || op === 'saveFolder') {
@@ -312,7 +467,10 @@ export function mutateArchive(payload = {}, targetOpt) {
 
     if (op === 'save' || op === 'create' || op === 'update') {
       const id = str(payload.archiveId || payload.id, '').trim()
-      const existing = id ? store.items.find(it => it.id === id) : null
+      const incomingOrigin = resolveIncomingOrigin(payload)
+      const incomingSlot = normalizeMemorySlot(payload.slot)
+      const existing = (id ? store.items.find(it => it.id === id) : null)
+        || (!id && incomingSlot ? store.items.find(it => it.slot === incomingSlot && it.status !== 'archived' && !it.supersededBy) : null)
 
       const normPoints = Array.isArray(payload.points) && payload.points.length
         ? payload.points.map((p, i) => normalizePoint(p, i)).filter(Boolean).slice(0, POINTS_CAP)
@@ -329,12 +487,38 @@ export function mutateArchive(payload = {}, targetOpt) {
       if (SECRET_PATTERN.test(nextBody)) {
         return { ok: false, error: '档案内容疑似包含密钥或私密凭据，已拒绝入库' }
       }
+      if (typeof payload.sourceEvidence === 'string' && SECRET_PATTERN.test(payload.sourceEvidence)) {
+        return { ok: false, error: '原始证据切片疑似包含密钥或私密凭据，已拒绝入库' }
+      }
+
+      const replaceIds = Array.isArray(payload.replaces)
+        ? payload.replaces.map(x => String(x || '').trim()).filter(Boolean)
+        : (typeof payload.replaces === 'string' && payload.replaces.trim() ? [payload.replaces.trim()] : [])
+      const replaceTargets = replaceIds.map(rid => store.items.find(it => it.id === rid)).filter(Boolean)
+      for (const oldItem of replaceTargets) {
+        const auth = canOriginOverwrite(oldItem.origin, incomingOrigin)
+        if (!auth.allowed) {
+          return { ok: false, blocked: true, code: auth.code, error: auth.reason }
+        }
+      }
+
+      let nextSourceRef = ''
+      if (typeof payload.sourceEvidence === 'string' && payload.sourceEvidence.trim()) {
+        const evRes = writeSourceEvidence(archiveEvidenceBaseDir(lockTarget), payload.sourceEvidence, {
+          label: clamp(payload.title || (existing && existing.title) || 'archive-evidence', 80),
+        })
+        if (evRes.ok) nextSourceRef = evRes.sourceRef
+      }
 
       if (existing) {
+        const auth = canOriginOverwrite(existing.origin, incomingOrigin)
+        if (!auth.allowed) {
+          return { ok: false, blocked: true, code: auth.code, error: auth.reason }
+        }
         const nextKind = payload.dossierKind !== undefined ? normalizeDossierKind(payload.dossierKind) : (existing.dossierKind || 'note')
         const nextSup = payload.supersededBy !== undefined ? str(payload.supersededBy, '').trim().slice(0, 80) : (existing.supersededBy || '')
         if (nextKind === 'wiki' && existing.dossierKind !== 'wiki' && !nextSup) {
-          const activeWikis = store.items.filter(it => it.id !== existing.id && it.dossierKind === 'wiki' && !it.supersededBy).length
+          const activeWikis = store.items.filter(it => it.id !== existing.id && it.status !== 'archived' && it.dossierKind === 'wiki' && !it.supersededBy).length
           if (activeWikis >= WIKI_PER_CABINET_CAP) {
             return { ok: false, error: `当前档案柜专题 Wiki 已达上限（${WIKI_PER_CABINET_CAP} 份），请优先刷新已有专题页` }
           }
@@ -356,7 +540,32 @@ export function mutateArchive(payload = {}, targetOpt) {
           existing.folder = payload.folder.trim()
         }
         if (['gold', 'silver', 'copper'].includes(payload.paperclip)) {
-          existing.paperclip = payload.paperclip
+          if (!(incomingOrigin === 'ai' && payload.paperclip === 'gold')) {
+            existing.paperclip = payload.paperclip
+          }
+        }
+        if (payload.origin !== undefined && payload.origin !== '') {
+          existing.origin = incomingOrigin
+        }
+        if (payload.evidence !== undefined) {
+          existing.evidence = normalizeEvidenceLevel(payload.evidence, existing.origin)
+        }
+        if (incomingSlot) existing.slot = incomingSlot
+        if (payload.importance !== undefined) {
+          existing.importance = normalizeImportance(payload.importance, { paperclip: existing.paperclip, category: existing.folder })
+        }
+        if (payload.ttlCategory !== undefined) {
+          existing.ttlCategory = inferTtlCategory(payload.ttlCategory, existing.folder, existing.title)
+        }
+        if (Array.isArray(payload.consolidatedFrom)) {
+          existing.consolidatedFrom = normalizeConsolidatedFrom(payload.consolidatedFrom)
+        }
+        if (nextSourceRef) existing.sourceRef = nextSourceRef
+        if (payload.status !== undefined) {
+          const st = normalizeMemoryStatus(payload.status)
+          existing.status = st
+          existing.archivedAt = st === 'archived' ? (Number(payload.archivedAt) || Date.now()) : 0
+          existing.archivedReason = st === 'archived' ? clamp(payload.archivedReason || '', 160) : ''
         }
         if (payload.dossierKind !== undefined) existing.dossierKind = nextKind
         if (payload.supersededBy !== undefined) existing.supersededBy = nextSup
@@ -403,7 +612,15 @@ export function mutateArchive(payload = {}, targetOpt) {
         existing.hookCue = hookNow.hookCue
         existing.contentHash = computeEntryContentHash(existing)
         existing.updatedAt = Date.now()
+        for (const oldItem of replaceTargets) {
+          if (oldItem.id === existing.id) continue
+          pushArchiveHistorySnapshot(oldItem, payload.by || 'user')
+          oldItem.supersededBy = existing.id
+          oldItem.supersededReason = clamp(payload.supersededReason || `已被 ${existing.title} 替代`, 160)
+          oldItem.updatedAt = Date.now()
+        }
         saveArchiveStore(store, lockTarget)
+        markIndexDirty()
         return {
           ok: true,
           isSystemGlobalVault: resolved.vaultScope === 'global',
@@ -427,13 +644,17 @@ export function mutateArchive(payload = {}, targetOpt) {
       }
       const titleKey = normalizeArchiveTitleKey(rawTitle)
       const sameTitle = titleKey
-        ? store.items.find(it => normalizeArchiveTitleKey(it.title) === titleKey)
+        ? store.items.find(it => it.status !== 'archived' && normalizeArchiveTitleKey(it.title) === titleKey)
         : null
       if (sameTitle && payload.upsertByTitle !== false) {
+        const auth = canOriginOverwrite(sameTitle.origin, incomingOrigin)
+        if (!auth.allowed) {
+          return { ok: false, blocked: true, code: auth.code, error: auth.reason }
+        }
         const nextKind = payload.dossierKind !== undefined ? normalizeDossierKind(payload.dossierKind) : (sameTitle.dossierKind || 'note')
         const nextSup = payload.supersededBy !== undefined ? str(payload.supersededBy, '').trim().slice(0, 80) : (sameTitle.supersededBy || '')
         if (nextKind === 'wiki' && sameTitle.dossierKind !== 'wiki' && !nextSup) {
-          const activeWikis = store.items.filter(it => it.id !== sameTitle.id && it.dossierKind === 'wiki' && !it.supersededBy).length
+          const activeWikis = store.items.filter(it => it.id !== sameTitle.id && it.status !== 'archived' && it.dossierKind === 'wiki' && !it.supersededBy).length
           if (activeWikis >= WIKI_PER_CABINET_CAP) {
             return { ok: false, error: `当前档案柜专题 Wiki 已达上限（${WIKI_PER_CABINET_CAP} 份），请优先刷新已有专题页` }
           }
@@ -441,7 +662,15 @@ export function mutateArchive(payload = {}, targetOpt) {
         pushArchiveHistorySnapshot(sameTitle, payload.by || 'user')
         sameTitle.body = rawExplicitBody || synthesizedBody || sameTitle.body
         if (payload.folder) sameTitle.folder = str(payload.folder, sameTitle.folder).trim()
-        if (['gold', 'silver', 'copper'].includes(payload.paperclip)) sameTitle.paperclip = payload.paperclip
+        if (['gold', 'silver', 'copper'].includes(payload.paperclip)) {
+          if (!(incomingOrigin === 'ai' && payload.paperclip === 'gold')) {
+            sameTitle.paperclip = payload.paperclip
+          }
+        }
+        if (payload.origin !== undefined && payload.origin !== '') sameTitle.origin = incomingOrigin
+        if (incomingSlot) sameTitle.slot = incomingSlot
+        if (nextSourceRef) sameTitle.sourceRef = nextSourceRef
+        if (Array.isArray(payload.consolidatedFrom)) sameTitle.consolidatedFrom = normalizeConsolidatedFrom(payload.consolidatedFrom)
         if (payload.dossierKind !== undefined) sameTitle.dossierKind = nextKind
         if (payload.supersededBy !== undefined) sameTitle.supersededBy = nextSup
         if (payload.supersededReason !== undefined) sameTitle.supersededReason = clamp(payload.supersededReason || '', 160)
@@ -465,6 +694,7 @@ export function mutateArchive(payload = {}, targetOpt) {
         sameTitle.contentHash = computeEntryContentHash(sameTitle)
         sameTitle.updatedAt = Date.now()
         saveArchiveStore(store, lockTarget)
+        markIndexDirty()
         return {
           ok: true,
           isSystemGlobalVault: resolved.vaultScope === 'global',
@@ -480,7 +710,7 @@ export function mutateArchive(payload = {}, targetOpt) {
       const nextKind = normalizeDossierKind(payload.dossierKind)
       const nextSup = str(payload.supersededBy, '').trim().slice(0, 80)
       if (nextKind === 'wiki' && !nextSup) {
-        const activeWikis = store.items.filter(it => it.dossierKind === 'wiki' && !it.supersededBy).length
+        const activeWikis = store.items.filter(it => it.status !== 'archived' && it.dossierKind === 'wiki' && !it.supersededBy).length
         if (activeWikis >= WIKI_PER_CABINET_CAP) {
           return { ok: false, error: `当前档案柜专题 Wiki 已达上限（${WIKI_PER_CABINET_CAP} 份），请优先刷新已有专题页` }
         }
@@ -490,7 +720,7 @@ export function mutateArchive(payload = {}, targetOpt) {
         title: rawTitle,
         body: nextBody,
         folder: payload.folder,
-        paperclip: payload.paperclip,
+        paperclip: incomingOrigin === 'ai' && payload.paperclip === 'gold' ? 'silver' : payload.paperclip,
         tags: Array.isArray(payload.tags) ? payload.tags : (typeof payload.tags === 'string' ? payload.tags.split(/[,，]/) : []),
       })
       const baseCreated = {
@@ -501,11 +731,13 @@ export function mutateArchive(payload = {}, targetOpt) {
         title: parsed.title,
         summary: payload.summary || parsed.summary,
         folder: payload.folder || parsed.folder,
-        paperclip: payload.paperclip || parsed.paperclip,
+        paperclip: (incomingOrigin === 'ai' && (payload.paperclip || parsed.paperclip) === 'gold')
+          ? 'silver'
+          : (payload.paperclip || parsed.paperclip),
         tags: Array.isArray(payload.tags) ? payload.tags : (typeof payload.tags === 'string' ? payload.tags.split(/[,，]/) : []),
         cold: true,
-        takenOutSessions: (payload.takeOutNow || payload.takeOut) && rootSessionId && resolved.vaultScope !== 'global' ? [rootSessionId] : [],
-        chiefMountedSessions: resolved.vaultScope === 'global' && payload.mountChief && rootSessionId ? [rootSessionId] : [],
+        takenOutSessions: (payload.takeOutNow || payload.takeOut) && rootSessionId && resolved.vaultScope !== 'global' && incomingOrigin !== 'ai' ? [rootSessionId] : [],
+        chiefMountedSessions: resolved.vaultScope === 'global' && payload.mountChief && rootSessionId && incomingOrigin !== 'ai' ? [rootSessionId] : [],
         hasHook: Boolean(payload.hasHook || payload.organizedBy === 'chief'),
         ...(Array.isArray(payload.hookKeywords) ? { hookKeywords: payload.hookKeywords } : {}),
         ...(typeof payload.hookCue === 'string' ? { hookCue: payload.hookCue } : {}),
@@ -519,6 +751,15 @@ export function mutateArchive(payload = {}, targetOpt) {
         supersededReason: clamp(payload.supersededReason || '', 160),
         compiledFrom: normalizeCompiledFrom(payload.compiledFrom),
         lastAuditedAt: Number(payload.lastAuditedAt) || 0,
+        status: normalizeMemoryStatus(payload.status),
+        archivedReason: clamp(payload.archivedReason || '', 160),
+        origin: incomingOrigin,
+        evidence: normalizeEvidenceLevel(payload.evidence, incomingOrigin),
+        slot: incomingSlot,
+        importance: normalizeImportance(payload.importance, { paperclip: payload.paperclip || parsed.paperclip, category: payload.folder || parsed.folder }),
+        ttlCategory: inferTtlCategory(payload.ttlCategory, payload.folder || parsed.folder, parsed.title),
+        consolidatedFrom: normalizeConsolidatedFrom(payload.consolidatedFrom),
+        sourceRef: nextSourceRef,
         by: payload.by || 'user',
         sourceSession: rootSessionId,
         createdAt: Date.now(),
@@ -528,7 +769,14 @@ export function mutateArchive(payload = {}, targetOpt) {
         ? normalizeGlobalVaultEntry(baseCreated)
         : normalizeArchiveItem(baseCreated)
       store.items.unshift(created)
+      for (const oldItem of replaceTargets) {
+        pushArchiveHistorySnapshot(oldItem, payload.by || 'user')
+        oldItem.supersededBy = created.id
+        oldItem.supersededReason = clamp(payload.supersededReason || `已被 ${created.title} 替代`, 160)
+        oldItem.updatedAt = Date.now()
+      }
       saveArchiveStore(store, lockTarget)
+      markIndexDirty()
       return {
         ok: true,
         isSystemGlobalVault: resolved.vaultScope === 'global',
@@ -543,6 +791,7 @@ export function mutateArchive(payload = {}, targetOpt) {
       if (idx < 0) return { ok: false, error: '未找到要删除的档案：' + id }
       const [removed] = store.items.splice(idx, 1)
       saveArchiveStore(store, lockTarget)
+      markIndexDirty()
       return { ok: true, removedId: removed.id, title: removed.title, meta: getArchiveMeta(rootSessionId, lockTarget) }
     }
 
@@ -773,125 +1022,6 @@ export function mutateArchive(payload = {}, targetOpt) {
       return { ok: true, id: item.id, folder: item.folder }
     }
 
-    if (op === 'copyToGlobal' || op === 'copyToSession') {
-      const id = str(payload.archiveId || payload.id, '').trim()
-      const srcItem = store.items.find(it => it.id === id)
-      if (!srcItem) return { ok: false, error: '未找到要复制的工程档案：' + id }
-      const targetScope = op === 'copyToGlobal' ? 'global' : 'session'
-      if (targetScope === 'session' && !rootSessionId) {
-        return { ok: false, error: '当前为空白新对话，请先发送一条消息建立会话后再引入本会话档案柜' }
-      }
-      const dstBase = {
-        customSharedBoardFile: baseOpts.customSharedBoardFile,
-        cwd: effectiveTarget.cwd,
-        projectKey: effectiveTarget.projectKey,
-        rootSessionId: targetScope === 'session' ? rootSessionId : '',
-        vaultScope: targetScope,
-        cabinetId: '',
-      }
-      const titleKey = normalizeArchiveTitleKey(srcItem.title)
-      const copyRes = withArchiveLock(dstBase, (_dstFile, dstResolved) => {
-        const dstTarget = { ...dstBase, cabinetId: dstResolved.cabinetId, projectKey: dstResolved.projectKey, vaultScope: targetScope }
-        const dstStore = targetScope === 'global' ? loadGlobalVaultRaw(dstTarget) : loadArchiveStore(dstTarget)
-        const now = Date.now()
-        let savedItem
-
-        if (targetScope === 'global') {
-          const existing = dstStore.items.find(g =>
-            (srcItem.originGlobalId && g.id === srcItem.originGlobalId)
-            || (g.originId && g.originId === srcItem.id)
-            || (titleKey && normalizeArchiveTitleKey(g.title) === titleKey)
-          )
-          const preservedChiefMounts = existing
-            ? (Array.isArray(existing.chiefMountedSessions) ? existing.chiefMountedSessions : [])
-            : (payload.mountChief && rootSessionId ? [rootSessionId] : [])
-          const nextEntry = normalizeGlobalVaultEntry({
-            ...srcItem,
-            id: existing ? existing.id : nextId('glob'),
-            originId: srcItem.id,
-            originGlobalId: '',
-            chiefMountedSessions: preservedChiefMounts,
-            sourceSession: srcItem.sourceSession || rootSessionId,
-            updatedAt: now,
-          })
-          if (existing) {
-            Object.assign(existing, nextEntry)
-            savedItem = existing
-          } else {
-            dstStore.items.unshift(nextEntry)
-            savedItem = nextEntry
-          }
-          saveGlobalVaultRaw(dstStore, dstTarget)
-          const sessSnapshot = resolved.vaultScope === 'session'
-            ? store.items.map(it => (it.id === srcItem.id && payload.removeSource !== true ? { ...it, originGlobalId: savedItem.id } : it))
-            : []
-          const diff = computeSessionGlobalDiff(sessSnapshot, dstStore.items, rootSessionId)
-          return {
-            ok: true,
-            targetScope: 'global',
-            isSystemGlobalVault: true,
-            targetCabinetId: '',
-            item: savedItem,
-            diffSummary: diff.summary,
-            counts: getThreeTierArchiveCounts(rootSessionId, [], dstBase),
-          }
-        }
-
-        // targetScope === 'session'
-        const mountOnSession = payload.takeOut === true
-        const existingSess = dstStore.items.find(s =>
-          s.originGlobalId === srcItem.id
-          || (srcItem.originId && s.id === srcItem.originId)
-          || (titleKey && normalizeArchiveTitleKey(s.title) === titleKey)
-        )
-        const nextSessItem = normalizeArchiveItem({
-          ...srcItem,
-          id: existingSess ? existingSess.id : nextId('arch'),
-          originGlobalId: srcItem.id,
-          originId: '',
-          takenOutSessions: mountOnSession
-            ? [...new Set([...(existingSess ? (existingSess.takenOutSessions || []) : []), rootSessionId])]
-            : (existingSess ? (existingSess.takenOutSessions || []) : []),
-          sourceSession: rootSessionId,
-          updatedAt: now,
-        })
-        if (existingSess) {
-          Object.assign(existingSess, nextSessItem)
-          savedItem = existingSess
-        } else {
-          dstStore.items.unshift(nextSessItem)
-          savedItem = nextSessItem
-        }
-        saveArchiveStore(dstStore, dstTarget)
-        const globalItems = resolved.vaultScope === 'global' ? store.items : loadGlobalVaultRaw(baseOpts).items
-        const diff = computeSessionGlobalDiff(dstStore.items, globalItems, rootSessionId)
-        return {
-          ok: true,
-          targetScope: 'session',
-          isSystemGlobalVault: false,
-          targetCabinetId: dstResolved.cabinetId,
-          item: savedItem,
-          diffSummary: diff.summary,
-          counts: getThreeTierArchiveCounts(rootSessionId, [], dstBase),
-        }
-      })
-
-      if (copyRes && copyRes.ok) {
-        if (payload.removeSource === true && resolved.vaultScope !== targetScope) {
-          const idx = store.items.findIndex(it => it.id === id)
-          if (idx >= 0) {
-            store.items.splice(idx, 1)
-            saveArchiveStore(store, lockTarget)
-            copyRes.counts = getThreeTierArchiveCounts(rootSessionId, [], dstBase)
-          }
-        } else if (targetScope === 'global' && resolved.vaultScope === 'session' && copyRes.item && srcItem.originGlobalId !== copyRes.item.id) {
-          srcItem.originGlobalId = copyRes.item.id
-          saveArchiveStore(store, lockTarget)
-        }
-      }
-      return copyRes
-    }
-
     if (op === 'supersede') {
       const id = str(payload.archiveId || payload.id, '').trim()
       const target = store.items.find(it => it.id === id)
@@ -937,6 +1067,7 @@ export function mutateArchive(payload = {}, targetOpt) {
         keep.body = cleanMultiline(`${keep.body || ''}\n\n---\n[梦境合并自：${merged.title}]\n${cleanMultiline(merged.body, 3000)}`, 30000)
       }
       keep.links = collectArchiveLinksForItem([...(keep.links || []), merged.title], keep.body, keep.points)
+      keep.consolidatedFrom = normalizeConsolidatedFrom([...(keep.consolidatedFrom || []), merged.id])
       keep.contentHash = computeEntryContentHash(keep)
       keep.lastAuditedAt = Date.now()
       keep.updatedAt = Date.now()
@@ -952,6 +1083,7 @@ export function mutateArchive(payload = {}, targetOpt) {
         merged.updatedAt = Date.now()
       }
       saveArchiveStore(store, lockTarget)
+      markIndexDirty()
       return {
         ok: true,
         keepItem: {
@@ -961,6 +1093,100 @@ export function mutateArchive(payload = {}, targetOpt) {
         mergedItem: removeMerged ? null : merged,
         removed: removeMerged,
         meta: getArchiveMeta(rootSessionId, lockTarget),
+      }
+    }
+
+    if (op === 'archive' || op === 'restore') {
+      const id = str(payload.archiveId || payload.id, '').trim()
+      const item = store.items.find(it => it.id === id)
+      if (!item) return { ok: false, error: '未找到该工程档案：' + id }
+      const isArchive = op === 'archive'
+      pushArchiveHistorySnapshot(item, payload.by || 'user')
+      if (isArchive) {
+        item.status = 'archived'
+        item.archivedAt = Date.now()
+        item.archivedReason = clamp(payload.reason || payload.archivedReason || '退索引软归档', 160)
+        if (rootSessionId && Array.isArray(item.takenOutSessions)) {
+          item.takenOutSessions = item.takenOutSessions.filter(s => s !== rootSessionId)
+        }
+      } else {
+        item.status = 'active'
+        item.archivedAt = 0
+        item.archivedReason = ''
+        if (payload.clearSuperseded !== false) {
+          item.supersededBy = ''
+          item.supersededReason = ''
+        }
+      }
+      item.updatedAt = Date.now()
+      saveArchiveStore(store, lockTarget)
+      markIndexDirty()
+      return {
+        ok: true,
+        id: item.id,
+        status: item.status,
+        item: {
+          ...item,
+          relations: computeArchiveRelations(store.items, item),
+        },
+        meta: getArchiveMeta(rootSessionId, lockTarget),
+      }
+    }
+
+    if (op === 'reinforce') {
+      const ids = [...new Set(
+        (Array.isArray(payload.ids) ? payload.ids : [payload.archiveId || payload.id])
+          .map(x => String(x || '').trim())
+          .filter(Boolean),
+      )]
+      if (!ids.length) return { ok: false, error: '缺少待强化的档案 ID' }
+      const now = Date.now()
+      let updatedCount = 0
+      for (const targetId of ids) {
+        const it = store.items.find(x => x.id === targetId)
+        if (!it || it.status === 'archived') continue
+        it.hitCount = Math.max(0, Math.round(Number(it.hitCount) || 0)) + 1
+        it.lastReinforcedAt = now
+        updatedCount += 1
+      }
+      if (updatedCount > 0) saveArchiveStore(store, lockTarget)
+      return { ok: true, updatedCount, meta: getArchiveMeta(rootSessionId, lockTarget) }
+    }
+
+    if (op === 'decay') {
+      const factor = Number.isFinite(Number(payload.decayFactor)) ? Number(payload.decayFactor) : 0.5
+      let decayedCount = 0
+      for (const it of store.items) {
+        if (!it || it.status === 'archived') continue
+        const before = Math.max(0, Math.round(Number(it.hitCount) || 0))
+        const after = computeDecayedHitCount({ ...it, hits: before }, { decayFactor: factor })
+        if (after !== before) {
+          it.hitCount = after
+          decayedCount += 1
+        }
+      }
+      if (decayedCount > 0) saveArchiveStore(store, lockTarget)
+      return { ok: true, decayedCount, meta: getArchiveMeta(rootSessionId, lockTarget) }
+    }
+
+    if (op === 'readSource') {
+      const id = str(payload.archiveId || payload.id, '').trim()
+      const item = store.items.find(it => it.id === id)
+      if (!item) return { ok: false, error: '未找到该工程档案：' + id }
+      if (!item.sourceRef) return { ok: false, error: '该档案未关联独立原文证据切片' }
+      const ev = readSourceEvidence(archiveEvidenceBaseDir(lockTarget), item.sourceRef)
+      if (!ev.ok) return ev
+      if (payload.reinforce !== false && item.status !== 'archived') {
+        item.hitCount = Math.max(0, Math.round(Number(item.hitCount) || 0)) + 1
+        item.lastReinforcedAt = Date.now()
+        saveArchiveStore(store, lockTarget)
+      }
+      return {
+        ok: true,
+        id: item.id,
+        sourceRef: item.sourceRef,
+        evidence: ev,
+        hitCount: item.hitCount || 0,
       }
     }
 

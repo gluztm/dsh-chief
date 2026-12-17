@@ -20,6 +20,7 @@ import {
   listExternalMemoryApi,
   addExternalMemoryApi,
   updateExternalMemoryApi,
+  restoreExternalMemoryApi,
   removeExternalMemoryApi,
   getMemoryProfileApi,
   saveMemoryProfileApi,
@@ -103,10 +104,12 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
   const [skyCatFilter, setSkyCatFilter] = React.useState('all')
   const [skyResetTick, setSkyResetTick] = React.useState(0)
   const [profileExpanded, setProfileExpanded] = React.useState(false)
+  const [serverCounts, setServerCounts] = React.useState(null)
 
   const applyList = res => {
     if (!res) return
     if (Array.isArray(res.items)) setItems(res.items)
+    if (res.counts && typeof res.counts === 'object') setServerCounts(res.counts)
     if (typeof res.writable === 'boolean') setWritable(res.writable)
     if (typeof res.projectKey === 'string') {
       setActiveProjectKey(res.projectKey)
@@ -121,7 +124,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
     setLoading(true)
     try {
       await discoverExternalMemoryApi().catch(() => null)
-      const res = await listExternalMemoryApi()
+      const res = await listExternalMemoryApi(null, { limit: 500 })
       applyList(res)
     } finally {
       setLoading(false)
@@ -170,15 +173,21 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
     [items, emotionSplitOn],
   )
 
-  const activeItems = React.useMemo(() => regularItems.filter(it => !it.supersededBy), [regularItems])
-  const oldItems = React.useMemo(() => regularItems.filter(it => Boolean(it.supersededBy)), [regularItems])
+  const activeItems = React.useMemo(() => regularItems.filter(it => it.status !== 'archived' && !it.supersededBy), [regularItems])
+  const oldItems = React.useMemo(() => regularItems.filter(it => Boolean(it.supersededBy || it.status === 'archived')), [regularItems])
   const pinnedCount = React.useMemo(() => activeItems.filter(it => Boolean(it.pinned)).length, [activeItems])
 
   React.useEffect(() => {
     if (typeof onTelemetry === 'function') {
-      onTelemetry(bi(`${activeItems.length} 条 / ${pinnedCount} 常驻`, `${activeItems.length} / ${pinnedCount} pin`))
+      const serverActiveTotal = serverCounts && typeof serverCounts.global === 'number' && typeof serverCounts.workspace === 'number'
+        ? (serverCounts.global + serverCounts.workspace)
+        : 0
+      const shownTotal = !emotionSplitOn && serverActiveTotal > activeItems.length
+        ? serverActiveTotal
+        : activeItems.length
+      onTelemetry(bi(`${shownTotal} 条 / ${pinnedCount} 常驻`, `${shownTotal} / ${pinnedCount} pin`))
     }
-  }, [activeItems.length, pinnedCount])
+  }, [activeItems.length, pinnedCount, serverCounts, emotionSplitOn])
 
   const scopeCounts = React.useMemo(() => {
     let global = 0
@@ -299,6 +308,12 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
     } finally {
       setSavingEdit(false)
     }
+  }
+
+  const handleRestore = async it => {
+    const curScope = it.scope === 'workspace' ? 'workspace' : 'global'
+    const res = await restoreExternalMemoryApi({ id: it.id, currentScope: curScope })
+    if (res && res.ok) applyList(res)
   }
 
   const handleForget = async it => {
@@ -945,12 +960,22 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
                 { className: themeId === 'prism' ? 'cui-prm-bento' : (themeId === 'linen' ? 'cui-ed-stream' : 'cui-list'), style: { marginTop: 4 } },
                 oldItems.map((it, idx) => {
                   const parsed = cuiSplitMemoryText(it.text || it.preview || '', it.title || '')
+                  const isArch = it.status === 'archived'
                   return h(
                     'div',
                     { key: it.id || `old-${idx}`, className: themeId === 'linen' ? 'cui-ed-entry' : (themeId === 'prism' ? 'cui-prm-row' : 'cui-card'), 'data-muted': '1', style: { padding: '8px 10px' } },
                     h('div', { className: 'cui-card-top' },
                       h('div', { className: 'cui-card-title', style: { fontSize: 12 } }, parsed.title),
-                      h('span', { style: { fontSize: 10.5, color: 'var(--cui-faint)' } }, bi('已替代', 'Superseded'))),
+                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                        h('span', { style: { fontSize: 10.5, color: 'var(--cui-faint)' } }, isArch ? bi('已归档', 'Archived') : bi('已替代', 'Superseded')),
+                        writable && it.id
+                          ? h('button', {
+                              type: 'button',
+                              className: 'cui-btn',
+                              style: { height: 20, padding: '0 7px', fontSize: 10.5 },
+                              onClick: () => void handleRestore(it),
+                            }, bi('恢复为活跃', 'Restore'))
+                          : null)),
                     parsed.preview ? h('div', { className: 'cui-card-preview' }, parsed.preview) : null,
                   )
                 }),

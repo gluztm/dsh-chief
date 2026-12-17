@@ -16,6 +16,12 @@ import os from 'node:os'
 import { threadId } from 'node:worker_threads'
 import { emitChiefLifecycleEvent } from './state-schema.js'
 import {
+  normalizeMemoryOrigin,
+  normalizeMemorySlot,
+  canOriginOverwrite,
+  sanitizeOriginPin,
+} from '../memory/memory-lifecycle.js'
+import {
   resolveProjectKey,
   loadArchiveStore,
   loadGlobalVaultRaw,
@@ -1250,35 +1256,119 @@ export function updateChiefConfig(patch) {
   return applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspace, pushAuditToWs })
 }
 
-export function mutateChiefFact(deps, { sessionId, op, id, text, category, pinned }) {
+function pushFactHistorySnapshot(target, by = 'user') {
+  if (!target || typeof target !== 'object') return
+  const snap = {
+    text: clamp(target.text || '', FACT_TEXT_MAX),
+    category: target.category || 'discipline',
+    origin: normalizeMemoryOrigin(target.origin, target.by === 'user' ? 'user' : 'shared'),
+    pinned: Boolean(target.pinned),
+    supersededBy: typeof target.supersededBy === 'string' ? target.supersededBy : '',
+    supersededReason: typeof target.supersededReason === 'string' ? target.supersededReason : '',
+    savedAt: Number(target.updatedAt) || Date.now(),
+    by: clamp(by || target.by || 'user', 36),
+  }
+  const prev = Array.isArray(target.history) ? target.history : []
+  target.history = [snap, ...prev].slice(0, 5)
+}
+
+export function mutateChiefFact(deps, {
+  sessionId,
+  op,
+  id,
+  text,
+  category,
+  pinned,
+  origin,
+  slot,
+  replaces,
+  supersededReason,
+  versionIndex,
+}) {
   const rootId = deps.resolveRootSessionId(sessionId) || String(sessionId || 'global')
   return mutateChiefState((state) => {
     const ws = ensureMissionWorkspace(state, rootId)
+    const incomingOrigin = normalizeMemoryOrigin(origin, op === 'add' ? 'user' : 'shared')
+    const hasExplicitOrigin = origin !== undefined && origin !== ''
+    const normSlot = normalizeMemorySlot(slot)
+
     if (op === 'add') {
       const cat = category || 'discipline'
+      const cleanTxt = clamp(text, FACT_TEXT_MAX)
+      if (!cleanTxt || secretLike(cleanTxt)) return { ok: false, error: '条目无效或包含敏感凭据' }
+
+      const replaceIds = Array.isArray(replaces)
+        ? replaces.map(x => String(x || '').trim()).filter(Boolean)
+        : (typeof replaces === 'string' && replaces.trim() ? [replaces.trim()] : [])
+      const replaceTargets = replaceIds.map(rid => ws.facts.find(f => f.id === rid)).filter(Boolean)
+      for (const oldFact of replaceTargets) {
+        const auth = canOriginOverwrite(oldFact.origin, incomingOrigin)
+        if (!auth.allowed) {
+          return { ok: false, blocked: true, code: auth.code, error: auth.reason }
+        }
+      }
+
+      if (normSlot) {
+        const slotTarget = ws.facts.find(f => f.slot === normSlot && !f.supersededBy)
+        if (slotTarget) {
+          const auth = canOriginOverwrite(slotTarget.origin, incomingOrigin)
+          if (!auth.allowed) {
+            return { ok: false, blocked: true, code: auth.code, error: auth.reason }
+          }
+          pushFactHistorySnapshot(slotTarget, incomingOrigin === 'ai' ? 'chief' : 'user')
+          slotTarget.text = cleanTxt
+          if (category) slotTarget.category = cat
+          slotTarget.origin = incomingOrigin
+          slotTarget.pinned = typeof pinned === 'boolean' ? sanitizeOriginPin(incomingOrigin, pinned) : slotTarget.pinned
+          slotTarget.updatedAt = Date.now()
+          return { ok: true, fact: slotTarget, updatedExisting: true }
+        }
+      }
+
       const activeCluster = getLinkedCluster(state, rootId)
       const missionRoot = rootId === 'global' ? '' : resolveMissionKey(rootId)
       const selfOrigins = new Set([rootId, missionRoot].filter(Boolean))
       const fact = normalizeFact({
-        text,
+        text: cleanTxt,
         category: cat,
-        by: 'user',
-        pinned: Boolean(pinned),
+        by: incomingOrigin === 'ai' ? 'chief' : 'user',
+        origin: incomingOrigin,
+        slot: normSlot,
+        pinned: sanitizeOriginPin(incomingOrigin, Boolean(pinned)),
         originRootId: missionRoot,
         peerRootIds: cat === 'team' ? activeCluster.filter(pid => pid && !selfOrigins.has(pid)) : [],
       })
       if (!fact) return { ok: false, error: '条目无效或包含敏感凭据' }
       ws.facts.push(fact)
+      for (const oldFact of replaceTargets) {
+        pushFactHistorySnapshot(oldFact, incomingOrigin === 'ai' ? 'chief' : 'user')
+        oldFact.supersededBy = fact.id
+        oldFact.supersededReason = clamp(supersededReason || `已被 ${fact.id} 替代`, 160)
+        oldFact.updatedAt = Date.now()
+      }
       if (ws.facts.length > FACTS_CAP) ws.facts = ws.facts.slice(-FACTS_CAP)
       return { ok: true, fact }
     }
+
     const target = ws.facts.find(f => f.id === id)
     if (!target) return { ok: false, error: '未找到该记忆条目' }
+
+    if (hasExplicitOrigin) {
+      const auth = canOriginOverwrite(target.origin, incomingOrigin)
+      if (!auth.allowed) {
+        return { ok: false, blocked: true, code: auth.code, error: auth.reason }
+      }
+    }
+
     if (op === 'remove') {
       ws.facts = ws.facts.filter(f => f.id !== id)
       return { ok: true }
     }
     if (op === 'pin') {
+      if (hasExplicitOrigin && incomingOrigin === 'ai' && Boolean(pinned)) {
+        return { ok: false, blocked: true, code: 'ORIGIN_AUTHORITY_DENIED', error: 'AI 推断不可强行置顶定论' }
+      }
+      pushFactHistorySnapshot(target, hasExplicitOrigin && incomingOrigin === 'ai' ? 'chief' : 'user')
       target.pinned = Boolean(pinned)
       target.updatedAt = Date.now()
       return { ok: true, fact: target }
@@ -1286,10 +1376,26 @@ export function mutateChiefFact(deps, { sessionId, op, id, text, category, pinne
     if (op === 'edit') {
       const clean = clamp(text, FACT_TEXT_MAX)
       if (!clean || secretLike(clean)) return { ok: false, error: '内容无效或包含敏感凭据' }
+      pushFactHistorySnapshot(target, hasExplicitOrigin && incomingOrigin === 'ai' ? 'chief' : 'user')
       target.text = clean
       if (category) target.category = category
+      if (normSlot) target.slot = normSlot
       target.updatedAt = Date.now()
       return { ok: true, fact: target }
+    }
+    if (op === 'rollback') {
+      const historyList = Array.isArray(target.history) ? target.history : []
+      const vIdx = Math.max(0, Math.floor(Number(versionIndex) || 0))
+      const snap = historyList[vIdx]
+      if (!snap) return { ok: false, error: `历史快照版本 [${vIdx}] 不存在` }
+      pushFactHistorySnapshot(target, 'user')
+      target.text = snap.text || target.text
+      target.category = snap.category || target.category
+      target.pinned = Boolean(snap.pinned)
+      target.supersededBy = snap.supersededBy || ''
+      target.supersededReason = snap.supersededReason || ''
+      target.updatedAt = Date.now()
+      return { ok: true, fact: target, rolledBackFrom: { versionIndex: vIdx, savedAt: snap.savedAt } }
     }
     return { ok: false, error: '未知操作: ' + op }
   })

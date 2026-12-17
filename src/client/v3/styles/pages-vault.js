@@ -722,14 +722,14 @@ export const CSS_CUI_PAGES_VAULT = `
   .cui-chief-desk-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
-    padding: 7px 10px;
+    padding: 4px 8px;
     margin-bottom: 2px;
     border-radius: var(--cui-card-radius);
-    border: 1px solid color-mix(in srgb, var(--cui-accent) 24%, var(--cui-border));
-    border-left: 3px solid var(--cui-accent);
-    background: color-mix(in srgb, var(--cui-accent) 6%, var(--cui-card));
+    border: 1px solid var(--cui-border);
+    border-left: 1px solid var(--cui-border);
+    background: transparent;
   }
   [data-cui-theme="glass"] .cui-chief-desk-bar {
     backdrop-filter: none;
@@ -740,8 +740,7 @@ export const CSS_CUI_PAGES_VAULT = `
   }
   [data-cui-theme="linen"] .cui-chief-desk-bar {
     border-radius: 2px;
-    border-left-width: 2.5px;
-    background: color-mix(in srgb, var(--cui-accent) 4%, var(--cui-card));
+    background: transparent;
   }
   .cui-chief-desk-head-row {
     display: inline-flex;
@@ -880,7 +879,7 @@ export const CSS_CUI_PAGES_VAULT = `
     background: color-mix(in srgb, var(--cui-accent) 6%, var(--cui-card)) !important;
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .cui-chief-desk-bar {
-    background: color-mix(in srgb, var(--cui-accent) 6%, var(--cui-card)) !important;
+    background: transparent !important;
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host .cui-desk-status-tag[data-active="1"] {
     color: #0e7c3e !important;

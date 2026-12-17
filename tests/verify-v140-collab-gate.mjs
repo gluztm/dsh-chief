@@ -32,6 +32,7 @@ fs.mkdirSync(path.join(tmpWs, 'src'), { recursive: true })
 fs.mkdirSync(path.join(tmpSiblingWs, 'src'), { recursive: true })
 fs.mkdirSync(tmpOutside, { recursive: true })
 fs.writeFileSync(path.join(tmpWs, 'src', 'index.js'), 'export const v = 1\n', 'utf8')
+fs.writeFileSync(path.join(tmpWs, 'safe.txt'), 'synthetic wall-control text\n', 'utf8')
 fs.writeFileSync(path.join(tmpSiblingWs, 'src', 'app.js'), 'export const beta = 1\n', 'utf8')
 
 process.env.DSH_HOME = tmpHome
@@ -655,13 +656,11 @@ try {
     'deny',
     'Workspace wall must block in owning project',
   )
-  assert.equal(
-    guardWallsMod.evaluatePreExecuteDefense({ tool: 'run_command', args: { command: 'npm publish' }, cwd: tmpSiblingWs, board: {} }).decision,
-    'allow',
-    'Workspace wall must NOT leak to unrelated project',
-  )
+  const siblingNpmPre = guardWallsMod.evaluatePreExecuteDefense({ tool: 'run_command', args: { command: 'npm publish' }, cwd: tmpSiblingWs, board: {} })
+  assert.equal(siblingNpmPre.decision, 'ask', 'Workspace wall must NOT leak deny to unrelated project (positive allowlist still asks for npm publish)')
+  assert.equal(siblingNpmPre.rule, 'unverified_dynamic_shell')
 
-  // Pause wall -> allowed even in owning project
+  // Pause wall -> no longer wall-denied (falls back to positive-allowlist ask for npm publish)
   execMod.mutateGuardWalls({
     op: 'set_scope',
     wallId: 'wall-local-cmd',
@@ -670,10 +669,47 @@ try {
     callerOrigin: 'human_ui',
     humanConfirmToken: execMod.HUMAN_BOUNDS_CONFIRM_TOKEN,
   })
+  const pausedNpmPre = guardWallsMod.evaluatePreExecuteDefense({ tool: 'run_command', args: { command: 'npm publish' }, cwd: tmpWs, board: {} })
+  assert.equal(pausedNpmPre.decision, 'ask', 'Paused wall must suspend wall deny enforcement')
+  assert.equal(pausedNpmPre.rule, 'unverified_dynamic_shell')
+
+  // Control with positive-allowlisted plain-filesystem command: full deny -> allow workspace isolation & pause verification
+  const localReadForbid = execMod.mutateGuardWalls({
+    op: 'save',
+    wall: {
+      id: 'wall-local-safe-read',
+      title: '禁止本项目读取 safe.txt',
+      ruleType: 'forbid_cmd',
+      patterns: ['Get-Content\\s+safe\\.txt'],
+      scope: 'workspace',
+    },
+    cwd: tmpWs,
+    callerOrigin: 'human_ui',
+    humanConfirmToken: execMod.HUMAN_BOUNDS_CONFIRM_TOKEN,
+  })
+  assert.equal(localReadForbid.ok, true)
   assert.equal(
-    guardWallsMod.evaluatePreExecuteDefense({ tool: 'run_command', args: { command: 'npm publish' }, cwd: tmpWs, board: {} }).decision,
+    guardWallsMod.evaluatePreExecuteDefense({ tool: 'run_command', args: { command: 'Get-Content safe.txt' }, cwd: tmpWs, board: {} }).decision,
+    'deny',
+    'Workspace wall must block allowlisted command in owning project',
+  )
+  assert.equal(
+    guardWallsMod.evaluatePreExecuteDefense({ tool: 'run_command', args: { command: 'Get-Content safe.txt' }, cwd: tmpSiblingWs, board: {} }).decision,
     'allow',
-    'Paused wall must temporarily suspend enforcement',
+    'Workspace wall must NOT leak to unrelated project',
+  )
+  execMod.mutateGuardWalls({
+    op: 'set_scope',
+    wallId: 'wall-local-safe-read',
+    scope: 'paused',
+    cwd: tmpWs,
+    callerOrigin: 'human_ui',
+    humanConfirmToken: execMod.HUMAN_BOUNDS_CONFIRM_TOKEN,
+  })
+  assert.equal(
+    guardWallsMod.evaluatePreExecuteDefense({ tool: 'run_command', args: { command: 'Get-Content safe.txt' }, cwd: tmpWs, board: {} }).decision,
+    'allow',
+    'Paused wall must temporarily suspend enforcement for allowlisted command',
   )
 
   // Chief crafts wallProposals -> queued as pending guard_wall suggestion -> batch approved & locked

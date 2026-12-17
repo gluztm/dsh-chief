@@ -265,6 +265,53 @@ const CUI_CMP_RAW_CSS = `
   font-size: 12px;
   line-height: 1.5;
 }
+.cui-cmp-body .cui-hl-kw,
+.cui-cmp-body .cui-hl-tag { color: #c084fc; }
+.cui-cmp-body .cui-hl-str { color: #6ee7b7; }
+.cui-cmp-body .cui-hl-num { color: #fbbf24; }
+.cui-cmp-body .cui-hl-com { color: #94a3b8; font-style: italic; }
+.cui-cmp-body .cui-hl-fn { color: #38bdf8; }
+.cui-cmp-body .cui-hl-type { color: #2dd4bf; }
+.cui-cmp-body .cui-hl-prop,
+.cui-cmp-body .cui-hl-attr { color: #7dd3fc; }
+.cui-cmp-body .cui-hl-var { color: #f472b6; }
+.cui-cmp-body .cui-hl-meta { color: #fdba74; }
+.cui-cmp-body .cui-hl-add { color: #6ee7b7; background: rgba(16, 185, 129, 0.12); }
+.cui-cmp-body .cui-hl-del { color: #fca5a5; background: rgba(239, 68, 68, 0.12); }
+.cui-cmp-body .cui-md-math-block {
+  position: relative;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.20);
+  background: rgba(15, 23, 42, 0.34);
+  overflow: hidden;
+}
+.cui-cmp-body .cui-md-math-scroll {
+  overflow-x: auto;
+  text-align: center;
+}
+.cui-cmp-body .cui-md-mathml {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", serif;
+}
+.cui-cmp-body .cui-md-math-inline {
+  display: inline-block;
+  padding: 0 2px;
+  vertical-align: middle;
+}
+.cui-cmp-body .cui-md-math-copy {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-text-l3, #94a3b8);
+  cursor: pointer;
+  font-size: 10.5px;
+  opacity: 0;
+}
+.cui-cmp-body .cui-md-math-block:hover .cui-md-math-copy {
+  opacity: 1;
+}
 .cui-cmp-body .cui-md-quote {
   margin: 0;
   padding: 4px 10px;
@@ -385,6 +432,23 @@ html[data-ds-theme-source="light"] .cui-cmp-body .cui-md-code {
 html[data-ds-theme-source="light"] .cui-cmp-body .cui-md-codeblock {
   border-color: rgba(15, 23, 42, 0.12);
   background: #ffffff;
+}
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-kw { color: #9333ea; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-tag { color: #9333ea; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-str { color: #047857; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-num { color: #b45309; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-com { color: #64748b; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-fn { color: #0369a1; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-type { color: #0f766e; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-prop { color: #0284c7; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-attr { color: #0284c7; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-var { color: #be185d; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-meta { color: #c2410c; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-add { color: #047857; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-hl-del { color: #b91c1c; }
+html[data-ds-theme-source="light"] .cui-cmp-body .cui-md-math-block {
+  border-color: rgba(15, 23, 42, 0.12);
+  background: rgba(15, 23, 42, 0.03);
 }
 html[data-ds-theme-source="light"] .cui-cmp-native {
   border-color: rgba(15, 23, 42, 0.14);
@@ -630,12 +694,29 @@ export function cuiCmpExtractSummaryText(compaction, command = null) {
   return String(outcome.text || outcome.message || '').trim()
 }
 
+function cuiCmpGetService(ctx, name) {
+  if (!ctx || typeof ctx !== 'object') return null
+  if (typeof ctx.get === 'function') {
+    try {
+      return ctx.get(name) || null
+    } catch {
+      return null
+    }
+  }
+  try {
+    return ctx[name] || null
+  } catch {
+    return null
+  }
+}
+
 function cuiCmpResolveSessionAddress(ctx, sessionId) {
   const sid = String(sessionId || '').trim()
-  const subResolver = ctx && ctx.sessions && typeof ctx.sessions.subagentAddress === 'function'
-    ? ctx.sessions.subagentAddress
+  const sessions = cuiCmpGetService(ctx, 'sessions')
+  const subResolver = sessions && typeof sessions.subagentAddress === 'function'
+    ? sessions.subagentAddress
     : null
-  const child = sid && subResolver ? subResolver.call(ctx.sessions, sid) : undefined
+  const child = sid && subResolver ? subResolver.call(sessions, sid) : undefined
   if (child && typeof child === 'object') {
     return { kind: 'subagent', ...child }
   }
@@ -660,8 +741,10 @@ export async function cuiCmpLoadRemoteSummary(ctx, sessionId, summarySeq, signal
     const cached = _cuiCmpSummaryCache.get(cacheKey)
     if (cached) return { ok: true, text: cached }
   }
-  const fetchEvents = ctx && ctx.remote && ctx.remote.session && typeof ctx.remote.session.events === 'function'
-    ? ctx.remote.session.events
+  const remoteSvc = cuiCmpGetService(ctx, 'remote')
+  const remoteSession = cuiCmpGetService(ctx, 'remote.session') || (remoteSvc && remoteSvc.session) || null
+  const fetchEvents = remoteSession && typeof remoteSession.events === 'function'
+    ? remoteSession.events
     : null
   if (!fetchEvents) {
     return { ok: false, error: bi('当前宿主未暴露历史摘要读取接口', 'Host session event reader unavailable') }
@@ -675,7 +758,7 @@ export async function cuiCmpLoadRemoteSummary(ctx, sessionId, summarySeq, signal
   try {
     const fetchPromise = Promise.resolve().then(() =>
       fetchEvents.call(
-        ctx.remote.session,
+        remoteSession,
         { address, throughSeq: summarySeq, maxMessages: 1 },
         timeoutController.signal,
       ),
@@ -765,8 +848,9 @@ export async function cuiCmpLoadRemoteSummary(ctx, sessionId, summarySeq, signal
 }
 
 function cuiCmpOpenSummarySidebar(ctx, sessionId, summarySeq, markdown) {
-  const opener = ctx && ctx.sidebarRight && typeof ctx.sidebarRight.openContent === 'function'
-    ? ctx.sidebarRight.openContent
+  const sidebarRight = cuiCmpGetService(ctx, 'sidebarRight')
+  const opener = sidebarRight && typeof sidebarRight.openContent === 'function'
+    ? sidebarRight.openContent
     : null
   const text = String(markdown || '').trim()
   if (!opener || !text) return false
@@ -774,7 +858,7 @@ function cuiCmpOpenSummarySidebar(ctx, sessionId, summarySeq, markdown) {
   const identity = cuiCmpAddressIdentity(address)
   const keyTag = Number.isSafeInteger(summarySeq) ? summarySeq : 'inline'
   opener.call(
-    ctx.sidebarRight,
+    sidebarRight,
     'compaction-summary',
     { summaryMarkdown: text },
     { key: JSON.stringify([...identity, keyTag]) },
@@ -1238,13 +1322,16 @@ export function ChiefManualCompactionNodeView(props = {}) {
 }
 
 function createCompactionSlotInjector(ctx) {
-  return sessionId => ({
-    cuiSessionId: sessionId,
-    cuiLoadSummary: (summarySeq, signal) => cuiCmpLoadRemoteSummary(ctx, sessionId, summarySeq, signal),
-    cuiOpenSidebar: ctx && ctx.sidebarRight && typeof ctx.sidebarRight.openContent === 'function'
-      ? (summarySeq, markdown) => cuiCmpOpenSummarySidebar(ctx, sessionId, summarySeq, markdown)
-      : null,
-  })
+  return sessionId => {
+    const sidebarRight = cuiCmpGetService(ctx, 'sidebarRight')
+    return {
+      cuiSessionId: sessionId,
+      cuiLoadSummary: (summarySeq, signal) => cuiCmpLoadRemoteSummary(ctx, sessionId, summarySeq, signal),
+      cuiOpenSidebar: sidebarRight && typeof sidebarRight.openContent === 'function'
+        ? (summarySeq, markdown) => cuiCmpOpenSummarySidebar(ctx, sessionId, summarySeq, markdown)
+        : null,
+    }
+  }
 }
 
 export function registerChiefCompactionDividers(ctx) {

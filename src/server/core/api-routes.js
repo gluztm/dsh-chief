@@ -309,7 +309,9 @@ export function createApiRoutes(deps) {
     const sameNormalizedUrl = (a, b) => {
       const na = normalizeHttpEndpointUrl(a)
       const nb = normalizeHttpEndpointUrl(b)
-      return !na || !nb || na === nb
+      if (!na && !nb) return true
+      if (!na || !nb) return false
+      return na === nb
     }
 
     const sanitizeExtMemProbeBase = (savedExt, rawCfg) => {

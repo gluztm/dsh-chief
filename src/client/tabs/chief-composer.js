@@ -19,12 +19,54 @@ import { Icon, renderStructuredText } from '../components/common.js'
 import { ChiefTacticalMenu } from './chief-tactical-menu.js'
 import { ChiefBlockerBar } from '../v3/blocker-bar.js'
 
+const CUI_COMPOSER_DRAFTS_KEY = 'dsh-chief.composer-drafts.v1'
+const CUI_COMPOSER_AUTOSAVE_PREFIX = 'dsh-chief.composer-autosave.v1:'
+
+function cuiComposerReadDrafts() {
+  try {
+    if (typeof localStorage === 'undefined') return []
+    const raw = localStorage.getItem(CUI_COMPOSER_DRAFTS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter(d => d && typeof d.text === 'string' && d.text.trim()) : []
+  } catch {
+    return []
+  }
+}
+
+function cuiComposerWriteDrafts(list) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    localStorage.setItem(CUI_COMPOSER_DRAFTS_KEY, JSON.stringify((Array.isArray(list) ? list : []).slice(0, 6)))
+  } catch {}
+}
+
+function cuiComposerReadAutosave(sid) {
+  try {
+    if (typeof localStorage === 'undefined') return ''
+    return String(localStorage.getItem(CUI_COMPOSER_AUTOSAVE_PREFIX + (sid || 'global')) || '')
+  } catch {
+    return ''
+  }
+}
+
+function cuiComposerWriteAutosave(sid, text) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    const key = CUI_COMPOSER_AUTOSAVE_PREFIX + (sid || 'global')
+    const clean = String(text || '')
+    if (clean.trim()) localStorage.setItem(key, clean.slice(0, 4000))
+    else localStorage.removeItem(key)
+  } catch {}
+}
+
 export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false }) {
   const fileInputRef = React.useRef(null)
   const [composerFocused, setComposerFocused] = React.useState(false)
   const [composerMultiline, setComposerMultiline] = React.useState(false)
   const [voiceMenuOpen, setVoiceMenuOpen] = React.useState(false)
   const [postureMenuOpen, setPostureMenuOpen] = React.useState(false)
+  const [draftMenuOpen, setDraftMenuOpen] = React.useState(false)
+  const [draftList, setDraftList] = React.useState(() => cuiComposerReadDrafts())
   React.useEffect(() => {
     if (view && view.secPermMenuOpen) setPostureMenuOpen(false)
   }, [Boolean(view && view.secPermMenuOpen)])
@@ -58,6 +100,18 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       document.removeEventListener('click', close)
     }
   }, [voiceMenuOpen])
+  React.useEffect(() => {
+    if (!draftMenuOpen || typeof document === 'undefined') return undefined
+    const close = () => setDraftMenuOpen(false)
+    const timer = setTimeout(() => document.addEventListener('click', close), 0)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('click', close)
+    }
+  }, [draftMenuOpen])
+  React.useEffect(() => {
+    cuiComposerWriteAutosave(store.sessionId || 'global', view.secInput || '')
+  }, [view.secInput])
   const secImages = Array.isArray(view.secImages) ? view.secImages : []
   const canSend = (Boolean((view.secInput || '').trim()) || secImages.length > 0) && !view.secBusy && view.voiceRecState !== 'transcribing'
   const peers = (view.secView && Array.isArray(view.secView.peers)) ? view.secView.peers : []
@@ -379,6 +433,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
   const submitCurrentComposer = () => {
     const rawText = String(store.secInput || '').trim()
     const imgs = Array.isArray(store.secImages) ? store.secImages : []
+    cuiComposerWriteAutosave(store.sessionId || 'global', '')
     if (!view.voiceModeActive && !overrideHasExplicitTarget(activeTarget) && rawText && !imgs.length) {
       const wakeHit = matchChiefWakeCall(rawText, getWakeNames())
       if (wakeHit.matched && typeof runtimeRefs.activateVoiceByWakeCall === 'function') {
@@ -389,6 +444,29 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       return submitChiefBar('', '', { voiceChat: true })
     }
     return submitChiefBar()
+  }
+
+  const autosavedDraft = cuiComposerReadAutosave(store.sessionId || 'global')
+  const saveCurrentAsDraft = () => {
+    const txt = String(view.secInput || '').trim()
+    if (!txt) return
+    const next = [
+      { id: 'd-' + Date.now().toString(36), text: txt.slice(0, 4000), at: Date.now(), sessionId: store.sessionId || '' },
+      ...cuiComposerReadDrafts().filter(d => d.text !== txt),
+    ].slice(0, 6)
+    cuiComposerWriteDrafts(next)
+    setDraftList(next)
+    patch({ notice: bi('已暂存到草稿盒', 'Saved to draft box') })
+  }
+  const restoreDraftText = txt => {
+    patch({ secInput: String(txt || '') })
+    setDraftMenuOpen(false)
+    focusSecInput()
+  }
+  const deleteDraftEntry = id => {
+    const next = cuiComposerReadDrafts().filter(d => d.id !== id)
+    cuiComposerWriteDrafts(next)
+    setDraftList(next)
   }
 
   function overrideHasExplicitTarget(tgt) {
@@ -1184,6 +1262,64 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
         h(Icon, { name: 'image', size: 15 }),
         secImages.length > 0
           ? h('span', { className: 'dnb-sec-attach-badge' }, String(secImages.length))
+          : null,
+      ),
+      h(
+        'div',
+        { className: 'cui-voice-hub-wrap', onClick: e => e.stopPropagation() },
+        h('button', {
+          type: 'button',
+          className: 'dnb-sec-attach',
+          'data-cui-draft-box': '1',
+          'data-active': (draftMenuOpen || draftList.length > 0) ? '1' : '0',
+          title: bi('草稿暂存盒（切页或重连防丢失）', 'Draft box (localStorage persistence)'),
+          onClick: () => {
+            setDraftList(cuiComposerReadDrafts())
+            setDraftMenuOpen(v => !v)
+          },
+        },
+          h(Icon, { name: 'fileText', size: 14 }),
+          draftList.length > 0 ? h('span', { className: 'dnb-sec-attach-badge' }, String(draftList.length)) : null,
+        ),
+        draftMenuOpen
+          ? h(
+              'div',
+              { className: 'cui-voice-menu', style: { minWidth: 230, maxWidth: 290, padding: 6 } },
+              h('button', {
+                type: 'button',
+                className: 'dnb-more-item',
+                disabled: !String(view.secInput || '').trim(),
+                onClick: () => saveCurrentAsDraft(),
+              }, h('span', null, bi('暂存当前输入内容', 'Save current input as draft'))),
+              (!String(view.secInput || '').trim() && autosavedDraft.trim())
+                ? h('button', {
+                    type: 'button',
+                    className: 'dnb-more-item',
+                    onClick: () => restoreDraftText(autosavedDraft),
+                  }, h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                    bi('恢复未发送草稿：', 'Restore unsent: ') + autosavedDraft.trim().slice(0, 28)))
+                : null,
+              draftList.length > 0
+                ? draftList.map(d => h(
+                    'div',
+                    { key: d.id, style: { display: 'flex', alignItems: 'center', gap: 4, padding: '3px 4px', borderTop: '1px solid var(--dnb-border)' } },
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-more-item',
+                      style: { flex: 1, minWidth: 0, textAlign: 'left', padding: '3px 4px' },
+                      title: d.text,
+                      onClick: () => restoreDraftText(d.text),
+                    }, h('span', { style: { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11 } }, d.text)),
+                    h('button', {
+                      type: 'button',
+                      className: 'dnb-mini-btn',
+                      style: { fontSize: 10, padding: '1px 5px', flexShrink: 0 },
+                      onClick: () => deleteDraftEntry(d.id),
+                    }, bi('删', 'Del')),
+                  ))
+                : h('div', { style: { fontSize: 11, color: 'var(--dnb-text-3)', padding: '6px 8px' } },
+                    bi('暂无手动保存的草稿', 'No saved drafts yet')),
+            )
           : null,
       ),
       h('textarea', {

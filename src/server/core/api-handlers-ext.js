@@ -15,6 +15,13 @@ import {
   addExternalMemoryItem,
   updateExternalMemoryItem,
   removeExternalMemoryItem,
+  archiveExternalMemoryItem,
+  restoreExternalMemoryItem,
+  rollbackExternalMemoryItem,
+  decayExternalMemory,
+  reinforceExternalMemoryItems,
+  readExternalMemorySource,
+  rebuildExternalMemoryIndex,
   probeEmbeddingApi,
   getMemoryPrompts,
   saveMemoryPrompt,
@@ -60,6 +67,7 @@ import {
 import { designCustomThemeWithChief } from '../extensions/chief-theme-diy.js'
 import {
   resolveProjectKey,
+  loadArchiveStore,
   getArchiveMeta,
   getThreeTierArchiveCounts,
   listArchiveHeaders,
@@ -69,10 +77,11 @@ import {
   mutatePrecipitated,
   copyPrecipitatedToVault,
 } from '../memory/archives.js'
+import { distillMissionSopDraft, adoptSopMemoryDraft } from '../memory/memory-sop-reuse.js'
 import { pushLog } from '../board/board-schema.js'
 
 export async function handleChiefFact(ctx, req, res) {
-  const { deps, runtime, archiveTarget, makeChiefDeps, resolveRootSessionId, sendJson, readBody, markSessionActivated, requirePost, sameNormalizedUrl, sanitizeExtMemProbeBase } = ctx
+  const { deps, runtime, archiveTarget, makeChiefDeps, resolveRootSessionId, sendJson, readBody, markSessionActivated, requirePost, sameNormalizedUrl, sanitizeExtMemProbeBase, boardForSession, boardFileFor } = ctx
   if (!requirePost(req, res)) return
   try {
     const body = await readBody(req)
@@ -185,7 +194,7 @@ export async function handleChiefFact(ctx, req, res) {
           ? normalizeExternalMemoryConfig(body.config, sanitizeExtMemProbeBase(effCfgNow.externalMemory, body.config))
           : effCfgNow.externalMemory
         const out = await listExternalMemoryItems(listCfg, {
-          limit: Number(body.limit) || 60,
+          limit: Number(body.limit) || 500,
           sessionId: rootSid,
           workspaceCwd: wsCwd,
           projectKey: projKey,
@@ -200,6 +209,13 @@ export async function handleChiefFact(ctx, req, res) {
           category: typeof body.category === 'string' ? body.category : '',
           pinned: Boolean(body.pinned),
           scope: typeof body.scope === 'string' ? body.scope : 'global',
+          ...(typeof body.origin === 'string' ? { origin: body.origin } : {}),
+          ...(typeof body.slot === 'string' ? { slot: body.slot } : {}),
+          ...(body.importance !== undefined ? { importance: body.importance } : {}),
+          ...(typeof body.ttlCategory === 'string' ? { ttlCategory: body.ttlCategory } : {}),
+          ...(body.replaces !== undefined ? { replaces: body.replaces } : {}),
+          ...(typeof body.evidence === 'string' ? { evidence: body.evidence } : {}),
+          ...(typeof body.sourceEvidence === 'string' ? { sourceEvidence: body.sourceEvidence } : {}),
           sessionId: rootSid,
           workspaceCwd: wsCwd,
           projectKey: projKey,
@@ -213,6 +229,12 @@ export async function handleChiefFact(ctx, req, res) {
           ...(typeof body.text === 'string' ? { text: body.text } : {}),
           ...(typeof body.category === 'string' ? { category: body.category } : {}),
           ...(typeof body.pinned === 'boolean' ? { pinned: body.pinned } : {}),
+          ...(typeof body.status === 'string' ? { status: body.status } : {}),
+          ...(typeof body.archivedReason === 'string' ? { archivedReason: body.archivedReason } : {}),
+          ...(typeof body.origin === 'string' ? { origin: body.origin } : {}),
+          ...(typeof body.slot === 'string' ? { slot: body.slot } : {}),
+          ...(body.importance !== undefined ? { importance: body.importance } : {}),
+          ...(typeof body.ttlCategory === 'string' ? { ttlCategory: body.ttlCategory } : {}),
           ...(typeof body.scope === 'string' ? { scope: body.scope } : {}),
           ...(typeof body.currentScope === 'string' ? { currentScope: body.currentScope } : {}),
           reinforce: Boolean(body.reinforce),
@@ -221,6 +243,116 @@ export async function handleChiefFact(ctx, req, res) {
           projectKey: projKey,
         })
         sendJson(res, out && out.ok === false ? 400 : 200, out)
+        return
+      }
+      if (rawOp === 'ext_mem.archive') {
+        const out = await archiveExternalMemoryItem(effCfgNow.externalMemory, {
+          id: typeof body.id === 'string' ? body.id : '',
+          reason: typeof body.reason === 'string' ? body.reason : (typeof body.archivedReason === 'string' ? body.archivedReason : ''),
+          ...(typeof body.currentScope === 'string' ? { currentScope: body.currentScope } : {}),
+          projectKey: projKey,
+        })
+        sendJson(res, out && out.ok === false ? 400 : 200, out)
+        return
+      }
+      if (rawOp === 'ext_mem.restore') {
+        const out = await restoreExternalMemoryItem(effCfgNow.externalMemory, {
+          id: typeof body.id === 'string' ? body.id : '',
+          ...(typeof body.currentScope === 'string' ? { currentScope: body.currentScope } : {}),
+          projectKey: projKey,
+        })
+        sendJson(res, out && out.ok === false ? 400 : 200, out)
+        return
+      }
+      if (rawOp === 'ext_mem.rollback') {
+        const out = await rollbackExternalMemoryItem(effCfgNow.externalMemory, {
+          id: typeof body.id === 'string' ? body.id : '',
+          versionIndex: Number(body.versionIndex) || 0,
+          ...(typeof body.currentScope === 'string' ? { currentScope: body.currentScope } : {}),
+          projectKey: projKey,
+        })
+        sendJson(res, out && out.ok === false ? 400 : 200, out)
+        return
+      }
+      if (rawOp === 'ext_mem.decay') {
+        const out = await decayExternalMemory(effCfgNow.externalMemory, {
+          decayFactor: Number.isFinite(Number(body.decayFactor)) ? Number(body.decayFactor) : 0.5,
+          projectKey: projKey,
+        })
+        sendJson(res, 200, out)
+        return
+      }
+      if (rawOp === 'ext_mem.reinforce') {
+        const ids = Array.isArray(body.ids) ? body.ids : (typeof body.id === 'string' ? [body.id] : [])
+        const out = await reinforceExternalMemoryItems(effCfgNow.externalMemory, { ids, projectKey: projKey })
+        sendJson(res, 200, out)
+        return
+      }
+      if (rawOp === 'ext_mem.read_source') {
+        const out = await readExternalMemorySource(effCfgNow.externalMemory, {
+          idOrRef: typeof body.id === 'string' && body.id ? body.id : (typeof body.sourceRef === 'string' ? body.sourceRef : ''),
+          reinforce: body.reinforce !== false,
+          projectKey: projKey,
+        })
+        sendJson(res, out && out.ok === false ? 400 : 200, out)
+        return
+      }
+      if (rawOp === 'ext_mem.rebuild_index') {
+        const out = await rebuildExternalMemoryIndex(effCfgNow.externalMemory, { projectKey: projKey })
+        sendJson(res, 200, out)
+        return
+      }
+      if (rawOp === 'ext_mem.distill_sop') {
+        const customVaultDirSop = (effCfgNow.externalMemory && effCfgNow.externalMemory.memorySlot && effCfgNow.externalMemory.memorySlot.vaultPath) || ''
+        const missionObj = (typeof body.missionId === 'string' && body.missionId.trim() && deps && typeof deps.getMission === 'function')
+          ? deps.getMission(body.missionId.trim())
+          : null
+        const boardSid = (missionObj && missionObj.activeSessionId) || rootSid
+        let boardSnap = null
+        if (boardSid && boardSid !== 'global' && typeof boardForSession === 'function' && typeof boardFileFor === 'function') {
+          try { boardSnap = boardForSession(boardFileFor(boardSid)) } catch {}
+        }
+        let activeDossiers = []
+        try {
+          const storeData = loadArchiveStore(archOptNow)
+          activeDossiers = Array.isArray(storeData && storeData.items) ? storeData.items : []
+        } catch {}
+        const out = distillMissionSopDraft({
+          title: typeof body.title === 'string' ? body.title : '',
+          mission: missionObj,
+          board: boardSnap,
+          dossiers: activeDossiers,
+          notes: typeof body.notes === 'string' ? body.notes : '',
+          scope: typeof body.scope === 'string' ? body.scope : (projKey ? 'workspace' : 'global'),
+          projectKey: projKey,
+          customDir: customVaultDirSop,
+        })
+        const listed = out && out.ok
+          ? await listExternalMemoryItems(effCfgNow.externalMemory, { sessionId: rootSid, projectKey: projKey, workspaceCwd: wsCwd })
+          : { items: [], stats: null, counts: null }
+        sendJson(res, out && out.ok === false ? 400 : 200, {
+          ...out,
+          ...(listed.items && listed.items.length ? { items: listed.items, stats: listed.stats, counts: listed.counts } : {}),
+        })
+        return
+      }
+      if (rawOp === 'ext_mem.adopt_sop') {
+        const customVaultDirSop = (effCfgNow.externalMemory && effCfgNow.externalMemory.memorySlot && effCfgNow.externalMemory.memorySlot.vaultPath) || ''
+        const out = adoptSopMemoryDraft({
+          id: typeof body.id === 'string' ? body.id : '',
+          currentScope: typeof body.currentScope === 'string' ? body.currentScope : '',
+          projectKey: projKey,
+          customDir: customVaultDirSop,
+          promoteTo: body.promoteTo === 'shared' ? 'shared' : 'user',
+          targetSlot: typeof body.targetSlot === 'string' ? body.targetSlot : '',
+        })
+        const listed = out && out.ok
+          ? await listExternalMemoryItems(effCfgNow.externalMemory, { sessionId: rootSid, projectKey: projKey, workspaceCwd: wsCwd })
+          : { items: [], stats: null, counts: null }
+        sendJson(res, out && out.ok === false ? 400 : 200, {
+          ...out,
+          ...(listed.items && listed.items.length ? { items: listed.items, stats: listed.stats, counts: listed.counts } : {}),
+        })
         return
       }
       if (rawOp === 'ext_mem.remove') {
@@ -344,7 +476,7 @@ export async function handleChiefFact(ctx, req, res) {
           return
         }
         const listed = await listExternalMemoryItems(effCfgNow.externalMemory, {
-          limit: 60,
+          limit: 500,
           sessionId: rootSid,
           workspaceCwd: wsCwd,
           projectKey: projKey,
@@ -359,6 +491,7 @@ export async function handleChiefFact(ctx, req, res) {
           diaryPath: dr.diaryPath,
           items: listed.items || [],
           stats: listed.stats || null,
+          counts: listed.counts || null,
         })
         return
       }
@@ -633,6 +766,11 @@ export async function handleChiefFact(ctx, req, res) {
       text: typeof body.text === 'string' ? body.text : '',
       category: typeof body.category === 'string' ? body.category : 'discipline',
       pinned: Boolean(body.pinned),
+      ...(typeof body.origin === 'string' ? { origin: body.origin } : {}),
+      ...(typeof body.slot === 'string' ? { slot: body.slot } : {}),
+      ...(body.replaces !== undefined ? { replaces: body.replaces } : {}),
+      ...(typeof body.supersededReason === 'string' ? { supersededReason: body.supersededReason } : {}),
+      ...(body.versionIndex !== undefined ? { versionIndex: body.versionIndex } : {}),
     })
     if (!out.ok) {
       sendJson(res, 400, out)
@@ -655,6 +793,7 @@ export async function handleArchives(ctx, req, res) {
       const query = url.searchParams.get('q') || ''
       const folder = url.searchParams.get('folder') || ''
       const paperclip = url.searchParams.get('paperclip') || ''
+      const statusFilter = url.searchParams.get('status') || 'all'
       const reqScope = resolveArchiveHttpScope(url.searchParams.get('scope') || url.searchParams.get('vaultScope') || '')
       const workingScope = reqScope === 'global' ? 'global' : 'session'
       const cabinetId = workingScope === 'global' ? '' : (url.searchParams.get('cabinetId') || '')
@@ -667,6 +806,7 @@ export async function handleArchives(ctx, req, res) {
         query,
         folder,
         paperclip,
+        status: statusFilter,
         vaultScope: workingScope,
         includePrecipitated: true,
         flippedIds,

@@ -2341,6 +2341,97 @@ ${cuiTacLightRules([
   .dnb-panel.cui-v3-host .cui-md-table tbody tr:last-child td {
     border-bottom: none;
   }
+  .dnb-panel.cui-v3-host .cui-hl-kw,
+  .dnb-panel.cui-v3-host .cui-hl-tag { color: #c084fc; }
+  .dnb-panel.cui-v3-host .cui-hl-str { color: #6ee7b7; }
+  .dnb-panel.cui-v3-host .cui-hl-num { color: #fbbf24; }
+  .dnb-panel.cui-v3-host .cui-hl-com { color: #94a3b8; font-style: italic; }
+  .dnb-panel.cui-v3-host .cui-hl-fn { color: #38bdf8; }
+  .dnb-panel.cui-v3-host .cui-hl-type { color: #2dd4bf; }
+  .dnb-panel.cui-v3-host .cui-hl-prop,
+  .dnb-panel.cui-v3-host .cui-hl-attr { color: #7dd3fc; }
+  .dnb-panel.cui-v3-host .cui-hl-var { color: #f472b6; }
+  .dnb-panel.cui-v3-host .cui-hl-meta { color: #fdba74; }
+  .dnb-panel.cui-v3-host .cui-hl-op { color: rgba(226, 232, 240, 0.72); }
+  .dnb-panel.cui-v3-host .cui-hl-add {
+    color: #6ee7b7;
+    background: rgba(16, 185, 129, 0.12);
+  }
+  .dnb-panel.cui-v3-host .cui-hl-del {
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.12);
+  }
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-kw', '.dnb-panel.cui-v3-host .cui-hl-tag'], '    color: #9333ea;')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-str'], '    color: #047857;')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-num'], '    color: #b45309;')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-com'], '    color: #64748b;')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-fn'], '    color: #0369a1;')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-type'], '    color: #0f766e;')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-prop', '.dnb-panel.cui-v3-host .cui-hl-attr'], '    color: #0284c7;')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-var'], '    color: #be185d;')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-meta'], '    color: #c2410c;')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-op'], '    color: #475569;')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-add'], '    color: #047857;\n    background: rgba(16, 185, 129, 0.10);')}
+${cuiTacLightRules(['.dnb-panel.cui-v3-host .cui-hl-del'], '    color: #b91c1c;\n    background: rgba(220, 38, 38, 0.08);')}
+  .dnb-panel.cui-v3-host .cui-md-math-block {
+    position: relative;
+    padding: 12px 14px;
+    border-radius: var(--cui-t-radius-card, 8px);
+    border: 1px solid var(--cui-t-well-border, var(--cui-border));
+    background: var(--cui-t-well-bg, var(--cui-well));
+    overflow: hidden;
+  }
+  .dnb-panel.cui-v3-host .cui-md-math-scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    text-align: center;
+    padding: 2px 4px;
+  }
+  .dnb-panel.cui-v3-host .cui-md-mathml {
+    font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", serif;
+    font-size: 1.04em;
+    color: var(--cui-text);
+  }
+  .dnb-panel.cui-v3-host .cui-md-mathml-block {
+    font-size: 1.12em;
+    padding: 2px 0;
+  }
+  .dnb-panel.cui-v3-host .cui-md-math-inline {
+    display: inline-block;
+    padding: 0 2px;
+    vertical-align: middle;
+  }
+  .dnb-panel.cui-v3-host .cui-md-math-copy {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    appearance: none;
+    height: 19px;
+    padding: 0 7px;
+    border-radius: var(--cui-t-radius-chip, 5px);
+    border: 1px solid var(--cui-t-btn-border, var(--cui-border));
+    background: var(--cui-t-btn-bg, var(--cui-card));
+    color: var(--cui-muted);
+    font-family: var(--cui-font-sans);
+    font-size: 10px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+  }
+  .dnb-panel.cui-v3-host .cui-md-math-block:hover .cui-md-math-copy,
+  .dnb-panel.cui-v3-host .cui-md-math-copy[data-copied="1"] {
+    opacity: 1;
+  }
+  .dnb-panel.cui-v3-host .cui-md-math-copy[data-copied="1"] {
+    background: var(--cui-t-success-bg, var(--cui-green-soft));
+    border-color: var(--cui-t-success-border, var(--cui-green));
+    color: var(--cui-t-success-fg, var(--cui-green));
+  }
+  .dnb-panel.cui-v3-host .dnb-structured-md {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
 
   /* ============================================================================
    * 6. 微交互关键帧与无障碍减少动态效果兜底
@@ -2396,7 +2487,8 @@ ${cuiTacLightRules([
     .dnb-panel.cui-v3-host .dnb-flow-mini-btn:active,
     .dnb-panel.cui-v3-host .dnb-sec-chip:active,
     .dnb-panel.cui-v3-host .cui-md-raw-btn:active,
-    .dnb-panel.cui-v3-host .cui-md-codecopy:active {
+    .dnb-panel.cui-v3-host .cui-md-codecopy:active,
+    .dnb-panel.cui-v3-host .cui-md-math-copy:active {
       transform: none !important;
       transition: background 120ms ease, border-color 120ms ease, color 120ms ease !important;
     }

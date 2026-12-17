@@ -353,7 +353,7 @@ function cuiOpenExternalUrl(url) {
   if (!url) return
   try {
     const ctx = runtimeRefs && runtimeRefs.hostCtx
-    const opener = ctx && ((typeof ctx.get === 'function' && ctx.get('openExternal')) || ctx.openExternal)
+    const opener = ctx && (typeof ctx.get === 'function' ? ctx.get('openExternal') : ctx.openExternal)
     if (typeof opener === 'function') {
       opener(url)
       return
@@ -661,12 +661,12 @@ function cuiResolveHostPluginSurfaces() {
   try {
     const ctx = runtimeRefs && runtimeRefs.hostCtx
     const pm = (runtimeRefs && runtimeRefs.pluginManager)
-      || (ctx && typeof ctx.get === 'function' && ctx.get('remote.pluginManager'))
-      || (ctx && ctx.remote && ctx.remote.pluginManager)
+      || (ctx && typeof ctx.get === 'function'
+        ? (ctx.get('remote.pluginManager') || (ctx.get('remote') && ctx.get('remote').pluginManager))
+        : (ctx && ctx.remote && ctx.remote.pluginManager))
       || null
     const nav = (runtimeRefs && runtimeRefs.pluginNavigation)
-      || (ctx && typeof ctx.get === 'function' && ctx.get('pluginNavigation'))
-      || (ctx && ctx.pluginNavigation)
+      || (ctx && typeof ctx.get === 'function' ? ctx.get('pluginNavigation') : (ctx && ctx.pluginNavigation))
       || null
     return {
       pluginManager: pm && typeof pm.installBundle === 'function' ? pm : null,

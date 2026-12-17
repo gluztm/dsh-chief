@@ -9,9 +9,12 @@ import fs from 'node:fs'
 import {
   POINTS_CAP,
   ACTIVE_DOSSIER_SOFT_LIMIT,
+  SECRET_PATTERN,
+  cleanMultiline,
   normalizeDossierKind,
   normalizeCompiledFrom,
   normalizeDesktopCapacity,
+  archiveDerivedIndexPath,
   nextId,
   str,
   clamp,
@@ -30,6 +33,8 @@ import {
   normalizeArchiveItem,
   registerArchiveMutatorHook,
 } from './archive-core.js'
+import { canOriginOverwrite, normalizeConsolidatedFrom } from './memory-lifecycle.js'
+import { markDerivedIndexDirty } from './memory-retrieval.js'
 import {
   ensureProjectCabinet,
   listProjectCabinets,
@@ -111,9 +116,13 @@ export function listArchiveHeaders(rootSessionId = '', opts = {}, targetOpt) {
   const needle = String((opts && opts.query) || '').trim().toLowerCase()
   const folderFilter = String((opts && opts.folder) || '').trim()
   const clipFilter = String((opts && opts.paperclip) || '').trim()
+  const statusFilter = String((opts && opts.status) || 'all').trim().toLowerCase()
 
   const clipRank = { gold: 0, silver: 1, copper: 2 }
   const sorted = store.items.slice().sort((a, b) => {
+    const aArch = a.status === 'archived' ? 1 : 0
+    const bArch = b.status === 'archived' ? 1 : 0
+    if (aArch !== bArch) return aArch - bArch
     const aPinned = isGlobalReq
       ? (sid && Array.isArray(a.chiefMountedSessions) && a.chiefMountedSessions.includes(sid) ? 0 : 1)
       : (sid && Array.isArray(a.takenOutSessions) && a.takenOutSessions.includes(sid) ? 0 : 1)
@@ -131,18 +140,22 @@ export function listArchiveHeaders(rootSessionId = '', opts = {}, targetOpt) {
     filtered = sorted.filter((it) => {
       if (folderFilter && it.folder !== folderFilter) return false
       if (clipFilter && it.paperclip !== clipFilter) return false
+      if (statusFilter === 'active' && it.status === 'archived') return false
+      if (statusFilter === 'archived' && it.status !== 'archived') return false
       return true
     })
   } else {
     const preFiltered = sorted.filter((it) => {
       if (folderFilter && it.folder !== folderFilter) return false
       if (clipFilter && it.paperclip !== clipFilter) return false
+      if (statusFilter === 'active' && it.status === 'archived') return false
+      if (statusFilter === 'archived' && it.status !== 'archived') return false
       return true
     })
     const ranked = scoreAndRankArchiveItems(
       { ...store, items: preFiltered },
       String((opts && opts.query) || ''),
-      { folder: '', limit: preFiltered.length || 500 },
+      { folder: '', limit: preFiltered.length || 500, includeArchived: statusFilter !== 'active', includeExpired: true },
     )
     const byId = new Map(preFiltered.map(it => [it.id, it]))
     filtered = (Array.isArray(ranked.hits) ? ranked.hits : [])
@@ -197,6 +210,17 @@ export function listArchiveHeaders(rootSessionId = '', opts = {}, targetOpt) {
       supersededReason: it.supersededReason || '',
       compiledFrom: Array.isArray(it.compiledFrom) ? it.compiledFrom : [],
       lastAuditedAt: Number(it.lastAuditedAt) || 0,
+      status: it.status || 'active',
+      archivedAt: Number(it.archivedAt) || 0,
+      archivedReason: it.archivedReason || '',
+      origin: it.origin || 'shared',
+      evidence: it.evidence || 'recorded',
+      slot: it.slot || '',
+      importance: Number.isFinite(Number(it.importance)) ? Number(it.importance) : 0.5,
+      ttlCategory: it.ttlCategory || 'factual',
+      hitCount: Number(it.hitCount) || 0,
+      consolidatedFrom: Array.isArray(it.consolidatedFrom) ? it.consolidatedFrom : [],
+      sourceRef: it.sourceRef || '',
       organizedBy: it.organizedBy,
       pointCount: Array.isArray(it.points) ? it.points.length : 0,
       pointPreviews: (Array.isArray(it.points) ? it.points : []).slice(0, 4).map(p => p.title),
@@ -216,10 +240,11 @@ export function listArchiveHeaders(rootSessionId = '', opts = {}, targetOpt) {
     ? getThreeTierArchiveCounts(sid, (opts && opts.flippedIds) || [], baseTarget)
     : undefined
 
-  const hookedCount = store.items.filter(it => it.hasHook).length
-  const wikiCount = store.items.filter(it => it.dossierKind === 'wiki' && !it.supersededBy).length
+  const hookedCount = store.items.filter(it => it.status !== 'archived' && it.hasHook).length
+  const wikiCount = store.items.filter(it => it.status !== 'archived' && it.dossierKind === 'wiki' && !it.supersededBy).length
   const supersededCount = store.items.filter(it => Boolean(it.supersededBy)).length
-  const activeNoteCount = store.items.filter(it => it.dossierKind !== 'wiki' && !it.supersededBy).length
+  const archivedCount = store.items.filter(it => it.status === 'archived').length
+  const activeNoteCount = store.items.filter(it => it.status !== 'archived' && it.dossierKind !== 'wiki' && !it.supersededBy).length
   const viewerSummary = isGlobalReq
     ? {
         scope: 'global',
@@ -247,6 +272,7 @@ export function listArchiveHeaders(rootSessionId = '', opts = {}, targetOpt) {
     totalCount: store.items.length,
     wikiCount,
     supersededCount,
+    archivedCount,
     activeNoteCount,
     activeSoftLimit: ACTIVE_DOSSIER_SOFT_LIMIT,
     bloatWarning: activeNoteCount > ACTIVE_DOSSIER_SOFT_LIMIT,
@@ -313,6 +339,17 @@ export function getArchiveDetail(idOrTitle = '', rootSessionId = '', targetOpt) 
       supersededReason: hit.supersededReason || '',
       compiledFrom: Array.isArray(hit.compiledFrom) ? hit.compiledFrom : [],
       lastAuditedAt: Number(hit.lastAuditedAt) || 0,
+      status: hit.status || 'active',
+      archivedAt: Number(hit.archivedAt) || 0,
+      archivedReason: hit.archivedReason || '',
+      origin: hit.origin || 'shared',
+      evidence: hit.evidence || 'recorded',
+      slot: hit.slot || '',
+      importance: Number.isFinite(Number(hit.importance)) ? Number(hit.importance) : 0.5,
+      ttlCategory: hit.ttlCategory || 'factual',
+      hitCount: Number(hit.hitCount) || 0,
+      consolidatedFrom: Array.isArray(hit.consolidatedFrom) ? hit.consolidatedFrom : [],
+      sourceRef: hit.sourceRef || '',
       by: hit.by,
       createdAt: hit.createdAt,
       updatedAt: hit.updatedAt,
@@ -361,9 +398,16 @@ export function searchArchives(query = '', opts = {}, targetOpt) {
   if (store.unboundSession) {
     return { ok: true, totalArchives: 0, matchCount: 0, hits: [], unboundSession: true }
   }
+  const ranked = scoreAndRankArchiveItems(store, query, { ...opts, indexTarget: rawTarget })
+  if (opts && opts.explicitToolHit === true && Array.isArray(ranked.hits) && ranked.hits.length > 0) {
+    const hitIds = [...new Set(ranked.hits.map(h => h.id).filter(Boolean))]
+    if (hitIds.length > 0) {
+      try { mutateArchive({ op: 'reinforce', ids: hitIds }, rawTarget) } catch {}
+    }
+  }
   return {
     ok: true,
-    ...scoreAndRankArchiveItems(store, query, opts),
+    ...ranked,
   }
 }
 
@@ -374,11 +418,18 @@ export function searchGlobalVaultForChief(query = '', opts = {}, targetOpt) {
     ? (typeof targetOpt === 'string' ? { customSharedBoardFile: targetOpt, vaultScope: 'global' } : { ...targetOpt, vaultScope: 'global' })
     : { ...(opts || {}), vaultScope: 'global' }
   const store = loadGlobalVaultRaw(rawTarget)
+  const ranked = scoreAndRankArchiveItems(store, query, { ...opts, indexTarget: rawTarget })
+  if (opts && opts.explicitToolHit === true && Array.isArray(ranked.hits) && ranked.hits.length > 0) {
+    const hitIds = [...new Set(ranked.hits.map(h => h.id).filter(Boolean))]
+    if (hitIds.length > 0) {
+      try { mutateArchive({ op: 'reinforce', ids: hitIds }, rawTarget) } catch {}
+    }
+  }
   return {
     ok: true,
     vaultScope: 'global',
     isSystemGlobalVault: true,
-    ...scoreAndRankArchiveItems(store, query, opts),
+    ...ranked,
   }
 }
 
@@ -418,11 +469,20 @@ export function applyChiefArchiveCurations(curations = [], newFolders = [], targ
     }
 
     let updatedCount = 0
+    const skippedProtectedIds = []
     for (const c of curations) {
       if (!c || !c.id) continue
       const target = store.items.find(it => it.id === c.id)
       if (!target) continue
-      pushArchiveHistorySnapshot(target, 'chief')
+      const enforceOrigin = Boolean(c.respectUserOrigin || c.callerOrigin)
+      if (enforceOrigin) {
+        const auth = canOriginOverwrite(target.origin || 'shared', c.callerOrigin || 'ai')
+        if (!auth.allowed) {
+          skippedProtectedIds.push(target.id)
+          continue
+        }
+      }
+      pushArchiveHistorySnapshot(target, c.by || 'chief')
       if (typeof c.folder === 'string' && c.folder.trim()) {
         const fId = c.folder.trim().slice(0, 48)
         target.folder = fId
@@ -451,11 +511,25 @@ export function applyChiefArchiveCurations(curations = [], newFolders = [], targ
       if (Array.isArray(c.compiledFrom)) {
         target.compiledFrom = normalizeCompiledFrom(c.compiledFrom)
       }
+      if (Array.isArray(c.consolidatedFrom)) {
+        target.consolidatedFrom = normalizeConsolidatedFrom(c.consolidatedFrom)
+      }
       if (c.lastAuditedAt !== undefined) {
         target.lastAuditedAt = Number(c.lastAuditedAt) || 0
       }
       if (typeof c.summary === 'string' && c.summary.trim()) {
         target.summary = clamp(c.summary, 140)
+      }
+      if (typeof c.body === 'string' && c.body.trim()) {
+        const cleanBody = cleanMultiline(c.body, 30000)
+        if (!SECRET_PATTERN.test(cleanBody)) {
+          target.body = cleanBody
+        }
+      }
+      if (c.status === 'archived') {
+        target.status = 'archived'
+        target.archivedAt = Number(c.archivedAt) || Date.now()
+        target.archivedReason = clamp(c.archivedReason || '梦境漫游归档', 160)
       }
       if (Array.isArray(c.tags) && c.tags.length) {
         target.tags = normalizeTags(c.tags)
@@ -466,6 +540,8 @@ export function applyChiefArchiveCurations(curations = [], newFolders = [], targ
           target.points = validPts
         }
       }
+      target.links = collectArchiveLinksForItem(target.links || [], target.body, target.points)
+      target.contentHash = computeEntryContentHash(target)
       const hook = deriveHookFromStructuredItem({
         ...target,
         ...(Array.isArray(c.hookKeywords) ? { hookKeywords: c.hookKeywords } : {}),
@@ -484,8 +560,10 @@ export function applyChiefArchiveCurations(curations = [], newFolders = [], targ
 
     if (updatedCount > 0) {
       saveArchiveStore(store, lockTarget)
+      const cabKey = lockTarget.vaultScope === 'global' ? 'global' : (lockTarget.cabinetId || 'cabinet')
+      markDerivedIndexDirty(archiveDerivedIndexPath(cabKey, lockTarget))
     }
-    return { updatedCount }
+    return { updatedCount, skippedProtectedIds }
   })
 }
 

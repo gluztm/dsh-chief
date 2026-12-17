@@ -14,10 +14,18 @@ import {
   withRootScope,
   normalizeArchiveTitleKey,
   computeEntryContentHash,
-  tokenizeArchiveBilingual,
   extractArchiveWikiLinks,
   estimateArchiveTokens,
+  archiveDerivedIndexPath,
 } from './archive-core.js'
+import {
+  computeTypedMemoryLifecycle,
+  isTrustedForReuse,
+} from './memory-lifecycle.js'
+import {
+  loadOrRebuildDerivedIndex,
+  fuseAndRerankCandidates,
+} from './memory-retrieval.js'
 import { listProjectCabinets, loadGlobalVaultRaw, loadArchiveStore } from './archive-cabinets.js'
 import { hasAnyPrecipitatedFilesOnDisk, loadPrecipitatedStoreRaw } from './archive-precipitated.js'
 
@@ -152,9 +160,10 @@ export function getArchiveMeta(rootSessionId = '', targetOpt) {
   const takenOutCount = (sid && cabInfo.vaultScope !== 'global' && !cabInfo.unboundSession)
     ? store.items.filter(it => Array.isArray(it.takenOutSessions) && it.takenOutSessions.includes(sid)).length
     : 0
-  const wikiCount = store.items.filter(it => it.dossierKind === 'wiki' && !it.supersededBy).length
+  const wikiCount = store.items.filter(it => it.status !== 'archived' && it.dossierKind === 'wiki' && !it.supersededBy).length
   const supersededCount = store.items.filter(it => Boolean(it.supersededBy)).length
-  const activeNoteCount = store.items.filter(it => it.dossierKind !== 'wiki' && !it.supersededBy).length
+  const archivedCount = store.items.filter(it => it.status === 'archived').length
+  const activeNoteCount = store.items.filter(it => it.status !== 'archived' && it.dossierKind !== 'wiki' && !it.supersededBy).length
   const cap = normalizeDesktopCapacity({
     maxItems: !cabInfo.unboundSession ? store.desktopMaxItems : DESKTOP_MAX_ITEMS,
     tokenBudget: !cabInfo.unboundSession ? store.desktopTokenBudget : DESKTOP_TOKEN_BUDGET,
@@ -163,9 +172,10 @@ export function getArchiveMeta(rootSessionId = '', targetOpt) {
     totalCount: store.items.length,
     folderCount: nonEmptyFolders.size || DEFAULT_ARCHIVE_FOLDERS.length,
     takenOutCount,
-    unorganizedCount: store.items.filter(it => it.folder === 'inbox' || it.organizedBy === 'auto').length,
+    unorganizedCount: store.items.filter(it => it.status !== 'archived' && (it.folder === 'inbox' || it.organizedBy === 'auto')).length,
     wikiCount,
     supersededCount,
+    archivedCount,
     activeNoteCount,
     activeSoftLimit: ACTIVE_DOSSIER_SOFT_LIMIT,
     bloatWarning: activeNoteCount > ACTIVE_DOSSIER_SOFT_LIMIT,
@@ -388,104 +398,83 @@ export function computeArchiveRelations(storeItems = [], targetItem) {
 
 export function scoreAndRankArchiveItems(store, query = '', opts = {}) {
   const folder = String((opts && opts.folder) || '').trim()
-  const limit = Math.max(1, Math.min(Number(opts && opts.limit) || 8, 25))
+  const limit = Math.max(1, Math.min(Number(opts && opts.limit) || 8, 50))
+  const includeArchived = Boolean(opts && opts.includeArchived)
+  const includeExpired = opts && opts.includeExpired !== undefined ? Boolean(opts.includeExpired) : false
+  const trustedOnly = Boolean(opts && opts.trustedOnly)
   const rawQ = String(query || '').trim()
   const allItems = store && Array.isArray(store.items) ? store.items : []
-  const pool = allItems.filter(it => !folder || it.folder === folder)
 
-  const scored = []
+  const enriched = allItems
+    .filter(it => !folder || it.folder === folder)
+    .map((it) => {
+      const lifecycle = computeTypedMemoryLifecycle(it)
+      return { it, lifecycle }
+    })
+    .filter(({ it, lifecycle }) => {
+      if (!includeArchived && it.status === 'archived') return false
+      if (!includeExpired && lifecycle.expired) return false
+      if (trustedOnly && !isTrustedForReuse(it)) return false
+      return true
+    })
+
+  const pool = enriched.map(({ it, lifecycle }) => ({
+    ...it,
+    vitality: lifecycle.vitality,
+    stage: lifecycle.stage,
+    expired: lifecycle.expired,
+  }))
+
+  let ranked = []
   if (!rawQ) {
     for (const it of pool) {
       let baseScore = it.paperclip === 'gold' ? 5 : it.paperclip === 'copper' ? 1 : 2
       if (it.supersededBy) baseScore *= 0.35
-      scored.push({ score: baseScore, it })
+      if (it.status === 'archived') baseScore *= 0.2
+      ranked.push({
+        item: it,
+        score: baseScore,
+        lexScore: 0,
+        graphScore: 0,
+        vectorScore: 0,
+        agreementHit: false,
+        mmrApplied: false,
+      })
     }
+    ranked.sort((a, b) => b.score - a.score || (b.item.updatedAt || 0) - (a.item.updatedAt || 0))
+    ranked = ranked.slice(0, limit)
   } else {
-    const qTokens = [...new Set(tokenizeArchiveBilingual(rawQ))]
-    const isMultiTermSynthesis = qTokens.length >= 3
     const qLower = rawQ.toLowerCase()
-    const rawTerms = qLower
-      .replace(/[？?！!。，,、：:“”"'()（）[\]【】]/g, ' ')
-      .split(/\s+/)
-      .filter(Boolean)
-
-    const addFreq = (map, tokens, weight) => {
-      for (const t of tokens) {
-        map.set(t, (map.get(t) || 0) + weight)
-      }
+    const isMultiTermSynthesis = qLower.split(/\s+/).filter(Boolean).length >= 3
+    let derivedIndex = null
+    if (opts && opts.indexTarget) {
+      const cabKey = store && store.isSystemGlobalVault ? 'global' : ((store && store.cabinetId) || 'cabinet')
+      const idxRes = loadOrRebuildDerivedIndex(archiveDerivedIndexPath(cabKey, opts.indexTarget), allItems)
+      derivedIndex = idxRes.index
     }
-
-    const docs = pool.map((it) => {
-      const titleT = tokenizeArchiveBilingual(it.title || '')
-      const tagT = tokenizeArchiveBilingual((it.tags || []).join(' '))
-      const sumT = tokenizeArchiveBilingual(it.summary || '')
-      const ptsT = tokenizeArchiveBilingual((it.points || []).map(p => `${p.title || ''} ${p.cue || ''} ${p.detail || ''}`).join(' '))
-      const bodyT = tokenizeArchiveBilingual(it.body || '')
-
-      const weightedTerms = new Map()
-      addFreq(weightedTerms, titleT, 3.4)
-      addFreq(weightedTerms, tagT, 2.4)
-      addFreq(weightedTerms, sumT, 1.9)
-      addFreq(weightedTerms, ptsT, 1.4)
-      addFreq(weightedTerms, bodyT, 1.0)
-
-      const docLen = Math.max(
-        1,
-        titleT.length * 3.4 + tagT.length * 2.4 + sumT.length * 1.9 + ptsT.length * 1.4 + bodyT.length,
-      )
-      return { it, weightedTerms, docLen }
+    const fused = fuseAndRerankCandidates(pool, rawQ, {
+      topK: limit,
+      minScore: Number.isFinite(Number(opts && opts.minScore)) ? Number(opts.minScore) : 0.2,
+      enableMmr: !(opts && opts.enableMmr === false),
+      mmrLambda: Number.isFinite(Number(opts && opts.mmrLambda)) ? Number(opts.mmrLambda) : 0.72,
+      derivedIndex,
+      includeAllOnMiss: Boolean(opts && opts.includeAllOnMiss),
     })
-
-    const docCount = docs.length || 1
-    const avgDl = docs.reduce((s, d) => s + d.docLen, 0) / docCount || 1
-    const df = new Map()
-    for (const qt of qTokens) {
-      let c = 0
-      for (const d of docs) {
-        if (d.weightedTerms.has(qt)) c += 1
+    ranked = fused.map((entry) => {
+      let s = entry.score
+      if (isMultiTermSynthesis && entry.item.dossierKind === 'wiki' && !entry.item.supersededBy) {
+        s = Number((s * 1.15).toFixed(4))
       }
-      df.set(qt, c)
-    }
-
-    const k1 = 1.35
-    const b = 0.6
-    for (const d of docs) {
-      let score = 0
-      for (const qt of qTokens) {
-        const tf = d.weightedTerms.get(qt) || 0
-        if (tf <= 0) continue
-        const n = df.get(qt) || 0
-        const idf = Math.log(1 + (docCount - n + 0.5) / (n + 0.5))
-        const tfNorm = (tf * (k1 + 1)) / (tf + k1 * (1 - b + (b * d.docLen) / avgDl))
-        const lenBoost = qt.length >= 2 ? 1.25 : 0.65
-        score += idf * tfNorm * lenBoost
-      }
-      const titleLow = (d.it.title || '').toLowerCase()
-      const sumLow = (d.it.summary || '').toLowerCase()
-      const bodyLow = (d.it.body || '').toLowerCase()
-      if (titleLow.includes(qLower)) score += 3.0
-      else if (sumLow.includes(qLower)) score += 1.6
-      else if (bodyLow.includes(qLower)) score += 0.9
-      for (const term of rawTerms) {
-        if (term.length >= 2 && titleLow.includes(term)) score += 1.2
-      }
-      if (score > 0) {
-        if (d.it.paperclip === 'gold') score *= 1.12
-        else if (d.it.paperclip === 'copper') score *= 0.65
-        if (d.it.supersededBy) score *= 0.35
-        else if (isMultiTermSynthesis && d.it.dossierKind === 'wiki') score *= 1.18
-        scored.push({ score, it: d.it })
-      }
-    }
+      return { ...entry, score: s }
+    })
   }
 
-  scored.sort((a, b) => b.score - a.score || (b.it.updatedAt || 0) - (a.it.updatedAt || 0))
   const folderLabelMap = new Map((store && Array.isArray(store.folders) ? store.folders : []).map(f => [f.id, f.label]))
 
   return {
     totalArchives: allItems.length,
-    matchCount: scored.length,
-    hits: scored.slice(0, limit).map(({ it, score }) => ({
+    matchCount: ranked.length,
+    hits: ranked.slice(0, limit).map(({ item: it, score, lexScore, graphScore, agreementHit, mmrApplied }) => ({
       id: it.id,
       title: it.title,
       folder: it.folder,
@@ -495,10 +484,27 @@ export function scoreAndRankArchiveItems(store, query = '', opts = {}) {
       supersededBy: it.supersededBy || '',
       supersededReason: it.supersededReason || '',
       compiledFrom: Array.isArray(it.compiledFrom) ? it.compiledFrom : [],
+      status: it.status || 'active',
+      archivedAt: Number(it.archivedAt) || 0,
+      archivedReason: it.archivedReason || '',
+      origin: it.origin || 'shared',
+      evidence: it.evidence || 'recorded',
+      slot: it.slot || '',
+      importance: Number.isFinite(Number(it.importance)) ? Number(it.importance) : 0.5,
+      ttlCategory: it.ttlCategory || 'factual',
+      hitCount: Number(it.hitCount) || 0,
+      consolidatedFrom: Array.isArray(it.consolidatedFrom) ? it.consolidatedFrom : [],
+      sourceRef: it.sourceRef || '',
+      vitality: Number.isFinite(Number(it.vitality)) ? Number(it.vitality) : 100,
+      stage: it.stage || 'fresh',
       summary: it.summary,
       tags: it.tags,
       links: Array.isArray(it.links) ? it.links : [],
-      score: Number(score.toFixed(2)),
+      score: Number(score.toFixed(3)),
+      lexScore,
+      graphScore,
+      agreementHit,
+      mmrApplied,
       points: (it.points || []).map(p => ({ id: p.id, title: p.title, cue: p.cue })),
       updatedAt: it.updatedAt,
     })),

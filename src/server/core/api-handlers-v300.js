@@ -7,6 +7,8 @@ import { normalizeSttConfig, redactSttConfigForUi } from './state-schema.js'
 import { getSttProvidersCatalog, probeChiefStt } from '../extensions/chief-stt.js'
 import '../extensions/chief-tts.js'
 import { deliverCrossMessage } from './chief-network.js'
+import { resolveProjectKey } from '../memory/archives.js'
+import { distillMissionSopDraft } from '../memory/memory-sop-reuse.js'
 
 export async function handleMissions(ctx, req, res) {
   const { deps, runtime, sendJson, readBody, requirePost, resolveBoundRootSid } = ctx
@@ -190,6 +192,32 @@ export async function handleMissions(ctx, req, res) {
         isSwap: Boolean(mObj && Number(mObj.generation || 1) > 1),
       })
       sendJson(res, out && out.ok ? 200 : 400, out)
+      return
+    }
+
+    if (op === 'distill_sop') {
+      const mId = typeof body.missionId === 'string' ? body.missionId.trim() : ''
+      const mObj = mId && typeof deps.getMission === 'function' ? deps.getMission(mId) : null
+      const targetSid = (mObj && mObj.activeSessionId) || rootSid || sessionId
+      const chief = typeof ctx.makeChiefDeps === 'function' ? ctx.makeChiefDeps(runtime) : null
+      const cwd = (chief && typeof chief.getSessionCwd === 'function' && targetSid) ? chief.getSessionCwd(targetSid) : ''
+      const projKey = resolveProjectKey(cwd || '')
+      const cfgNow = resolveWorkspaceConfig(loadChiefState(), targetSid || 'global')
+      const customVaultDir = (cfgNow.externalMemory && cfgNow.externalMemory.memorySlot && cfgNow.externalMemory.memorySlot.vaultPath) || ''
+      let boardSnap = null
+      if (targetSid && typeof ctx.boardForSession === 'function' && typeof ctx.boardFileFor === 'function') {
+        try { boardSnap = ctx.boardForSession(ctx.boardFileFor(targetSid)) } catch {}
+      }
+      const out = distillMissionSopDraft({
+        title: typeof body.title === 'string' ? body.title : (mObj && mObj.title) || '',
+        mission: mObj,
+        board: boardSnap,
+        notes: typeof body.notes === 'string' ? body.notes : '',
+        scope: projKey ? 'workspace' : 'global',
+        projectKey: projKey,
+        customDir: customVaultDir,
+      })
+      sendJson(res, out && out.ok ? 200 : 400, { ...out, missionId: mId })
       return
     }
 

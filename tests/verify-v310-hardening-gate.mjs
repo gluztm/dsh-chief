@@ -1622,17 +1622,17 @@ try {
   const raceDigest = raceStep.messages.find(m => m?.source?.kind === 'dsh-chief-digest')
   assert.ok(raceDigest && !raceDigest.source?.delta, 'H5: invalidation during async Pipe A collection must abort delta and send full digest')
 
-  // 4) Continuous delta updates MUST still trigger full refresh once stepsSinceFull reaches 25
-  for (let i = 1; i <= 25; i++) {
+  // 4) Continuous delta updates MUST still trigger full refresh once stepsSinceFull reaches 80
+  for (let i = 1; i <= 80; i++) {
     hookBus.withBoardLock(h5BoardFile, () => {
       const b = hookBus.loadBoard(h5BoardFile)
       b.plan = [{ id: 'p1', text: `Delta Step ${i}`, done: false }]
       hookBus.saveBoard(b, h5BoardFile)
     })
     const stp = await preStep({ agent: { id: sidH5 }, signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: [uMsg] }))
-    if (i === 25) {
-      const full25 = stp.messages.find(m => m?.source?.kind === 'dsh-chief-digest')
-      assert.ok(full25 && !full25.source?.delta && JSON.stringify(full25.content).includes('【强制执行铁律'), 'H5: 25th continuous delta step must trigger full refresh with rulesText')
+    if (i === 80) {
+      const full80 = stp.messages.find(m => m?.source?.kind === 'dsh-chief-digest')
+      assert.ok(full80 && !full80.source?.delta && JSON.stringify(full80.content).includes('【强制执行铁律'), 'H5: 80th continuous delta step must trigger full refresh with rulesText')
     }
   }
 
@@ -1675,6 +1675,86 @@ try {
   const dblDigest = dblStep.messages.find(m => m?.source?.kind === 'dsh-chief-digest')
   const dblText = JSON.stringify(dblDigest?.content || '')
   assert.ok(dblDigest && dblText.includes('H5_GEN_2') && !dblText.includes('H5_GEN_1'), 'H5 P1-08: consecutive double invalidation must deliver latest GEN-2 and NEVER stale GEN-1')
+
+  // 6) Volatile churn suppression + emoji-free context regression checks:
+  //    a) Subagent running -> inactive churn on lead must NOT alter substantiveHash or reinject
+  const subChurnSid = 'sess-h5-volatile-churn'
+  stateMod.activateChiefSession(subChurnSid, { force: true })
+  const subChurnFile = hookBus.boardFileFor(subChurnSid)
+  hookBus.withBoardLock(subChurnFile, () => {
+    const b = hookBus.loadBoard(subChurnFile)
+    b.objective = 'H5_VOLATILE_FREEZE'
+    b.bounds = {
+      forbidden: ['禁止误改基线源码'],
+      allowed: ['必须保留回归证明'],
+      notes: ['全局 pinned 注意事项'],
+    }
+    b.pinnedBounds = { forbidden: ['禁止误改基线源码'], allowed: [], notes: [] }
+    b.plan = [{ id: 'p1', text: 'Stable step 1', done: false }]
+    b.tasks = [{ id: 't1', title: 'Stable task', status: 'doing', owner: 'worker-a', assumptions: [{ text: 'unverified', verified: false }] }]
+    b.memory = [{ id: 'm0', section: 'progress', title: 'initial turn', text: 'initial', at: Date.now() }]
+    hookBus.saveBoard(b, subChurnFile)
+  })
+  hookHostState.subagentTreeCache.set(subChurnSid, [
+    { id: `${subChurnSid}-sub-1`, name: 'worker-a', status: 'running', verifiedInstance: true, taskId: 't1' },
+  ])
+  const vcStep1 = await preStep({ agent: { id: subChurnSid }, signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: [uMsg] }))
+  assert.ok(vcStep1.messages.some(m => m?.source?.kind === 'dsh-chief-digest'), 'H5.6: initial digest injected for volatile churn session')
+
+  hookHostState.subagentTreeCache.set(subChurnSid, [
+    { id: `${subChurnSid}-sub-1`, name: 'worker-a', status: 'inactive', verifiedInstance: true, taskId: 't1' },
+  ])
+  const vcSubChurn = await preStep({ agent: { id: subChurnSid }, signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: [uMsg] }))
+  assert.equal(vcSubChurn.messages.some(m => m?.source?.kind === 'dsh-chief-digest'), false, 'H5.6a: lead subagent running->inactive churn must NOT reinject digest')
+
+  //    b) Auto-captured board.memory append must NOT reinject digest
+  hookBus.withBoardLock(subChurnFile, () => {
+    const b = hookBus.loadBoard(subChurnFile)
+    b.memory.push({ id: 'm1', section: 'progress', title: 'auto turn 2', text: 'auto turn 2 detail', at: Date.now() })
+    hookBus.saveBoard(b, subChurnFile)
+  })
+  const vcMemChurn = await preStep({ agent: { id: subChurnSid }, signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: [uMsg] }))
+  assert.equal(vcMemChurn.messages.some(m => m?.source?.kind === 'dsh-chief-digest'), false, 'H5.6b: auto board.memory append must NOT reinject digest')
+
+  //    c) Peer liveSessionsPulse.lastTool change must NOT alter substantiveHash or emit delta
+  const { renderDigestDelta } = await import(modUrl('src/server/memory/digest.js'))
+  const vcBoard = hookBus.loadBoard(subChurnFile)
+  const peerPartsRead = renderDigestParts(vcBoard, {
+    linkedPeersCount: 1,
+    linkedPeersProgress: [{ rootId: 'peer-r1', name: 'PeerWin', objective: 'Sync API', doneCount: 1, doingCount: 1, blockedCount: 0, cursorStep: 'testing' }],
+    liveSessionsPulse: [{ sessionId: 'peer-r1', running: true, lastTool: 'read_file' }],
+    chiefPermissionMode: 'strategist',
+  })
+  const peerPartsEdit = renderDigestParts(vcBoard, {
+    linkedPeersCount: 1,
+    linkedPeersProgress: [{ rootId: 'peer-r1', name: 'PeerWin', objective: 'Sync API', doneCount: 1, doingCount: 1, blockedCount: 0, cursorStep: 'testing' }],
+    liveSessionsPulse: [{ sessionId: 'peer-r1', running: true, lastTool: 'edit_file' }],
+    chiefPermissionMode: 'strategist',
+  })
+  const peerPartsIdle = renderDigestParts(vcBoard, {
+    linkedPeersCount: 1,
+    linkedPeersProgress: [{ rootId: 'peer-r1', name: 'PeerWin', objective: 'Sync API', doneCount: 1, doingCount: 1, blockedCount: 0, cursorStep: 'testing' }],
+    liveSessionsPulse: [{ sessionId: 'peer-r1', running: false, lastTool: '' }],
+    chiefPermissionMode: 'strategist',
+  })
+  assert.equal(peerPartsRead.substantiveHash, peerPartsEdit.substantiveHash, 'H5.6c: peer lastTool change must NOT alter substantiveHash')
+  assert.equal(peerPartsRead.substantiveHash, peerPartsIdle.substantiveHash, 'H5.6c: peer running->idle toggle must NOT alter substantiveHash')
+  assert.equal(renderDigestDelta(peerPartsRead, peerPartsIdle), '', 'H5.6c: peer live tag toggle must produce empty delta')
+
+  //    d) Rendered dsh-chief-digest + all 5 tool schemas must contain zero decorative emojis
+  const DECORATIVE_EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{23F0}-\u{23FF}\u{2726}]/u
+  assert.equal(DECORATIVE_EMOJI_RE.test(peerPartsRead.fullText), false, `H5.6d: digest must contain 0 decorative emojis; matched: ${peerPartsRead.fullText.match(DECORATIVE_EMOJI_RE)?.[0]}`)
+  const registeredTools = [
+    hookBus.boardTool(runtime),
+    hookBus.memoryTool(runtime),
+    hookBus.boundariesTool(runtime),
+    hookBus.handoffTool(runtime),
+    hookBus.advisorTool(runtime),
+  ]
+  for (const t of registeredTools) {
+    const serialized = JSON.stringify({ name: t.name, description: t.description, parameters: t.parameters })
+    assert.equal(DECORATIVE_EMOJI_RE.test(serialized), false, `H5.6d: tool schema ${t.name} must contain 0 decorative emojis; matched: ${serialized.match(DECORATIVE_EMOJI_RE)?.[0]}`)
+  }
   console.log('[H5 PASS] Incremental section-delta board digest, race generation guard & child Pipe A verified')
 
   // =========================================================================
@@ -1866,6 +1946,63 @@ try {
   const afterLateRejectCtx = { remote: { session: {} } }
   const cacheCheckAfterTimeout = await cmpMod.cuiCmpLoadRemoteSummary(afterLateRejectCtx, 'sess-rc2-hang', 55)
   assert.equal(cacheCheckAfterTimeout.ok, false, 'H6 P1-09: late host response after timeout must NEVER populate cache')
+
+  // Strict Cordis inject Proxy regression: direct ctx.sessions / ctx.remote throws "without inject", only ctx.get() is permitted
+  const strictSlots = []
+  const strictSidebarCalls = []
+  const strictRemoteSvc = {
+    session: {
+      events: async (params) => ({
+        ok: true,
+        value: {
+          records: [
+            {
+              event: {
+                seq: params.throughSeq,
+                type: 'compaction/summary',
+                data: { summary: [{ type: 'text', text: '## Strict Proxy 摘要\n- 正常通过 ctx.get() 读取' }] },
+              },
+            },
+          ],
+        },
+      }),
+    },
+  }
+  const strictSessionsSvc = {
+    subagentAddress: sid => (sid === 'sess-rc2-strict-sub' ? { parentSessionId: 'sess-rc2-strict', childSessionId: 'w-strict', mode: 'subagent' } : undefined),
+  }
+  const strictSidebarSvc = {
+    openContent: (kind, payload, opts) => { strictSidebarCalls.push({ kind, payload, opts }) },
+  }
+  const strictInjected = new Set(['effect', 'slots', 'get', 'sidebarRight'])
+  const strictBaseCtx = {
+    effect: fn => fn(),
+    slots: {
+      inject: (_name, fn) => fn(),
+      register: (spec, Comp) => { strictSlots.push({ spec, Comp }); return () => {} },
+    },
+    get: name => (name === 'sessions' ? strictSessionsSvc : (name === 'remote' ? strictRemoteSvc : (name === 'sidebarRight' ? strictSidebarSvc : undefined))),
+    sidebarRight: strictSidebarSvc,
+  }
+  const strictProxyCtx = new Proxy(strictBaseCtx, {
+    get(target, prop) {
+      if (typeof prop === 'string' && !strictInjected.has(prop)) {
+        throw new Error(`cannot get property "${prop}" without inject`)
+      }
+      return target[prop]
+    },
+  })
+  cmpMod.registerChiefCompactionDividers(strictProxyCtx)
+  assert.equal(strictSlots.length, 2, 'H6 strict proxy: registers both compaction slots')
+  const strictMainInj = strictSlots[0].spec.inject('sess-rc2-strict')
+  const strictMainLoad = await strictMainInj.cuiLoadSummary(4001)
+  assert.equal(strictMainLoad.ok, true, 'H6 strict proxy: main session summary load must succeed via ctx.get()')
+  assert.ok(strictMainLoad.text.includes('Strict Proxy 摘要'))
+  const strictSubInj = strictSlots[1].spec.inject('sess-rc2-strict-sub')
+  const strictSubLoad = await strictSubInj.cuiLoadSummary(4002)
+  assert.equal(strictSubLoad.ok, true, 'H6 strict proxy: subagent summary load must succeed via ctx.get()')
+  strictMainInj.cuiOpenSidebar(4001, strictMainLoad.text)
+  assert.equal(strictSidebarCalls.length, 1, 'H6 strict proxy: sidebar open must succeed')
   console.log('[H6 PASS] DSH 0.3.0-rc.2 lazy compaction summary loader, seq verification & hook-safe split verified')
 
   // =========================================================================

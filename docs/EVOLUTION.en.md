@@ -8,13 +8,13 @@ If you check `dsh-chief`'s CSS classes, almost all of them start with `dnb-`. On
 
 `dnb` stands for **DSH Notebook**.
 
-What now runs as **76 backend modules (9 in `safety/`) + 92 frontend modules + 38 same-origin loopback routes**—handling Simple/Expert dual-track UI, cross-chat Task Lines (`Continue in New Chat`), Open STT 5+1 routing & separate wake lane, DIY Workshop with video wallpapers, 6-channel mobile pager, five fixed-order themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the 15-event satellite extension bus with frozen public contracts, L0 standalone advisor consultations, and pre-execute safety checks—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
+What now runs as **83 backend modules (9 in `safety/`) + 93 frontend modules + 38 same-origin loopback routes**—handling Simple/Expert dual-track UI, cross-chat Task Lines (`Continue in New Chat`), Open STT 5+1 routing & separate wake lane, DIY Workshop with video wallpapers, 6-channel mobile pager, five fixed-order themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the 15-event satellite extension bus with frozen public contracts, L0 standalone advisor consultations, trustworthy memory evolution (`M-1`–`M-5`) with light SOP distillation, and a positive-allowlist pre-execute safety gate—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
 
-From `v1.0.0` on November 14, 2026 through `v3.0.0` on December 13, 2026 (30 days, 16 stages of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
+From `v1.0.0` on November 14, 2026 through `v3.2.0` on December 17, 2026 (34 days, 18 stages of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
 
 ---
 
-## Architecture Evolution (`v1.0` → `v3.0`)
+## Architecture Evolution (`v1.0` → `v3.2`)
 
 <div align="center">
   <img src="../assets/evolution-roadmap-en.gif?v=3.0.0" alt="dsh-chief architecture evolution animation" width="900" />
@@ -39,8 +39,10 @@ flowchart TD
   S14["Stage 14 · v2.5.0\n3-Domain Safe Migration · Blocker Dock & Quote-to-Steer · Alt+K Command Palette\nZero-Dep Native Markdown · 5-Theme Dark/Light Tactile Parity · 70 + 85"]
   S15["Stage 15 · v2.6.0\nLong-Run Hygiene (2-Way Controls / Cold Compact / Subagent Retire / Divider) · Ext Bus v1\nSingle-Pass Glass GPU Fix · DSH 0.2.3+ Auth · Non-Intrusive Long-Run Polish · 74 + 87"]
   S16["Stage 16 · v3.0.0\nSimple/Expert Dual UI · Task Line Handoff (ADR-08) · Open STT 5+1 (ADR-09)\nFrozen Public DIY Contracts (docs/contracts) · Guard-Wall Card Overhaul · 76 + 92 + 38 API"]
+  S17["Stage 17 · v3.1.0\nCross-Window Single-Reply & Receipts · H1-H7 Hardening (Mutation Audit/Provenance/3-Pool Budget)\nDSH 0.3.0-rc.2 Lazy Compaction Loader · Global 3-State Star · 79 + 93"]
+  S18["Stage 18 · v3.2.0\nTrustworthy Memory M-1~M-5 (Truth/Index Split/Soft Archive/Dream 3.0/Light SOP/Fix 60-Cap)\n7-Round Red-Team Positive Shell Allowlist · Explicit SECURITY.md Boundaries · 83 + 93 + 38 API"]
 
-  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15 --> S16
+  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15 --> S16 --> S17 --> S18
 ```
 
 ### Size and Focus by Stage
@@ -62,7 +64,9 @@ flowchart TD
 | Stage 13 | `v2.4.0`<br>Dec 7 | 66 backend (9 safety) + 80 frontend | Standalone Advisor & Prefix-Cache Guard | Needed `chief_advisor` outside board mutations (3 context tiers, vision passthrough, support requests); dynamic system prompts and host `runtime-context` broke KV prefix cache (absorbed PR #10 / ADR-02); Star needed zero-cache verification |
 | Stage 14 | `v2.5.0`<br>Dec 9 | 70 backend (9 safety) + 85 frontend | 3-Domain Migration, Productivity & Native Markdown | Machine migration & diagnostics lacked redacted 3-domain bundles (`.chief-bundle.zip` / 3 rollback slots); steering, keyboard flow & rich card typography lagged; 5 themes had unharmonized raw surfaces across light/dark modes |
 | Stage 15 | `v2.6.0`<br>Dec 10 | **74 backend (9 safety) + 87 frontend** | **Long-Run Hygiene, Extension Bus & Polish** | Multi-hour runs bloated context or hurt warm caches (2-way controls, KV-safe Cold Compact + `noop` cooldown, subagent retirement); satellite plugins needed a <=40KB dual-pipe bus; Chromium ANGLE dropped multi-layer blurs; DSH `0.2.3+` auth changes (Issue #11) & 2h live UX gaps |
-| Stage 16 | `v3.0.0`<br>Dec 13 | **76 backend (9 safety) + 92 frontend** | **Simple/Expert Dual UI, Task Lines, Open STT & Open Contracts** | Continuing long work in a new chat previously dropped boards, vaults & Chief logs, and STT was bound to built-in engines; decoupled Task Lines (`Continue in New Chat` with read-only archival and zero native JSONL mutation), opened 5+1 STT & separate wake engine, added Simple/Expert dual UI, DIY Workshop & per-project `MEMORY.md` isolation, flattened merged guard-wall titles & redesigned wall cards, and froze `docs/contracts/` |
+| Stage 16 | `v3.0.0`<br>Dec 13 | 76 backend (9 safety) + 92 frontend | Simple/Expert Dual UI, Task Lines, Open STT & Open Contracts | Continuing long work in a new chat previously dropped boards, vaults & Chief logs, and STT was bound to built-in engines; decoupled Task Lines (`Continue in New Chat` with read-only archival and zero native JSONL mutation), opened 5+1 STT & separate wake engine, added Simple/Expert dual UI, DIY Workshop & per-project `MEMORY.md` isolation, flattened merged guard-wall titles & redesigned wall cards, and froze `docs/contracts/` |
+| Stage 17 | `v3.1.0`<br>Dec 16 | 79 backend (9 safety) + 93 frontend | Cross-Window Receipts & H1–H7 Reliability Hardening | Cross-window duplicate prompts & missing rework action; test-mutation tampering & cross-project pass spoofing; pool contention starving final gate & delayed halt; DSH `0.3.0-rc.2` compaction summary loader & persistent GitHub Star (merged `3.0.1-rc1` + H1–H7) |
+| Stage 18 | `v3.2.0`<br>Dec 17 | **83 backend (9 safety) + 93 frontend** | **Trustworthy Memory, Light SOP & Hardened Security Boundaries** | Landed `M-1`–`M-5` memory evolution (truth/index separation, soft archive, `min-max`+MMR fusion, anti-hallucination lifecycle decay, Dream 3.0 atomic rollback, light `slot: sop:*` SOP cards, cross-window `advisoryHint` reuse & zero-key Ollama vector bridge), fixed the 60-item list truncation bug, tightened shell safety to a positive allowlist over 7 cross-audit rounds, and clarified OS/host boundaries in `SECURITY.md` |
 
 ---
 
@@ -288,12 +292,12 @@ flowchart TB
   subgraph Current["Current Hub (v3.0.0)"]
     C1["Interaction: Simple/Expert Dual UI · 5 Fixed Themes & Video Wallpapers · DIY Workshop · Alt+K"]
     C2["Coordination: Cross-Chat Task Lines + Retired Subagents + Peers + Read-Only Default CLIs + L0 Advisor"]
-    C3["Memory & Voice: Global/Project Isolation + Cognitive Desktop + Open 5+1 STT + 3-Domain Bundles"]
-    C4["Safety & Bus: 10-File MD5 Kernel · 38-Route Auth · 15-Event Satellite Bus & Frozen Contracts"]
+    C3["Memory & Voice: M-1~M-5 Trustworthy Memory + Light SOP + Open 5+1 STT + 3-Domain Bundles"]
+    C4["Safety & Bus: Positive Shell Allowlist · SECURITY.md · 10-File MD5 Kernel · 38 Routes · 15-Event Bus"]
     C1 --> C2 --> C3 --> C4
   end
 
-  Early -.->|"30 days · 16 stages to v3.0.0"| Current
+  Early -.->|"34 days · 18 stages to v3.2.0"| Current
 ```
 
 ---
@@ -316,10 +320,10 @@ Looking back across the evolution from `v1.0` to `v3.0`, four engineering princi
 
 ---
 
-## Core Milestone Reached (`v3.0.0`) & Next Steps
+## Current Sealed Milestone (`v3.2.0`) & Next Steps
 
-`v3.0.0` marks the core feature-freeze and open-contracts milestone, paired with first-run clarity and safety polish:
+`v3.1.0` remains the current public release, while `v3.2.0` has completed local sealing, full CI/E2E gates, 7 cross-audit rounds, and local desktop deployment for live soak testing:
 
-- **Simple/Expert Dual UI & Task Line Handoff (`ADR-08`)**: Ships a clean Simple Mode by default with 1-click switching to Expert Mode, plus logical Task Lines that let you **Continue in New Chat** with a pinned handoff summary while locking old chats read-only without mutating native JSONL logs.
-- **Open STT & Frozen DIY Contracts**: Opens the `5+1` STT provider chain with a separate low-cost wake-word lane, publishes stable `docs/contracts/` schemas for extensions, themes, prompts, and pet/tavern packs, enforces read-only defaults for direct Codex dispatches, moves guard-wall presets to the Workshop, and refreshes the guard-wall card grid.
-- **Next (`v3.1`, see `PLAN`)**: Transparent external tool connection/permission status, end-to-end dispatch tracking with server deduplication, least-privilege credential forwarding, and pre-handoff change checklists.
+- **Trustworthy Memory & Light SOP (`M-1` – `M-5`)**: Ships truth/index separation, soft de-indexing, multi-signal fusion + MMR deduplication, source authority tiers with lifecycle decay, Dream 3.0 atomic rollback, light `slot: sop:*` SOP distillation, cross-window `advisoryHint` reuse (strictly keeping human approval dialogs), zero-key local Ollama vectors, composer draft box, and the 60-item list truncation fix.
+- **Static Allowlist Freeze (`SECURITY.md`)**: Closes redline mis-extraction, full-payload scan gaps, cross-shell quote splitting, and Windows NTFS trailing dot/space path aliases, then freezes the static analyzer and explicitly documents host/OS sandbox boundaries in `SECURITY.md`.
+- **Next (`v3.3.0`)**: Lightweight subscription to native DSH `ctx.jobs` lifecycle events (0 raw log pollution, `idle-guard` coordination, on-demand `job.follow`/`job.kill`), multi-agent review round breakers, digest echo-suppression fixes, and slimmer out-of-the-box defaults.

@@ -1010,6 +1010,7 @@ export async function handleLeadDirectRequestToChief(deps, {
   fromLabel = '主对话 (@lead)',
   subject = '',
   text = '',
+  _trustedFinalGate = false,
 } = {}) {
   const cleanBody = cleanMultiline(text, 2400)
   if (!cleanBody) return { ok: false, error: '传话给助手的内容不能为空' }
@@ -1225,6 +1226,7 @@ export async function handleLeadDirectRequestToChief(deps, {
     sessionId: rootId,
     text: `[来自 ${fromLabel} 的直接协同请求${subject ? ` · ${subject}` : ''}]\n${cleanBody}`,
     _fromLeadRequest: true,
+    _trustedFinalGate: _trustedFinalGate === true,
   })
   const replyTxt = String((execRes && execRes.reply) || '')
   const isUserAddressedBlockerReply = /(?:请您|请直接回复|等您过目拍板|用户需要提供什么|需要您拍板|三选一)/i.test(replyTxt)

@@ -23,6 +23,7 @@ import {
   createIndependentMissionApi,
   pitStopSwapMissionApi,
   kickoffMissionApi,
+  distillSopMemoryApi,
 } from '../api.js'
 import { Icon } from '../components/common.js'
 import { cuiThemeFromSkin } from './themes.js'
@@ -1690,6 +1691,26 @@ export function CuiMissionCommandRoom({ view, themeId = '', onBackToWorkbench, o
                             onClick: () => void handleStatusChange(m, 'completed'),
                           }, bi('标为完成', 'Mark Done'))
                         : null,
+                      h('button', {
+                        type: 'button',
+                        className: 'dnb-pill',
+                        style: { fontSize: 10.5, height: 21, padding: '0 7px' },
+                        'data-cui-distill-sop': '1',
+                        disabled: busyId === `sop:${m.id}`,
+                        'data-cui-tip': bi('从这条任务线提炼结构化规程草案（存为 AI 待采用卡片，可一键确认或回滚）', 'Distill a structured SOP draft into Chief memory (pending your approval)'),
+                        onClick: async () => {
+                          setErrMsg('')
+                          setBusyId(`sop:${m.id}`)
+                          try {
+                            const sRes = await distillSopMemoryApi({ missionId: m.id, title: m.title })
+                            if (!sRes || !sRes.ok) {
+                              setErrMsg((sRes && sRes.error) || bi('提炼规程草案失败', 'Failed to distill SOP draft'))
+                            }
+                          } finally {
+                            setBusyId('')
+                          }
+                        },
+                      }, bi('沉淀规程', 'Distill SOP')),
                       m.status !== 'archived'
                         ? h('button', {
                             type: 'button',

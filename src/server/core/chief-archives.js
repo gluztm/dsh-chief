@@ -47,6 +47,17 @@ import {
 } from './chief-state.js'
 import { callChiefLlm } from './chief-models.js'
 import { notifyDreamOrIdleAsync } from '../memory/external-memory.js'
+import { defaultChiefMemoryDir, listBuiltinMemoryItems } from '../memory/external-memory-connectors.js'
+import { canOriginOverwrite } from '../memory/memory-lifecycle.js'
+import {
+  CONSOLIDATION_MAX_GROUP_SIZE,
+  CONSOLIDATION_MIN_GROUP_SIZE,
+  auditBuiltinMemoriesAgainstTranscript,
+  consolidateBuiltinMemoriesPass,
+  consolidateCabinetDossiersPass,
+  findConsolidatableDossierGroups,
+  findConsolidatableMemoryGroups,
+} from '../memory/dream-consolidation.js'
 import { listVoiceTranscripts, digestVoiceInboxForDreamRoam } from '../extensions/voice-inbox.js'
 import { deliverCrossMessage } from './chief-network.js'
 import { getChiefView } from './chief-view.js'
@@ -1073,8 +1084,9 @@ const DREAM_AUDIT_SYSTEM = [
   '你正在后台执行离线记忆审阅（Dream Audit）。你的目标是保护未来接手本项目的自己，不被已经被后续开发推翻或过时的旧档案误导。',
   '请将近期真实对话与工具流水（Transcript 证据）与现有活跃工程卷宗交叉核验：',
   '- 只有在近期原始证据明确推翻、替代或修正了某份旧卷宗的结论时，才输出 "supersede" 或 "correct"。',
+  '- 若卷宗标记 origin=user（用户亲手定论），严禁擅自覆盖或替代，必须输出 "keep"。',
   '- 证据不足或无法确认时，一律输出 "keep" 或略过，绝不凭空臆测或篡改未受影响的内容。',
-  '仅输出合法 JSON：{ "audits": [{ "id": "卷宗id", "action": "keep|supersede|correct", "supersededBy": "新结论/新卷宗标题或id", "reason": "简短实证依据(<=60字)", "correctedSummary": "仅当action=correct时填写修正后一句话摘要(<=80字)" }] }',
+  '仅输出合法 JSON：{ "audits": [{ "id": "卷宗id", "action": "keep|supersede|correct", "supersededBy": "新结论/新卷宗标题或id", "replacementTitle": "仅当supersede且需新建替代卷宗时填写", "replacementSummary": "可选新摘要", "replacementBody": "可选新正文", "reason": "简短实证依据(<=60字)", "correctedSummary": "仅当correct时填写修正后一句话摘要(<=80字)", "correctedBody": "仅当correct且正文需同步修正时填写完整Markdown正文", "correctedPoints": [{ "title": "要点标题", "cue": "速览", "detail": "细节" }] }] }',
 ].join('\n')
 
 const DREAM_WIKI_SYSTEM = [
@@ -1141,35 +1153,40 @@ function findPendingWikiClusterInfo(store, minClusterSize = 4) {
   return { clusters, activeWikiCount: activeWikis.length }
 }
 
-async function auditDossiersAgainstTranscript(deps, { rootId, vaultScope = 'session', targetOpt, maxAudit = 8 }) {
+async function auditDossiersAgainstTranscript(deps, { rootId, vaultScope = 'session', targetOpt, evidence = null, maxAudit = 8 }) {
   let store
   try {
     store = loadArchiveStore(targetOpt)
   } catch {
-    return { auditedCount: 0, supersededCount: 0, correctedCount: 0 }
+    return { auditedCount: 0, supersededCount: 0, correctedCount: 0, protectedSkippedCount: 0 }
   }
-  const activeNotes = (store.items || []).filter(it => it && !it.supersededBy && it.dossierKind !== 'wiki')
-  if (!activeNotes.length) return { auditedCount: 0, supersededCount: 0, correctedCount: 0 }
+  const activeNotes = (store.items || []).filter(
+    it => it && it.status !== 'archived' && !it.supersededBy && it.dossierKind !== 'wiki',
+  )
+  if (!activeNotes.length) {
+    return { auditedCount: 0, supersededCount: 0, correctedCount: 0, protectedSkippedCount: 0 }
+  }
 
   let auditedCount = 0
   let supersededCount = 0
   let correctedCount = 0
+  let protectedSkippedCount = 0
   const now = Date.now()
 
-  // 1. Transcript-backed LLM audit (session scope only, when transcript exists)
+  // 1. Transcript-backed LLM audit (covers both Session & Global vaults when transcript exists)
   const candidates = activeNotes.filter(it => !it.lastAuditedAt || (Number(it.updatedAt) || 0) > Number(it.lastAuditedAt)).slice(0, maxAudit)
   const callLlm = resolveDreamLlmFn(deps, rootId)
-  if (vaultScope === 'session' && rootId && rootId !== 'global' && callLlm && candidates.length > 0) {
-    const evidence = collectRawSessionEvidence(deps, { sessionId: rootId, rootId })
-    if (evidence && evidence.hasTranscript && evidence.text) {
+  if (rootId && rootId !== 'global' && callLlm && candidates.length > 0) {
+    const resolvedEvidence = evidence || collectRawSessionEvidence(deps, { sessionId: rootId, rootId })
+    if (resolvedEvidence && resolvedEvidence.hasTranscript && resolvedEvidence.text) {
       const candLines = candidates.map((it, idx) =>
-        `[${idx + 1}] id=${it.id} | 抽屉=${it.folder} | 标题=${it.title}\n摘要=${it.summary || ''}\n关键点=${(it.points || []).slice(0, 3).map(p => `${p.title}:${p.cue || ''}`).join('; ')}`,
+        `[${idx + 1}] id=${it.id} | scope=${vaultScope} | origin=${it.origin || 'shared'} | 抽屉=${it.folder} | 标题=${it.title}\n摘要=${it.summary || ''}\n关键点=${(it.points || []).slice(0, 3).map(p => `${p.title}:${p.cue || ''}:${clamp(p.detail || '', 120)}`).join('; ')}\n正文片段=${clamp(it.body || '', 320)}`,
       ).join('\n\n')
       const prompt = [
         '【近期真实对话与工具流水】',
-        cleanMultiline(evidence.text, 3500),
+        cleanMultiline(resolvedEvidence.text, 3500),
         '',
-        '【待核验活跃工程卷宗】',
+        `【待核验活跃工程卷宗（${vaultScope === 'global' ? '全局柜' : '本局柜'}）】`,
         candLines,
       ].join('\n')
       try {
@@ -1182,29 +1199,70 @@ async function auditDossiersAgainstTranscript(deps, { rootId, vaultScope = 'sess
           for (const a of parsed.audits) {
             if (!a || !a.id || !candById.has(String(a.id).trim())) continue
             const cid = String(a.id).trim()
+            const cand = candById.get(cid)
             const act = String(a.action || 'keep').trim().toLowerCase()
+            if (act === 'keep') continue
+            const auth = canOriginOverwrite(cand.origin || 'shared', 'shared')
+            if (!auth.allowed) {
+              protectedSkippedCount += 1
+              continue
+            }
             if (act === 'supersede') {
-              const supBy = clamp(a.supersededBy || '近期会话新结论', 80)
+              let supBy = clamp(a.supersededBy || '近期会话新结论', 80)
               const reason = clamp(a.reason || '梦境漫游对照原始会话日志核验为已过时', 160)
+              // Two-phase replacement when structured replacement dossier content is provided
+              if (typeof a.replacementTitle === 'string' && a.replacementTitle.trim() && typeof a.replacementBody === 'string' && a.replacementBody.trim()) {
+                const saveNew = mutateArchive({
+                  op: 'save',
+                  vaultScope,
+                  rootSessionId: rootId,
+                  folder: cand.folder || 'incidents',
+                  paperclip: 'silver',
+                  origin: cand.origin === 'shared' ? 'shared' : 'ai',
+                  title: clamp(a.replacementTitle, 160),
+                  summary: clamp(a.replacementSummary || reason, 140),
+                  body: cleanMultiline(a.replacementBody, 30000),
+                  by: 'chief',
+                  takeOutNow: false,
+                  mountChief: false,
+                }, targetOpt)
+                if (saveNew && saveNew.ok && saveNew.item && saveNew.item.id) {
+                  supBy = saveNew.item.id
+                }
+              }
               curations.push({
                 id: cid,
                 supersededBy: supBy,
                 supersededReason: reason,
                 paperclip: 'copper',
                 lastAuditedAt: now,
+                callerOrigin: 'shared',
+                respectUserOrigin: true,
               })
               supersededCount += 1
-            } else if (act === 'correct' && typeof a.correctedSummary === 'string' && a.correctedSummary.trim()) {
-              curations.push({
-                id: cid,
-                summary: clamp(a.correctedSummary, 140),
-                lastAuditedAt: now,
-              })
-              correctedCount += 1
+            } else if (act === 'correct') {
+              const hasSummary = typeof a.correctedSummary === 'string' && a.correctedSummary.trim()
+              const hasBody = typeof a.correctedBody === 'string' && a.correctedBody.trim()
+              const hasPoints = Array.isArray(a.correctedPoints) && a.correctedPoints.length > 0
+              if (hasSummary || hasBody || hasPoints) {
+                curations.push({
+                  id: cid,
+                  ...(hasSummary ? { summary: clamp(a.correctedSummary, 140) } : {}),
+                  ...(hasBody ? { body: cleanMultiline(a.correctedBody, 30000) } : {}),
+                  ...(hasPoints ? { points: a.correctedPoints } : {}),
+                  lastAuditedAt: now,
+                  callerOrigin: 'shared',
+                  respectUserOrigin: true,
+                })
+                correctedCount += 1
+              }
             }
           }
           if (curations.length > 0) {
-            applyChiefArchiveCurations(curations, [], targetOpt)
+            const curRes = applyChiefArchiveCurations(curations, [], targetOpt)
+            if (curRes && Array.isArray(curRes.skippedProtectedIds) && curRes.skippedProtectedIds.length > 0) {
+              protectedSkippedCount += curRes.skippedProtectedIds.length
+            }
           }
         }
       } catch {}
@@ -1214,7 +1272,9 @@ async function auditDossiersAgainstTranscript(deps, { rootId, vaultScope = 'sess
   // 2. Deterministic duplicate-title supersession check (safe both online & offline)
   try {
     const refreshed = loadArchiveStore(targetOpt)
-    const stillActive = (refreshed.items || []).filter(it => it && !it.supersededBy && it.dossierKind !== 'wiki')
+    const stillActive = (refreshed.items || []).filter(
+      it => it && it.status !== 'archived' && !it.supersededBy && it.dossierKind !== 'wiki',
+    )
     const byTitleKey = new Map()
     for (const it of stillActive) {
       const tk = normalizeArchiveTitleKey(it.title)
@@ -1228,6 +1288,11 @@ async function auditDossiersAgainstTranscript(deps, { rootId, vaultScope = 'sess
       const newest = group[0]
       for (let i = 1; i < group.length; i += 1) {
         const older = group[i]
+        const auth = canOriginOverwrite(older.origin || 'shared', newest.origin || 'shared')
+        if (!auth.allowed) {
+          protectedSkippedCount += 1
+          continue
+        }
         const sRes = mutateArchive({
           op: 'supersede',
           archiveId: older.id,
@@ -1242,7 +1307,7 @@ async function auditDossiersAgainstTranscript(deps, { rootId, vaultScope = 'sess
     }
   } catch {}
 
-  return { auditedCount, supersededCount, correctedCount }
+  return { auditedCount, supersededCount, correctedCount, protectedSkippedCount }
 }
 
 async function compileTopicWikiPass(deps, { rootId, vaultScope = 'session', targetOpt, minClusterSize = 4 }) {
@@ -1409,11 +1474,12 @@ function pruneBloatedCabinetPass({ rootId, vaultScope = 'session', targetOpt, so
 }
 
 /**
- * Managed-mode background「🌙 梦境漫游」2.0:
+ * Managed-mode background「🌙 梦境漫游」3.0:
  * 1) Sweeps unhooked drafts, watch queue, and voice inbox;
- * 2) Audits active dossiers against recent transcript evidence (`supersededBy` / corrections);
+ * 2) Audits session + global dossiers and builtin MEMORY.md entries against transcript evidence;
  * 3) Compiles topic Wiki overviews when drawers accumulate >=4 notes;
- * 4) Prunes bloated cabinets above `activeSoftLimit` via snapshot-preserving soft merge.
+ * 4) Prunes bloated cabinets above `activeSoftLimit` via snapshot-preserving soft merge;
+ * 5) Consolidates bounded domain/type clusters (`整合 N`) with atomic rollback on partial failure.
  * Strictly forbidden from writing workspace code, pinning items back to Desktop, or pushing to Lead.
  */
 export async function runManagedDreamRoam(
@@ -1426,8 +1492,12 @@ export async function runManagedDreamRoam(
     activeSoftLimit = ACTIVE_DOSSIER_SOFT_LIMIT,
     wikiMinCluster = 4,
     enableAudit = true,
+    enableMemoryAudit = true,
     enableWiki = true,
     enablePrune = true,
+    enableConsolidate = true,
+    consolidationMinGroup = CONSOLIDATION_MIN_GROUP_SIZE,
+    consolidationMaxGroup = CONSOLIDATION_MAX_GROUP_SIZE,
   } = {},
 ) {
   const rootId = (deps && deps.resolveRootSessionId && deps.resolveRootSessionId(sessionId)) || String(sessionId || 'global')
@@ -1436,14 +1506,29 @@ export async function runManagedDreamRoam(
   let voiceProcessed = 0
   let auditedCount = 0
   let supersededCount = 0
+  let correctedCount = 0
+  let globalAuditedCount = 0
+  let memoryAuditedCount = 0
+  let memoryCorrectedCount = 0
+  let memorySupersededCount = 0
   let wikiCompiledCount = 0
   let prunedCount = 0
+  let consolidatedGroups = 0
+  let consolidatedSourceCount = 0
+  let memoryConsolidatedGroups = 0
   let voiceDigest = null
   const cap = Math.max(1, Math.min(12, Number(maxPerVault) || 6))
 
   const hasOwnSession = Boolean(rootId && rootId !== 'global')
   const sessOpt = hasOwnSession ? archiveTargetForRoot(deps, rootId, { vaultScope: 'session' }) : null
   const globOpt = archiveTargetForRoot(deps, rootId, { vaultScope: 'global' })
+  const extCfgDream = resolveWorkspaceConfig(loadChiefState(), rootId).externalMemory
+  const projectKey = resolveProjectKey((globOpt && globOpt.cwd) || '')
+  const resolvedMemDir = (memoryCustomDir && String(memoryCustomDir).trim())
+    || (extCfgDream && extCfgDream.memorySlot && extCfgDream.memorySlot.vaultPath ? String(extCfgDream.memorySlot.vaultPath).trim() : '')
+    || (deps && deps.sharedBoardFile && !deps.allowDefaultMemoryDir
+      ? path.join(path.dirname(String(deps.sharedBoardFile)), 'dream-memory')
+      : defaultChiefMemoryDir())
 
   const todoSessIds = []
   const alreadyHookedWatchIds = []
@@ -1479,23 +1564,53 @@ export async function runManagedDreamRoam(
     pendingVoiceCount = Number(vList && vList.pendingCount) || 0
   } catch {}
 
+  let memItems = []
+  try {
+    memItems = listBuiltinMemoryItems(resolvedMemDir, { projectKey, scope: 'all' })
+  } catch {}
+
   const hasSessWiki = Boolean(enableWiki && sStore && findPendingWikiClusterInfo(sStore, wikiMinCluster).clusters.length > 0)
   const hasGlobWiki = Boolean(enableWiki && gStore && findPendingWikiClusterInfo(gStore, wikiMinCluster).clusters.length > 0)
-  const sessActiveCount = sStore ? (sStore.items || []).filter(it => it && !it.supersededBy && it.dossierKind !== 'wiki').length : 0
-  const globActiveCount = gStore ? (gStore.items || []).filter(it => it && !it.supersededBy && it.dossierKind !== 'wiki').length : 0
+  const sessActiveCount = sStore ? (sStore.items || []).filter(it => it && it.status !== 'archived' && !it.supersededBy && it.dossierKind !== 'wiki').length : 0
+  const globActiveCount = gStore ? (gStore.items || []).filter(it => it && it.status !== 'archived' && !it.supersededBy && it.dossierKind !== 'wiki').length : 0
   const hasPruneWork = Boolean(enablePrune && (sessActiveCount > activeSoftLimit || globActiveCount > activeSoftLimit))
-  let hasAuditWork = false
-  if (enableAudit && hasOwnSession && sStore && sessActiveCount > 0) {
-    const activeSessNotes = (sStore.items || []).filter(it => it && !it.supersededBy && it.dossierKind !== 'wiki')
-    const titleCounts = new Map()
-    for (const it of activeSessNotes) {
-      const tk = normalizeArchiveTitleKey(it.title)
-      if (tk) titleCounts.set(tk, (titleCounts.get(tk) || 0) + 1)
+  const hasConsolidateWork = Boolean(
+    enableConsolidate && (
+      (sStore && findConsolidatableDossierGroups(sStore, { vaultScope: 'session', cabinetId: sessOpt && sessOpt.cabinetId, minGroupSize: consolidationMinGroup, maxGroupSize: consolidationMaxGroup }).length > 0)
+      || (gStore && findConsolidatableDossierGroups(gStore, { vaultScope: 'global', cabinetId: 'global', minGroupSize: consolidationMinGroup, maxGroupSize: consolidationMaxGroup }).length > 0)
+      || findConsolidatableMemoryGroups(memItems, { projectKey, minGroupSize: consolidationMinGroup, maxGroupSize: consolidationMaxGroup }).length > 0
+    ),
+  )
+
+  let cachedEvidence = null
+  const getEvidenceOnce = () => {
+    if (!cachedEvidence && hasOwnSession) {
+      cachedEvidence = collectRawSessionEvidence(deps, { sessionId: rootId, rootId })
     }
-    const hasDupTitle = [...titleCounts.values()].some(c => c >= 2)
-    const hasUnaudited = activeSessNotes.some(it => !it.lastAuditedAt || (Number(it.updatedAt) || 0) > Number(it.lastAuditedAt))
-    const hasTranscript = hasUnaudited && Boolean(collectRawSessionEvidence(deps, { sessionId: rootId, rootId }).hasTranscript)
-    hasAuditWork = hasDupTitle || hasTranscript
+    return cachedEvidence
+  }
+
+  let hasAuditWork = false
+  const hasDupTitleIn = (items = []) => {
+    const counts = new Map()
+    for (const it of items) {
+      if (!it || it.status === 'archived' || it.supersededBy || it.dossierKind === 'wiki') continue
+      const tk = normalizeArchiveTitleKey(it.title)
+      if (tk) counts.set(tk, (counts.get(tk) || 0) + 1)
+    }
+    return [...counts.values()].some(c => c >= 2)
+  }
+  const hasEditableMem = memItems.some(it => it && it.status !== 'archived' && !it.supersededBy && canOriginOverwrite(it.origin || 'user', 'shared').allowed)
+  if ((enableAudit || enableMemoryAudit) && hasOwnSession) {
+    const sessNotes = sStore ? (sStore.items || []).filter(it => it && it.status !== 'archived' && !it.supersededBy && it.dossierKind !== 'wiki') : []
+    const globNotes = gStore ? (gStore.items || []).filter(it => it && it.status !== 'archived' && !it.supersededBy && it.dossierKind !== 'wiki') : []
+    const hasDup = enableAudit && (hasDupTitleIn(sessNotes) || hasDupTitleIn(globNotes))
+    const hasUnaudited = (enableAudit && (
+      sessNotes.some(it => !it.lastAuditedAt || (Number(it.updatedAt) || 0) > Number(it.lastAuditedAt))
+      || globNotes.some(it => !it.lastAuditedAt || (Number(it.updatedAt) || 0) > Number(it.lastAuditedAt))
+    )) || (enableMemoryAudit && hasEditableMem)
+    const ev = hasUnaudited ? getEvidenceOnce() : null
+    hasAuditWork = hasDup || Boolean(ev && ev.hasTranscript)
   }
 
   if (
@@ -1506,7 +1621,8 @@ export async function runManagedDreamRoam(
     !hasSessWiki &&
     !hasGlobWiki &&
     !hasPruneWork &&
-    !hasAuditWork
+    !hasAuditWork &&
+    !hasConsolidateWork
   ) {
     return {
       ok: true,
@@ -1516,14 +1632,22 @@ export async function runManagedDreamRoam(
       voiceProcessed: 0,
       auditedCount: 0,
       supersededCount: 0,
+      correctedCount: 0,
+      globalAuditedCount: 0,
+      memoryAuditedCount: 0,
+      memoryCorrectedCount: 0,
+      memorySupersededCount: 0,
       wikiCompiledCount: 0,
       prunedCount: 0,
+      consolidatedGroups: 0,
+      consolidatedSourceCount: 0,
+      memoryConsolidatedGroups: 0,
     }
   }
 
   const dreamWorkId = getChiefActiveWork(rootId)
     ? ''
-    : beginChiefActiveWork(rootId, { tone: 'dream', tab: 'archive', label: '🌙 助手正在梦境漫游 · 核验纠错、综合 Wiki 与归整卷宗中...' })
+    : beginChiefActiveWork(rootId, { tone: 'dream', tab: 'archive', label: '🌙 助手正在梦境漫游 3.0 · 全域纠错、聚类整合与归整卷宗中...' })
 
   emitChiefLifecycleEvent('chief:dream-state', {
     sessionId: rootId,
@@ -1531,7 +1655,6 @@ export async function runManagedDreamRoam(
   })
 
   try {
-    const extCfgDream = resolveWorkspaceConfig(loadChiefState(), rootId).externalMemory
     if (alreadyHookedWatchIds.length && sessOpt) {
       try {
         mutateArchive({ op: 'clearUnpinnedWatch', ids: alreadyHookedWatchIds, vaultScope: 'session' }, sessOpt)
@@ -1543,7 +1666,7 @@ export async function runManagedDreamRoam(
         rawCfg: extCfgDream,
         sessionId: rootId,
         customDir: voiceInboxCustomDir,
-        memoryDir: memoryCustomDir,
+        memoryDir: resolvedMemDir,
         callLlm: voiceCallLlm,
         upsertArchiveFn: buildChiefArchiveUpsertFn(deps, rootId),
         maxItems: Math.max(6, cap),
@@ -1575,13 +1698,38 @@ export async function runManagedDreamRoam(
       if (res && res.ok) globalProcessed = Number(res.updatedCount) || 0
     }
 
+    const dreamEvidence = (enableAudit || enableMemoryAudit) && hasOwnSession ? getEvidenceOnce() : null
     if (enableAudit && hasOwnSession && sessOpt) {
-      const aRes = await auditDossiersAgainstTranscript(deps, { rootId, vaultScope: 'session', targetOpt: sessOpt }).catch(() => null)
-      if (aRes) {
-        auditedCount += aRes.auditedCount || 0
-        supersededCount += (aRes.supersededCount || 0) + (aRes.correctedCount || 0)
+      const aSess = await auditDossiersAgainstTranscript(deps, { rootId, vaultScope: 'session', targetOpt: sessOpt, evidence: dreamEvidence }).catch(() => null)
+      if (aSess) {
+        auditedCount += aSess.auditedCount || 0
+        supersededCount += aSess.supersededCount || 0
+        correctedCount += aSess.correctedCount || 0
+      }
+      const aGlob = await auditDossiersAgainstTranscript(deps, { rootId, vaultScope: 'global', targetOpt: globOpt, evidence: dreamEvidence }).catch(() => null)
+      if (aGlob) {
+        globalAuditedCount += aGlob.auditedCount || 0
+        auditedCount += aGlob.auditedCount || 0
+        supersededCount += aGlob.supersededCount || 0
+        correctedCount += aGlob.correctedCount || 0
       }
     }
+
+    if (enableMemoryAudit && hasOwnSession && dreamEvidence && dreamEvidence.hasTranscript) {
+      const callLlm = resolveDreamLlmFn(deps, rootId)
+      const memAuditRes = await auditBuiltinMemoriesAgainstTranscript({
+        evidence: dreamEvidence,
+        customDir: resolvedMemDir,
+        projectKey,
+        callLlm,
+      }).catch(() => null)
+      if (memAuditRes) {
+        memoryAuditedCount += memAuditRes.auditedCount || 0
+        memoryCorrectedCount += memAuditRes.correctedCount || 0
+        memorySupersededCount += memAuditRes.supersededCount || 0
+      }
+    }
+
     if (enableWiki) {
       if (hasOwnSession && sessOpt) {
         const wSess = await compileTopicWikiPass(deps, { rootId, vaultScope: 'session', targetOpt: sessOpt, minClusterSize: wikiMinCluster }).catch(() => null)
@@ -1598,25 +1746,69 @@ export async function runManagedDreamRoam(
       const pGlob = pruneBloatedCabinetPass({ rootId, vaultScope: 'global', targetOpt: globOpt, softLimit: activeSoftLimit })
       prunedCount += pGlob.prunedCount || 0
     }
+    if (enableConsolidate) {
+      if (hasOwnSession && sessOpt) {
+        const cSess = await consolidateCabinetDossiersPass(deps, {
+          rootId,
+          vaultScope: 'session',
+          targetOpt: sessOpt,
+          minGroupSize: consolidationMinGroup,
+          maxGroupSize: consolidationMaxGroup,
+        }).catch(() => null)
+        if (cSess) {
+          consolidatedGroups += cSess.consolidatedGroups || 0
+          consolidatedSourceCount += cSess.consolidatedSourceCount || 0
+        }
+      }
+      const cGlob = await consolidateCabinetDossiersPass(deps, {
+        rootId,
+        vaultScope: 'global',
+        targetOpt: globOpt,
+        minGroupSize: consolidationMinGroup,
+        maxGroupSize: consolidationMaxGroup,
+      }).catch(() => null)
+      if (cGlob) {
+        consolidatedGroups += cGlob.consolidatedGroups || 0
+        consolidatedSourceCount += cGlob.consolidatedSourceCount || 0
+      }
+      const cMem = await consolidateBuiltinMemoriesPass({
+        customDir: resolvedMemDir,
+        projectKey,
+        minGroupSize: consolidationMinGroup,
+        maxGroupSize: consolidationMaxGroup,
+      }).catch(() => null)
+      if (cMem) {
+        memoryConsolidatedGroups += cMem.consolidatedGroups || 0
+      }
+    }
 
     try {
       void notifyDreamOrIdleAsync(extCfgDream, {
         sessionId: rootId,
         workspaceCwd: (globOpt && globOpt.cwd) || '',
-        projectKey: resolveProjectKey((globOpt && globOpt.cwd) || ''),
+        projectKey,
         reason: 'dream_roam',
       })
     } catch {}
+    const totalAuditMutated = supersededCount + correctedCount + memoryCorrectedCount + memorySupersededCount
     return {
       ok: true,
-      roamed: sessionProcessed + globalProcessed + voiceProcessed + supersededCount + wikiCompiledCount + prunedCount,
+      roamed: sessionProcessed + globalProcessed + voiceProcessed + totalAuditMutated + wikiCompiledCount + prunedCount + consolidatedGroups + memoryConsolidatedGroups,
       sessionProcessed,
       globalProcessed,
       voiceProcessed,
       auditedCount,
-      supersededCount,
+      supersededCount: supersededCount + correctedCount,
+      correctedCount,
+      globalAuditedCount,
+      memoryAuditedCount,
+      memoryCorrectedCount,
+      memorySupersededCount,
       wikiCompiledCount,
       prunedCount,
+      consolidatedGroups,
+      consolidatedSourceCount,
+      memoryConsolidatedGroups,
       ...(voiceDigest ? { voiceDigest } : {}),
     }
   } finally {

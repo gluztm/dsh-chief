@@ -546,11 +546,11 @@ try {
   const EXPECTED_SAFETY_MD5_MAP = {
     'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
     'src/server/safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
-    'src/server/safety/command-analyzer.js': 'e8756b7ef41d94ba219f762b7563f014',
-    'src/server/safety/guard-walls.js': '0eba862d8e2571fa5a89970f61d35363',
+    'src/server/safety/command-analyzer.js': '9660261e4a8cc5c0d8ddaa9b1206966e',
+    'src/server/safety/guard-walls.js': 'e4f9df1e0c77da099263e037bdbbcab8',
     'src/server/safety/index.js': '3c9661bd7e281b911413493982a71cce',
-    'src/server/safety/invariant-guards.js': 'a542490e1dd1456b837eb78c4d638689',
-    'src/server/safety/path-guard.js': 'b480219776335b5f9b35ebe3686fc023',
+    'src/server/safety/invariant-guards.js': '77b40d11322c0c72630a022e0206f1dc',
+    'src/server/safety/path-guard.js': 'c01c8a7471b214fe6015e9ea9e018468',
     'src/server/safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
     'src/server/safety/policy-plugin.js': 'f24fff12e577effa2cd99f3db38219a1',
     'src/server/safety/tool-gate.js': '04a64665a08b87ea24d0575afb5a0a3e',
@@ -570,13 +570,15 @@ try {
     'cui-chief-onb-meta',
     'CuiMarkdownBody',
     'data-cui-md',
+    'cuiMdHighlightCode',
+    'cuiMdRenderLatex',
   ]) {
     assert.ok(clientBundle.includes(marker), `Q5 client.js missing required marker: ${marker}`)
   }
 
   const archDoc = fs.readFileSync(path.join(PKG, 'docs/ARCHITECTURE.md'), 'utf8')
   const pkgVerNow = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8')).version
-  for (const expectedText of ['77 个后端模块', '38 条', '93 模块', pkgVerNow, 'blocker-bar', 'markdown']) {
+  for (const expectedText of ['83 个后端模块', '38 条', '93 模块', pkgVerNow, 'blocker-bar', 'markdown']) {
     assert.ok(archDoc.includes(expectedText), `Q5 docs/ARCHITECTURE.md missing synced fact: ${expectedText}`)
   }
 
@@ -682,7 +684,73 @@ try {
     })
     assert.ok(findNode(docsTree, n => n.props && n.props['data-cui-md'] === '1'), `Q6 CuiDocsListRenderer (${themeKey}) renders CuiMarkdownBody`)
   }
-  console.log('[Q6 PASS] Native Markdown parser, H1 dedupe, XSS guard, code tolerance & 4-theme doc render verified')
+
+  // Q6b: Syntax highlighting across languages + MathML LaTeX rendering & safety guards
+  const hlJs = markdownMod.cuiMdHighlightCode('const count = 42 // hi\nfn("ok")', 'js')
+  assert.ok(hlJs.some(t => t.type === 'kw' && t.text === 'const'), 'Q6b JS keyword highlighted')
+  assert.ok(hlJs.some(t => t.type === 'num' && t.text === '42'), 'Q6b JS number highlighted')
+  assert.ok(hlJs.some(t => t.type === 'com' && t.text.includes('// hi')), 'Q6b JS comment highlighted')
+  assert.ok(hlJs.some(t => t.type === 'fn' && t.text === 'fn'), 'Q6b JS function call highlighted')
+  assert.ok(hlJs.some(t => t.type === 'str' && t.text === '"ok"'), 'Q6b JS string highlighted')
+
+  const hlJson = markdownMod.cuiMdHighlightCode('{"port": 8787, "ok": true}', 'json')
+  assert.ok(hlJson.some(t => t.type === 'prop' && t.text === '"port"'), 'Q6b JSON property key highlighted')
+  assert.ok(hlJson.some(t => t.type === 'kw' && t.text === 'true'), 'Q6b JSON boolean keyword highlighted')
+
+  const hlDiff = markdownMod.cuiMdHighlightCode('@@ -1,2 +1,2 @@\n-old\n+new', 'diff')
+  assert.ok(hlDiff.some(t => t.type === 'meta') && hlDiff.some(t => t.type === 'del') && hlDiff.some(t => t.type === 'add'), 'Q6b Diff lines highlighted')
+
+  const richDoc = [
+    '行内公式 $E = mc^2$ 与 \\(\\alpha + \\beta\\)，以及防误判：价格 $50 到 $100，路径 $HOME，反引号 `$x$`。',
+    '',
+    '$$',
+    '\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}',
+    '$$',
+    '',
+    '\\[\\sum_{i=1}^{n} i^2\\]',
+    '',
+    '```math',
+    '\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}',
+    '```',
+    '',
+    '```python',
+    '# comment\ndef solve(x):\n    return "ok"\n```',
+    '',
+    '```latex',
+    'f(x) = \\begin{cases} x & x \\ge 0 \\\\ -x & x < 0 \\end{cases}',
+    '```',
+  ].join('\n')
+
+  const richTree = markdownMod.CuiMarkdownBody({ text: richDoc, allowRawToggle: true })
+  const mathElements = collectNodes(richTree, n => n.type === 'math')
+  assert.equal(mathElements.length, 6, `Q6b expected 6 <math> elements (2 inline + 4 block) and zero false money matches, got ${mathElements.length}`)
+  assert.ok(collectNodes(richTree, n => n.type === 'mfrac').length >= 1, 'Q6b renders <mfrac>')
+  assert.ok(collectNodes(richTree, n => n.type === 'msqrt').length >= 1, 'Q6b renders <msqrt>')
+  assert.ok(collectNodes(richTree, n => n.type === 'msup').length >= 1, 'Q6b renders <msup>')
+  assert.ok(collectNodes(richTree, n => n.type === 'munderover' || n.type === 'msubsup').length >= 1, 'Q6b renders sum limits')
+  assert.ok(collectNodes(richTree, n => n.type === 'mtable').length >= 2, 'Q6b renders matrix & cases <mtable>')
+  assert.ok(collectNodes(richTree, n => n.type === 'code' && n.props?.['data-highlighted'] === '1').length >= 1, 'Q6b renders data-highlighted code block')
+  assert.ok(collectNodes(richTree, n => n.type === 'span' && n.props?.className === 'cui-hl-kw').length >= 1, 'Q6b renders .cui-hl-kw token')
+
+  const moneyOnlyTree = markdownMod.CuiMarkdownBody({ text: '预算从 $50 到 $100，变量 $HOME 和 \\$10 原样。' })
+  assert.equal(collectNodes(moneyOnlyTree, n => n.type === 'math').length, 0, 'Q6b never misparses currency or escaped dollar as MathML')
+
+  const xssMathTree = markdownMod.CuiMarkdownBody({ text: '$$\\text{<img src=x onerror=alert(1)>}$$' })
+  const xssTxt = nodeText(xssMathTree)
+  assert.ok(xssTxt.includes('<img'), 'Q6b preserves XSS payload safely inside text node without HTML injection')
+  assert.equal(collectNodes(xssMathTree, n => n.type === 'img').length, 0, 'Q6b never creates raw HTML element from LaTeX text')
+
+  // Q6c: commonMod.renderStructuredText integrates code highlighting & LaTeX
+  const advRichTree = commonMod.renderStructuredText('修复如下：\n\n```js\nconst ok = true\n```\n\n公式：$$x^2 + y^2 = r^2$$')
+  assert.ok(findNode(advRichTree, n => n.props && n.props['data-cui-md'] === '1'), 'Q6c renderStructuredText delegates block code/math to CuiMarkdownBody')
+  assert.ok(collectNodes(advRichTree, n => n.type === 'math').length === 1, 'Q6c renderStructuredText renders MathML')
+  assert.ok(collectNodes(advRichTree, n => n.type === 'span' && n.props?.className === 'cui-hl-kw').length >= 1, 'Q6c renderStructuredText renders syntax highlight')
+
+  const advInlineTree = commonMod.renderStructuredText('【结论】复杂度为 $O(n \\log n)$，详见 `markdown.js`。')
+  assert.ok(collectNodes(advInlineTree, n => n.type === 'math').length === 1, 'Q6c structured KV bullet supports inline LaTeX')
+  assert.ok(collectNodes(advInlineTree, n => n.type === 'code' && n.props?.className === 'cui-md-code').length === 1, 'Q6c structured KV bullet supports inline code')
+
+  console.log('[Q6 PASS] Native Markdown parser, syntax highlighting, MathML LaTeX, XSS guard & 4-theme doc render verified')
   console.log('V250_PRODUCTIVITY_POLISH_GATE OK (checks=Q1-Q6)')
 } catch (err) {
   console.error('V250_PRODUCTIVITY_POLISH_GATE FAILED:', err)

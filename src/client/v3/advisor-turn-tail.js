@@ -104,10 +104,10 @@ export function ensureAdvisorTailStyle() {
 }
 .cui-adv-tail[data-variant="panel"] {
   margin: 0;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border-color: var(--cui-border, var(--dnb-border, rgba(128, 138, 156, 0.24)));
-  background: var(--cui-surface-2, var(--dnb-card, rgba(128, 140, 160, 0.08)));
+  padding: 5px 9px;
+  border-radius: 8px;
+  border-color: var(--cui-border, var(--dnb-border, rgba(128, 138, 156, 0.22)));
+  background: transparent;
 }
 .cui-adv-tail[data-variant="panel"][data-status="running"] {
   border-color: var(--cui-accent, var(--dnb-accent, #56b4d3));
