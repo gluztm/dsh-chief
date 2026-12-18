@@ -15925,11 +15925,11 @@ window.__ModuleLoader__.load({
         transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
       }
       .dnb-liquid-membrane[data-dual="0"] {
-        max-width: 440px;
+        max-width: 100%;
         width: 100%;
         margin: 0 auto;
         background:
-          radial-gradient(260px 140px at 50% 45%, rgba(56, 189, 248, 0.15), transparent 74%),
+          radial-gradient(280px 140px at 50% 42%, rgba(56, 189, 248, 0.14), transparent 74%),
           rgba(12, 23, 40, 0.58);
       }
       .dnb-liquid-membrane[data-locked="1"] {
@@ -15972,26 +15972,58 @@ window.__ModuleLoader__.load({
         flex-wrap: wrap;
       }
 
-      /* Central Floating Coordinator Pill */
+      /* Central Floating Dual Coordinator Hubs (Chief x Advisor) */
       .dnb-liquid-hub-wrap {
         position: relative;
         z-index: 4;
         display: flex;
+        align-items: center;
         justify-content: center;
+        gap: 10px;
+        flex-wrap: wrap;
         margin-bottom: 0;
       }
       .dnb-liquid-hub {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 4px 12px;
+        gap: 5px;
+        padding: 4px 9px;
         border-radius: 999px;
         corner-shape: round;
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
         background: rgba(14, 26, 46, 0.94);
         border: 1px solid rgba(103, 232, 249, 0.50);
         box-shadow: 0 3px 12px rgba(14, 165, 233, 0.18);
+        font: inherit;
+        color: var(--dnb-text);
+        cursor: pointer;
+        max-width: calc(50% - 6px);
+        min-width: 0;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+      }
+      .dnb-liquid-hub:hover {
+        border-color: rgba(125, 211, 252, 0.85);
+        box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+      }
+      .dnb-liquid-advisor-hub {
+        background: rgba(24, 22, 48, 0.94);
+        border-color: rgba(167, 139, 250, 0.48);
+        box-shadow: 0 3px 12px rgba(139, 92, 246, 0.16);
+      }
+      .dnb-liquid-advisor-hub:hover {
+        border-color: rgba(196, 181, 253, 0.85);
+        box-shadow: 0 4px 14px rgba(167, 139, 250, 0.28);
+      }
+      .dnb-liquid-advisor-hub[data-explicit="1"] {
+        border-color: rgba(167, 139, 250, 0.72);
+        background: linear-gradient(135deg, rgba(35, 26, 68, 0.95), rgba(20, 24, 48, 0.95));
+      }
+      .dnb-liquid-advisor-hub[data-busy="1"] {
+        border-color: rgba(196, 181, 253, 0.9);
+        box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.26), 0 4px 14px rgba(139, 92, 246, 0.34);
+      }
+      .dnb-liquid-hub[data-off="1"] {
+        opacity: 0.65;
+        border-style: dashed;
       }
       .dnb-liquid-hub[data-locked="1"] {
         background: rgba(26, 25, 38, 0.95);
@@ -16008,13 +16040,40 @@ window.__ModuleLoader__.load({
         color: #fbbf24;
       }
       .dnb-liquid-hub-name {
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 700;
         color: var(--dnb-text);
+        white-space: nowrap;
+      }
+      .dnb-liquid-hub-model {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: #7dd3fc;
+        max-width: 96px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .dnb-liquid-advisor-hub .dnb-liquid-hub-model {
+        color: #ddd6fe;
+      }
+      .dnb-liquid-hub-badge {
+        font-size: 9.5px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: rgba(56, 189, 248, 0.14);
+        color: #7dd3fc;
+        white-space: nowrap;
+      }
+      .dnb-liquid-hub-badge[data-role="advisor"] {
+        background: rgba(167, 139, 250, 0.16);
+        color: #ddd6fe;
       }
       .dnb-liquid-hub-meta {
-        font-size: 11px;
+        font-size: 10.5px;
         color: var(--dnb-text-3);
+        white-space: nowrap;
       }
       .dnb-liquid-run-badge {
         font-size: 10px;
@@ -16083,38 +16142,310 @@ window.__ModuleLoader__.load({
         flex-shrink: 1;
       }
 
-      /* Left Primary Lead Core & Satellite Pearls */
+      /* Left Primary Lead Core & Rich Visual Subagent Grid */
       .dnb-liquid-lead-cluster {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 10px;
+        gap: 0;
+        width: 100%;
         max-width: 100%;
       }
       .dnb-liquid-lead-cluster[data-dual="1"] {
         align-items: flex-start;
-        max-width: 286px;
+        max-width: 390px;
       }
       .dnb-liquid-lead-cluster[data-dual="1"] .dnb-liquid-satellites {
         justify-content: flex-start;
         padding-left: 6px;
       }
       .dnb-liquid-lead-orb {
-        display: inline-flex;
+        display: flex;
+        flex-direction: column;
         align-items: center;
-        gap: 7px;
-        padding: 7px 12px 7px 11px;
-        border-radius: 999px;
+        gap: 5px;
+        padding: 8px 14px;
+        border-radius: 16px;
         corner-shape: round;
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
         background:
           radial-gradient(ellipse 80% 50% at 25% 0%, rgba(56, 189, 248, 0.24), transparent 72%),
-          rgba(15, 29, 48, 0.84);
+          rgba(15, 29, 48, 0.88);
         border: 1.5px solid rgba(56, 189, 248, 0.62);
         box-shadow:
           inset 0 1px 0 rgba(224, 242, 254, 0.24),
           0 6px 18px rgba(14, 165, 233, 0.18);
+      }
+      .dnb-liquid-lead-top {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .dnb-liquid-lead-metrics {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        font-size: 10px;
+        color: var(--dnb-text-2);
+      }
+      .dnb-squad-model-tag {
+        font-size: 10px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: rgba(56, 189, 248, 0.14);
+        color: #bae6fd;
+        white-space: nowrap;
+      }
+      .dnb-squad-metric-chip {
+        padding: 1px 5px;
+        border-radius: 6px;
+        background: rgba(148, 163, 184, 0.12);
+        color: var(--dnb-text-2);
+        white-space: nowrap;
+      }
+      .dnb-squad-lead-ctx {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 10px;
+        font-weight: 600;
+        color: #7dd3fc;
+      }
+      .dnb-squad-sub-section {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .dnb-squad-tree-stem {
+        width: 1.5px;
+        height: 12px;
+        background: linear-gradient(180deg, rgba(56, 189, 248, 0.65), rgba(148, 163, 184, 0.25));
+      }
+      .dnb-squad-sub-toolbar {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 5px 8px;
+        border-radius: 10px;
+        background: rgba(15, 27, 45, 0.62);
+        border: 1px solid rgba(125, 211, 252, 0.18);
+        font-size: 10.5px;
+      }
+      .dnb-squad-sub-summary {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .dnb-squad-sub-count {
+        font-weight: 700;
+        color: var(--dnb-text);
+      }
+      .dnb-squad-sub-stat {
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10px;
+        background: rgba(148, 163, 184, 0.14);
+        color: var(--dnb-text-2);
+        white-space: nowrap;
+      }
+      .dnb-squad-sub-stat[data-tone="run"] {
+        background: rgba(16, 185, 129, 0.18);
+        color: #6ee7b7;
+      }
+      .dnb-squad-sub-stat[data-tone="warn"] {
+        background: rgba(245, 158, 11, 0.18);
+        color: #fcd34d;
+      }
+      .dnb-squad-sub-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .dnb-squad-filter-btn {
+        padding: 2px 7px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        background: transparent;
+        color: var(--dnb-text-2);
+        font: inherit;
+        font-size: 10px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+      }
+      .dnb-squad-filter-btn:hover {
+        border-color: rgba(125, 211, 252, 0.5);
+        color: var(--dnb-text);
+      }
+      .dnb-squad-filter-btn[data-active="1"] {
+        border-color: rgba(56, 189, 248, 0.65);
+        background: rgba(56, 189, 248, 0.18);
+        color: #bae6fd;
+      }
+      .dnb-squad-sub-empty {
+        padding: 10px;
+        font-size: 11px;
+        color: var(--dnb-text-3);
+      }
+      .dnb-squad-sub-grid {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+        gap: 7px;
+      }
+      .dnb-squad-sub-card {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 7px 8px;
+        border-radius: 10px;
+        background: linear-gradient(180deg, rgba(18, 30, 50, 0.86) 0%, rgba(13, 23, 40, 0.92) 100%);
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-left: 2.5px solid var(--sub-accent, #38bdf8);
+        transition: border-color 0.16s ease, box-shadow 0.16s ease;
+      }
+      .dnb-squad-sub-card:hover {
+        border-color: var(--sub-border, rgba(125, 211, 252, 0.5));
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+      }
+      .dnb-squad-sub-card[data-running="1"] {
+        border-color: rgba(52, 211, 153, 0.55);
+        box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.18);
+      }
+      .dnb-squad-sub-card[data-hot="1"] {
+        border-color: rgba(245, 158, 11, 0.65);
+        border-left-color: #f59e0b;
+        background: linear-gradient(180deg, rgba(44, 30, 16, 0.84) 0%, rgba(22, 20, 30, 0.92) 100%);
+      }
+      .dnb-squad-sub-card-hd {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+      }
+      .dnb-squad-sub-id {
+        font-size: 9px;
+        font-weight: 800;
+        padding: 1px 4.5px;
+        border-radius: 5px;
+        background: var(--sub-bg, rgba(56, 189, 248, 0.16));
+        color: var(--sub-accent, #7dd3fc);
+        flex-shrink: 0;
+      }
+      .dnb-squad-sub-name {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--dnb-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        flex: 1;
+        min-width: 0;
+      }
+      .dnb-squad-sub-desc {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        font-size: 10px;
+        color: var(--dnb-text-2);
+      }
+      .dnb-squad-sub-model {
+        font-size: 9.5px;
+        font-weight: 600;
+        padding: 0 4px;
+        border-radius: 4px;
+        background: rgba(148, 163, 184, 0.16);
+        color: #cbd5e1;
+        white-space: nowrap;
+        flex-shrink: 0;
+        max-width: 78px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .dnb-squad-sub-role {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        opacity: 0.88;
+      }
+      .dnb-squad-sub-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: 9.5px;
+        color: var(--dnb-text-3);
+      }
+      .dnb-squad-sub-metrics {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+      }
+      .dnb-squad-hot-tag {
+        color: #fbbf24;
+        font-weight: 700;
+      }
+      .dnb-squad-sub-ctx {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+        font-weight: 600;
+        color: var(--dnb-text-2);
+      }
+      .dnb-squad-sub-bar {
+        display: inline-block;
+        width: 28px;
+        height: 3.5px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.22);
+        overflow: hidden;
+      }
+      .dnb-squad-sub-bar-fill {
+        display: block;
+        height: 100%;
+        border-radius: 999px;
+        background: #38bdf8;
+      }
+      .dnb-squad-sub-bar-fill[data-level="warn"] {
+        background: #f59e0b;
+      }
+      .dnb-squad-sub-bar-fill[data-level="crit"] {
+        background: #ef4444;
+      }
+      .dnb-squad-sub-more-btn {
+        padding: 3px 12px;
+        border-radius: 999px;
+        border: 1px dashed rgba(125, 211, 252, 0.36);
+        background: rgba(15, 27, 45, 0.56);
+        color: #bae6fd;
+        font: inherit;
+        font-size: 10.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: border-color 0.14s ease, background 0.14s ease;
+      }
+      .dnb-squad-sub-more-btn:hover {
+        border-color: rgba(125, 211, 252, 0.7);
+        background: rgba(20, 38, 62, 0.78);
       }
       .dnb-liquid-lead-orb[data-running="1"] {
         box-shadow:
@@ -17116,6 +17447,83 @@ window.__ModuleLoader__.load({
       html[data-ds-theme-source="light"] .dnb-liquid-hub[data-working="1"] {
         --dnb-glow-ring-min: 0 3px 10px rgba(2, 132, 199, 0.10);
         --dnb-glow-ring-max: 0 0 12px rgba(2, 132, 199, 0.22);
+      }
+      html[data-ds-theme-source="light"] .dnb-liquid-hub,
+      html[data-ds-theme="light"] .dnb-liquid-hub,
+      [data-ds-theme-source="light"] .dnb-liquid-hub {
+        background: rgba(255, 255, 255, 0.94);
+        border-color: rgba(14, 165, 233, 0.36);
+      }
+      html[data-ds-theme-source="light"] .dnb-liquid-advisor-hub,
+      html[data-ds-theme="light"] .dnb-liquid-advisor-hub,
+      [data-ds-theme-source="light"] .dnb-liquid-advisor-hub {
+        background: rgba(248, 245, 255, 0.96);
+        border-color: rgba(139, 92, 246, 0.38);
+      }
+      html[data-ds-theme-source="light"] .dnb-liquid-hub-model,
+      html[data-ds-theme="light"] .dnb-liquid-hub-model,
+      [data-ds-theme-source="light"] .dnb-liquid-hub-model {
+        color: #0369a1;
+      }
+      html[data-ds-theme-source="light"] .dnb-liquid-advisor-hub .dnb-liquid-hub-model,
+      html[data-ds-theme="light"] .dnb-liquid-advisor-hub .dnb-liquid-hub-model,
+      [data-ds-theme-source="light"] .dnb-liquid-advisor-hub .dnb-liquid-hub-model {
+        color: #6d28d9;
+      }
+      html[data-ds-theme-source="light"] .dnb-liquid-hub-badge,
+      html[data-ds-theme="light"] .dnb-liquid-hub-badge,
+      [data-ds-theme-source="light"] .dnb-liquid-hub-badge {
+        background: rgba(14, 165, 233, 0.12);
+        color: #0369a1;
+      }
+      html[data-ds-theme-source="light"] .dnb-liquid-hub-badge[data-role="advisor"],
+      html[data-ds-theme="light"] .dnb-liquid-hub-badge[data-role="advisor"],
+      [data-ds-theme-source="light"] .dnb-liquid-hub-badge[data-role="advisor"] {
+        background: rgba(139, 92, 246, 0.12);
+        color: #6d28d9;
+      }
+      html[data-ds-theme-source="light"] .dnb-squad-sub-toolbar,
+      html[data-ds-theme="light"] .dnb-squad-sub-toolbar,
+      [data-ds-theme-source="light"] .dnb-squad-sub-toolbar {
+        background: rgba(241, 245, 249, 0.92);
+        border-color: rgba(148, 163, 184, 0.34);
+      }
+      html[data-ds-theme-source="light"] .dnb-squad-filter-btn[data-active="1"],
+      html[data-ds-theme="light"] .dnb-squad-filter-btn[data-active="1"],
+      [data-ds-theme-source="light"] .dnb-squad-filter-btn[data-active="1"] {
+        background: rgba(14, 165, 233, 0.14);
+        color: #0369a1;
+      }
+      html[data-ds-theme-source="light"] .dnb-squad-sub-card,
+      html[data-ds-theme="light"] .dnb-squad-sub-card,
+      [data-ds-theme-source="light"] .dnb-squad-sub-card {
+        background: rgba(255, 255, 255, 0.96);
+        border-color: rgba(148, 163, 184, 0.32);
+      }
+      html[data-ds-theme-source="light"] .dnb-squad-sub-card[data-hot="1"],
+      html[data-ds-theme="light"] .dnb-squad-sub-card[data-hot="1"],
+      [data-ds-theme-source="light"] .dnb-squad-sub-card[data-hot="1"] {
+        background: rgba(255, 251, 235, 0.98);
+        border-color: rgba(245, 158, 11, 0.55);
+      }
+      html[data-ds-theme-source="light"] .dnb-squad-sub-model,
+      html[data-ds-theme="light"] .dnb-squad-sub-model,
+      [data-ds-theme-source="light"] .dnb-squad-sub-model {
+        background: rgba(226, 232, 240, 0.8);
+        color: #334155;
+      }
+      html[data-ds-theme-source="light"] .dnb-squad-model-tag,
+      html[data-ds-theme="light"] .dnb-squad-model-tag,
+      [data-ds-theme-source="light"] .dnb-squad-model-tag {
+        background: rgba(14, 165, 233, 0.12);
+        color: #0369a1;
+      }
+      html[data-ds-theme-source="light"] .dnb-squad-sub-more-btn,
+      html[data-ds-theme="light"] .dnb-squad-sub-more-btn,
+      [data-ds-theme-source="light"] .dnb-squad-sub-more-btn {
+        background: rgba(241, 245, 249, 0.92);
+        color: #0369a1;
+        border-color: rgba(14, 165, 233, 0.34);
       }
       html[data-ds-theme-source="light"] .dnb-liquid-ally-pill[data-running="1"][data-tier="harness"][data-provider="codex"] .dnb-brand-badge {
         --dnb-glow-soft: rgba(2, 132, 199, 0.18);
@@ -62801,15 +63209,67 @@ window.__ModuleLoader__.load({
       return n
     }
 
-    function computeLiquidLinks(stageEl, hubEl, leadEl, allyElsMap, allies, linkActivity = {}) {
+    const SUBAGENT_ACCENT_PALETTE = [
+      { dot: '#34d399', bg: 'rgba(16, 185, 129, 0.14)', border: 'rgba(52, 211, 153, 0.42)', text: '#6ee7b7' },
+      { dot: '#a78bfa', bg: 'rgba(167, 139, 250, 0.14)', border: 'rgba(167, 139, 250, 0.42)', text: '#c4b5fd' },
+      { dot: '#fbbf24', bg: 'rgba(245, 158, 11, 0.14)', border: 'rgba(251, 191, 36, 0.44)', text: '#fcd34d' },
+      { dot: '#38bdf8', bg: 'rgba(56, 189, 248, 0.14)', border: 'rgba(56, 189, 248, 0.42)', text: '#7dd3fc' },
+      { dot: '#f472b6', bg: 'rgba(244, 114, 182, 0.14)', border: 'rgba(244, 114, 182, 0.42)', text: '#f9a8d4' },
+      { dot: '#60a5fa', bg: 'rgba(96, 165, 250, 0.14)', border: 'rgba(96, 165, 250, 0.42)', text: '#93c5fd' },
+      { dot: '#fb923c', bg: 'rgba(251, 146, 60, 0.14)', border: 'rgba(251, 146, 60, 0.42)', text: '#fdba74' },
+      { dot: '#2dd4bf', bg: 'rgba(45, 212, 191, 0.14)', border: 'rgba(45, 212, 191, 0.42)', text: '#5eead4' },
+    ]
+
+    function formatCompactTokens(val) {
+      const n = Number(val || 0)
+      if (!Number.isFinite(n) || n <= 0) return ''
+      if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+      if (n >= 1000) return `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1).replace(/\.0$/, '')}k`
+      return String(Math.round(n))
+    }
+
+    function formatCompactDuration(ms) {
+      const n = Number(ms || 0)
+      if (!Number.isFinite(n) || n < 1000) return ''
+      const sec = Math.round(n / 1000)
+      if (sec < 60) return `${sec}s`
+      const min = Math.floor(sec / 60)
+      const remSec = sec % 60
+      if (min < 60) return remSec > 0 ? `${min}m${remSec}s` : `${min}m`
+      const hr = Math.floor(min / 60)
+      const remMin = min % 60
+      return remMin > 0 ? `${hr}h${remMin}m` : `${hr}h`
+    }
+
+    function computeLiquidLinks(stageEl, hubEl, advisorEl, leadEl, allyElsMap, allies, linkActivity = {}) {
       if (!stageEl || !hubEl || !leadEl) return { w: 0, h: 0, links: [] }
       const sRect = stageEl.getBoundingClientRect()
       const hRect = hubEl.getBoundingClientRect()
       const lRect = leadEl.getBoundingClientRect()
       if (!sRect.width || !sRect.height || !hRect.width || !lRect.width) return { w: 0, h: 0, links: [] }
 
-      const hubCx = hRect.left - sRect.left + hRect.width / 2
-      const hubBottomY = hRect.bottom - sRect.top
+      const hubBox = {
+        left: hRect.left - sRect.left,
+        right: hRect.right - sRect.left,
+        top: hRect.top - sRect.top,
+        bottom: hRect.bottom - sRect.top,
+        cx: hRect.left - sRect.left + hRect.width / 2,
+        cy: hRect.top - sRect.top + hRect.height / 2,
+      }
+      const hubCx = hubBox.cx
+      const hubBottomY = hubBox.bottom
+      const aRect = advisorEl ? advisorEl.getBoundingClientRect() : null
+      const advBox = aRect && aRect.width > 0
+        ? {
+            left: aRect.left - sRect.left,
+            right: aRect.right - sRect.left,
+            top: aRect.top - sRect.top,
+            bottom: aRect.bottom - sRect.top,
+            cx: aRect.left - sRect.left + aRect.width / 2,
+            cy: aRect.top - sRect.top + aRect.height / 2,
+          }
+        : null
+
       const leadBox = {
         left: lRect.left - sRect.left,
         right: lRect.right - sRect.left,
@@ -62873,23 +63333,58 @@ window.__ModuleLoader__.load({
       const topAlly = allyBoxes.length > 0 ? allyBoxes[0] : null
       const isStacked = Boolean(topAlly && topAlly.top > leadBox.bottom + 4 && topAlly.left <= leadBox.right + 18)
 
+      if (advBox && !linkActivity.advisorOff) {
+        if (advBox.left > hubBox.right + 8 && Math.abs(advBox.cy - hubBox.cy) < 28) {
+          const yMid = Math.round((hubBox.cy + advBox.cy) / 2)
+          const x1 = hubBox.right + 3
+          const x2 = advBox.left - 3
+          links.push({
+            id: 'hub-advisor',
+            kind: 'advisor',
+            d: `M ${x1.toFixed(1)} ${yMid.toFixed(1)} L ${x2.toFixed(1)} ${yMid.toFixed(1)}`,
+            x1,
+            y1: yMid,
+            x2,
+            y2: yMid,
+            mx: (x1 + x2) / 2,
+            my: yMid,
+            color: '#a78bfa',
+            dashed: true,
+            label: linkActivity.advisorActive ? '把关中' : ((x2 - x1) >= 24 ? '复核' : ''),
+            active: Boolean(linkActivity.advisorActive),
+          })
+        }
+        addCurve(
+          'advisor-lead',
+          'advisor',
+          { x: advBox.cx, y: advBox.bottom },
+          { x: Math.min(leadBox.right - 14, leadBox.cx + (advBox.cx > leadBox.cx ? 36 : 16)), y: leadBox.top - 2 },
+          '#a78bfa',
+          true,
+          '把关',
+          Boolean(linkActivity.advisorActive),
+        )
+      }
+
       addCurve(
         'hub-lead',
         'primary',
-        { x: (hasAllies && !isStacked) ? hubCx - 24 : hubCx, y: hubBottomY },
-        { x: leadBox.cx, y: leadBox.top - 2 },
+        { x: (hasAllies && !isStacked) ? hubCx - 16 : hubCx, y: hubBottomY },
+        { x: advBox && !linkActivity.advisorOff ? Math.max(leadBox.left + 14, leadBox.cx - 24) : leadBox.cx, y: leadBox.top - 2 },
         '#38bdf8',
         false,
-        hasAllies ? '主控' : '',
+        (hasAllies || (advBox && !linkActivity.advisorOff)) ? '主控' : '',
         Boolean(linkActivity.hubLead),
       )
 
       if (topAlly) {
+        const allyOriginX = advBox && !linkActivity.advisorOff ? Math.max(hubCx + 10, advBox.cx - 10) : hubCx + 24
+        const allyOriginY = advBox && !linkActivity.advisorOff && advBox.cy >= hubBottomY - 6 ? advBox.bottom : hubBottomY
         if (!isStacked) {
           addCurve(
             `hub-${topAlly.uid}`,
             topAlly.kind,
-            { x: hubCx + 24, y: hubBottomY },
+            { x: allyOriginX, y: allyOriginY },
             { x: topAlly.cx, y: topAlly.top - 2 },
             topAlly.color,
             topAlly.kind === 'harness',
@@ -63174,6 +63669,10 @@ window.__ModuleLoader__.load({
       const [expandedMailIds, setExpandedMailIds] = React.useState({})
       const [archivedDrawerOpen, setArchivedDrawerOpen] = React.useState(false)
       const [retireBusyKey, setRetireBusyKey] = React.useState('')
+      const [subFilter, setSubFilter] = React.useState('all')
+      const [subViewMode, setSubViewMode] = React.useState('cards')
+      const [subExpanded, setSubExpanded] = React.useState(false)
+      const [showArchivedInGraph, setShowArchivedInGraph] = React.useState(false)
 
       const handleRefreshDock = async (e) => {
         if (e && typeof e.stopPropagation === 'function') e.stopPropagation()
@@ -63188,6 +63687,7 @@ window.__ModuleLoader__.load({
 
       const stageRef = React.useRef(null)
       const hubRef = React.useRef(null)
+      const advisorRef = React.useRef(null)
       const leadRef = React.useRef(null)
       const allyClusterRef = React.useRef(null)
       const dragPayloadRef = React.useRef(null)
@@ -63248,10 +63748,46 @@ window.__ModuleLoader__.load({
       const hostTeamAlerts = Array.isArray(hostTeamSummary && hostTeamSummary.alerts) ? hostTeamSummary.alerts : []
       const hostTeamWarnAlerts = hostTeamAlerts.filter(a => a && (a.severity === 'warn' || a.severity === 'error'))
       const showHostTeamBridge = Boolean(hostTeamSummary && (hostTeamCounts.total > 0 || hostTeamAlerts.length > 0))
+      const hotSubagentMap = new Map(
+        (Array.isArray(hostTeamSummary && hostTeamSummary.hotSubagents) ? hostTeamSummary.hotSubagents : [])
+          .filter(hItem => hItem && hItem.name)
+          .map(hItem => [String(hItem.name), hItem]),
+      )
+
+      const catalog = view.secModelsCatalog || sec.models || null
+      const followRef = (catalog && (catalog.followRef || catalog.defaultRef)) || meta.followModelRef || ''
+      const chiefRawRef = meta.modelRef || followRef || ''
+      const chiefOff = chiefRawRef === '__none__'
+      const chiefModelName = chiefOff
+        ? bi('已关闭', 'Off')
+        : (chiefRawRef ? shortModelName(chiefRawRef, catalog, true) : bi('跟随主对话', 'Follow Lead'))
+      const chiefEffortMeta = effortMeta(meta.thinkingEffort || 'auto')
+      const hasExplicitAdvisor = Boolean(meta.advisorModelRef && String(meta.advisorModelRef).trim())
+      const advisorOff = chiefOff || meta.advisorEnabled === false || meta.advisorDisabled === true
+      const advisorModelName = advisorOff
+        ? bi('已暂停', 'Paused')
+        : (hasExplicitAdvisor ? shortModelName(meta.advisorModelRef, catalog, true) : bi('跟随参谋', 'Follows Chief'))
+      const advisorEffortMeta = effortMeta(meta.advisorThinkingEffort || meta.thinkingEffort || 'auto')
+      const advConsults = meta.advisorConsults || sec.advisorConsults || null
+      const advBusyNow = Boolean(advConsults && advConsults.active)
+      const openModelSlot = (slotKey, e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation()
+        patch({
+          secModelMenuOpen: true,
+          secModelMenuSlot: slotKey,
+          secPermMenuOpen: false,
+          tacticalMenuOpen: false,
+          secPaceMenuOpen: false,
+        })
+        void loadChiefModels()
+      }
+
       const linkActivity = {
         hubLead: Boolean(chiefActiveWork || leadRunningNow || primarySubRunning),
         hubAlly: Boolean(rightAllyRunning || (chiefActiveWork && hasRightAllies)),
         leadAlly: Boolean(rightAllyRunning || (leadRunningNow && hasRightAllies)),
+        advisorActive: advBusyNow,
+        advisorOff,
       }
 
       const layoutSig = [
@@ -63260,6 +63796,11 @@ window.__ModuleLoader__.load({
         harnessWing.map(hItem => `${hItem.provider}:${hItem.running ? 1 : 0}`).join(','),
         bubbleLocked ? 'L' : 'U',
         isWorking ? 'W1' : 'W0',
+        advisorOff ? 'AO' : (advBusyNow ? 'AB' : (hasExplicitAdvisor ? 'AE' : 'AF')),
+        subFilter,
+        subViewMode,
+        subExpanded ? 'SE1' : 'SE0',
+        showArchivedInGraph ? 'AG1' : 'AG0',
         `${linkActivity.hubLead ? 1 : 0}${linkActivity.hubAlly ? 1 : 0}${linkActivity.leadAlly ? 1 : 0}`,
       ].join('|')
 
@@ -63271,6 +63812,7 @@ window.__ModuleLoader__.load({
           const next = computeLiquidLinks(
             stageRef.current,
             hubRef.current,
+            advisorRef.current,
             leadRef.current,
             allyMap,
             rightAlliesList,
@@ -63733,25 +64275,74 @@ window.__ModuleLoader__.load({
                     )
                   : null,
 
-                // Layer 2: Floating Central Coordinator Micro-Hub (cleanly separated above the membrane)
+                // Layer 2: Dual-Brain Floating Coordinator Hubs (Chief Model x Advisor Model side-by-side)
                 h(
                   'div',
                   { className: 'dnb-liquid-hub-wrap' },
                   h(
-                    'div',
+                    'button',
                     {
+                      type: 'button',
                       ref: hubRef,
                       className: 'dnb-liquid-hub',
+                      'data-cui-squad-hub': 'chief',
                       'data-locked': bubbleLocked ? '1' : '0',
                       'data-working': isWorking ? '1' : '0',
-                      title: bi('DSH 助手总调度枢纽，串联主对话、子代理、联动窗与外部 Harness', 'DSH Chief orchestrates Primary Lead, Subagents, Linked Windows & Harnesses'),
+                      'data-off': chiefOff ? '1' : '0',
+                      'data-cui-tip-title': bi('✦ 参谋模型（日常中枢）', '✦ Chief Model (Daily Hub)'),
+                      'data-cui-tip-meta': chiefRawRef || bi('默认跟随主对话', 'Follows @lead'),
+                      'data-cui-tip': bi(
+                        '负责日常巡检、多端协调、任务派单与进度梳理，串联主对话、子代理、联动窗与外部工具。点击可直接切换参谋模型。',
+                        'Orchestrates daily patrol, multi-window coordination & task dispatch. Click to switch Chief model.',
+                      ),
+                      onClick: e => openModelSlot('chief', e),
                     },
                     h('span', { className: 'dnb-liquid-hub-star' }, '✦'),
-                    h('span', { className: 'dnb-liquid-hub-name' }, bi('DSH 助手', 'DSH Chief')),
-                    h('span', { className: 'dnb-liquid-hub-meta' }, `· ${counts.total} ${bi('在编', 'in squad')}`),
+                    h('span', { className: 'dnb-liquid-hub-name' }, bi('参谋模型', 'Chief')),
+                    h('span', { className: 'dnb-liquid-hub-model' }, chiefModelName),
+                    !chiefOff
+                      ? h('span', { className: 'dnb-liquid-hub-badge' }, chiefEffortMeta.shortLabel)
+                      : null,
                     counts.running > 0
                       ? h('span', { className: 'dnb-liquid-run-badge' }, `${counts.running} ${bi('运行', 'run')}`)
                       : null,
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      ref: advisorRef,
+                      className: 'dnb-liquid-hub dnb-liquid-advisor-hub',
+                      'data-cui-squad-hub': 'advisor',
+                      'data-explicit': hasExplicitAdvisor && !advisorOff ? '1' : '0',
+                      'data-busy': advBusyNow ? '1' : '0',
+                      'data-off': advisorOff ? '1' : '0',
+                      'data-cui-tip-title': bi('🩺 顾问模型（把关复核）', '🩺 Advisor Model (Review Hub)'),
+                      'data-cui-tip-meta': advisorOff
+                        ? bi('当前已暂停', 'Paused')
+                        : (hasExplicitAdvisor
+                            ? `${bi('独立顾问 · ', 'Dedicated · ')}${meta.advisorModelRef}`
+                            : bi('未单设 · 暂跟参谋模型', 'Fallback · Same as Chief')),
+                      'data-cui-tip': bi(
+                        '与参谋模型并排坐镇：在完工终检、计划把关、连续卡死与写路径冲突时提供只读复核把关。点击可单独指定更强的顾问模型。',
+                        'Sits alongside Chief to give read-only second opinions on before_done, before_plan, stuck loops & write conflicts. Click to configure.',
+                      ),
+                      onClick: e => openModelSlot('advisor', e),
+                    },
+                    advBusyNow
+                      ? h('span', { className: 'dnb-spin-ring', style: { '--dnb-spin-size': '9px', color: '#c4b5fd' } })
+                      : h('span', { className: 'dnb-liquid-hub-star', style: { color: advisorOff ? 'var(--dnb-text-3)' : '#c4b5fd' } }, '🩺'),
+                    h('span', { className: 'dnb-liquid-hub-name' }, bi('顾问模型', 'Advisor')),
+                    h('span', { className: 'dnb-liquid-hub-model' }, advisorModelName),
+                    h(
+                      'span',
+                      { className: 'dnb-liquid-hub-badge', 'data-role': 'advisor' },
+                      advBusyNow
+                        ? bi('把关中', 'Reviewing')
+                        : (advisorOff
+                            ? bi('已关', 'Off')
+                            : (hasExplicitAdvisor ? `${bi('独立', 'Dedicated')} · ${advisorEffortMeta.shortLabel}` : bi('跟随', 'Follow'))),
+                    ),
                   ),
                 ),
 
@@ -63766,105 +64357,460 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { className: 'dnb-liquid-body', 'data-dual': hasRightAllies ? '1' : '0' },
-                    // Left Core: Lead Bubble + Close Satellite Pearls
+                    // Left Core: Lead Control Hub + Branch Tree & Visual Subagent Cards
                     primaryBranch
                       ? (() => {
                           const leadPeer = primaryBranch.raw || {}
                           const leadRunning = leadPeer.status === 'running'
                           const leadTip = leadPeer.taskTitle || leadPeer.progressSummary || leadPeer.objective || bi('当前主指挥核心会话', 'Current primary coordinator session')
+                          const leadModelLabel = leadPeer.modelRef ? shortModelName(leadPeer.modelRef, catalog, true) : ''
+                          const leadTokLabel = formatCompactTokens(leadPeer.cumulativeTokens || leadPeer.totalTokens)
+                          const leadCostLabel = Number(leadPeer.costCny) > 0 ? `¥${Number(leadPeer.costCny).toFixed(2)}` : ''
+                          const leadStepsLabel = Number(leadPeer.steps) > 0 ? `${Math.round(Number(leadPeer.steps))} ${bi('步', 'steps')}` : ''
+                          const leadPct = Math.max(0, Math.min(100, Number(leadPeer.contextPct) || 0))
+                          const allSubs = primaryBranch.children || []
+                          const subRunningCount = allSubs.filter(c => c && c.raw && c.raw.status === 'running').length
+                          const isSubHot = (sPeer) => {
+                            const nm = String((sPeer && sPeer.name) || '')
+                            if (hotSubagentMap.has(nm)) return true
+                            return Number(sPeer && sPeer.totalTokens) >= 1_000_000
+                              || Number(sPeer && sPeer.costCny) >= 1.0
+                              || Number(sPeer && sPeer.steps) >= 25
+                          }
+                          const subHotCount = allSubs.filter(c => isSubHot(c && c.raw)).length
+                          const totalSubTokens = allSubs.reduce((sum, c) => sum + (Number(c && c.raw && (c.raw.cumulativeTokens || c.raw.totalTokens)) || 0), 0)
+                          const totalSubCost = allSubs.reduce((sum, c) => sum + (Number(c && c.raw && c.raw.costCny) || 0), 0)
+                          const sortedSubs = allSubs.slice().sort((a, b) => {
+                            const ar = (a && a.raw && a.raw.status === 'running') ? 1 : 0
+                            const br = (b && b.raw && b.raw.status === 'running') ? 1 : 0
+                            if (ar !== br) return br - ar
+                            const ah = isSubHot(a && a.raw) ? 1 : 0
+                            const bh = isSubHot(b && b.raw) ? 1 : 0
+                            return bh - ah
+                          })
+                          const filteredSubs = sortedSubs.filter((c) => {
+                            const raw = (c && c.raw) || {}
+                            if (subFilter === 'running') return raw.status === 'running'
+                            if (subFilter === 'hot') return isSubHot(raw)
+                            return true
+                          })
+                          const SUB_COLLAPSE_CAP = 8
+                          const visibleSubs = subExpanded ? filteredSubs : filteredSubs.slice(0, SUB_COLLAPSE_CAP)
+                          const hiddenSubCount = Math.max(0, filteredSubs.length - visibleSubs.length)
+                          const hasLeadMetrics = Boolean(leadTokLabel || leadCostLabel || leadStepsLabel || leadPct > 0 || allSubs.length > 0)
+
                           return h(
                             'div',
                             { className: 'dnb-liquid-lead-cluster', 'data-dual': hasRightAllies ? '1' : '0' },
-                        h(
-                          'div',
-                          {
-                            ref: leadRef,
-                            className: 'dnb-liquid-lead-orb',
-                            'data-tier': 'primary',
-                            'data-running': leadRunning ? '1' : '0',
-                            title: leadTip,
-                          },
-                          leadRunning
-                            ? h('span', { className: 'dnb-spin-ring', style: { '--dnb-spin-size': '9px', color: '#38bdf8' } })
-                            : h('span', { className: 'dnb-squad-dot', style: { background: '#38bdf8', width: 8, height: 8 } }),
-                          h('span', { className: 'dnb-tier-badge', 'data-tier': 'primary' }, primaryBranch.tierBadge),
-                          h('span', { className: 'dnb-liquid-lead-name' }, leadPeer.name || bi('主对话', 'Main')),
-                          leadPeer.key
-                            ? h('button', {
-                                type: 'button',
-                                className: 'dnb-mini-btn',
-                                title: bi('快速向主对话递话调度', 'Send relay to Main'),
-                                onClick: () => {
-                                  patch({
-                                    secTarget: leadPeer.key,
-                                    secMode: leadRunning ? 'steer' : 'followup',
-                                    notice: bi('已在下方锁定 @', 'Locked target @') + (leadPeer.name || leadPeer.key),
-                                  })
-                                  focusSecInput()
-                                },
-                              }, '@递话')
-                            : null,
-                        ),
-                        primaryBranch.children.length > 0
-                          ? h(
+                            h(
                               'div',
-                              { className: 'dnb-liquid-satellites' },
-                              primaryBranch.children.map((sub) => {
-                                const sPeer = sub.raw || {}
-                                const sRun = sPeer.status === 'running'
-                                const subName = sPeer.name || shortSession(sPeer.id)
-                                const subOpenSplit = Boolean(view && view.placementPref && view.placementPref.subagentOpenMode === 'split')
-                                return h(
+                              {
+                                ref: leadRef,
+                                className: 'dnb-liquid-lead-orb',
+                                'data-tier': 'primary',
+                                'data-running': leadRunning ? '1' : '0',
+                                'data-rich': hasLeadMetrics ? '1' : '0',
+                                title: leadTip,
+                              },
+                              h(
+                                'div',
+                                { className: 'dnb-liquid-lead-top' },
+                                leadRunning
+                                  ? h('span', { className: 'dnb-spin-ring', style: { '--dnb-spin-size': '9px', color: '#38bdf8' } })
+                                  : h('span', { className: 'dnb-squad-dot', style: { background: '#38bdf8', width: 8, height: 8 } }),
+                                h('span', { className: 'dnb-tier-badge', 'data-tier': 'primary' }, primaryBranch.tierBadge),
+                                h('span', { className: 'dnb-liquid-lead-name' }, leadPeer.name || bi('主对话', 'Main')),
+                                leadModelLabel ? h('span', { className: 'dnb-squad-model-tag' }, leadModelLabel) : null,
+                                leadPeer.key
+                                  ? h('button', {
+                                      type: 'button',
+                                      className: 'dnb-mini-btn',
+                                      title: bi('快速向主对话递话调度', 'Send relay to Main'),
+                                      onClick: () => {
+                                        patch({
+                                          secTarget: leadPeer.key,
+                                          secMode: leadRunning ? 'steer' : 'followup',
+                                          notice: bi('已在下方锁定 @', 'Locked target @') + (leadPeer.name || leadPeer.key),
+                                        })
+                                        focusSecInput()
+                                      },
+                                    }, '@递话')
+                                  : null,
+                              ),
+                              hasLeadMetrics
+                                ? h(
+                                    'div',
+                                    { className: 'dnb-liquid-lead-metrics' },
+                                    leadTokLabel ? h('span', { className: 'dnb-squad-metric-chip' }, `${leadTokLabel} Token`) : null,
+                                    leadCostLabel ? h('span', { className: 'dnb-squad-metric-chip' }, leadCostLabel) : null,
+                                    leadStepsLabel ? h('span', { className: 'dnb-squad-metric-chip' }, leadStepsLabel) : null,
+                                    allSubs.length > 0
+                                      ? h('span', { className: 'dnb-squad-metric-chip' }, `${allSubs.length} ${bi('成员', 'sub')}${subRunningCount > 0 ? ` · ${subRunningCount} ${bi('运行', 'run')}` : ''}`)
+                                      : null,
+                                    leadPct > 0
+                                      ? h(
+                                          'span',
+                                          { className: 'dnb-squad-lead-ctx' },
+                                          h('span', null, `${leadPct}%`),
+                                          h('span', { className: 'dnb-squad-sub-bar', style: { width: 38 } },
+                                            h('span', {
+                                              className: 'dnb-squad-sub-bar-fill',
+                                              'data-level': leadPct >= 85 ? 'crit' : (leadPct >= 65 ? 'warn' : 'ok'),
+                                              style: { width: `${Math.max(4, leadPct)}%` },
+                                            })),
+                                        )
+                                      : null,
+                                  )
+                                : null,
+                            ),
+                            allSubs.length > 0
+                              ? h(
                                   'div',
-                                  {
-                                    key: sub.uid,
-                                    className: 'dnb-liquid-sat-pill',
-                                    'data-tier': 'secondary',
-                                    'data-running': sRun ? '1' : '0',
-                                    title: `${subName}${sPeer.taskTitle ? ' — ' + sPeer.taskTitle : ''}`,
-                                  },
-                                  sRun
-                                    ? h('span', { className: 'dnb-spin-ring', style: { '--dnb-spin-size': '6px', color: '#38bdf8' } })
-                                    : h('span', { className: 'dnb-squad-dot', style: { background: 'rgba(56, 189, 248, 0.78)', width: 4.5, height: 4.5 } }),
-                                  h('span', { className: 'dnb-liquid-sat-name' }, subName),
+                                  { className: 'dnb-squad-sub-section' },
+                                  h('div', { className: 'dnb-squad-tree-stem', 'aria-hidden': 'true' }),
                                   h(
-                                    'span',
-                                    { className: 'dnb-sat-acts' },
-                                    sPeer.id
-                                      ? h('button', {
+                                    'div',
+                                    { className: 'dnb-squad-sub-toolbar', 'data-cui-squad-sub-toolbar': '1' },
+                                    h(
+                                      'div',
+                                      { className: 'dnb-squad-sub-summary' },
+                                      h('span', { className: 'dnb-squad-sub-count' }, bi(`子代理 ${allSubs.length}`, `Subagents ${allSubs.length}`)),
+                                      subRunningCount > 0
+                                        ? h('span', { className: 'dnb-squad-sub-stat', 'data-tone': 'run' }, `${subRunningCount} ${bi('运行中', 'running')}`)
+                                        : null,
+                                      totalSubTokens > 0
+                                        ? h('span', { className: 'dnb-squad-sub-stat' }, `${formatCompactTokens(totalSubTokens)}`)
+                                        : null,
+                                      totalSubCost > 0
+                                        ? h('span', { className: 'dnb-squad-sub-stat' }, `¥${totalSubCost.toFixed(2)}`)
+                                        : null,
+                                      subHotCount > 0
+                                        ? h('span', { className: 'dnb-squad-sub-stat', 'data-tone': 'warn' }, `⚠ ${subHotCount} ${bi('高耗', 'hot')}`)
+                                        : null,
+                                    ),
+                                    h(
+                                      'div',
+                                      { className: 'dnb-squad-sub-controls' },
+                                      [
+                                        { key: 'all', zh: '全部', en: 'All' },
+                                        ...(subRunningCount > 0 ? [{ key: 'running', zh: '运行中', en: 'Run' }] : []),
+                                        ...(subHotCount > 0 ? [{ key: 'hot', zh: '预警', en: 'Alert' }] : []),
+                                      ].map(f =>
+                                        h('button', {
+                                          key: f.key,
                                           type: 'button',
-                                          className: 'dnb-sat-btn',
-                                          title: subOpenSplit
-                                            ? bi('新开右侧分屏查看该子代理对话流', 'Open subagent in a new right split pane')
-                                            : bi('在右侧栏加页签查看该子代理对话流（可在设置改回新开分屏）', 'Open subagent tab in right sidebar (switchable in Settings)'),
-                                          onClick: () => {
-                                            if (!openSubagentChat(sPeer)) patch({ notice: bi('该子代理暂无独立面板视图', 'No dedicated pane view for this subagent') })
-                                          },
-                                        }, h(Icon, { name: 'chat', size: 9 }), subOpenSplit ? bi('分屏', 'Split') : bi('查看', 'View'))
-                                      : null,
-                                    sPeer.key
-                                      ? h('button', {
-                                          type: 'button',
-                                          className: 'dnb-sat-btn',
-                                          'data-cui-tip': bi('向该子代理直接递话', 'Relay message to subagent'),
-                                          onClick: () => {
-                                            patch({
-                                              secTarget: sPeer.key,
-                                              secMode: sRun ? 'steer' : 'followup',
-                                              notice: bi('已在下方锁定 @', 'Locked target @') + subName,
-                                            })
-                                            focusSecInput()
-                                          },
-                                        }, '@')
-                                      : null,
+                                          className: 'dnb-squad-filter-btn',
+                                          'data-active': subFilter === f.key ? '1' : '0',
+                                          onClick: () => setSubFilter(f.key),
+                                        }, bi(f.zh, f.en)),
+                                      ),
+                                      h('button', {
+                                        type: 'button',
+                                        className: 'dnb-squad-filter-btn',
+                                        'data-cui-tip': bi('在可视化详情卡片与精简胶囊间切换', 'Toggle rich cards vs compact pills'),
+                                        onClick: () => setSubViewMode(m => (m === 'cards' ? 'compact' : 'cards')),
+                                      }, subViewMode === 'cards' ? bi('紧凑', 'Compact') : bi('卡片', 'Cards')),
+                                    ),
                                   ),
+                                  filteredSubs.length === 0
+                                    ? h('div', { className: 'dnb-squad-sub-empty' }, bi('当前筛选下暂无子代理', 'No matching subagents'))
+                                    : (subViewMode === 'cards'
+                                        ? h(
+                                            'div',
+                                            { className: 'dnb-squad-sub-grid', 'data-cui-squad-sub-grid': '1' },
+                                            visibleSubs.map((sub, idx) => {
+                                              const sPeer = sub.raw || {}
+                                              const sRun = sPeer.status === 'running'
+                                              const sHot = isSubHot(sPeer)
+                                              const subName = sPeer.name || shortSession(sPeer.id)
+                                              const subOpenSplit = Boolean(view && view.placementPref && view.placementPref.subagentOpenMode === 'split')
+                                              const accent = SUBAGENT_ACCENT_PALETTE[idx % SUBAGENT_ACCENT_PALETTE.length]
+                                              const mShort = sPeer.modelRef ? shortModelName(sPeer.modelRef, catalog, true) : ''
+                                              const tLabel = formatCompactTokens(sPeer.cumulativeTokens || sPeer.totalTokens)
+                                              const cLabel = Number(sPeer.costCny) > 0 ? `¥${Number(sPeer.costCny).toFixed(2)}` : ''
+                                              const stLabel = Number(sPeer.steps) > 0 ? `${Math.round(Number(sPeer.steps))}${bi('步', 's')}` : ''
+                                              const durLabel = formatCompactDuration(sPeer.elapsedMs)
+                                              const ctxPct = Math.max(0, Math.min(100, Number(sPeer.contextPct) || 0))
+                                              const roleDesc = String(sPeer.taskTitle || sPeer.description || '').trim() || bi('协作子代理', 'Subagent worker')
+                                              const metricParts = [tLabel ? `${tLabel}` : '', cLabel, stLabel, durLabel].filter(Boolean)
+                                              return h(
+                                                'div',
+                                                {
+                                                  key: sub.uid,
+                                                  className: 'dnb-squad-sub-card',
+                                                  'data-cui-squad-sub-card': '1',
+                                                  'data-running': sRun ? '1' : '0',
+                                                  'data-hot': sHot ? '1' : '0',
+                                                  style: { '--sub-accent': accent.dot, '--sub-bg': accent.bg, '--sub-border': accent.border },
+                                                  'data-cui-tip-title': `A${idx + 1} · @${subName}`,
+                                                  'data-cui-tip-meta': [mShort, sRun ? bi('运行中', 'Running') : bi('待命/已停', 'Inactive'), metricParts.join(' · ')].filter(Boolean).join(' | '),
+                                                  'data-cui-tip': roleDesc,
+                                                },
+                                                h(
+                                                  'div',
+                                                  { className: 'dnb-squad-sub-card-hd' },
+                                                  h('span', { className: 'dnb-squad-sub-id' }, `A${idx + 1}`),
+                                                  sRun
+                                                    ? h('span', { className: 'dnb-spin-ring', style: { '--dnb-spin-size': '7px', color: accent.dot } })
+                                                    : h('span', { className: 'dnb-squad-dot', style: { background: sHot ? '#f59e0b' : accent.dot, width: 5, height: 5 } }),
+                                                  h('span', { className: 'dnb-squad-sub-name' }, subName),
+                                                  h(
+                                                    'div',
+                                                    { className: 'dnb-sat-acts' },
+                                                    sPeer.id
+                                                      ? h('button', {
+                                                          type: 'button',
+                                                          className: 'dnb-sat-btn',
+                                                          title: subOpenSplit
+                                                            ? bi('新开右侧分屏查看该子代理对话流', 'Open subagent in a new right split pane')
+                                                            : bi('在右侧栏加页签查看该子代理对话流（可在设置改回新开分屏）', 'Open subagent tab in right sidebar (switchable in Settings)'),
+                                                          onClick: () => {
+                                                            if (!openSubagentChat(sPeer)) patch({ notice: bi('该子代理暂无独立面板视图', 'No dedicated pane view for this subagent') })
+                                                          },
+                                                        }, h(Icon, { name: 'chat', size: 9 }), bi('看', 'V'))
+                                                      : null,
+                                                    sPeer.key
+                                                      ? h('button', {
+                                                          type: 'button',
+                                                          className: 'dnb-sat-btn',
+                                                          'data-cui-tip': bi('向该子代理直接递话', 'Relay message to subagent'),
+                                                          onClick: () => {
+                                                            patch({
+                                                              secTarget: sPeer.key,
+                                                              secMode: sRun ? 'steer' : 'followup',
+                                                              notice: bi('已在下方锁定 @', 'Locked target @') + subName,
+                                                            })
+                                                            focusSecInput()
+                                                          },
+                                                        }, '@')
+                                                      : null,
+                                                  ),
+                                                ),
+                                                h(
+                                                  'div',
+                                                  { className: 'dnb-squad-sub-desc' },
+                                                  mShort ? h('span', { className: 'dnb-squad-sub-model' }, mShort) : null,
+                                                  h('span', { className: 'dnb-squad-sub-role' }, roleDesc),
+                                                ),
+                                                h(
+                                                  'div',
+                                                  { className: 'dnb-squad-sub-foot' },
+                                                  h(
+                                                    'span',
+                                                    { className: 'dnb-squad-sub-metrics' },
+                                                    sHot ? h('span', { className: 'dnb-squad-hot-tag' }, bi('⚠ 高耗', '⚠ Hot')) : null,
+                                                    metricParts.length > 0
+                                                      ? metricParts.join(' · ')
+                                                      : (sRun ? bi('执行中', 'Active') : bi('待命', 'Standby')),
+                                                  ),
+                                                  ctxPct > 0
+                                                    ? h(
+                                                        'span',
+                                                        { className: 'dnb-squad-sub-ctx' },
+                                                        h('span', null, `${ctxPct}%`),
+                                                        h('span', { className: 'dnb-squad-sub-bar' },
+                                                          h('span', {
+                                                            className: 'dnb-squad-sub-bar-fill',
+                                                            'data-level': ctxPct >= 85 ? 'crit' : (ctxPct >= 65 ? 'warn' : 'ok'),
+                                                            style: { width: `${Math.max(4, ctxPct)}%` },
+                                                          })),
+                                                      )
+                                                    : null,
+                                                ),
+                                              )
+                                            }),
+                                          )
+                                        : h(
+                                            'div',
+                                            { className: 'dnb-liquid-satellites' },
+                                            visibleSubs.map((sub) => {
+                                              const sPeer = sub.raw || {}
+                                              const sRun = sPeer.status === 'running'
+                                              const subName = sPeer.name || shortSession(sPeer.id)
+                                              const subOpenSplit = Boolean(view && view.placementPref && view.placementPref.subagentOpenMode === 'split')
+                                              return h(
+                                                'div',
+                                                {
+                                                  key: sub.uid,
+                                                  className: 'dnb-liquid-sat-pill',
+                                                  'data-tier': 'secondary',
+                                                  'data-running': sRun ? '1' : '0',
+                                                  title: `${subName}${sPeer.taskTitle ? ' — ' + sPeer.taskTitle : ''}`,
+                                                },
+                                                sRun
+                                                  ? h('span', { className: 'dnb-spin-ring', style: { '--dnb-spin-size': '6px', color: '#38bdf8' } })
+                                                  : h('span', { className: 'dnb-squad-dot', style: { background: 'rgba(56, 189, 248, 0.78)', width: 4.5, height: 4.5 } }),
+                                                h('span', { className: 'dnb-liquid-sat-name' }, subName),
+                                                h(
+                                                  'span',
+                                                  { className: 'dnb-sat-acts' },
+                                                  sPeer.id
+                                                    ? h('button', {
+                                                        type: 'button',
+                                                        className: 'dnb-sat-btn',
+                                                        title: subOpenSplit
+                                                          ? bi('新开右侧分屏查看该子代理对话流', 'Open subagent in a new right split pane')
+                                                          : bi('在右侧栏加页签查看该子代理对话流（可在设置改回新开分屏）', 'Open subagent tab in right sidebar (switchable in Settings)'),
+                                                        onClick: () => {
+                                                          if (!openSubagentChat(sPeer)) patch({ notice: bi('该子代理暂无独立面板视图', 'No dedicated pane view for this subagent') })
+                                                        },
+                                                      }, h(Icon, { name: 'chat', size: 9 }), subOpenSplit ? bi('分屏', 'Split') : bi('查看', 'View'))
+                                                    : null,
+                                                  sPeer.key
+                                                    ? h('button', {
+                                                        type: 'button',
+                                                        className: 'dnb-sat-btn',
+                                                        'data-cui-tip': bi('向该子代理直接递话', 'Relay message to subagent'),
+                                                        onClick: () => {
+                                                          patch({
+                                                            secTarget: sPeer.key,
+                                                            secMode: sRun ? 'steer' : 'followup',
+                                                            notice: bi('已在下方锁定 @', 'Locked target @') + subName,
+                                                          })
+                                                          focusSecInput()
+                                                        },
+                                                      }, '@')
+                                                    : null,
+                                                ),
+                                              )
+                                            }),
+                                          )),
+                                  (filteredSubs.length > SUB_COLLAPSE_CAP)
+                                    ? h('button', {
+                                        type: 'button',
+                                        className: 'dnb-squad-sub-more-btn',
+                                        onClick: () => setSubExpanded(v => !v),
+                                      }, subExpanded
+                                        ? bi(`收起子代理（保留前 ${SUB_COLLAPSE_CAP} 个）▴`, `Show top ${SUB_COLLAPSE_CAP} ▴`)
+                                        : bi(`展开其余 ${hiddenSubCount} 个子代理（共 ${filteredSubs.length} 个）▾`, `Show ${hiddenSubCount} more (${filteredSubs.length} total) ▾`))
+                                    : null,
                                 )
-                              }),
-                            )
-                          : null,
-                      )
-                    })()
-                  : null,
+                              : (archivedSubagents.length > 0
+                                  ? (() => {
+                                      const rawPeerMap = new Map()
+                                      for (const rp of rawPeers) {
+                                        if (!rp) continue
+                                        if (rp.id) rawPeerMap.set(String(rp.id), rp)
+                                        if (rp.name) rawPeerMap.set(String(rp.name), rp)
+                                      }
+                                      return h(
+                                        'div',
+                                        { className: 'dnb-squad-sub-section' },
+                                        h('div', { className: 'dnb-squad-tree-stem', 'aria-hidden': 'true' }),
+                                        h(
+                                          'div',
+                                          { className: 'dnb-squad-sub-toolbar', 'data-cui-squad-sub-toolbar': '1' },
+                                          h(
+                                            'div',
+                                            { className: 'dnb-squad-sub-summary' },
+                                            h('span', { className: 'dnb-squad-sub-count' }, bi(`已归档编队 (${archivedSubagents.length})`, `Archived Squad (${archivedSubagents.length})`)),
+                                            h('span', { className: 'dnb-squad-sub-stat' }, bi('已收纳保洁，可直接在图中查看', 'Tidied · click to inspect')),
+                                          ),
+                                          h(
+                                            'div',
+                                            { className: 'dnb-squad-sub-controls' },
+                                            h('button', {
+                                              type: 'button',
+                                              className: 'dnb-squad-filter-btn',
+                                              'data-active': showArchivedInGraph ? '1' : '0',
+                                              'data-cui-squad-archived-preview-btn': '1',
+                                              onClick: () => setShowArchivedInGraph(v => !v),
+                                            }, showArchivedInGraph ? bi('收起网格 ▴', 'Hide ▴') : bi(`图内预览 (${archivedSubagents.length}) ▾`, `Preview (${archivedSubagents.length}) ▾`)),
+                                          ),
+                                        ),
+                                        showArchivedInGraph
+                                          ? h(
+                                              'div',
+                                              { className: 'dnb-squad-sub-grid', 'data-cui-squad-sub-grid': '1' },
+                                              archivedSubagents.map((item, idx) => {
+                                                const rawP = rawPeerMap.get(String(item.id || '')) || rawPeerMap.get(String(item.name || '')) || {}
+                                                const subName = item.name || shortSession(item.id)
+                                                const accent = SUBAGENT_ACCENT_PALETTE[idx % SUBAGENT_ACCENT_PALETTE.length]
+                                                const mShort = rawP.modelRef ? shortModelName(rawP.modelRef, catalog, true) : ''
+                                                const tLabel = formatCompactTokens(rawP.cumulativeTokens || rawP.totalTokens)
+                                                const cLabel = Number(rawP.costCny) > 0 ? `¥${Number(rawP.costCny).toFixed(2)}` : ''
+                                                const stLabel = Number(rawP.steps) > 0 ? `${Math.round(Number(rawP.steps))}${bi('步', 's')}` : ''
+                                                const durLabel = formatCompactDuration(rawP.elapsedMs)
+                                                const metricParts = [tLabel, cLabel, stLabel, durLabel].filter(Boolean)
+                                                const roleDesc = String(item.summary || rawP.taskTitle || rawP.description || '').trim() || bi('已归档子代理', 'Archived subagent')
+                                                const restoreKey = item.id || item.name
+                                                return h(
+                                                  'div',
+                                                  {
+                                                    key: restoreKey,
+                                                    className: 'dnb-squad-sub-card',
+                                                    'data-cui-squad-sub-card': '1',
+                                                    'data-archived': '1',
+                                                    style: { '--sub-accent': accent.dot, '--sub-bg': accent.bg, '--sub-border': accent.border },
+                                                    'data-cui-tip-title': `A${idx + 1} · @${subName}（已归档）`,
+                                                    'data-cui-tip-meta': [mShort, metricParts.join(' · ')].filter(Boolean).join(' | '),
+                                                    'data-cui-tip': roleDesc,
+                                                  },
+                                                  h(
+                                                    'div',
+                                                    { className: 'dnb-squad-sub-card-hd' },
+                                                    h('span', { className: 'dnb-squad-sub-id' }, `A${idx + 1}`),
+                                                    h('span', { className: 'dnb-squad-dot', style: { background: accent.dot, width: 5, height: 5 } }),
+                                                    h('span', { className: 'dnb-squad-sub-name' }, subName),
+                                                    h(
+                                                      'div',
+                                                      { className: 'dnb-sat-acts' },
+                                                      (item.id || rawP.id)
+                                                        ? h('button', {
+                                                            type: 'button',
+                                                            className: 'dnb-sat-btn',
+                                                            title: bi('查看该子代理历史对话流', 'View subagent history'),
+                                                            onClick: () => {
+                                                              if (!openSubagentChat({ id: item.id || rawP.id, name: subName })) {
+                                                                patch({ notice: bi('该历史子代理暂无面板对话视图', 'No pane view for this archived subagent') })
+                                                              }
+                                                            },
+                                                          }, h(Icon, { name: 'chat', size: 9 }), bi('看', 'V'))
+                                                        : null,
+                                                      h('button', {
+                                                        type: 'button',
+                                                        className: 'dnb-sat-btn',
+                                                        title: bi('还原到上方活跃编队', 'Restore to squad'),
+                                                        onClick: async () => {
+                                                          setRetireBusyKey(restoreKey)
+                                                          try {
+                                                            const res = await restoreArchivedSubagentApi({ sessionId: selfRootId, target: restoreKey })
+                                                            if (res && res.ok) {
+                                                              patch({ notice: bi(`↩ 已还原 @${subName} 显示到活跃队列`, `↩ Restored @${subName}`) })
+                                                            }
+                                                          } finally { setRetireBusyKey('') }
+                                                        },
+                                                      }, bi('还原', '↺')),
+                                                    ),
+                                                  ),
+                                                  h(
+                                                    'div',
+                                                    { className: 'dnb-squad-sub-desc' },
+                                                    mShort ? h('span', { className: 'dnb-squad-sub-model' }, mShort) : null,
+                                                    h('span', { className: 'dnb-squad-sub-role' }, roleDesc),
+                                                  ),
+                                                  h(
+                                                    'div',
+                                                    { className: 'dnb-squad-sub-foot' },
+                                                    h('span', { className: 'dnb-squad-sub-metrics' }, metricParts.length > 0 ? metricParts.join(' · ') : bi('已归档总结', 'Archived')),
+                                                    item.archiveEntryId
+                                                      ? h('button', {
+                                                          type: 'button',
+                                                          className: 'dnb-sat-btn',
+                                                          onClick: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, selectedArchiveId: item.archiveEntryId }),
+                                                        }, `#${item.archiveEntryId}`)
+                                                      : null,
+                                                  ),
+                                                )
+                                              }),
+                                            )
+                                          : null,
+                                      )
+                                    })()
+                                  : null),
+                          )
+                        })()
+                      : null,
 
                 // Right Wing: Organic Glass Ally Pills (External Harnesses & Linked Peer Windows — zero extra wrapper box)
                 hasRightAllies

@@ -46,6 +46,258 @@ export function createSubagentRuntime(deps) {
   const saveBoard = (...args) => deps.saveBoard(...args)
   const withBoardLock = (...args) => deps.withBoardLock(...args)
   const writePending = (...args) => deps.writePending(...args)
+  const telemetryCache = new Map()
+  const TELEMETRY_CACHE_TTL_MS = 5000
+  const TELEMETRY_CACHE_CAP = 256
+
+  function readFinitePos(v) {
+    const n = Number(v)
+    return Number.isFinite(n) && n > 0 ? n : 0
+  }
+
+  function pickRawTelemetryFromEntry(entry) {
+    if (!entry || typeof entry !== 'object') return null
+    const stats = entry.stats && typeof entry.stats === 'object' ? entry.stats : {}
+    const usage = entry.usage && typeof entry.usage === 'object' ? entry.usage : {}
+    const modelRef = String(
+      entry.modelRef
+      || entry.model
+      || (entry.config && entry.config.provider && entry.config.model ? `${entry.config.provider}/${entry.config.model}` : '')
+      || '',
+    ).trim()
+    const totalTokens = Math.max(
+      readFinitePos(entry.totalTokens),
+      readFinitePos(entry.contextTokens),
+      readFinitePos(entry.tokens),
+      readFinitePos(stats.totalTokens),
+      readFinitePos(stats.contextTokens),
+      readFinitePos(usage.totalTokens),
+    )
+    const cumulativeTokens = Math.max(
+      totalTokens,
+      readFinitePos(entry.cumulativeTokens),
+      readFinitePos(stats.cumulativeTokens),
+    )
+    const contextWindow = Math.max(
+      readFinitePos(entry.contextWindow),
+      readFinitePos(stats.contextWindow),
+      readFinitePos(usage.contextWindow),
+    )
+    const contextPct = readFinitePos(entry.contextPct ?? entry.pct ?? stats.contextPct)
+    const costCny = Math.max(
+      readFinitePos(entry.costCny),
+      readFinitePos(entry.cost),
+      readFinitePos(stats.costCny),
+      readFinitePos(stats.cost),
+      readFinitePos(usage.costCny),
+      readFinitePos(usage.cost),
+    )
+    const steps = Math.max(
+      readFinitePos(entry.steps),
+      readFinitePos(entry.stepCount),
+      readFinitePos(stats.steps),
+      readFinitePos(stats.stepCount),
+    )
+    const elapsedMs = Math.max(
+      readFinitePos(entry.elapsedMs),
+      readFinitePos(entry.durationMs),
+      readFinitePos(stats.elapsedMs),
+      readFinitePos(stats.durationMs),
+    )
+    const createdAt = readFinitePos(entry.createdAt || entry.startedAt)
+    const updatedAt = readFinitePos(entry.updatedAt || entry.finishedAt)
+    return {
+      modelRef,
+      totalTokens,
+      cumulativeTokens,
+      contextWindow,
+      contextPct,
+      costCny,
+      steps,
+      elapsedMs,
+      createdAt,
+      updatedAt,
+    }
+  }
+
+  function collectAgentTelemetry(runtime, agentId, agentHint = null, entryHint = null) {
+    const rt = runtime || deps.hostState.activeRuntime
+    const sid = String(agentId || '').trim()
+    const rawEntry = pickRawTelemetryFromEntry(entryHint)
+    const empty = {
+      modelRef: (rawEntry && rawEntry.modelRef) || '',
+      reasoningEffort: '',
+      totalTokens: (rawEntry && rawEntry.totalTokens) || 0,
+      cumulativeTokens: (rawEntry && rawEntry.cumulativeTokens) || 0,
+      contextWindow: (rawEntry && rawEntry.contextWindow) || 0,
+      contextPct: (rawEntry && rawEntry.contextPct) || 0,
+      costCny: (rawEntry && rawEntry.costCny) || 0,
+      steps: (rawEntry && rawEntry.steps) || 0,
+      elapsedMs: (rawEntry && rawEntry.elapsedMs) || 0,
+    }
+    if (!rt && !agentHint) return empty
+
+    const agents = rt && typeof rt.get === 'function' ? rt.get('agents') : null
+    const ag = agentHint || (sid && agents && typeof agents.get === 'function' ? agents.get(sid) : null)
+
+    let bd = null
+    if (ag || (sid && rt)) {
+      bd = safe(() => getSessionContextBreakdown(rt, sid, ag), null)
+    }
+
+    let modelRef = (bd && bd.modelRef) || empty.modelRef
+    let reasoningEffort = (bd && bd.reasoningEffort) || (ag ? readAgentReasoningEffort(ag) : '')
+    let contextTokens = Math.max(readFinitePos(bd && bd.totalTokens), empty.totalTokens)
+    let contextWindow = Math.max(readFinitePos(bd && bd.contextWindow), empty.contextWindow)
+    let cumulativeTokens = empty.cumulativeTokens
+    let costCny = empty.costCny
+    let steps = empty.steps
+    let elapsedMs = empty.elapsedMs
+
+    const seq = Number((bd && bd.seq) || 0)
+    const cacheKey = sid ? `${sid}:${seq}` : ''
+    const now = Date.now()
+    let cachedEv = null
+    if (cacheKey && telemetryCache.has(cacheKey)) {
+      const hit = telemetryCache.get(cacheKey)
+      if (hit && (now - hit.at) < TELEMETRY_CACHE_TTL_MS) {
+        cachedEv = hit.val
+      } else {
+        telemetryCache.delete(cacheKey)
+      }
+    }
+
+    if (!cachedEv && ag && ag.session && typeof ag.session.ownEvents === 'function') {
+      try {
+        const events = ag.session.ownEvents() || []
+        let evSteps = 0
+        let evCumTokens = 0
+        let evCost = 0
+        let firstAt = 0
+        let lastAt = 0
+        let evModelRef = ''
+        for (const ev of events) {
+          if (!ev || typeof ev !== 'object') continue
+          const ts = Number(ev.at || ev.timestamp || ev.time || 0)
+          if (ts > 0) {
+            if (!firstAt || ts < firstAt) firstAt = ts
+            if (ts > lastAt) lastAt = ts
+          }
+          if (!evModelRef && ev.type === 'request/header' && ev.data && ev.data.header && ev.data.header.config) {
+            const c = ev.data.header.config
+            if (c.provider && c.model) evModelRef = `${c.provider}/${c.model}`
+          }
+          if (ev.type === 'assistant/message' || ev.type === 'turn/end' || ev.type === 'tool/call') {
+            if (ev.type !== 'tool/call') evSteps += 1
+          }
+          const u = ev.usage || (ev.message && ev.message.usage) || (ev.data && ev.data.usage)
+          if (u && typeof u === 'object') {
+            const calc = (Number(u.inputTokens) || 0) + (Number(u.cacheReadTokens) || 0) + (Number(u.outputTokens) || 0)
+            const uTot = Number(u.totalTokens) || calc
+            if (uTot > 0) evCumTokens += uTot
+            const uCost = readFinitePos(u.costCny ?? u.cost ?? ev.costCny ?? ev.cost)
+            if (uCost > 0) evCost += uCost
+          }
+        }
+        if (evSteps === 0 && events.length > 0 && (evCumTokens > 0 || contextTokens > 0)) {
+          evSteps = Math.max(1, Math.round(events.length / 4))
+        }
+        cachedEv = {
+          steps: evSteps,
+          cumulativeTokens: evCumTokens,
+          costCny: evCost,
+          elapsedMs: (lastAt > firstAt) ? (lastAt - firstAt) : 0,
+          modelRef: evModelRef,
+        }
+        if (cacheKey) {
+          if (telemetryCache.size >= TELEMETRY_CACHE_CAP) {
+            const firstKey = telemetryCache.keys().next().value
+            if (firstKey) telemetryCache.delete(firstKey)
+          }
+          telemetryCache.set(cacheKey, { at: now, val: cachedEv })
+        }
+      } catch {}
+    }
+
+    if (cachedEv) {
+      if (!modelRef && cachedEv.modelRef) modelRef = cachedEv.modelRef
+      if (cachedEv.steps > steps) steps = cachedEv.steps
+      if (cachedEv.cumulativeTokens > cumulativeTokens) cumulativeTokens = cachedEv.cumulativeTokens
+      if (cachedEv.costCny > costCny) costCny = cachedEv.costCny
+      if (cachedEv.elapsedMs > elapsedMs) elapsedMs = cachedEv.elapsedMs
+    }
+
+    if (!ag && sid && rt && typeof rt.get === 'function') {
+      try {
+        const sessSvc = rt.get('sessions')
+        let sessObj = sessSvc && typeof sessSvc.get === 'function' ? sessSvc.get(sid) : null
+        if (!sessObj && sessSvc && typeof sessSvc.list === 'function') {
+          const allS = sessSvc.list() || []
+          sessObj = Array.isArray(allS) ? allS.find(s => s && s.id === sid) : null
+        }
+        if (sessObj && typeof sessObj === 'object') {
+          const picked = pickRawTelemetryFromEntry(sessObj)
+          if (picked) {
+            if (!modelRef && picked.modelRef) modelRef = picked.modelRef
+            if (picked.totalTokens > contextTokens) contextTokens = picked.totalTokens
+            if (picked.cumulativeTokens > cumulativeTokens) cumulativeTokens = picked.cumulativeTokens
+            if (picked.contextWindow > contextWindow) contextWindow = picked.contextWindow
+            if (picked.costCny > costCny) costCny = picked.costCny
+            if (picked.steps > steps) steps = picked.steps
+            if (picked.elapsedMs > elapsedMs) elapsedMs = picked.elapsedMs
+            if (!elapsedMs && picked.updatedAt > picked.createdAt) {
+              elapsedMs = picked.updatedAt - picked.createdAt
+            }
+          }
+          const hdrCfg = sessObj.header && sessObj.header.config
+          if (!modelRef && hdrCfg && hdrCfg.provider && hdrCfg.model) {
+            modelRef = `${hdrCfg.provider}/${hdrCfg.model}`
+          }
+        }
+      } catch {}
+    }
+
+    if (ag) {
+      if (!modelRef && ag.config && ag.config.provider && ag.config.model) {
+        modelRef = `${ag.config.provider}/${ag.config.model}`
+      }
+      const agStats = ag.stats && typeof ag.stats === 'object' ? ag.stats : null
+      if (agStats) {
+        contextTokens = Math.max(contextTokens, readFinitePos(agStats.contextTokens || agStats.totalTokens || agStats.tokens))
+        cumulativeTokens = Math.max(cumulativeTokens, readFinitePos(agStats.cumulativeTokens || agStats.totalTokens))
+        costCny = Math.max(costCny, readFinitePos(agStats.costCny ?? agStats.cost))
+        steps = Math.max(steps, readFinitePos(agStats.steps || agStats.stepCount))
+        elapsedMs = Math.max(elapsedMs, readFinitePos(agStats.elapsedMs || agStats.durationMs))
+      }
+      if (!elapsedMs) {
+        const cAt = readFinitePos(ag.createdAt || (rawEntry && rawEntry.createdAt))
+        const uAt = readFinitePos(ag.updatedAt || (rawEntry && rawEntry.updatedAt))
+        if (uAt > cAt) elapsedMs = uAt - cAt
+        else if (cAt > 0 && ag.status === 'running') elapsedMs = Math.max(0, now - cAt)
+      }
+    } else if (!elapsedMs && rawEntry && rawEntry.updatedAt > rawEntry.createdAt) {
+      elapsedMs = rawEntry.updatedAt - rawEntry.createdAt
+    }
+
+    if (!cumulativeTokens && contextTokens > 0) cumulativeTokens = contextTokens
+    const finalPct = empty.contextPct > 0
+      ? Math.min(100, Math.round(empty.contextPct))
+      : (readFinitePos(bd && bd.pct) > 0
+          ? Math.min(100, Math.round(bd.pct))
+          : (contextWindow > 0 && contextTokens > 0 ? Math.min(100, Math.round((contextTokens / contextWindow) * 100)) : 0))
+
+    return {
+      modelRef,
+      reasoningEffort,
+      totalTokens: Math.round(contextTokens),
+      cumulativeTokens: Math.round(cumulativeTokens),
+      contextWindow: Math.round(contextWindow),
+      contextPct: finalPct,
+      costCny: costCny > 0 ? Number(costCny.toFixed(4)) : 0,
+      steps: Math.round(steps),
+      elapsedMs: Math.round(elapsedMs),
+    }
+  }
 
   /**
    * Resolve the root Session id for a member of a subagent collaboration tree.
@@ -177,6 +429,7 @@ export function createSubagentRuntime(deps) {
                   verifiedInstance: true,
                   source: 'native',
                   stale: false,
+                  rawTelemetry: pickRawTelemetryFromEntry(entry),
                 }
               })
               .filter(Boolean),
@@ -241,31 +494,51 @@ export function createSubagentRuntime(deps) {
     for (const row of cached) {
       const short = String(row.name || '').split('/').pop()
       const isVerified = row.verifiedInstance !== false && !row.stale && Boolean(row.id) && (row.name === 'lead' || row.id !== rootId)
+      const telemetry = isVerified ? collectAgentTelemetry(rt, row.id, null, row.rawTelemetry) : null
       byName.set(row.name, {
         ...row,
         status: isVerified ? liveStatus(row.id, row.status) : 'stale',
-        reasoningEffort: isVerified ? (liveEffort(row.id) || row.reasoningEffort || '') : '',
+        reasoningEffort: isVerified ? (liveEffort(row.id) || (telemetry && telemetry.reasoningEffort) || row.reasoningEffort || '') : '',
         effortLocked: Boolean(locks[row.name] || locks[short] || (row.id && locks[row.id])),
         verifiedInstance: isVerified,
         stale: !isVerified,
+        ...(telemetry ? {
+          modelRef: telemetry.modelRef,
+          totalTokens: telemetry.totalTokens,
+          cumulativeTokens: telemetry.cumulativeTokens,
+          contextWindow: telemetry.contextWindow,
+          contextPct: telemetry.contextPct,
+          costCny: telemetry.costCny,
+          steps: telemetry.steps,
+          elapsedMs: telemetry.elapsedMs,
+        } : {}),
         tasks: [],
       })
     }
 
     if (!byName.has('lead') && rootId) {
+      const leadTel = collectAgentTelemetry(rt, rootId, null, null)
       byName.set('lead', {
         id: rootId,
         parentId: rootId,
         name: 'lead',
         isLead: true,
         status: liveStatus(rootId, 'inactive'),
-        reasoningEffort: liveEffort(rootId),
+        reasoningEffort: liveEffort(rootId) || leadTel.reasoningEffort || '',
         effortLocked: Boolean(locks.lead || locks[rootId]),
         description: '主对话总控',
         mode: 'continuable',
         verifiedInstance: true,
         source: 'root',
         stale: false,
+        modelRef: leadTel.modelRef,
+        totalTokens: leadTel.totalTokens,
+        cumulativeTokens: leadTel.cumulativeTokens,
+        contextWindow: leadTel.contextWindow,
+        contextPct: leadTel.contextPct,
+        costCny: leadTel.costCny,
+        steps: leadTel.steps,
+        elapsedMs: leadTel.elapsedMs,
         tasks: [],
       })
     }
