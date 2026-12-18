@@ -1727,7 +1727,7 @@ export function ArchiveTab({ board, view, embedded = false }) {
             className: 'dnb-docs-scope-tag',
             title: isPrivateDocsScope
               ? bi('私密整理内容，不自动注入主对话', 'Private notes; not injected into main chat')
-              : bi('主对话干活时也会查阅的项目资料与总结', 'Project docs and summaries shared with the main chat'),
+              : bi('主对话执行时也会查阅的项目资料与总结', 'Project docs and summaries shared with the main chat'),
           },
           isPrivateDocsScope ? bi('仅自己可见', 'Private') : bi('主对话共享', 'Shared with main chat'),
         ),

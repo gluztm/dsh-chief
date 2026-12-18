@@ -586,7 +586,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       code: '07 ARCHIVE',
       titleZh: '经验与档案柜',
       titleEn: 'Playbooks & Archives',
-      subZh: '给主对话干活查的项目手册（置顶后主对话每轮可见，与私密记忆互不串台）',
+      subZh: '供主对话执行时查阅的项目手册（置顶后主对话每轮可见，与私密记忆相互隔离）',
       subEn: 'Project handbook & playbooks for main chat (separate from private Memory)',
       metaText: bi(`${activeDocsTotal} 卷 · ${desktopDocs.length} 桌面`, `${activeDocsTotal} docs · ${desktopDocs.length} desk`),
       metaTipTitle: bi('档案体量与置顶桌面', 'Vault & Active Desk'),

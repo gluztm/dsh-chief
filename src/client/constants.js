@@ -20,16 +20,16 @@ export const CHIEF_PERMISSION_LABELS = {
 }
 
 export const INTERVENTION_TIER_DESC = {
-  advisor: 'L0 只读：只看不改，帮你分析出主意，不碰项目文件也不动看板。',
-  assistant: 'L1 记事：能帮你记看板、理资料和记笔记，绝不改代码也不打断主对话。',
-  strategist: 'L2 确认：能帮你记看板，改文件、发消息和压缩前都会先弹窗问你同意。',
-  chief: 'L3 自主：可以直接推进、改文件、发消息和自动压缩，带防死循环与安全红线保护。',
+  advisor: 'L0 只读：仅分析与提供建议，不修改项目文件、看板或档案。',
+  assistant: 'L1 记事：包含 L0 能力，可整理记忆、档案与看板，不修改代码也不打断主对话。',
+  strategist: 'L2 确认：包含 L1 能力，修改文件、发送消息和压缩前均先弹窗确认。',
+  chief: 'L3 自主：包含 L2 能力，可自主推进任务、修改文件、压缩与断线恢复（受安全规则与防死循环约束）。',
 }
 
 export const RUN_MODE_OPTIONS = [
-  { key: 'off', label: '随叫随到', shortLabel: '随叫随到', hint: '平时安静不打扰，只在你主动提问或点按钮时才回你。' },
-  { key: 'patrol', label: '自动盯盘', shortLabel: '自动盯盘', hint: '平时省额度不动，遇到报错、卡点或触发红线时再出来帮忙。' },
-  { key: 'managed', label: '自动代管', shortLabel: '自动代管', hint: '你离开时持续盯着推进，空闲超时或花到上限会自动停手。' },
+  { key: 'off', label: '手动响应', shortLabel: '手动响应', hint: '平时静默待命，仅在你主动提问或操作时响应。' },
+  { key: 'patrol', label: '自动巡检', shortLabel: '自动巡检', hint: '平时静默不耗额度，仅在报错、断线或触发拦截规则时介入。' },
+  { key: 'managed', label: '自动托管', shortLabel: '自动托管', hint: '持续跟进进度与空闲整理，空闲超时或达到用量上限时自动停止。' },
 ]
 
 export const THINKING_EFFORT_OPTIONS = [

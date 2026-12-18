@@ -74,9 +74,9 @@ function cuiMissionPermMeta(mode) {
 
 function cuiMissionRunMeta(mode) {
   switch (String(mode || 'off')) {
-    case 'managed': return { zh: '自动代管', en: 'Managed' }
-    case 'patrol': return { zh: '自动盯盘', en: 'Patrol' }
-    default: return { zh: '随叫随到', en: 'Manual' }
+    case 'managed': return { zh: '自动托管', en: 'Managed' }
+    case 'patrol': return { zh: '自动巡检', en: 'Patrol' }
+    default: return { zh: '手动响应', en: 'Manual' }
   }
 }
 

@@ -292,7 +292,7 @@ export async function updateSecConfig(nextCfg) {
       const chatterMap = {
         silent: bi('🤫 已切到「沉默模式」：仅硬阻塞或高危红线时打扰', '🤫 Silent mode: only alerts on hard blockers or hazards'),
         keypoint: bi('✦ 已切到「关键点插话」：卡点或转折主动提示', '✦ Keypoint mode: interjects on blockers and milestones'),
-        chatty: bi('💬 已切到「话痨模式」：每轮都会热情插话陪聊', '💬 Chatty mode: active commentary after turns'),
+        chatty: bi('💬 已切换至「话痨模式」：每轮主动补充点评与细节提醒', '💬 Chatty mode: active commentary after turns'),
       }
       patch({ notice: chatterMap[nextCfg.chatterMode] || bi('✦ 已更新交互频率', '✦ Chatter cadence updated') })
     } else if (nextCfg.emergencyStopIntervention) {
@@ -310,17 +310,17 @@ export async function updateSecConfig(nextCfg) {
         return null
       }
       const permMap = {
-        advisor: '已切到 L0 只读：只看不改，帮你分析出主意',
-        assistant: '已切到 L1 记事：能帮你记看板和整理资料，不改代码不插话',
-        strategist: '已切到 L2 确认：除了记看板，改文件或发消息前都会先弹窗问你',
-        chief: '已切到 L3 自主：可以直接推进和改文件，安全红线照样守着',
+        advisor: '已切换至 L0 只读模式：仅分析与提供建议，不修改文件、看板或档案',
+        assistant: '已切换至 L1 记事模式：包含 L0 能力，可整理记忆、档案与看板（不修改代码）',
+        strategist: '已切换至 L2 确认模式：包含 L1 能力，修改文件、发送消息或压缩前均会弹窗确认',
+        chief: '已切换至 L3 自主模式：包含 L2 能力，可自主推进与修改文件（仍受安全规则约束）',
       }
       patch({ notice: permMap[nextCfg.permissionMode] || '已更新权限设置' })
     } else if (nextCfg.tacticalModes && typeof nextCfg.tacticalModes === 'object') {
       if (value.compactLowWarning) {
         patch({ notice: '⚠️ ' + value.compactLowWarning })
       } else if (normalizeMaxTurnsVal(nextCfg.tacticalModes.maxInterventionTurns) === 0 && Object.prototype.hasOwnProperty.call(nextCfg.tacticalModes, 'maxInterventionTurns') && !nextCfg.confirmedInterventionRisk) {
-        patch({ notice: '♾️ 已开启不限轮数：只要任务没完，参谋长就会一直盯着继续推进' })
+        patch({ notice: '♾️ 已开启不限轮数：参谋长将持续跟进直至任务完成' })
       } else if (typeof nextCfg.tacticalModes.intervention === 'boolean' && nextCfg.confirmedInterventionRisk) {
         const ko = value.immediateKickoff
         patch({
@@ -363,11 +363,11 @@ export async function updateSecConfig(nextCfg) {
         || '',
       ).trim().toLowerCase()
       const rmMap = {
-        off: '⏸ 已切到随叫随到：平时安静省额度，只等你开口提问或点按钮时再动',
+        off: '⏸ 已切换至手动响应：平时静默不耗额度，仅在你主动提问或操作时响应',
         patrol: effPerm === 'advisor'
-          ? '🛡 已开启只读巡检（自动盯盘）：只在旁观察提醒，不碰代码；想让参谋长顺手记看板可切到 L1 记事'
-          : '🛡 已切到自动盯盘：平时安静省额度，遇到报错、卡点或触发红线才出来帮忙',
-        managed: '已切到自动代管：持续盯盘推进，空闲超时或花到上限后自动停手',
+          ? '🛡 已开启只读巡检（自动巡检）：当前 L0 仅观察提醒；如需自动整理看板或档案，请切至 L1 记事模式'
+          : '🛡 已切换至自动巡检：平时静默不耗额度，仅在报错、断线或触发拦截规则时介入',
+        managed: '⚡ 已切换至自动托管：持续跟进任务进度，空闲超时或达到用量上限时自动停止',
       }
       patch({ notice: rmMap[nextCfg.runMode] || '已更新运行方式' })
     } else if (typeof nextCfg.thinkingEffort === 'string') {
@@ -417,14 +417,14 @@ export async function updateSecConfig(nextCfg) {
         notice: nameEgg
           ? `彩蛋触发！「${resolvedChiefName}」已自动切换主题至「${nameEgg.skinLabelZh}」`
           : resolvedChiefName
-            ? `🏷️ 参谋长专属小名已设为「${resolvedChiefName}」`
-            : '🏷️ 已恢复默认称呼「参谋长」',
+            ? `🏷️ 参谋长专属名称已设为「${resolvedChiefName}」`
+            : '🏷️ 已恢复默认名称「参谋长」',
       })
     } else if (typeof nextCfg.teamEffortMode === 'string') {
       patch({
         notice: nextCfg.teamEffortMode === 'manual'
           ? '✋ 团队思考深度已设为手动，参谋长不会自动调整'
-          : '🪄 团队思考深度已设为自动，参谋长会按任务难易调整',
+          : '🪄 团队思考深度已设为自动，参谋长会按任务复杂度自动调整',
       })
     } else if (nextCfg.directSetAgentEffort && typeof nextCfg.directSetAgentEffort === 'object') {
       const t = nextCfg.directSetAgentEffort.target || 'lead'
@@ -433,12 +433,12 @@ export async function updateSecConfig(nextCfg) {
     } else if (nextCfg.toggleLockAgentEffort && typeof nextCfg.toggleLockAgentEffort === 'object') {
       const t = nextCfg.toggleLockAgentEffort.target || 'lead'
       const l = Boolean(nextCfg.toggleLockAgentEffort.locked)
-      patch({ notice: l ? `🔒 已锁定 @${t} 的思考深度，参谋长不能自动改` : `🔓 已解锁 @${t} 的思考深度` })
+      patch({ notice: l ? `🔒 已锁定 @${t} 的思考深度，参谋长不能自动修改` : `🔓 已解锁 @${t} 的思考深度` })
     } else if (nextCfg.preset) {
       const presetMap = {
-        observer: bi('👁 已切到「只读旁观」：L0 只读 · 随叫随到 · 低思考', '👁 Switched to Observer: L0 · Off · Low thinking'),
-        collab: bi('🤝 已切到「日常协作」：L2 确认 · 自动盯盘 · 改前先问你', '🤝 Switched to Co-Pilot: L2 · Patrol · Ask First'),
-        away: bi('🚀 已切到「离桌代管」：L3 自主 · 自动代管 · 80%自动压缩 · 30次/300K上限', '🚀 Switched to Away Mode: L3 · Managed · 80% compact · 30 calls/300K cap'),
+        observer: bi('👁 已切换至「只读旁观」：L0 只读 · 手动响应 · 低思考', '👁 Switched to Observer: L0 · Off · Low thinking'),
+        collab: bi('🤝 已切换至「日常协作」：L2 确认 · 自动巡检 · 执行前确认', '🤝 Switched to Co-Pilot: L2 · Patrol · Ask First'),
+        away: bi('🚀 已切换至「离桌托管」：L3 自主 · 自动托管 · 80%自动压缩 · 30次/300K上限', '🚀 Switched to Away Mode: L3 · Managed · 80% compact · 30 calls/300K cap'),
       }
       patch({ notice: presetMap[nextCfg.preset] || bi('✦ 已套用预设模式', '✦ Preset applied') })
     } else if (typeof nextCfg.uiLang === 'string') {
@@ -472,18 +472,18 @@ export async function updateSecConfig(nextCfg) {
       })
       void refresh()
     } else if (nextCfg.managedBudgetMaxCalls !== undefined || nextCfg.managedBudgetMaxTokens !== undefined) {
-      patch({ notice: bi('💰 已更新自动代管费用上限', '💰 Spending limits updated') })
+      patch({ notice: bi('💰 已更新自动托管用量上限', '💰 Spending limits updated') })
     } else if (typeof nextCfg.paceMode === 'string') {
       const paceNotice = nextCfg.paceMode === 'stopped'
-        ? '⏹ 已切到随叫随到：自动推进和后台盯盘都已暂停'
+        ? '⏹ 已切换至手动响应：自动推进与后台巡检均已暂停'
         : nextCfg.paceMode === 'auto'
-          ? '⚡ 已开启本对话自动代管：只管当前窗口，做完后会自动停下'
+          ? '⚡ 已开启本对话自动托管：仅监管当前对话，空闲超时或完成后自动停止'
           : nextCfg.paceMode === 'smart'
-            ? '🛡 已切到自动盯盘：平时安静省额度，遇到卡点或报错再出来帮忙'
-            : '⏸ 已切到随叫随到：平时不自动运行，只在你点按钮或提问时回应'
+            ? '🛡 已切换至自动巡检：平时静默不耗额度，遇报错或拦截时自动介入'
+            : '⏸ 已切换至手动响应：平时不自动运行，仅在你主动提问或操作时响应'
       patch({ notice: paceNotice })
     } else if (typeof nextCfg.autoPilot === 'boolean') {
-      patch({ notice: nextCfg.autoPilot ? '⚡ 已开启本对话自动代管' : '已切到随叫随到' })
+      patch({ notice: nextCfg.autoPilot ? '⚡ 已开启本对话自动托管' : '已切换至手动响应' })
     }
     return value
   } catch (error) {

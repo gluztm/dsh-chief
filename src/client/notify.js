@@ -243,13 +243,13 @@ function localizedAlertCopy(ev) {
       }
     case 'managed_auto_sleep':
       return {
-        title: bi('🌙 自动代管已休眠', '🌙 Managed Mode Paused'),
-        body: body || bi('手头的事都做完了，已切回「随叫随到」省额度。', 'All tasks finished. Switched back to Off to save tokens.'),
+        title: bi('🌙 自动托管已休眠', '🌙 Managed Mode Paused'),
+        body: body || bi('当前任务已完成，已切回「手动响应」节省额度。', 'All tasks finished. Switched back to Off to save tokens.'),
       }
     case 'budget_circuit_break':
       return {
-        title: bi('🛑 自动代管已达预算上限停手', '🛑 Managed Usage Limit Reached'),
-        body: body || bi('自动代管调用次数或 Token 已到上限，已切回「随叫随到」。', 'Managed calls or tokens hit the limit. Switched back to Off.'),
+        title: bi('🛑 自动托管已达用量上限', '🛑 Managed Usage Limit Reached'),
+        body: body || bi('自动托管调用次数或 Token 已达上限，已切回「手动响应」。', 'Managed calls or tokens hit the limit. Switched back to Off.'),
       }
     case 'hazard_halt':
       return {

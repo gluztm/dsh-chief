@@ -138,7 +138,7 @@ const CUI_PRIMARY_NAV = [
     tipTitleEn: 'Home Workbench',
     tipMetaZh: '随时待命',
     tipMetaEn: 'Standby',
-    tipZh: '看参谋长汇总、随时出主意和直接沟通；默认只看不乱改你的代码。',
+    tipZh: '查看参谋长汇报、实时建议与对话沟通；默认仅只读分析，不修改代码。',
     tipEn: 'View Chief status reports, proactive tips & chat. Read-only by default.',
   },
   {
@@ -279,7 +279,7 @@ const CUI_TOOL_NAV_META = [
     icon: 'settings',
     zh: '偏好设置',
     en: 'Settings',
-    descZh: '给参谋长起小名、语音音色、传呼告警与边栏设置',
+    descZh: '参谋长名称、语音音色、传呼告警与边栏设置',
     descEn: 'Chief name, voice, remote pager & preferences',
     tipTitleZh: '偏好设置与传呼告警',
     tipTitleEn: 'Preferences & Remote Pager',
@@ -757,8 +757,8 @@ export function CuiWorkbench({
     : (isSimpleMode && meta.permissionMode === 'chief'
         ? bi('可自主修改', 'Can edit')
         : (panelWorking ? bi('思考中', 'Busy')
-          : (isChiefStopped ? bi('随叫随到', 'Manual')
-            : (curRunMode === 'managed' ? bi('自动代管', 'Managed') : bi('自动盯盘', 'Patrol')))))
+          : (isChiefStopped ? bi('手动响应', 'Manual')
+            : (curRunMode === 'managed' ? bi('自动托管', 'Managed') : bi('自动巡检', 'Patrol')))))
   const handleSessionMuteToggle = e => {
     if (e && e.stopPropagation) e.stopPropagation()
     setUsageOpen(false)
@@ -791,10 +791,10 @@ export function CuiWorkbench({
         ? bi('未启用', 'Off')
         : (wakeLockActive ? bi('防休眠守护中', 'Wake Lock Active') : bi('点击展开', 'Open Menu')),
       'data-cui-tip': wakeLockActive
-        ? bi('自动代管中：已开启防休眠，退出代管或停用时会自动恢复', 'Managed mode: Wake Lock active to prevent system sleep; released automatically on exit.')
+        ? bi('离桌托管中：已启用防休眠守护，退出托管或停用时自动释放。', 'Managed mode: Wake Lock active to prevent system sleep; released automatically on exit.')
         : (isSimpleMode
-            ? bi('查看当前状态、今日花费或停用参谋长；工作方式可以在左下角随时改', 'Check status, usage, or disable Chief; switch posture at bottom-left.')
-            : bi('切换运行节奏（随叫随到 / 自动盯盘 / 自动代管）、停用参谋长或看今日花费', 'Switch run mode, disable Chief, or inspect usage.')),
+            ? bi('查看本对话状态、今日用量或停用参谋长；运行方式可在左下角随时切换。', 'Check status, usage, or disable Chief; switch posture at bottom-left.')
+            : bi('切换运行模式（手动响应 / 自动巡检 / 自动托管）、停用参谋长或查看今日用量。', 'Switch run mode, disable Chief, or inspect usage.')),
       onClick: e => {
         if (e && e.stopPropagation) e.stopPropagation()
         setMoreOpen(false)
@@ -1434,13 +1434,13 @@ export function CuiWorkbench({
       ? h(
           'div',
           { className: 'cui-banner' },
-          h('span', { style: { color: 'var(--cui-muted)' } }, bi('自动盯盘已暂停（随叫随到 · 只在你提问时才回你）', 'Background patrol paused (manual replies only)')),
+          h('span', { style: { color: 'var(--cui-muted)' } }, bi('自动巡检已暂停（手动响应 · 仅在你提问时响应）', 'Background patrol paused (manual replies only)')),
           h('button', {
             type: 'button',
             className: 'cui-btn',
             'data-tone': 'primary',
             onClick: () => void updateSecConfig({ sessionEnabled: true, runMode: 'patrol', paceMode: 'smart' }),
-          }, bi('开启自动盯盘', 'Resume Patrol')),
+          }, bi('恢复自动巡检', 'Resume Patrol')),
         )
       : null,
     view.staleBackendDetected && !view.staleBackendDismissed
@@ -1513,23 +1513,23 @@ export function CuiWorkbench({
   const CUI_RUNMODE_CARDS = [
     {
       key: 'off',
-      titleZh: '随叫随到',
+      titleZh: '手动响应',
       titleEn: 'Manual',
-      descZh: '平时安静不花钱，只在你主动问时才回你',
+      descZh: '平时静默不耗额度，仅在你主动提问或操作时响应',
       descEn: 'Idle until you explicitly ask',
     },
     {
       key: 'patrol',
-      titleZh: '自动盯盘',
+      titleZh: '自动巡检',
       titleEn: 'Patrol',
-      descZh: '平时安静不花钱，遇报错、断线或触发红线再出来帮忙',
+      descZh: '平时静默不耗额度，仅在报错、断线或触发拦截规则时介入',
       descEn: 'Zero idle cost; intervenes on errors, drops or guard blocks',
     },
     {
       key: 'managed',
-      titleZh: '自动代管',
+      titleZh: '自动托管',
       titleEn: 'Managed',
-      descZh: '人离开时持续推进，空闲超时或花到上限会自动停手',
+      descZh: '持续跟进进度与整理，空闲超时或达到预算上限后自动停止',
       descEn: 'Stops on idle timeout or budget limit',
     },
   ]
@@ -2155,17 +2155,17 @@ export function CuiWorkbench({
                 h('span', {
                   className: 'cui-usage-bucket-item',
                   'data-cui-usage-bucket': 'review',
-                  'data-cui-tip-title': bi('自动盯盘次数', 'Background Review Calls'),
-                  'data-cui-tip-meta': bi('盯盘 / 代管', 'Patrol / Managed'),
-                  'data-cui-tip': bi('自动复盘、排障核验和盯盘检查的调用次数（随叫随到时为 0）。', 'Background review calls for progress, errors & guardrails (0 in Manual mode).'),
-                }, `${bi('盯盘', 'Review')} ${(ledgerBuckets.review && ledgerBuckets.review.calls) || 0}`),
+                  'data-cui-tip-title': bi('后台巡检次数', 'Background Review Calls'),
+                  'data-cui-tip-meta': bi('巡检 / 托管', 'Patrol / Managed'),
+                  'data-cui-tip': bi('后台自动复盘、排障核验与巡检的调用次数（手动响应时为 0）。', 'Background review calls for progress, errors & guardrails (0 in Manual mode).'),
+                }, `${bi('巡检', 'Review')} ${(ledgerBuckets.review && ledgerBuckets.review.calls) || 0}`),
                 h('span', { 'aria-hidden': 'true' }, '·'),
                 h('span', {
                   className: 'cui-usage-bucket-item',
                   'data-cui-usage-bucket': 'dream',
                   'data-cui-tip-title': bi('梦境漫游（空闲整理）', 'Dream Roam (Idle Tidying)'),
-                  'data-cui-tip-meta': bi('代管空闲整理', 'Idle Consolidation'),
-                  'data-cui-tip': bi('自动代管空闲时，后台把零散记录和结论整理进记忆或资料的次数。', 'Idle-time consolidation in Managed mode into Memory & Wiki docs.'),
+                  'data-cui-tip-meta': bi('托管空闲整理', 'Idle Consolidation'),
+                  'data-cui-tip': bi('自动托管空闲时，后台将零散记录与结论整理进记忆或资料的次数。', 'Idle-time consolidation in Managed mode into Memory & Wiki docs.'),
                 }, `${bi('梦境', 'Dream')} ${(ledgerBuckets.dream && ledgerBuckets.dream.calls) || 0}`),
               )
             : null,
@@ -2795,7 +2795,7 @@ export function CuiWorkbench({
                   onClick: () => setComposerExpanded(true),
                 },
                 h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
-                h('span', null, bi('给当前对话的参谋长发消息…', 'Message Chief for this chat…')),
+                h('span', null, bi('向当前对话参谋长发消息…', 'Message Chief for this chat…')),
               ),
               h('button', {
                 type: 'button',
@@ -2877,7 +2877,7 @@ export function CuiWorkbench({
                 onClick: () => setComposerExpanded(true),
               },
               h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-cyan)' } }),
-              h('span', null, bi('问问参谋长…', 'Ask Chief…')),
+              h('span', null, bi('向参谋长提问…', 'Ask Chief…')),
             ),
             h('button', {
               type: 'button',

@@ -202,7 +202,7 @@ export function HandoffTab({ view, themeId = '' }) {
     { key: 'voice', icon: 'mic', label: bi('语音', 'Voice'), tip: bi('语音播报与开放语音识别引擎', 'TTS playback & Open STT') },
     { key: 'notify', icon: 'mail', label: bi('通知', 'Alerts'), tip: bi('桌面提醒与手机远程传呼', 'Alerts & remote pager') },
     ...(!isSimpleMode ? [{ key: 'maintenance', icon: 'refresh', label: bi('维护', 'Upkeep'), tip: bi('上下文压缩、子代理沉淀与自动化设置', 'Context compaction, subagent retire & automation') }] : []),
-    { key: 'safety', icon: 'shield', label: bi('安全', 'Safety'), tip: bi('安全拦截总开关、花费统计与自动代管上限', 'Safety guards, usage & budget cap') },
+    { key: 'safety', icon: 'shield', label: bi('安全', 'Safety'), tip: bi('安全拦截总开关、用量统计与自动托管上限', 'Safety guards, usage & budget cap') },
   ]
 
   return h(
@@ -1641,16 +1641,16 @@ export function HandoffTab({ view, themeId = '' }) {
         open: ledgerOpen || Boolean(mr.tripped),
         onToggle: () => setLedgerOpen(v => !v),
         tone: 'violet',
-        title: bi('参谋长花费统计与自动代管上限', 'Chief Usage & Budget Cap'),
+        title: bi('参谋长用量统计与自动托管上限', 'Chief Usage & Budget Cap'),
         badges: mr.tripped
-          ? h('span', { className: 'dnb-acc-badge', 'data-tone': 'red' }, bi('已到上限停手', 'Cap Reached'))
+          ? h('span', { className: 'dnb-acc-badge', 'data-tone': 'red' }, bi('已达上限停止', 'Cap Reached'))
           : h('span', { className: 'dnb-acc-badge' }, `${ledger.totalCalls || 0}${bi('次', '')} · ${fmtTok(ledger.totalTokens || 0)}`),
-        preview: `${bi('本轮代管', 'Managed run')} ${mr.calls || 0}/${maxCalls || '∞'}`,
+        preview: `${bi('本轮托管', 'Managed run')} ${mr.calls || 0}/${maxCalls || '∞'}`,
         actions: h('button', {
           type: 'button',
           className: 'dnb-pill',
           style: { height: 21, padding: '0 7px', fontSize: 10.5 },
-          title: bi('清零本轮代管的次数和 Token，恢复可用', 'Reset call and token counts for this run'),
+          title: bi('清零本轮托管的调用次数和 Token，恢复可用状态', 'Reset call and token counts for this run'),
           onClick: e => {
             e.stopPropagation()
             void updateSecConfig({ resetManagedBudget: true })
@@ -1674,7 +1674,7 @@ export function HandoffTab({ view, themeId = '' }) {
                 lineHeight: 1.45,
               },
             },
-            mr.trippedReason || bi('本轮自动代管已到上限，已切回「随叫随到」。你自己提问不受影响。', 'Budget limit reached; switched to "Off". Manual questions still work.'),
+            mr.trippedReason || bi('本轮自动托管已达上限，已切回「手动响应」。手动提问不受影响。', 'Budget limit reached; switched to "Off". Manual questions still work.'),
           )
         : null,
       h(
@@ -1682,7 +1682,7 @@ export function HandoffTab({ view, themeId = '' }) {
         { className: 'dnb-ledger-grid' },
         [
           { key: 'chat', label: bi('你问参谋长', 'Q&A'), item: byCat.chat || {} },
-          { key: 'review', label: bi('自动盯盘 / 推进', 'Patrol'), item: byCat.review || {} },
+          { key: 'review', label: bi('自动巡检 / 跟进', 'Patrol'), item: byCat.review || {} },
           { key: 'dream', label: bi('空闲整理资料', 'Dream Roam'), item: byCat.dream || {} },
           { key: 'other', label: bi('其他', 'Other'), item: byCat.other || {} },
         ].map(cat =>
@@ -1698,7 +1698,7 @@ export function HandoffTab({ view, themeId = '' }) {
         'div',
         { className: 'dnb-budget-row' },
         h('div', { className: 'dnb-budget-meta' },
-          h('span', null, bi('本轮代管已调用次数', 'Calls used this run')),
+          h('span', null, bi('本轮托管已调用次数', 'Calls used this run')),
           h('span', null, `${mr.calls || 0} / ${maxCalls > 0 ? maxCalls : '∞'}`),
         ),
         h('div', { className: 'dnb-budget-bar' },
@@ -1714,7 +1714,7 @@ export function HandoffTab({ view, themeId = '' }) {
         'div',
         { className: 'dnb-budget-row' },
         h('div', { className: 'dnb-budget-meta' },
-          h('span', null, bi('本轮代管已用 Token', 'Tokens used this run')),
+          h('span', null, bi('本轮托管已用 Token', 'Tokens used this run')),
           h('span', null, `${fmtTok(mr.tokens || 0)} / ${maxTokens > 0 ? fmtTok(maxTokens) : '∞'}`),
         ),
         h('div', { className: 'dnb-budget-bar' },

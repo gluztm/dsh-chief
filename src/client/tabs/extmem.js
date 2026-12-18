@@ -124,7 +124,7 @@ const EXTMEM_INPUT_STYLE = {
 const EXTMEM_SAMPLE_NOTES_ZH = [
   '始终用简体中文交流，解释技术问题尽量用大白话',
   '改动重要代码或删文件前，先给我看方案不要擅自下手',
-  '主对话专注干活保持干净，偏好和长期记事放助手这边',
+  '主对话专注执行保持精简，个人偏好与长期记事存放于参谋长侧',
 ]
 
 const EXTMEM_SAMPLE_NOTES_EN = [

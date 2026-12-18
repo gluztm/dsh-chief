@@ -440,7 +440,7 @@ export function ChiefSettingsSection(props = {}) {
       cuiNsSection(
         'presets',
         bi('场景运行节奏', 'Collaboration Presets'),
-        bi('快速调整权限档位与主动盯盘节奏（随时可在工作台切换）。', 'Quickly switch permission & background patrol presets.'),
+        bi('快速调整权限档位与后台巡检节奏（随时可在工作台切换）。', 'Quickly switch permission & background patrol presets.'),
         [
           h(
             'div',
@@ -479,7 +479,7 @@ export function ChiefSettingsSection(props = {}) {
         h(
           'summary',
           { className: 'cui-ns-details-sum' },
-          h('span', null, bi('进阶配置：席位布局、语音引擎 (TTS/VAD)、提醒与代管预算上限', 'Advanced: Placement, Voice (TTS/VAD), Alerts & Managed Caps')),
+          h('span', null, bi('进阶配置：席位布局、语音引擎 (TTS/VAD)、提醒与托管预算上限', 'Advanced: Placement, Voice (TTS/VAD), Alerts & Managed Caps')),
           h('span', { className: 'cui-ns-details-tag' }, bi('按需展开', 'Expand')),
         ),
         h(

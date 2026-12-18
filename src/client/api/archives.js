@@ -656,7 +656,7 @@ export async function rejectGoalApi(reason) {
     return null
   }
   const value = await act({ action: 'goal.reject', reason: text })
-  if (value && value.ok) patch({ notice: '↩ 已退回重做，参谋长会继续盯着推进' })
+  if (value && value.ok) patch({ notice: '↩ 已退回重做，参谋长将继续跟进推进' })
   return value
 }
 

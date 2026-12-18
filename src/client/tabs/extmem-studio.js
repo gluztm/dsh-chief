@@ -16,7 +16,7 @@ const EXTMEM_PROFILE_MAX_CHARS = 650
 
 const EXTMEM_PROFILE_SECTIONS = [
   { key: 'salutation', zh: '称呼与身份', en: 'Identity & Addressing', hintZh: '例如：希望助手如何称呼你、常用系统环境与日常协作方式', hintEn: 'How Chief addresses you and your setup' },
-  { key: 'communication', zh: '沟通节奏与习惯', en: 'Communication Style', hintZh: '例如：结论先行、平视交流、嫌啰嗦铺垫；明确叫停时立刻停手', hintEn: 'Tone, verbosity, plain-speak' },
+  { key: 'communication', zh: '沟通节奏与习惯', en: 'Communication Style', hintZh: '例如：结论先行、平视交流、避免冗长铺垫；明确叫停时立即停止', hintEn: 'Tone, verbosity, plain-speak' },
   { key: 'engineering', zh: '工程偏好与红线', en: 'Tech & Rules', hintZh: '例如：凭证绝不明文回显；未经确认不执行 git 推送与发版；改动后补齐自动化验证', hintEn: 'Engineering conventions & hard rules' },
   { key: 'projects', zh: '长期项目与重心', en: 'Ongoing Projects', hintZh: '例如：当前主力仓库、长期推进的项目模块与技术栈重心', hintEn: 'Active long-running work' },
   { key: 'traits', zh: '性格印象与偏好', en: 'Traits & Tastes', hintZh: '例如：偏好的视觉与文档风格、审美倾向或日常兴趣方向', hintEn: 'Personal preferences & style' },

@@ -101,9 +101,9 @@ function cuiPortabilityFormatTime(ts) {
 }
 
 function cuiPortabilityRunModeLabel(rm) {
-  if (rm === 'managed') return bi('托管', 'Managed')
-  if (rm === 'patrol') return bi('自动盯盘', 'Patrol')
-  return bi('待命', 'Standby')
+  if (rm === 'managed') return bi('自动托管', 'Managed')
+  if (rm === 'patrol') return bi('自动巡检', 'Patrol')
+  return bi('手动响应', 'Standby')
 }
 
 function cuiPortabilityPermLabel(perm) {

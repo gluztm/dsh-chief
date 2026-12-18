@@ -72,8 +72,8 @@ export function createChiefUiBus() {
 
 function cuiExtPresenceLabel(mode) {
   if (mode === 'dnd') return bi('勿扰', 'DnD')
-  if (mode === 'away') return bi('自动代管', 'Away')
-  if (mode === 'working') return bi('盯盘中', 'Working')
+  if (mode === 'away') return bi('自动托管', 'Away')
+  if (mode === 'working') return bi('巡检中', 'Working')
   return bi('空闲活跃', 'Casual')
 }
 
