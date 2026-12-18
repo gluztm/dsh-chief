@@ -322,6 +322,8 @@ export const CSS_CUI_SHELL_BASE = `
   .cui-topbar-left {
     min-width: 0;
     height: 100%;
+    padding-left: 6px;
+    margin-left: -6px;
     overflow: hidden;
     display: flex;
     align-items: center;
