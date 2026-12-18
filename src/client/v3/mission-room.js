@@ -304,6 +304,21 @@ export function CuiMissionBanner({ view, board = null }) {
   const primary = candidates[0]
   if (dismissedMap[sid] || (primary && dismissedMap[`${sid}:${primary.id}`])) return null
 
+  const actionBtnStyle = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    minWidth: 0,
+    margin: 0,
+    padding: '6px 8px',
+    fontSize: 11.5,
+    lineHeight: 1.25,
+    borderRadius: 8,
+    whiteSpace: 'nowrap',
+    textAlign: 'center',
+  }
+
   return h(
     'div',
     {
@@ -311,56 +326,65 @@ export function CuiMissionBanner({ view, board = null }) {
       'data-cui-mission-claim-banner': '1',
       style: {
         margin: '6px 10px 0',
-        padding: '8px 10px',
+        padding: '10px 12px',
         borderRadius: 10,
         border: '1px solid rgba(59,130,246,0.38)',
         background: 'rgba(59,130,246,0.09)',
         display: 'flex',
         flexDirection: 'column',
-        gap: 6,
+        alignItems: 'stretch',
+        gap: 8,
         fontSize: 12,
       },
     },
     h(
       'div',
-      { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
-      h(
-        'span',
-        { style: { fontWeight: 700, color: 'var(--cui-accent, #3b82f6)' } },
-        bi(
-          `🧭 同仓库活跃任务线：「${primary.title || primary.id}」(第 ${primary.generation || 1} 段)`,
-          `🧭 Same-repo Task Line: "${primary.title || primary.id}" (#${primary.generation || 1})`,
-        ),
+      {
+        style: {
+          fontWeight: 700,
+          color: 'var(--cui-accent, #3b82f6)',
+          lineHeight: 1.4,
+          textAlign: 'left',
+          overflowWrap: 'anywhere',
+        },
+      },
+      bi(
+        `🧭 同仓库活跃任务线：「${primary.title || primary.id}」(第 ${primary.generation || 1} 段)`,
+        `🧭 Same-repo Task Line: "${primary.title || primary.id}" (#${primary.generation || 1})`,
       ),
-      h('button', {
-        type: 'button',
-        className: 'dnb-icon-btn',
-        'data-cui-mission-claim-dismiss': '1',
-        style: { width: 20, height: 20 },
-        title: bi('暂不接入，不再提示', 'Dismiss'),
-        onClick: () => dismissMissionClaim(sid, primary.id),
-      }, h(Icon, { name: 'x', size: 12 })),
     ),
     primary.objective
       ? h('div', {
           style: {
-            fontSize: 11,
+            fontSize: 11.5,
+            lineHeight: 1.48,
             color: 'var(--dnb-text-2, var(--cui-text-2))',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
+            textAlign: 'left',
+            overflowWrap: 'anywhere',
           },
         }, primary.objective)
       : null,
     h(
       'div',
-      { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
+      {
+        style: {
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gap: 6,
+          width: '100%',
+        },
+      },
       h('button', {
         type: 'button',
         className: 'dnb-pill',
         disabled: busy,
-        style: { fontSize: 11.5, fontWeight: 600, padding: '3px 10px' },
-        'data-cui-tip': bi('将当前新对话并入该任务线，继承已有任务看板、资料与协同记录', 'Attach this chat to the task line and inherit its board, docs & peers'),
+        style: {
+          ...actionBtnStyle,
+          fontWeight: 600,
+          borderColor: 'color-mix(in srgb, var(--cui-accent, #3b82f6) 55%, var(--dnb-border, var(--cui-border)))',
+          background: 'color-mix(in srgb, var(--cui-accent, #3b82f6) 16%, transparent)',
+        },
+        'data-cui-tip': bi('将当前新对话并入该任务线，继承已有任务看板、资料与协同记录（共享进度与记录）', 'Attach this chat to the task line and inherit its board, docs & peers'),
         onClick: async () => {
           setBusy(true)
           try {
@@ -369,12 +393,12 @@ export function CuiMissionBanner({ view, board = null }) {
             setBusy(false)
           }
         },
-      }, bi('🔗 接入并继续（共享进度与记录）', '🔗 Attach & Continue')),
+      }, bi('🔗 接入并继续', '🔗 Attach')),
       h('button', {
         type: 'button',
         className: 'dnb-pill',
         disabled: busy,
-        style: { fontSize: 11.5, padding: '3px 10px' },
+        style: actionBtnStyle,
         'data-cui-tip': bi('为当前对话新建一条完全独立的任务线，不关联历史线', 'Start a fresh independent task line for this chat'),
         onClick: async () => {
           setBusy(true)
@@ -385,14 +409,14 @@ export function CuiMissionBanner({ view, board = null }) {
             setBusy(false)
           }
         },
-      }, bi('✨ 新建独立任务线', '✨ Start Independent Task Line')),
+      }, bi('✨ 新建任务线', '✨ New Line')),
       h('button', {
         type: 'button',
         className: 'dnb-pill',
         disabled: busy,
         'data-cui-mission-claim-skip': '1',
-        style: { fontSize: 11.5, padding: '3px 10px', opacity: 0.85 },
-        'data-cui-tip': bi('不接入也不新建任务线，本对话按轻量化方式继续', 'Dismiss banner and continue without binding a task line'),
+        style: { ...actionBtnStyle, opacity: 0.85 },
+        'data-cui-tip': bi('不接入也不新建任务线，本对话按轻量化方式继续，后续不再弹出此提示', 'Dismiss banner and continue without binding a task line'),
         onClick: () => dismissMissionClaim(sid, primary.id),
       }, bi('暂不接入', 'Not now')),
     ),
