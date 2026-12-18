@@ -183,7 +183,7 @@ function buildSquadHierarchy({
         kind: 'lead',
         name: bi('主对话', 'Main'),
         status: 'idle',
-        taskTitle: bi('当前主指挥核心会话', 'Current Lead Session'),
+        taskTitle: bi('当前主对话窗口', 'Current Lead Session'),
       },
       linkedSessObj: null,
       accent: colorForRootSession(rid, selfRootId),
@@ -1051,7 +1051,7 @@ export function PeersTab({ view, themeId = '' }) {
                 type: 'button',
                 className: 'dnb-pill',
                 style: { height: 22, fontSize: 10.5, padding: '0 7px', borderStyle: 'dashed' },
-                'data-cui-tip': bi('显示或隐藏后台自动检测/巡检类子代理', 'Show or hide background probe subagents'),
+                'data-cui-tip': bi('显示或隐藏后台自动检查类的子代理', 'Show or hide background probe subagents'),
                 onClick: () => patch({ showInternalProbes: !view.showInternalProbes }),
               }, view.showInternalProbes ? bi('隐藏后台检查', 'Hide Checks') : bi(`后台检查 (${hiddenProbePeers.length})`, `Checks (${hiddenProbePeers.length})`))
             : null,
@@ -1331,7 +1331,7 @@ export function PeersTab({ view, themeId = '' }) {
                   'data-cui-tip-title': bi('✦ 参谋模型（日常中枢）', '✦ Chief Model (Daily Hub)'),
                   'data-cui-tip-meta': chiefRawRef || bi('默认跟随主对话', 'Follows @lead'),
                   'data-cui-tip': bi(
-                    '负责日常巡检、多端协调、任务派单与进度梳理，串联主对话、子代理、联动窗与外部工具。点击可直接切换参谋模型。',
+                    '平时看盘、多端协调、任务派单与进度梳理，串联主对话、子代理、联动窗与外部工具。点击可直接切换参谋模型。',
                     'Orchestrates daily patrol, multi-window coordination & task dispatch. Click to switch Chief model.',
                   ),
                   onClick: e => openModelSlot('chief', e),
@@ -1401,7 +1401,7 @@ export function PeersTab({ view, themeId = '' }) {
                   ? (() => {
                       const leadPeer = primaryBranch.raw || {}
                       const leadRunning = leadPeer.status === 'running'
-                      const leadTip = leadPeer.taskTitle || leadPeer.progressSummary || leadPeer.objective || bi('当前主指挥核心会话', 'Current primary coordinator session')
+                      const leadTip = leadPeer.taskTitle || leadPeer.progressSummary || leadPeer.objective || bi('当前主对话窗口', 'Current primary coordinator session')
                       const leadModelLabel = leadPeer.modelRef ? shortModelName(leadPeer.modelRef, catalog, true) : ''
                       const leadTokLabel = formatCompactTokens(leadPeer.cumulativeTokens || leadPeer.totalTokens)
                       const leadCostLabel = Number(leadPeer.costCny) > 0 ? `¥${Number(leadPeer.costCny).toFixed(2)}` : ''

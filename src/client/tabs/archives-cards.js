@@ -70,7 +70,7 @@ function resolveDossierViewerMeta(item, scope) {
       : scope === 'precipitated'
         ? '仅你可见：主对话和助手都看不到'
         : scope === 'global'
-          ? (item && item.chiefMounted ? '助手正在看 · 主对话看不到' : (item && item.hasHook ? '助手可按关键词查看 · 主对话看不到' : '仅你可见（还没打标签）'))
+          ? (item && item.chiefMounted ? '参谋长正在看 · 主对话看不到' : (item && item.hasHook ? '参谋长可按关键词查看 · 主对话看不到' : '仅你可见（还没打标签）'))
           : (item && item.leadPulled ? '主对话已查看 · 助手也能看' : (item && item.hasHook ? '主对话可按关键词查看 · 助手能看' : '仅助手能看（还没打标签）'))
   )
   let shortText = '助手'

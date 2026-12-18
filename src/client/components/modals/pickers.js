@@ -151,7 +151,7 @@ export function ModelPickerPopover({ view }) {
       h('div', { style: { padding: '5px 10px 4px', fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-text-3)' } },
         isExamSlot
           ? bi('选择顾问模型（用于完工终检、卡点会诊与红牌仲裁）', 'Choose Advisor Model (final gate, stuck & red-card)')
-          : bi('选择参谋模型（用于日常问答、摘要与轻量巡检）', 'Choose Chief Model')),
+          : bi('选择参谋模型（平时问答、看进度和总结用）', 'Choose Chief Model')),
       !advisorGlobalEnabled
         ? h(
             'div',

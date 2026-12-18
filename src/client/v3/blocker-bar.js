@@ -1053,7 +1053,7 @@ export function HostBlockerDock(props) {
                 ? (coldAutoEnabled
                     ? bi(`✅ ${permLabel} + 自动压缩生效中（≥${ttlMin}m · ≥${minTokK}K）`, `✅ Ready (${permLabel} + Auto ON): >=${ttlMin}m`)
                     : bi(`${permLabel} 当前仅提醒，点上方可切自动压缩`, `${permLabel}: switch to Auto ON above to enable`))
-                : bi(`🔒 当前 ${permLabel} 仅建议；需 L3 参谋长 + 自动压缩才会自动执行`, `🔒 ${permLabel} suggests only. Requires L3 Chief + Auto ON.`)),
+                : bi(`🔒 当前 ${permLabel} 仅提醒建议；需 L3 自主 + 自动压缩才会自己动`, `🔒 ${permLabel} suggests only. Requires L3 Chief + Auto ON.`)),
             !isChiefTier
               ? h('button', {
                   type: 'button',

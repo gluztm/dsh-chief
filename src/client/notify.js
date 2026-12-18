@@ -212,18 +212,18 @@ export async function requestNotificationPermission() {
 
 function localizedAlertCopy(ev) {
   if (!ev || typeof ev !== 'object') {
-    return { title: bi('DSH 助手提醒', 'DSH Chief Alert'), body: '' }
+    return { title: bi('DSH 参谋长提醒', 'DSH Chief Alert'), body: '' }
   }
   const body = String(ev.body || '').trim()
   switch (ev.kind) {
     case 'pending_approval':
       return {
         title: bi('🔐 等你确认操作', '🔐 Approval Needed'),
-        body: body || bi('助手想改文件或调流程，等你点确认。', 'Chief wants to edit files or adjust a workflow and needs your OK.'),
+        body: body || bi('参谋长想改文件或调流程，等你点确认。', 'Chief wants to edit files or adjust a workflow and needs your OK.'),
       }
     case 'pending_elevation':
       return {
-        title: bi('⬆️ 助手申请更高权限', '⬆️ Higher Permission Requested'),
+        title: bi('⬆️ 参谋长申请更高权限', '⬆️ Higher Permission Requested'),
         body: body || bi('这步需要更高权限，等你同意后才能继续。', 'This step needs a higher permission level before it can continue.'),
       }
     case 'guard_wall_blocked':
@@ -243,13 +243,13 @@ function localizedAlertCopy(ev) {
       }
     case 'managed_auto_sleep':
       return {
-        title: bi('🌙 托管已自动休眠', '🌙 Managed Mode Paused'),
-        body: body || bi('手头的事都做完了，已切回「⏸ 关停」省 Token。', 'All tasks finished. Switched back to ⏸ Off to save tokens.'),
+        title: bi('🌙 自动代管已休眠', '🌙 Managed Mode Paused'),
+        body: body || bi('手头的事都做完了，已切回「随叫随到」省额度。', 'All tasks finished. Switched back to Off to save tokens.'),
       }
     case 'budget_circuit_break':
       return {
-        title: bi('🛑 托管已到用量上限停机', '🛑 Managed Usage Limit Reached'),
-        body: body || bi('托管调用次数或 Token 已到上限，已切回「⏸ 关停」。', 'Managed calls or tokens hit the limit. Switched back to ⏸ Off.'),
+        title: bi('🛑 自动代管已达预算上限停手', '🛑 Managed Usage Limit Reached'),
+        body: body || bi('自动代管调用次数或 Token 已到上限，已切回「随叫随到」。', 'Managed calls or tokens hit the limit. Switched back to Off.'),
       }
     case 'hazard_halt':
       return {
@@ -258,7 +258,7 @@ function localizedAlertCopy(ev) {
       }
     default:
       return {
-        title: String(ev.title || bi('DSH 助手提醒', 'DSH Chief Alert')),
+        title: String(ev.title || bi('DSH 参谋长提醒', 'DSH Chief Alert')),
         body,
       }
   }

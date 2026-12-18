@@ -684,7 +684,7 @@ export function ExtMemPromptsView({
 
   const groups = [
     { key: 'processing', title: bi('后台提取与记录规则', 'Processing & Distillation'), desc: bi('控制如何从对话中提炼记忆与更新画像', 'Controls memory extraction & profile refinement') },
-    { key: 'injection', title: bi('记忆召回注入语', 'Recall Injection'), desc: bi('向助手模型注入历史记录前的引导语句（不占用主对话上下文）', 'Guidance before injected recall lines (isolated from main chat)') },
+    { key: 'injection', title: bi('记忆召回注入语', 'Recall Injection'), desc: bi('给参谋模型读取历史记录前的引导话术（不占主对话空间）', 'Guidance before injected recall lines (isolated from main chat)') },
   ]
 
   return h(

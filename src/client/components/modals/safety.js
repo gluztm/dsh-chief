@@ -35,7 +35,7 @@ export function ChiefRiskConfirmModal({ view }) {
         'div',
         { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
         h('span', { style: { fontSize: 13.5, fontWeight: 700, color: '#f59e0b' } },
-          bi('L3 · 参谋长模式：确认风险', 'L3 · Chief Mode: Confirm Risks')),
+          bi('L3 自主：请先确认风险', 'L3 · Chief Mode: Confirm Risks')),
         h('button', {
           type: 'button',
           className: 'dnb-icon-btn',
@@ -324,7 +324,7 @@ export function OperationApprovalModal({ view }) {
         'div',
         { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
         h('span', { style: { fontSize: 13.5, fontWeight: 700, color: '#f59e0b' } },
-          `L2 · 参谋模式：逐项确认${list.length > 1 ? ` (${idx + 1}/${list.length})` : ''}`),
+          `L2 确认：操作前先问你${list.length > 1 ? ` (${idx + 1}/${list.length})` : ''}`),
         h('button', {
           type: 'button',
           className: 'dnb-icon-btn',
@@ -511,7 +511,7 @@ export function ElevationRequestModal({ view }) {
             'data-tone': selected ? (modeKey === 'chief' ? 'amber' : 'accent') : undefined,
             disabled: busy,
             onClick: () => patch({ elevationChosenMode: modeKey, elevationAgreed: false }),
-          }, isLowerStrategist ? '🛡️ 更稳妥：只开到 L2 · 参谋模式（每步问你）' : (CHIEF_PERMISSION_LABELS[modeKey] || modeKey))
+          }, isLowerStrategist ? '🛡️ 更稳妥：只开到 L2 确认（每步先问你）' : (CHIEF_PERMISSION_LABELS[modeKey] || modeKey))
         }),
       ),
       needsRiskCheck
@@ -523,7 +523,7 @@ export function ElevationRequestModal({ view }) {
               { className: 'dnb-risk-box' },
               h('div', { style: { fontSize: 13, fontWeight: 700, color: '#f59e0b' } }, '⚠️ 升级到 L3 高权限的风险'),
               h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-2)' } },
-                '进入 L3 · 参谋长模式后，助手可直接改文件、跑命令与调度子代理（仍受红线约束，但仍有意外风险）。'),
+                '开启 L3 自主后，参谋长可以直接改文件、跑命令和调度子代理（安全红线仍会拦着，但还是有一定误操作风险）。'),
             ),
             h(
               'label',

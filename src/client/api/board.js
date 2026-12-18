@@ -151,7 +151,7 @@ export async function toggleHandoffPin(nextPinned, snapshotOverride = '') {
     by: 'user',
   })
   if (res && res.ok) {
-    patch({ notice: nextPinned ? '📌 已定住防改：助手不会再自动覆盖这份交接单' : '🔓 已解除锁定，交接单可以重新自动更新了' })
+    patch({ notice: nextPinned ? '📌 已定住防改：参谋长不会再自动覆盖这份交接单' : '🔓 已解除锁定，交接单可以重新自动更新了' })
     await loadHandoff()
   }
   return res
@@ -219,12 +219,12 @@ export async function transfer(target, opts = {}) {
       }),
     })
     const created = value && value.mode === 'created' && value.sessionId ? String(value.sessionId) : ''
-    let note = '已放入待领取队列（含助手预部署）'
-    if (value && value.mode === 'injected') note = '已交接到目标对话，并开启了助手'
+    let note = '已放入待领取队列（参谋长已预配置好）'
+    if (value && value.mode === 'injected') note = '已交接到目标对话，并开启了参谋长'
     if (created) {
       patch({ transferred: true })
       setTimeout(() => patch({ transferred: false }), 2000)
-      note = '已创建新会话 ' + shortSession(created) + ' 并部署助手'
+      note = '已创建新对话 ' + shortSession(created) + ' 并开启参谋长'
       const sessionsSvc = service('sessions') || (runtimeRefs.navigation && runtimeRefs.navigation.sessions) || null
       if (sessionsSvc && typeof sessionsSvc.open === 'function') {
         try {
@@ -263,7 +263,7 @@ export function searchBoard(term) {
   }
   for (const mail of sec.mailbox || []) {
     if (hit(mail.text) || hit(mail.subject) || hit(mail.from) || hit(mail.to)) {
-      hits.push({ kind: '协同信箱', tab: 'peers', id: mail.id, title: (mail.from || '助手') + ' → ' + (mail.to || '成员'), snippet: snippetOf(mail.text, needle, 34) })
+      hits.push({ kind: '协同信箱', tab: 'peers', id: mail.id, title: (mail.from || '参谋长') + ' → ' + (mail.to || '成员'), snippet: snippetOf(mail.text, needle, 34) })
     }
   }
   for (const note of board.notes || []) {
@@ -315,7 +315,7 @@ export async function askLeadModel(promptText, subject = '步骤咨询', opts = 
     : (store.secMode === 'followup' ? 'followup' : 'steer')
   const byLabel = (opts && typeof opts.by === 'string' && opts.by.trim())
     ? opts.by.trim()
-    : 'DSH 助手'
+    : 'DSH 参谋长'
   try {
     const res = await call('chief/relay', {
       method: 'POST',

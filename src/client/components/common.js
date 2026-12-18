@@ -599,7 +599,7 @@ export function SearchDrawer({ view }) {
     { cmdId: 'nav-settings', badge: bi('设置', 'Pref'), title: bi('打开 偏好设置', 'Open Preferences'), hint: '', keywords: 'shezhi settings pref', run: () => patch({ settingsOpen: true, themeOpen: false, searchOpen: false }) },
     { cmdId: 'nav-extensions', badge: bi('工坊', 'DIY'), title: bi('打开 DIY 工坊', 'Open DIY workshop'), hint: '', keywords: 'kuozhan chajian banlv pet extensions addons diy theme palette skin gongfang 壁纸 自由调色 预设包 提示词 拦截墙 插件', run: () => patch({ tab: 'extensions', settingsOpen: false, themeOpen: false, searchOpen: false }) },
     { cmdId: 'nav-portability', badge: bi('迁移', 'Backup'), title: bi('打开 导入导出与体检快照', 'Open Export / Import & Snapshot'), hint: '', keywords: 'qianyi daoru daochu export import backup transfer', run: () => patch({ tab: 'portability', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'act-inspect', badge: bi('巡检', 'Inspect'), title: bi('立即巡检并更新最新摘要', 'Inspect & Refresh Live Summary'), hint: '', keywords: 'xunjian zhaiyao inspect refresh digest', run: () => { patch({ searchOpen: false }); void loadChiefView(true) } },
+    { cmdId: 'act-inspect', badge: bi('进度', 'Inspect'), title: bi('立即看看最新进展并更新摘要', 'Inspect & Refresh Live Summary'), hint: '', keywords: 'xunjian jindu zhaiyao inspect refresh digest', run: () => { patch({ searchOpen: false }); void loadChiefView(true) } },
     {
       cmdId: 'act-copy-report',
       badge: bi('导出', 'Report'),
@@ -774,7 +774,7 @@ export function SearchDrawer({ view }) {
             style: { height: 30 },
             onClick: askModel,
             title: bi('直接发给助手来回答或安排', 'Send directly to DSH Chief to answer or handle'),
-          }, h(Icon, { name: 'sparkles', size: 12 }), bi('问助手', 'Ask Chief'))
+          }, h(Icon, { name: 'sparkles', size: 12 }), bi('问参谋长', 'Ask Chief'))
         : null,
       h('button', {
         type: 'button',

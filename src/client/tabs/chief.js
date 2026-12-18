@@ -247,7 +247,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
         ? h('button', {
             type: 'button',
             className: 'dnb-editorial-meta-btn',
-            title: bi('查看用量统计和托管模式上限', 'View usage stats and Managed mode limits'),
+            title: bi('查看花费统计和自动代管上限', 'View usage stats and Managed mode limits'),
             onClick: e => {
               e.stopPropagation()
               patch({ settingsOpen: true })
@@ -395,7 +395,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
           'data-cui-tip-title': bi('⚡ 参谋模型（日常）', '⚡ Chief Model (Daily)'),
           'data-cui-tip-meta': chiefRawRef || bi('默认跟随主对话', 'Follows @lead'),
           'data-cui-tip': bi(
-            '负责日常问答、进度摘要、轻量巡检与梦境梳理，优先低延迟与省额度。点击直接切换参谋模型与思考深度。',
+            '负责日常问答、进度摘要、日常看盘与记忆梳理，优先反应快和省额度。点击直接切换参谋模型与思考深度。',
             'Handles daily Q&A, summaries, routine patrol & memory cleanup with low latency/cost. Click to pick Chief model & effort.',
           ),
           onClick: e => openModelSlot('chief', e),
@@ -534,7 +534,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   h(
                     'div',
                     { style: { flex: '1 1 180px', fontSize: 12, lineHeight: 1.45 } },
-                    h('strong', { style: { color: '#ff6b6b' } }, bi('🛑 托管后台预算已熔断 · ', '🛑 Managed budget tripped · ')),
+                    h('strong', { style: { color: '#ff6b6b' } }, bi('🛑 自动代管已达到预算上限 · ', '🛑 Managed budget tripped · ')),
                     h('span', null, managedRun.trippedReason || bi('常规后台监督已暂停，人工问答不受影响。', 'Background patrol paused; manual Q&A still works.')),
                     h('span', { style: { opacity: 0.85, marginLeft: 6 } }, bi(`（终检保底剩余 ${finalGateRemain}/${finalGateReserve}）`, ` (Final gate reserve ${finalGateRemain}/${finalGateReserve})`)),
                   ),
@@ -1056,7 +1056,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   'data-tone': 'primary',
                   disabled: Boolean(view.secRegenerating || narrative.summarizing),
                   onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
-                }, bi('巡检当前进度', 'Inspect Progress')),
+                }, bi('看看当前进度', 'Inspect Progress')),
               ),
               h('div', { className: 'cui-chief-onb-chips' },
                 [
@@ -1069,7 +1069,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                     type: 'button',
                     className: 'cui-chip',
                     disabled: Boolean(view.secBusy),
-                    'data-cui-tip': bi('点击直接向助手提问', 'Click to ask Chief directly'),
+                    'data-cui-tip': bi('点击直接向参谋长提问', 'Click to ask Chief directly'),
                     onClick: () => void submitChiefBar(ex.prompt, 'consult_chief'),
                   }, ex.label),
                 ),
@@ -1086,8 +1086,8 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   ? 'off'
                   : (onbMeta.runMode || (onbMeta.paceMode === 'auto' ? 'managed' : (onbMeta.paceMode === 'smart' ? 'patrol' : 'off')))
                 const modeBadge = modeKey === 'managed'
-                  ? bi('托管值守', 'Managed')
-                  : (modeKey === 'patrol' ? bi('智能巡检', 'Patrol') : bi('手动响应', 'Manual'))
+                  ? bi('自动代管', 'Managed')
+                  : (modeKey === 'patrol' ? bi('自动盯盘', 'Patrol') : bi('随叫随到', 'Manual'))
                 return h(
                   'div',
                   { className: 'cui-chief-onb-meta', 'data-cui-onb-meta': '1' },
@@ -1095,16 +1095,16 @@ export function ChiefTab({ board, view, themeId = '' }) {
                     type: 'button',
                     className: 'cui-chief-onb-badge',
                     style: { cursor: 'pointer', border: 'none' },
-                    'data-cui-tip-title': bi('当前助手权限档位', 'Current Permission Tier'),
-                    'data-cui-tip': bi('点击可调整权限（L0 只读仅做分析汇报，与独立复核顾问模型互不冲突）。', 'Click to switch permission tier (L0 is read-only analysis, distinct from advisor review).'),
+                    'data-cui-tip-title': bi('当前参谋长权限档位', 'Current Permission Tier'),
+                    'data-cui-tip': bi('点击切换参谋长能干嘛（L0 只读只看不改；关键风险可让顾问模型单独把关，两边互不冲突）。', 'Click to switch permission tier (L0 is read-only analysis, distinct from advisor review).'),
                     onClick: () => patch({ secPermMenuOpen: !view.secPermMenuOpen, tacticalMenuOpen: false }),
                   }, permBadge),
                   h('button', {
                     type: 'button',
                     className: 'cui-chief-onb-badge',
                     style: { cursor: 'pointer', border: 'none' },
-                    'data-cui-tip-title': bi('当前后台巡检模式', 'Current Background Run Mode'),
-                    'data-cui-tip': bi('点此可在偏好设置中调整手动 / 智能巡检 / 托管模式，或在顶栏状态胶囊快速切换。', 'Open Settings or use the topbar mode pill to switch Manual / Patrol / Managed.'),
+                    'data-cui-tip-title': bi('当前主动节奏', 'Current Run Mode'),
+                    'data-cui-tip': bi('点此调整参谋长什么时候主动动（随叫随到 / 自动盯盘 / 自动代管），也能点顶栏状态切换。', 'Open Settings or use the topbar mode pill to switch Manual / Patrol / Managed.'),
                     onClick: () => patch({ settingsOpen: true, themeOpen: false }),
                   }, modeBadge),
                   h('span', { className: 'cui-chief-onb-kbd' }, bi('Alt+K 命令面板 · Alt+V 语音', 'Alt+K Palette · Alt+V Voice')),
@@ -1211,7 +1211,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
             const expandable = isExpandableReply(item)
             const isReplyOpen = !expandable || Boolean(expandedReplyIds[item.id])
             const actionsArr = Array.isArray(item.actions) ? item.actions.filter(Boolean) : []
-            const primaryActionLabel = actionsArr[0] || (isReceipt ? bi('操作记录', 'Log') : bi('助手回答', 'Reply'))
+            const primaryActionLabel = actionsArr[0] || (isReceipt ? bi('操作记录', 'Log') : bi('参谋长回答', 'Reply'))
             const isSleepAction = /休眠|关停/.test(primaryActionLabel)
             const actionTone = isSleepAction ? 'muted' : (isReceipt ? 'sage' : 'accent')
             const summaryLine = extractReplySummaryLine(item.text) || clampTitle(String(item.text || ''), 88)
@@ -1231,7 +1231,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   title: bi('一键复制完整内容', 'Copy full reply'),
                   onClick: e => {
                     e.stopPropagation()
-                    copyText(String(item.text || ''), bi('📋 已复制助手回复', '📋 Reply copied'))
+                    copyText(String(item.text || ''), bi('📋 已复制参谋长回复', '📋 Reply copied'))
                   },
                 }, h(Icon, { name: 'copy', size: 11 }))
               : null
@@ -1247,7 +1247,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   onClick: e => {
                     e.stopPropagation()
                     if (isThisSpeaking) stopChiefSpeech()
-                    else void speakChiefText(item.text, { itemId: ttsItemId, label: summaryLine || bi('助手回复', 'Chief Reply'), style: 'full' })
+                    else void speakChiefText(item.text, { itemId: ttsItemId, label: summaryLine || bi('参谋长回复', 'Chief Reply'), style: 'full' })
                   },
                 }, h(Icon, { name: isThisSpeaking ? 'stop' : 'volume', size: 11 }))
               : null

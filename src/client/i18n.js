@@ -151,22 +151,22 @@ export function permDesc(key) {
   switch (key) {
     case 'advisor':
       return bi(
-        'L0 只读档：只读分析并给建议，不改项目文件、看板或档案。',
+        'L0 只读：只看不改，帮你分析出主意，不碰项目文件也不动看板。',
         'L0 Read-Only: reads only and gives advice. Never edits files or interrupts chats.',
       )
     case 'assistant':
       return bi(
-        'L1 记事档：含 L0 能力，可整理记忆、档案和看板，不改代码不插话。',
+        'L1 记事：能帮你记看板、理资料和记笔记，绝不改代码也不打断主对话。',
         'L1 Board & Notes: organizes memory, archives, and tasks. Never edits files or interrupts the main chat.',
       )
     case 'strategist':
       return bi(
-        'L2 确认档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
+        'L2 确认：能帮你记看板，改文件、发消息和压缩前都会先弹窗问你同意。',
         'L2 Ask First: drafts edits, relays, and compaction, asking you before executing.',
       )
     case 'chief':
       return bi(
-        'L3 自主档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
+        'L3 自主：可以直接推进、改文件、发消息和自动压缩，安全红线照样守着。',
         'L3 Autonomous: guides chats, fixes course, compacts, and resumes, with loop protection.',
       )
     default:
@@ -179,30 +179,30 @@ export function runModeMeta(key) {
     case 'off':
       return {
         key: 'off',
-        label: bi('关停', 'Off'),
-        shortLabel: bi('关停', 'Off'),
+        label: bi('随叫随到', 'Off'),
+        shortLabel: bi('随叫随到', 'Off'),
         hint: bi(
-          '静默待命，仅在你主动提问或操作时响应。',
+          '平时安静不打扰，只在你主动提问或点按钮时才回你。',
           'Quiet while idle; responds only when asked.',
         ),
       }
     case 'patrol':
       return {
         key: 'patrol',
-        label: bi('巡检', 'Patrol'),
-        shortLabel: bi('巡检', 'Patrol'),
+        label: bi('自动盯盘', 'Patrol'),
+        shortLabel: bi('自动盯盘', 'Patrol'),
         hint: bi(
-          '平时静默不花额度，仅在报错、断线或拦截时介入。',
+          '平时省额度不动，遇到报错、卡点或触发红线时再出来帮忙。',
           'Zero idle calls; wakes only on errors, drops, or blocks.',
         ),
       }
     case 'managed':
       return {
         key: 'managed',
-        label: bi('托管', 'Managed'),
-        shortLabel: bi('托管', 'Managed'),
+        label: bi('自动代管', 'Managed'),
+        shortLabel: bi('自动代管', 'Managed'),
         hint: bi(
-          '持续跟进，空闲超时或达到用量上限时停止。',
+          '你离开时持续盯着推进，空闲超时或花到上限会自动停手。',
           'Watches progress & tidies archives cleanly; stops on idle timeout or budget cap.',
         ),
       }
@@ -284,22 +284,22 @@ export function presetList() {
       id: 'observer',
       icon: '',
       title: bi('只读旁观', 'Observer'),
-      tag: bi('L0 · 关停 · 低思考', 'L0 · Off · Low'),
-      desc: bi('只看不改：不自动执行任何操作，需要时给摘要和建议。', 'Read-only: no automatic actions or edits; gives summaries and advice when asked.'),
+      tag: bi('L0 只读 · 随叫随到 · 低思考', 'L0 · Off · Low'),
+      desc: bi('只看不改：平时安静，你问的时候帮你看进度、出主意。', 'Read-only: no automatic actions or edits; gives summaries and advice when asked.'),
     },
     {
       id: 'collab',
       icon: '',
       title: bi('日常协作', 'Co-Pilot'),
-      tag: bi('L2 · 巡检 · 改前确认', 'L2 · Patrol · Ask First'),
-      desc: bi('平时静默，仅出错或拦截时介入，改文件前先确认。', 'Silent until errors or blocks; confirms before edits.'),
+      tag: bi('L2 确认 · 自动盯盘 · 改前问你', 'L2 · Patrol · Ask First'),
+      desc: bi('平时省额度不动，遇报错或卡点才帮忙，改文件前一定先问你。', 'Silent until errors or blocks; confirms before edits.'),
     },
     {
       id: 'away',
       icon: '',
-      title: bi('离桌托管', 'Away Mode'),
-      tag: bi('L3 · 托管 · 30次/300K 熔断', 'L3 · Managed · Budget Cap'),
-      desc: bi('全程盯进度，80% 自动压缩，满 30 次或 300K Token 自动停并通知。', 'Monitors continuously, compacts at 80%, stops after 30 calls/300K tokens.'),
+      title: bi('离桌代管', 'Away Mode'),
+      tag: bi('L3 自主 · 自动代管 · 30次/300K 停手', 'L3 · Managed · Budget Cap'),
+      desc: bi('人离开时帮你盯着推进，80% 自动压缩，达到 30 次或 300K Token 自动停下提醒你。', 'Monitors continuously, compacts at 80%, stops after 30 calls/300K tokens.'),
     },
   ]
 }

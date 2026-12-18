@@ -156,8 +156,8 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       badgeText: '默认模式',
       badgeTone: 'green',
       bullets: [
-        '只看任务、看板和项目进展，随时给你分析与建议',
-        '绝不修改你的代码、看板或档案，也不打断主对话',
+        '只看任务、看板和项目进展，随时帮你分析和出主意',
+        '绝不碰你的代码、看板或档案，也不打断主对话',
       ],
       footer: '纯只读起点：只看不改，给建议不插手。',
     },
@@ -170,10 +170,10 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       badgeText: '',
       badgeTone: '',
       bullets: [
-        '包含 L0 全部只读分析与建议，另可整理看板、档案与记忆',
-        '绝不修改你的项目代码，也不打断主对话或自动压缩',
+        '包含 L0 全部只读分析与建议，还能顺手帮你整理看板、资料和笔记',
+        '绝不改项目代码，也不打断主对话或自动压缩',
       ],
-      footer: '含 L0 全部能力 + 管好自己的笔记和看板，不碰项目代码。',
+      footer: '管好笔记和看板，不碰代码也不乱插话。',
     },
     {
       key: 'strategist',
@@ -181,13 +181,13 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       icon: '🛡️',
       shortLabel: 'L2 确认',
       title: 'L2 · 确认模式',
-      badgeText: '逐项问你',
+      badgeText: '改前先问你',
       badgeTone: 'blue',
       bullets: [
-        '包含 L0–L1 全部能力；改文件、跑命令、插话或压缩前都会弹窗问你',
-        '只有你点同意后才会执行，全程可控',
+        '能帮你记看板；一旦要改文件、跑命令、插话或压缩前，先弹窗问你',
+        '必须等你点同意才会动手，全程踏实可控',
       ],
-      footer: '含 L1 全部能力 + 动手前先请示，点头再执行。',
+      footer: '动手前一定先问你，点头同意再执行。',
     },
     {
       key: 'chief',
@@ -198,10 +198,10 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       badgeText: '需确认风险',
       badgeTone: 'amber',
       bullets: [
-        '包含 L0–L2 全部能力，可自主改文件、推任务、压缩与协调子代理',
-        '权限很高，开启前请先确认风险提示（仍受安全硬红线约束）',
+        '可直接推进任务、改文件、跑命令、压缩和协调子代理',
+        '权限较高，开启前需先确认风险提示（安全红线照样守着）',
       ],
-      footer: '含 L2 全部能力 + 放手自主推进，开启前需确认风险。',
+      footer: '放手自主推进干活，开启前需先确认风险。',
     },
   ]
   const activePermObj = PERM_OPTIONS.find(p => p.key === permMode) || PERM_OPTIONS[0]
@@ -479,8 +479,8 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
         ? bi('已放 ' + secImages.length + ' 张图，按回车发送或补充说明…', `${secImages.length} image(s) attached. Enter to send…`)
         : (activeTarget === 'auto'
             ? (isSimpleMode
-                ? bi(`直接问${chiefShortName(view)}进度、聊想法，或点上方大按钮…`, `Ask ${chiefShortName(view)} for progress or ideas…`)
-                : bi(`向${chiefShortName(view)}发话或下达任务（同步左侧当前对话）…`, `Ask ${chiefShortName(view)} or assign a task (synced with active chat)…`))
+                ? bi(`跟${chiefShortName(view)}聊聊进度、想法，或点上方大按钮…`, `Chat with ${chiefShortName(view)} about progress or ideas…`)
+                : bi(`跟${chiefShortName(view)}说点什么，或交待任务（同步左侧对话）…`, `Ask ${chiefShortName(view)} or assign a task (synced with active chat)…`))
             : activeTarget === 'all'
               ? bi('给所有人发消息（', 'Message everyone (') + modeObj.label + ')…'
               : (bi('给 @', 'To @') + shortAgentName(activePeer ? activePeer.name : activeTarget, true) + ' ' + modeObj.label + '…')))
@@ -595,8 +595,8 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
             ? h('span', {
                 className: 'dnb-tac-chip',
                 'data-tone': 'accent',
-                'data-cui-tip': bi('当前处于托管值守模式，点击右侧「急停」可随时停下', 'Managed mode active — click Stop on the right anytime'),
-              }, h(Icon, { name: 'bolt', size: 11 }), bi('托管中', 'Managed'))
+                'data-cui-tip': bi('当前处于自动代管状态，点右侧「急停」随时停下', 'Managed mode active — click Stop on the right anytime'),
+              }, h(Icon, { name: 'bolt', size: 11 }), bi('自动代管', 'Managed'))
             : null,
           !effectiveSafetyOn
             ? h('button', {
@@ -618,7 +618,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
             ? h('button', {
                 type: 'button',
                 className: 'dnb-stop-btn',
-                title: '马上打断托管与强介入推进，当前任务计划会保留',
+                title: '马上停下自动代管与连续推进，任务计划会保留',
                 onClick: () => void updateSecConfig({ emergencyStopIntervention: true }),
               }, h(Icon, { name: 'stop', size: 10.5 }), '急停')
             : null,

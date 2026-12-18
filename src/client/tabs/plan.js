@@ -501,7 +501,7 @@ export function PlanTab({
                     disabled: isSecAsking,
                     title: bi('不打断主对话，让助手直接在下面解答', 'Ask Chief privately without interrupting main chat'),
                     onClick: submitAskChief,
-                  }, isSecAsking ? bi('解答中…', 'Asking…') : bi('✦ 问助手', '✦ Ask Chief')),
+                  }, isSecAsking ? bi('解答中…', 'Asking…') : bi('✦ 问参谋长', '✦ Ask Chief')),
                 )
               : activeMode === 'toggle'
                 ? h(
@@ -572,7 +572,7 @@ export function PlanTab({
               'div',
               { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 } },
               h('span', { style: { fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-accent)' } },
-                isSecAsking ? '✦ 助手正在查资料准备解答…' : '✦ 助手回复'),
+                isSecAsking ? '✦ 参谋长正在查资料准备解答…' : '✦ 参谋长回复'),
               !isSecAsking
                 ? h('button', {
                     type: 'button',
@@ -807,7 +807,7 @@ export function PlanTab({
                       className: 'dnb-bare-area dnb-bento-textarea',
                       style: { minHeight: 46 },
                       autoFocus: editingGoal,
-                      placeholder: bi('写下你想实现的目标，点右上「设为目标」后由助手盯着推进…', 'Write your goal, then click "Set Goal"…'),
+                      placeholder: bi('写下你想实现的目标，点右上「设为目标」后让参谋长帮你盯着推进…', 'Write your goal, then click "Set Goal"…'),
                       value: current,
                       onChange: e => { if (!isInterventionLocked) setObjective(e.target.value) },
                       onBlur: () => {

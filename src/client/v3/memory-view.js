@@ -510,8 +510,8 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
     if (res && res.ok !== false) {
       patch({
         notice: on
-          ? bi('已开启助手记忆（不占主对话上下文，互不干扰）', 'Chief memory enabled (isolated from main chat)')
-          : bi('已关闭 · 助手与主对话摘要记忆均已停用（不影响主对话本身）', 'Chief memory off (digest capture paused; main chat unaffected)'),
+          ? bi('已开启参谋长私密记忆（不占主对话空间，互不干扰）', 'Chief memory enabled (isolated from main chat)')
+          : bi('已关闭 · 参谋长与主对话摘要记忆均已停用（不影响主对话）', 'Chief memory off (digest capture paused; main chat unaffected)'),
       })
       if (on) void refreshMemoryList()
     }
@@ -551,7 +551,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
               className: 'cui-cat-tag',
               'data-cat': memMasterOn ? 'desktop' : undefined,
               'data-cui-tip-title': bi('记忆容量（不占主对话额度）', 'Memory Capacity (Isolated)'),
-              'data-cui-tip': bi(`当前 ${activeItems.length} 条（${pinnedCount} 常驻），仅助手私下可见，索引上限 200 行。`, `${activeItems.length} active memories (${pinnedCount} pinned). Strictly invisible to main chat.`),
+              'data-cui-tip': bi(`当前 ${activeItems.length} 条（${pinnedCount} 常驻），只给参谋长私下看，索引上限 200 行。`, `${activeItems.length} active memories (${pinnedCount} pinned). Strictly invisible to main chat.`),
             },
             memMasterOn
               ? bi(`${activeItems.length} 条 · ${pinnedCount} 常驻`, `${activeItems.length} · ${pinnedCount} pin`)
@@ -560,15 +560,15 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
         ),
         h('div', { style: { fontSize: 11, color: 'var(--cui-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
           memMasterOn
-            ? bi(`已开启 · ${memSourceLabel} · 仅助手记住你的偏好（不打扰主对话）`, `Enabled · ${memSourceLabel} · Private Chief memory (0-byte isolated)`)
-            : bi('已关闭 · 助手与主对话摘要记忆均已停用（不影响主对话本身）', 'Off · Chief memory & summary capture paused (main chat unaffected)')),
+            ? bi(`已开启 · ${memSourceLabel} · 只给参谋长记偏好（不打扰主对话）`, `Enabled · ${memSourceLabel} · Private Chief memory (0-byte isolated)`)
+            : bi('已关闭 · 参谋长记忆与摘要捕获均已停用（不影响主对话）', 'Off · Chief memory & summary capture paused (main chat unaffected)')),
       ),
       h(Switch, {
         checked: memMasterOn,
         tipTitle: bi('记忆总开关', 'Memory Master Switch'),
         tip: memMasterOn
-          ? bi('点击关闭助手跨对话记忆，避免与外部记忆插件重复记录', 'Turn off cross-chat Chief memory')
-          : bi('点击开启助手私密记忆，自动记住你的习惯、称呼和偏好', 'Turn on private Chief memory for habits & preferences'),
+          ? bi('点击关闭参谋长跨对话记忆，避免和其它记忆插件重复记', 'Turn off cross-chat Chief memory')
+          : bi('点击开启参谋长私密记忆，帮你记住习惯、称呼和偏好', 'Turn on private Chief memory for habits & preferences'),
         onChange: on => void toggleMemoryMaster(on),
       }),
     ),
@@ -793,7 +793,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
               'data-cui-tip': bi('五维用户画像摘要，点此展开或去右侧编辑与锁定栏目。', 'Compact 5-dimension profile summary. Click to collapse/expand or edit sections.'),
               onClick: () => setProfileExpanded(v => !v),
             },
-            h('span', { className: 'cui-ed-profile-title' }, `${profileExpanded ? '▾' : '▸'} ${bi('助手对你的了解', 'What Chief Knows')}`),
+            h('span', { className: 'cui-ed-profile-title' }, `${profileExpanded ? '▾' : '▸'} ${bi('参谋长对你的了解', 'What Chief Knows')}`),
             !profileExpanded && profileSummary.length > 0
               ? h('span', { className: 'cui-mem-profile-inline' }, profileSummary[0])
               : null),
@@ -835,7 +835,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
                   onClick: () => setProfileExpanded(v => !v),
                 },
                 h('span', { className: 'cui-prm-micro-badge', 'data-cat': 'clue' }, 'PROFILE'),
-                h('span', { style: { fontSize: 12, fontWeight: 500, color: 'var(--cui-text)' } }, `${profileExpanded ? '▾' : '▸'} ${bi('助手对你的了解', 'What Chief Knows')}`),
+                h('span', { style: { fontSize: 12, fontWeight: 500, color: 'var(--cui-text)' } }, `${profileExpanded ? '▾' : '▸'} ${bi('参谋长对你的了解', 'What Chief Knows')}`),
                 !profileExpanded && profileSummary.length > 0
                   ? h('span', { className: 'cui-mem-profile-inline' }, profileSummary[0])
                   : null),
@@ -871,7 +871,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
                 'data-cui-tip': bi('五维用户画像摘要，点此展开或去右侧编辑与锁定栏目。', 'Compact 5-dimension profile summary. Click to collapse/expand or edit sections.'),
                 onClick: () => setProfileExpanded(v => !v),
               },
-              h('span', { style: { fontSize: 12, fontWeight: 600, color: 'var(--cui-text)' } }, `${profileExpanded ? '▾' : '▸'} ${bi('助手对你的了解', 'What Chief Knows')}`),
+              h('span', { style: { fontSize: 12, fontWeight: 600, color: 'var(--cui-text)' } }, `${profileExpanded ? '▾' : '▸'} ${bi('参谋长对你的了解', 'What Chief Knows')}`),
               !profileExpanded && profileSummary.length > 0
                 ? h('span', { className: 'cui-mem-profile-inline' }, profileSummary[0])
                 : null),
@@ -906,7 +906,7 @@ export function CuiMemoryView({ view, themeId = CUI_DEFAULT_THEME, onTelemetry, 
             h('div', { style: { fontSize: 12, color: 'var(--cui-muted)' } },
               query || pinOnly || catFilter !== 'all'
                 ? bi('当前筛选下没有匹配的记忆', 'No memories match the current filter')
-                : bi('助手记忆抽屉暂空，仅记偏好与轻量线索（0 字节隔离）。', 'No Chief memories yet. Stores light clues & preferences (0-byte isolated from @lead).')),
+                : bi('参谋长私密记忆暂空，这里记你的偏好和常用线索（不占主对话空间）。', 'No Chief memories yet. Stores light clues & preferences (0-byte isolated from @lead).')),
             writable && !query && !pinOnly && catFilter === 'all'
               ? h('button', {
                   type: 'button',

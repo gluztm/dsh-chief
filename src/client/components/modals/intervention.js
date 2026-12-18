@@ -602,7 +602,7 @@ export function AutoPilotConfirmModal({ view }) {
         'div',
         { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
         h('span', { style: { fontSize: 13.5, fontWeight: 700, color: '#34d399' } },
-          bi('🤖 开启托管模式：确认后台整理与费用上限', '🤖 Enable Managed Mode: Cleanup & Budget Limits')),
+          bi('🤖 开启自动代管：确认后台整理与花费上限', '🤖 Enable Managed Mode: Cleanup & Budget Limits')),
         h('button', {
           type: 'button',
           className: 'dnb-icon-btn',
@@ -614,7 +614,7 @@ export function AutoPilotConfirmModal({ view }) {
         'div',
         { className: 'dnb-disclaimer-box' },
         h('div', { style: { marginBottom: 4 } },
-          h('strong', null, bi('1. 后台巡检：', '1. Watch progress per chat: ')),
+          h('strong', null, bi('1. 自动盯盘：', '1. Watch progress per chat: ')),
           bi(
             '按当前权限（L0–L3）盯进度与红线并续接异常，不改全局红线也不读冷库。',
             'Watches goals and rules under your permission level (L0–L3) and resumes dropped chats. Never edits global pinned rules or cold archives.',
@@ -686,7 +686,7 @@ export function AwayPresetConfirmModal({ view }) {
         'div',
         { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
         h('span', { style: { fontSize: 13.5, fontWeight: 700, color: '#f59e0b' } },
-          bi('🚀 开启「离桌托管」预设', '🚀 Enable "Away Mode" Preset')),
+          bi('🚀 开启「离桌代管」预设', '🚀 Enable "Away Mode" Preset')),
         h('button', {
           type: 'button',
           className: 'dnb-icon-btn',
@@ -720,7 +720,7 @@ export function AwayPresetConfirmModal({ view }) {
           onChange: e => patch({ awayPresetAgreed: Boolean(e.target.checked) }),
         }),
         h('span', null, bi(
-          '我已了解 L3 高权限和自动托管的风险，确认开启「离桌托管」。',
+          '我已了解 L3 高权限和自动代管的风险，确认开启「离桌代管」。',
           'I understand the L3 and auto-managed risks, and confirm enabling Away Mode.',
         )),
       ),
@@ -758,7 +758,7 @@ export function AwayPresetConfirmModal({ view }) {
               patch({ chiefRiskBusy: false })
             }
           },
-        }, busy ? bi('正在开启…', 'Enabling…') : bi('确认开启离桌托管', 'Enable Away Mode')),
+        }, busy ? bi('正在开启…', 'Enabling…') : bi('确认开启离桌代管', 'Enable Away Mode')),
       ),
     ),
   )

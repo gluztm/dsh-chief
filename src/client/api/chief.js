@@ -310,17 +310,17 @@ export async function updateSecConfig(nextCfg) {
         return null
       }
       const permMap = {
-        advisor: '已切到 L0 · 顾问模式：只看不改，只在需要时提建议',
-        assistant: '已切到 L1 · 助手模式：含 L0 全部观察分析能力，并可整理记忆、档案和看板（不改项目文件）',
-        strategist: '已切到 L2 · 参谋模式：含 L1 全部能力，改文件或发消息前都会先弹窗问你',
-        chief: '已开启 L3 · 参谋长模式：含 L2 全部能力，可自主调度和改文件，仍受安全规则限制',
+        advisor: '已切到 L0 只读：只看不改，帮你分析出主意',
+        assistant: '已切到 L1 记事：能帮你记看板和整理资料，不改代码不插话',
+        strategist: '已切到 L2 确认：除了记看板，改文件或发消息前都会先弹窗问你',
+        chief: '已切到 L3 自主：可以直接推进和改文件，安全红线照样守着',
       }
       patch({ notice: permMap[nextCfg.permissionMode] || '已更新权限设置' })
     } else if (nextCfg.tacticalModes && typeof nextCfg.tacticalModes === 'object') {
       if (value.compactLowWarning) {
         patch({ notice: '⚠️ ' + value.compactLowWarning })
       } else if (normalizeMaxTurnsVal(nextCfg.tacticalModes.maxInterventionTurns) === 0 && Object.prototype.hasOwnProperty.call(nextCfg.tacticalModes, 'maxInterventionTurns') && !nextCfg.confirmedInterventionRisk) {
-        patch({ notice: '♾️ 已开启不限轮数：只要任务没完，助手就会一直催着继续' })
+        patch({ notice: '♾️ 已开启不限轮数：只要任务没完，参谋长就会一直盯着继续推进' })
       } else if (typeof nextCfg.tacticalModes.intervention === 'boolean' && nextCfg.confirmedInterventionRisk) {
         const ko = value.immediateKickoff
         patch({
@@ -363,11 +363,11 @@ export async function updateSecConfig(nextCfg) {
         || '',
       ).trim().toLowerCase()
       const rmMap = {
-        off: '⏸ 已切到关停：后台不花额度，也不自动检查，只在你提问或点按钮时工作',
+        off: '⏸ 已切到随叫随到：平时安静省额度，只等你开口提问或点按钮时再动',
         patrol: effPerm === 'advisor'
-          ? '🛡 已开启只读巡检（当前 L0 仅观察提醒；如需自动整理看板/档案，请切至 L1/L2）'
-          : '🛡 已切到巡检：平时不花额度，只在报错、断线或触发拦截规则时介入',
-        managed: '已开启托管，空闲超时或达到用量上限时停止',
+          ? '🛡 已开启只读巡检（自动盯盘）：只在旁观察提醒，不碰代码；想让参谋长顺手记看板可切到 L1 记事'
+          : '🛡 已切到自动盯盘：平时安静省额度，遇到报错、卡点或触发红线才出来帮忙',
+        managed: '已切到自动代管：持续盯盘推进，空闲超时或花到上限后自动停手',
       }
       patch({ notice: rmMap[nextCfg.runMode] || '已更新运行方式' })
     } else if (typeof nextCfg.thinkingEffort === 'string') {
@@ -406,7 +406,7 @@ export async function updateSecConfig(nextCfg) {
       } else {
         patch({
           notice: nextCfg.modelRef
-            ? '助手当前模型：' + modelLabel
+            ? '参谋模型已切换：' + modelLabel
             : '已切回跟随主对话模型' + (followHint ? '（' + followHint + '）' : ''),
         })
       }
@@ -417,14 +417,14 @@ export async function updateSecConfig(nextCfg) {
         notice: nameEgg
           ? `彩蛋触发！「${resolvedChiefName}」已自动切换主题至「${nameEgg.skinLabelZh}」`
           : resolvedChiefName
-            ? `🏷️ 助手专属名字已设为「${resolvedChiefName}」`
-            : '🏷️ 已恢复助手默认名称',
+            ? `🏷️ 参谋长专属小名已设为「${resolvedChiefName}」`
+            : '🏷️ 已恢复默认称呼「参谋长」',
       })
     } else if (typeof nextCfg.teamEffortMode === 'string') {
       patch({
         notice: nextCfg.teamEffortMode === 'manual'
-          ? '✋ 团队思考深度已设为手动，助手不会自动调整'
-          : '🪄 团队思考深度已设为自动，助手会按任务情况调整',
+          ? '✋ 团队思考深度已设为手动，参谋长不会自动调整'
+          : '🪄 团队思考深度已设为自动，参谋长会按任务难易调整',
       })
     } else if (nextCfg.directSetAgentEffort && typeof nextCfg.directSetAgentEffort === 'object') {
       const t = nextCfg.directSetAgentEffort.target || 'lead'
@@ -433,12 +433,12 @@ export async function updateSecConfig(nextCfg) {
     } else if (nextCfg.toggleLockAgentEffort && typeof nextCfg.toggleLockAgentEffort === 'object') {
       const t = nextCfg.toggleLockAgentEffort.target || 'lead'
       const l = Boolean(nextCfg.toggleLockAgentEffort.locked)
-      patch({ notice: l ? `🔒 已锁定 @${t} 的思考深度，助手不能自动改` : `🔓 已解锁 @${t} 的思考深度` })
+      patch({ notice: l ? `🔒 已锁定 @${t} 的思考深度，参谋长不能自动改` : `🔓 已解锁 @${t} 的思考深度` })
     } else if (nextCfg.preset) {
       const presetMap = {
-        observer: bi('👁 已切到「只读旁观」：L0 · ⏸ 关停 · 低思考深度', '👁 Switched to Observer: L0 · Off · Low thinking'),
-        collab: bi('🤝 已切到「日常协作」：L2 · 🛡 巡检 · 改前先问你', '🤝 Switched to Co-Pilot: L2 · Patrol · Ask First'),
-        away: bi('🚀 已切到「离桌托管」：L3 · 🤖 托管 · 80%自动压缩 · 30次/300K上限', '🚀 Switched to Away Mode: L3 · Managed · 80% compact · 30 calls/300K cap'),
+        observer: bi('👁 已切到「只读旁观」：L0 只读 · 随叫随到 · 低思考', '👁 Switched to Observer: L0 · Off · Low thinking'),
+        collab: bi('🤝 已切到「日常协作」：L2 确认 · 自动盯盘 · 改前先问你', '🤝 Switched to Co-Pilot: L2 · Patrol · Ask First'),
+        away: bi('🚀 已切到「离桌代管」：L3 自主 · 自动代管 · 80%自动压缩 · 30次/300K上限', '🚀 Switched to Away Mode: L3 · Managed · 80% compact · 30 calls/300K cap'),
       }
       patch({ notice: presetMap[nextCfg.preset] || bi('✦ 已套用预设模式', '✦ Preset applied') })
     } else if (typeof nextCfg.uiLang === 'string') {
@@ -451,7 +451,7 @@ export async function updateSecConfig(nextCfg) {
     } else if (typeof nextCfg.notifySound === 'boolean') {
       patch({ notice: nextCfg.notifySound ? bi('🔊 已开启提示音', '🔊 Sound on') : bi('🔇 已关闭提示音', '🔇 Sound off') })
     } else if (nextCfg.tts && typeof nextCfg.tts === 'object') {
-      patch({ notice: bi('🎙️ 已保存语音助手设置', '🎙️ Chief voice settings saved') })
+      patch({ notice: bi('🎙️ 已保存语音播报设置', '🎙️ Chief voice settings saved') })
     } else if (nextCfg.stt && typeof nextCfg.stt === 'object') {
       patch({ notice: bi('🎤 已保存开放语音识别（Open STT）配置', '🎤 Open STT config saved') })
     } else if (nextCfg.remotePager && typeof nextCfg.remotePager === 'object') {
@@ -459,31 +459,31 @@ export async function updateSecConfig(nextCfg) {
     } else if (typeof nextCfg.sessionEnabled === 'boolean') {
       patch({
         notice: nextCfg.sessionEnabled
-          ? bi('✅ 已在本会话启用助手（提示词、看板与安全拦截已生效）', '✅ Chief enabled for this chat (prompts, board & Safety Block active)')
-          : bi('⏸ 已退出本会话助手（本会话恢复普通零侵入模式）', '⏸ Chief disabled for this chat (zero-intrusion mode)'),
+          ? bi('✅ 已在本对话启用参谋长（摘要、看板与安全拦截已生效）', '✅ Chief enabled for this chat (prompts, board & Safety Block active)')
+          : bi('⏸ 已停用本对话参谋长（恢复普通零侵入状态）', '⏸ Chief disabled for this chat (zero-intrusion mode)'),
       })
       void refresh()
       void loadChiefView(false)
     } else if (typeof nextCfg.defaultAutoEnableSessions === 'boolean') {
       patch({
         notice: nextCfg.defaultAutoEnableSessions
-          ? bi('⚡ 新会话将默认自动启用助手', '⚡ New sessions will auto-enable Chief by default')
-          : bi('🛡 新会话已恢复默认按需启用（普通窗口零侵入）', '🛡 New sessions stay opt-in by default (zero intrusion)'),
+          ? bi('⚡ 新对话将默认自动启用参谋长', '⚡ New sessions will auto-enable Chief by default')
+          : bi('🛡 新对话已恢复按需手动启用（普通窗口零打扰）', '🛡 New sessions stay opt-in by default (zero intrusion)'),
       })
       void refresh()
     } else if (nextCfg.managedBudgetMaxCalls !== undefined || nextCfg.managedBudgetMaxTokens !== undefined) {
-      patch({ notice: bi('💰 已更新托管费用上限', '💰 Spending limits updated') })
+      patch({ notice: bi('💰 已更新自动代管费用上限', '💰 Spending limits updated') })
     } else if (typeof nextCfg.paceMode === 'string') {
       const paceNotice = nextCfg.paceMode === 'stopped'
-        ? '⏹ 已停止助手：自动推进和后台检查都已暂停'
+        ? '⏹ 已切到随叫随到：自动推进和后台盯盘都已暂停'
         : nextCfg.paceMode === 'auto'
-          ? '⚡ 已开启本对话托管：只管当前窗口，做完后会自动停下'
+          ? '⚡ 已开启本对话自动代管：只管当前窗口，做完后会自动停下'
           : nextCfg.paceMode === 'smart'
-            ? '已切到巡检：平时不运行，遇到卡点或报错才介入'
-            : '已切到手动：后台不自动运行，只在你主动点按钮或发消息时工作'
+            ? '🛡 已切到自动盯盘：平时安静省额度，遇到卡点或报错再出来帮忙'
+            : '⏸ 已切到随叫随到：平时不自动运行，只在你点按钮或提问时回应'
       patch({ notice: paceNotice })
     } else if (typeof nextCfg.autoPilot === 'boolean') {
-      patch({ notice: nextCfg.autoPilot ? '⚡ 已开启当前对话托管' : '已切到手动模式' })
+      patch({ notice: nextCfg.autoPilot ? '⚡ 已开启本对话自动代管' : '已切到随叫随到' })
     }
     return value
   } catch (error) {
@@ -611,7 +611,7 @@ export async function decideElevation(elevationId, decision, targetMode, confirm
   } catch (error) {
     const payload = error && error.payload
     if (payload && payload.requireChiefRiskConfirm) {
-      patch({ elevationBusy: false, error: '进入 L3 · 参谋长模式前，请先勾选风险确认框' })
+      patch({ elevationBusy: false, error: '开启 L3 自主前，请先勾选下方的风险确认框' })
       return null
     }
     patch({ elevationBusy: false, error: String((error && error.message) || error) })

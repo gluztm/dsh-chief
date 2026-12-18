@@ -356,45 +356,45 @@ export async function call(path, init) {
 
 export function classifyChiefWorkFx(text, quickTag = '') {
   if (quickTag === 'consult_chief') {
-    return { tone: 'neon', tab: 'chief', label: '💡 助手正在看情况、想建议…' }
+    return { tone: 'neon', tab: 'chief', label: '💡 参谋长正在看情况、想建议…' }
   }
   if (quickTag === 'dream_roam') {
-    return { tone: 'dream', tab: 'archive', label: '🌙 助手正在梦境漫游，帮你整理档案…' }
+    return { tone: 'dream', tab: 'archive', label: '🌙 参谋长正在梦境漫游整理档案…' }
   }
   if (quickTag === 'craft_wall') {
-    return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在生成自定义拦截规则…' }
+    return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在生成安全拦截规则…' }
   }
   if (quickTag === 'extract_bounds') {
-    return { tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在整理 AI 规矩…' }
+    return { tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在整理 AI 规矩…' }
   }
   const clean = String(text || '').trim()
   const hits = []
   if (/梦境漫游|dream.?roam/i.test(clean)) {
-    hits.push({ tone: 'dream', tab: 'archive', label: '🌙 助手正在梦境漫游，帮你整理档案…' })
+    hits.push({ tone: 'dream', tab: 'archive', label: '🌙 参谋长正在梦境漫游整理档案…' })
   }
   if (/思考强度|思考挡位|推理强度|调挡|reasoningEffort|effortOps/i.test(clean)) {
-    hits.push({ tone: 'neon', tab: store.tab || 'chief', label: '🧠 助手正在调整思考深度…' })
+    hits.push({ tone: 'neon', tab: store.tab || 'chief', label: '🧠 参谋长正在调整思考深度…' })
   }
   if (/置顶桌面|认知桌面|递送.*档案|拉阅.*钩子|archiveOps/i.test(clean)) {
-    hits.push({ tone: 'archive', tab: 'archive', label: '📌 助手正在整理认知桌面资料…' })
+    hits.push({ tone: 'archive', tab: 'archive', label: '📌 参谋长正在整理桌面资料…' })
   }
   if (/手搓|驻墙|筑墙|物理墙|拦截规则|guard_?wall|wallProposals/i.test(clean)) {
-    hits.push({ tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在生成自定义拦截规则…' })
+    hits.push({ tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在生成安全拦截规则…' })
   }
   if (/提炼.{0,4}(边界|规矩)|工作边界|给 AI 的规矩|红线|必做项|注意事项|boundProposals/i.test(clean)) {
-    hits.push({ tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在整理 AI 规矩…' })
+    hits.push({ tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在整理 AI 规矩…' })
   }
   if (/整理档案|档案柜|卷宗|归档|收纳入柜|桌面档案|抽屉|archive/i.test(clean)) {
-    hits.push({ tone: 'archive', tab: 'archive', label: '助手正在整理档案…' })
+    hits.push({ tone: 'archive', tab: 'archive', label: '参谋长正在整理档案…' })
   }
   if (/任务看板|拆解任务|金字塔|子任务|graph\.plan/i.test(clean)) {
-    hits.push({ tone: 'tasks', tab: 'tasks', label: '助手正在整理任务列表…' })
+    hits.push({ tone: 'tasks', tab: 'tasks', label: '参谋长正在整理任务列表…' })
   }
   if (/执行计划|规划步骤|交接单|handoff/i.test(clean)) {
-    hits.push({ tone: 'tasks', tab: 'tasks', label: '助手正在拟定执行计划…' })
+    hits.push({ tone: 'tasks', tab: 'tasks', label: '参谋长正在拟定执行计划…' })
   }
   if (/协同网络|跨窗|关联会话|子代理|广播/i.test(clean)) {
-    hits.push({ tone: 'peers', tab: 'peers', label: '助手正在协调各窗口对话…' })
+    hits.push({ tone: 'peers', tab: 'peers', label: '参谋长正在协调各窗口对话…' })
   }
   if (hits.length === 1) return hits[0]
   if (hits.length >= 2) {
@@ -403,43 +403,43 @@ export function classifyChiefWorkFx(text, quickTag = '') {
       tone: 'neon',
       tab: allBoundaries ? 'boundaries' : (store.tab || 'chief'),
       ...(allBoundaries ? { boundSubTab: 'rules' } : {}),
-      label: allBoundaries ? '助手正在整理 AI 规矩和拦截规则…' : '助手正在批量处理中…',
+      label: allBoundaries ? '参谋长正在整理 AI 规矩和拦截规则…' : '参谋长正在批量处理中…',
     }
   }
   return {
     tone: 'neon',
     tab: store.tab || 'chief',
-    label: '助手正在思考…',
+    label: '参谋长正在思考…',
   }
 }
 
 export function resolveChiefSuggestionWorkFx(suggestions = []) {
   const list = Array.isArray(suggestions) ? suggestions.filter(Boolean) : []
   if (!list.length) {
-    return { tone: 'neon', tab: store.tab || 'chief', label: '助手正在执行你选的建议…' }
+    return { tone: 'neon', tab: store.tab || 'chief', label: '参谋长正在执行你选的建议…' }
   }
   const kinds = new Set(list.map(s => String(s.kind || '').trim()))
   if (kinds.size === 1 && kinds.has('guard_wall')) {
-    return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在启用自定义拦截规则…' }
+    return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在启用安全拦截规则…' }
   }
   if (kinds.size === 1 && kinds.has('wall_removal')) {
-    return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '⚠️ 正在按你的确认调整自定义拦截规则…' }
+    return { tone: 'wall', tab: 'boundaries', boundSubTab: 'rules', label: '⚠️ 正在按你的确认调整安全拦截规则…' }
   }
   if (kinds.size === 1 && kinds.has('bound')) {
-    return { tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '助手正在添加 AI 规矩…' }
+    return { tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '参谋长正在添加 AI 规矩…' }
   }
   if (kinds.size === 1 && kinds.has('archive_op')) {
-    return { tone: 'archive', tab: 'archive', label: '📌 助手正在整理认知桌面资料…' }
+    return { tone: 'archive', tab: 'archive', label: '📌 参谋长正在整理桌面资料…' }
   }
   if (kinds.size === 1 && kinds.has('model_effort')) {
-    return { tone: 'neon', tab: 'chief', label: '🧠 助手正在调整思考深度…' }
+    return { tone: 'neon', tab: 'chief', label: '🧠 参谋长正在调整思考深度…' }
   }
   const allBoundsPage = [...kinds].every(k => k === 'guard_wall' || k === 'bound')
   return {
     tone: 'neon',
     tab: allBoundsPage ? 'boundaries' : (store.tab || 'chief'),
     ...(allBoundsPage ? { boundSubTab: 'rules' } : {}),
-    label: allBoundsPage ? '助手正在保存 AI 规矩和拦截规则…' : '🏁 助手正在依次执行建议…',
+    label: allBoundsPage ? '参谋长正在保存 AI 规矩和拦截规则…' : '🏁 参谋长正在依次执行建议…',
   }
 }
 
@@ -456,7 +456,7 @@ export async function withChiefWorkFx(fxSpec = {}, fn) {
       token,
       tone: spec.tone || 'neon',
       tab: targetTab,
-      label: spec.label || '助手正在处理…',
+      label: spec.label || '参谋长正在处理…',
     },
   })
   if (targetTab === 'archive' && !store.archiveLoaded && apiBridge.loadArchives) {

@@ -378,8 +378,8 @@ export async function requestOrganizeArchives(opts = {}) {
   const isDream = Boolean(opts.dream || opts.reasonKind === 'dream_roam')
   return await withChiefWorkFx(
     isDream
-      ? { tone: 'dream', tab: 'archive', label: '🌙 助手正在梦境漫游，帮你整理档案…' }
-      : { tone: 'archive', tab: 'archive', label: '助手正在整理档案…' },
+      ? { tone: 'dream', tab: 'archive', label: '🌙 参谋长正在梦境漫游整理档案…' }
+      : { tone: 'archive', tab: 'archive', label: '参谋长正在整理档案…' },
     async () => {
       patch({ archiveOrganizing: true, error: '' })
       try {
@@ -656,7 +656,7 @@ export async function rejectGoalApi(reason) {
     return null
   }
   const value = await act({ action: 'goal.reject', reason: text })
-  if (value && value.ok) patch({ notice: '↩ 已退回重做，助手会继续盯着推进' })
+  if (value && value.ok) patch({ notice: '↩ 已退回重做，参谋长会继续盯着推进' })
   return value
 }
 

@@ -328,7 +328,7 @@ export const store = {
       hasSecret: false,
       hasTelegramBotToken: false,
       telegramChatId: '',
-      quietPrefix: '[DSH 助手]',
+      quietPrefix: '[DSH 参谋长]',
       cooldownSec: 15,
       events: {
         approvalRequired: true,

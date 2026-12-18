@@ -440,7 +440,7 @@ export function ChiefSettingsSection(props = {}) {
       cuiNsSection(
         'presets',
         bi('场景运行节奏', 'Collaboration Presets'),
-        bi('快速调整权限档位与后台巡检强度（随时可在工作台切换）。', 'Quickly switch permission & background patrol presets.'),
+        bi('快速调整权限档位与主动盯盘节奏（随时可在工作台切换）。', 'Quickly switch permission & background patrol presets.'),
         [
           h(
             'div',
@@ -479,7 +479,7 @@ export function ChiefSettingsSection(props = {}) {
         h(
           'summary',
           { className: 'cui-ns-details-sum' },
-          h('span', null, bi('进阶配置：席位布局、语音引擎 (TTS/VAD)、提醒与托管预算上限', 'Advanced: Placement, Voice (TTS/VAD), Alerts & Managed Caps')),
+          h('span', null, bi('进阶配置：席位布局、语音引擎 (TTS/VAD)、提醒与代管预算上限', 'Advanced: Placement, Voice (TTS/VAD), Alerts & Managed Caps')),
           h('span', { className: 'cui-ns-details-tag' }, bi('按需展开', 'Expand')),
         ),
         h(
@@ -488,7 +488,7 @@ export function ChiefSettingsSection(props = {}) {
           cuiNsSection(
             'placement',
             bi('工作区席位与入口', 'Workspace Placement & Entry'),
-            bi('设置助手显示在右侧栏还是顶栏主页面，以及新会话是否自动启用。', 'Choose whether Chief lives in the right sidebar, top tab, or both.'),
+            bi('设置参谋长显示在右侧栏还是顶栏主页面，以及新对话是否自动启用。', 'Choose whether Chief lives in the right sidebar, top tab, or both.'),
             [
               renderCuiPlacementSelectorBlock({
                 variant: 'native',
@@ -530,7 +530,7 @@ export function ChiefSettingsSection(props = {}) {
                 'div',
                 { key: 'auto-enable', className: 'cui-ns-row' },
                 h('div', { className: 'cui-ns-row-text' },
-                  h('span', { className: 'cui-ns-label' }, bi('新会话默认自动启用助手', 'Auto-enable Chief in new sessions')),
+                  h('span', { className: 'cui-ns-label' }, bi('新对话默认自动启用参谋长', 'Auto-enable Chief in new sessions')),
                   h('span', { className: 'cui-ns-hint' }, bi('推荐关闭：普通聊天保持零打扰，按需手动开启。', 'Recommended off: plain chats stay undisturbed.'))),
                 h(Switch, {
                   checked: Boolean(meta.defaultAutoEnableSessions),

@@ -368,8 +368,8 @@ export function ExternalMemoryTab({ view, embedded = false }) {
     await saveConfig(
       next,
       on
-        ? bi('已开启助手记忆系统（主对话保持 0 字节隔离）', 'Chief memory enabled (0-byte @lead isolation)')
-        : bi('已暂停助手记忆', 'Chief memory paused'),
+        ? bi('已开启参谋长专属记忆（不占主对话空间）', 'Chief memory enabled (0-byte @lead isolation)')
+        : bi('已暂停参谋长专属记忆', 'Chief memory paused'),
     )
     if (on) void refreshDiscoveryAndList(buildSavePayload(next))
   }
@@ -847,7 +847,7 @@ export function ExternalMemoryTab({ view, embedded = false }) {
                         'data-active': bookDisplayMode === 'sky' ? '1' : '0',
                         title: bookDisplayMode === 'sky'
                           ? bi('返回记忆清单', 'Back to memory list')
-                          : bi('按关联脉络浏览助手记忆，不影响主对话', 'Browse Chief memories as a constellation; isolated from main chat'),
+                          : bi('按关联脉络翻看参谋长的记忆，不影响主对话', 'Browse Chief memories as a constellation; isolated from main chat'),
                         onClick: () => setBookDisplayMode(bookDisplayMode === 'sky' ? 'list' : 'sky'),
                       }, bookDisplayMode === 'sky' ? bi('← 清单', '← List') : bi('星图', 'Map'))
                     : null,

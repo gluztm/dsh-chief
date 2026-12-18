@@ -202,7 +202,7 @@ export function HandoffTab({ view, themeId = '' }) {
     { key: 'voice', icon: 'mic', label: bi('语音', 'Voice'), tip: bi('语音播报与开放语音识别引擎', 'TTS playback & Open STT') },
     { key: 'notify', icon: 'mail', label: bi('通知', 'Alerts'), tip: bi('桌面提醒与手机远程传呼', 'Alerts & remote pager') },
     ...(!isSimpleMode ? [{ key: 'maintenance', icon: 'refresh', label: bi('维护', 'Upkeep'), tip: bi('上下文压缩、子代理沉淀与自动化设置', 'Context compaction, subagent retire & automation') }] : []),
-    { key: 'safety', icon: 'shield', label: bi('安全', 'Safety'), tip: bi('安全拦截总开关、花费统计与托管上限', 'Safety guards, usage & budget cap') },
+    { key: 'safety', icon: 'shield', label: bi('安全', 'Safety'), tip: bi('安全拦截总开关、花费统计与自动代管上限', 'Safety guards, usage & budget cap') },
   ]
 
   return h(
@@ -373,7 +373,7 @@ export function HandoffTab({ view, themeId = '' }) {
       h(
         'div',
         { className: 'dnb-cell', style: { justifyContent: 'space-between', padding: '7px 2px' } },
-        h('span', { style: { fontSize: 12 } }, bi('输入框旁保留助手快捷按钮', 'Keep shortcut button next to composer')),
+        h('span', { style: { fontSize: 12 } }, bi('输入框旁保留参谋长快捷按钮', 'Keep shortcut button next to composer')),
         h(Switch, {
           checked: placementPref.showComposerEntry !== false,
           onChange: on => savePlacementPref({ showComposerEntry: on }),
@@ -391,7 +391,7 @@ export function HandoffTab({ view, themeId = '' }) {
       h(
         'div',
         { className: 'dnb-cell', style: { justifyContent: 'space-between', padding: '7px 2px' } },
-        h('span', { style: { fontSize: 12 } }, bi('子代理窗口隐藏助手页面', 'Hide Chief view in subagent sessions')),
+        h('span', { style: { fontSize: 12 } }, bi('子代理窗口隐藏参谋长页面', 'Hide Chief view in subagent sessions')),
         h(Switch, {
           checked: placementPref.hideInSubagent !== false,
           onChange: on => savePlacementPref({ hideInSubagent: on }),
@@ -427,9 +427,9 @@ export function HandoffTab({ view, themeId = '' }) {
             'div',
             { className: 'dnb-cell', style: { justifyContent: 'space-between', padding: '7px 2px', gap: 8 } },
             h('div', { style: { minWidth: 0 } },
-              h('div', { style: { fontSize: 12 } }, bi('本会话启用助手', 'Enable Chief for this session')),
+              h('div', { style: { fontSize: 12 } }, bi('本对话启用参谋长', 'Enable Chief for this session')),
               h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-                bi('关闭后本会话恢复普通聊天窗口，不提示也不自动拦截', 'When off, this chat runs clean with no prompts or safety blocking')),
+                bi('关闭后本对话恢复普通聊天窗口，不打扰也不自动拦截', 'When off, this chat runs clean with no prompts or safety blocking')),
             ),
             h(Switch, {
               checked: meta.sessionEnabled !== false,
@@ -441,9 +441,9 @@ export function HandoffTab({ view, themeId = '' }) {
         'div',
         { className: 'dnb-cell', style: { justifyContent: 'space-between', padding: '7px 2px', gap: 8 } },
         h('div', { style: { minWidth: 0 } },
-          h('div', { style: { fontSize: 12 } }, bi('新会话默认自动启用助手', 'Auto-enable Chief in new sessions')),
+          h('div', { style: { fontSize: 12 } }, bi('新对话默认自动启用参谋长', 'Auto-enable Chief in new sessions')),
           h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', marginTop: 1 } },
-            bi('默认关闭，仅在启用或使用过助手的会话生效', 'Off by default: applies only to enabled sessions')),
+            bi('默认关闭，仅在开启或用过参谋长的对话里生效', 'Off by default: applies only to enabled sessions')),
         ),
         h(Switch, {
           checked: Boolean(meta.defaultAutoEnableSessions),
@@ -599,7 +599,7 @@ export function HandoffTab({ view, themeId = '' }) {
           const runTtsProbe = async () => {
             setTtsProbeBusy(true)
             setTtsProbeMsg('')
-            const sample = bi('你好，我是你的助手。语音播报链路已就绪，重要情况我会第一时间向你汇报。', 'Hello, this is DSH Chief. Voice playback is ready.')
+            const sample = bi('你好，我是你的参谋长。语音播报链路已就绪，重要情况我会第一时间向你汇报。', 'Hello, this is DSH Chief. Voice playback is ready.')
             try {
               const payload = buildSavePayload()
               if (payload.provider === 'browser') {
@@ -1024,7 +1024,7 @@ export function HandoffTab({ view, themeId = '' }) {
               h(
                 'div',
                 { className: 'dnb-cell', style: { justifyContent: 'space-between', padding: '4px 0' } },
-                h('span', { style: { fontSize: 12 } }, bi('助手新回复自动播报', 'Auto-speak new Chief replies')),
+                h('span', { style: { fontSize: 12 } }, bi('参谋长新回复自动播报', 'Auto-speak new Chief replies')),
                 h(Switch, {
                   checked: Boolean(effTts.autoSpeakReplies),
                   onChange: on => void saveTtsNow({ autoSpeakReplies: on }),
@@ -1317,7 +1317,7 @@ export function HandoffTab({ view, themeId = '' }) {
                 const res = await sendRemotePagerDigestApi({
                   config: payload,
                   title: bi('桌面工作台当前进展速报', 'Current Task Progress'),
-                  body: narText ? clampTitle(narText, 240) : bi('助手工作台一切正常运行中。', 'DSH Chief workspace running smoothly.'),
+                  body: narText ? clampTitle(narText, 240) : bi('参谋长工作台一切正常运行中。', 'DSH Chief workspace running smoothly.'),
                 })
                 setPagerMsg(res && res.ok
                   ? `✅ ${bi('已推送当前进展到手机', 'Digest sent')} · ${res.latencyMs || 0}ms`
@@ -1641,16 +1641,16 @@ export function HandoffTab({ view, themeId = '' }) {
         open: ledgerOpen || Boolean(mr.tripped),
         onToggle: () => setLedgerOpen(v => !v),
         tone: 'violet',
-        title: bi('助手花费统计与托管上限', 'Chief Usage & Budget Cap'),
+        title: bi('参谋长花费统计与自动代管上限', 'Chief Usage & Budget Cap'),
         badges: mr.tripped
-          ? h('span', { className: 'dnb-acc-badge', 'data-tone': 'red' }, bi('已到上限停下', 'Cap Reached'))
+          ? h('span', { className: 'dnb-acc-badge', 'data-tone': 'red' }, bi('已到上限停手', 'Cap Reached'))
           : h('span', { className: 'dnb-acc-badge' }, `${ledger.totalCalls || 0}${bi('次', '')} · ${fmtTok(ledger.totalTokens || 0)}`),
-        preview: `${bi('本轮托管', 'Managed run')} ${mr.calls || 0}/${maxCalls || '∞'}`,
+        preview: `${bi('本轮代管', 'Managed run')} ${mr.calls || 0}/${maxCalls || '∞'}`,
         actions: h('button', {
           type: 'button',
           className: 'dnb-pill',
           style: { height: 21, padding: '0 7px', fontSize: 10.5 },
-          title: bi('清零本轮托管的次数和 Token，恢复可用', 'Reset call and token counts for this run'),
+          title: bi('清零本轮代管的次数和 Token，恢复可用', 'Reset call and token counts for this run'),
           onClick: e => {
             e.stopPropagation()
             void updateSecConfig({ resetManagedBudget: true })
@@ -1674,16 +1674,16 @@ export function HandoffTab({ view, themeId = '' }) {
                 lineHeight: 1.45,
               },
             },
-            mr.trippedReason || bi('本轮托管已到上限，自动切回「关停」。你手动提问不受影响。', 'Budget limit reached; switched to "Off". Manual questions still work.'),
+            mr.trippedReason || bi('本轮自动代管已到上限，已切回「随叫随到」。你自己提问不受影响。', 'Budget limit reached; switched to "Off". Manual questions still work.'),
           )
         : null,
       h(
         'div',
         { className: 'dnb-ledger-grid' },
         [
-          { key: 'chat', label: bi('你问助手', 'Q&A'), item: byCat.chat || {} },
-          { key: 'review', label: bi('巡检 / 盯着做', 'Patrol'), item: byCat.review || {} },
-          { key: 'dream', label: bi('梦境漫游 / 整理档案', 'Dream Roam'), item: byCat.dream || {} },
+          { key: 'chat', label: bi('你问参谋长', 'Q&A'), item: byCat.chat || {} },
+          { key: 'review', label: bi('自动盯盘 / 推进', 'Patrol'), item: byCat.review || {} },
+          { key: 'dream', label: bi('空闲整理资料', 'Dream Roam'), item: byCat.dream || {} },
           { key: 'other', label: bi('其他', 'Other'), item: byCat.other || {} },
         ].map(cat =>
           h(
@@ -1698,7 +1698,7 @@ export function HandoffTab({ view, themeId = '' }) {
         'div',
         { className: 'dnb-budget-row' },
         h('div', { className: 'dnb-budget-meta' },
-          h('span', null, bi('本轮托管已调用次数', 'Calls used this run')),
+          h('span', null, bi('本轮代管已调用次数', 'Calls used this run')),
           h('span', null, `${mr.calls || 0} / ${maxCalls > 0 ? maxCalls : '∞'}`),
         ),
         h('div', { className: 'dnb-budget-bar' },
@@ -1714,7 +1714,7 @@ export function HandoffTab({ view, themeId = '' }) {
         'div',
         { className: 'dnb-budget-row' },
         h('div', { className: 'dnb-budget-meta' },
-          h('span', null, bi('本轮托管已用 Token', 'Tokens used this run')),
+          h('span', null, bi('本轮代管已用 Token', 'Tokens used this run')),
           h('span', null, `${fmtTok(mr.tokens || 0)} / ${maxTokens > 0 ? fmtTok(maxTokens) : '∞'}`),
         ),
         h('div', { className: 'dnb-budget-bar' },

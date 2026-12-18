@@ -973,7 +973,7 @@ export function CuiDiyWorkshopHub({
         official: Boolean(item.official),
         title: bi(item.name || item.id, item.nameEn || item.name || item.id),
         author: item.author || '@gluztm',
-        desc: item.description || bi('助手记忆整理与召回提示词覆盖包', 'External memory prompt overrides'),
+        desc: item.description || bi('参谋长记忆整理与召回提示词覆盖包', 'External memory prompt overrides'),
         badge: Array.isArray(item.slots) && item.slots.length ? `${item.slots.length} ${bi('槽位', 'slots')}` : 'PROMPTS.json',
         searchBlob: `${item.id} ${item.name || ''} ${item.nameEn || ''} ${item.author || ''} ${item.description || ''}`.toLowerCase(),
         rawUrl: item.rawUrl || '',

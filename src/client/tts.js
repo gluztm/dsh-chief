@@ -756,7 +756,7 @@ export function maybeAutoSpeakIncomingChat(chatList, sessionId = '') {
   const latest = freshChiefReplies[freshChiefReplies.length - 1]
   void speakChiefText(latest.text, {
     itemId: 'chat:' + latest.id,
-    label: bi('助手回复', 'Chief Reply'),
+    label: bi('参谋长回复', 'Chief Reply'),
     style: ttsCfg.speechStyle || 'brief',
     isAuto: true,
   })
