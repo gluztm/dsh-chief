@@ -65,10 +65,10 @@ function cuiMissionFmtAgo(ts) {
 
 function cuiMissionPermMeta(mode) {
   switch (String(mode || 'advisor')) {
-    case 'chief': return { code: 'L3', zh: '参谋长', en: 'Chief', tone: 'accent' }
-    case 'strategist': return { code: 'L2', zh: '参谋', en: 'Strategist', tone: 'amber' }
-    case 'assistant': return { code: 'L1', zh: '助手', en: 'Helper', tone: 'sky' }
-    default: return { code: 'L0', zh: '顾问', en: 'Advisor', tone: 'muted' }
+    case 'chief': return { code: 'L3', zh: '自主', en: 'Autonomous', tone: 'accent' }
+    case 'strategist': return { code: 'L2', zh: '确认', en: 'Ask First', tone: 'amber' }
+    case 'assistant': return { code: 'L1', zh: '记事', en: 'Board & Notes', tone: 'sky' }
+    default: return { code: 'L0', zh: '只读', en: 'Read-Only', tone: 'muted' }
   }
 }
 

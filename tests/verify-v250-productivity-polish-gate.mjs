@@ -269,7 +269,7 @@ try {
   })
   assert.ok(findNode(emptyChiefTree, n => String(n.props?.className || '').includes('cui-chief-onboarding')), 'Q3 keeps .cui-chief-onboarding even when root lead entry is in subagents')
   const onbMetaNode = findNode(emptyChiefTree, n => n.props && n.props['data-cui-onb-meta'] === '1')
-  assert.ok(onbMetaNode && nodeText(onbMetaNode).includes('L0 顾问 · 默认只读'), 'Q3 renders .cui-chief-onb-meta permission badge')
+  assert.ok(onbMetaNode && nodeText(onbMetaNode).includes('L0 只读 · 默认只读'), 'Q3 renders .cui-chief-onb-meta permission badge')
 
   const firstVisit = chiefMeta => chiefTabMod.ChiefTab({
     board: { tasks: [], plan: [] },

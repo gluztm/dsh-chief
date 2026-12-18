@@ -30,17 +30,17 @@ window.__ModuleLoader__.load({
     const EXPECTED_BACKEND_BUILD = '3.2.0'
 
     const CHIEF_PERMISSION_LABELS = {
-      advisor: 'L0 · 顾问模式',
-      assistant: 'L1 · 助手模式',
-      strategist: 'L2 · 参谋模式',
-      chief: 'L3 · 参谋长模式',
+      advisor: 'L0 · 只读模式',
+      assistant: 'L1 · 记事模式',
+      strategist: 'L2 · 确认模式',
+      chief: 'L3 · 自主模式',
     }
 
     const INTERVENTION_TIER_DESC = {
-      advisor: 'L0 顾问档：只读分析并给建议，不改项目文件、看板或档案。',
-      assistant: 'L1 助手档：含 L0 能力，可整理记忆、档案与看板，不改代码不插话。',
-      strategist: 'L2 参谋档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
-      chief: 'L3 参谋长档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
+      advisor: 'L0 只读档：只读分析并给建议，不改项目文件、看板或档案。',
+      assistant: 'L1 记事档：含 L0 能力，可整理记忆、档案与看板，不改代码不插话。',
+      strategist: 'L2 确认档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
+      chief: 'L3 自主档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
     }
 
     const RUN_MODE_OPTIONS = [
@@ -491,10 +491,10 @@ window.__ModuleLoader__.load({
 
     function permLabel(key) {
       switch (key) {
-        case 'advisor': return bi('L0 · 顾问模式', 'L0 · Advisor')
-        case 'assistant': return bi('L1 · 助手模式', 'L1 · Assistant')
-        case 'strategist': return bi('L2 · 参谋模式', 'L2 · Strategist')
-        case 'chief': return bi('L3 · 参谋长模式', 'L3 · Chief')
+        case 'advisor': return bi('L0 · 只读模式', 'L0 · Read-Only')
+        case 'assistant': return bi('L1 · 记事模式', 'L1 · Board & Notes')
+        case 'strategist': return bi('L2 · 确认模式', 'L2 · Ask First')
+        case 'chief': return bi('L3 · 自主模式', 'L3 · Autonomous')
         default: return String(key || '')
       }
     }
@@ -503,23 +503,23 @@ window.__ModuleLoader__.load({
       switch (key) {
         case 'advisor':
           return bi(
-            'L0 顾问档：只读分析并给建议，不改项目文件、看板或档案。',
-            'L0 Advisor: reads only and gives advice. Never edits files or interrupts chats.',
+            'L0 只读档：只读分析并给建议，不改项目文件、看板或档案。',
+            'L0 Read-Only: reads only and gives advice. Never edits files or interrupts chats.',
           )
         case 'assistant':
           return bi(
-            'L1 助手档：含 L0 能力，可整理记忆、档案和看板，不改代码不插话。',
-            'L1 Assistant: organizes memory, archives, and tasks. Never edits files or interrupts the main chat.',
+            'L1 记事档：含 L0 能力，可整理记忆、档案和看板，不改代码不插话。',
+            'L1 Board & Notes: organizes memory, archives, and tasks. Never edits files or interrupts the main chat.',
           )
         case 'strategist':
           return bi(
-            'L2 参谋档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
-            'L2 Strategist: drafts edits, relays, and compaction, asking you before executing.',
+            'L2 确认档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
+            'L2 Ask First: drafts edits, relays, and compaction, asking you before executing.',
           )
         case 'chief':
           return bi(
-            'L3 参谋长档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
-            'L3 Chief: guides chats, fixes course, compacts, and resumes, with loop protection.',
+            'L3 自主档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
+            'L3 Autonomous: guides chats, fixes course, compacts, and resumes, with loop protection.',
           )
         default:
           return ''
@@ -7521,14 +7521,14 @@ window.__ModuleLoader__.load({
         } else if (typeof nextCfg.thinkingEffort === 'string') {
           patch({ notice: `🧠 思考深度已切到「${nextCfg.thinkingEffort === 'auto' ? '自动' : nextCfg.thinkingEffort}」` })
         } else if (typeof nextCfg.advisorThinkingEffort === 'string') {
-          patch({ notice: `🩺 考官顾问思考深度已设为「${nextCfg.advisorThinkingEffort ? nextCfg.advisorThinkingEffort : '跟随日常参谋'}」` })
+          patch({ notice: `🩺 顾问模型思考深度已设为「${nextCfg.advisorThinkingEffort ? nextCfg.advisorThinkingEffort : '跟随参谋模型'}」` })
         } else if (typeof nextCfg.advisorModelRef === 'string') {
           const cat = (value && value.view && value.view.models) || store.secModelsCatalog
           const examLabel = nextCfg.advisorModelRef ? fullModelWithChannel(nextCfg.advisorModelRef, cat) : ''
           patch({
             notice: nextCfg.advisorModelRef
-              ? `🩺 考官顾问（强模型）已设为：${examLabel}`
-              : '🩺 考官顾问已切回「跟随日常参谋模型」',
+              ? `🩺 顾问模型已设为：${examLabel}`
+              : '🩺 顾问模型已切回「跟随参谋模型」',
           })
         } else if (typeof nextCfg.modelRef === 'string') {
           const cat = (value && value.view && value.view.models) || store.secModelsCatalog
@@ -41766,10 +41766,10 @@ window.__ModuleLoader__.load({
     }
 
     function cuiPortabilityPermLabel(perm) {
-      if (perm === 'chief') return bi('L3 参谋长', 'L3 Chief')
-      if (perm === 'strategist') return bi('L2 参谋', 'L2 Strategist')
-      if (perm === 'assistant') return bi('L1 助手', 'L1 Assistant')
-      return bi('L0 顾问', 'L0 Advisor')
+      if (perm === 'chief') return bi('L3 自主', 'L3 Autonomous')
+      if (perm === 'strategist') return bi('L2 确认', 'L2 Ask First')
+      if (perm === 'assistant') return bi('L1 记事', 'L1 Board & Notes')
+      return bi('L0 只读', 'L0 Read-Only')
     }
 
     function cuiPortabilityDownloadBase64Zip(base64, filename) {
@@ -42792,8 +42792,8 @@ window.__ModuleLoader__.load({
               style: { display: 'flex', gap: 4, marginBottom: 6 },
             },
               [
-                { id: 'chief', zh: '日常参谋（快模型）', en: 'Chief · Fast' },
-                { id: 'advisor', zh: '考官顾问（强模型）', en: 'Advisor · Exam' },
+                { id: 'chief', zh: '参谋模型（日常）', en: 'Chief · Daily' },
+                { id: 'advisor', zh: '顾问模型（把关）', en: 'Advisor · Review' },
               ].map(tab => {
                 const activeTab = modelSlot === tab.id
                 return h('button', {
@@ -42819,7 +42819,7 @@ window.__ModuleLoader__.load({
             ),
             h('div', { style: { fontSize: 10.5, fontWeight: 700, color: 'var(--dnb-text-3)', marginBottom: 4 } },
               isExamSlot
-                ? bi('考官思考深度（点中间恢复跟随日常参谋）', 'Advisor Effort (tap center to follow Chief)')
+                ? bi('顾问思考深度（点中间恢复跟随参谋模型）', 'Advisor Effort (tap center to follow Chief)')
                 : bi('思考深度（拖弧线调整 · 点中间自动）', 'Thinking Depth (drag arc · tap center for Auto)')),
             h(EffortFanGauge, {
               compact: true,
@@ -42836,8 +42836,8 @@ window.__ModuleLoader__.load({
           ),
           h('div', { style: { padding: '5px 10px 4px', fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-text-3)' } },
             isExamSlot
-              ? bi('选择考官顾问模型（用于完工终检、卡点会诊与红牌仲裁）', 'Choose Examiner Advisor (final gate, stuck & red-card)')
-              : bi('选择日常参谋使用的模型', 'Choose Chief Model')),
+              ? bi('选择顾问模型（用于完工终检、卡点会诊与红牌仲裁）', 'Choose Advisor Model (final gate, stuck & red-card)')
+              : bi('选择参谋模型（用于日常问答、摘要与轻量巡检）', 'Choose Chief Model')),
           !advisorGlobalEnabled
             ? h(
                 'div',
@@ -42885,7 +42885,7 @@ window.__ModuleLoader__.load({
               },
             },
             h('div', { style: { minWidth: 0, flex: 1 } },
-              h('div', null, isExamSlot ? bi('✦ 跟随日常参谋模型', '✦ Follow Chief model') : bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
+              h('div', null, isExamSlot ? bi('✦ 跟随参谋模型', '✦ Follow Chief model') : bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
               (isExamSlot ? (advisorMeta.modelRef ? fullModelWithChannel(advisorMeta.modelRef, catalog) : followSubtitle) : followSubtitle)
                 ? h('div', {
                     style: { fontSize: 10.5, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
@@ -53224,7 +53224,7 @@ window.__ModuleLoader__.load({
                                 'data-cui-settings-cold-auto-trim': '1',
                                 'data-cui-tip-title': bi('到点自动压缩（仅 L3 生效）', 'Auto-Compact on Idle (L3 Only)'),
                                 'data-cui-tip-meta': bi('仅 L3 自动 · 默认关', 'L3 Guarded · Default Off'),
-                                'data-cui-tip': bi('仅 L3 参谋长模式 + 本开关开启时才会到点静默压缩；L0–L2 一律仅提醒。', 'Auto-compacts ONLY in L3 Chief mode when enabled; L0–L2 always suggest only.'),
+                                'data-cui-tip': bi('仅 L3 自主模式 + 本开关开启时才会到点静默压缩；L0–L2 一律仅提醒。', 'Auto-compacts ONLY in L3 Autonomous mode when enabled; L0–L2 always suggest only.'),
                               },
                                 h('div', { style: { minWidth: 0 } },
                                   h('div', { style: { fontSize: 12 } }, bi('到点自动压缩（仅 L3 生效，默认关）', 'Auto-Compact on Idle (L3 Only, Default Off)')),
@@ -59639,8 +59639,8 @@ window.__ModuleLoader__.load({
           key: 'advisor',
           tier: 'L0',
           icon: '👁',
-          shortLabel: 'L0 顾问',
-          title: 'L0 · 顾问模式',
+          shortLabel: 'L0 只读',
+          title: 'L0 · 只读模式',
           badgeText: '默认模式',
           badgeTone: 'green',
           bullets: [
@@ -59653,8 +59653,8 @@ window.__ModuleLoader__.load({
           key: 'assistant',
           tier: 'L1',
           icon: '🧰',
-          shortLabel: 'L1 助手',
-          title: 'L1 · 助手模式',
+          shortLabel: 'L1 记事',
+          title: 'L1 · 记事模式',
           badgeText: '',
           badgeTone: '',
           bullets: [
@@ -59667,8 +59667,8 @@ window.__ModuleLoader__.load({
           key: 'strategist',
           tier: 'L2',
           icon: '🛡️',
-          shortLabel: 'L2 参谋',
-          title: 'L2 · 参谋模式',
+          shortLabel: 'L2 确认',
+          title: 'L2 · 确认模式',
           badgeText: '逐项问你',
           badgeTone: 'blue',
           bullets: [
@@ -59681,8 +59681,8 @@ window.__ModuleLoader__.load({
           key: 'chief',
           tier: 'L3',
           icon: '⚡',
-          shortLabel: 'L3 参谋长',
-          title: 'L3 · 参谋长模式',
+          shortLabel: 'L3 自主',
+          title: 'L3 · 自主模式',
           badgeText: '需确认风险',
           badgeTone: 'amber',
           bullets: [
@@ -59735,7 +59735,7 @@ window.__ModuleLoader__.load({
                 ? { id: 'collab', icon: '🤝', labelZh: '日常协作', labelEn: 'Partner', color: 'var(--dnb-accent)' }
                 : ((permMode === 'chief' && curRunMode === 'managed')
                     ? { id: 'away', icon: '🚀', labelZh: '离桌托管', labelEn: 'Autopilot', color: 'var(--dnb-amber)' }
-                    : { id: 'custom', icon: '🤝', labelZh: permMode === 'chief' ? '可自主修改' : (permMode === 'strategist' ? '修改前确认' : (permMode === 'advisor' ? '只读顾问' : '看板和笔记')),
+                    : { id: 'custom', icon: '🤝', labelZh: permMode === 'chief' ? '可自主修改' : (permMode === 'strategist' ? '修改前确认' : (permMode === 'advisor' ? '只读模式' : '看板和笔记')),
                         labelEn: permMode === 'chief' ? 'Can edit' : (permMode === 'strategist' ? 'Ask first' : (permMode === 'advisor' ? 'Read only' : 'Board and notes')), color: 'var(--dnb-accent)' })))
       const SIMPLE_COMPOSER_POSTURES = [
         {
@@ -60261,7 +60261,7 @@ window.__ModuleLoader__.load({
                   onClick: e => e.stopPropagation(),
                 },
                 h('div', { className: 'cui-posture-pop-hd' },
-                  h('span', null, meta.sessionEnabled === false ? bi('选择后启用助手', 'Choose to enable Chief') : bi('选择助手工作方式', 'Choose work mode')),
+                  h('span', null, meta.sessionEnabled === false ? bi('选择后启用参谋长', 'Choose to enable Chief') : bi('选择参谋长工作方式', 'Choose work mode')),
                   h('span', { className: 'cui-posture-pop-scope' }, bi('当前对话', 'This Chat'))),
                 h('div', { className: 'cui-posture-list' },
                   SIMPLE_COMPOSER_POSTURES.map(opt => {
@@ -61259,11 +61259,11 @@ window.__ModuleLoader__.load({
               'data-cui-home-model-slot': 'chief',
               'data-role': 'chief',
               'data-off': chiefOff ? '1' : '0',
-              'data-cui-tip-title': bi('⚡ 日常参谋（快模型）', '⚡ Daily Chief (Fast Model)'),
+              'data-cui-tip-title': bi('⚡ 参谋模型（日常）', '⚡ Chief Model (Daily)'),
               'data-cui-tip-meta': chiefRawRef || bi('默认跟随主对话', 'Follows @lead'),
               'data-cui-tip': bi(
-                '负责日常问答、进度摘要、轻量巡检与梦境梳理，优先低延迟与省额度。点击直接切换日常参谋模型与思考深度。',
-                'Handles daily Q&A, summaries, routine patrol & memory整理 with low latency/cost. Click to pick Chief model & effort.',
+                '负责日常问答、进度摘要、轻量巡检与梦境梳理，优先低延迟与省额度。点击直接切换参谋模型与思考深度。',
+                'Handles daily Q&A, summaries, routine patrol & memory cleanup with low latency/cost. Click to pick Chief model & effort.',
               ),
               onClick: e => openModelSlot('chief', e),
             },
@@ -61272,7 +61272,7 @@ window.__ModuleLoader__.load({
               { className: 'cui-home-model-hd' },
               h('span', { className: 'cui-home-model-role' },
                 h('span', { className: 'cui-home-model-dot', 'aria-hidden': 'true' }),
-                bi('日常参谋', 'Chief')),
+                bi('参谋模型', 'Chief Model')),
               h('span', { className: 'cui-home-model-badge' }, chiefOff ? bi('停用', 'Off') : chiefEffort.shortLabel),
             ),
             h('div', { className: 'cui-home-model-name' }, chiefName),
@@ -61286,15 +61286,15 @@ window.__ModuleLoader__.load({
               'data-role': 'advisor',
               'data-explicit': hasExplicitAdvisor && !advisorOff ? '1' : '0',
               'data-off': advisorOff ? '1' : '0',
-              'data-cui-tip-title': bi('🩺 考官顾问（强模型把关）', '🩺 Examiner Advisor (Strong Model)'),
+              'data-cui-tip-title': bi('🩺 顾问模型（把关）', '🩺 Advisor Model (Review)'),
               'data-cui-tip-meta': advisorOff
                 ? bi('当前已暂停', 'Paused')
                 : (hasExplicitAdvisor
-                    ? `${bi('独立强模 · ', 'Dedicated · ')}${mMeta.advisorModelRef}`
-                    : bi('未单设 · 暂跟日常参谋', 'Fallback · Same as Chief')),
+                    ? `${bi('独立顾问 · ', 'Dedicated · ')}${mMeta.advisorModelRef}`
+                    : bi('未单设 · 暂跟参谋模型', 'Fallback · Same as Chief')),
               'data-cui-tip': bi(
-                '专责完工前终检、计划前把关、连续卡死与改卷红牌等关键节点（只读复核，绝不改代码）。建议单独选更强的推理模型与日常参谋区分，点击即可配置。',
-                'Read-only second-opinion examiner for before_done, before_plan, stuck loops & red cards (never edits code). Click to assign a stronger model.',
+                '专责完工前终检、计划前把关、连续卡死与改卷红牌等关键节点（只读复核，绝不改代码）。建议单独选更强的推理模型与参谋模型区分，点击即可配置。',
+                'Read-only second-opinion reviewer for before_done, before_plan, stuck loops & red cards (never edits code). Click to assign a stronger model.',
               ),
               onClick: e => openModelSlot('advisor', e),
             },
@@ -61303,13 +61303,13 @@ window.__ModuleLoader__.load({
               { className: 'cui-home-model-hd' },
               h('span', { className: 'cui-home-model-role' },
                 h('span', { className: 'cui-home-model-dot', 'aria-hidden': 'true' }),
-                bi('考官顾问', 'Advisor')),
+                bi('顾问模型', 'Advisor Model')),
               h('span', { className: 'cui-home-model-badge' },
                 advisorOff
                   ? bi('已关', 'Off')
                   : (hasExplicitAdvisor
-                      ? `${bi('独立', 'Exam')} · ${advisorEffort.shortLabel}`
-                      : bi('跟随参谋', 'Follows'))),
+                      ? `${bi('独立', 'Dedicated')} · ${advisorEffort.shortLabel}`
+                      : bi('跟随参谋模型', 'Follows Chief'))),
             ),
             h('div', { className: 'cui-home-model-name' }, advisorName),
           ),
@@ -61358,7 +61358,7 @@ window.__ModuleLoader__.load({
                     sMeta.sessionEnabled === false
                       ? bi('启用后可提问', 'Enable to ask')
                       : sPerm === 'advisor'
-                        ? bi('L0 顾问 · 默认只读', 'Read only')
+                        ? bi('L0 只读 · 默认只读', 'Read only')
                         : sPerm === 'assistant'
                           ? bi('只整理看板和笔记', 'Board and notes only')
                           : sPerm === 'strategist'
@@ -61493,7 +61493,7 @@ window.__ModuleLoader__.load({
                       'data-tone': 'accent',
                       'data-cui-simple-btn': 'progress',
                       'data-cui-tip-title': bi('📊 更新进度摘要', '📊 Refresh Progress Summary'),
-                      'data-cui-tip': bi('让日常参谋结合最新对话梳理刚做了什么、改动范围与下一步', 'Ask Chief to summarize latest changes & next step'),
+                      'data-cui-tip': bi('让参谋模型结合最新对话梳理刚做了什么、改动范围与下一步', 'Ask Chief model to summarize latest changes & next step'),
                       disabled: Boolean(view.secRegenerating || narrative.summarizing),
                       onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
                     },
@@ -61527,8 +61527,8 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'cui-simple-big-btn',
                   'data-cui-simple-btn': 'advisor',
-                  'data-cui-tip-title': bi('🩺 请考官顾问检查风险', '🩺 Examiner Risk Check'),
-                  'data-cui-tip': bi('由考官模型只读复核当前目标、红线、改动与遗漏测试，绝不改文件', 'Ask strong Advisor model for a read-only second opinion on risks & missing checks'),
+                  'data-cui-tip-title': bi('🩺 请顾问模型检查风险', '🩺 Advisor Risk Check'),
+                  'data-cui-tip': bi('由顾问模型只读复核当前目标、红线、改动与遗漏测试，绝不改文件', 'Ask Advisor model for a read-only second opinion on risks & missing checks'),
                   disabled: advBusyNow,
                   onClick: () => void triggerAdvisorConsultApi({ stage: 'general' }),
                 },
@@ -61761,7 +61761,7 @@ window.__ModuleLoader__.load({
                             'consult_chief',
                           )
                         },
-                      }, h('span', null, bi('💬 咨询助手现在怎么走', '💬 Consult Chief for advice'))),
+                      }, h('span', null, bi('💬 向参谋长要建议', '💬 Consult Chief for advice'))),
                       String((narrative && narrative.text) || '').trim()
                         ? h('button', {
                             type: 'button',
@@ -61943,10 +61943,10 @@ window.__ModuleLoader__.load({
                     const onbMeta = view.chiefMeta || {}
                     const permKey = onbMeta.permissionMode || 'advisor'
                     const permBadge = permKey === 'chief'
-                      ? bi('L3 参谋长', 'L3 Chief')
+                      ? bi('L3 自主', 'L3 Autonomous')
                       : (permKey === 'strategist'
-                          ? bi('L2 参谋', 'L2 Strategist')
-                          : (permKey === 'assistant' ? bi('L1 助手', 'L1 Assistant') : bi('L0 顾问 · 默认只读', 'L0 Read-Only')))
+                          ? bi('L2 确认', 'L2 Ask First')
+                          : (permKey === 'assistant' ? bi('L1 记事', 'L1 Board & Notes') : bi('L0 只读 · 默认只读', 'L0 Read-Only')))
                     const modeKey = onbMeta.stopped
                       ? 'off'
                       : (onbMeta.runMode || (onbMeta.paceMode === 'auto' ? 'managed' : (onbMeta.paceMode === 'smart' ? 'patrol' : 'off')))
@@ -78406,10 +78406,10 @@ window.__ModuleLoader__.load({
 
     function cuiMissionPermMeta(mode) {
       switch (String(mode || 'advisor')) {
-        case 'chief': return { code: 'L3', zh: '参谋长', en: 'Chief', tone: 'accent' }
-        case 'strategist': return { code: 'L2', zh: '参谋', en: 'Strategist', tone: 'amber' }
-        case 'assistant': return { code: 'L1', zh: '助手', en: 'Helper', tone: 'sky' }
-        default: return { code: 'L0', zh: '顾问', en: 'Advisor', tone: 'muted' }
+        case 'chief': return { code: 'L3', zh: '自主', en: 'Autonomous', tone: 'accent' }
+        case 'strategist': return { code: 'L2', zh: '确认', en: 'Ask First', tone: 'amber' }
+        case 'assistant': return { code: 'L1', zh: '记事', en: 'Board & Notes', tone: 'sky' }
+        default: return { code: 'L0', zh: '只读', en: 'Read-Only', tone: 'muted' }
       }
     }
 
@@ -83360,8 +83360,8 @@ window.__ModuleLoader__.load({
           'data-cui-tip': wakeLockActive
             ? bi('离桌托管中：已启用防休眠守护，离开托管或停用时自动释放。', 'Managed mode: Wake Lock active to prevent system sleep; released automatically on exit.')
             : (isSimpleMode
-                ? bi('查看本对话状态、今日用量或停用助手；工作方式可在底栏左下角随时切换。', 'Check status, usage, or disable Chief; switch posture at bottom-left.')
-                : bi('切换运行模式（关停 / 巡检 / 托管）、停用助手或查看今日用量。', 'Switch run mode, disable Chief, or inspect usage.')),
+                ? bi('查看本对话状态、今日用量或停用参谋长；工作方式可在底栏左下角随时切换。', 'Check status, usage, or disable Chief; switch posture at bottom-left.')
+                : bi('切换运行模式（关停 / 巡检 / 托管）、停用参谋长或查看今日用量。', 'Switch run mode, disable Chief, or inspect usage.')),
           onClick: e => {
             if (e && e.stopPropagation) e.stopPropagation()
             setMoreOpen(false)
@@ -83555,8 +83555,8 @@ window.__ModuleLoader__.load({
               className: btnClass,
               'data-cui-search-toggle': '1',
               'data-active': view.searchOpen ? '1' : '0',
-              'aria-label': bi('全局搜索或问助手', 'Search Board'),
-              'data-cui-tip-title': bi('搜索或问助手', 'Search or Ask Chief'),
+              'aria-label': bi('全局搜索或问参谋长', 'Search Board'),
+              'data-cui-tip-title': bi('搜索或问参谋长', 'Search or Ask Chief'),
               'data-cui-tip': bi('快速检索当前看板、档案资料与跨会话线索。', 'Quickly search tasks, playbooks & cross-session clues.'),
               onClick: e => {
                 if (e && e.stopPropagation) e.stopPropagation()
@@ -83699,7 +83699,7 @@ window.__ModuleLoader__.load({
                 },
                 h('span', { className: 'cui-pop-item-main' },
                   h(Icon, { name: 'search', size: 13.5, className: 'cui-pop-ico' }),
-                  h('span', null, view.searchOpen ? bi('收起全局搜索', 'Close Search') : bi('全局搜索 / 问助手', 'Search / Ask Chief'))))
+                  h('span', null, view.searchOpen ? bi('收起全局搜索', 'Close Search') : bi('全局搜索 / 问参谋长', 'Search / Ask Chief'))))
               : null,
             h('div', { className: 'cui-pop-sep' }),
             h('button', {
@@ -83994,7 +83994,7 @@ window.__ModuleLoader__.load({
                 className: 'cui-btn',
                 'data-tone': 'primary',
                 onClick: handleSessionMuteToggle,
-              }, bi('启用助手', 'Enable Chief')),
+              }, bi('启用参谋长', 'Enable Chief')),
             )
           : null,
         view.sessionId && meta.sessionEnabled !== false && isChiefStopped && !isSimpleMode
@@ -84551,7 +84551,7 @@ window.__ModuleLoader__.load({
                   'span',
                   { className: 'cui-mode-pop-mute-sub' },
                   isChiefMuted
-                    ? bi('本对话未启用助手和拦截', 'Chief and its checks are off')
+                    ? bi('本对话未启用参谋长，拦截已关闭', 'Chief and its checks are off')
                     : bi('停用后，本对话不再拦截', 'Disabling also stops checks here'),
                 ),
               ),
@@ -84564,7 +84564,7 @@ window.__ModuleLoader__.load({
                   'data-tone': isChiefMuted ? 'primary' : undefined,
                   onClick: handleSessionMuteToggle,
                 },
-                isChiefMuted ? bi('启用助手', 'Enable') : bi('停用助手', 'Disable Chief'),
+                isChiefMuted ? bi('启用参谋长', 'Enable') : bi('停用参谋长', 'Disable Chief'),
               ),
             ),
             !isSimpleMode
@@ -85173,7 +85173,7 @@ window.__ModuleLoader__.load({
                               onClick: () => setComposerExpanded(true),
                             },
                             h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-accent-hi)' } }),
-                            h('span', null, bi('向助手提问…', 'Ask Chief…')),
+                            h('span', null, bi('向参谋长提问…', 'Ask Chief…')),
                           ),
                           h('button', {
                             type: 'button',

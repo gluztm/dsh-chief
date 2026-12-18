@@ -151,8 +151,8 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       key: 'advisor',
       tier: 'L0',
       icon: '👁',
-      shortLabel: 'L0 顾问',
-      title: 'L0 · 顾问模式',
+      shortLabel: 'L0 只读',
+      title: 'L0 · 只读模式',
       badgeText: '默认模式',
       badgeTone: 'green',
       bullets: [
@@ -165,8 +165,8 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       key: 'assistant',
       tier: 'L1',
       icon: '🧰',
-      shortLabel: 'L1 助手',
-      title: 'L1 · 助手模式',
+      shortLabel: 'L1 记事',
+      title: 'L1 · 记事模式',
       badgeText: '',
       badgeTone: '',
       bullets: [
@@ -179,8 +179,8 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       key: 'strategist',
       tier: 'L2',
       icon: '🛡️',
-      shortLabel: 'L2 参谋',
-      title: 'L2 · 参谋模式',
+      shortLabel: 'L2 确认',
+      title: 'L2 · 确认模式',
       badgeText: '逐项问你',
       badgeTone: 'blue',
       bullets: [
@@ -193,8 +193,8 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       key: 'chief',
       tier: 'L3',
       icon: '⚡',
-      shortLabel: 'L3 参谋长',
-      title: 'L3 · 参谋长模式',
+      shortLabel: 'L3 自主',
+      title: 'L3 · 自主模式',
       badgeText: '需确认风险',
       badgeTone: 'amber',
       bullets: [
@@ -247,7 +247,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
             ? { id: 'collab', icon: '🤝', labelZh: '日常协作', labelEn: 'Partner', color: 'var(--dnb-accent)' }
             : ((permMode === 'chief' && curRunMode === 'managed')
                 ? { id: 'away', icon: '🚀', labelZh: '离桌托管', labelEn: 'Autopilot', color: 'var(--dnb-amber)' }
-                : { id: 'custom', icon: '🤝', labelZh: permMode === 'chief' ? '可自主修改' : (permMode === 'strategist' ? '修改前确认' : (permMode === 'advisor' ? '只读顾问' : '看板和笔记')),
+                : { id: 'custom', icon: '🤝', labelZh: permMode === 'chief' ? '可自主修改' : (permMode === 'strategist' ? '修改前确认' : (permMode === 'advisor' ? '只读模式' : '看板和笔记')),
                     labelEn: permMode === 'chief' ? 'Can edit' : (permMode === 'strategist' ? 'Ask first' : (permMode === 'advisor' ? 'Read only' : 'Board and notes')), color: 'var(--dnb-accent)' })))
   const SIMPLE_COMPOSER_POSTURES = [
     {
@@ -773,7 +773,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
               onClick: e => e.stopPropagation(),
             },
             h('div', { className: 'cui-posture-pop-hd' },
-              h('span', null, meta.sessionEnabled === false ? bi('选择后启用助手', 'Choose to enable Chief') : bi('选择助手工作方式', 'Choose work mode')),
+              h('span', null, meta.sessionEnabled === false ? bi('选择后启用参谋长', 'Choose to enable Chief') : bi('选择参谋长工作方式', 'Choose work mode')),
               h('span', { className: 'cui-posture-pop-scope' }, bi('当前对话', 'This Chat'))),
             h('div', { className: 'cui-posture-list' },
               SIMPLE_COMPOSER_POSTURES.map(opt => {

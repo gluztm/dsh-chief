@@ -829,7 +829,8 @@ try {
     assert.equal(i18nD5.tabLabel('chief'), '主页')
     assert.equal(constantsD5.BRAND_NAME, 'DSH 参谋长')
     assert.equal(i18nD5.chiefShortName({}), '参谋长')
-    assert.equal(i18nD5.permLabel('chief'), 'L3 · 参谋长模式')
+    assert.equal(i18nD5.permLabel('chief'), 'L3 · 自主模式')
+    assert.equal(i18nD5.permLabel('advisor'), 'L0 · 只读模式')
 
     const adviceRowMeta = constantsD5.SIX_GOAL_ROWS_META.find(r => r && r.role === 'advice')
     assert.ok(adviceRowMeta && adviceRowMeta.shortKey === '行动建议', 'D5 shortKey uses concise 行动建议 without 参谋 prefix')

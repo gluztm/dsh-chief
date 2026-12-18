@@ -357,11 +357,11 @@ export function ChiefTab({ board, view, themeId = '' }) {
           'data-cui-home-model-slot': 'chief',
           'data-role': 'chief',
           'data-off': chiefOff ? '1' : '0',
-          'data-cui-tip-title': bi('⚡ 日常参谋（快模型）', '⚡ Daily Chief (Fast Model)'),
+          'data-cui-tip-title': bi('⚡ 参谋模型（日常）', '⚡ Chief Model (Daily)'),
           'data-cui-tip-meta': chiefRawRef || bi('默认跟随主对话', 'Follows @lead'),
           'data-cui-tip': bi(
-            '负责日常问答、进度摘要、轻量巡检与梦境梳理，优先低延迟与省额度。点击直接切换日常参谋模型与思考深度。',
-            'Handles daily Q&A, summaries, routine patrol & memory整理 with low latency/cost. Click to pick Chief model & effort.',
+            '负责日常问答、进度摘要、轻量巡检与梦境梳理，优先低延迟与省额度。点击直接切换参谋模型与思考深度。',
+            'Handles daily Q&A, summaries, routine patrol & memory cleanup with low latency/cost. Click to pick Chief model & effort.',
           ),
           onClick: e => openModelSlot('chief', e),
         },
@@ -370,7 +370,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
           { className: 'cui-home-model-hd' },
           h('span', { className: 'cui-home-model-role' },
             h('span', { className: 'cui-home-model-dot', 'aria-hidden': 'true' }),
-            bi('日常参谋', 'Chief')),
+            bi('参谋模型', 'Chief Model')),
           h('span', { className: 'cui-home-model-badge' }, chiefOff ? bi('停用', 'Off') : chiefEffort.shortLabel),
         ),
         h('div', { className: 'cui-home-model-name' }, chiefName),
@@ -384,15 +384,15 @@ export function ChiefTab({ board, view, themeId = '' }) {
           'data-role': 'advisor',
           'data-explicit': hasExplicitAdvisor && !advisorOff ? '1' : '0',
           'data-off': advisorOff ? '1' : '0',
-          'data-cui-tip-title': bi('🩺 考官顾问（强模型把关）', '🩺 Examiner Advisor (Strong Model)'),
+          'data-cui-tip-title': bi('🩺 顾问模型（把关）', '🩺 Advisor Model (Review)'),
           'data-cui-tip-meta': advisorOff
             ? bi('当前已暂停', 'Paused')
             : (hasExplicitAdvisor
-                ? `${bi('独立强模 · ', 'Dedicated · ')}${mMeta.advisorModelRef}`
-                : bi('未单设 · 暂跟日常参谋', 'Fallback · Same as Chief')),
+                ? `${bi('独立顾问 · ', 'Dedicated · ')}${mMeta.advisorModelRef}`
+                : bi('未单设 · 暂跟参谋模型', 'Fallback · Same as Chief')),
           'data-cui-tip': bi(
-            '专责完工前终检、计划前把关、连续卡死与改卷红牌等关键节点（只读复核，绝不改代码）。建议单独选更强的推理模型与日常参谋区分，点击即可配置。',
-            'Read-only second-opinion examiner for before_done, before_plan, stuck loops & red cards (never edits code). Click to assign a stronger model.',
+            '专责完工前终检、计划前把关、连续卡死与改卷红牌等关键节点（只读复核，绝不改代码）。建议单独选更强的推理模型与参谋模型区分，点击即可配置。',
+            'Read-only second-opinion reviewer for before_done, before_plan, stuck loops & red cards (never edits code). Click to assign a stronger model.',
           ),
           onClick: e => openModelSlot('advisor', e),
         },
@@ -401,13 +401,13 @@ export function ChiefTab({ board, view, themeId = '' }) {
           { className: 'cui-home-model-hd' },
           h('span', { className: 'cui-home-model-role' },
             h('span', { className: 'cui-home-model-dot', 'aria-hidden': 'true' }),
-            bi('考官顾问', 'Advisor')),
+            bi('顾问模型', 'Advisor Model')),
           h('span', { className: 'cui-home-model-badge' },
             advisorOff
               ? bi('已关', 'Off')
               : (hasExplicitAdvisor
-                  ? `${bi('独立', 'Exam')} · ${advisorEffort.shortLabel}`
-                  : bi('跟随参谋', 'Follows'))),
+                  ? `${bi('独立', 'Dedicated')} · ${advisorEffort.shortLabel}`
+                  : bi('跟随参谋模型', 'Follows Chief'))),
         ),
         h('div', { className: 'cui-home-model-name' }, advisorName),
       ),
@@ -456,7 +456,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                 sMeta.sessionEnabled === false
                   ? bi('启用后可提问', 'Enable to ask')
                   : sPerm === 'advisor'
-                    ? bi('L0 顾问 · 默认只读', 'Read only')
+                    ? bi('L0 只读 · 默认只读', 'Read only')
                     : sPerm === 'assistant'
                       ? bi('只整理看板和笔记', 'Board and notes only')
                       : sPerm === 'strategist'
@@ -591,7 +591,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   'data-tone': 'accent',
                   'data-cui-simple-btn': 'progress',
                   'data-cui-tip-title': bi('📊 更新进度摘要', '📊 Refresh Progress Summary'),
-                  'data-cui-tip': bi('让日常参谋结合最新对话梳理刚做了什么、改动范围与下一步', 'Ask Chief to summarize latest changes & next step'),
+                  'data-cui-tip': bi('让参谋模型结合最新对话梳理刚做了什么、改动范围与下一步', 'Ask Chief model to summarize latest changes & next step'),
                   disabled: Boolean(view.secRegenerating || narrative.summarizing),
                   onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
                 },
@@ -625,8 +625,8 @@ export function ChiefTab({ board, view, themeId = '' }) {
               type: 'button',
               className: 'cui-simple-big-btn',
               'data-cui-simple-btn': 'advisor',
-              'data-cui-tip-title': bi('🩺 请考官顾问检查风险', '🩺 Examiner Risk Check'),
-              'data-cui-tip': bi('由考官模型只读复核当前目标、红线、改动与遗漏测试，绝不改文件', 'Ask strong Advisor model for a read-only second opinion on risks & missing checks'),
+              'data-cui-tip-title': bi('🩺 请顾问模型检查风险', '🩺 Advisor Risk Check'),
+              'data-cui-tip': bi('由顾问模型只读复核当前目标、红线、改动与遗漏测试，绝不改文件', 'Ask Advisor model for a read-only second opinion on risks & missing checks'),
               disabled: advBusyNow,
               onClick: () => void triggerAdvisorConsultApi({ stage: 'general' }),
             },
@@ -859,7 +859,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                         'consult_chief',
                       )
                     },
-                  }, h('span', null, bi('💬 咨询助手现在怎么走', '💬 Consult Chief for advice'))),
+                  }, h('span', null, bi('💬 向参谋长要建议', '💬 Consult Chief for advice'))),
                   String((narrative && narrative.text) || '').trim()
                     ? h('button', {
                         type: 'button',
@@ -1041,10 +1041,10 @@ export function ChiefTab({ board, view, themeId = '' }) {
                 const onbMeta = view.chiefMeta || {}
                 const permKey = onbMeta.permissionMode || 'advisor'
                 const permBadge = permKey === 'chief'
-                  ? bi('L3 参谋长', 'L3 Chief')
+                  ? bi('L3 自主', 'L3 Autonomous')
                   : (permKey === 'strategist'
-                      ? bi('L2 参谋', 'L2 Strategist')
-                      : (permKey === 'assistant' ? bi('L1 助手', 'L1 Assistant') : bi('L0 顾问 · 默认只读', 'L0 Read-Only')))
+                      ? bi('L2 确认', 'L2 Ask First')
+                      : (permKey === 'assistant' ? bi('L1 记事', 'L1 Board & Notes') : bi('L0 只读 · 默认只读', 'L0 Read-Only')))
                 const modeKey = onbMeta.stopped
                   ? 'off'
                   : (onbMeta.runMode || (onbMeta.paceMode === 'auto' ? 'managed' : (onbMeta.paceMode === 'smart' ? 'patrol' : 'off')))

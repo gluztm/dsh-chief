@@ -107,10 +107,10 @@ function cuiPortabilityRunModeLabel(rm) {
 }
 
 function cuiPortabilityPermLabel(perm) {
-  if (perm === 'chief') return bi('L3 参谋长', 'L3 Chief')
-  if (perm === 'strategist') return bi('L2 参谋', 'L2 Strategist')
-  if (perm === 'assistant') return bi('L1 助手', 'L1 Assistant')
-  return bi('L0 顾问', 'L0 Advisor')
+  if (perm === 'chief') return bi('L3 自主', 'L3 Autonomous')
+  if (perm === 'strategist') return bi('L2 确认', 'L2 Ask First')
+  if (perm === 'assistant') return bi('L1 记事', 'L1 Board & Notes')
+  return bi('L0 只读', 'L0 Read-Only')
 }
 
 export function cuiPortabilityDownloadBase64Zip(base64, filename) {

@@ -139,10 +139,10 @@ export function statusBadge(key) {
 
 export function permLabel(key) {
   switch (key) {
-    case 'advisor': return bi('L0 · 顾问模式', 'L0 · Advisor')
-    case 'assistant': return bi('L1 · 助手模式', 'L1 · Assistant')
-    case 'strategist': return bi('L2 · 参谋模式', 'L2 · Strategist')
-    case 'chief': return bi('L3 · 参谋长模式', 'L3 · Chief')
+    case 'advisor': return bi('L0 · 只读模式', 'L0 · Read-Only')
+    case 'assistant': return bi('L1 · 记事模式', 'L1 · Board & Notes')
+    case 'strategist': return bi('L2 · 确认模式', 'L2 · Ask First')
+    case 'chief': return bi('L3 · 自主模式', 'L3 · Autonomous')
     default: return String(key || '')
   }
 }
@@ -151,23 +151,23 @@ export function permDesc(key) {
   switch (key) {
     case 'advisor':
       return bi(
-        'L0 顾问档：只读分析并给建议，不改项目文件、看板或档案。',
-        'L0 Advisor: reads only and gives advice. Never edits files or interrupts chats.',
+        'L0 只读档：只读分析并给建议，不改项目文件、看板或档案。',
+        'L0 Read-Only: reads only and gives advice. Never edits files or interrupts chats.',
       )
     case 'assistant':
       return bi(
-        'L1 助手档：含 L0 能力，可整理记忆、档案和看板，不改代码不插话。',
-        'L1 Assistant: organizes memory, archives, and tasks. Never edits files or interrupts the main chat.',
+        'L1 记事档：含 L0 能力，可整理记忆、档案和看板，不改代码不插话。',
+        'L1 Board & Notes: organizes memory, archives, and tasks. Never edits files or interrupts the main chat.',
       )
     case 'strategist':
       return bi(
-        'L2 参谋档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
-        'L2 Strategist: drafts edits, relays, and compaction, asking you before executing.',
+        'L2 确认档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
+        'L2 Ask First: drafts edits, relays, and compaction, asking you before executing.',
       )
     case 'chief':
       return bi(
-        'L3 参谋长档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
-        'L3 Chief: guides chats, fixes course, compacts, and resumes, with loop protection.',
+        'L3 自主档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
+        'L3 Autonomous: guides chats, fixes course, compacts, and resumes, with loop protection.',
       )
     default:
       return ''

@@ -1938,7 +1938,7 @@ export function HandoffTab({ view, themeId = '' }) {
                             'data-cui-settings-cold-auto-trim': '1',
                             'data-cui-tip-title': bi('到点自动压缩（仅 L3 生效）', 'Auto-Compact on Idle (L3 Only)'),
                             'data-cui-tip-meta': bi('仅 L3 自动 · 默认关', 'L3 Guarded · Default Off'),
-                            'data-cui-tip': bi('仅 L3 参谋长模式 + 本开关开启时才会到点静默压缩；L0–L2 一律仅提醒。', 'Auto-compacts ONLY in L3 Chief mode when enabled; L0–L2 always suggest only.'),
+                            'data-cui-tip': bi('仅 L3 自主模式 + 本开关开启时才会到点静默压缩；L0–L2 一律仅提醒。', 'Auto-compacts ONLY in L3 Autonomous mode when enabled; L0–L2 always suggest only.'),
                           },
                             h('div', { style: { minWidth: 0 } },
                               h('div', { style: { fontSize: 12 } }, bi('到点自动压缩（仅 L3 生效，默认关）', 'Auto-Compact on Idle (L3 Only, Default Off)')),

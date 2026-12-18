@@ -106,8 +106,8 @@ export function ModelPickerPopover({ view }) {
           style: { display: 'flex', gap: 4, marginBottom: 6 },
         },
           [
-            { id: 'chief', zh: '日常参谋（快模型）', en: 'Chief · Fast' },
-            { id: 'advisor', zh: '考官顾问（强模型）', en: 'Advisor · Exam' },
+            { id: 'chief', zh: '参谋模型（日常）', en: 'Chief · Daily' },
+            { id: 'advisor', zh: '顾问模型（把关）', en: 'Advisor · Review' },
           ].map(tab => {
             const activeTab = modelSlot === tab.id
             return h('button', {
@@ -133,7 +133,7 @@ export function ModelPickerPopover({ view }) {
         ),
         h('div', { style: { fontSize: 10.5, fontWeight: 700, color: 'var(--dnb-text-3)', marginBottom: 4 } },
           isExamSlot
-            ? bi('考官思考深度（点中间恢复跟随日常参谋）', 'Advisor Effort (tap center to follow Chief)')
+            ? bi('顾问思考深度（点中间恢复跟随参谋模型）', 'Advisor Effort (tap center to follow Chief)')
             : bi('思考深度（拖弧线调整 · 点中间自动）', 'Thinking Depth (drag arc · tap center for Auto)')),
         h(EffortFanGauge, {
           compact: true,
@@ -150,8 +150,8 @@ export function ModelPickerPopover({ view }) {
       ),
       h('div', { style: { padding: '5px 10px 4px', fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-text-3)' } },
         isExamSlot
-          ? bi('选择考官顾问模型（用于完工终检、卡点会诊与红牌仲裁）', 'Choose Examiner Advisor (final gate, stuck & red-card)')
-          : bi('选择日常参谋使用的模型', 'Choose Chief Model')),
+          ? bi('选择顾问模型（用于完工终检、卡点会诊与红牌仲裁）', 'Choose Advisor Model (final gate, stuck & red-card)')
+          : bi('选择参谋模型（用于日常问答、摘要与轻量巡检）', 'Choose Chief Model')),
       !advisorGlobalEnabled
         ? h(
             'div',
@@ -199,7 +199,7 @@ export function ModelPickerPopover({ view }) {
           },
         },
         h('div', { style: { minWidth: 0, flex: 1 } },
-          h('div', null, isExamSlot ? bi('✦ 跟随日常参谋模型', '✦ Follow Chief model') : bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
+          h('div', null, isExamSlot ? bi('✦ 跟随参谋模型', '✦ Follow Chief model') : bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
           (isExamSlot ? (advisorMeta.modelRef ? fullModelWithChannel(advisorMeta.modelRef, catalog) : followSubtitle) : followSubtitle)
             ? h('div', {
                 style: { fontSize: 10.5, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },

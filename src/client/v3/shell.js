@@ -793,8 +793,8 @@ export function CuiWorkbench({
       'data-cui-tip': wakeLockActive
         ? bi('离桌托管中：已启用防休眠守护，离开托管或停用时自动释放。', 'Managed mode: Wake Lock active to prevent system sleep; released automatically on exit.')
         : (isSimpleMode
-            ? bi('查看本对话状态、今日用量或停用助手；工作方式可在底栏左下角随时切换。', 'Check status, usage, or disable Chief; switch posture at bottom-left.')
-            : bi('切换运行模式（关停 / 巡检 / 托管）、停用助手或查看今日用量。', 'Switch run mode, disable Chief, or inspect usage.')),
+            ? bi('查看本对话状态、今日用量或停用参谋长；工作方式可在底栏左下角随时切换。', 'Check status, usage, or disable Chief; switch posture at bottom-left.')
+            : bi('切换运行模式（关停 / 巡检 / 托管）、停用参谋长或查看今日用量。', 'Switch run mode, disable Chief, or inspect usage.')),
       onClick: e => {
         if (e && e.stopPropagation) e.stopPropagation()
         setMoreOpen(false)
@@ -988,8 +988,8 @@ export function CuiWorkbench({
           className: btnClass,
           'data-cui-search-toggle': '1',
           'data-active': view.searchOpen ? '1' : '0',
-          'aria-label': bi('全局搜索或问助手', 'Search Board'),
-          'data-cui-tip-title': bi('搜索或问助手', 'Search or Ask Chief'),
+          'aria-label': bi('全局搜索或问参谋长', 'Search Board'),
+          'data-cui-tip-title': bi('搜索或问参谋长', 'Search or Ask Chief'),
           'data-cui-tip': bi('快速检索当前看板、档案资料与跨会话线索。', 'Quickly search tasks, playbooks & cross-session clues.'),
           onClick: e => {
             if (e && e.stopPropagation) e.stopPropagation()
@@ -1132,7 +1132,7 @@ export function CuiWorkbench({
             },
             h('span', { className: 'cui-pop-item-main' },
               h(Icon, { name: 'search', size: 13.5, className: 'cui-pop-ico' }),
-              h('span', null, view.searchOpen ? bi('收起全局搜索', 'Close Search') : bi('全局搜索 / 问助手', 'Search / Ask Chief'))))
+              h('span', null, view.searchOpen ? bi('收起全局搜索', 'Close Search') : bi('全局搜索 / 问参谋长', 'Search / Ask Chief'))))
           : null,
         h('div', { className: 'cui-pop-sep' }),
         h('button', {
@@ -1427,7 +1427,7 @@ export function CuiWorkbench({
             className: 'cui-btn',
             'data-tone': 'primary',
             onClick: handleSessionMuteToggle,
-          }, bi('启用助手', 'Enable Chief')),
+          }, bi('启用参谋长', 'Enable Chief')),
         )
       : null,
     view.sessionId && meta.sessionEnabled !== false && isChiefStopped && !isSimpleMode
@@ -1984,7 +1984,7 @@ export function CuiWorkbench({
               'span',
               { className: 'cui-mode-pop-mute-sub' },
               isChiefMuted
-                ? bi('本对话未启用助手和拦截', 'Chief and its checks are off')
+                ? bi('本对话未启用参谋长，拦截已关闭', 'Chief and its checks are off')
                 : bi('停用后，本对话不再拦截', 'Disabling also stops checks here'),
             ),
           ),
@@ -1997,7 +1997,7 @@ export function CuiWorkbench({
               'data-tone': isChiefMuted ? 'primary' : undefined,
               onClick: handleSessionMuteToggle,
             },
-            isChiefMuted ? bi('启用助手', 'Enable') : bi('停用助手', 'Disable Chief'),
+            isChiefMuted ? bi('启用参谋长', 'Enable') : bi('停用参谋长', 'Disable Chief'),
           ),
         ),
         !isSimpleMode
@@ -2606,7 +2606,7 @@ export function CuiWorkbench({
                           onClick: () => setComposerExpanded(true),
                         },
                         h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-accent-hi)' } }),
-                        h('span', null, bi('向助手提问…', 'Ask Chief…')),
+                        h('span', null, bi('向参谋长提问…', 'Ask Chief…')),
                       ),
                       h('button', {
                         type: 'button',

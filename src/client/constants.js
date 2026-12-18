@@ -13,17 +13,17 @@ export const BRAND_NAME = 'DSH 参谋长'
 export const EXPECTED_BACKEND_BUILD = '3.2.0'
 
 export const CHIEF_PERMISSION_LABELS = {
-  advisor: 'L0 · 顾问模式',
-  assistant: 'L1 · 助手模式',
-  strategist: 'L2 · 参谋模式',
-  chief: 'L3 · 参谋长模式',
+  advisor: 'L0 · 只读模式',
+  assistant: 'L1 · 记事模式',
+  strategist: 'L2 · 确认模式',
+  chief: 'L3 · 自主模式',
 }
 
 export const INTERVENTION_TIER_DESC = {
-  advisor: 'L0 顾问档：只读分析并给建议，不改项目文件、看板或档案。',
-  assistant: 'L1 助手档：含 L0 能力，可整理记忆、档案与看板，不改代码不插话。',
-  strategist: 'L2 参谋档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
-  chief: 'L3 参谋长档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
+  advisor: 'L0 只读档：只读分析并给建议，不改项目文件、看板或档案。',
+  assistant: 'L1 记事档：含 L0 能力，可整理记忆、档案与看板，不改代码不插话。',
+  strategist: 'L2 确认档：含 L1 能力，改文件、递话和压缩前均先弹窗确认。',
+  chief: 'L3 自主档：含 L2 能力，可自主推进、纠偏、压缩与断线恢复，带防死循环保护。',
 }
 
 export const RUN_MODE_OPTIONS = [

@@ -373,14 +373,14 @@ export async function updateSecConfig(nextCfg) {
     } else if (typeof nextCfg.thinkingEffort === 'string') {
       patch({ notice: `🧠 思考深度已切到「${nextCfg.thinkingEffort === 'auto' ? '自动' : nextCfg.thinkingEffort}」` })
     } else if (typeof nextCfg.advisorThinkingEffort === 'string') {
-      patch({ notice: `🩺 考官顾问思考深度已设为「${nextCfg.advisorThinkingEffort ? nextCfg.advisorThinkingEffort : '跟随日常参谋'}」` })
+      patch({ notice: `🩺 顾问模型思考深度已设为「${nextCfg.advisorThinkingEffort ? nextCfg.advisorThinkingEffort : '跟随参谋模型'}」` })
     } else if (typeof nextCfg.advisorModelRef === 'string') {
       const cat = (value && value.view && value.view.models) || store.secModelsCatalog
       const examLabel = nextCfg.advisorModelRef ? fullModelWithChannel(nextCfg.advisorModelRef, cat) : ''
       patch({
         notice: nextCfg.advisorModelRef
-          ? `🩺 考官顾问（强模型）已设为：${examLabel}`
-          : '🩺 考官顾问已切回「跟随日常参谋模型」',
+          ? `🩺 顾问模型已设为：${examLabel}`
+          : '🩺 顾问模型已切回「跟随参谋模型」',
       })
     } else if (typeof nextCfg.modelRef === 'string') {
       const cat = (value && value.view && value.view.models) || store.secModelsCatalog

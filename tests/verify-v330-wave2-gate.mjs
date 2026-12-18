@@ -251,7 +251,7 @@ async function run() {
     const shellSrc = fs.readFileSync(path.join(PKG, 'src/client/v3/shell.js'), 'utf8')
     const receiptSummarySrc = fs.readFileSync(path.join(PKG, 'src/client/v3/receipt-summary.js'), 'utf8')
     const clientBundle = fs.readFileSync(path.join(PKG, 'client.js'), 'utf8')
-    for (const marker of ['data-cui-model-tier-tabs', '日常参谋（快模型）', '考官顾问（强模型）']) {
+    for (const marker of ['data-cui-model-tier-tabs', '参谋模型（日常）', '顾问模型（把关）']) {
       assert.ok(pickersSrc.includes(marker), `S-2 pickers.js missing ${marker}`)
       assert.ok(clientBundle.includes(marker), `S-2 built client.js missing ${marker}`)
     }
