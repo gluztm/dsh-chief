@@ -614,7 +614,108 @@ async function run() {
     assert.equal(missionRoomMod.CuiMissionBanner({ view: mkBannerView(), board: {} }), null, 'W6-2 stays hidden after dismissMissionClaim')
     console.log('[W6-2 PASS] Host archive <-> mission sync & CuiMissionBanner anti-stickiness guards verified')
 
-    console.log('V330_WAVE2_GATE OK (W0..W7 & S-1..2 all passed)')
+    // ------------------------------------------------------------------
+    // W8-1: Host official agentTeams bridge, health evaluation & zero-bloat boundaries
+    // ------------------------------------------------------------------
+    const bridgeMod = await import(modUrl('src/server/extensions/host-teams-bridge.js'))
+    const bridgeSrc = fs.readFileSync(path.join(PKG, 'src/server/extensions/host-teams-bridge.js'), 'utf8')
+    assert.equal(/(?:from\s+['"](?:node:)?child_process['"]|require\s*\(\s*['"](?:node:)?child_process['"]\s*\))/.test(bridgeSrc), false, 'W8-1 host-teams-bridge must not import child_process')
+    assert.equal(/(?:^|\n)\s*export\s+(?:let|var)\b/.test(bridgeSrc), false, 'W8-1 host-teams-bridge must not use export let/var')
+    assert.equal(/(?:^|\n)\s*import\s+[\s\S]*?\bfrom\s+['"]\.\.?\//.test(bridgeSrc), false, 'W8-1 host-teams-bridge must remain a pure leaf module with zero internal imports')
+
+    const norm = bridgeMod.normalizeHostTeamTasks([
+      { id: 't1', subject: 'Inspect logs', status: 'in_progress', owner: 'agent-1' },
+      { id: 't2', title: 'Write tests', status: 'done', owner: 'agent-2' },
+      { id: 't3', subject: 'Wait approval', status: 'blocked', blockedBy: ['t1'] },
+      { id: 't4', subject: 'Pack release', status: 'todo' },
+    ])
+    assert.equal(norm.counts.total, 4, 'W8-1 normalizes task count')
+    assert.equal(norm.counts.inProgress, 1)
+    assert.equal(norm.counts.completed, 1)
+    assert.equal(norm.counts.blocked, 1)
+    assert.equal(norm.counts.pending, 1)
+
+    const noSvc = await bridgeMod.tryMirrorTaskToHostTeams({ get: () => null }, 's1', { id: 't1', title: 'A', status: 'doing' }, 'add')
+    assert.equal(noSvc.mirrored, false)
+    assert.equal(noSvc.reason, 'no_agent_teams_service')
+
+    const readOnlySvc = await bridgeMod.tryMirrorTaskToHostTeams({ get: () => ({ listTasks: () => [] }) }, 's1', { id: 't1', title: 'A', status: 'doing' }, 'add')
+    assert.equal(readOnlySvc.mirrored, false)
+    assert.equal(readOnlySvc.reason, 'read_only_host')
+
+    const mirroredCalls = []
+    const writeRt = {
+      get: (k) => (k === 'agentTeams'
+        ? {
+            listTasks: () => [],
+            upsertTask: (ag, payload) => {
+              mirroredCalls.push({ ag, payload })
+              return { ok: true, id: payload.id }
+            },
+          }
+        : null),
+    }
+    const writeResAdd = await bridgeMod.tryMirrorTaskToHostTeams(writeRt, 's1', { id: 't9', title: 'Verify mesh', status: 'doing', subagent: 'agent-5' }, 'add')
+    assert.equal(writeResAdd.mirrored, true)
+    assert.equal(mirroredCalls[0].payload.status, 'in_progress')
+    assert.equal(mirroredCalls[0].payload.owner, 'agent-5')
+
+    const writeResDone = await bridgeMod.tryMirrorTaskToHostTeams(writeRt, 's1', { id: 't9', title: 'Verify mesh', status: 'done', subagent: 'agent-5' }, 'update')
+    assert.equal(writeResDone.mirrored, true)
+    assert.equal(mirroredCalls[1].payload.status, 'completed')
+
+    const healthyOk = bridgeMod.evaluateSubagentTeamHealth({
+      subagents: [
+        { name: 'lead', isLead: true, status: 'running', tokens: 999_999_999 },
+        { name: 'agent-1', status: 'inactive', tokens: 120_000, costCny: 0.12, steps: 4 },
+      ],
+      teamTasks: [],
+      boardTasks: [],
+    })
+    assert.equal(healthyOk.healthy, true)
+    assert.equal(healthyOk.alerts.length, 0)
+    assert.equal(bridgeMod.formatHostTeamsEvidenceForAdvisor(healthyOk), '', 'W8-1 empty health emits zero advisor prompt bloat')
+
+    const unhealthy = bridgeMod.evaluateSubagentTeamHealth({
+      subagents: [
+        { name: 'agent-5', status: 'running', tokens: 2_200_000, costCny: 1.88, steps: 25 },
+      ],
+      teamTasks: [
+        { id: 'ht-1', subject: 'Audit shader', status: 'in_progress', owner: 'agent-5' },
+        { id: 'ht-2', subject: 'Blocked check', status: 'blocked', blockedBy: ['ht-1'] },
+      ],
+      boardTasks: [
+        { id: 't1', title: 'Shader A', status: 'doing', writeScopes: ['src/shader/glow.glsl'] },
+        { id: 't2', title: 'Shader B', status: 'doing', writeScopes: ['src/shader/'] },
+      ],
+    })
+    assert.equal(unhealthy.healthy, false)
+    assert.ok(unhealthy.hotSubagents.some(h => h.name === 'agent-5'), 'W8-1 detects hot/long-running subagent')
+    assert.equal(unhealthy.writeScopeConflicts.length, 1, 'W8-1 detects overlapping writeScopes')
+    assert.ok(unhealthy.alerts.some(a => a.kind === 'hot_subagent'))
+    assert.ok(unhealthy.alerts.some(a => a.kind === 'write_scope_conflict'))
+    const advisorEvidence = bridgeMod.formatHostTeamsEvidenceForAdvisor(unhealthy)
+    assert.ok(advisorEvidence.includes('【官方编队与子代理态势实证】'), 'W8-1 formats concise advisor evidence header')
+    assert.ok(advisorEvidence.includes('@agent-5'), 'W8-1 includes hot subagent in advisor evidence')
+    console.log('[W8-1 PASS] host-teams-bridge normalization, optional write mirror, health alerts & advisor evidence verified')
+
+    // ------------------------------------------------------------------
+    // W8-2: Server wiring & client bundle integration markers
+    // ------------------------------------------------------------------
+    const consultSrc = fs.readFileSync(path.join(PKG, 'src/server/core/advisor-consult.js'), 'utf8')
+    const viewSrc = fs.readFileSync(path.join(PKG, 'src/server/core/chief-view.js'), 'utf8')
+    const actionsSrc = fs.readFileSync(path.join(PKG, 'src/server/board/board-actions.js'), 'utf8')
+    const builtClientSrc = fs.readFileSync(path.join(PKG, 'client.js'), 'utf8')
+    assert.ok(consultSrc.includes('formatHostTeamsEvidenceForAdvisor'), 'W8-2 advisor-consult wired to host-teams-bridge')
+    assert.ok(viewSrc.includes('hostTeamSummary') && viewSrc.includes('evaluateSubagentTeamHealth'), 'W8-2 chief-view exposes hostTeamSummary')
+    assert.ok(actionsSrc.includes('tryMirrorTaskToHostTeams'), 'W8-2 board-actions wires optional host task mirror')
+    assert.ok(builtClientSrc.includes('data-cui-open-host-teams'), 'W8-2 client bundle includes Official Teams jump button')
+    assert.ok(builtClientSrc.includes('data-cui-host-teams-bridge'), 'W8-2 client bundle includes Official Teams status bridge')
+    assert.ok(builtClientSrc.includes('data-cui-host-team-alert'), 'W8-2 client bundle includes Chief home alert strip')
+    assert.ok(builtClientSrc.includes('openHostOfficialTeamsTab'), 'W8-2 client bundle exports/includes openHostOfficialTeamsTab')
+    console.log('[W8-2 PASS] W-8 server wiring & built client.js bundle markers verified')
+
+    console.log('V330_WAVE2_GATE OK (W0..W8 & S-1..2 all passed)')
   } finally {
     for (const [k, v] of Object.entries(prevEnv)) {
       if (v === undefined) delete process.env[k]

@@ -43,6 +43,7 @@ import { scrubExternalMemoryText } from './state-schema.js'
 import { callChiefLlm, formatChiefModelLabel, sessionModelRef } from './chief-models.js'
 import { resolveEffectiveTierModel } from './model-tier-router.js'
 import { formatWorkflowEvidenceForAdvisor } from '../board/workflow-review-bridge.js'
+import { evaluateSubagentTeamHealth, formatHostTeamsEvidenceForAdvisor } from '../extensions/host-teams-bridge.js'
 import { extractLatestTurnDigest, stripUndefinedDeep } from './turn-digest.js'
 
 export const ADVISOR_CONSULT_STAGES = Object.freeze({
@@ -396,6 +397,32 @@ export async function consultChiefAdvisor(deps, {
     } catch {}
   }
 
+  let hostTeamsEvidenceBlock = ''
+  if (cleanStage === 'before_done' || cleanStage === 'stuck' || cleanStage === 'general') {
+    try {
+      const rt = (deps && (deps.runtime || (deps.hostState && deps.hostState.activeRuntime))) || null
+      let rawTeamTasks = []
+      if (deps && typeof deps.fetchTeamTasks === 'function' && rootId && rootId !== 'global') {
+        rawTeamTasks = await Promise.resolve(deps.fetchTeamTasks(rootId)).catch(() => [])
+      } else if (rt && typeof rt.get === 'function' && rootId && rootId !== 'global') {
+        const svc = rt.get('agentTeams')
+        if (svc && typeof svc.listTasks === 'function') {
+          rawTeamTasks = await Promise.resolve(svc.listTasks({ id: rootId })).catch(() => [])
+        }
+      }
+      const subagents = (deps && typeof deps.getSubagentRoster === 'function' && rootId && rootId !== 'global')
+        ? deps.getSubagentRoster(rootId, board)
+        : []
+      const teamHealth = evaluateSubagentTeamHealth({
+        subagents,
+        teamTasks: rawTeamTasks || [],
+        boardTasks: Array.isArray(board && board.tasks) ? board.tasks : [],
+        runtime: rt,
+      })
+      hostTeamsEvidenceBlock = formatHostTeamsEvidenceForAdvisor(teamHealth)
+    } catch {}
+  }
+
   const consultPrompt = [
     `会诊阶段：${stageLabel} (${cleanStage}) · 上下文窗口：${tierSpec.labelZh} (${tierSpec.id}) · 期望输出语言：${uiLang === 'en' ? 'English' : '简体中文'}`,
     `工作区核心目标：${safeObjective || '（未锁定目标，请对照下方原始诉求核验）'}`,
@@ -408,6 +435,7 @@ export async function consultChiefAdvisor(deps, {
     `当前边界约定：禁止[${(bounds.forbidden || []).map(x => scrubExternalMemoryText(x)).join('；') || '无'}] | 必做[${(bounds.allowed || []).map(x => scrubExternalMemoryText(x)).join('；') || '无'}] | 注意[${(bounds.notes || []).map(x => scrubExternalMemoryText(x)).join('；') || '无'}]`,
     ...(testMutationAuditBlock ? [testMutationAuditBlock] : []),
     ...(workflowReviewEvidenceBlock ? [workflowReviewEvidenceBlock] : []),
+    ...(hostTeamsEvidenceBlock ? [hostTeamsEvidenceBlock] : []),
     ...(sendImages.length > 0 ? [`附带对话截图：已透传最近 ${sendImages.length} 张对话图片/报错截图供视觉核验。`] : []),
     ...(prevConsultText ? [`上一次顾问会诊结论（请追踪主代理采纳或偏差情况）：\n${prevConsultText}`] : []),
     ...(safeDigestText ? [`最近对话与工具结果摘要：\n${safeDigestText}`] : ['最近对话摘要：（调用方未附带会话历史，请重点结合问题与目标给建议）']),

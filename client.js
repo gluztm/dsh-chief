@@ -10179,6 +10179,44 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /**
+     * Safely locate and activate DSH's official native 「编队」 / Teams header tab in the main pane.
+     */
+    function openHostOfficialTeamsTab() {
+      try {
+        if (typeof document === 'undefined' || !document.querySelectorAll) {
+          return { ok: false, reason: 'no_dom' }
+        }
+        const candidates = Array.from(document.querySelectorAll('button, [role="tab"]'))
+        const tabMatches = []
+        for (const el of candidates) {
+          if (!el || typeof el.click !== 'function') continue
+          if (typeof el.closest === 'function' && el.closest('[data-cui-page], .dnb-root, #dsh-chief-root')) continue
+          const rawText = String(el.textContent || el.getAttribute?.('aria-label') || '').replace(/\s+/g, ' ').trim()
+          if (!rawText || rawText.length > 24) continue
+          const exact = /^(?:编队|多\s*Agent\s*编队|Agent\s*Teams|Teams)$/i.test(rawText)
+          const prefixed = /^(?:编队|多\s*Agent\s*编队|Agent\s*Teams|Teams)(?:\s*[\d(（].*)?$/i.test(rawText)
+          if (!exact && !prefixed) continue
+          let visible = true
+          if (typeof el.getBoundingClientRect === 'function') {
+            const rect = el.getBoundingClientRect()
+            if (rect && rect.width === 0 && rect.height === 0) visible = false
+          }
+          if (!visible) continue
+          tabMatches.push({ el, score: exact ? 2 : 1, rawText })
+        }
+        tabMatches.sort((a, b) => b.score - a.score)
+        if (tabMatches.length > 0) {
+          tabMatches[0].el.click()
+          return { ok: true, via: 'dom-tab', label: tabMatches[0].rawText }
+        }
+      } catch {}
+      patch({
+        notice: '当前窗口未检测到官方「编队」标签，请在主对话顶栏切换「编队」查看拓扑与泳道',
+      })
+      return { ok: false, reason: 'host_tab_not_found' }
+    }
+
     // === [module: src/client/api.js] ===
     /**
      * src/client/api.js — 客户端 API 总入口门面与会话绑定协调器（`adoptSession`）
@@ -35377,6 +35415,79 @@ window.__ModuleLoader__.load({
       }
       .cui-simple-qa-card:hover .cui-simple-qa-a-ops {
         opacity: 1;
+      }
+      .cui-host-teams-bridge {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 10px;
+        margin-bottom: 8px;
+        border-radius: 10px;
+        border: 1px solid var(--cui-border, var(--dnb-border));
+        background: var(--cui-card, var(--dnb-card));
+        font-size: 11.5px;
+        line-height: 1.45;
+      }
+      .cui-host-teams-bridge[data-warn="1"] {
+        border-color: rgba(245, 158, 11, 0.42);
+        background: rgba(245, 158, 11, 0.1);
+      }
+      .cui-host-teams-bridge-info {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      .cui-host-teams-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 600;
+        background: var(--cui-well, var(--dnb-fill));
+        color: var(--cui-text, var(--dnb-text));
+        white-space: nowrap;
+      }
+      .cui-host-teams-badge[data-tone="warn"] {
+        background: rgba(245, 158, 11, 0.18);
+        color: #f59e0b;
+      }
+      .cui-host-teams-note {
+        color: var(--cui-muted, var(--dnb-text-2));
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+      }
+      .cui-host-team-alert {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px 10px;
+        margin: 0 0 10px;
+        border-radius: 10px;
+        border: 1px solid rgba(245, 158, 11, 0.42);
+        background: rgba(245, 158, 11, 0.1);
+        color: var(--cui-text, var(--dnb-text));
+        font-size: 11.5px;
+        line-height: 1.45;
+      }
+      .cui-host-team-alert-text {
+        flex: 1 1 200px;
+        min-width: 0;
+      }
+      .cui-host-team-alert-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
       }
     `
 
@@ -60985,6 +61096,40 @@ window.__ModuleLoader__.load({
       }, [view.chiefMoreMenuOpen])
 
       const sec = view.secView || {}
+      const hostTeamSummary = sec.hostTeamSummary || null
+      const hostTeamAlerts = Array.isArray(hostTeamSummary && hostTeamSummary.alerts) ? hostTeamSummary.alerts : []
+      const hostTeamWarnAlerts = hostTeamAlerts.filter(a => a && (a.severity === 'warn' || a.severity === 'error'))
+      const renderHostTeamAlertStrip = () => {
+        if (hostTeamWarnAlerts.length === 0) return null
+        const topAlert = hostTeamWarnAlerts[0]
+        return h(
+          'div',
+          {
+            className: 'cui-host-team-alert',
+            'data-cui-host-team-alert': '1',
+          },
+          h(
+            'div',
+            { className: 'cui-host-team-alert-text' },
+            h('strong', null, bi(`⚠️ 编队预警 (${hostTeamWarnAlerts.length}) · `, `⚠️ Squad Alert (${hostTeamWarnAlerts.length}) · `)),
+            h('span', null, topAlert.title || topAlert.detail || ''),
+          ),
+          h(
+            'div',
+            { className: 'cui-host-team-alert-actions' },
+            h('button', {
+              type: 'button',
+              className: 'cui-mini-chip-btn',
+              onClick: () => patch({ tab: 'peers', settingsOpen: false, themeOpen: false }),
+            }, bi('去协同处理', 'Squad')),
+            h('button', {
+              type: 'button',
+              className: 'cui-mini-chip-btn',
+              onClick: () => openHostOfficialTeamsTab(),
+            }, bi('官方编队 ↗', 'Teams ↗')),
+          ),
+        )
+      }
 
       const narrative = sec.narrative || {}
       const chat = Array.isArray(sec.chat) ? sec.chat : []
@@ -61476,6 +61621,8 @@ window.__ModuleLoader__.load({
                         })()
                       : null),
               ),
+
+          renderHostTeamAlertStrip(),
 
           // 2. Quick Actions (Compact single-line capsules without large emoji bricks)
           sMeta.sessionEnabled !== false && h(
@@ -61978,6 +62125,8 @@ window.__ModuleLoader__.load({
                 ),
           ),
         ),
+
+        renderHostTeamAlertStrip(),
 
         // Partitioned Chief Q&A Turn Collections vs System / Execution Receipts
         chat.length > 0
@@ -63094,6 +63243,11 @@ window.__ModuleLoader__.load({
       const rightAllyRunning = harnessWing.some(item => item && item.running)
         || peerBranches.some(b => (b.raw && b.raw.status === 'running') || (b.children || []).some(c => c && c.raw && c.raw.status === 'running'))
       const isWorking = Boolean(chiefActiveWork || counts.running > 0)
+      const hostTeamSummary = (view.secView && view.secView.hostTeamSummary) || null
+      const hostTeamCounts = (hostTeamSummary && hostTeamSummary.counts) || { total: 0, inProgress: 0, pending: 0, completed: 0, blocked: 0 }
+      const hostTeamAlerts = Array.isArray(hostTeamSummary && hostTeamSummary.alerts) ? hostTeamSummary.alerts : []
+      const hostTeamWarnAlerts = hostTeamAlerts.filter(a => a && (a.severity === 'warn' || a.severity === 'error'))
+      const showHostTeamBridge = Boolean(hostTeamSummary && (hostTeamCounts.total > 0 || hostTeamAlerts.length > 0))
       const linkActivity = {
         hubLead: Boolean(chiefActiveWork || leadRunningNow || primarySubRunning),
         hubAlly: Boolean(rightAllyRunning || (chiefActiveWork && hasRightAllies)),
@@ -63298,6 +63452,19 @@ window.__ModuleLoader__.load({
             actions: h(
               React.Fragment,
               null,
+              h('button', {
+                type: 'button',
+                className: 'dnb-pill',
+                'data-cui-open-host-teams': '1',
+                style: { height: 22, fontSize: 10.5, padding: '0 8px' },
+                'data-cui-tip-title': bi('打开 DSH 官方「编队」视图', 'Open Official DSH Teams View'),
+                'data-cui-tip-meta': bi('实时拓扑 · 跨 Agent 泳道 · 原始消息', 'Live Topology · Swimlane · Raw Events'),
+                'data-cui-tip': bi(
+                  '单会话子代理网络、费用统计与原始消息请看官方「编队」；本页负责跨窗口联动、外部工具调度、写冲突预警与一键急停。',
+                  'Use official Teams for in-session topology & raw messages; use Chief Squad for cross-window links, external tools, conflict alerts & emergency stop.',
+                ),
+                onClick: () => openHostOfficialTeamsTab(),
+              }, bi('官方编队 ↗', 'Official Teams ↗')),
               (hiddenProbePeers.length > 0 || (view.showInternalProbes && rawPeers.some(p => p && isInternalProbeName(p.name || p.key))))
                 ? h('button', {
                     type: 'button',
@@ -63324,6 +63491,41 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dnb-bubble-stage' },
+            showHostTeamBridge
+              ? h(
+                  'div',
+                  {
+                    className: 'cui-host-teams-bridge',
+                    'data-cui-host-teams-bridge': '1',
+                    'data-warn': hostTeamWarnAlerts.length > 0 ? '1' : '0',
+                  },
+                  h(
+                    'div',
+                    { className: 'cui-host-teams-bridge-info' },
+                    hostTeamCounts.total > 0
+                      ? h('span', { className: 'cui-host-teams-badge' },
+                          bi(`官方任务 ${hostTeamCounts.completed}/${hostTeamCounts.total}`, `Team Tasks ${hostTeamCounts.completed}/${hostTeamCounts.total}`))
+                      : null,
+                    hostTeamSummary && Array.isArray(hostTeamSummary.hotSubagents) && hostTeamSummary.hotSubagents.length > 0
+                      ? h('span', { className: 'cui-host-teams-badge', 'data-tone': 'warn' },
+                          bi(`⚠️ ${hostTeamSummary.hotSubagents.length} 个高耗/长跑子代理`, `⚠️ ${hostTeamSummary.hotSubagents.length} hot subagent(s)`))
+                      : null,
+                    hostTeamSummary && Array.isArray(hostTeamSummary.writeScopeConflicts) && hostTeamSummary.writeScopeConflicts.length > 0
+                      ? h('span', { className: 'cui-host-teams-badge', 'data-tone': 'warn' },
+                          bi(`⚠️ ${hostTeamSummary.writeScopeConflicts.length} 处写路径重叠`, `⚠️ ${hostTeamSummary.writeScopeConflicts.length} write conflict(s)`))
+                      : null,
+                    hostTeamAlerts[0]
+                      ? h('span', { className: 'cui-host-teams-note' }, hostTeamAlerts[0].title)
+                      : null,
+                  ),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-pill',
+                    style: { height: 22, fontSize: 10.5, padding: '0 8px', flexShrink: 0 },
+                    onClick: () => openHostOfficialTeamsTab(),
+                  }, bi('查看官方编队 ↗', 'Open Teams ↗')),
+                )
+              : null,
             // Unified Collaboration System Canvas
             h(
               'div',

@@ -32,6 +32,7 @@ import {
   cuiFormatRetireSubagentsFeedback,
   copyText,
 } from '../api.js'
+import { openHostOfficialTeamsTab } from '../api/v300.js'
 import { Icon, AccCard } from '../components/common.js'
 import { cuiThemeFromSkin } from '../v3/themes.js'
 import { CuiPageLeadBand } from '../v3/page-chrome.js'
@@ -687,6 +688,11 @@ export function PeersTab({ view, themeId = '' }) {
   const rightAllyRunning = harnessWing.some(item => item && item.running)
     || peerBranches.some(b => (b.raw && b.raw.status === 'running') || (b.children || []).some(c => c && c.raw && c.raw.status === 'running'))
   const isWorking = Boolean(chiefActiveWork || counts.running > 0)
+  const hostTeamSummary = (view.secView && view.secView.hostTeamSummary) || null
+  const hostTeamCounts = (hostTeamSummary && hostTeamSummary.counts) || { total: 0, inProgress: 0, pending: 0, completed: 0, blocked: 0 }
+  const hostTeamAlerts = Array.isArray(hostTeamSummary && hostTeamSummary.alerts) ? hostTeamSummary.alerts : []
+  const hostTeamWarnAlerts = hostTeamAlerts.filter(a => a && (a.severity === 'warn' || a.severity === 'error'))
+  const showHostTeamBridge = Boolean(hostTeamSummary && (hostTeamCounts.total > 0 || hostTeamAlerts.length > 0))
   const linkActivity = {
     hubLead: Boolean(chiefActiveWork || leadRunningNow || primarySubRunning),
     hubAlly: Boolean(rightAllyRunning || (chiefActiveWork && hasRightAllies)),
@@ -891,6 +897,19 @@ export function PeersTab({ view, themeId = '' }) {
         actions: h(
           React.Fragment,
           null,
+          h('button', {
+            type: 'button',
+            className: 'dnb-pill',
+            'data-cui-open-host-teams': '1',
+            style: { height: 22, fontSize: 10.5, padding: '0 8px' },
+            'data-cui-tip-title': bi('打开 DSH 官方「编队」视图', 'Open Official DSH Teams View'),
+            'data-cui-tip-meta': bi('实时拓扑 · 跨 Agent 泳道 · 原始消息', 'Live Topology · Swimlane · Raw Events'),
+            'data-cui-tip': bi(
+              '单会话子代理网络、费用统计与原始消息请看官方「编队」；本页负责跨窗口联动、外部工具调度、写冲突预警与一键急停。',
+              'Use official Teams for in-session topology & raw messages; use Chief Squad for cross-window links, external tools, conflict alerts & emergency stop.',
+            ),
+            onClick: () => openHostOfficialTeamsTab(),
+          }, bi('官方编队 ↗', 'Official Teams ↗')),
           (hiddenProbePeers.length > 0 || (view.showInternalProbes && rawPeers.some(p => p && isInternalProbeName(p.name || p.key))))
             ? h('button', {
                 type: 'button',
@@ -917,6 +936,41 @@ export function PeersTab({ view, themeId = '' }) {
       h(
         'div',
         { className: 'dnb-bubble-stage' },
+        showHostTeamBridge
+          ? h(
+              'div',
+              {
+                className: 'cui-host-teams-bridge',
+                'data-cui-host-teams-bridge': '1',
+                'data-warn': hostTeamWarnAlerts.length > 0 ? '1' : '0',
+              },
+              h(
+                'div',
+                { className: 'cui-host-teams-bridge-info' },
+                hostTeamCounts.total > 0
+                  ? h('span', { className: 'cui-host-teams-badge' },
+                      bi(`官方任务 ${hostTeamCounts.completed}/${hostTeamCounts.total}`, `Team Tasks ${hostTeamCounts.completed}/${hostTeamCounts.total}`))
+                  : null,
+                hostTeamSummary && Array.isArray(hostTeamSummary.hotSubagents) && hostTeamSummary.hotSubagents.length > 0
+                  ? h('span', { className: 'cui-host-teams-badge', 'data-tone': 'warn' },
+                      bi(`⚠️ ${hostTeamSummary.hotSubagents.length} 个高耗/长跑子代理`, `⚠️ ${hostTeamSummary.hotSubagents.length} hot subagent(s)`))
+                  : null,
+                hostTeamSummary && Array.isArray(hostTeamSummary.writeScopeConflicts) && hostTeamSummary.writeScopeConflicts.length > 0
+                  ? h('span', { className: 'cui-host-teams-badge', 'data-tone': 'warn' },
+                      bi(`⚠️ ${hostTeamSummary.writeScopeConflicts.length} 处写路径重叠`, `⚠️ ${hostTeamSummary.writeScopeConflicts.length} write conflict(s)`))
+                  : null,
+                hostTeamAlerts[0]
+                  ? h('span', { className: 'cui-host-teams-note' }, hostTeamAlerts[0].title)
+                  : null,
+              ),
+              h('button', {
+                type: 'button',
+                className: 'dnb-pill',
+                style: { height: 22, fontSize: 10.5, padding: '0 8px', flexShrink: 0 },
+                onClick: () => openHostOfficialTeamsTab(),
+              }, bi('查看官方编队 ↗', 'Open Teams ↗')),
+            )
+          : null,
         // Unified Collaboration System Canvas
         h(
           'div',

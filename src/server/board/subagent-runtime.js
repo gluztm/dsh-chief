@@ -341,6 +341,7 @@ export function createSubagentRuntime(deps) {
    *  while the report said sessionId: null, which is unusable on a machine with
    *  twenty live agents. */
   function agentOf(runtime, sessionId) {
+    if (!runtime || typeof runtime.get !== 'function') return undefined
     const agents = runtime.get('agents')
     try {
       if (sessionId && agents && typeof agents.get === 'function') {
@@ -1162,6 +1163,12 @@ export function createSubagentRuntime(deps) {
       resolveAgentIdentity,
       refreshSubagentTree,
       getSubagentRoster: (sid, b) => getSubagentRoster(rt, sid, b),
+      fetchTeamTasks: (agentOrSid) => fetchTeamTasks(
+        rt,
+        typeof agentOrSid === 'string'
+          ? (agentOf(rt, agentOrSid) || (agentOrSid ? { id: agentOrSid } : null))
+          : agentOrSid,
+      ),
       transcriptTimes,
       boardForSession,
       boardFileFor,

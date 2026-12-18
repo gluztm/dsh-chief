@@ -714,3 +714,41 @@ export async function probeSttApi({ sessionId = '', target = 'main', stt = null 
     return { ok: false, error: String((error && error.message) || error || '语音识别连通探测失败') }
   }
 }
+
+/**
+ * Safely locate and activate DSH's official native 「编队」 / Teams header tab in the main pane.
+ */
+export function openHostOfficialTeamsTab() {
+  try {
+    if (typeof document === 'undefined' || !document.querySelectorAll) {
+      return { ok: false, reason: 'no_dom' }
+    }
+    const candidates = Array.from(document.querySelectorAll('button, [role="tab"]'))
+    const tabMatches = []
+    for (const el of candidates) {
+      if (!el || typeof el.click !== 'function') continue
+      if (typeof el.closest === 'function' && el.closest('[data-cui-page], .dnb-root, #dsh-chief-root')) continue
+      const rawText = String(el.textContent || el.getAttribute?.('aria-label') || '').replace(/\s+/g, ' ').trim()
+      if (!rawText || rawText.length > 24) continue
+      const exact = /^(?:编队|多\s*Agent\s*编队|Agent\s*Teams|Teams)$/i.test(rawText)
+      const prefixed = /^(?:编队|多\s*Agent\s*编队|Agent\s*Teams|Teams)(?:\s*[\d(（].*)?$/i.test(rawText)
+      if (!exact && !prefixed) continue
+      let visible = true
+      if (typeof el.getBoundingClientRect === 'function') {
+        const rect = el.getBoundingClientRect()
+        if (rect && rect.width === 0 && rect.height === 0) visible = false
+      }
+      if (!visible) continue
+      tabMatches.push({ el, score: exact ? 2 : 1, rawText })
+    }
+    tabMatches.sort((a, b) => b.score - a.score)
+    if (tabMatches.length > 0) {
+      tabMatches[0].el.click()
+      return { ok: true, via: 'dom-tab', label: tabMatches[0].rawText }
+    }
+  } catch {}
+  patch({
+    notice: '当前窗口未检测到官方「编队」标签，请在主对话顶栏切换「编队」查看拓扑与泳道',
+  })
+  return { ok: false, reason: 'host_tab_not_found' }
+}

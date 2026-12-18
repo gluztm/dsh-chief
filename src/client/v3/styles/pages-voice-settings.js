@@ -3790,4 +3790,77 @@ export const CSS_CUI_PAGES_VOICE_SETTINGS = `
   .cui-simple-qa-card:hover .cui-simple-qa-a-ops {
     opacity: 1;
   }
+  .cui-host-teams-bridge {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    margin-bottom: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--cui-border, var(--dnb-border));
+    background: var(--cui-card, var(--dnb-card));
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  .cui-host-teams-bridge[data-warn="1"] {
+    border-color: rgba(245, 158, 11, 0.42);
+    background: rgba(245, 158, 11, 0.1);
+  }
+  .cui-host-teams-bridge-info {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .cui-host-teams-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    background: var(--cui-well, var(--dnb-fill));
+    color: var(--cui-text, var(--dnb-text));
+    white-space: nowrap;
+  }
+  .cui-host-teams-badge[data-tone="warn"] {
+    background: rgba(245, 158, 11, 0.18);
+    color: #f59e0b;
+  }
+  .cui-host-teams-note {
+    color: var(--cui-muted, var(--dnb-text-2));
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .cui-host-team-alert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+    margin: 0 0 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(245, 158, 11, 0.42);
+    background: rgba(245, 158, 11, 0.1);
+    color: var(--cui-text, var(--dnb-text));
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  .cui-host-team-alert-text {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+  .cui-host-team-alert-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
 `

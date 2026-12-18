@@ -75,10 +75,11 @@ import {
 } from './board-schema.js'
 
 import { createBoardHandoffHelpers } from './board-handoff.js'
+import { tryMirrorTaskToHostTeams } from '../extensions/host-teams-bridge.js'
 
 export function createBoardActions(deps) {
 
-  const agentOf = (...args) => deps.agentOf(...args)
+  const agentOf = (...args) => (deps && typeof deps.agentOf === 'function' ? deps.agentOf(...args) : undefined)
   const boardFile = (...args) => deps.boardFile(...args)
   const boardFileFor = (...args) => deps.boardFileFor(...args)
   const boardForSession = (...args) => deps.boardForSession(...args)
@@ -449,11 +450,21 @@ export function createBoardActions(deps) {
       if (writeScopeConflicts.length > 0) {
         pushLog(board, `⚠️ 写入范围重叠预警：#${task.id} 与 ${writeScopeConflicts.map(c => `#${c.taskId}`).join('、')} 存在写入路径重叠`, by, session)
       }
+      const savedBoard = saveBoard(board, file)
+      const activeRtAdd = (deps && deps.hostState && deps.hostState.activeRuntime) || null
+      if (activeRtAdd) {
+        void tryMirrorTaskToHostTeams(
+          activeRtAdd,
+          session ? (agentOf(activeRtAdd, session) || { id: session }) : null,
+          task,
+          'add',
+        ).catch(() => {})
+      }
       return clipped({
         ok: true,
         task,
         ...(writeScopeConflicts.length ? { writeScopeConflicts } : {}),
-        board: saveBoard(board, file),
+        board: savedBoard,
       }, clips)
     }
 
@@ -708,12 +719,22 @@ export function createBoardActions(deps) {
           || (task.title && task.title.length >= 6 ? plan.find(s => s.text.startsWith(task.title)) : null)
         if (step) step.done = task.status === 'done'
       }
+      const savedBoard = saveBoard(board, file)
+      const activeRtUpd = (deps && deps.hostState && deps.hostState.activeRuntime) || null
+      if (activeRtUpd) {
+        void tryMirrorTaskToHostTeams(
+          activeRtUpd,
+          session ? (agentOf(activeRtUpd, session) || { id: session }) : null,
+          task,
+          'update',
+        ).catch(() => {})
+      }
       return clipped({
         ok: true,
         task,
         unlocked,
         ...(writeScopeConflicts.length ? { writeScopeConflicts } : {}),
-        board: saveBoard(board, file),
+        board: savedBoard,
       }, clips)
     }
 

@@ -41,6 +41,7 @@ import { collectClusterPeerProgress, listPeerDirectory, computeBubbleState } fro
 import { evaluateColdResumeStateSync } from '../extensions/hygiene-cold-compact.js'
 import { computeSubagentRetirementStatus } from '../extensions/hygiene-subagent-retire.js'
 import { loadRepoChiefPolicy } from '../extensions/repo-policy-loader.js'
+import { evaluateSubagentTeamHealth } from '../extensions/host-teams-bridge.js'
 import { collectLiveConversationsDigest } from './turn-digest.js'
 
 let idleAutoPilotHook = null
@@ -739,6 +740,30 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     ready: progressTasks.filter(t => t && (t.status === 'todo' || t.status === 'ready')).length,
     cursorStep: (progressBoard.cursor && progressBoard.cursor.expectedTaskId) || '',
   }
+  let hostTeamSummary = null
+  try {
+    const rt = (deps && (deps.runtime || (deps.hostState && deps.hostState.activeRuntime))) || null
+    let rawTeamTasks = []
+    if (rootId && rootId !== 'global') {
+      if (deps && typeof deps.fetchTeamTasks === 'function') {
+        rawTeamTasks = await Promise.resolve(deps.fetchTeamTasks(rootId)).catch(() => [])
+      } else if (rt && typeof rt.get === 'function') {
+        const svc = rt.get('agentTeams')
+        if (svc && typeof svc.listTasks === 'function') {
+          rawTeamTasks = await Promise.resolve(svc.listTasks({ id: rootId })).catch(() => [])
+        }
+      }
+    }
+    const subagents = (deps && typeof deps.getSubagentRoster === 'function' && rootId && rootId !== 'global')
+      ? deps.getSubagentRoster(rootId, progressBoard)
+      : []
+    hostTeamSummary = evaluateSubagentTeamHealth({
+      subagents,
+      teamTasks: rawTeamTasks || [],
+      boardTasks: progressTasks,
+      runtime: rt,
+    })
+  } catch {}
   const extBus = deps && deps.hostState && deps.hostState.extensionBus
   const extensionsMeta = extBus && typeof extBus.getStatusSummary === 'function'
     ? extBus.getStatusSummary(rootId)
@@ -811,6 +836,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     llmLedger: summarizeLlmLedger(ownWs.llmLedger, effectiveConfig),
     repoPolicy: repoPolicyRes && repoPolicyRes.present ? repoPolicyRes : null,
     boardProgressStatus,
+    hostTeamSummary,
     hostJobs: (deps && deps.hostState && deps.hostState.hostJobsMonitor && typeof deps.hostState.hostJobsMonitor.listJobs === 'function')
       ? deps.hostState.hostJobsMonitor.listJobs(rootId)
       : [],

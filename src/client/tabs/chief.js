@@ -26,6 +26,7 @@ import {
   mutateArchiveApi,
   updateSecConfig,
 } from '../api.js'
+import { openHostOfficialTeamsTab } from '../api/v300.js'
 import { buildSessionReportMarkdown, downloadSessionReportMarkdown } from '../report.js'
 import { speakChiefText, stopChiefSpeech } from '../tts.js'
 import {
@@ -83,6 +84,40 @@ export function ChiefTab({ board, view, themeId = '' }) {
   }, [view.chiefMoreMenuOpen])
 
   const sec = view.secView || {}
+  const hostTeamSummary = sec.hostTeamSummary || null
+  const hostTeamAlerts = Array.isArray(hostTeamSummary && hostTeamSummary.alerts) ? hostTeamSummary.alerts : []
+  const hostTeamWarnAlerts = hostTeamAlerts.filter(a => a && (a.severity === 'warn' || a.severity === 'error'))
+  const renderHostTeamAlertStrip = () => {
+    if (hostTeamWarnAlerts.length === 0) return null
+    const topAlert = hostTeamWarnAlerts[0]
+    return h(
+      'div',
+      {
+        className: 'cui-host-team-alert',
+        'data-cui-host-team-alert': '1',
+      },
+      h(
+        'div',
+        { className: 'cui-host-team-alert-text' },
+        h('strong', null, bi(`⚠️ 编队预警 (${hostTeamWarnAlerts.length}) · `, `⚠️ Squad Alert (${hostTeamWarnAlerts.length}) · `)),
+        h('span', null, topAlert.title || topAlert.detail || ''),
+      ),
+      h(
+        'div',
+        { className: 'cui-host-team-alert-actions' },
+        h('button', {
+          type: 'button',
+          className: 'cui-mini-chip-btn',
+          onClick: () => patch({ tab: 'peers', settingsOpen: false, themeOpen: false }),
+        }, bi('去协同处理', 'Squad')),
+        h('button', {
+          type: 'button',
+          className: 'cui-mini-chip-btn',
+          onClick: () => openHostOfficialTeamsTab(),
+        }, bi('官方编队 ↗', 'Teams ↗')),
+      ),
+    )
+  }
 
   const narrative = sec.narrative || {}
   const chat = Array.isArray(sec.chat) ? sec.chat : []
@@ -574,6 +609,8 @@ export function ChiefTab({ board, view, themeId = '' }) {
                     })()
                   : null),
           ),
+
+      renderHostTeamAlertStrip(),
 
       // 2. Quick Actions (Compact single-line capsules without large emoji bricks)
       sMeta.sessionEnabled !== false && h(
@@ -1076,6 +1113,8 @@ export function ChiefTab({ board, view, themeId = '' }) {
             ),
       ),
     ),
+
+    renderHostTeamAlertStrip(),
 
     // Partitioned Chief Q&A Turn Collections vs System / Execution Receipts
     chat.length > 0
