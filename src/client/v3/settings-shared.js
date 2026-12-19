@@ -12,7 +12,70 @@
 
 import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
+import { fullModelWithChannel } from '../utils.js'
 import { Switch } from '../components/common.js'
+
+export function renderCuiSessionSetup({ view, simple, save, saving, refresh, confirmAutonomy, native = false }) {
+  const meta = view.chiefMeta || {}
+  const catalog = view.secModelsCatalog || view.secView?.models
+  const models = (Array.isArray(catalog?.models) ? catalog.models : []).filter(m => m?.ref && m.ref !== '__none__')
+  const enabled = meta.sessionEnabled !== false
+  const paused = meta.advisorDisabled || meta.modelRef === '__none__'
+  const globalOff = meta.advisorEnabled === false
+  const perm = meta.permissionMode || 'advisor'
+  const choice = (key, title, hint, follow, inherited) => {
+    const value = meta[key] === '__none__' ? '' : meta[key] || ''
+    const display = fullModelWithChannel(value || inherited, catalog)
+    return h('div', { className: 'cui-setup-field' },
+      h('label', null,
+        h('span', { className: 'cui-setup-title' }, title),
+        h('span', { className: 'cui-setup-hint' }, hint),
+        h('select', {
+          'aria-label': title, 'data-setup-model': key, value,
+          title: display || follow, disabled: saving,
+          onChange: e => save({ [key]: e.target.value }),
+        },
+          h('option', { value: '' }, follow),
+          value && !models.some(m => m.ref === value) && h('option', { value }, value),
+          models.map(m => h('option', { key: m.ref, value: m.ref }, fullModelWithChannel(m.ref, catalog) || m.ref)),
+        )),
+      !value && display && h('span', { className: 'cui-setup-hint', title: inherited }, display))
+  }
+  const lead = catalog?.followRef || catalog?.defaultRef || meta.followModelRef || ''
+  const roles = [
+    ['advisor', bi('只给建议', 'Advice only'), bi('看进度、查问题，不做修改。', 'Review progress without changing anything.')],
+    ['assistant', bi('帮我整理', 'Organize'), bi('整理看板和笔记，不改项目文件。', 'Update notes and boards, never project files.')],
+    ['strategist', bi('执行前问我', 'Ask before acting'), bi('改文件、运行命令、派工前逐项确认。', 'Confirm file edits, commands and task dispatch individually.')],
+    ...(!simple || perm === 'chief' ? [['chief', bi('自主执行', 'Act independently'), bi('可直接改文件和执行命令，仍受安全规则约束。', 'Can edit files and run commands within safety rules.')]] : []),
+  ]
+  const button = (text, onClick) => h('button', { type: 'button', className: 'cui-btn', disabled: saving, onClick }, text)
+  if (!view.sessionId) return h('div', { className: 'cui-setup-box' }, bi('先打开一个对话，再设置模型和权限。', 'Open a chat to choose models and permissions.'))
+  return h('div', { className: 'cui-setup', 'aria-busy': saving },
+    h('div', { className: 'cui-setup-row' },
+      h('span', { className: 'cui-setup-title' }, bi('本对话启用参谋长', 'Use Chief in this chat')),
+      h(Switch, { checked: enabled, disabled: saving, ariaLabel: bi('本对话启用参谋长', 'Use Chief in this chat'), onChange: on => save({ sessionEnabled: on }) })),
+    !enabled ? h('span', { className: 'cui-setup-hint' }, bi('已停用。重新开启后可选择模型和权限。', 'Off. Enable Chief to set models and permissions.')) :
+    h(React.Fragment, null,
+      h('section', { className: 'cui-setup-box' },
+        paused && h('div', { className: 'cui-setup-row' }, bi('本对话模型已暂停', 'Paused in this chat'),
+          button(bi('恢复使用', 'Resume'), () => save({ advisorDisabled: false, ...(meta.modelRef === '__none__' ? { modelRef: '' } : {}) }))),
+        !paused && choice('modelRef', bi('参谋模型（日常）', 'Chief model (Daily)'), bi('平时问答、看进度和总结。', 'Answers questions and plans the next steps.'), bi('跟随主对话', 'Follow main chat'), lead),
+        globalOff && h('div', { className: 'cui-setup-field' },
+          h('span', { className: 'cui-setup-title' }, bi('独立复核已全局关闭', 'Reviews are off globally')),
+          !native && button(bi('为所有对话开启复核', 'Enable reviews for all chats'), () => save({ advisorEnabled: true }))),
+        !paused && !globalOff && choice('advisorModelRef', bi('复核模型（只读）', 'Review model (Read-only)'), bi('独立查风险和遗漏，不改文件。', 'Independently checks risks and omissions. Read-only.'), bi('同日常模型', 'Same as daily model'), meta.modelRef || lead),
+        !paused && h('div', { className: 'cui-setup-hint' },
+          bi('调用模型会消耗额度。换服务商前请确认可分享项目内容。', 'Calls use credits. Check data sharing before switching providers.'),
+          !models.length && button(bi('刷新模型列表', 'Refresh models'), refresh))),
+      h('fieldset', { className: 'cui-setup-box' },
+        h('legend', { className: 'cui-setup-title' }, bi('允许参谋长做什么？', 'What can Chief do?')),
+        roles.map(([key, name, detail]) => h('label', { key, className: 'cui-setup-option', 'data-chosen': perm === key ? '1' : '0' },
+          h('input', { type: 'radio', name: native ? 'native-chief-permission' : 'panel-chief-permission', value: key, checked: perm === key, disabled: saving,
+            onChange: () => key === 'chief' ? confirmAutonomy() : save({ permissionMode: key }) }),
+          h('span', null, h('span', { className: 'cui-setup-title' }, name),
+            h('span', { className: 'cui-setup-hint' }, detail)))),
+        h('span', { className: 'cui-setup-hint' }, bi('主对话权限由 DSH 单独管理。', 'DSH manages main chat permissions separately.')))))
+}
 
 export const CUI_SETTINGS_LANG_OPTIONS = [
   { key: 'auto', panelZh: '自动 Auto', nativeZh: '自动', en: 'Auto' },
@@ -76,16 +139,16 @@ export function renderCuiNicknameEditorBlock({
       h(
         'div',
         { style: { fontSize: 11.5, fontWeight: 500, color: 'var(--dnb-text-2)', marginBottom: 5 } },
-        bi('助手称呼（仅自己可见，全局生效，不打扰主对话）', 'Chief Name (private to you, global across chats)'),
+        bi('参谋长称呼（所有对话）', 'Chief Name (private to you, global across chats)'),
       ),
       h(
         'div',
         { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
         h('input', {
           className: 'dnb-input',
-          style: { flex: 1, minWidth: 150, height: 28, fontSize: 12 },
+          style: { flex: '1 1 100%', minWidth: 0, height: 30, fontSize: 12 },
           maxLength: 24,
-          placeholder: bi('起个专属名字（如：小鲸鱼、贾维斯）…', 'Name your Chief (e.g. Jarvis, Nova)…'),
+          placeholder: bi('输入昵称', 'Name your Chief (e.g. Jarvis, Nova)…'),
           value: draft,
           onChange: e => onDraftChange(e.target.value),
           onKeyDown: e => {
@@ -191,16 +254,16 @@ export function renderCuiLanguageSelectorBlock({
         bi('界面语言 / Language', 'Interface Language / 语言')),
       h(
         'div',
-        { className: 'dnb-seg', style: { padding: 2 } },
+        { className: 'dnb-seg cui-setup-language' },
         CUI_SETTINGS_LANG_OPTIONS.map(opt =>
           h('button', {
             key: opt.key,
             type: 'button',
             className: 'dnb-seg-btn',
-            style: { padding: '4px 9px', fontSize: 11 },
+            style: { padding: '4px 2px', fontSize: 11 },
             'data-active': uiLangVal === opt.key ? '1' : '0',
             onClick: () => onSelect(opt.key),
-          }, bi(opt.panelZh, opt.en)),
+          }, bi(opt.nativeZh, opt.en)),
         ),
       ),
     )
@@ -351,12 +414,12 @@ export function renderCuiAdvisorSettingsBlock({
         h(
           isPanel ? 'div' : 'span',
           { className: isPanel ? undefined : 'cui-ns-label', style: isPanel ? { fontSize: 11.5, fontWeight: 500, color: 'var(--dnb-text-2)' } : undefined },
-          bi('全局默认顾问模型', 'Global Default Advisor Model'),
+          bi('新对话默认参谋长模型', 'Default Chief model for new chats'),
         ),
         h(
           isPanel ? 'div' : 'span',
           { className: isPanel ? undefined : 'cui-ns-hint', style: isPanel ? { fontSize: 10.5, color: 'var(--dnb-text-3)' } : undefined },
-          bi('新建或未单独指定顾问的对话默认使用此处选择的模型。', 'Used by chats without a per-chat advisor override.'),
+          bi('未单独选过参谋长模型的对话使用此设置。顾问可在对话中另选。', 'Applies to chats without a Chief model override. Choose an Advisor separately per chat.'),
         ),
       ),
       h(
@@ -365,12 +428,12 @@ export function renderCuiAdvisorSettingsBlock({
           className: isPanel ? 'dnb-select' : 'cui-ns-select',
           style: isPanel ? { maxWidth: 195, height: 26, fontSize: 11 } : undefined,
           'data-cui-advisor-default-model': '1',
-          'aria-label': bi('全局默认顾问模型', 'Global Default Advisor Model'),
+          'aria-label': bi('新对话默认参谋长模型', 'Default Chief model for new chats'),
           value: String(meta.advisorDefaultModelRef || ''),
           onChange: e => void onSave(
             { advisorScope: 'global', advisorDefaultModelRef: e.target.value },
-            '全局默认顾问模型已保存',
-            'Default advisor model saved',
+            '已保存默认参谋长模型',
+            'Default Chief model saved',
           ),
         },
         h('option', { value: '' }, bi('✦ 跟随主对话模型', '✦ Follow main chat model')),

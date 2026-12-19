@@ -29,6 +29,8 @@ export async function handleMissions(ctx, req, res) {
           target: sid === rootSid ? 'lead' : 'peer-session:' + sid, expectedRoot: sid, stillAllowed,
           subject: op === 'revision' ? '用户提出修改' : '工程取舍（不改变权限）',
           text: (target.task ? '任务 #' + target.task + '\n' : '') + text,
+          clientMessageId: typeof body.clientMessageId === 'string' ? body.clientMessageId.trim() : '',
+          instanceId: sid,
           recordMailbox: false, recordBoardLog: false,
         })
         return out.deliveredPhysical && out.resolvedAgentId === sid

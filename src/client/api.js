@@ -299,6 +299,11 @@ function clearBoundSessionToBlank() {
   store.sessionId = ''
   patch({
     sessionId: '',
+    sessionEpoch: (Number(store.sessionEpoch) || 0) + 1,
+    secBusy: false,
+    networkError: '',
+    subagents: [],
+    hostJobs: [],
     open: false,
     board: null,
     secView: null,
@@ -419,6 +424,7 @@ export function adoptSession(source, sessionId, inputActions) {
   store.sessionId = next
   patch({
     sessionId: next,
+    sessionEpoch: (Number(store.sessionEpoch) || 0) + 1,
     open: false,
     ...(switchedConversation
       ? {
@@ -426,6 +432,10 @@ export function adoptSession(source, sessionId, inputActions) {
           secView: null,
           secLatestReply: null,
           secQuoteTask: null,
+          subagents: [],
+          hostJobs: [],
+          secBusy: false,
+          networkError: '',
           blockerDockDismissKey: '',
           secTarget: 'auto',
           selectedTaskId: '',
@@ -510,6 +520,12 @@ export function adoptSession(source, sessionId, inputActions) {
             ...(store.chiefMeta || {}),
             missionMeta: null,
             receipts: null,
+            activeWork: null,
+            advisorConsults: null,
+            pendingApprovals: [],
+            pendingElevation: null,
+            hostTeamSummary: null,
+            controlEpoch: 1,
             modelRef: '',
             followModelRef: '',
             resolvedModelRef: '',

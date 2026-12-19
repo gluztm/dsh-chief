@@ -46,6 +46,17 @@ for (const target of [a, b]) {
 }
 assert.equal(incoming.length, 2)
 const scope = deps.makeChiefDeps(runtime).decisionScope
+assert.notEqual(scope(a, a), scope(b, b), 'unknown write domains stay separate')
+for (const worker of [a, b]) {
+  const file = deps.boardFileFor(worker)
+  const board = deps.loadBoard(file)
+  board.tasks = [worker, worker + '-next', worker + '-other'].map(id => ({
+    id, title: 'Review', status: 'doing', writeScopes: [id.endsWith('-other') ? 'lib' : 'src'],
+  }))
+  deps.saveBoard(board, file)
+}
+assert.notEqual(scope(a, a), scope(b, b + '-other'))
+assert.equal(scope(a, a), scope(b, b))
 const ask = id => deps.receipts.ask(id, cwd, { taskId: id, decisionKey: 'compat.v1', question: 'Keep old API?' }, scope)
 const tool = createModelTools(deps).advisorTool(runtime)
 const request = { mode: 'request_support', category: 'decision', taskId: a, decisionKey: 'compat.v1', question: 'Keep old API?' }

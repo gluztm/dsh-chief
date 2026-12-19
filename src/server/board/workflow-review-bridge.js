@@ -63,6 +63,7 @@ export function normalizeWorkflowReviewEvidence(raw) {
   return {
     reviewId: clampClean(src.reviewId || src.id || '', 80) || `wrev-${Date.now().toString(36)}`,
     workflowId: clampClean(src.workflowId || raw.workflowId || '', 80),
+    runId: clampClean(src.runId || raw.runId || src.executionId || raw.executionId || '', 80),
     reviewer,
     stage: clampClean(src.stage || 'code', 32) || 'code',
     verdict,
@@ -74,8 +75,15 @@ export function normalizeWorkflowReviewEvidence(raw) {
   }
 }
 
+function verdictSeverity(verdict) {
+  if (verdict === 'blocked') return 3
+  if (verdict === 'changes_requested') return 2
+  if (verdict === 'approved') return 1
+  return 0
+}
+
 export function evaluateWorkflowGate(reviews = [], policy = DEFAULT_REVIEW_CONVERGENCE_POLICY) {
-  const list = (Array.isArray(reviews) ? reviews : []).filter(Boolean)
+  const rawList = (Array.isArray(reviews) ? reviews : []).filter(Boolean)
   const effPolicy = {
     ...DEFAULT_REVIEW_CONVERGENCE_POLICY,
     ...(policy && typeof policy === 'object' ? policy : {}),
@@ -83,17 +91,53 @@ export function evaluateWorkflowGate(reviews = [], policy = DEFAULT_REVIEW_CONVE
   const required = Array.isArray(effPolicy.requiredReviewers)
     ? [...new Set(effPolicy.requiredReviewers.map(r => String(r || '').trim().toLowerCase()).filter(Boolean))]
     : []
-  const codeMaxRounds = Math.max(1, Math.round(Number(effPolicy.codeMaxRounds) || DEFAULT_REVIEW_CONVERGENCE_POLICY.codeMaxRounds))
+  const limitCandidates = [
+    effPolicy.codeMaxRounds,
+    effPolicy.reviewLimits && effPolicy.reviewLimits.codeMaxRounds,
+  ].map(Number).filter(n => Number.isFinite(n) && n >= 1).map(n => Math.round(n))
+  const codeMaxRounds = limitCandidates.length
+    ? Math.min(...limitCandidates)
+    : DEFAULT_REVIEW_CONVERGENCE_POLICY.codeMaxRounds
 
+  // Isolate the latest runId per workflow+stage so stale failed runs cannot mix with fresh runs
+  const latestRunByWfStage = new Map()
+  rawList.forEach((item, idx) => {
+    const rid = String(item.runId || '').trim()
+    if (!rid) return
+    const wfKey = JSON.stringify([item.workflowId || '', item.stage || 'code'])
+    const itemAt = Number(item.at) || 0
+    const prev = latestRunByWfStage.get(wfKey)
+    if (!prev || itemAt > prev.maxAt || (itemAt === prev.maxAt && idx >= prev.lastIdx)) {
+      latestRunByWfStage.set(wfKey, { runId: rid, maxAt: itemAt, lastIdx: idx })
+    }
+  })
+  const list = rawList.filter((item) => {
+    const wfKey = JSON.stringify([item.workflowId || '', item.stage || 'code'])
+    const latestRun = latestRunByWfStage.get(wfKey)
+    if (!latestRun) return true
+    return String(item.runId || '').trim() === latestRun.runId
+  })
+
+  const contexts = new Set()
   const latestByReviewer = new Map()
   let maxRoundSeen = 0
   for (const item of list) {
-    const revKey = String(item.reviewer || '').trim().toLowerCase()
-    if (!revKey) continue
+    const name = String(item.reviewer || '').trim().toLowerCase()
+    if (!name) continue
+    const context = JSON.stringify([item.workflowId || '', item.stage || 'code', item.runId || ''])
+    contexts.add(context)
+    const revKey = JSON.stringify([context, name])
     const rNum = Number(item.round) || 1
     if (rNum > maxRoundSeen) maxRoundSeen = rNum
     const prev = latestByReviewer.get(revKey)
-    if (!prev || rNum > (prev.round || 1) || (rNum === (prev.round || 1) && (item.at || 0) >= (prev.at || 0))) {
+    const itemAt = Number(item.at) || 0
+    const prevAt = prev ? (Number(prev.at) || 0) : 0
+    if (
+      !prev
+      || rNum > (prev.round || 1)
+      || (rNum === (prev.round || 1) && itemAt > prevAt)
+      || (rNum === (prev.round || 1) && itemAt === prevAt && verdictSeverity(item.verdict) >= verdictSeverity(prev.verdict))
+    ) {
       latestByReviewer.set(revKey, item)
     }
   }
@@ -113,7 +157,7 @@ export function evaluateWorkflowGate(reviews = [], policy = DEFAULT_REVIEW_CONVE
     }
   }
 
-  const missingReviewers = required.filter(req => !latestByReviewer.has(req))
+  const missingReviewers = required.filter(req => !latestReviews.some(r => r.reviewer.trim().toLowerCase() === req && r.verdict === 'approved'))
   const roundLimitTripped = maxRoundSeen > codeMaxRounds
   const avgScore = numericScores.length > 0
     ? Math.round((numericScores.reduce((s, n) => s + n, 0) / numericScores.length) * 10) / 10
@@ -124,7 +168,7 @@ export function evaluateWorkflowGate(reviews = [], policy = DEFAULT_REVIEW_CONVE
     status = 'blocked'
   } else if (changesRequestedCount > 0) {
     status = 'changes_requested'
-  } else if (latestReviews.length > 0 && missingReviewers.length === 0 && approvedCount > 0) {
+  } else if (contexts.size === 1 && latestReviews[0]?.workflowId && missingReviewers.length === 0 && approvedCount === latestReviews.length) {
     status = 'passed'
   }
 

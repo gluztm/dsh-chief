@@ -319,6 +319,7 @@ export const CSS_CUI_GLASS = `
     -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.32);
   }
   .cui-cdx-float-stage > .cui-stage,
+  .cui-cdx-float-stage > .cui-top-alerts-zone,
   .cui-cdx-float-stage > .cui-banner {
     position: relative;
     z-index: 1;
@@ -751,8 +752,8 @@ export const CSS_CUI_GLASS = `
     height: 40px;
     padding: 0 6px 0 14px;
     border-radius: 24px;
-    border: 1px solid var(--cui-mica-rim);
-    background: var(--cui-mica-card-raised);
+    border: 1px solid rgba(206, 226, 248, 0.30);
+    background: rgb(18 25 38 / max(.86, min(.94, calc(var(--dsh-skin-bubble-alpha, .52) * 1.45))));
     backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.3);
     -webkit-backdrop-filter: blur(min(var(--dsh-skin-bubble-blur, 14px), 16px)) saturate(1.3);
     box-shadow: var(--cui-mica-edge), 0 4px 14px rgba(0, 0, 0, 0.22);
@@ -771,7 +772,7 @@ export const CSS_CUI_GLASS = `
     border: none;
     background: transparent;
     padding: 0;
-    color: var(--cui-faint);
+    color: var(--cui-muted);
     font: inherit;
     font-size: 12.5px;
     display: flex;
@@ -801,8 +802,8 @@ export const CSS_CUI_GLASS = `
   .dnb-panel.cui-v3-host[data-cui-theme="glass"] .dnb-composer {
     margin: 8px !important;
     border-radius: 16px !important;
-    border: 1px solid var(--cui-mica-rim) !important;
-    background: var(--cui-mica-card-raised) !important;
+    border: 1px solid rgba(206, 226, 248, 0.30) !important;
+    background: rgb(18 25 38 / max(.86, min(.94, calc(var(--dsh-skin-bubble-alpha, .52) * 1.45)))) !important;
     backdrop-filter: blur(18px) saturate(1.42);
     -webkit-backdrop-filter: blur(18px) saturate(1.42);
     box-shadow: var(--cui-mica-edge), var(--cui-mica-drop) !important;

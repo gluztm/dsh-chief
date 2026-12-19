@@ -97,6 +97,35 @@ try {
   assert.ok(settingsTxt.includes('跟随宿主壁纸通透'), 'G2 settings section exposes host glass toggle')
   assert.ok(settingsTxt.includes('晨雾琉璃'), 'G2 settings section exposes theme architecture radio cards')
 
+  const { HandoffTab } = await import(modUrl('src/client/tabs/settings.js'))
+  const { renderCuiSessionSetup } = await import(modUrl('src/client/v3/settings-shared.js'))
+  const view = { sessionId: 'setup', uiExperienceMode: 'simple', chiefMeta: { sessionEnabled: true },
+    secModelsCatalog: { models: [{ ref: 'provider/worker' }] } }
+  const panel = HandoffTab({ view })
+  assert.ok(findNode(panel, n => n.props?.['data-settings-tab'] === 'preferences'))
+  assert.equal(findNode(panel, n => n.props?.['data-settings-tab'] === 'maintenance'), null)
+  const expert = HandoffTab({ view: { ...view, uiExperienceMode: 'expert' } })
+  assert.ok(findNode(expert, n => n.props?.['data-settings-tab'] === 'maintenance'))
+  const changes = []
+  const form = (overrides = {}, simple = true) => renderCuiSessionSetup({
+    view: { ...view, chiefMeta: { ...view.chiefMeta, ...overrides } }, simple,
+    save: payload => changes.push(payload), confirmAutonomy: () => changes.push('risk-dialog'),
+  })
+  const role = (tree, key) => findNode(tree, n => n.props?.type === 'radio' && n.props.value === key)
+  const model = (tree, key) => findNode(tree, n => n.props?.['data-setup-model'] === key)
+  model(form(), 'modelRef').props.onChange({ target: { value: 'provider/worker' } })
+  model(form(), 'advisorModelRef').props.onChange({ target: { value: '' } })
+  role(form(), 'strategist').props.onChange()
+  assert.equal(role(form(), 'chief'), null)
+  assert.equal(role(form({ permissionMode: 'chief' }), 'chief').props.checked, true)
+  role(form({}, false), 'chief').props.onChange()
+  assert.deepEqual(changes, [{ modelRef: 'provider/worker' }, { advisorModelRef: '' }, { permissionMode: 'strategist' }, 'risk-dialog'])
+  assert.equal(model(form({ sessionEnabled: false }), 'modelRef'), null)
+  assert.equal(model(form({ advisorEnabled: false }), 'advisorModelRef'), null)
+  assert.ok(model(form({ advisorEnabled: false }), 'modelRef'))
+  assert.equal(model(form({ advisorDisabled: true }), 'modelRef'), null)
+  assert.match(nodeText(form({ advisorDisabled: true })), /恢复使用/)
+
   const entrySrc = fs.readFileSync(path.join(PKG, 'src/client/entry.js'), 'utf8')
   const entryLines = entrySrc.split(/\r?\n/).length
   assert.ok(entryLines <= 260, `G2 entry.js must stay <= 260 lines (got ${entryLines})`)

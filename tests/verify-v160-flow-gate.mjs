@@ -363,6 +363,59 @@ try {
   })
   assert.equal(dAuto.ok, true)
   assert.equal(dAuto.task.planStepId, 'st-2', 'W4 task.dispatch must auto-populate empty planStepId')
+  const routeA = { provider: 'parent', model: 'model-a' }
+  const routeB = { provider: 'worker', model: 'org/model-b' }
+  const parent = { id: sid, session: {}, model: { current: () => routeA } }
+  const calls = []
+  let collide = false
+  const native = {
+    ...mockRuntime,
+    subagentModelSelection: { defaultRoute: () => routeB, allowedRoutes: () => [routeB] },
+    subagents: { ...mockRuntime.subagents, startActivation: async spec => {
+      calls.push(spec)
+      if (collide) { collide = false; throw new Error('name already exists') }
+      return { name: spec.name, childId: 'child-14' }
+    } },
+  }
+  const dispatch = (args = {}) => bus.executeSubagentAction(native, {
+    action: 'task.dispatch', session: sid, id: rNoStep.task.id, agent: 'worker-14', ...args,
+  }, parent)
+  assert.equal((await dispatch()).ok, true)
+  assert.deepEqual(calls.pop().agentOptions, routeB, '#14 host default must replace parent route')
+  collide = true
+  assert.equal((await dispatch({ provider: 'fork', reasoningEffort: 'high', modelRef: 'worker/org/model-b' })).ok, true)
+  assert.equal(calls.length, 2)
+  for (const spec of calls.splice(0)) {
+    assert.equal(spec.provider, 'fork')
+    assert.deepEqual(spec.agentOptions, { ...routeB, reasoningEffort: 'high' })
+  }
+  for (const modelRef of ['parent/model-a', 'other/org/model-b', 'broken']) {
+    assert.equal((await dispatch({ modelRef, force: true })).ok, false)
+  }
+  native.subagentModelSelection = { allowedRoutes: () => { throw new Error('unavailable') } }
+  assert.equal((await dispatch()).ok, false)
+  native.subagentModelSelection = { allowedRoutes: () => [routeB] }
+  assert.equal((await dispatch()).ok, true)
+  assert.deepEqual(calls.pop().agentOptions, routeB)
+  native.subagentModelSelection = { allowedRoutes: () => [routeB, { provider: 'x', model: 'y' }] }
+  assert.equal((await dispatch()).ok, false)
+  native.subagentModelSelection = null
+  assert.equal((await dispatch({ modelRef: 'worker/org/model-b' })).ok, false)
+  assert.equal(calls.length, 0, 'denials must not start any activation')
+  assert.equal((await dispatch()).ok, true)
+  assert.equal(calls.pop().agentOptions, undefined)
+  native.sessionProjections = { stateOf: (session, key) => {
+    assert.equal(key, 'subagentModelSelectionPolicy')
+    return [routeB]
+  } }
+  const assigned = bus.runAction({ action: 'task.add', session: sid, title: '指定子模型', modelRef: 'worker/org/model-b' })
+  assert.equal(assigned.task.modelRef, 'worker/org/model-b')
+  assert.equal((await dispatch({ id: assigned.task.id })).ok, true)
+  assert.deepEqual(calls.pop().agentOptions, routeB)
+  native.subagents.resolveName = () => 'existing'
+  native.subagents.sendMessage = async () => {}
+  assert.equal((await dispatch()).dispatched.mode, 'send_message')
+  assert.equal(calls.length, 0)
   console.log('[W4 PASS] digest step anchors & task.dispatch brief + step auto-binding verified')
 
   // =========================================================================

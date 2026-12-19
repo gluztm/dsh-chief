@@ -362,6 +362,10 @@ export function CuiWorkbench({
   }, [moreOpen, usageOpen, moreModulesOpen])
 
   const meta = view.chiefMeta || {}
+  const guardReminder = view.secView?.safetyGuardReminder
+  const pendingSuggestions = (Array.isArray(view.secView?.suggestions) ? view.secView.suggestions : []).filter(s => s?.status === 'pending')
+  const needsDecision = pendingSuggestions.some(s => ['goal_approval', 'wall_removal', 'support_request', 'guard_wall', 'bound'].includes(s.kind))
+  const backgroundJobs = (view.secView?.hostJobs || []).filter(j => j && ['running', 'stopping'].includes(j.status))
   const tasks = (board && Array.isArray(board.tasks)) ? board.tasks : []
   const openCount = tasks.filter(t => t && t.status !== 'done').length
   const doneCount = tasks.filter(t => t && t.status === 'done').length
@@ -410,7 +414,7 @@ export function CuiWorkbench({
     && (!meta.externalMemoryStatus || meta.externalMemoryStatus.policy !== 'disabled'),
   )
 
-  const panelWorking = Boolean(
+  const chiefSelfWorking = Boolean(
     meta.sessionEnabled !== false
     && (
       view.chiefWorkFx
@@ -418,8 +422,12 @@ export function CuiWorkbench({
       || (meta && meta.advisorConsults && meta.advisorConsults.active)
       || view.secBusy
       || view.secRegenerating
-      || (Array.isArray(view.subagents) && view.subagents.some(a => a && a.status === 'running'))
     ),
+  )
+
+  const panelWorking = Boolean(
+    chiefSelfWorking
+    || (meta.sessionEnabled !== false && Array.isArray(view.subagents) && view.subagents.some(a => a && a.status === 'running')),
   )
 
   const curTabKey = view.tab === 'plan' ? 'tasks' : (view.tab || 'chief')
@@ -435,6 +443,7 @@ export function CuiWorkbench({
         n.key === 'chief'
         || n.key === 'tasks'
         || n.key === 'missions'
+        || (n.key === 'peers' && (peersBadge > 0 || backgroundJobs.length > 0 || view.secView?.hostTeamSummary?.counts?.total > 0))
         || (!view.settingsOpen && !view.themeOpen && curTabKey === n.key)
       ))
     : CUI_PRIMARY_NAV
@@ -604,6 +613,7 @@ export function CuiWorkbench({
           type: 'button',
           className: `${titleClass} cui-chief-name cui-chief-pat-btn`,
           'data-cui-pat-toggle': '1',
+          'data-default-name': chiefNameText === chiefShortName(view) ? '0' : '1',
           'data-chatter': curChatterMode,
           'data-patting': patFx ? '1' : '0',
           'data-pat-mode': patFx ? patFx.mode : '',
@@ -698,6 +708,7 @@ export function CuiWorkbench({
         : (meta.paceMode === 'auto' ? 'managed' : (meta.paceMode === 'smart' ? 'patrol' : 'off')))
 
   const isChiefMuted = meta.sessionEnabled === false
+  const isExplicitlyStopped = !isChiefMuted && Boolean(meta.stopped)
   const isChiefStopped = !isChiefMuted && (Boolean(meta.stopped) || curRunMode === 'off')
   const managedWakeLockWanted = curRunMode === 'managed' && !isChiefMuted && !isChiefStopped
 
@@ -751,12 +762,12 @@ export function CuiWorkbench({
   }, [managedWakeLockWanted])
   const mutePillState = isChiefMuted
     ? 'muted'
-    : (panelWorking ? 'working' : (isChiefStopped ? 'off' : (curRunMode === 'managed' ? 'managed' : 'on')))
+    : (chiefSelfWorking ? 'working' : (isChiefStopped ? 'off' : (curRunMode === 'managed' ? 'managed' : 'on')))
   const mutePillLabel = isChiefMuted
     ? bi('未启用', 'Off')
     : (isSimpleMode && meta.permissionMode === 'chief'
         ? bi('可自主修改', 'Can edit')
-        : (panelWorking ? bi('思考中', 'Busy')
+        : (chiefSelfWorking ? bi('思考中', 'Busy')
           : (isChiefStopped ? bi('手动响应', 'Manual')
             : (curRunMode === 'managed' ? bi('自动托管', 'Managed') : bi('自动巡检', 'Patrol')))))
   const handleSessionMuteToggle = e => {
@@ -969,7 +980,7 @@ export function CuiWorkbench({
         setMoreModulesOpen(false)
         saveUiExperienceMode(isSimpleMode ? 'expert' : 'simple')
       },
-    }, isSimpleMode ? bi('✨ 精简', '✨ Simple') : bi('⚡ 专家', '⚡ Expert')),
+    }, isSimpleMode ? bi('精简', 'Simple') : bi('专家', 'Expert')),
     (curTabKey === 'extmem' || curTabKey === 'archive') && !view.settingsOpen && !view.themeOpen
       ? h('button', {
           type: 'button',
@@ -1382,40 +1393,55 @@ export function CuiWorkbench({
           h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, liveActivityText),
         )
       : null,
-    h(SuggestionBanner, { view }),
-    h(CuiMissionBanner, { view, board }),
-    meta.sessionEnabled && meta.receipts && !meta.missionMeta?.retired
-      ? h(CuiReceiptSummary, { key: view.sessionId, view, expert: !isSimpleMode }) : null,
-    view.safetyGuardReminder && view.safetyGuardReminder.disabled
-      ? h(
-          'div',
-          { className: 'cui-banner', 'data-tone': 'warn', 'data-cui-safety-reminder': '1' },
-          h('span', null, view.safetyGuardReminder.globalDisabled
-            ? bi('⚠️ 全局安全护栏已关闭，高危操作将不再受硬墙拦截。', '⚠️ Global Safety Guard is OFF — high-risk walls disabled.')
-            : bi('⚠️ 当前会话安全护栏已关闭，建议仅在受控调试期间临时关闭。', '⚠️ Session Safety Guard is OFF.')),
-          h('button', {
-            type: 'button',
-            className: 'cui-btn',
-            'data-tone': 'primary',
-            onClick: () => void updateSecConfig(
-              view.safetyGuardReminder.globalDisabled
-                ? { globalSafetyGuardEnabled: true, ...(view.safetyGuardReminder.sessionDisabled ? { tacticalModes: { safetyGuardEnabled: true } } : {}) }
-                : { tacticalModes: { safetyGuardEnabled: true } },
-            ),
-          }, bi('一键恢复安全护栏', 'Re-enable Guard')),
-        )
-      : null,
-    !isSimpleMode && Array.isArray(view.hostJobs) && view.hostJobs.some(j => j && (j.status === 'running' || j.status === 'stopping'))
-      ? (() => {
-          const activeJobs = view.hostJobs.filter(j => j && (j.status === 'running' || j.status === 'stopping'))
-          return h(
+    h(
+      'div',
+      { className: 'cui-top-alerts-zone', 'data-cui-top-alerts': '1', key: view.sessionId },
+      guardReminder && guardReminder.disabled
+        ? h(
             'div',
-            { className: 'cui-banner', 'data-cui-host-jobs-banner': '1', style: { fontSize: 11 } },
-            h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-              `${bi('📡 后台作业运行中', '📡 Active Host Jobs')} (${activeJobs.length}): ${activeJobs.slice(0, 2).map(j => j.label || j.kind || j.jobId).join(' · ')}`),
+            { className: 'cui-banner', 'data-tone': 'warn', 'data-cui-safety-reminder': '1' },
+            h('span', null, guardReminder.globalDisabled
+              ? bi('全局安全护栏已关闭', 'Global safety guard is off')
+              : bi('本对话安全护栏已关闭', 'Session safety guard is off')),
+            h('button', {
+              type: 'button',
+              className: 'cui-btn',
+              'data-tone': 'primary',
+              onClick: () => void updateSecConfig(
+                guardReminder.globalDisabled
+                  ? { globalSafetyGuardEnabled: true, ...(guardReminder.sessionDisabled ? { tacticalModes: { safetyGuardEnabled: true } } : {}) }
+                  : { tacticalModes: { safetyGuardEnabled: true } },
+              ),
+            }, bi('恢复护栏', 'Re-enable')),
           )
-        })()
-      : null,
+        : null,
+      h('div', {
+        className: 'cui-alert-list',
+        onToggleCapture: e => {
+          const opened = e.target
+          if (opened.parentElement !== e.currentTarget || !opened.open) return
+          for (const panel of e.currentTarget.querySelectorAll(':scope > details[open]')) {
+            if (panel !== opened) panel.open = false
+          }
+        },
+      },
+        pendingSuggestions.length > 0 && h('details', { className: 'cui-notice', 'data-priority': needsDecision ? 'decision' : 'normal' },
+          h('summary', null, needsDecision ? bi('等你决定', 'Your decision') : bi('行动建议', 'Suggestions'), ' · ', pendingSuggestions.length),
+          h(SuggestionBanner, { view })),
+        meta.sessionEnabled && meta.receipts && !meta.missionMeta?.retired
+          ? h(CuiReceiptSummary, { key: view.sessionId, view, expert: !isSimpleMode }) : null,
+        h(CuiMissionBanner, { view, board }),
+      !isSimpleMode && view.tab === 'chief' && backgroundJobs.length > 0
+        ? h('button', {
+            type: 'button', className: 'cui-banner cui-job-link', 'data-cui-host-jobs-banner': '1',
+            onClick: () => patch({ tab: 'peers', settingsOpen: false, themeOpen: false }),
+          },
+          h('span', null, bi(`后台作业 ${backgroundJobs.length} 项`, `Background jobs ${backgroundJobs.length}`)),
+          h('span', { className: 'cui-job-label', title: backgroundJobs[0].label }, backgroundJobs[0].label),
+          h('span', null, bi('查看协同', 'View activity')),
+        ) : null,
+      ),
+    ),
     h(SearchDrawer, { view }),
     view.sessionId && meta.sessionEnabled === false && !(meta.missionMeta && meta.missionMeta.retired)
       ? h(
@@ -1430,17 +1456,17 @@ export function CuiWorkbench({
           }, bi('启用参谋长', 'Enable Chief')),
         )
       : null,
-    view.sessionId && meta.sessionEnabled !== false && isChiefStopped && !isSimpleMode
+    view.sessionId && meta.sessionEnabled !== false && isExplicitlyStopped && !isSimpleMode
       ? h(
           'div',
           { className: 'cui-banner' },
-          h('span', { style: { color: 'var(--cui-muted)' } }, bi('自动巡检已暂停（手动响应 · 仅在你提问时响应）', 'Background patrol paused (manual replies only)')),
+          h('span', { style: { color: 'var(--cui-muted)' } }, bi('已急停暂停', 'Stopped')),
           h('button', {
             type: 'button',
             className: 'cui-btn',
             'data-tone': 'primary',
             onClick: () => void updateSecConfig({ sessionEnabled: true, runMode: 'patrol', paceMode: 'smart' }),
-          }, bi('恢复自动巡检', 'Resume Patrol')),
+          }, bi('恢复巡检', 'Resume patrol')),
         )
       : null,
     view.staleBackendDetected && !view.staleBackendDismissed
@@ -1471,19 +1497,19 @@ export function CuiWorkbench({
           }, '×'),
         )
       : null,
-    view.error
+    (view.error || view.networkError)
       ? h(
           'div',
           { className: 'cui-banner', 'data-tone': 'danger', style: { background: STATUS_BG.blocked } },
-          h('span', null, /^failed to fetch$/i.test(String(view.error).trim())
+          h('span', null, /^failed to fetch$/i.test(String(view.error || view.networkError).trim())
             ? bi('与本地服务暂时断开连接，正在自动重连…', 'Reconnecting to local service…')
-            : view.error),
+            : (view.error || view.networkError)),
           h('button', {
             type: 'button',
             className: 'cui-btn',
             'aria-label': bi('清除报错提示', 'Dismiss error'),
             'data-cui-tip': bi('关闭报错提示条', 'Dismiss error banner'),
-            onClick: () => patch({ error: '' }),
+            onClick: () => patch({ error: '', networkError: '' }),
           }, '×'),
         )
       : null,
@@ -2366,39 +2392,43 @@ export function CuiWorkbench({
             h(ModelPickerPopover, { view }),
           ),
           h(
-            'nav',
-            {
-              className: 'cui-ed-nav-tabs',
-              'aria-label': bi('书页导航', 'Sections'),
-              ...bindBarContainerDropProps(),
-            },
-            visiblePrimaryNav.map(nav => {
-              const isCur = !view.settingsOpen && !view.themeOpen && curTabKey === nav.key
-              const cnt = navBadgeCount(nav.key)
-              const memOff = nav.key === 'extmem' && !extMemBadge
-              return h(
-                'button',
-                {
-                  key: nav.key,
-                  type: 'button',
-                  className: 'cui-ed-tab',
-                  'data-tab': nav.key,
-                  'data-active': isCur ? '1' : '0',
-                  ...(memOff ? { 'data-mem-off': '1' } : {}),
-                  'data-cui-tip-title': bi(nav.tipTitleZh, nav.tipTitleEn),
-                  'data-cui-tip-meta': bi(nav.tipMetaZh, nav.tipMetaEn),
-                  'data-cui-tip': bi(nav.tipZh, nav.tipEn),
-                  ...bindBarDragProps('primary', nav.key, nav.key === 'chief'),
-                  onClick: () => {
-                    if (Date.now() < justDraggedUntilRef.current) return
-                    navigateTab(nav.key)
+            'div',
+            { className: 'cui-ed-nav-row' },
+            h(
+              'nav',
+              {
+                className: 'cui-ed-nav-tabs',
+                'aria-label': bi('书页导航', 'Sections'),
+                ...bindBarContainerDropProps(),
+              },
+              visiblePrimaryNav.map(nav => {
+                const isCur = !view.settingsOpen && !view.themeOpen && curTabKey === nav.key
+                const cnt = navBadgeCount(nav.key)
+                const memOff = nav.key === 'extmem' && !extMemBadge
+                return h(
+                  'button',
+                  {
+                    key: nav.key,
+                    type: 'button',
+                    className: 'cui-ed-tab',
+                    'data-tab': nav.key,
+                    'data-active': isCur ? '1' : '0',
+                    ...(memOff ? { 'data-mem-off': '1' } : {}),
+                    'data-cui-tip-title': bi(nav.tipTitleZh, nav.tipTitleEn),
+                    'data-cui-tip-meta': bi(nav.tipMetaZh, nav.tipMetaEn),
+                    'data-cui-tip': bi(nav.tipZh, nav.tipEn),
+                    ...bindBarDragProps('primary', nav.key, nav.key === 'chief'),
+                    onClick: () => {
+                      if (Date.now() < justDraggedUntilRef.current) return
+                      navigateTab(nav.key)
+                    },
                   },
-                },
-                h('span', null, bi(nav.zh, nav.en)),
-                cnt > 0 ? h('span', { className: 'cui-ed-tab-cnt' }, cnt > 99 ? '99+' : String(cnt)) : null,
-              )
-            }),
-            renderChiefChildSlot(renderSlot, `${childSlotPrefix}.tabs`, { view, meta, activeTab: curTabKey, navigateTab }),
+                  h('span', null, bi(nav.zh, nav.en)),
+                  cnt > 0 ? h('span', { className: 'cui-ed-tab-cnt' }, cnt > 99 ? '99+' : String(cnt)) : null,
+                )
+              }),
+              renderChiefChildSlot(renderSlot, `${childSlotPrefix}.tabs`, { view, meta, activeTab: curTabKey, navigateTab }),
+            ),
             h('div', { className: 'cui-ed-nav-tools', ...bindBarContainerDropProps() }, renderTopToolIcons('cui-ed-icon-btn', 13.5)),
           ),
         ),
@@ -2425,7 +2455,7 @@ export function CuiWorkbench({
                     onClick: () => setComposerExpanded(true),
                   },
                   h(Icon, { name: 'plus', size: 13.5, style: { color: 'var(--cui-faint)' } }),
-                  h('span', null, bi('给当前对话助手发消息…', 'Message Chief for this chat…')),
+                  h('span', null, bi('给当前对话参谋长发消息…', 'Message Chief for this chat…')),
                 ),
                 h(
                   'div',
@@ -2498,48 +2528,48 @@ export function CuiWorkbench({
             bannersNode,
             stageNode,
           ),
+          showFullComposer
+            ? h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen })
+            : h(
+                React.Fragment,
+                null,
+                collapsedBlockerDock,
+                h(
+                  'div',
+                  { ref: secBarRef, className: 'cui-cdx-composer-dock' },
+                  h(
+                    'div',
+                    { className: 'cui-cdx-composer-pill' },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'cui-cdx-composer-prompt',
+                        onClick: () => setComposerExpanded(true),
+                      },
+                      h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
+                      h('span', null, bi('向参谋长发消息…', 'Message Chief…')),
+                    ),
+                    h('button', {
+                      type: 'button',
+                      className: 'cui-sq-btn',
+                      title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
+                      onClick: () => {
+                        if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
+                        else patch({ voiceModeActive: true, voiceStageMinimized: false })
+                      },
+                    }, h(Icon, { name: 'mic', size: 13 })),
+                    h('button', {
+                      type: 'button',
+                      className: 'cui-cdx-send-circle',
+                      title: bi('展开对话输入', 'Open Composer'),
+                      onClick: () => setComposerExpanded(true),
+                    }, '↑'),
+                  ),
+                ),
+              ),
         ),
       ),
-      showFullComposer
-        ? h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen })
-        : h(
-            React.Fragment,
-            null,
-            collapsedBlockerDock,
-            h(
-              'div',
-              { ref: secBarRef, className: 'cui-cdx-composer-dock' },
-              h(
-                'div',
-                { className: 'cui-cdx-composer-pill' },
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'cui-cdx-composer-prompt',
-                    onClick: () => setComposerExpanded(true),
-                  },
-                  h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
-                  h('span', null, bi('向参谋长发消息…', 'Message Chief…')),
-                ),
-                h('button', {
-                  type: 'button',
-                  className: 'cui-sq-btn',
-                  title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                  onClick: () => {
-                    if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                    else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                  },
-                }, h(Icon, { name: 'mic', size: 13 })),
-                h('button', {
-                  type: 'button',
-                  className: 'cui-cdx-send-circle',
-                  title: bi('展开对话输入', 'Open Composer'),
-                  onClick: () => setComposerExpanded(true),
-                }, '↑'),
-              ),
-            ),
-          ),
       renderPatOverlay(),
     h(CuiTooltipLayer, null),
     )
@@ -2813,7 +2843,7 @@ export function CuiWorkbench({
                 'aria-label': bi('展开对话输入', 'Open Composer'),
                 'data-cui-tip': bi('展开完整输入框，支持 @指定目标与快捷指令', 'Expand full composer'),
                 onClick: () => setComposerExpanded(true),
-              }, bi('发送', 'Send')),
+              }, '↑'),
             ),
           ),
       renderPatOverlay(),

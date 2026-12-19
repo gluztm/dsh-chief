@@ -646,6 +646,13 @@ export const CSS_CUI_SHELL_BASE = `
     outline: none;
     transition: border-color .12s ease;
   }
+  .cui-well-input:focus-visible,
+  .cui-well-select:focus-visible,
+  .cui-well-textarea:focus-visible {
+    outline: 2px solid var(--cui-accent);
+    outline-offset: -1px;
+    border-color: var(--cui-accent);
+  }
   .cui-well-input,
   .cui-well-select {
     height: 28px;
@@ -880,6 +887,10 @@ export const CSS_CUI_SHELL_BASE = `
   .cui-btn:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+  .cui-v3-host :is(.cui-btn, .cui-chip, .dnb-ghost-btn, .dnb-squad-filter-btn, .dnb-squad-sub-more-btn):focus-visible {
+    outline: 2px solid var(--cui-accent);
+    outline-offset: 1px;
   }
   .cui-btn[data-tone="primary"] {
     border-color: var(--cui-accent);

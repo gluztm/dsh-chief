@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { redactSecretString, containsLeakedSecret } from '../extensions/portability-redactor.js'
 import { parseVerificationCommand } from '../core/command-semantics.js'
 import { normalizeWorkflowReviewEvidence, evaluateWorkflowGate } from './workflow-review-bridge.js'
-import { computeQuestionSimilarity, MAX_SEMANTIC_MERGE_PROBES_PER_MISSION, computeAttentionBill } from './attention-ledger.js'
+import { computeQuestionSimilarity, computeAttentionBill } from './attention-ledger.js'
 
 const approval = /授权|权限|放行|提权|审批|密钥|密码|解除拦截|暂停规则|\b(?:approve|permission|authorize|password|token|credential|sudo|grant|unblock)\b/i
 const sensitive = value => containsLeakedSecret(value) || redactSecretString(value) !== value
@@ -802,16 +802,16 @@ export function createTurnReceipts(deps) {
     const closed = new Set(rows.filter(r => r.type === 'answer').map(r => r.questionId))
     return rows.filter(r => r.type === 'question' && !closed.has(r.id) && waiters(rows, r).length)
   }
-  function ask(sid, cwd, { taskId, decisionKey, question, semanticMerge = null }, canUse) {
+  function ask(sid, cwd, { taskId, decisionKey, question }, canUse) {
     const worker = binding(sid)
     const text = String(question || '').trim()
-    if (!worker || !taskId || !text || sensitive(text) || approval.test(text) || sensitive(decisionKey) || text.length > 1200 || !/^[\w.:-]{1,96}$/.test(decisionKey || '')) return null
+    if (!worker || !taskId || !text || sensitive(text) || approval.test(text) || sensitive(decisionKey) || approval.test(decisionKey || '') || text.length > 1200 || !/^[\w.:-]{1,96}$/.test(decisionKey || '')) return null
     const links = read(worker.mid).filter(r => r.type === 'assignment' && r.task === taskId &&
       r.worker.sid === sid && valid(r.worker) && valid(r.owner) && r.key === keyOf(cwd))
     if (links.length !== 1 || read(worker.mid).some(r => r.type === 'returned' && r.op === links[0].op)) return null
     const link = links[0]
     const scope = canUse(link.owner.sid)
-    const workerScope = canUse(sid)
+    const workerScope = canUse(sid, link.task)
     if (!scope || !workerScope) return null
     const identity = hash([link.owner, link.key, scope, workerScope, decisionKey, text])
     let questionId
@@ -826,44 +826,13 @@ export function createTurnReceipts(deps) {
         }
         return
       }
-      // W-2: deterministic secondary lightweight semantic merge under same owner/generation/repo/scopes
-      const candidates = openList.filter(r =>
-        r.owner && r.owner.sid === link.owner.sid
-        && r.owner.generation === link.owner.generation
-        && r.key === link.key
-        && r.scope === scope
-        && r.workerScope === workerScope
-        && !approval.test(String(r.text || '')),
-      )
-      let semanticHit = null
-      for (const cand of candidates) {
-        const sim = computeQuestionSimilarity(cand.text, text)
-        const sameDecisionKey = Boolean(cand.decisionKey && decisionKey && cand.decisionKey === decisionKey)
-        if ((sameDecisionKey && sim >= 0.45) || sim >= 0.62) {
-          semanticHit = cand
-          break
-        }
-      }
-      let usedProbe = false
-      if (!semanticHit && candidates.length > 0 && typeof semanticMerge === 'function') {
-        const probeCount = rows.filter(r => r.type === 'join' && r.usedProbe).length
-        if (probeCount < MAX_SEMANTIC_MERGE_PROBES_PER_MISSION) {
-          try {
-            const hitId = semanticMerge({ question: text, decisionKey, candidates: candidates.map(c => ({ id: c.id, text: c.text, decisionKey: c.decisionKey || '' })) })
-            if (hitId) semanticHit = candidates.find(c => c.id === hitId) || null
-            usedProbe = true
-          } catch {}
-        }
-      }
-      if (semanticHit) {
-        questionId = semanticHit.id
-        if (semanticHit.op !== link.op && !rows.some(r => r.questionId === questionId && r.op === link.op)) {
-          return { type: 'join', questionId, op: link.op, mergedBy: 'semantic', ...(usedProbe ? { usedProbe: true } : {}) }
-        }
-        return
-      }
+      // Similar wording can suggest a relationship but never enlarges the recipient list.
+      const related = openList.find(r => r.owner?.sid === link.owner.sid &&
+        r.owner.generation === link.owner.generation && r.key === link.key &&
+        r.scope === scope && r.workerScope === workerScope && !approval.test(r.text) &&
+        computeQuestionSimilarity(r.text, text) >= 0.62)
       questionId = randomUUID()
-      return { type: 'question', id: questionId, identity, decisionKey, key: link.key, owner: link.owner, scope, workerScope, text, op: link.op }
+      return { type: 'question', id: questionId, ...(related ? { relatedId: related.id } : {}), identity, decisionKey, key: link.key, owner: link.owner, scope, workerScope, text, op: link.op }
     })
     return questionId
   }
@@ -897,6 +866,14 @@ export function createTurnReceipts(deps) {
     transact(ref.mid, () => ({ type: 'returned', op, finalTurn }))
     return true
   }
+  function reviewSnapshot(rows, ref, policy) {
+    const reviews = rows.filter(r => r.type === 'workflow_review' && r.owner?.sid === ref.sid &&
+      r.owner.generation === ref.generation && r.review).map(r => r.review)
+    return {
+      workflowReviews: reviews.slice(-16),
+      workflowGate: reviews.length ? evaluateWorkflowGate(reviews, policy) : null,
+    }
+  }
   function recordWorkflowReview(sid, rawReview, policy = undefined) {
     const ref = binding(sid)
     const review = normalizeWorkflowReviewEvidence(rawReview)
@@ -904,11 +881,7 @@ export function createTurnReceipts(deps) {
     const rec = transact(ref.mid, () => ({ type: 'workflow_review', owner: ref, review }))
     if (!rec) return null
     const rows = read(ref.mid)
-    const reviews = rows
-      .filter(r => r.type === 'workflow_review' && r.owner && r.owner.sid === sid && r.owner.generation === ref.generation && r.review)
-      .map(r => r.review)
-      .slice(-16)
-    return { record: rec, review, workflowGate: evaluateWorkflowGate(reviews, policy) }
+    return { record: rec, review, workflowGate: reviewSnapshot(rows, ref, policy).workflowGate }
   }
   function summary(sid) {
     try { return inspect(sid) }
@@ -921,14 +894,18 @@ export function createTurnReceipts(deps) {
     const genTurns = rows.filter(r => r.type === 'turn' && r.ref.sid === sid && r.ref.generation === ref.generation)
     const latest = genTurns[genTurns.length - 1]
     const recentTestMutations = genTurns.slice(-5).flatMap(r => Array.isArray(r.testMutations) ? r.testMutations : []).slice(-40)
-    const workflowReviews = rows
-      .filter(r => r.type === 'workflow_review' && r.owner && r.owner.sid === sid && r.owner.generation === ref.generation && r.review)
-      .map(r => r.review)
-      .slice(-16)
-    const workflowGate = workflowReviews.length > 0 ? evaluateWorkflowGate(workflowReviews) : null
-    const attentionBill = computeAttentionBill(rows)
-    const q = pending(rows).find(r => valid(r.owner))
+    const { workflowReviews, workflowGate } = reviewSnapshot(rows, ref)
+    const pendingList = pending(rows).filter(r => valid(r.owner))
+    const q = pendingList[0]
     const current = r => r.owner.sid === sid && r.owner.generation === ref.generation
+    const genOps = new Set(rows.filter(r => r && r.owner && current(r) && r.op).map(r => r.op))
+    const genQIds = new Set(rows.filter(r => r && r.type === 'question' && r.owner && current(r) && r.id).map(r => r.id))
+    const genRows = rows.filter(r => r && (
+      (r.ref && r.ref.sid === sid && r.ref.generation === ref.generation)
+      || (r.owner && current(r))
+      || (!r.ref && !r.owner && ((r.op && genOps.has(r.op)) || (r.questionId && genQIds.has(r.questionId))))
+    ))
+    const attentionBill = computeAttentionBill(genRows, { blockerCount: pendingList.length })
     const answered = rows.findLast(r => (r.type === 'answer' || r.type === 'revision') && (!r.owner || current(r)))
     const outcome = answered && rows.findLast(r => r.type === 'delivery' && r.requestId === answered.id)
     const assigned = new Set(rows.filter(r => r.type === 'assignment').map(r => r.op))
@@ -946,7 +923,14 @@ export function createTurnReceipts(deps) {
         recentTestMutations },
       ...(workflowReviews.length > 0 ? { workflowReviews, workflowGate } : {}),
       attentionBill,
-      question: q && { id: q.id, text: redactSecretString(q.text), count: waiters(rows, q).length },
+      pendingCount: pendingList.length,
+      pendingQuestions: pendingList.slice(0, 8).map(item => ({
+        id: item.id,
+        text: redactSecretString(item.text),
+        count: waiters(rows, item).length,
+        related: Boolean(item.relatedId),
+      })),
+      question: q && { id: q.id, text: redactSecretString(q.text), count: waiters(rows, q).length, related: Boolean(q.relatedId) },
       delivery: answered && { sent: outcome?.sent || 0, expected: answered.targets.length, at: answered.at },
       results: peers.sort((a, b) => b.at - a.at).slice(0, 10),
     }
@@ -967,11 +951,7 @@ export function createTurnReceipts(deps) {
         ...genTurns.slice(-5).flatMap(r => Array.isArray(r.testMutations) ? r.testMutations : []),
         ...activeMutations,
       ].slice(-40)
-      const workflowReviews = rows
-        .filter(r => r.type === 'workflow_review' && r.owner && r.owner.sid === sid && r.owner.generation === ref.generation && r.review)
-        .map(r => r.review)
-        .slice(-16)
-      const workflowGate = workflowReviews.length > 0 ? evaluateWorkflowGate(workflowReviews) : null
+      const { workflowReviews, workflowGate } = reviewSnapshot(rows, ref)
       if (!latest && !recentTestMutations.length && !workflowReviews.length) return null
       return {
         latest,
@@ -1006,11 +986,11 @@ export function createTurnReceipts(deps) {
     let sent = 0
     for (const target of action.targets) {
       if (!valid(ref) || !valid(target.worker) || !canUse(sid) || !canUse(target.worker.sid)) continue
-      if (action.type === 'answer' && (action.scope !== canUse(sid) || action.workerScope !== canUse(target.worker.sid))) continue
+      if (action.type === 'answer' && (action.scope !== canUse(sid) || action.workerScope !== canUse(target.worker.sid, target.task))) continue
       try {
         const allowed = () => (!target.op || !read(ref.mid).some(r => r.type === 'settled' && r.op === target.op)) &&
           valid(ref) && valid(target.worker) && canUse(sid) && canUse(target.worker.sid) &&
-          (action.type !== 'answer' || (action.scope === canUse(sid) && action.workerScope === canUse(target.worker.sid)))
+          (action.type !== 'answer' || (action.scope === canUse(sid) && action.workerScope === canUse(target.worker.sid, target.task)))
         if (allowed() && await send(target, text, allowed)) sent++
       } catch { /* An uncertain delivery must never be retried automatically. */ }
     }

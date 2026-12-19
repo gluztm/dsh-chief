@@ -8,7 +8,7 @@ import { normalizeMemory } from '../memory/memory.js'
 
 export const API = '/api/dsh-chief'
 
-export const BACKEND_BUILD = '3.2.0'
+export const BACKEND_BUILD = '3.3.0'
 
 export const BOARD_VERSION = 1
 
@@ -314,8 +314,23 @@ export function normalizeWriteScopes(raw) {
   const out = []
   for (const item of list) {
     let s = String(item || '').trim().replaceAll('\\', '/')
-    while (s.startsWith('./')) s = s.slice(2)
-    s = s.replace(/\/{2,}/g, '/')
+    if (!s) continue
+    const hadTrailingSlash = s.endsWith('/') && s.length > 1
+    const isWildcard = s === '*' || s === '.'
+    if (!isWildcard) {
+      const segs = []
+      for (const part of s.split('/')) {
+        if (!part || part === '.') continue
+        if (part === '..') {
+          if (segs.length > 0 && segs[segs.length - 1] !== '..') segs.pop()
+          else segs.push('..')
+        } else {
+          segs.push(part)
+        }
+      }
+      s = segs.join('/')
+      if (hadTrailingSlash && s && !s.endsWith('/')) s += '/'
+    }
     if (!s || seen.has(s)) continue
     seen.add(s)
     out.push(s.slice(0, 160))
@@ -328,8 +343,9 @@ function writeScopesOverlap(aRaw, bRaw) {
   const a = String(aRaw || '').trim().replace(/\/+$/, '') || '.'
   const b = String(bRaw || '').trim().replace(/\/+$/, '') || '.'
   if (a === '*' || b === '*' || a === '.' || b === '.') return true
-  if (a === b) return true
-  return b.startsWith(`${a}/`) || a.startsWith(`${b}/`)
+  const left = process.platform === 'win32' ? a.toLowerCase() : a
+  const right = process.platform === 'win32' ? b.toLowerCase() : b
+  return left === right || right.startsWith(left + '/') || left.startsWith(right + '/')
 }
 
 export function detectWriteScopeConflicts(targetTask, allTasks = []) {
@@ -340,7 +356,7 @@ export function detectWriteScopeConflicts(targetTask, allTasks = []) {
   const conflicts = []
   for (const other of Array.isArray(allTasks) ? allTasks : []) {
     if (!other || other.id === target.id) continue
-    const active = other.status === 'doing' || (Number(other.dispatchedAt) > 0 && other.status !== 'done')
+    const active = other.status === 'doing'
     if (!active) continue
     const otherScopes = normalizeWriteScopes(other.writeScopes)
     if (!otherScopes.length) continue
@@ -377,6 +393,7 @@ export function normalizeTask(raw) {
     owner: str(task.owner, ''),
     session: str(task.session, ''),
     subagent: str(task.subagent, '').slice(0, 120),
+    modelRef: str(task.modelRef, '').trim(),
     preset: str(task.preset, '').slice(0, 80),
     dispatchedAt: typeof task.dispatchedAt === 'number' ? task.dispatchedAt : 0,
     intent: str(task.intent, '').slice(0, 600),
@@ -708,6 +725,7 @@ export function summary(board, subagents) {
       priority: task.priority,
       owner: task.owner,
       subagent: task.subagent || '',
+      ...(task.modelRef ? { modelRef: task.modelRef } : {}),
       preset: task.preset || '',
       session: task.session,
       parentId: task.parentId || '',

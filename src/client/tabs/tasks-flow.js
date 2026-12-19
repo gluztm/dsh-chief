@@ -1300,6 +1300,7 @@ export function computeFlowCanvasLayout(flowModel, isLR = false, options = {}) {
  * paired with bottom inline step inspector & consultation drawer.
  */
 export function TaskBeamFlowView({
+  simple = false,
   flowModel,
   board,
   onExplainTask,
@@ -1453,70 +1454,76 @@ export function TaskBeamFlowView({
     : zoom
   const canvasMinH = Math.min(480, Math.max(210, Math.round(svgH * fitScale) + 20))
 
+  const canvasTools = h(
+    'div',
+    { className: 'dnb-flow-canvas-bar' },
+    h(
+      'div',
+      { className: 'dnb-flow-zoom-group', role: 'group', 'aria-label': bi('拓扑方向', 'Flow Direction') },
+      h('button', {
+        type: 'button',
+        className: 'dnb-flow-zoom-btn',
+        'data-active': !isLR ? '1' : '0',
+        'data-cui-tip': bi('竖向时间轴排布，适合窄侧栏阅读', 'Vertical flow layout (ideal for narrow sidebar)'),
+        onClick: () => setIsLR(false),
+      }, bi('竖着排', 'Vertical')),
+      h('button', {
+        type: 'button',
+        className: 'dnb-flow-zoom-btn',
+        'data-active': isLR ? '1' : '0',
+        'data-cui-tip': bi('横向流水线排布，适合大屏总览步骤与分支', 'Horizontal flow layout (ideal for wide view)'),
+        onClick: () => setIsLR(true),
+      }, bi('横着排', 'Horizontal')),
+    ),
+    isLR && rows > 1
+      ? h(
+          'span',
+          {
+            className: 'dnb-flow-serpentine-hint',
+            'data-cui-flow-serpentine': '1',
+            'data-cui-tip': bi(
+              '多行横向流采用 S 形蛇形折返：第 1 行从左到右，第 2 行从右到左，请按折返箭头与右上角 #序号 顺序阅读。',
+              'Multi-row horizontal flow wraps in an S-shape: row 1 left→right, row 2 right→left. Follow turn badges and #step numbers.',
+            ),
+          },
+          bi('S 形折返 · 按 # 顺看', 'S-flow · #1→#N'),
+        )
+      : null,
+    h(
+      'div',
+      { className: 'dnb-flow-zoom-group', role: 'group', 'aria-label': bi('缩放控制', 'Zoom') },
+      h('button', {
+        type: 'button',
+        className: 'dnb-flow-zoom-btn',
+        'data-cui-tip': bi('缩小画布（也可用 Ctrl/Cmd + 滚轮缩放，空白处拖动平移）', 'Zoom out (also Ctrl/Cmd + scroll, drag to pan)'),
+        onClick: () => setZoom(z => Math.max(0.55, +(z - 0.1).toFixed(2))),
+      }, '−'),
+      h('button', {
+        type: 'button',
+        className: 'dnb-flow-zoom-btn',
+        'data-cui-tip': bi('重置画布缩放到 100%', 'Reset zoom to 100%'),
+        onClick: () => setZoom(1),
+      }, `${zoomPct}%`),
+      h('button', {
+        type: 'button',
+        className: 'dnb-flow-zoom-btn',
+        'data-cui-tip': bi('放大画布（也可用 Ctrl/Cmd + 滚轮缩放）', 'Zoom in (also Ctrl/Cmd + scroll)'),
+        onClick: () => setZoom(z => Math.min(1.5, +(z + 0.1).toFixed(2))),
+      }, '+'),
+    ),
+  )
+
   return h(
     'div',
     { className: 'dnb-beam-pipeline' },
     h(
       'div',
       { className: 'dnb-flow-canvas-shell' },
-      h(
-        'div',
-        { className: 'dnb-flow-canvas-bar' },
-        h(
-          'div',
-          { className: 'dnb-flow-zoom-group', role: 'group', 'aria-label': bi('拓扑方向', 'Flow Direction') },
-          h('button', {
-            type: 'button',
-            className: 'dnb-flow-zoom-btn',
-            'data-active': !isLR ? '1' : '0',
-            'data-cui-tip': bi('竖向时间轴排布，适合窄侧栏阅读', 'Vertical flow layout (ideal for narrow sidebar)'),
-            onClick: () => setIsLR(false),
-          }, bi('竖着排', 'Vertical')),
-          h('button', {
-            type: 'button',
-            className: 'dnb-flow-zoom-btn',
-            'data-active': isLR ? '1' : '0',
-            'data-cui-tip': bi('横向流水线排布，适合大屏总览步骤与分支', 'Horizontal flow layout (ideal for wide view)'),
-            onClick: () => setIsLR(true),
-          }, bi('横着排', 'Horizontal')),
-        ),
-        isLR && rows > 1
-          ? h(
-              'span',
-              {
-                className: 'dnb-flow-serpentine-hint',
-                'data-cui-flow-serpentine': '1',
-                'data-cui-tip': bi(
-                  '多行横向流采用 S 形蛇形折返：第 1 行从左到右，第 2 行从右到左，请按折返箭头与右上角 #序号 顺序阅读。',
-                  'Multi-row horizontal flow wraps in an S-shape: row 1 left→right, row 2 right→left. Follow turn badges and #step numbers.',
-                ),
-              },
-              bi('S 形折返 · 按 # 顺看', 'S-flow · #1→#N'),
-            )
-          : null,
-        h(
-          'div',
-          { className: 'dnb-flow-zoom-group', role: 'group', 'aria-label': bi('缩放控制', 'Zoom') },
-          h('button', {
-            type: 'button',
-            className: 'dnb-flow-zoom-btn',
-            'data-cui-tip': bi('缩小画布（也可用 Ctrl/Cmd + 滚轮缩放，空白处拖动平移）', 'Zoom out (also Ctrl/Cmd + scroll, drag to pan)'),
-            onClick: () => setZoom(z => Math.max(0.55, +(z - 0.1).toFixed(2))),
-          }, '−'),
-          h('button', {
-            type: 'button',
-            className: 'dnb-flow-zoom-btn',
-            'data-cui-tip': bi('重置画布缩放到 100%', 'Reset zoom to 100%'),
-            onClick: () => setZoom(1),
-          }, `${zoomPct}%`),
-          h('button', {
-            type: 'button',
-            className: 'dnb-flow-zoom-btn',
-            'data-cui-tip': bi('放大画布（也可用 Ctrl/Cmd + 滚轮缩放）', 'Zoom in (also Ctrl/Cmd + scroll)'),
-            onClick: () => setZoom(z => Math.min(1.5, +(z + 0.1).toFixed(2))),
-          }, '+'),
-        ),
-      ),
+      simple
+        ? h('details', { className: 'cui-home-more' },
+            h('summary', null, bi('调整方向和缩放', 'Direction and zoom')),
+            canvasTools)
+        : canvasTools,
       h(
         'div',
         {

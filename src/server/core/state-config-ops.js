@@ -120,8 +120,7 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     'presenceDnd',
     'advisorEnabled',
     'advisorDefaultModelRef',
-    'advisorModelRef',
-    'advisorThinkingEffort',
+    ...((sid === 'global' || safePatch.advisorScope === 'global') ? ['advisorModelRef', 'advisorThinkingEffort'] : []),
   ])
   const META_CFG_KEYS = new Set([
     'sessionId',
@@ -367,8 +366,8 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
         ws.config.stopped = true
         ws.runtimeGuard.interventionTurns = 0
         ws.controlEpoch = Math.max(1, Number(ws.controlEpoch) || 1) + 1
+        const stopAt = Date.now()
         if (Array.isArray(ws.pendingApprovals)) {
-          const stopAt = Date.now()
           for (const pending of ws.pendingApprovals) {
             if (pending && pending.status === 'pending') {
               pending.status = 'expired'
@@ -378,6 +377,17 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
             }
           }
         }
+        ws.pendingElevation = null
+        if (Array.isArray(ws.suggestions)) {
+          for (const sug of ws.suggestions) {
+            if (sug && sug.status === 'pending') {
+              sug.status = 'dismissed'
+              sug.resolvedAt = stopAt
+              sug.resolvedBy = 'emergency_stop'
+            }
+          }
+        }
+        ws.runtimeGuard.pendingSmartCompact = false
         ws.runtimeGuard.unchangedCount = 0
         ws.runtimeGuard.circuitBroken = false
         ws.runtimeGuard.circuitReason = ''
@@ -646,14 +656,16 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
           }
         }
       }
-      if (allowModelRef && typeof safePatch.advisorModelRef === 'string') {
+      const allowAdvisorSlotWrite = (!isGlobalTarget && safePatch.advisorScope !== 'global')
+        || (isGlobalTarget && (sid === 'global' || safePatch.advisorScope === 'global'))
+      if (allowAdvisorSlotWrite && (allowModelRef || safePatch.advisorScope === 'global') && typeof safePatch.advisorModelRef === 'string') {
         const rawAdvMod = safePatch.advisorModelRef.trim()
         targetCfg.advisorModelRef = (rawAdvMod === ADVISOR_MODEL_NONE || rawAdvMod === 'follow') ? '' : rawAdvMod
         if (!isGlobalTarget && rawAdvMod && rawAdvMod !== ADVISOR_MODEL_NONE && rawAdvMod !== 'follow' && safePatch.advisorDisabled === undefined) {
           targetCfg.advisorDisabled = false
         }
       }
-      if (typeof safePatch.advisorThinkingEffort === 'string') {
+      if (allowAdvisorSlotWrite && typeof safePatch.advisorThinkingEffort === 'string') {
         targetCfg.advisorThinkingEffort = normalizeOptionalThinkingEffort(safePatch.advisorThinkingEffort)
       }
       if (!isGlobalTarget && typeof safePatch.advisorDisabled === 'boolean') {
@@ -908,12 +920,7 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
     }
     // Session permissionMode, intervention, lockedModelEfforts, autoPilot, and explicit modelRef pins NEVER leak globally across new sessions!
     state.config.permissionMode = DEFAULT_CHIEF_PERMISSION_MODE
-    const rawPatchModelRef = typeof safePatch.modelRef === 'string' ? safePatch.modelRef.trim() : undefined
-    const allowGlobalModelRef = Boolean(
-      sid === 'global'
-      || safePatch.modelScope === 'global'
-      || (rawPatchModelRef === '' && !safePatch.advisorDefaultModelRef && rawPatchModelRef !== ADVISOR_MODEL_NONE),
-    )
+    const allowGlobalModelRef = sid === 'global' || safePatch.modelScope === 'global'
     applyPatchTo(state.config, false, false, false, false, false, allowGlobalModelRef, true)
 
     if (normalizedReqPerm) {

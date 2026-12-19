@@ -565,6 +565,7 @@ export async function handleChiefApproval(ctx, req, res) {
       approvalId: typeof body?.id === 'string' ? body.id : '',
       decision: body?.decision === 'approve' ? 'approve' : 'reject',
       reason: typeof body?.reason === 'string' ? body.reason : '',
+      expectedEpoch: Number(body?.expectedEpoch ?? body?.controlEpoch ?? 0) || 0,
     })
     const board = out.ok && sessionId ? boardForSession(boardFileFor(sessionId)) : undefined
     sendJson(res, out.ok ? 200 : 400, board ? { ...out, board } : out)
@@ -664,12 +665,22 @@ export async function handleChiefLink(ctx, req, res) {
     if (op === 'bubble_emergency_stop') {
       const subagents = runtime && typeof runtime.get === 'function' ? runtime.get('subagents') : null
       const agentsSvc = runtime && typeof runtime.get === 'function' ? runtime.get('agents') : null
+      const fence = deps.hostState && deps.hostState.cancelFence
+      const fencedIds = new Set()
+      if (rootA && fence && typeof fence.arm === 'function') {
+        fence.arm(rootA, 'bubble_emergency_stop')
+        fencedIds.add(rootA)
+      }
       let stoppedCount = 0
       if (deps.hostState.activeBubbleRuns instanceof Map) {
         for (const [rKey, run] of [...deps.hostState.activeBubbleRuns.entries()]) {
           if (!run || (run.rootId && run.rootId !== rootA)) continue
           try { run.abortController?.abort() } catch {}
           try { if (typeof run.terminate === 'function') run.terminate() } catch {}
+          if (run.childId && fence && typeof fence.arm === 'function' && !fencedIds.has(run.childId)) {
+            fence.arm(run.childId, 'bubble_emergency_stop')
+            fencedIds.add(run.childId)
+          }
           try {
             if (run.childId && subagents && typeof subagents.interrupt === 'function') {
               subagents.interrupt(run.childId, { kind: 'user' })
@@ -681,6 +692,10 @@ export async function handleChiefLink(ctx, req, res) {
       }
       for (const peer of (dirNow.targets || [])) {
         if (!peer || !peer.id) continue
+        if (fence && typeof fence.arm === 'function' && !fencedIds.has(peer.id)) {
+          fence.arm(peer.id, 'bubble_emergency_stop')
+          fencedIds.add(peer.id)
+        }
         if (peer.kind === 'subagent' && peer.status === 'running') {
           if (subagents && typeof subagents.interrupt === 'function') {
             try {
@@ -709,10 +724,23 @@ export async function handleChiefLink(ctx, req, res) {
       try {
         updateChiefConfig({
           sessionId: rootA,
-          tacticalModes: { intervention: false },
+          emergencyStopIntervention: true,
           byUser: true,
           _fromUiPanel: true,
         })
+      } catch {}
+      try {
+        const jm = deps.hostState && deps.hostState.hostJobsMonitor
+        if (jm && typeof jm.listJobs === 'function' && typeof jm.controlJob === 'function') {
+          for (const job of jm.listJobs(rootA)) {
+            if (job && (job.status === 'running' || job.status === 'stopping')) {
+              try {
+                const kr = await jm.controlJob(rootA, { op: 'kill', jobId: job.jobId })
+                if (kr && kr.ok) stoppedCount += 1
+              } catch {}
+            }
+          }
+        }
       } catch {}
       setBubbleManualLock(rootA, { locked: false, reason: 'emergency_stop' })
       appendChiefAuditLog(rootA, {

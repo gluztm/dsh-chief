@@ -918,6 +918,7 @@ export async function callChiefLlm(deps, callOpts) {
     tactical = null,
     effortOverride = '',
     tierRole = '',
+    callerRole = '',
     stage = '',
     forceAdvisor = false,
     routerEscalation = false,
@@ -930,7 +931,8 @@ export async function callChiefLlm(deps, callOpts) {
   } = safeCallOpts
   if (routerEscalation || escalationEventKey) {
     const escGuard = claimAdvisorEscalation(escalationEventKey, {
-      fromRole: tierRole || 'chief',
+      fromRole: callerRole || (tierRole === 'advisor' && !routerEscalation ? 'advisor' : 'chief'),
+      requireEventKey: Boolean(routerEscalation),
     })
     if (!escGuard.allowed) {
       return {
@@ -1373,7 +1375,7 @@ export async function callChiefLlm(deps, callOpts) {
     }
     const failUsage = attemptLedger.attempts > 0
       ? buildAccumulatedUsage()
-      : { ...extractUsageMetrics(null, promptBasis, ''), outputTokens: 0 }
+      : { inputTokens: 0, outputTokens: 0, estimated: false }
     settleUsage({
       reasonKind,
       modelRef: attemptLedger.lastModelRef || (queue[0] ? queue[0].ref : ''),

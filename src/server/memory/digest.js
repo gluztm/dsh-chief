@@ -459,10 +459,14 @@ function logLines(board, limit) {
 }
 
 function teamTaskLine(task) {
-  const status = task.status === 'in_progress' ? 'doing' : task.status === 'completed' ? 'done' : task.status || 'pending'
-  const owner = task.ownerName ? ' → ' + clamp(task.ownerName, 20) : ''
-  const blocked = (Array.isArray(task.blockedBy) ? task.blockedBy : []).length && task.status !== 'completed'
-    ? ' [等 ' + task.blockedBy.join(',') + ']'
+  const rawSt = String(task.status || '').toLowerCase()
+  const blockedList = Array.isArray(task.blockedBy) ? task.blockedBy : []
+  const effSt = rawSt === 'pending' && (task.ready === false || (blockedList.length > 0 && task.ready !== true)) ? 'blocked' : rawSt
+  const status = effSt === 'in_progress' ? 'doing' : (effSt === 'completed' || effSt === 'done') ? 'done' : effSt || 'pending'
+  const rawOwner = task.ownerName || task.ownerId || task.owner || ''
+  const owner = rawOwner ? ' → ' + clamp(rawOwner, 20) : ''
+  const blocked = blockedList.length && status !== 'done'
+    ? ' [等 ' + blockedList.join(',') + ']'
     : ''
   return '  [' + status + '] ' + clamp(task.id, 12) + ' ' + clamp(task.subject, 60) + owner + blocked
 }
@@ -641,7 +645,9 @@ export function renderDigestParts(board, extras) {
       + '  1. 逢变必记：定目标、拆任务、切换推进(doing)/受阻(blocked)/完成(done)、产出结论或断点时，必须当轮调用 chief_board（graph.plan / task.update / cursor.set / note.write）或 chief_memory 落盘，纯文字口头宣告无效。\n'
       + '  2. 逢协必传：派发子代理、给子代理/主代理/联动窗口传话同步关键发现时，必须调用 chief_board 的 task.dispatch / team.steer / mail.send（务必写明目标代理名，跨会话子代理须带「会话名/子代理名」）；若调用 wait_agent 或等待跨会话回复，切勿无上限干等，超时后先查 mail.inbox 或主动 mail.send 催促对方 lead。\n'
       + '  3. 仅在真正撞墙且确认无解（或用户明确要求记下规矩）时，才调用 chief_board({ action: "bounds.propose", field: "forbidden"|"allowed"|"notes", item: "简明条文", reason: "原因" }) 呈交确认；切勿把日常小问题或开发细节动辄上报成禁止红线。\n'
-      + '  4. 关键关口自主会诊与正向求助（顾问把关）：涉及多文件改动/核心结构改造动刀前（before_edit）、连续两轮排查未突破（stuck）、准备推翻原方案改道（pivot）或宣称复杂任务完工收口前（before_done），务必优先调用 chief_advisor({ stage, question })（亦兼容 chief_board({ action: "chief.consult", stage, question })）获取只读建设性第二意见后再推进或收口；顾问不可用时直接按实证继续绝不阻塞；简单日常问答与单行小修无需调用，切勿把日常小问题或开发细节动辄上报成禁止红线。若遇缺失资源/权限或被过严自定义拦截规则误拦，可调用 chief_advisor({ mode: "request_support", category, title, detail }) 向用户申请放行。'
+      + '  4. 关键关口自主会诊与双通道分工（Chief+Router 控制面 × Advisor 评判面）：\n'
+      + '     · Chief+Router 控制面通道（chief_router）：路由自动送审并综合答复，无需代传。计划前、卡点、交付前用 mode="route" 和 intent="before_plan" / "stuck" / "before_done"，委派请带 taskId，阻断后同任务用 before_done 和 evidence 补证。向助手发起分级协同请示（mode="request"）或申请资源/授权/规则放行（mode="support"），以及顺手回传 Chief+Router 无感问询（mode="reply_inquiry"）；\n'
+      + '     · Advisor 独立只读评判面通道（chief_advisor）：另需独立意见时可在多文件改动前（before_edit）、连续两轮卡点（stuck）、切方案（pivot）或完工收口前（before_done）调 chief_advisor({ stage, question })（亦兼容 chief_board({ action: "chief.consult", stage, question })）获取第二意见，或顺手回传 Advisor 无感核查问询（mode="reply_inquiry"）；顾问不可用时按实证继续，已有阻断须补证复核；切勿把日常小问题或开发细节动辄上报成禁止红线；亦兼容 chief_advisor({ mode: "request_support", category, title, detail })。'
       + (extras && extras.smartCompactActive
         ? '\n  5. 智选压缩协同：当前已启用「智选」无阈值共管（硬阈值不触发）；当完成一个阶段子步、排查收口、或上下文占用接近 35%+ 时，主动调用 chief_board({ action: "context.compact", text: "本阶段关键事实与断点摘要" })，由助手自动抢救归档入本会话档案柜并轻装压缩。'
         : '')

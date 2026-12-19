@@ -209,9 +209,10 @@ export const CSS_CUI_LINEN = `
   .cui-ed-header {
     position: relative;
     flex-shrink: 0;
+    container: ed-header / inline-size;
     background: var(--cui-panel);
     border-bottom: 0.5px solid var(--cui-border);
-    padding: 0 14px;
+    padding: 0 10px;
     z-index: 6;
   }
   .cui-ed-header-top {
@@ -272,11 +273,20 @@ export const CSS_CUI_LINEN = `
   }
 
   /* Top Horizontal Editorial Nav Tabs with 2.5px Terracotta Underline */
+  .cui-ed-nav-row {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 0;
+    width: 100%;
+  }
   .cui-ed-nav-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
     height: 40px;
     display: flex;
     align-items: stretch;
-    gap: 14px;
+    gap: 10px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -284,12 +294,36 @@ export const CSS_CUI_LINEN = `
     display: none;
   }
   .cui-ed-nav-tools {
-    margin-left: auto;
+    margin-left: 0;
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
     flex-shrink: 0;
-    padding-left: 8px;
+    padding-left: 2px;
+  }
+  @container ed-header (max-width: 440px) {
+    .cui-ed-nav-tabs {
+      gap: 7px;
+      height: 36px;
+    }
+    .cui-ed-tab {
+      font-size: 12px;
+      padding: 0 1px;
+      gap: 3px;
+      letter-spacing: 0;
+    }
+    .cui-ed-tab-cnt {
+      font-size: 9.5px;
+      padding: 0 3px;
+    }
+    .cui-ed-nav-tools {
+      gap: 1px;
+      padding-left: 0;
+    }
+    .cui-ed-icon-btn {
+      width: 22px;
+      height: 22px;
+    }
   }
   .cui-ed-tab {
     position: relative;
@@ -312,10 +346,10 @@ export const CSS_CUI_LINEN = `
     color: var(--cui-text);
   }
   .cui-ed-tab:focus-visible {
-    outline: none;
+    outline: 2px solid var(--cui-accent);
+    outline-offset: -2px;
+    border-radius: 4px;
     color: var(--cui-text);
-    text-decoration: underline;
-    text-underline-offset: 4px;
   }
   .cui-ed-tab[data-active="1"] {
     color: var(--cui-text);

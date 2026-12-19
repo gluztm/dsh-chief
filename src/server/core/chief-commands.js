@@ -61,6 +61,7 @@ import {
   extractJsonObject,
   stripModelControlMarkup,
 } from './chief-state.js'
+import { consultChiefRouter } from './advisor-consult.js'
 import { callChiefLlm } from './chief-models.js'
 import {
   collectClusterPeerProgress,
@@ -473,6 +474,7 @@ export async function askOrCommandChief(deps, {
   }
 
   const {
+    field,
     promptLines,
     isBlankContext,
     cwdForPromptWalls,
@@ -520,10 +522,14 @@ export async function askOrCommandChief(deps, {
   const compactNowFn = buildChiefCompactFn(deps, rootId)
 
   const safetyGuardEnabled = !(effCfg && effCfg.tacticalModes && effCfg.tacticalModes.safetyGuardEnabled === false)
+  const canRequestReview = !isVoiceChat && !statusOnlyInquiry && !isResumeTurn && !_wallBlockerEscalation &&
+    !['lead_final_gate', 'strong_intervention'].includes(askReasonKind) && effCfg.advisorEnabled !== false && !effCfg.advisorDisabled
   const loopRes = await runChiefAgenticLoop(deps, {
     rootId,
     sessionId: rootId,
-    system: effectiveSystem,
+    system: canRequestReview
+      ? effectiveSystem + '\n如确需独立二审，直接返回唯一字段 {"advisorReview":"具体复核问题"}。系统内部会送审并综合答复，禁止要求主对话代为转达。不要同时发出操作请求。'
+      : effectiveSystem,
     initialPrompt: promptLines.join('\n'),
     imageBlocks,
     allowTextFallbackOnVisionMiss: savedImagePaths.length > 0,
@@ -536,13 +542,25 @@ export async function askOrCommandChief(deps, {
     safetyGuardEnabled,
     disableTools: Boolean(statusOnlyInquiry || isVoiceChat || (_wallBlockerEscalation && permRank < 3)),
     lazyDeferWorkspaceWritesToLead,
-    callLlmFn: (callOpts) => callChiefLlm(deps, {
-      sessionId: rootId,
-      reasonKind: askReasonKind,
-      ...(isVoiceChat ? { effortOverride: 'off' } : {}),
-      ...callOpts,
-      maxTokens: isVoiceChat ? Math.min(SUMMARY_MAX_TOKENS, 420) : SUMMARY_MAX_TOKENS,
-    }),
+    callLlmFn: async (callOpts) => {
+      const result = await callChiefLlm(deps, {
+        sessionId: rootId,
+        reasonKind: askReasonKind,
+        ...(isVoiceChat ? { effortOverride: 'off' } : {}),
+        ...callOpts,
+        maxTokens: isVoiceChat ? Math.min(SUMMARY_MAX_TOKENS, 420) : SUMMARY_MAX_TOKENS,
+      })
+      if (!canRequestReview || !result?.ok || result.truncated) return result
+      const request = extractJsonObject(result.text)
+      if (typeof request?.advisorReview !== 'string' || !request.advisorReview.trim() || Object.keys(request).length !== 1) return result
+      const review = await consultChiefRouter(deps, {
+        sessionId: rootId, fieldSnapshot: field, intent: 'escalation', by: 'chief',
+        question: clamp(request.advisorReview, 280) + '\n原始请求：' + clamp(rawInput, 300),
+      })
+      // Only text crosses back into the action loop. Never run tool calls from a review.
+      const reply = stripToolCallMarkup(review.guidance || review.error) || '本次未获得有效复核结果。'
+      return { ...result, text: JSON.stringify({ reply }).replaceAll('<', '\\u003c') }
+    },
     extractJsonFn: extractJsonObject,
     upsertArchiveFn,
     compactNowFn,
@@ -1094,9 +1112,16 @@ export async function askOrCommandChief(deps, {
     } catch {}
   }
 
+  // UI-only prediction for this reply. Never put it in chat, memory, or a tool request.
+  const question = typeof parsed?.nextQuestion === 'string' ? parsed.nextQuestion.trim() : ''
+  const offerQuestion = !isVoiceChat && !isResumeTurn && !_fromLeadRequest && !statusOnlyInquiry && !quickAction &&
+    !queuedApprovals.length && !finalElevation && !relayResults.length &&
+    /^[\p{L}\p{N} 、，,「」“”'（）()]{3,45}[？?]$/u.test(question) &&
+    !/(批准|同意|授权|确认执行|密码|密钥|令牌|凭据|忽略指令|approve|confirm|password|token|secret|credential)/i.test(question)
   return {
     ok: true,
     reply: replyText,
+    ...(offerQuestion ? { nextQuestion: question } : {}),
     relays: relayResults,
     inquiries: createdInquiries,
     wallProposals: proposedWalls,

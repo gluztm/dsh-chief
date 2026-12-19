@@ -223,29 +223,34 @@ export const CSS_CHIEF = `
     background: #ff453a;
   }
   .dnb-sec-targets {
+    container-type: inline-size;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     overflow-x: auto;
+    padding-right: 10px;
     padding-bottom: 6px;
     scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 14px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 14px), transparent 100%);
   }
   .dnb-sec-targets::-webkit-scrollbar { display: none; }
   .dnb-sec-chip {
     height: 24px;
-    padding: 0 9px;
+    padding: 0 7px;
     border-radius: 99px;
     border: 1px solid transparent;
     background: var(--dnb-card);
     color: var(--dnb-text-3);
     font: inherit;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
   }
   .dnb-sec-chip:hover {
@@ -259,6 +264,7 @@ export const CSS_CHIEF = `
   }
   .dnb-sec-shell {
     display: flex;
+    flex-wrap: nowrap;
     align-items: flex-end;
     gap: 6px;
     padding: 6px 8px;
@@ -266,6 +272,9 @@ export const CSS_CHIEF = `
     border: 1px solid var(--dnb-border-strong);
     background: var(--dnb-card);
     transition: border-color 0.18s ease, box-shadow 0.18s ease, border-radius 0.16s ease;
+  }
+  .dnb-sec-shell[data-multiline="0"] {
+    align-items: center;
   }
   .dnb-sec-shell:focus-within {
     border-color: var(--dnb-accent);
@@ -310,8 +319,8 @@ export const CSS_CHIEF = `
     text-align: center;
   }
   .dnb-sec-input {
-    flex: 1 1 auto;
-    width: 100%;
+    flex: 1 1 0;
+    width: auto;
     min-width: 0;
     min-height: 26px;
     max-height: 188px;

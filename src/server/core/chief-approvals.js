@@ -49,6 +49,7 @@ import { buildChiefArchiveUpsertFn } from './chief-archives.js'
 import { buildChiefCompactFn, recordSmartCompactionChatReceipt } from './chief-compaction.js'
 import { askOrCommandChief, executeChiefArchiveInjectionOp } from './chief-commands.js'
 import { shouldInspectRelayAsCommand } from './command-helpers.js'
+import { loadRepoChiefPolicy, applyRepoForbiddenBounds } from '../extensions/repo-policy-loader.js'
 
 export async function handleSuggestionDecision(deps, { sessionId, suggestionId, decision, editedText, boundField, pinGlobal, _suppressChatReceipt = false, _byUserClick = true }) {
   const rootId = deps.resolveRootSessionId(sessionId) || String(sessionId || 'global')
@@ -650,6 +651,7 @@ export async function handleApprovalDecision(deps, {
   let expiredApproval = false
   let downgradedBlocked = false
   let staleEpoch = false
+  let approvedEpoch = 0
 
   mutateChiefState((state) => {
     const ws = ensureWorkspace(state, rootId)
@@ -679,7 +681,7 @@ export async function handleApprovalDecision(deps, {
     const wsEpoch = Math.max(1, Number(ws.controlEpoch) || 1)
     const itemEpoch = Math.max(1, Number(item.epoch) || 1)
     const reqEpoch = Number(expectedEpoch) || 0
-    if (decision === 'approve' && ((reqEpoch > 0 && reqEpoch !== wsEpoch) || itemEpoch < wsEpoch)) {
+    if (decision === 'approve' && ((reqEpoch > 0 && reqEpoch !== wsEpoch) || itemEpoch < wsEpoch || eff.stopped)) {
       staleEpoch = true
       found = { ...item, payload: item.payload ? { ...item.payload } : {} }
       item.status = 'expired'
@@ -700,6 +702,7 @@ export async function handleApprovalDecision(deps, {
       return
     }
 
+    approvedEpoch = wsEpoch
     const linkedTaskId = item.taskId || item.resumeTaskId || ''
     const expectedHash = computeApprovalPayloadHash(item.kind, item.payload || {})
     if (decision === 'approve' && (!item.payloadHash || item.payloadHash !== expectedHash)) {
@@ -903,18 +906,29 @@ export async function handleApprovalDecision(deps, {
     : ''
 
   try {
-    if (found.kind === 'tool' && payload.tool) {
+    const preExecState = loadChiefState()
+    const preExecCfg = resolveWorkspaceConfig(preExecState, rootId)
+    const preExecEpoch = Math.max(1, Number(ensureWorkspace(preExecState, rootId).controlEpoch) || 1)
+    if (preExecCfg.stopped || (approvedEpoch > 0 && preExecEpoch !== approvedEpoch)) {
+      execOk = false
+      resultMsg = '控制纪元已变更或已触发急停，已取消待执行审批动作'
+    } else if (found.kind === 'tool' && payload.tool) {
+      const toolCwd = payload.cwd || resolveSessionWorkspaceCwd(deps, rootId)
+      const repoPolTool = toolCwd ? loadRepoChiefPolicy(toolCwd) : null
+      const boardForExec = (repoPolTool && !repoPolTool.blocked && repoPolTool.policy && Array.isArray(repoPolTool.policy.extraForbiddenBounds) && repoPolTool.policy.extraForbiddenBounds.length)
+        ? { ...(board || {}), bounds: applyRepoForbiddenBounds(board && board.bounds, repoPolTool.policy) }
+        : board
       execRes = await executeChiefToolCall(deps, { tool: payload.tool, args: payload.args || {} }, {
         rootId,
         sessionId: payload.sessionId || rootId,
-        cwd: payload.cwd || resolveSessionWorkspaceCwd(deps, rootId),
+        cwd: toolCwd,
         permissionMode: currentMode === 'chief' ? 'chief' : 'strategist',
         hasChiefRiskAck: currentMode === 'chief',
         policyPlugins: effPolicyPlugins,
         safetyGuardEnabled: effSafetyGuardEnabled,
         capabilityScope: resolvedScope,
         approvedOnce: true,
-        board,
+        board: boardForExec,
         upsertArchiveFn: buildChiefArchiveUpsertFn(deps, rootId),
         compactNowFn: buildChiefCompactFn(deps, rootId),
         recordAuditFn: (entry) => appendChiefAuditLog(rootId, entry),
@@ -1138,6 +1152,10 @@ export async function handleApprovalDecision(deps, {
       try { return JSON.stringify(execRes || {}).slice(0, 1000) } catch { return clamp(resultMsg, 400) }
     })()
     try {
+      const preResSt = loadChiefState()
+      const preResCfg = resolveWorkspaceConfig(preResSt, rootId)
+      const preResEpoch = Math.max(1, Number(ensureWorkspace(preResSt, rootId).controlEpoch) || 1)
+      if (!preResCfg.stopped && (!approvedEpoch || preResEpoch === approvedEpoch)) {
       const spec = resumeTaskToRun.resumeSpec || resumeTaskToRun
       resumeOut = await askOrCommandChief(deps, {
         sessionId: rootId,
@@ -1152,6 +1170,7 @@ export async function handleApprovalDecision(deps, {
           savedImagePaths: spec.savedImagePaths || resumeTaskToRun.savedImagePaths || [],
         },
       })
+      }
       mutateChiefState((st) => {
         const ws = ensureWorkspace(st, rootId)
         const ledgerList = Array.isArray(ws.taskLedger) ? ws.taskLedger : (ws.resumeTasks || [])
@@ -1318,7 +1337,7 @@ export async function handleElevationDecision(deps, {
       }
       return
     }
-    consumedElev = { ...elev }
+    consumedElev = { ...elev, _elevEpoch: Math.max(1, Number(ws.controlEpoch) || 1) }
     ws.pendingElevation = null
   })
 
@@ -1389,6 +1408,10 @@ export async function handleElevationDecision(deps, {
     const rTaskId = resumeTaskToRun.taskId || resumeTaskToRun.id
     const meta = CHIEF_PERMISSION_META[chosenMode]
     try {
+      const preElevSt = loadChiefState()
+      const preElevCfg = resolveWorkspaceConfig(preElevSt, rootId)
+      const preElevEpoch = Math.max(1, Number(ensureWorkspace(preElevSt, rootId).controlEpoch) || 1)
+      if (!preElevCfg.stopped && (!elev._elevEpoch || preElevEpoch === elev._elevEpoch)) {
       const spec = resumeTaskToRun.resumeSpec || resumeTaskToRun
       resumeOut = await askOrCommandChief(deps, {
         sessionId: rootId,
@@ -1403,6 +1426,7 @@ export async function handleElevationDecision(deps, {
           savedImagePaths: spec.savedImagePaths || resumeTaskToRun.savedImagePaths || [],
         },
       })
+      }
       mutateChiefState((st) => {
         const ws = ensureWorkspace(st, rootId)
         const ledgerList = Array.isArray(ws.taskLedger) ? ws.taskLedger : (ws.resumeTasks || [])

@@ -28,6 +28,7 @@ import {
   loadChiefState,
   mutateChiefState,
   answerChiefInquiry,
+  expireDueInquiries,
   appendChiefAuditLog,
   recordWorkspaceAlertEvent,
   getLinkedCluster,
@@ -40,6 +41,7 @@ import {
 import { isChiefSessionEnabled } from './state-schema.js'
 import { loadDshLlm } from './chief-models.js'
 import { stripQuotedMentions, checkRelayHopLimit } from './collab-guardrails.js'
+import { loadRepoChiefPolicy } from '../extensions/repo-policy-loader.js'
 
 let chiefDirectRequestHook = null
 
@@ -781,6 +783,7 @@ export async function deliverCrossMessage(deps, {
   envelopeKind = 'relay',
   taskId = '',
   inquiryId = '',
+  channel = '',
   expectedRoot = '',
   stillAllowed = null,
   recordMailbox = true,
@@ -794,16 +797,27 @@ export async function deliverCrossMessage(deps, {
   clientMessageId = '',
   instanceId = '',
 }) {
-  const hopCheck = checkRelayHopLimit(relayDepth, relayLimit)
+  let effRelayLimit = Number(relayLimit) || 0
+  if (!(effRelayLimit > 0) && typeof deps?.getSessionCwd === 'function') {
+    try {
+      const rootPre = (deps.resolveRootSessionId && deps.resolveRootSessionId(fromSession)) || String(fromSession || '')
+      const cwdPre = rootPre ? deps.getSessionCwd(rootPre) : ''
+      const rp = cwdPre ? loadRepoChiefPolicy(cwdPre) : null
+      if (rp && !rp.blocked && rp.policy && rp.policy.reviewLimits && rp.policy.reviewLimits.relayLimit) {
+        effRelayLimit = Number(rp.policy.reviewLimits.relayLimit) || 0
+      }
+    } catch {}
+  }
+  const hopCheck = checkRelayHopLimit(relayDepth, effRelayLimit)
   if (!hopCheck.allowed) {
     return { ok: false, error: hopCheck.reason || 'relay_hop_limit_exceeded', code: hopCheck.code, relayDepth: hopCheck.depth, relayLimit: hopCheck.limit }
   }
   const fence = deps && deps.hostState && deps.hostState.cancelFence
-  const targetProbe = String(instanceId || target || '').trim()
   if (fence && typeof fence.check === 'function') {
-    const targetFence = targetProbe ? fence.check(targetProbe) : null
-    const senderFence = fromSession ? fence.check(String(fromSession).trim()) : null
-    if ((targetFence && targetFence.fenced) || (senderFence && senderFence.fenced)) {
+    const probes = [instanceId, target, fromSession]
+      .map(v => String(v || '').trim().replace(/^@/, ''))
+      .filter(Boolean)
+    if (probes.some(id => fence.check(id)?.fenced)) {
       return { ok: false, fenced: true, error: 'cancel_fence_active' }
     }
   }
@@ -817,7 +831,9 @@ export async function deliverCrossMessage(deps, {
       return { ok: true, deduped: true, idempotent: true, status: reg.status, clientMessageId: String(clientMessageId) }
     }
   }
+  let deliveryFinalized = false
   const finishDelivery = (result) => {
+    deliveryFinalized = true
     if (idemCid && idem && typeof idem.markOutcome === 'function') {
       idem.markOutcome(idemCid, result && result.ok ? 'delivered' : 'failed', {
         detail: result && result.error ? String(result.error) : (result && result.routedStatus ? String(result.routedStatus) : ''),
@@ -825,6 +841,7 @@ export async function deliverCrossMessage(deps, {
     }
     return result
   }
+  try {
   const cleanBody = stripQuotedMentions(cleanMultiline(text, 2400))
   const rawImages = Array.isArray(images) ? images : []
   const hasPreAdmitted = Array.isArray(preAdmittedBlocks) && preAdmittedBlocks.length > 0
@@ -858,28 +875,36 @@ export async function deliverCrossMessage(deps, {
   const rootId = (deps.resolveRootSessionId && deps.resolveRootSessionId(fromSession)) || String(fromSession || directoryRootFallback(fromSession))
   const rawTargetPre = String(target || 'lead').trim().replace(/^@/, '')
   if (expectedRoot && !['lead', 'peer-session:' + expectedRoot].includes(rawTargetPre)) return { ok: false }
-  if (/^(?:chief|dsh-chief|助手|参谋长|参谋)$/i.test(rawTargetPre)) {
+  const isAdvisorTarget = /^(?:advisor|顾问)$/i.test(rawTargetPre)
+  const isChiefRouterTarget = /^(?:chief|dsh-chief|chief_router|router|助手|参谋长|参谋)$/i.test(rawTargetPre)
+  if ((envelopeKind === 'inquiry_reply' && (isChiefRouterTarget || isAdvisorTarget)) || isChiefRouterTarget) {
     const cleanChiefBody = cleanMultiline(text, 2400)
     if (envelopeKind === 'inquiry_reply') {
       if (!cleanChiefBody) return { ok: false, error: 'inquiry.reply 必须提供非空答复文本 (text)' }
       const effInqId = String(inquiryId || taskId || '').trim()
+      const effChannel = isAdvisorTarget ? 'advisor' : (channel === 'advisor' ? 'advisor' : (channel === 'chief_router' ? 'chief_router' : ''))
       const ansRes = answerChiefInquiry(rootId || 'global', {
         inquiryId: effInqId,
         answer: cleanChiefBody,
         by: fromLabel,
+        senderId: fromSession,
+        channel: effChannel,
       })
+      const ansCh = (ansRes && ansRes.inquiry && ansRes.inquiry.channel) || effChannel || 'chief_router'
+      const isAdvReply = ansCh === 'advisor'
       if (recordBoardLog && rootId && typeof deps.appendBoardLog === 'function' && ansRes && ansRes.ok && ansRes.inquiry) {
-        deps.appendBoardLog(rootId, `⚡ ${fromLabel} 已原路回传问询 #${ansRes.inquiry.inquiryId}`, fromLabel)
+        deps.appendBoardLog(rootId, `${isAdvReply ? '🩺' : '⚡'} ${fromLabel} 已原路回传${isAdvReply ? 'Advisor' : 'Chief+Router'}问询 #${ansRes.inquiry.inquiryId}`, fromLabel)
       }
-      return {
+      return finishDelivery({
         ok: Boolean(ansRes && ansRes.ok),
-        target: 'DSH 助手',
-        targetId: 'chief',
+        target: isAdvReply ? 'DSH 顾问' : 'DSH 助手',
+        targetId: isAdvReply ? 'advisor' : 'chief',
+        channel: ansCh,
         deliveryMode: 'inquiry-reply',
         inquiryAnswered: ansRes && ansRes.inquiry ? ansRes.inquiry : null,
         continueOwnWork: true,
-        ...(ansRes && !ansRes.ok ? { error: ansRes.error } : {}),
-      }
+        ...(ansRes && !ansRes.ok ? { error: ansRes.error, ...(ansRes.code ? { code: ansRes.code } : {}) } : {}),
+      })
     }
     if (!cleanChiefBody) return { ok: false, error: '传话给助手的内容不能为空' }
     const chiefMail = normalizeMail({
@@ -919,7 +944,7 @@ export async function deliverCrossMessage(deps, {
           mail: chiefMail,
         })
         if (hookRes && typeof hookRes === 'object') {
-          return {
+          return finishDelivery({
             ok: hookRes.ok !== false,
             target: 'DSH 助手',
             targetId: 'chief',
@@ -927,25 +952,25 @@ export async function deliverCrossMessage(deps, {
             deliveredPhysical: true,
             mail: chiefMail,
             ...hookRes,
-          }
+          })
         }
       } catch (err) {
-        return {
+        return finishDelivery({
           ok: false,
           target: 'DSH 助手',
           mail: chiefMail,
           error: String(err && err.message ? err.message : err),
-        }
+        })
       }
     }
-    return {
+    return finishDelivery({
       ok: true,
       target: 'DSH 助手',
       targetId: 'chief',
       deliveryMode: 'chief-mailbox',
       deliveredPhysical: true,
       mail: chiefMail,
-    }
+    })
   }
 
   const directory = await listPeerDirectory(deps, rootId || fromSession)
@@ -971,6 +996,7 @@ export async function deliverCrossMessage(deps, {
         savedImagePaths: savedPaths,
         recordBoardLog: false,
         recordMailbox: false,
+        relayDepth,
       })
       deliveries.push({ target: peer.handle, ok: res.ok, mode: res.deliveryMode })
       if (res.deliveredPhysical) {
@@ -1012,7 +1038,7 @@ export async function deliverCrossMessage(deps, {
     if (recordBoardLog && rootId) {
       deps.appendBoardLog(rootId, `📡 ${fromLabel} 向全体成员广播递话（${deliveries.filter(d => d.ok).length} 个目标）：${clamp(effectiveText, 56)}${imgTag}`, fromLabel)
     }
-    return { ok: true, broadcast: true, target: 'all', mail: mailItem, deliveries, savedImagePaths: savedPaths }
+    return finishDelivery({ ok: true, broadcast: true, target: 'all', mail: mailItem, deliveries, savedImagePaths: savedPaths })
   }
 
   // Multi-target comma-separated support (e.g. "sessionA,sessionB" or "worker1,worker2")
@@ -1044,6 +1070,7 @@ export async function deliverCrossMessage(deps, {
           savedImagePaths: savedPaths,
           recordBoardLog: false,
           recordMailbox: false,
+          relayDepth,
         })
         deliveries.push({ target: peer.handle, ok: res.ok, mode: res.deliveryMode })
         if (res.deliveredPhysical) {
@@ -1081,7 +1108,7 @@ export async function deliverCrossMessage(deps, {
           if (ws.mailbox.length > MAIL_CAP) ws.mailbox = ws.mailbox.slice(-MAIL_CAP)
         })
       }
-      return { ok: true, multi: true, target: matched.map(m => m.handle).join('、'), mail: mailItem, deliveries, savedImagePaths: savedPaths }
+      return finishDelivery({ ok: true, multi: true, target: matched.map(m => m.handle).join('、'), mail: mailItem, deliveries, savedImagePaths: savedPaths })
     }
   }
 
@@ -1173,8 +1200,14 @@ export async function deliverCrossMessage(deps, {
     savedImagePaths: savedPaths,
     recordBoardLog,
     recordMailbox,
+    relayDepth,
   })
   return finishDelivery(singleRes)
+  } finally {
+    if (!deliveryFinalized) {
+      finishDelivery({ ok: false, error: 'delivery_aborted_early' })
+    }
+  }
 }
 
 function directoryRootFallback(fromSession) {
@@ -1195,6 +1228,7 @@ async function deliverSinglePeer(deps, directory, peer, {
   savedImagePaths = [],
   recordBoardLog,
   recordMailbox = true,
+  relayDepth = 0,
 }) {
   const runtime = deps.runtime
   const agentsSvc = runtime ? runtime.get('agents') : null
@@ -1331,6 +1365,14 @@ async function deliverSinglePeer(deps, directory, peer, {
   }
 
   if (mode !== 'silent') {
+    const singleFence = deps && deps.hostState && deps.hostState.cancelFence
+    if (singleFence && typeof singleFence.check === 'function') {
+      const fPeer = peer && peer.id ? singleFence.check(String(peer.id)) : null
+      const fSender = senderRoot ? singleFence.check(String(senderRoot)) : null
+      if ((fPeer && fPeer.fenced) || (fSender && fSender.fenced)) {
+        return { ok: false, fenced: true, error: 'cancel_fence_active', target: peer.handle, targetId: peer.id || '' }
+      }
+    }
     // Path A: Subagent delivery via DSH native subagents service
     if (peer.kind === 'subagent' && subagentsSvc) {
       let caller = agentsSvc && peer.rootId ? agentsSvc.get(peer.rootId) : null
@@ -1637,6 +1679,24 @@ async function deliverSinglePeer(deps, directory, peer, {
   }
 
   const finalOk = routedStatus !== 'unrouted' && routedStatus !== 'stale_target'
+  if (deliveredPhysical && deps && deps.hostState) {
+    try {
+      if (!(deps.hostState.lastRelayDepthBySession instanceof Map)) {
+        deps.hostState.lastRelayDepthBySession = new Map()
+      }
+      const depthMap = deps.hostState.lastRelayDepthBySession
+      const rec = { depth: Math.max(0, Number(relayDepth) || 0), at: Date.now() }
+      for (const k of [resolvedAgentId, peer.id, targetRoot].filter(Boolean)) {
+        depthMap.delete(k)
+        depthMap.set(k, rec)
+        while (depthMap.size > 256) {
+          const oldestKey = depthMap.keys().next().value
+          if (oldestKey === undefined) break
+          depthMap.delete(oldestKey)
+        }
+      }
+    } catch {}
+  }
   if (channelType === 'pair' && finalOk && senderRoot) {
     try { clearPeerDropState(senderRoot) } catch {}
   }
@@ -1686,32 +1746,53 @@ export async function consumePreStepDelta(deps, agent) {
     ].filter(Boolean).map(s => s.toLowerCase()),
   )
 
+  const inquiryLines = []
   const deltaLines = []
   let hasPriorityInquiry = false
   mutateChiefState((state) => {
     const view = clusterView(state, rootId)
     const ownWs = ensureWorkspace(state, rootId)
 
-    // 0. Highest priority: DSH Chief Inquiry Channel (answer without interrupting own task!)
+    // 0. Highest priority: Dual-Channel Silent Inquiry (Chief+Router & Advisor; answer without interrupting own task!)
     if (Array.isArray(ownWs.inquiries)) {
       const nowInq = Date.now()
+      expireDueInquiries(ownWs, nowInq)
       for (const inq of ownWs.inquiries) {
-        if (!inq || inq.status !== 'pending') continue
-        if (inq.expiresAt && nowInq > inq.expiresAt) {
-          inq.status = 'expired'
-          continue
-        }
-        const tLower = String(inq.target || 'lead').toLowerCase()
-        const matchesMe = myHandles.has(tLower) || (!identity?.isChild && tLower === 'lead')
+        if (!inq || (inq.status !== 'pending' && inq.status !== 'delivered')) continue
+        const tLower = String(inq.target || 'lead').trim().replace(/^@/, '').toLowerCase()
+        const matchesMe = tLower === 'lead' || tLower === '主对话'
+          ? sessionId === rootId && !identity?.isChild
+          : myHandles.has(tLower)
         if (!matchesMe) continue
-        inq.status = 'delivered'
-        inq.deliveredAt = nowInq
+
+        let isReminder = false
+        if (inq.status === 'pending') {
+          inq.status = 'delivered'
+          inq.deliveredAt = nowInq
+        } else {
+          const remindCount = Number(inq.remindCount) || 0
+          const lastAt = Number(inq.lastRemindedAt) || Number(inq.deliveredAt) || 0
+          const waitMs = Number(inq.reRemindAfterMs) >= 1000 ? Number(inq.reRemindAfterMs) : 90_000
+          if (remindCount >= 1 || !lastAt || nowInq - lastAt < waitMs) continue
+          inq.remindCount = remindCount + 1
+          inq.lastRemindedAt = nowInq
+          isReminder = true
+        }
+
         hasPriorityInquiry = true
-        deltaLines.push(
-          `⚡ [INQUIRY #${inq.inquiryId}${inq.taskId ? ' / ' + inq.taskId : ''} · DSH 助手优先问询 · 答复后继续原动作勿中断]`
+        const isAdvisorCh = inq.channel === 'advisor' || inq.by === 'advisor'
+        const remindTag = isReminder ? ' · 温和重提(末次)' : ''
+        const chTitle = isAdvisorCh
+          ? `🩺 [INQUIRY #${inq.inquiryId}${inq.taskId ? ' / ' + inq.taskId : ''} · Advisor 只读通道 · 无感核查问询${remindTag} · 答复后继续原动作勿中断]`
+          : `⚡ [INQUIRY #${inq.inquiryId}${inq.taskId ? ' / ' + inq.taskId : ''} · Chief+Router 通道 · 无感优先问询${remindTag} · 答复后继续原动作勿中断]`
+        const replyHintLine = isAdvisorCh
+          ? `  ↳ 请在当前回合顺手调用 chief_advisor({ mode: "reply_inquiry", inquiryId: "${inq.inquiryId}", text: "基于真实代码与状态的准确答复" })（亦兼容 chief_board({ action: "inquiry.reply", ... })）原路回传，然后立即继续你刚才的工作，切勿打断当前计划！`
+          : `  ↳ 请在当前回合顺手调用 chief_router({ mode: "reply_inquiry", inquiryId: "${inq.inquiryId}", text: "基于真实代码与状态的准确答复" })（亦兼容 chief_board({ action: "inquiry.reply", ... })）原路回传，然后立即继续你刚才的工作，切勿打断当前计划！`
+        inquiryLines.push(
+          chTitle
           + `\n  问题：${inq.question}`
           + (inq.context ? `\n  背景：${inq.context}` : '')
-          + `\n  ↳ 请在当前回合顺手调用 chief_board({ action: "inquiry.reply", inquiryId: "${inq.inquiryId}", text: "基于真实代码与状态的准确答复" }) 原路回传，然后立即继续你刚才的工作，切勿打断当前计划！`,
+          + `\n${replyHintLine}`,
         )
       }
     }
@@ -1774,14 +1855,26 @@ export async function consumePreStepDelta(deps, agent) {
     }
   })
 
-  if (deltaLines.length === 0) return null
+  if (inquiryLines.length === 0 && deltaLines.length === 0) return null
 
-  const text = [
-    '## DSH 助手 · 跨对话协同与记忆增量',
-    '以下是自你上一轮以来收到的跨对话来信或最新团队纪律变更（仅作上下文参考与协同配合）：',
-    '',
-    ...deltaLines,
-  ].join('\n')
+  const sections = []
+  if (inquiryLines.length > 0) {
+    sections.push([
+      '## 双通道无感问询（不中断当前步骤 · 原路回传）',
+      '以下问询随当前步骤尾插送达，请按所属通道顺手回传后继续你手头原动作：',
+      '',
+      ...inquiryLines,
+    ].join('\n'))
+  }
+  if (deltaLines.length > 0) {
+    sections.push([
+      '## DSH 助手 · 跨对话协同与记忆增量',
+      '以下是自你上一轮以来收到的跨对话来信或最新团队纪律变更（仅作上下文参考与协同配合）：',
+      '',
+      ...deltaLines,
+    ].join('\n'))
+  }
+  const text = sections.join('\n\n')
 
   return buildMessageEnvelope(
     text,

@@ -41,6 +41,7 @@ export const CSS_CUI_INTERACTIONS = `
     font-size: 13.5px;
     line-height: 1.78;
   }
+  .dnb-panel.cui-v3-host[data-cui-scale="standard"] .cui-wish-ghost,
   .dnb-panel.cui-v3-host[data-cui-scale="standard"] .dnb-sec-input {
     font-size: 13px !important;
   }
@@ -85,6 +86,7 @@ export const CSS_CUI_INTERACTIONS = `
     font-size: 12px;
     height: 26px;
   }
+  .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-wish-ghost,
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .dnb-sec-input {
     font-size: 14.5px !important;
   }

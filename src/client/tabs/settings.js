@@ -12,6 +12,7 @@ import {
 import {
   store,
   patch,
+  saveUiExperienceMode,
   savePlacementPref,
   openThemeStudio,
   CUI_ALL_PRIMARY_NAV_KEYS,
@@ -28,6 +29,7 @@ import {
   applyScenarioPreset,
   act,
   loadTargets,
+  loadChiefModels,
   retireSubagentsApi,
   runColdCompactApi,
   cuiFormatColdCompactFeedback,
@@ -56,6 +58,7 @@ import { cuiThemeFromSkin } from '../v3/themes.js'
 import { cuiSegClassForTheme } from '../v3/page-chrome.js'
 import { CuiSttSettingsPanel } from '../v3/stt-settings.js'
 import {
+  renderCuiSessionSetup,
   renderCuiNicknameEditorBlock,
   renderCuiLanguageSelectorBlock,
   renderCuiPlacementSelectorBlock,
@@ -75,13 +78,23 @@ export function HandoffTab({ view, themeId = '' }) {
   const isSimpleMode = (view.uiExperienceMode || store.uiExperienceMode || 'simple') !== 'expert'
   const rawSettingsTab = (view && view.settingsSubTab) || 'basics'
   const allowedSettingsTabs = isSimpleMode
-    ? ['basics', 'voice', 'notify', 'safety']
+    ? ['basics', 'preferences']
     : ['basics', 'voice', 'notify', 'maintenance', 'safety']
-  const settingsTab = allowedSettingsTabs.includes(rawSettingsTab) ? rawSettingsTab : 'basics'
+  const settingsTab = isSimpleMode && ['voice', 'notify'].includes(rawSettingsTab)
+    ? 'preferences' : allowedSettingsTabs.includes(rawSettingsTab) ? rawSettingsTab : 'basics'
+  const [saving, setSaving] = React.useState(false)
+  const save = async payload => {
+    if (saving) return
+    setSaving(true)
+    try { await updateSecConfig(payload, { preserveAppearance: true }) } finally { setSaving(false) }
+  }
+  React.useEffect(() => {
+    if (settingsTab === 'basics' && view.sessionId && meta.sessionEnabled !== false) void loadChiefModels()
+  }, [settingsTab, view.sessionId, meta.sessionEnabled])
   const setSettingsTab = next => patch({ settingsSubTab: next })
 
-  const [appearanceOpen, setAppearanceOpen] = React.useState(true)
-  const [presetsOpen, setPresetsOpen] = React.useState(true)
+  const [appearanceOpen, setAppearanceOpen] = React.useState(false)
+  const [presetsOpen, setPresetsOpen] = React.useState(false)
   const [placementOpen, setPlacementOpen] = React.useState(false)
   const [ttsOpen, setTtsOpen] = React.useState(true)
   const [sttOpen, setSttOpen] = React.useState(false)
@@ -125,8 +138,8 @@ export function HandoffTab({ view, themeId = '' }) {
   }, [savedChiefName])
 
   React.useEffect(() => {
-    void loadTargets()
-  }, [view.sessionId])
+    if (!isSimpleMode) void loadTargets()
+  }, [view.sessionId, isSimpleMode])
 
   React.useEffect(() => {
     if (settingsTab !== 'voice') return undefined
@@ -197,66 +210,7 @@ export function HandoffTab({ view, themeId = '' }) {
     ? bi('仅主页面', 'Main Tab Only')
     : (placementMode === 'sidebar' ? bi('仅右侧栏', 'Sidebar Only') : bi('右侧栏 + 主页面', 'Sidebar + Main Tab'))
 
-  const settingsTabs = [
-    { key: 'basics', icon: 'sliders', label: bi('常规', 'Basics'), tip: bi('称呼、语言、场景预设与面板布局', 'Name, language, presets & placement') },
-    { key: 'voice', icon: 'mic', label: bi('语音', 'Voice'), tip: bi('语音播报与开放语音识别引擎', 'TTS playback & Open STT') },
-    { key: 'notify', icon: 'mail', label: bi('通知', 'Alerts'), tip: bi('桌面提醒与手机远程传呼', 'Alerts & remote pager') },
-    ...(!isSimpleMode ? [{ key: 'maintenance', icon: 'refresh', label: bi('维护', 'Upkeep'), tip: bi('上下文压缩、子代理沉淀与自动化设置', 'Context compaction, subagent retire & automation') }] : []),
-    { key: 'safety', icon: 'shield', label: bi('安全', 'Safety'), tip: bi('安全拦截总开关、用量统计与自动托管上限', 'Safety guards, usage & budget cap') },
-  ]
-
-  return h(
-    'div',
-    {
-      className: 'cui-page-wrap',
-      'data-cui-page': 'settings',
-      'data-cui-theme': resolvedTheme,
-      style: { display: 'flex', flexDirection: 'column', gap: 9 },
-    },
-    h(
-      'div',
-      {
-        role: 'tablist',
-        'aria-label': bi('偏好设置分区', 'Settings Sections'),
-        className: `dnb-seg ${cuiSegClassForTheme(resolvedTheme)} cui-settings-seg`,
-        style: { padding: 3, '--cui-settings-cols': settingsTabs.length, '--cui-seg-cols': settingsTabs.length },
-      },
-      settingsTabs.map(t =>
-        h('button', {
-          key: t.key,
-          type: 'button',
-          role: 'tab',
-          'aria-selected': settingsTab === t.key ? 'true' : 'false',
-          className: 'dnb-seg-btn cui-seg-btn',
-          'data-settings-tab': t.key,
-          'data-cui-tip': t.tip,
-          style: { padding: '5px 4px', fontSize: 11.5, whiteSpace: 'nowrap', minWidth: 0 },
-          'data-active': settingsTab === t.key ? '1' : '0',
-          onClick: () => setSettingsTab(t.key),
-        },
-        h(Icon, { name: t.icon, size: 12 }),
-        h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, t.label)),
-      ),
-    ),
-
-    // ---------------- TAB 1: BASICS & LAYOUT ----------------
-    settingsTab === 'basics'
-      ? h(
-          React.Fragment,
-          null,
-          h(
-            AccCard,
-            {
-              open: appearanceOpen,
-              onToggle: () => setAppearanceOpen(v => !v),
-              tone: 'violet',
-              icon: h(Icon, { name: 'sliders', size: 13.5, style: { color: 'var(--dnb-accent)' } }),
-              title: bi('称呼与布局', 'Identity & Layout'),
-              badges: h('span', { className: 'dnb-acc-badge' }, 'v' + EXPECTED_BACKEND_BUILD),
-              preview: `${chiefDisplayName(view)} · ${langSummary}`,
-              bodyStyle: { padding: '8px 11px 10px', display: 'flex', flexDirection: 'column', gap: 10 },
-            },
-      // Chief Name
+  const personalSettings = h(React.Fragment, null,
       renderCuiNicknameEditorBlock({
         variant: 'panel',
         key: 'basics-nickname',
@@ -305,6 +259,95 @@ export function HandoffTab({ view, themeId = '' }) {
         uiLangVal,
         onSelect: k => void updateSecConfig({ uiLang: k }),
       }),
+  )
+  const settingsTabs = isSimpleMode ? [
+    { key: 'basics', label: bi('模型与权限', 'Models & access') },
+    { key: 'preferences', label: bi('偏好', 'Preferences') },
+  ] : [
+    { key: 'basics', icon: 'sliders', label: bi('常规', 'Basics'), tip: bi('模型、权限、称呼与布局', 'Models, permissions, name and layout') },
+    { key: 'voice', icon: 'mic', label: bi('语音', 'Voice'), tip: bi('语音播报与开放语音识别引擎', 'TTS playback & Open STT') },
+    { key: 'notify', icon: 'mail', label: bi('通知', 'Alerts'), tip: bi('桌面提醒与手机远程传呼', 'Alerts & remote pager') },
+    { key: 'maintenance', icon: 'refresh', label: bi('维护', 'Upkeep'), tip: bi('上下文压缩、子代理沉淀与自动化设置', 'Context compaction, subagent retire & automation') },
+    { key: 'safety', icon: 'shield', label: bi('安全', 'Safety'), tip: bi('安全拦截总开关、用量统计与自动托管上限', 'Safety guards, usage & budget cap') },
+  ]
+
+  return h(
+    'div',
+    {
+      className: 'cui-page-wrap',
+      'data-cui-page': 'settings',
+      'data-cui-theme': resolvedTheme,
+      style: { display: 'flex', flexDirection: 'column', gap: 9 },
+    },
+    h(
+      'div',
+      {
+        role: 'tablist',
+        'aria-label': bi('偏好设置分区', 'Settings Sections'),
+        className: `dnb-seg ${cuiSegClassForTheme(resolvedTheme)} cui-settings-seg`,
+        style: { padding: 3, '--cui-settings-cols': settingsTabs.length, '--cui-seg-cols': settingsTabs.length },
+      },
+      settingsTabs.map(t =>
+        h('button', {
+          key: t.key,
+          type: 'button',
+          role: 'tab',
+          'aria-selected': settingsTab === t.key ? 'true' : 'false',
+          className: 'dnb-seg-btn cui-seg-btn',
+          'data-settings-tab': t.key,
+          'data-cui-tip': t.tip,
+          style: { padding: '5px 4px', fontSize: 11.5, whiteSpace: 'nowrap', minWidth: 0 },
+          'data-active': settingsTab === t.key ? '1' : '0',
+          onClick: () => setSettingsTab(t.key),
+        },
+        t.icon && h(Icon, { name: t.icon, size: 12 }),
+        h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, t.label)),
+      ),
+    ),
+
+    settingsTab === 'basics' && renderCuiSessionSetup({ view, simple: isSimpleMode, save, saving,
+      refresh: () => void loadChiefModels(true),
+      confirmAutonomy: () => patch({ chiefRiskModalOpen: true, chiefRiskAgreed: false }),
+    }),
+    settingsTab === 'preferences' && h('div', { className: 'cui-setup' },
+      h('div', { className: 'cui-setup-box' }, personalSettings),
+      h('div', { className: 'cui-setup-box' },
+        h('div', { className: 'cui-setup-title' }, bi('所有对话的提醒', 'Alerts for all chats')),
+        [
+          [bi('需要我处理时通知', 'Notify when needed'), meta.notifyEnabled !== false, async on => {
+            if (on && getNotificationPermissionState() === 'default') setNotifPerm(await requestNotificationPermission())
+            void save({ notifyEnabled: on })
+          }],
+          [bi('提示音', 'Sound'), Boolean(meta.notifySound), on => save({ notifySound: on })],
+          [bi('自动朗读回复', 'Read replies aloud'), Boolean(meta.tts?.enabled && meta.tts?.autoSpeakReplies), on => save({ tts: { autoSpeakReplies: on, ...(on ? { enabled: true } : {}) } })],
+        ].map(([label, checked, onChange]) => h('div', { key: label, className: 'cui-setup-row' },
+          label, h(Switch, { checked, ariaLabel: label, disabled: saving, onChange }))),
+        h('span', { className: 'cui-setup-hint' }, notifPermLabel))),
+    isSimpleMode && h('div', { className: 'cui-setup-row' },
+      h('span', { className: 'cui-setup-hint' }, bi('托管、用量与安全', 'Automation, usage and safety')),
+      h('button', { type: 'button', className: 'cui-btn', onClick: () => {
+        setSettingsTab(rawSettingsTab === 'safety' ? 'safety' : settingsTab === 'preferences' ? 'notify' : 'basics')
+        saveUiExperienceMode('expert')
+      } }, bi('切到专家模式', 'Expert mode'))),
+
+    // ---------------- TAB 1: BASICS & LAYOUT ----------------
+    !isSimpleMode && settingsTab === 'basics'
+      ? h(
+          React.Fragment,
+          null,
+          h(
+            AccCard,
+            {
+              open: appearanceOpen,
+              onToggle: () => setAppearanceOpen(v => !v),
+              tone: 'violet',
+              icon: h(Icon, { name: 'sliders', size: 13.5, style: { color: 'var(--dnb-accent)' } }),
+              title: bi('称呼与布局', 'Identity & Layout'),
+              badges: h('span', { className: 'dnb-acc-badge' }, 'v' + EXPECTED_BACKEND_BUILD),
+              preview: `${chiefDisplayName(view)} · ${langSummary}`,
+              bodyStyle: { padding: '8px 11px 10px', display: 'flex', flexDirection: 'column', gap: 10 },
+            },
+      personalSettings,
     ),
 
     // 2. Scenario Presets (Default Expanded)

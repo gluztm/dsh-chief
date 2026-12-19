@@ -75,11 +75,9 @@ import {
 } from './board-schema.js'
 
 import { createBoardHandoffHelpers } from './board-handoff.js'
-import { tryMirrorTaskToHostTeams } from '../extensions/host-teams-bridge.js'
 
 export function createBoardActions(deps) {
 
-  const agentOf = (...args) => (deps && typeof deps.agentOf === 'function' ? deps.agentOf(...args) : undefined)
   const boardFile = (...args) => deps.boardFile(...args)
   const boardFileFor = (...args) => deps.boardFileFor(...args)
   const boardForSession = (...args) => deps.boardForSession(...args)
@@ -428,6 +426,7 @@ export function createBoardActions(deps) {
         priority: PRIORITIES.includes(args.priority) ? args.priority : 'normal',
         owner: ownerVal,
         subagent: str(args.subagent || args.target, ''),
+        modelRef: str(args.modelRef, '').trim(),
         preset: str(args.preset, ''),
         session,
         intent: clipInto(clips, 'task.intent', str(args.intent, ''), CAP_TASK_INTENT),
@@ -451,15 +450,6 @@ export function createBoardActions(deps) {
         pushLog(board, `⚠️ 写入范围重叠预警：#${task.id} 与 ${writeScopeConflicts.map(c => `#${c.taskId}`).join('、')} 存在写入路径重叠`, by, session)
       }
       const savedBoard = saveBoard(board, file)
-      const activeRtAdd = (deps && deps.hostState && deps.hostState.activeRuntime) || null
-      if (activeRtAdd) {
-        void tryMirrorTaskToHostTeams(
-          activeRtAdd,
-          session ? (agentOf(activeRtAdd, session) || { id: session }) : null,
-          task,
-          'add',
-        ).catch(() => {})
-      }
       return clipped({
         ok: true,
         task,
@@ -533,6 +523,7 @@ export function createBoardActions(deps) {
           if (typeof item.evidence === 'string') existing.evidence = clipInto(clips, 'task.evidence', item.evidence, CAP_TASK_EVIDENCE)
           if (ownerVal) existing.owner = ownerVal.slice(0, 200)
           if (subagentVal) existing.subagent = subagentVal.slice(0, 120)
+          if (typeof item.modelRef === 'string') existing.modelRef = item.modelRef.trim()
           if (typeof item.preset === 'string') existing.preset = item.preset.slice(0, 80)
           if (rawParent || item.parentId === '') existing.parentId = resolvedParent.slice(0, 200)
           if (itemStepId !== undefined) existing.planStepId = itemStepId
@@ -551,6 +542,7 @@ export function createBoardActions(deps) {
             priority: PRIORITIES.includes(item.priority) ? item.priority : 'normal',
             owner: ownerVal,
             subagent: subagentVal,
+            modelRef: str(item.modelRef, '').trim(),
             preset: str(item.preset, ''),
             session,
             intent: clipInto(clips, 'task.intent', str(item.intent, ''), CAP_TASK_INTENT),
@@ -691,6 +683,7 @@ export function createBoardActions(deps) {
         task.subagent = str(args.subagent, '').slice(0, 120)
         if (!args.owner) task.owner = task.subagent
       }
+      if (typeof args.modelRef === 'string') task.modelRef = args.modelRef.trim()
       if (typeof args.preset === 'string') task.preset = str(args.preset, '').slice(0, 80)
       if (typeof args.session === 'string') task.session = str(args.session, '').slice(0, 200)
       if (args.writeScopes !== undefined) {
@@ -720,15 +713,6 @@ export function createBoardActions(deps) {
         if (step) step.done = task.status === 'done'
       }
       const savedBoard = saveBoard(board, file)
-      const activeRtUpd = (deps && deps.hostState && deps.hostState.activeRuntime) || null
-      if (activeRtUpd) {
-        void tryMirrorTaskToHostTeams(
-          activeRtUpd,
-          session ? (agentOf(activeRtUpd, session) || { id: session }) : null,
-          task,
-          'update',
-        ).catch(() => {})
-      }
       return clipped({
         ok: true,
         task,

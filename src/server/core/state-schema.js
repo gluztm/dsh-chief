@@ -199,6 +199,10 @@ export function normalizeAdvisorConsultRecord(raw) {
   const startedAt = Math.max(0, Number(raw.startedAt) || Date.now())
   const finishedAt = Math.max(0, Number(raw.finishedAt) || (status === 'running' ? 0 : startedAt))
   const elapsedMs = Math.max(0, Number(raw.elapsedMs) || (finishedAt > startedAt ? finishedAt - startedAt : 0))
+  const rawVerdict = String(raw.verdict || '').trim().toLowerCase()
+  const verdict = ['approve', 'advise', 'block', 'unverified'].includes(rawVerdict) ? rawVerdict : ''
+  const blocked = Boolean(raw.blocked)
+  const taskId = clamp(raw.taskId || '', 80)
   return {
     id,
     turn,
@@ -207,6 +211,9 @@ export function normalizeAdvisorConsultRecord(raw) {
     modelRef: clamp(raw.modelRef || '', 120),
     modelLabel: clamp(raw.modelLabel || raw.modelRef || '', 64),
     status,
+    ...(verdict ? { verdict } : {}),
+    ...(blocked ? { blocked: true } : {}),
+    ...(taskId ? { taskId } : {}),
     question: clamp(raw.question || '', 300),
     advice: cleanMultiline(raw.advice || '', 2400),
     truncated: Boolean(raw.truncated),
@@ -869,6 +876,7 @@ export function emptyWorkspace() {
     narrative: { hash: '', text: '', at: 0, byModel: '', clusterSig: '', formatRev: '', conciseBrief: false },
     suggestions: [],
     advisorConsults: [],
+    advisorHolds: [],
     inquiries: [],
     chat: [],
     mailbox: [],
@@ -1085,7 +1093,7 @@ export function normalizeSuggestion(raw) {
     title,
     reason: clamp(raw.reason || '', 220),
     target: clamp(raw.target || (kind === 'bound' ? 'bounds' : (kind === 'guard_wall' || kind === 'wall_removal') ? 'guard_walls' : kind === 'support_request' ? 'support' : kind === 'goal_approval' ? 'board' : kind === 'archive_op' ? 'archive' : kind === 'model_effort' ? 'lead' : 'lead'), 64),
-    targetLabel: clamp(raw.targetLabel || raw.target || (kind === 'bound' ? '工作边界' : kind === 'guard_wall' ? '自定义拦截规则' : kind === 'wall_removal' ? '关闭拦截规则申请' : kind === 'support_request' ? '请求支持与放行' : kind === 'goal_approval' ? '目标结项批示' : kind === 'advice' ? '助手建议' : kind === 'archive_op' ? '档案与桌面调配' : kind === 'model_effort' ? '模型思考强度调节' : '主对话'), 40),
+    targetLabel: clamp(raw.targetLabel || raw.target || (kind === 'bound' ? '工作边界' : kind === 'guard_wall' ? '自定义拦截规则' : kind === 'wall_removal' ? '关闭拦截规则申请' : kind === 'support_request' ? '请求支持与放行' : kind === 'goal_approval' ? '目标结项批示' : kind === 'advice' ? '主对话' : kind === 'archive_op' ? '档案与桌面调配' : kind === 'model_effort' ? '模型思考强度调节' : '主对话'), 40),
     mode: ['steer', 'followup', 'silent'].includes(raw.mode) ? raw.mode : (kind === 'advice' ? 'followup' : 'steer'),
     draftText: cleanMultiline(raw.draftText || '', 600),
     evidence: cleanMultiline(raw.evidence || '', 600),
@@ -1104,24 +1112,36 @@ export function normalizeInquiryItem(raw) {
   const question = cleanMultiline(raw.question || raw.text || '', 600)
   if (!question) return null
   const status = ['pending', 'delivered', 'answered', 'expired'].includes(raw.status) ? raw.status : 'pending'
+  const rawCh = String(raw.channel || '').trim().toLowerCase()
+  const rawBy = String(raw.by || '').trim().toLowerCase()
+  const channel = (rawCh === 'advisor' || (!rawCh && rawBy === 'advisor')) ? 'advisor' : 'chief_router'
   const inquiryId = typeof (raw.inquiryId || raw.id) === 'string' && (raw.inquiryId || raw.id)
     ? String(raw.inquiryId || raw.id)
     : nextId('inq')
+  const createdAt = Number(raw.createdAt) || Date.now()
+  const rawRemindMs = Number(raw.reRemindAfterMs)
+  const reRemindAfterMs = Number.isFinite(rawRemindMs) && rawRemindMs >= 1000
+    ? Math.min(600_000, Math.round(rawRemindMs))
+    : 90_000
   return {
     id: inquiryId,
     inquiryId,
+    channel,
     taskId: clamp(raw.taskId || '', 80),
     target: clamp(raw.target || 'lead', 64),
     question,
     context: clamp(raw.context || '', 220),
     answer: cleanMultiline(raw.answer || '', 1200),
     status,
-    by: clamp(raw.by || 'chief', 40),
+    by: clamp(raw.by || (channel === 'advisor' ? 'advisor' : 'chief'), 40),
     answeredBy: clamp(raw.answeredBy || '', 40),
-    createdAt: Number(raw.createdAt) || Date.now(),
+    remindCount: Math.max(0, Math.min(5, Math.round(Number(raw.remindCount) || 0))),
+    lastRemindedAt: Number(raw.lastRemindedAt) || 0,
+    reRemindAfterMs,
+    createdAt,
     deliveredAt: Number(raw.deliveredAt) || 0,
     answeredAt: Number(raw.answeredAt) || 0,
-    expiresAt: Number(raw.expiresAt) || ((Number(raw.createdAt) || Date.now()) + DEFAULT_RESUME_TTL_MS),
+    expiresAt: Number(raw.expiresAt) || (createdAt + DEFAULT_RESUME_TTL_MS),
   }
 }
 
@@ -1182,6 +1202,9 @@ export function normalizeWorkspace(raw) {
     .map(normalizeSuggestion)
     .filter(Boolean)
     .slice(-SUGGESTIONS_CAP * 2)
+  base.advisorHolds = (Array.isArray(src.advisorHolds) ? src.advisorHolds : [])
+    .filter(h => h && typeof h.taskId === 'string' && h.reason && h.consultId)
+    .map(h => ({ taskId: clamp(h.taskId, 128), reason: clamp(h.reason, 400), consultId: clamp(h.consultId, 100), at: Number(h.at) || 0 }))
   base.advisorConsults = (Array.isArray(src.advisorConsults) ? src.advisorConsults : [])
     .map(normalizeAdvisorConsultRecord)
     .filter(Boolean)

@@ -14,6 +14,7 @@ import { API } from '../constants.js'
 import { bi } from '../i18n.js'
 import { useStore, store, patch } from '../store.js'
 import { cancelAdvisorConsultApi } from '../api/chief.js'
+import { compactModelDisplay } from '../utils.js'
 
 const ADVISOR_TAIL_STYLE_ID = 'dsh-chief-advisor-tail-style'
 
@@ -38,6 +39,18 @@ export function ensureAdvisorTailStyle() {
 }
 .cui-adv-tail[data-status="running"] {
   border-color: var(--dnb-accent, #56b4d3);
+}
+.cui-adv-tail[data-verdict="block"] {
+  border-left: 3px solid var(--cui-red, var(--dnb-coral, #ef4444));
+}
+.cui-adv-tail[data-verdict="approve"] {
+  border-left: 3px solid var(--cui-green, var(--dnb-sage, #10b981));
+}
+.cui-adv-tail[data-verdict="advise"] {
+  border-left: 3px solid var(--cui-amber, var(--dnb-amber, #f59e0b));
+}
+.cui-adv-tail[data-verdict="unverified"] {
+  border-left: 3px solid var(--dnb-border-strong, rgba(148, 163, 184, 0.5));
 }
 .cui-adv-tail[data-status="aborted"],
 .cui-adv-tail[data-status="unavailable"] {
@@ -172,8 +185,10 @@ export function buildAdvisorTurnTailModel(consults, turnNum = null, nowMs = Date
       id: rec.id || 'running',
       turn: Number(rec.turn) || 0,
       status: 'running',
-      stageLabel: rec.stageLabel || '顾问复核',
-      modelLabel: rec.modelLabel || rec.modelRef || '顾问模型',
+      stageLabel: rec.stageLabel || '复核检查',
+      modelLabel: rec.modelRef
+        ? compactModelDisplay(rec.modelRef, store.secModelsCatalog, 22).label
+        : (rec.modelLabel || '复核模型'),
       elapsedSec,
       elapsedLabel: fmtAdvClock(elapsedSec),
       showElapsed,
@@ -194,16 +209,30 @@ export function buildAdvisorTurnTailModel(consults, turnNum = null, nowMs = Date
   const elapsedSec = Math.max(0, Math.round((Number(rec.elapsedMs) || 0) / 1000))
   const truncated = Boolean(rec.truncated)
   const imageCount = Number(rec.imageCount) || 0
+  const rawVerdict = String(rec.verdict || '').toLowerCase()
+  const verdict = rec.blocked ? 'block' : (['approve', 'advise', 'block', 'unverified'].includes(rawVerdict) ? rawVerdict : '')
+  const verdictTag = verdict === 'block'
+    ? '复核阻断 · 待补证'
+    : (verdict === 'approve'
+        ? '复核通过'
+        : (verdict === 'advise'
+            ? '复核建议'
+            : (verdict === 'unverified' ? '未明确判定（不推定通过）' : '完成复核')))
   const statusTag = status === 'aborted'
     ? '已打断'
-    : (status === 'unavailable' ? '暂不可用' : (truncated ? '已达单次长度上限（已截断）' : '完成复核'))
+    : (status === 'unavailable' ? '暂不可用' : (truncated ? '已达单次长度上限（已截断）' : verdictTag))
+  const advModelDisp = rec.modelRef
+    ? compactModelDisplay(rec.modelRef, store.secModelsCatalog, 22).label
+    : (rec.modelLabel || '复核模型')
   return {
     visible: true,
     id: rec.id || `${rec.turn || 0}-${status}`,
     turn: Number(rec.turn) || 0,
     status,
-    stageLabel: rec.stageLabel || '顾问复核',
-    modelLabel: rec.modelLabel || rec.modelRef || '顾问模型',
+    verdict,
+    blocked: Boolean(rec.blocked || verdict === 'block'),
+    stageLabel: rec.stageLabel || '复核检查',
+    modelLabel: advModelDisp,
     elapsedSec,
     elapsedLabel: elapsedSec > 0 ? fmtAdvClock(elapsedSec) : '',
     showElapsed: false,
@@ -213,7 +242,7 @@ export function buildAdvisorTurnTailModel(consults, turnNum = null, nowMs = Date
     imageCount,
     advice: String(rec.advice || '').trim(),
     statusTag,
-    headline: `🩺 ${rec.stageLabel || '顾问复核'} · ${rec.modelLabel || rec.modelRef || '顾问'} · ${statusTag}${elapsedSec > 0 ? ` (${fmtAdvClock(elapsedSec)})` : ''}`,
+    headline: `🩺 ${rec.stageLabel || '复核检查'} · ${advModelDisp} · ${statusTag}${elapsedSec > 0 ? ` (${fmtAdvClock(elapsedSec)})` : ''}`,
     longWaitTip: truncated ? '仅截取了上限内的关键建议，主模型可按需针对未完部分继续追问。' : '',
   }
 }
@@ -225,8 +254,9 @@ function _advTailSnapshotSig(val) {
   if (!val || typeof val !== 'object') return ''
   const hist = Array.isArray(val.history) ? val.history : []
   const last = hist.length > 0 ? hist[hist.length - 1] : null
+  const holds = Array.isArray(val.holds) ? val.holds : []
   const act = val.active && typeof val.active === 'object' ? val.active : null
-  return `${val.enabled === false ? 0 : 1}|${act ? `${act.id}:${act.status}:${act.startedAt || ''}` : '-'}|${hist.length}|${last ? `${last.id}:${last.status}:${last.truncated ? 1 : 0}` : '-'}`
+  return `${val.enabled === false ? 0 : 1}|${act ? `${act.id}:${act.status}:${act.startedAt || ''}` : '-'}|${hist.length}|${last ? `${last.id}:${last.status}:${last.verdict || ''}:${last.blocked ? 1 : 0}:${last.truncated ? 1 : 0}` : '-'}|h${holds.length}`
 }
 
 function _advTailGetEntry(sid) {
@@ -447,6 +477,7 @@ export function AdvisorTurnTail(props) {
       'data-cui-advisor-tail': '1',
       ...(variant === 'panel' ? { 'data-variant': 'panel', 'data-cui-advisor-panel-bar': '1' } : {}),
       'data-status': model.status,
+      ...(model.verdict ? { 'data-verdict': model.verdict } : {}),
       'data-turn': String(model.turn || ''),
     },
     h(

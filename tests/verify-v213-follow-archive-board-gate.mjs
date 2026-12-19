@@ -101,6 +101,14 @@ try {
   )
 
   // =========================================================================
+  stateMod.updateChiefConfig({ sessionId: 'sess-g1-a', modelScope: 'global', modelRef: 'provider/team-default' })
+  const inherited = () => stateMod.resolveWorkspaceConfig(stateMod.loadChiefState(), 'sess-g1-b').modelRef
+  assert.equal(inherited(), 'provider/team-default')
+  stateMod.updateChiefConfig({ sessionId: 'sess-g1-a', modelRef: '' })
+  assert.equal(inherited(), 'provider/team-default', 'G1: follow in one chat must not clear the global model')
+  stateMod.updateChiefConfig({ sessionId: 'sess-g1-a', modelScope: 'global', modelRef: '' })
+  assert.equal(inherited(), '')
+
   // G2: Archive tolerance (`summary + points`) & chief-review sessionArchives split
   // =========================================================================
   const archTarget = { rootSessionId: 'sess-g2', vaultScope: 'session', cwd: tmpRoot }

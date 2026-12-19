@@ -1377,7 +1377,10 @@ export async function handleLeadDirectRequestToChief(deps, {
 export {
   ADVISOR_CONSULT_STAGES,
   ADVISOR_CONSULT_SYSTEM,
+  CHIEF_ROUTER_SYSTEM,
   consultChiefAdvisor,
+  consultChiefRouter,
+  enqueueAdvisorInquiry,
   cancelActiveAdvisorConsult,
   abortConsultOnUserMessage,
   getAdvisorConsultState,

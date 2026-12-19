@@ -319,11 +319,10 @@ export function CuiMissionBanner({ view, board = null }) {
     textAlign: 'center',
   }
 
-  return h(
-    'div',
-    {
+  return h('details', { className: 'cui-notice', 'data-cui-mission-claim-banner': '1', key: primary.id },
+    h('summary', null, bi('继续上次的任务', 'Resume previous work')),
+    h('div', {
       className: 'cui-banner',
-      'data-cui-mission-claim-banner': '1',
       style: {
         margin: '6px 10px 0',
         padding: '10px 12px',
@@ -420,7 +419,7 @@ export function CuiMissionBanner({ view, board = null }) {
         onClick: () => dismissMissionClaim(sid, primary.id),
       }, bi('暂不接入', 'Not now')),
     ),
-  )
+  ))
 }
 
 export function CuiMissionSwapModal({ view }) {
@@ -825,7 +824,7 @@ export function CuiMissionCommandRoom({ view, themeId = '', onBackToWorkbench, o
     h(
       'div',
       { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
-      h(
+      catalog.length > 0 && h(
         'div',
         { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
         ['all', 'active', ...(hasPaused ? ['paused'] : []), 'completed', ...(hasArchived ? ['archived'] : [])].map(k =>
@@ -997,7 +996,7 @@ export function CuiMissionCommandRoom({ view, themeId = '', onBackToWorkbench, o
             catalog.length ? bi('这个分类下没有任务线', 'No matching task lines') : bi('还没有任务线', 'No task lines yet')),
           h('div', { style: { fontSize: 11.5, lineHeight: 1.55, color: 'var(--dnb-text-2)' } },
             catalog.length ? bi('切换上方分类，查看其他任务线。', 'Select a different filter above.') : bi(
-              '一个长期项目聊久了变慢时，用任务线可以把当前进度打包带进新对话继续，不用重复交代背景。点上方「＋ 新建」或将下方普通对话纳入即可开始。',
+              '任务线能把进度带到新对话，不用重讲背景。点「新建」开始，或从下方选一个已有对话。',
               'When a long project chat gets heavy, a Task Line carries your progress into a new chat without re-explaining context. Click "+ New" above or attach a chat below.',
             )),
         )

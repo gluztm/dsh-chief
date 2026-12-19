@@ -144,6 +144,7 @@ export function applySecView(viewData) {
       stt: cfg.stt !== undefined ? cfg.stt : (prevMeta.stt || null),
       missionMeta: viewData.missionMeta !== undefined ? viewData.missionMeta : (prevMeta.missionMeta || null),
       receipts: viewData.receipts !== undefined ? viewData.receipts : (prevMeta.receipts || null),
+      controlEpoch: viewData.controlEpoch !== undefined ? (Number(viewData.controlEpoch) || 1) : (Number(prevMeta.controlEpoch) || 1),
       remotePager: cfg.remotePager !== undefined ? cfg.remotePager : (prevMeta.remotePager || null),
       uiLang: nextUiLang,
       managedBudgetMaxCalls: cfg.managedBudgetMaxCalls !== undefined ? cfg.managedBudgetMaxCalls : (prevMeta.managedBudgetMaxCalls ?? 30),
@@ -245,9 +246,15 @@ export function applySecView(viewData) {
 }
 
 
+const viewPolls = { snapshot: { issued: 0, applied: 0 }, 'chief/view': { issued: 0, applied: 0 } }
+
 export async function call(path, init) {
   const cleanPath = String(path || '').split('?')[0]
   const reqSessionId = extractRequestSessionId(path, init)
+  const reqEpoch = Number(store.sessionEpoch || 0)
+  const isPollPath = Object.hasOwn(viewPolls, cleanPath) && (cleanPath === 'chief/view' || !init?.method || init.method === 'GET')
+  const poll = isPollPath ? viewPolls[cleanPath] : null
+  const sequence = poll ? ++poll.issued : 0
   const response = await fetch(API + '/' + path, {
     cache: 'no-store',
     credentials: 'same-origin',
@@ -263,7 +270,9 @@ export async function call(path, init) {
   }
   const curSessionId = String(store.sessionId || '').trim()
   const sessionMatches = reqSessionId === curSessionId
-  if (!sessionMatches && (cleanPath === 'snapshot' || cleanPath === 'chief/view')) {
+  const epochMatches = reqEpoch === Number(store.sessionEpoch || 0)
+  if ((!sessionMatches || !epochMatches) && (cleanPath === 'snapshot' || cleanPath === 'chief/view')) {
+    if (!epochMatches) return null
     if (!response.ok || (value && value.ok === false)) {
       const err = new Error((value && value.error) || ('HTTP ' + response.status))
       err.status = response.status
@@ -272,12 +281,25 @@ export async function call(path, init) {
     }
     return null
   }
-  if (value && value.board) patch({ board: value.board })
-  if (value && Array.isArray(value.subagents)) patch({ subagents: value.subagents })
-  if (value && value.agentIdentity) patch({ agentIdentity: value.agentIdentity })
-  if (value && value.boundaries) patch({ boundaries: value.boundaries })
-  if (value && Array.isArray(value.guardWalls)) patch({ guardWalls: value.guardWalls })
-  if (value && (value.chiefMeta || value.hostCompat)) {
+  if (!epochMatches) {
+    if (!response.ok || (value && value.ok === false)) {
+      const err = new Error((value && value.error) || ('HTTP ' + response.status))
+      err.status = response.status
+      err.payload = value
+      throw err
+    }
+    return value
+  }
+  if (poll && response.ok && value && value.ok !== false) {
+    if (sequence < poll.applied) return null
+    poll.applied = sequence
+  }
+  if (sessionMatches && value && value.board) patch({ board: value.board })
+  if (sessionMatches && value && Array.isArray(value.subagents)) patch({ subagents: value.subagents })
+  if (sessionMatches && value && value.agentIdentity) patch({ agentIdentity: value.agentIdentity })
+  if (sessionMatches && value && value.boundaries) patch({ boundaries: value.boundaries })
+  if (sessionMatches && value && Array.isArray(value.guardWalls)) patch({ guardWalls: value.guardWalls })
+  if (sessionMatches && value && (value.chiefMeta || value.hostCompat)) {
     const patchObj = {}
     if (value.chiefMeta) {
       const prevMeta = store.chiefMeta || {}
@@ -340,10 +362,10 @@ export async function call(path, init) {
         : {}),
     })
   }
-  if (value && Array.isArray(value.deskItems)) {
+  if (sessionMatches && value && Array.isArray(value.deskItems)) {
     patch({ archiveDeskItems: value.deskItems, archiveDeskLoaded: true })
   }
-  if (value && value.archives && Array.isArray(value.archives.items) && apiBridge.applyArchiveHeaders) apiBridge.applyArchiveHeaders(value.archives)
+  if (sessionMatches && value && value.archives && Array.isArray(value.archives.items) && apiBridge.applyArchiveHeaders) apiBridge.applyArchiveHeaders(value.archives)
   if (sessionMatches && value.view) applySecView(value.view)
   if (!response.ok || (value && value.ok === false)) {
     const err = new Error((value && value.error) || ('HTTP ' + response.status))

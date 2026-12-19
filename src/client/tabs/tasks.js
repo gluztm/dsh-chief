@@ -20,6 +20,7 @@ import { CuiPageLeadBand } from '../v3/page-chrome.js'
 import { isTrulyBlockedTask } from '../v3/blocker-bar.js'
 
 export function TasksTab({ board, view = null, themeId = '' }) {
+  const simple = (view?.uiExperienceMode || store.uiExperienceMode || 'simple') !== 'expert'
   const resolvedTheme = themeId || cuiThemeFromSkin((view && view.uiSkin) || store.uiSkin || 'glass')
   const allTasks = (board && Array.isArray(board.tasks)) ? board.tasks.filter(Boolean) : []
   const filterAgent = store.filterAgent || ''
@@ -164,7 +165,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
         className: 'dnb-board-card',
         title: bi('任务关系图', 'Work Map'),
         headTitle: boardCollapsed ? bi('展开任务关系图', 'Expand Work Map') : bi('收起任务关系图', 'Collapse Work Map'),
-        headerExtra: flowStages.length > 0
+        headerExtra: (!simple || boardCollapsed) && flowStages.length > 0
           ? h(
               'div',
               {
@@ -196,7 +197,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
                 : null,
             )
           : null,
-        count: [planSteps.length > 0 ? bi(`计划 ${planDoneCount}/${planSteps.length} 步`, `${planDoneCount}/${planSteps.length} steps`) : '', taskCountLabel].filter(Boolean).join(' · '),
+        count: simple && !boardCollapsed ? null : [planSteps.length > 0 ? bi(`计划 ${planDoneCount}/${planSteps.length} 步`, `${planDoneCount}/${planSteps.length} steps`) : '', taskCountLabel].filter(Boolean).join(' · '),
         badges: runningAgentsCount > 0
           ? h('span', {
               className: 'dnb-acc-badge',
@@ -266,7 +267,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
             h(
               'div',
               { className: 'dnb-text-filter-bar' },
-              STATUS_FILTERS.map(f =>
+              STATUS_FILTERS.filter(f => !simple || f.count || f.key === statusFilter || f.key === 'all').map(f =>
                 h(
                   'button',
                   {
@@ -303,6 +304,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
         : null,
 
       h(TaskBeamFlowView, {
+        simple,
         flowModel,
         board,
         onExplainTask: t => explainTaskMeaning(t, board),

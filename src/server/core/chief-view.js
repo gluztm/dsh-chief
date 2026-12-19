@@ -41,7 +41,8 @@ import { collectClusterPeerProgress, listPeerDirectory, computeBubbleState } fro
 import { evaluateColdResumeStateSync } from '../extensions/hygiene-cold-compact.js'
 import { computeSubagentRetirementStatus } from '../extensions/hygiene-subagent-retire.js'
 import { loadRepoChiefPolicy } from '../extensions/repo-policy-loader.js'
-import { evaluateSubagentTeamHealth } from '../extensions/host-teams-bridge.js'
+import { readHostTeamTasks, readHostTeamTasksAsync, evaluateSubagentTeamHealth } from '../extensions/host-teams-bridge.js'
+import { redactSecretString } from '../extensions/portability-redactor.js'
 import { collectLiveConversationsDigest } from './turn-digest.js'
 
 let idleAutoPilotHook = null
@@ -743,17 +744,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
   let hostTeamSummary = null
   try {
     const rt = (deps && (deps.runtime || (deps.hostState && deps.hostState.activeRuntime))) || null
-    let rawTeamTasks = []
-    if (rootId && rootId !== 'global') {
-      if (deps && typeof deps.fetchTeamTasks === 'function') {
-        rawTeamTasks = await Promise.resolve(deps.fetchTeamTasks(rootId)).catch(() => [])
-      } else if (rt && typeof rt.get === 'function') {
-        const svc = rt.get('agentTeams')
-        if (svc && typeof svc.listTasks === 'function') {
-          rawTeamTasks = await Promise.resolve(svc.listTasks({ id: rootId })).catch(() => [])
-        }
-      }
-    }
+    const rawTeamTasks = await readHostTeamTasksAsync(rt, rootId)
     const subagents = (deps && typeof deps.getSubagentRoster === 'function' && rootId && rootId !== 'global')
       ? deps.getSubagentRoster(rootId, progressBoard)
       : []
@@ -762,6 +753,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
       teamTasks: rawTeamTasks || [],
       boardTasks: progressTasks,
       runtime: rt,
+      teamAvailable: Array.isArray(rawTeamTasks),
     })
   } catch {}
   const extBus = deps && deps.hostState && deps.hostState.extensionBus
@@ -826,13 +818,31 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     flippedPrecipitatedIds: (riverWs.flippedPrecipitatedIds || []).slice(),
     runtimeGuard: { ...ownWs.runtimeGuard },
     chiefRiskAck: ownWs.chiefRiskAck ? { ...ownWs.chiefRiskAck } : null,
-    pendingApprovals: (Array.isArray(ownWs.pendingApprovals) ? ownWs.pendingApprovals : []).slice(-15).reverse(),
+    controlEpoch: Math.max(1, Number(ownWs.controlEpoch) || 1),
+    pendingApprovals: (Array.isArray(ownWs.pendingApprovals) ? ownWs.pendingApprovals : []).slice(-15).reverse().map((apr) => {
+      if (!apr || typeof apr !== 'object') return apr
+      const { payload: _omitPayload, ...safeApr } = apr
+      if (typeof safeApr.title === 'string') safeApr.title = redactSecretString(safeApr.title)
+      if (typeof safeApr.reason === 'string') safeApr.reason = redactSecretString(safeApr.reason)
+      if (typeof safeApr.target === 'string') safeApr.target = redactSecretString(safeApr.target)
+      if (typeof safeApr.operation === 'string') safeApr.operation = redactSecretString(safeApr.operation)
+      if (typeof safeApr.resultMessage === 'string') safeApr.resultMessage = redactSecretString(safeApr.resultMessage)
+      return safeApr
+    }),
     pendingElevation: ownWs.pendingElevation ? { ...ownWs.pendingElevation } : null,
     taskLedger: (Array.isArray(ownWs.taskLedger) ? ownWs.taskLedger : []).slice(-15).reverse(),
     inquiries: (Array.isArray(ownWs.inquiries) ? ownWs.inquiries : []).slice(-12).reverse(),
     guardWalls: listGuardWalls({ cwd: wsCwd }),
     activeWork: getChiefActiveWork(rootId),
     advisorConsults: getAdvisorConsultState(rootId),
+    advisorHolds: (Array.isArray(ownWs.advisorHolds) ? ownWs.advisorHolds : [])
+      .filter(h => h && h.consultId && h.reason)
+      .map(h => ({
+        taskId: clamp(String(h.taskId || ''), 80),
+        consultId: clamp(String(h.consultId || ''), 80),
+        reason: redactSecretString(clamp(String(h.reason || ''), 260)),
+        at: Number(h.at) || 0,
+      })),
     llmLedger: summarizeLlmLedger(ownWs.llmLedger, effectiveConfig),
     repoPolicy: repoPolicyRes && repoPolicyRes.present ? repoPolicyRes : null,
     boardProgressStatus,

@@ -1,3 +1,4 @@
+import { readHostTeamTasks } from '../extensions/host-teams-bridge.js'
 /**
  * subagent-runtime.js
  *
@@ -376,6 +377,7 @@ export function createSubagentRuntime(deps) {
   }
 
   /** Refresh and cache the subagent tree for a root session. */
+  const rosterRequests = new Map()
   async function refreshSubagentTree(runtime, sessionId, board) {
     const rt = runtime || deps.hostState.activeRuntime
     const rootId = resolveRootSessionId(sessionId)
@@ -384,7 +386,15 @@ export function createSubagentRuntime(deps) {
       const subagents = rt.get('subagents')
       const agents = rt.get('agents')
       if (subagents && typeof subagents.listDescendants === 'function') {
-        const entries = await subagents.listDescendants(rootId)
+        const request = {}
+        rosterRequests.set(rootId, request)
+        let entries
+        try {
+          entries = await subagents.listDescendants(rootId)
+          if (rosterRequests.get(rootId) !== request) return getSubagentRoster(rt, rootId, board)
+        } finally {
+          if (rosterRequests.get(rootId) === request) rosterRequests.delete(rootId)
+        }
         if (Array.isArray(entries)) {
           const rows = [
             {
@@ -1394,14 +1404,23 @@ export function createSubagentRuntime(deps) {
       getAttachments: () => safe(() => (rt && typeof rt.get === 'function' ? rt.get('attachments') : null), null),
       getSessionCwd: (sid) => getSessionCwd(rt, sid),
       receipts: deps.receipts,
-      decisionScope: (sid) => {
-        const cfg = resolveWorkspaceConfig(loadChiefState(), sid)
+      decisionScope: (sid, taskId = '') => {
+        const st = loadChiefState()
+        const cfg = resolveWorkspaceConfig(st, sid)
         if (!cfg.sessionEnabled || cfg.stopped || cfg.paceMode === 'stopped' || deps.isRetiredSession?.(sid)) return ''
+        const rootSid = resolveRootSessionId(sid) || sid
+        const ws = (st && st.workspaces && (st.workspaces[rootSid] || st.workspaces[sid])) || null
+        const controlEpoch = Math.max(1, Number(ws && ws.controlEpoch) || 1)
+        const policyPlugins = Array.isArray(cfg.policyPlugins) ? [...cfg.policyPlugins].map(String).sort() : []
+        const strictVerify = Boolean(cfg.tacticalModes && cfg.tacticalModes.strictVerify)
         const cwd = getSessionCwd(rt, sid)
         const board = boardForSession(boardFileFor(sid))
         const walls = listGuardWalls({ cwd }).filter(w => w.activeNow)
-        return createHash('sha256').update(JSON.stringify([cwd, board?.bounds, walls,
-          cfg.permissionMode, cfg.runMode, cfg.globalSafetyGuardEnabled, cfg.sessionSafetyGuardEnabled])).digest('hex')
+        const task = taskId && board?.tasks?.find(t => t.id === taskId)
+        const writeDomain = taskId && (task?.writeScopes?.length ? [...task.writeScopes].sort() : { sid, taskId })
+        return createHash('sha256').update(JSON.stringify([cwd, board?.bounds, walls, ...(taskId ? [writeDomain] : []),
+          cfg.permissionMode, cfg.runMode, cfg.globalSafetyGuardEnabled, cfg.sessionSafetyGuardEnabled,
+          controlEpoch, policyPlugins, strictVerify])).digest('hex')
       },
       getAgentStatus(sid) {
         const agents = rt && typeof rt.get === 'function' ? rt.get('agents') : null
@@ -1436,12 +1455,7 @@ export function createSubagentRuntime(deps) {
       resolveAgentIdentity,
       refreshSubagentTree,
       getSubagentRoster: (sid, b) => getSubagentRoster(rt, sid, b),
-      fetchTeamTasks: (agentOrSid) => fetchTeamTasks(
-        rt,
-        typeof agentOrSid === 'string'
-          ? (agentOf(rt, agentOrSid) || (agentOrSid ? { id: agentOrSid } : null))
-          : agentOrSid,
-      ),
+      fetchTeamTasks: agent => fetchTeamTasks(rt, agent),
       transcriptTimes,
       boardForSession,
       boardFileFor,
@@ -1490,7 +1504,24 @@ export function createSubagentRuntime(deps) {
             const leadAg = agents && typeof agents.get === 'function' ? agents.get(targetSid) : null
             if (subagents && typeof subagents.resolveName === 'function' && leadAg) {
               try {
-                resolvedAgentId = await subagents.resolveName(leadAg, targetKey, new AbortController().signal)
+                const maybeId = await subagents.resolveName(leadAg, targetKey, new AbortController().signal)
+                if (maybeId) {
+                  const hasLive = Boolean(agents && typeof agents.get === 'function' && agents.get(maybeId))
+                  let inTree = false
+                  let descCount = 0
+                  if (!hasLive && typeof subagents.listDescendants === 'function') {
+                    try {
+                      const descs = await subagents.listDescendants(rootKey, new AbortController().signal)
+                      if (Array.isArray(descs)) {
+                        descCount = descs.length
+                        inTree = descs.some(d => d && String(d.id) === String(maybeId))
+                      }
+                    } catch {}
+                  }
+                  if (hasLive || inTree || (String(maybeId) !== targetKey && descCount === 0)) {
+                    resolvedAgentId = String(maybeId)
+                  }
+                }
               } catch {}
             }
             if (!resolvedAgentId) {
@@ -1801,6 +1832,95 @@ export function createSubagentRuntime(deps) {
     return null
   }
 
+  // startActivation bypasses dsh-tool-subagent. Resolve the host policy on every new child.
+  function childAgentOptions(rt, parent, modelRef, effort) {
+    const settings = rt.get('subagentModelSelection')
+    let allowed
+    if (typeof settings?.allowedRoutes === 'function') {
+      allowed = settings.allowedRoutes()
+    } else {
+      const projections = rt.get('sessionProjections')
+      if (parent.session && typeof projections?.stateOf === 'function') {
+        allowed = projections.stateOf(parent.session, 'subagentModelSelectionPolicy') ?? undefined
+      } else if (settings && typeof settings.defaultRoute !== 'function') {
+        throw new Error('无法读取宿主的子代理模型策略，请检查 DSH 设置')
+      }
+    }
+    const valid = route => typeof route?.provider === 'string' && route.provider.trim() &&
+      typeof route.model === 'string' && route.model.trim()
+    const matches = (a, b) => a.provider === b?.provider && a.model === b?.model
+    if (allowed !== undefined && (!Array.isArray(allowed) || !allowed.length || !allowed.every(valid))) {
+      throw new Error('宿主的子代理模型白名单无效')
+    }
+    const ref = String(modelRef ?? '').trim()
+    let route
+    if (ref) {
+      const slash = ref.indexOf('/')
+      if (slash < 1) throw new Error('子代理模型需要 provider/model 格式')
+      route = { provider: ref.slice(0, slash), model: ref.slice(slash + 1) }
+    } else {
+      route = settings?.defaultRoute?.()
+    }
+    const current = () => parent.model?.current?.() ?? parent.options
+    if (route === undefined && allowed) {
+      route = allowed.length === 1 ? allowed[0] : allowed.find(item => matches(item, current()))
+      if (!route) throw new Error('有多个可用子代理模型，请设置默认模型或用 modelRef 指定其中一个')
+    }
+    if (route !== undefined) {
+      if (!valid(route)) throw new Error('子代理模型需要有效的 provider/model')
+      if (allowed ? !allowed.some(item => matches(item, route)) : ref && !matches(route, current())) {
+        throw new Error('子代理模型不在宿主允许范围内，请检查默认模型和白名单')
+      }
+    }
+    if (!route && !effort) return undefined
+    return {
+      ...(route ? { provider: route.provider, model: route.model } : {}),
+      ...(effort ? { reasoningEffort: effort } : {}),
+    }
+  }
+
+  /**
+   * Resolve an existing subagent SessionId without treating DSH 0.3.x's single-token
+   * `resolveName` passthrough (which returns unknown names verbatim) as a live child.
+   */
+  async function resolveExistingSubagentTarget(subagents, agents, liveCaller, rootId, rawTargets, sig) {
+    const candidates = []
+    for (const item of Array.isArray(rawTargets) ? rawTargets : []) {
+      const clean = String(item || '').trim()
+      if (!clean || clean === 'agent' || clean === 'operator' || clean === 'lead') continue
+      if (!candidates.includes(clean)) candidates.push(clean)
+    }
+    if (!candidates.length || !subagents || !liveCaller) return ''
+    const callerId = String(liveCaller.id || '')
+    let descendants = []
+    if (typeof subagents.listDescendants === 'function' && (rootId || callerId)) {
+      try {
+        const list = await subagents.listDescendants(rootId || callerId, sig)
+        if (Array.isArray(list)) descendants = list
+      } catch {}
+    }
+    const knownIds = new Set(descendants.map(d => String((d && d.id) || '')).filter(Boolean))
+    const isVerified = (resolved, queried) => {
+      const sid = String(resolved || '').trim()
+      if (!sid || (callerId && sid === callerId)) return false
+      if (knownIds.has(sid)) return true
+      if (agents && typeof agents.get === 'function' && Boolean(agents.get(sid))) return true
+      if (sid !== queried && descendants.length === 0) return true
+      return false
+    }
+    for (const q of candidates) {
+      if (typeof subagents.resolveName === 'function') {
+        try {
+          const resolved = await subagents.resolveName(liveCaller, q, sig)
+          if (isVerified(resolved, q)) return String(resolved).trim()
+        } catch {}
+      }
+      const matched = descendants.find(d => d && d.id && String(d.id) !== callerId && (d.name === q || d.path === q))
+      if (matched) return String(matched.id)
+    }
+    return ''
+  }
+
   /**
    * Execute asynchronous subagent team actions (`task.dispatch`, `team.steer`, `team.interrupt`).
    * Works identically whether invoked from the model's `chief_board` tool or from the Web GUI.
@@ -1887,16 +2007,14 @@ export function createSubagentRuntime(deps) {
           } catch {}
         }
 
-        let existingTargetId = ''
-        if (requestedTarget && requestedTarget !== 'agent' && requestedTarget !== 'operator' && requestedTarget !== 'lead') {
-          try {
-            existingTargetId = await subagents.resolveName(liveCaller, requestedTarget, sig)
-          } catch {
-            try {
-              existingTargetId = await subagents.resolveName(liveCaller, candidateName, sig)
-            } catch {}
-          }
-        }
+        const existingTargetId = await resolveExistingSubagentTarget(
+          subagents,
+          agents,
+          liveCaller,
+          rootId,
+          [requestedTarget, candidateName],
+          sig,
+        )
 
         if (existingTargetId && existingTargetId !== String(liveCaller.id)) {
           if (allowedEffort && agents && typeof agents.get === 'function') {
@@ -1908,7 +2026,11 @@ export function createSubagentRuntime(deps) {
               }
             } catch {}
           }
-          await subagents.sendMessage(liveCaller, existingTargetId, [{ type: 'text', text: brief }], { signal: sig })
+          try {
+            await subagents.sendMessage(liveCaller, existingTargetId, [{ type: 'text', text: brief }], { signal: sig })
+          } catch (err) {
+            return { ok: false, error: '向子代理发送消息失败: ' + String((err && err.message) || err) }
+          }
           dispatchedName = requestedTarget || candidateName
           childSessionId = String(existingTargetId)
           deps.hostState.subagentRootMap.set(childSessionId, rootId)
@@ -1916,36 +2038,28 @@ export function createSubagentRuntime(deps) {
         } else {
           let activation
           try {
-            activation = await subagents.startActivation({
+            const agentOptions = childAgentOptions(rt, liveCaller, args.modelRef || targetTask.modelRef, allowedEffort)
+            const start = name => subagents.startActivation({
               provider: providerName,
               label: targetTask.title.slice(0, 48),
-              name: candidateName,
+              name,
               prompt: [{ type: 'text', text: brief }],
               parent: liveCaller,
               ...(preset ? { agentPreset: preset } : {}),
+              ...(agentOptions ? { agentOptions: { ...agentOptions } } : {}),
               ...(allowedEffort ? { agentReasoningEffort: allowedEffort, reasoningEffort: allowedEffort } : {}),
               signal: sig,
               delivery: 'parent',
             })
-          } catch (spawnErr) {
-            // If name collision occurred, retry with a unique suffix
-            const msg = String(spawnErr && spawnErr.message ? spawnErr.message : spawnErr)
-            if (/already exists|unique|taken|duplicate/i.test(msg)) {
+            try {
+              activation = await start(candidateName)
+            } catch (err) {
+              if (!/already exists|unique|taken|duplicate/i.test(String(err?.message || err))) throw err
               const fallbackName = sanitizeSubagentName(candidateName + '-' + Math.random().toString(36).slice(2, 5), targetTask.id)
-              activation = await subagents.startActivation({
-                provider: providerName,
-                label: targetTask.title.slice(0, 48),
-                name: fallbackName,
-                prompt: [{ type: 'text', text: brief }],
-                parent: liveCaller,
-                ...(preset ? { agentPreset: preset } : {}),
-                ...(allowedEffort ? { agentReasoningEffort: allowedEffort, reasoningEffort: allowedEffort } : {}),
-                signal: sig,
-                delivery: 'parent',
-              })
-            } else {
-              return { ok: false, error: '启动子代理失败: ' + msg }
+              activation = await start(fallbackName)
             }
+          } catch (err) {
+            return { ok: false, error: '启动子代理失败: ' + String(err?.message || err) }
           }
           dispatchedName = String((activation && activation.name) || candidateName)
           childSessionId = String((activation && activation.childId) || '')
@@ -2012,13 +2126,16 @@ export function createSubagentRuntime(deps) {
         }
       }
 
-      let targetId = ''
-      try {
-        targetId = await subagents.resolveName(liveCaller, targetName, sig)
-      } catch (err) {
-        return { ok: false, error: '找不到子代理 "' + targetName + '": ' + String(err && err.message ? err.message : err) }
+      const targetId = await resolveExistingSubagentTarget(subagents, agents, liveCaller, rootId, [targetName], sig)
+      if (!targetId) {
+        return { ok: false, error: '找不到子代理 "' + targetName + '"' }
       }
-      const messageId = await subagents.sendMessage(liveCaller, targetId, [{ type: 'text', text }], { signal: sig })
+      let messageId = ''
+      try {
+        messageId = await subagents.sendMessage(liveCaller, targetId, [{ type: 'text', text }], { signal: sig })
+      } catch (err) {
+        return { ok: false, error: '向子代理发送引导指令失败: ' + String((err && err.message) || err) }
+      }
       const updated = withBoardLock(file, () => {
         const board = loadBoard(file)
         const task = taskId
@@ -2052,11 +2169,9 @@ export function createSubagentRuntime(deps) {
         return { ok: false, error: '当前 DSH 宿主不支持 subagents.interrupt，请升级至 >= 0.2.2-rc.2' }
       }
 
-      let targetId = ''
-      try {
-        targetId = await subagents.resolveName(liveCaller, targetName, sig)
-      } catch (err) {
-        return { ok: false, error: '找不到子代理 "' + targetName + '": ' + String(err && err.message ? err.message : err) }
+      const targetId = await resolveExistingSubagentTarget(subagents, agents, liveCaller, rootId, [targetName], sig)
+      if (!targetId) {
+        return { ok: false, error: '找不到子代理 "' + targetName + '"' }
       }
       subagents.interrupt(targetId, { kind: 'ancestor', agent: liveCaller })
       const updated = withBoardLock(file, () => {
@@ -2115,7 +2230,7 @@ export function createSubagentRuntime(deps) {
         withBoardLock(file, () => {
           const board = loadBoard(file)
           // Find an existing open task matching this subagent owner or title
-          let task = board.tasks.find(t =>
+          const task = board.tasks.find(t =>
             t.status !== 'done' && (
               t.subagent === childName ||
               t.owner === childName ||
@@ -2132,31 +2247,12 @@ export function createSubagentRuntime(deps) {
             if (!task.intent && promptText) task.intent = promptText.slice(0, CAP_TASK_INTENT)
             task.dispatchedAt = nowMs()
             task.updatedAt = nowMs()
+            pushLog(board, '🤖 自动同步子代理委派：' + childName + ' → #' + task.id + '「' + task.title.slice(0, 40) + '」', 'agent', rootId || sessionId)
           } else {
-            const parentId = (board.cursor && board.cursor.expectedTaskId && board.tasks.some(t => t.id === board.cursor.expectedTaskId))
-              ? board.cursor.expectedTaskId
-              : ''
-            task = normalizeTask({
-              id: newId('t'),
-              title: desc.slice(0, CAP_TASK_TITLE),
-              note: '',
-              status: 'doing',
-              priority: 'normal',
-              owner: childName,
-              subagent: childName,
-              preset: presetVal,
-              dispatchedAt: nowMs(),
-              session: rootId || sessionId,
-              intent: promptText.slice(0, CAP_TASK_INTENT),
-              evidence: '',
-              blockedBy: [],
-              parentId,
-              createdAt: nowMs(),
-              updatedAt: nowMs(),
-            })
-            board.tasks.push(task)
+            // Stop fabricating implicit board.tasks rows on native subagent/subagent_fork delegations;
+            // keep only an observation log and refresh the runtime roster tree.
+            pushLog(board, '👀 观测到子代理委派：' + childName + (desc ? '「' + desc.slice(0, 40) + '」' : ''), 'agent', rootId || sessionId)
           }
-          pushLog(board, '🤖 自动同步子代理委派：' + childName + ' → #' + task.id + '「' + task.title.slice(0, 40) + '」', 'agent', rootId || sessionId)
           saveBoard(board, file)
         })
         refreshSubagentTree(runtime, rootId || sessionId).catch(() => {})
@@ -2194,11 +2290,7 @@ export function createSubagentRuntime(deps) {
    * for the panel API — listTasks only needs a stable id).
    */
   function fetchTeamTasks(runtime, agent) {
-    try {
-      const svc = runtime.get('agentTeams')
-      if (!svc || typeof svc.listTasks !== 'function' || !agent) return undefined
-      return svc.listTasks(agent) || undefined
-    } catch { return undefined }
+    return readHostTeamTasks(runtime, typeof agent === 'string' ? agent : agent?.id)
   }
 
   return {

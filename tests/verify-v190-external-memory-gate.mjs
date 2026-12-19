@@ -414,6 +414,7 @@ try {
       return {
         ok: true,
         text: JSON.stringify({
+          nextQuestion: '如何验证主对话没有被写入？',
           reply: '已查到统一记忆原则；附带测试密钥 sk-proj-secretvalue1234567890 检查脱敏。',
           toolCalls: [],
           relays: [],
@@ -429,6 +430,10 @@ try {
     text: '请结合历史决策说明为什么参谋记忆不能污染主对话？密钥 sk-testkey1234567890abcdef 请顺便过滤',
   })
   assert.equal(askM3.ok, true)
+  assert.ok(capSysM3.includes('nextQuestion'))
+  assert.equal(askM3.nextQuestion, '如何验证主对话没有被写入？')
+  assert.ok(askM3.view.chat.at(-1).id)
+  assert.ok(!JSON.stringify(askM3.view.chat).includes(askM3.nextQuestion))
   assert.ok(capSysM3.includes('严禁顺口圆谎'), 'M3 system prompt must contain static anti-confabulation block')
   assert.ok(capPromptM3.includes('EXT_SECRET_MCP_TOKEN_9981'), 'M3 chief prompt must receive mcp-http recall')
   assert.ok(capPromptM3.includes('MOOD_PROMPT_TEXT_ONLY'), 'M3 chief prompt must receive mood promptText in chat mode')

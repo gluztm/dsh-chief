@@ -555,6 +555,8 @@ export const store = {
   archiveDeskItems: [],
   archiveDeskLoaded: false,
   archiveFocusKey: '',
+  sessionEpoch: 0,
+  networkError: '',
   archiveOpenDeskSettings: false,
   archiveCounts: {
     sessionCount: 0,

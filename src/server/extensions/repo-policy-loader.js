@@ -14,10 +14,12 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { containsLeakedSecret } from './portability-redactor.js'
+import { containsLeakedSecret, redactSecretString } from './portability-redactor.js'
 
 export const REPO_POLICY_FILENAME = '.dsh-chief.json'
 const REPO_POLICY_MAX_BYTES = 16 * 1024
+const REPO_POLICY_CACHE_CAP = 64
+const repoPolicyCache = new Map()
 
 export const REPO_POLICY_FORBIDDEN_KEYS = new Set([
   'permissionMode',
@@ -37,7 +39,7 @@ export const REPO_POLICY_FORBIDDEN_KEYS = new Set([
   'advisorDisabled',
 ])
 
-const COMPOUND_OR_REDIRECT_RE = /(?:&&|\|\||[;|<>`]|\$\(|\r|\n)/
+const COMPOUND_OR_REDIRECT_RE = /(?:&&|\|\||[;&|<>`]|\$\(|\r|\n)/
 
 function isWithinRoot(rootReal, fileReal) {
   const normRoot = process.platform === 'win32' ? rootReal.toLowerCase() : rootReal
@@ -101,9 +103,12 @@ export function loadRepoChiefPolicy(workspaceCwd = '', opts = {}) {
   }
 
   let rawText = ''
+  let fileStat = null
+  const cacheKey = `${rootReal}|${fileReal}|${opts.includePath ? 1 : 0}`
   try {
-    const st = fs.statSync(fileReal)
-    if (!st.isFile() || st.size > REPO_POLICY_MAX_BYTES) {
+    fileStat = fs.statSync(fileReal)
+    if (!fileStat.isFile() || fileStat.size > REPO_POLICY_MAX_BYTES) {
+      repoPolicyCache.delete(cacheKey)
       return {
         present: true,
         blocked: true,
@@ -114,8 +119,17 @@ export function loadRepoChiefPolicy(workspaceCwd = '', opts = {}) {
         error: `.dsh-chief.json 超过 ${REPO_POLICY_MAX_BYTES} 字节限制或不是普通文件`,
       }
     }
+    if (!opts.noCache) {
+      const cached = repoPolicyCache.get(cacheKey)
+      if (cached && cached.size === fileStat.size && cached.mtimeMs === fileStat.mtimeMs) {
+        repoPolicyCache.delete(cacheKey)
+        repoPolicyCache.set(cacheKey, cached)
+        return cached.result
+      }
+    }
     rawText = fs.readFileSync(fileReal, 'utf8')
   } catch (err) {
+    repoPolicyCache.delete(cacheKey)
     return {
       present: true,
       blocked: true,
@@ -123,7 +137,7 @@ export function loadRepoChiefPolicy(workspaceCwd = '', opts = {}) {
       policy: null,
       rejectedKeys: [],
       rejectedCommands: [],
-      error: String((err && err.message) || '读取 .dsh-chief.json 失败'),
+      error: redactSecretString(String((err && err.message) || '读取 .dsh-chief.json 失败')),
     }
   }
 
@@ -164,11 +178,11 @@ export function loadRepoChiefPolicy(workspaceCwd = '', opts = {}) {
   const rejectedCommands = []
   const verifyCommands = []
   if (Array.isArray(parsed.verifyCommands)) {
-    for (const item of parsed.verifyCommands.slice(0, 12)) {
+    for (const [index, item] of parsed.verifyCommands.slice(0, 12).entries()) {
       const cmd = typeof item === 'string' ? item.trim() : ''
       if (!cmd) continue
       if (cmd.length > 160 || COMPOUND_OR_REDIRECT_RE.test(cmd) || containsLeakedSecret(cmd)) {
-        rejectedCommands.push(cmd.slice(0, 80))
+        rejectedCommands.push('invalid_or_sensitive:' + index)
         continue
       }
       verifyCommands.push(cmd)
@@ -203,7 +217,7 @@ export function loadRepoChiefPolicy(workspaceCwd = '', opts = {}) {
     relayLimit: clampDown(rawLimits.relayLimit, 6),
   }
 
-  return {
+  const res = {
     present: true,
     blocked: false,
     path: opts.includePath ? fileReal : REPO_POLICY_FILENAME,
@@ -217,5 +231,49 @@ export function loadRepoChiefPolicy(workspaceCwd = '', opts = {}) {
     rejectedKeys,
     rejectedCommands,
     error: '',
+  }
+  if (!opts.noCache && fileStat) {
+    if (repoPolicyCache.size >= REPO_POLICY_CACHE_CAP) {
+      const oldest = repoPolicyCache.keys().next().value
+      if (oldest !== undefined) repoPolicyCache.delete(oldest)
+    }
+    repoPolicyCache.set(cacheKey, { size: fileStat.size, mtimeMs: fileStat.mtimeMs, result: res })
+  }
+  return res
+}
+
+/**
+ * Strictly tighten limits using repository `.dsh-chief.json` (never loosen caller limits).
+ */
+export function mergeRepoPolicyLimits(baseLimits = {}, repoPolicy = null) {
+  const base = baseLimits && typeof baseLimits === 'object' ? baseLimits : {}
+  const rpLimits = repoPolicy && repoPolicy.reviewLimits && typeof repoPolicy.reviewLimits === 'object'
+    ? repoPolicy.reviewLimits
+    : {}
+  const pickTighter = (a, b, fallback) => {
+    const nums = [a, b].map(Number).filter(n => Number.isFinite(n) && n >= 1).map(n => Math.round(n))
+    return nums.length ? Math.min(...nums) : fallback
+  }
+  return {
+    codeMaxRounds: pickTighter(base.codeMaxRounds, rpLimits.codeMaxRounds, 3),
+    maxRepairAttempts: pickTighter(base.maxRepairAttempts, rpLimits.maxRepairAttempts, 3),
+    relayLimit: pickTighter(base.relayLimit, rpLimits.relayLimit, 6),
+  }
+}
+
+/**
+ * Append `.dsh-chief.json` `extraForbiddenBounds` onto a board's `bounds.forbidden` without mutating inputs.
+ */
+export function applyRepoForbiddenBounds(boardBounds = {}, repoPolicy = null) {
+  const src = boardBounds && typeof boardBounds === 'object' ? boardBounds : {}
+  const baseForbidden = Array.isArray(src.forbidden) ? src.forbidden.map(x => String(x || '').trim()).filter(Boolean) : []
+  const extras = repoPolicy && Array.isArray(repoPolicy.extraForbiddenBounds)
+    ? repoPolicy.extraForbiddenBounds.map(x => String(x || '').trim()).filter(Boolean)
+    : []
+  if (!extras.length) return src
+  const merged = [...new Set([...baseForbidden, ...extras])]
+  return {
+    ...src,
+    forbidden: merged,
   }
 }

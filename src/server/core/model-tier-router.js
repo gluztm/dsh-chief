@@ -111,7 +111,7 @@ const escalationClaims = new Map()
  * Prevent recursive Advisor -> Router/Advisor loops and enforce at most
  * 1 Router -> Advisor escalation per event key within TTL.
  */
-export function claimAdvisorEscalation(eventKey, { fromRole = 'chief', ttlMs = 120_000 } = {}) {
+export function claimAdvisorEscalation(eventKey, { fromRole = 'chief', ttlMs = 120_000, requireEventKey = false } = {}) {
   const role = String(fromRole || 'chief').trim().toLowerCase()
   if (role === 'advisor') {
     return {
@@ -122,6 +122,13 @@ export function claimAdvisorEscalation(eventKey, { fromRole = 'chief', ttlMs = 1
   }
   const key = String(eventKey || '').trim()
   if (!key) {
+    if (requireEventKey) {
+      return {
+        allowed: false,
+        code: 'MISSING_EVENT_KEY',
+        reason: '升级至考官顾问必须提供 escalationEventKey',
+      }
+    }
     return { allowed: true, code: 'NO_EVENT_KEY' }
   }
   const now = Date.now()

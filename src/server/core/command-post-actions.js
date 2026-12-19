@@ -26,7 +26,6 @@ import {
   pushAuditToWs,
   queueChiefApproval,
   requestChiefElevation,
-  upsertTaskLedgerOnWs,
   enqueueChiefInquiryOnWs,
   mutateChiefState,
   getLinkedCluster,
@@ -830,30 +829,17 @@ export async function applyChiefAskPostActions({
       const qText = cleanMultiline(rawInq.question || rawInq.text || '', 500)
       if (!qText || secretLike(qText)) continue
       const inqTarget = clamp(rawInq.target || 'lead', 48) || 'lead'
-      const inqTask = upsertTaskLedgerOnWs(ws, {
-        kind: 'inquiry',
-        status: 'awaiting_inquiry',
-        originalText: `问询 @${inqTarget}：${qText}`,
-        forcedTarget: inqTarget,
-      })
       const inqItem = enqueueChiefInquiryOnWs(ws, {
+        channel: 'chief_router',
+        by: 'chief',
         target: inqTarget,
         question: qText,
         context: cleanMultiline(rawInq.context || '', 240),
-        taskId: inqTask ? inqTask.taskId : '',
+        trackTask: true,
+        newOnly: true,
       })
       if (inqItem) {
         createdInquiries.push(inqItem)
-        if (inqTask) {
-          upsertTaskLedgerOnWs(ws, {
-            id: inqTask.taskId,
-            taskId: inqTask.taskId,
-            kind: 'inquiry',
-            status: 'awaiting_inquiry',
-            originalText: inqTask.originalText,
-            inquiryId: inqItem.inquiryId,
-          })
-        }
         actionBadges.push(`⚡ 问询 @${inqItem.target} #${inqItem.inquiryId}`)
       }
     }
@@ -1066,7 +1052,7 @@ export async function applyChiefAskPostActions({
             fromLabel: 'DSH 助手 (优先问询)',
             target: inqItem.target || 'lead',
             subject: `#${inqItem.inquiryId}`,
-            text: `${inqItem.question}${inqItem.context ? `\n背景：${inqItem.context}` : ''}\n请调用 chief_board({ action: "inquiry.reply", inquiryId: "${inqItem.inquiryId}", text: "..." }) 原路回传，无需中断原计划。`,
+            text: `${inqItem.question}${inqItem.context ? `\n背景：${inqItem.context}` : ''}\n请调用 chief_router({ mode: "reply_inquiry", inquiryId: "${inqItem.inquiryId}", text: "..." })（亦兼容 chief_board({ action: "inquiry.reply", ... })）原路回传，无需中断原计划。`,
             mode: 'followup',
             envelopeKind: 'inquiry',
             taskId: inqItem.inquiryId,

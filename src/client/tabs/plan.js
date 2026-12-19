@@ -932,11 +932,11 @@ export function PlanTab({
                     'div',
                     { className: 'dnb-bento-stat-sub' },
                     [
-                      totalTasks > 0 ? bi(`任务 ${doneTasks}/${totalTasks} 完成`, `${doneTasks}/${totalTasks} tasks`) : '',
+                      totalTasks > 0 && (totalTasks !== totalSteps || doneTasks !== doneSteps) ? bi(`任务 ${doneTasks}/${totalTasks} 完成`, `${doneTasks}/${totalTasks} tasks`) : '',
                       runningAgents > 0 ? bi(`${runningAgents} 代理在忙`, `${runningAgents} agents`) : '',
                       blockedTasks > 0 ? bi(`${blockedTasks} 受阻`, `${blockedTasks} blocked`) : '',
                       waitingTasks > 0 ? bi(`${waitingTasks} 待前置`, `${waitingTasks} waiting`) : '',
-                    ].filter(Boolean).join(' · ') || bi('按步骤稳步推进', 'Stepping cleanly'),
+                    ].filter(Boolean).join(' · '),
                   ),
                   activeStage
                     ? h('button', {
@@ -962,7 +962,7 @@ export function PlanTab({
                   runningAgents > 0
                     ? bi(`${runningAgents} 个子代理并发推进中`, `${runningAgents} subagents active`)
                     : (totalSteps > 0
-                        ? bi('点击下方流光节点查看子代理与详情', 'Click any node below for branches & details')
+                        ? bi('点下方步骤查看详情', 'Click any node below for branches & details')
                         : bi('写下目标后点击「拆成步骤」或手动加步', 'Write goal then click Break Down')),
                 ),
               ),

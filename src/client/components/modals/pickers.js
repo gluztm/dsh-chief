@@ -106,8 +106,8 @@ export function ModelPickerPopover({ view }) {
           style: { display: 'flex', gap: 4, marginBottom: 6 },
         },
           [
-            { id: 'chief', zh: '参谋模型（日常）', en: 'Chief · Daily' },
-            { id: 'advisor', zh: '顾问模型（把关）', en: 'Advisor · Review' },
+            { id: 'chief', zh: '参谋 · 日常', en: 'Chief · Daily' },
+            { id: 'advisor', zh: '复核 · 只读', en: 'Reviewer · Read-Only' },
           ].map(tab => {
             const activeTab = modelSlot === tab.id
             return h('button', {
@@ -133,7 +133,7 @@ export function ModelPickerPopover({ view }) {
         ),
         h('div', { style: { fontSize: 10.5, fontWeight: 700, color: 'var(--dnb-text-3)', marginBottom: 4 } },
           isExamSlot
-            ? bi('顾问思考深度（点中间恢复跟随参谋模型）', 'Advisor Effort (tap center to follow Chief)')
+            ? bi('复核思考深度（点中间恢复跟随日常模型）', 'Review Effort (tap center to follow daily model)')
             : bi('思考深度（拖弧线调整 · 点中间自动）', 'Thinking Depth (drag arc · tap center for Auto)')),
         h(EffortFanGauge, {
           compact: true,
@@ -150,8 +150,8 @@ export function ModelPickerPopover({ view }) {
       ),
       h('div', { style: { padding: '5px 10px 4px', fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-text-3)' } },
         isExamSlot
-          ? bi('选择顾问模型（用于完工终检、卡点会诊与红牌仲裁）', 'Choose Advisor Model (final gate, stuck & red-card)')
-          : bi('选择参谋模型（平时问答、看进度和总结用）', 'Choose Chief Model')),
+          ? bi('选择复核模型（只读查风险、完工终检与红牌仲裁）', 'Choose Review Model (read-only gate, stuck & red-card)')
+          : bi('选择参谋模型（平时问答、看进度和总结用）', 'Choose Chief Model (daily Q&A, progress & summary)')),
       !advisorGlobalEnabled
         ? h(
             'div',
@@ -199,7 +199,7 @@ export function ModelPickerPopover({ view }) {
           },
         },
         h('div', { style: { minWidth: 0, flex: 1 } },
-          h('div', null, isExamSlot ? bi('✦ 跟随参谋模型', '✦ Follow Chief model') : bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
+          h('div', null, isExamSlot ? bi('✦ 同日常模型', '✦ Same as daily model') : bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
           (isExamSlot ? (advisorMeta.modelRef ? fullModelWithChannel(advisorMeta.modelRef, catalog) : followSubtitle) : followSubtitle)
             ? h('div', {
                 style: { fontSize: 10.5, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
@@ -350,6 +350,18 @@ export function ModelPickerPopover({ view }) {
   )
 }
 
+const DIRTY_SUGGESTION_TARGET_RE = /^(?:助手建议|参谋建议|参谋长建议|行动建议)$/
+
+function resolveSuggestionTargetLabel(sug) {
+  if (!sug) return ''
+  const rawLabel = String(sug.targetLabel || '').trim()
+  if (!rawLabel || DIRTY_SUGGESTION_TARGET_RE.test(rawLabel)) {
+    return shortAgentName(sug.target || 'lead', true) || '主对话'
+  }
+  if (rawLabel === '主代理' || rawLabel === 'lead' || rawLabel === 'agent') return '主对话'
+  return shortAgentName(rawLabel, true)
+}
+
 function describeSuggestionMeta(sug) {
   if (!sug) return { typeLabel: '建议', impact: '调整协作方式', expect: '按建议继续', tone: 'var(--dnb-accent)', bg: 'rgba(10, 132, 255, 0.12)' }
   if (sug.kind === 'archive_op') {
@@ -425,17 +437,19 @@ function describeSuggestionMeta(sug) {
     }
   }
   if (sug.kind === 'advice') {
+    const tgt = resolveSuggestionTargetLabel(sug) || '主对话'
     return {
-      typeLabel: '💡 助手建议',
-      impact: `发给 @${shortAgentName(sug.targetLabel || sug.target || '主对话')} 的参考建议`,
+      typeLabel: '💡 行动建议',
+      impact: tgt === '主对话' ? '发给主对话参考' : `发给 @${tgt} 参考`,
       expect: '按建议调整方向或补上漏掉的检查',
       tone: 'var(--dnb-accent)',
       bg: 'rgba(10, 132, 255, 0.12)',
     }
   }
+  const tgt = resolveSuggestionTargetLabel(sug) || '主对话'
   return {
     typeLabel: '✦ 协作建议',
-    impact: `发给 @${shortAgentName(sug.targetLabel || sug.target || '主对话')} 的${sug.mode === 'steer' ? '插话提示' : '后续消息'}`,
+    impact: `${tgt === '主对话' ? '发给主对话的' : `发给 @${tgt} 的`}${sug.mode === 'steer' ? '插话提示' : '后续消息'}`,
     expect: '确认后会发给对方，并更新进度',
     tone: 'var(--dnb-accent)',
     bg: 'rgba(10, 132, 255, 0.10)',
@@ -483,7 +497,7 @@ export function SuggestionBanner({ view }) {
         'div',
         { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' } },
         h('span', { style: { fontSize: 12, fontWeight: 700, color: 'var(--dnb-text)' } },
-          `💡 助手建议 (${suggestions.length})`),
+          `💡 行动建议 (${suggestions.length})`),
         h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } },
           `已选 ${canExecuteCount}/${suggestions.length} 项，点右侧一起执行`),
       ),
@@ -547,9 +561,14 @@ export function SuggestionBanner({ view }) {
               className: 'dnb-tag',
               style: { color: meta.tone, background: meta.bg, fontSize: 10.5, fontWeight: 700 },
             }, meta.typeLabel),
-            sug.targetLabel
-              ? h('span', { className: 'dnb-tag', style: { fontSize: 10.5 } }, '@' + shortAgentName(sug.targetLabel, true))
-              : null,
+            (() => {
+              const tgt = (sug.kind === 'advice' || DIRTY_SUGGESTION_TARGET_RE.test(String(sug.targetLabel || '').trim()))
+                ? resolveSuggestionTargetLabel(sug)
+                : (sug.targetLabel ? shortAgentName(sug.targetLabel, true) : '')
+              if (!tgt) return null
+              const badgeText = tgt === '主对话' ? '→ 主对话' : '@' + tgt
+              return h('span', { className: 'dnb-tag', style: { fontSize: 10.5 } }, badgeText)
+            })(),
             h('span', { className: 'dnb-tag', style: { fontSize: 10, color: 'var(--dnb-text-2)' } }, statusLabel),
           ),
           h(

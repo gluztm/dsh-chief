@@ -15,21 +15,41 @@ import { store, patch, service, runtimeRefs } from '../store.js'
 import { shortSession, snippetOf, sessionIdFromUrl, truncationNotice } from '../utils.js'
 import { apiBridge, applySecView, call, withChiefWorkFx } from './transport.js'
 
+let refreshInFlightKey = ''
+let refreshInFlightPromise = null
+
 export async function refresh() {
   const fromUrl = sessionIdFromUrl()
   if (!store.sessionId && fromUrl) {
     patch({ sessionId: fromUrl })
   }
-  try {
-    await call('snapshot' + (store.sessionId ? '?session=' + encodeURIComponent(store.sessionId) : ''))
-    const panelActive = Boolean(store.dock || store.panel === SIDE_ID || store.open)
-    if (panelActive && (!store.secView || store.tab === 'chief' || store.tab === 'missions' || store.tab === 'peers' || (store.chiefMeta && store.chiefMeta.pendingSuggestions > 0))) {
-      if (apiBridge.loadChiefView) void apiBridge.loadChiefView(false)
-    }
-    if (store.error) patch({ error: '' })
-  } catch (error) {
-    patch({ error: String((error && error.message) || error) })
+  const reqEpoch = Number(store.sessionEpoch || 0)
+  const reqKey = `${String(store.sessionId || '')}@${reqEpoch}`
+  if (refreshInFlightPromise && refreshInFlightKey === reqKey) {
+    return refreshInFlightPromise
   }
+  refreshInFlightKey = reqKey
+  refreshInFlightPromise = (async () => {
+    try {
+      await call('snapshot' + (store.sessionId ? '?session=' + encodeURIComponent(store.sessionId) : ''))
+      if (reqEpoch !== Number(store.sessionEpoch || 0)) return
+      const panelActive = Boolean(store.dock || store.panel === SIDE_ID || store.open)
+      if (panelActive && (!store.secView || store.tab === 'chief' || store.tab === 'missions' || store.tab === 'peers' || (store.chiefMeta && store.chiefMeta.pendingSuggestions > 0))) {
+        if (apiBridge.loadChiefView) void apiBridge.loadChiefView(false)
+      }
+      if (store.networkError) patch({ networkError: '' })
+    } catch (error) {
+      if (reqEpoch === Number(store.sessionEpoch || 0)) {
+        patch({ networkError: String((error && error.message) || error) })
+      }
+    } finally {
+      if (refreshInFlightKey === reqKey) {
+        refreshInFlightPromise = null
+        refreshInFlightKey = ''
+      }
+    }
+  })()
+  return refreshInFlightPromise
 }
 
 export async function act(action) {

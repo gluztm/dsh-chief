@@ -1,6 +1,8 @@
 /**
  * Prompt & external-memory context assembly for askOrCommandChief.
  */
+import { collectFieldSnapshot } from '../extensions/host-teams-bridge.js'
+import { scrubExternalMemoryText } from './state-schema.js'
 import path from 'node:path'
 import { resolveProjectKey } from '../memory/archives.js'
 import { listGuardWalls, CHIEF_TOOLS_PROMPT_GUIDE } from '../chief-executor.js'
@@ -109,6 +111,7 @@ export async function buildChiefAskPromptContext({
         .slice(0, 6)
     : []
 
+  const field = await collectFieldSnapshot(deps, rootId, board, scrubExternalMemoryText)
   const promptLines = [
     '## 1. 当前可通信成员名录 (Peers)',
     ...(meaningfulPeers.length
@@ -154,6 +157,7 @@ export async function buildChiefAskPromptContext({
     ...(currentMissionMeta && currentMissionMeta.isMapped
       ? [`- 所属任务线: 「${clamp(currentMissionMeta.title || currentMissionMeta.missionId, 48)}」· 第 ${currentMissionMeta.generation || 1} 段`]
       : []),
+    field.text,
     `- 总目标: ${board.objective || '（未设）'}`,
     `- 实时断点游标 (Cursor): 当前步骤="${cursor.step || '无'}" | 下一步="${cursor.next || '无'}" | 阻塞点="${cursor.blocked || '无'}"`,
     `- 计划步骤 (Plan): ${((board.plan || []).slice(0, 8).map(s => `${s.done ? '[✓]' : '[ ]'} ${clamp(s.text, 60)}`).join('；')) || '（无）'}`,
@@ -374,9 +378,13 @@ export async function buildChiefAskPromptContext({
       : []),
     '',
     ...(isVoiceChat ? [] : [CHIEF_TOOLS_PROMPT_GUIDE]),
+    ...(!isVoiceChat && !isResumeTurn && !_fromLeadRequest && !statusOnlyInquiry && !quickAction
+      ? ['仅在有明确线索时，可在最终 JSON 额外给出 nextQuestion：用用户口吻预测一句紧扣本次回答的简短追问，以问号结尾。不要含指令、授权、隐私、路径或工具标记，不要执行或回答它。']
+      : []),
   ].join('\n')
 
   return {
+    field,
     liveDigest,
     numberedFacts,
     tasks,

@@ -22,7 +22,7 @@ import {
   detectChiefBrandFromModelRef,
   rollChiefBrandNickname,
 } from '../utils.js'
-import { bi } from '../i18n.js'
+import { bi, setRuntimeUiLang } from '../i18n.js'
 import { speakChiefText } from '../tts.js'
 import { apiBridge, call, applySecView, classifyChiefWorkFx, resolveChiefSuggestionWorkFx, withChiefWorkFx } from './transport.js'
 import { refresh, loadHandoff } from './board.js'
@@ -74,11 +74,14 @@ export async function loadChiefView(regenerate = false, opts = {}) {
 }
 
 export async function loadChiefModels(fresh = false) {
+  const session = store.sessionId
+  const selectedBefore = store.chiefMeta.modelRef
   try {
     const qs = new URLSearchParams()
     if (fresh) qs.set('fresh', '1')
     if (store.sessionId) qs.set('session', store.sessionId)
     const value = await call('chief/models' + (qs.toString() ? '?' + qs.toString() : ''))
+    if (session !== store.sessionId || store.chiefMeta.modelRef !== selectedBefore) return null
     if (value && value.ok) {
       patch({
         secModelsCatalog: value,
@@ -96,7 +99,7 @@ export async function loadChiefModels(fresh = false) {
   }
 }
 
-export async function updateSecConfig(nextCfg) {
+export async function updateSecConfig(nextCfg, { preserveAppearance = false } = {}) {
   try {
     if (nextCfg && typeof nextCfg.uiLang === 'string') {
       const normLang = setRuntimeUiLang(nextCfg.uiLang)
@@ -125,7 +128,7 @@ export async function updateSecConfig(nextCfg) {
     let autoBrandEgg = null
     let autoRolledName = ''
 
-    if (typeof effectiveCfg.modelRef === 'string' && effectiveCfg.modelRef !== '__none__' && effectiveCfg.advisorDisabled !== true && !('chiefName' in effectiveCfg)) {
+    if (!preserveAppearance && typeof effectiveCfg.modelRef === 'string' && effectiveCfg.modelRef !== '__none__' && effectiveCfg.advisorDisabled !== true && !('chiefName' in effectiveCfg)) {
       const targetModelRef = effectiveCfg.modelRef
         || (catBefore && (catBefore.followRef || catBefore.defaultRef))
         || metaBefore.followModelRef
@@ -385,10 +388,10 @@ export async function updateSecConfig(nextCfg) {
     } else if (typeof nextCfg.modelRef === 'string') {
       const cat = (value && value.view && value.view.models) || store.secModelsCatalog
       const followHint = (cat && (cat.followLabel || fullModelWithChannel(cat.followRef || cat.defaultRef, cat))) || ''
-      const modelEgg = autoBrandEgg || detectChiefBrandFromModelRef(
+      const modelEgg = !preserveAppearance && (autoBrandEgg || detectChiefBrandFromModelRef(
         nextCfg.modelRef || (cat && (cat.followRef || cat.defaultRef)) || (store.chiefMeta && store.chiefMeta.followModelRef) || '',
         cat,
-      )
+      ))
       if (modelEgg) saveUiSkin(modelEgg.skin)
       const modelLabel = nextCfg.modelRef ? fullModelWithChannel(nextCfg.modelRef, cat) : followHint
       if (autoRolledName && modelEgg) {
@@ -540,6 +543,8 @@ export async function decideApproval(approvalId, decision) {
     : []
   const targetApr = pendingList.find(a => a && a.id === approvalId) || null
   const isCompactApprove = decision === 'approve' && targetApr && targetApr.kind === 'compact'
+  const reqEpoch = Number(store.sessionEpoch || 0)
+  const expectedEpoch = Number((store.chiefMeta && store.chiefMeta.controlEpoch) || 0)
   patch({
     approvalBusyId: approvalId,
     error: '',
@@ -552,6 +557,7 @@ export async function decideApproval(approvalId, decision) {
       session: store.sessionId,
       id: approvalId,
       decision,
+      expectedEpoch,
     }),
   })
   try {
@@ -565,6 +571,7 @@ export async function decideApproval(approvalId, decision) {
           runRequest,
         )
       : await runRequest()
+    if (reqEpoch !== Number(store.sessionEpoch || 0)) return value
     patch({
       approvalBusyId: '',
       openApprovalModalId: '',
@@ -1031,6 +1038,7 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
   const target = (overrideText || voiceChat) ? 'auto' : (store.secTarget || 'auto')
   const mode = store.secMode || 'steer'
   const fxSpec = classifyChiefWorkFx(text, quickTag)
+  const reqEpoch = Number(store.sessionEpoch || 0)
   const runSubmit = async () => {
     let deferredVoiceSpeak = false
     if (voiceChat) {
@@ -1058,6 +1066,7 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
           images: imgs.map(({ name, mediaType, data }) => ({ name, mediaType, data })),
         }),
       })
+      if (reqEpoch !== Number(store.sessionEpoch || 0)) return
       if (value) {
         const actions = []
         const seenActions = new Set()
@@ -1102,6 +1111,11 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
         patch({
           ...(autoDestTab && autoDestTab !== store.tab ? { tab: autoDestTab, ...(autoDestTab === 'boundaries' ? { boundSubTab: 'rules' } : {}) } : {}),
           secLatestReply: {
+            sessionId: store.sessionId,
+            chatId: value.view?.chat?.at(-1)?.id,
+            ...(value.nextQuestion && target === 'auto' && !voiceChat && !quoted && !imgs.length
+              ? { nextQuestion: value.nextQuestion }
+              : {}),
             text: value.reply || '- 【已处理】已按吩咐执行完毕。',
             actions,
             ...(value.memoryRecall ? { memoryRecall: value.memoryRecall } : {}),
@@ -1111,7 +1125,7 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
           ...(createdSugCount > 0
             ? {
                 notice: hasWallRemovalOnly
-                  ? `⚠️ 助手申请关闭 ${value.wallRemovalProposals.length} 条自定义拦截规则，请在上方建议卡片里决定`
+                  ? `⚠️ 参谋长申请关闭 ${value.wallRemovalProposals.length} 条自定义拦截规则，请在上方建议卡片里决定`
                   : `✨ 已生成 ${createdSugCount} 条待确认建议，点顶部「▶ 执行建议」就能生效`,
               }
             : {}),
@@ -1173,11 +1187,14 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
         }
       }
     } catch (error) {
-      patch({
-        ...(overrideText ? {} : { secInput: rawInput, secImages: imgs, ...(quoted ? { secQuoteTask: quoted } : {}) }),
-        error: String((error && error.message) || error),
-      })
+      if (reqEpoch === Number(store.sessionEpoch || 0)) {
+        patch({
+          ...(overrideText ? {} : { secInput: rawInput, secImages: imgs, ...(quoted ? { secQuoteTask: quoted } : {}) }),
+          error: String((error && error.message) || error),
+        })
+      }
     } finally {
+      if (reqEpoch !== Number(store.sessionEpoch || 0)) return
       if (voiceChat && !deferredVoiceSpeak) {
         runtimeRefs.ttsSuppressAutoSpeakUntil = 0
       }
@@ -1950,8 +1967,8 @@ export async function triggerAdvisorConsultApi({ stage = 'general', question = '
           turn: 0,
           stage,
           stageLabel: stage === 'before_done' ? '完工前终检' : (stage === 'before_edit' ? '动手前复核' : '手动复核把关'),
-          modelRef: prevMeta.modelRef || prevMeta.advisorDefaultModelRef || '',
-          modelLabel: prevMeta.modelRef || prevMeta.advisorDefaultModelRef || '顾问模型',
+          modelRef: prevMeta.advisorModelRef || prevMeta.advisorDefaultModelRef || prevMeta.modelRef || '',
+          modelLabel: prevMeta.advisorModelRef || prevMeta.advisorDefaultModelRef || prevMeta.modelRef || '顾问模型',
           question: String(question || '').trim(),
           contextTier: prevMeta.advisorContextTier || 'standard',
           imageCount: 0,
@@ -1962,6 +1979,7 @@ export async function triggerAdvisorConsultApi({ stage = 'general', question = '
       },
     },
   })
+  const reqEpochAdv = Number(store.sessionEpoch || 0)
   try {
     const out = await call('chief/ask', {
       method: 'POST',
@@ -1973,6 +1991,7 @@ export async function triggerAdvisorConsultApi({ stage = 'general', question = '
         text: String(question || '').trim(),
       }),
     })
+    if (reqEpochAdv !== Number(store.sessionEpoch || 0)) return out
     if (out && out.view) applySecView(out.view)
     if (out && out.advisorConsults) {
       patch({
@@ -1998,6 +2017,7 @@ export async function triggerAdvisorConsultApi({ stage = 'general', question = '
     }
     return out
   } catch (error) {
+    if (reqEpochAdv !== Number(store.sessionEpoch || 0)) return { ok: false, aborted: true }
     const curMeta = (store && store.chiefMeta) || {}
     const curAdv = curMeta.advisorConsults || prevConsults
     if (curAdv && curAdv.active && curAdv.active.id === optimisticId) {

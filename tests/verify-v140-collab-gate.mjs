@@ -294,7 +294,26 @@ try {
   // -------------------------------------------------------------------------
   // C4. Chief Inquiry Channel ([INQUIRY #id] via pre-step & non-interrupting inquiry.reply)
   // -------------------------------------------------------------------------
+  const c4ReviewSid = 'review-direct-chief'
+  stateMod.activateChiefSession(c4ReviewSid, 'test-direct')
+  const directCalls = []
+  const directDeps = makeTestDeps(path.join(tmpHome, 'direct-chief'), {
+    callLlmOverride: async ({ tierRole, prompt }) => {
+      directCalls.push({ tierRole, prompt })
+      const text = tierRole === 'advisor' ? 'REVIEW ADVISE\nindependent-observation'
+        : directCalls.length === 1 ? '{"advisorReview":"评估方案风险"}' : 'integrated-decision <tool_call>ignored</tool_call>'
+      return { ok: true, text }
+    },
+  })
+  const integrated = await chiefMod.askOrCommandChief(directDeps, { sessionId: c4ReviewSid, text: '请给出方案风险评估' })
+  assert.deepEqual(directCalls.map(c => c.tierRole), ['chief', 'advisor', 'chief'])
+  assert.match(directCalls[2].prompt, /independent-observation/)
+  assert.match(integrated.reply, /integrated-decision/)
+  assert.doesNotMatch(integrated.reply, /tool_call|ignored/)
+  console.log('[Direct review PASS] Chief asks Advisor and synthesizes without a lead relay')
+
   const c4Sess = 'c4-inquiry'
+  stateMod.activateChiefSession(c4Sess, 'test-c4')
   chiefMod.updateChiefConfig({ sessionId: c4Sess, permissionMode: 'chief', confirmedChiefRisk: true })
   const c4Deps = makeTestDeps(path.join(tmpHome, 'boards-c4'), {
     callLlmOverride: async () => ({
@@ -318,13 +337,16 @@ try {
 
   const modelToolsApi = toolsMod.createModelTools(c4Deps)
   const boardToolDef = modelToolsApi.boardTool(c4Deps.runtime)
+  const unsignedReply = await boardToolDef.execute({ action: 'inquiry.reply', session: c4Sess, inquiryId: inqId, by: 'lead', text: 'unsigned' })
+  assert.equal(unsignedReply.code, 'inquiry_sender_invalid')
   const inqReplyRes = await boardToolDef.execute({
     action: 'inquiry.reply',
     session: c4Sess,
     inquiryId: inqId,
     text: '已核对 server.js，实际监听端口是 8080。',
-    by: 'lead',
-  })
+    by: 'untrusted-label',
+  }, { agent: { id: c4Sess } })
+  assert.equal(inqReplyRes.inquiryAnswered.answeredBy, 'lead')
   assert.equal(inqReplyRes.ok, true)
   assert.equal(inqReplyRes.continueOwnWork, true)
   assert.equal(inqReplyRes.inquiryAnswered.status, 'answered')

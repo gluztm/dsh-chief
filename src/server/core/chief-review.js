@@ -38,12 +38,15 @@ import {
   endChiefActiveWork,
   pushAlertEventToWs,
 } from './chief-state.js'
+import { collectFieldSnapshot } from '../extensions/host-teams-bridge.js'
+import { scrubExternalMemoryText } from './state-schema.js'
 import { listChiefModels, callChiefLlm } from './chief-models.js'
 import { listPeerDirectory, deliverCrossMessage } from './chief-network.js'
 import { summarizingLocks, getChiefView, registerIdleAutoPilotHook } from './chief-view.js'
 import { waitUntilAgentIdle, measureAgentSessionTokensFallback, maybeRunPreCompaction } from './chief-compaction.js'
 import { applyFactChanges, applyBoardOps } from './chief-commands.js'
 import { splitMemoryAndArchiveChanges } from './command-helpers.js'
+import { loadRepoChiefPolicy, applyRepoForbiddenBounds } from '../extensions/repo-policy-loader.js'
 import {
   TURN_REVIEW_SYSTEM,
   isDuplicateAutoIntervention,
@@ -130,9 +133,16 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
   const stateBefore = loadChiefState()
   const effCfgBefore = resolveWorkspaceConfig(stateBefore, rootId)
   const tactical = normalizeTacticalModes(effCfgBefore.tacticalModes)
+  const reviewCwd = typeof deps.getSessionCwd === 'function' ? deps.getSessionCwd(rootId) : ''
+  const repoPolicyRes = reviewCwd ? loadRepoChiefPolicy(reviewCwd) : null
+  const activeRepoPolicy = repoPolicyRes && !repoPolicyRes.blocked && repoPolicyRes.policy ? repoPolicyRes.policy : null
+  if (activeRepoPolicy && activeRepoPolicy.strictVerify) {
+    tactical.strictVerify = true
+  }
   const runMode = effCfgBefore.runMode || 'off'
   const paceMode = effCfgBefore.paceMode || 'manual'
   const wsBefore = ensureWorkspace(stateBefore, rootId)
+  const startEpoch = Math.max(1, Number(wsBefore.controlEpoch) || 1)
   const pendingSmart = Boolean(wsBefore.runtimeGuard && wsBefore.runtimeGuard.pendingSmartCompact)
   const compactChannel = Boolean(tactical.autoCompact || tactical.smartCompact || pendingSmart)
   const interventionChannel = Boolean(tactical.intervention)
@@ -283,7 +293,9 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     abnormalTrigger,
     chatterMode,
     chattyChannel,
-    board,
+    board: (activeRepoPolicy && Array.isArray(activeRepoPolicy.extraForbiddenBounds) && activeRepoPolicy.extraForbiddenBounds.length)
+      ? { ...(board || {}), bounds: applyRepoForbiddenBounds(board && board.bounds, activeRepoPolicy) }
+      : board,
     isGoalMode,
     smartCoManaged,
     digest,
@@ -301,7 +313,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     sessionId: rootId,
     reasonKind: reviewReasonKind,
     system: TURN_REVIEW_SYSTEM,
-    prompt,
+    prompt: prompt + '\n' + (await collectFieldSnapshot(deps, rootId, board, scrubExternalMemoryText)).text,
     maxTokens: SUMMARY_MAX_TOKENS,
   })
   const parsed = res && res.ok ? extractJsonObject(res.text) : null
@@ -343,6 +355,12 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
         && !HIGH_RISK_FALLBACK_RE.test(digest.lastAssistantText || '')
       const fallbackCue = canZeroLlmFallback ? detectPrematurePromiseText(digest.lastAssistantText || '') : ''
       if (fallbackCue && lastFallbackStampByRoot.get(rootId) !== digest.stamp) {
+        const stFb = loadChiefState()
+        const cfgFb = resolveWorkspaceConfig(stFb, rootId)
+        const epochFb = Math.max(1, Number(ensureWorkspace(stFb, rootId).controlEpoch) || 1)
+        if (cfgFb.stopped || epochFb !== startEpoch) {
+          return { ok: false, skipped: 'epoch-or-stopped-fallback' }
+        }
         lastFallbackStampByRoot.set(rootId, digest.stamp)
         const fbMsg = `【⚡ 助手零模型兜底续推】后台复盘模型暂时波动（${clamp(errTag, 60)}），但我检测到你刚才以口头预告下一步（「${fallbackCue}」）直接停在空闲态，且无高危风险提示。请立即调用工具落实该步并验证结果。`
         const fbDeliv = await deliverCrossMessage(deps, {
@@ -379,8 +397,13 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
   } else if (force && res && res.ok && parsed) {
     reviewErrorTrackByRoot.delete(rootId)
   }
-  const cfgNow = resolveWorkspaceConfig(loadChiefState(), rootId)
-  const wsNowPerm = ensureWorkspace(loadChiefState(), rootId)
+  const stateAfterLlm = loadChiefState()
+  const cfgNow = resolveWorkspaceConfig(stateAfterLlm, rootId)
+  const wsNowPerm = ensureWorkspace(stateAfterLlm, rootId)
+  const epochNowLlm = Math.max(1, Number(wsNowPerm.controlEpoch) || 1)
+  if (cfgNow.stopped || epochNowLlm !== startEpoch) {
+    return { ok: false, skipped: 'epoch-or-stopped-after-llm' }
+  }
   const hasAckNow = hasValidChiefRiskAck(wsNowPerm)
   const permNow = normalizePermissionMode(cfgNow.permissionMode, { requireAck: true, hasChiefRiskAck: hasAckNow })
   const permRankNow = permissionRank(permNow)
@@ -1056,8 +1079,11 @@ export async function checkAndStopIdleAutoPilot(deps, sessionId, opts = {}) {
   if (hasPendingApr || wsBefore.pendingElevation) {
     return { ok: true, stopped: false, reason: 'pending-approvals' }
   }
-  // Condition 4: 0 pending / delivered inquiries
-  const hasOpenInq = Array.isArray(wsBefore.inquiries) && wsBefore.inquiries.some(q => q && (q.status === 'pending' || q.status === 'delivered'))
+  // Condition 4: 0 non-expired pending / delivered inquiries
+  const nowInqCheck = Date.now()
+  const hasOpenInq = Array.isArray(wsBefore.inquiries) && wsBefore.inquiries.some(
+    q => q && (q.status === 'pending' || q.status === 'delivered') && !(q.expiresAt && nowInqCheck > q.expiresAt),
+  )
   if (hasOpenInq) {
     return { ok: true, stopped: false, reason: 'pending-inquiries' }
   }

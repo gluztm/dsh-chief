@@ -1,6 +1,6 @@
 # `dsh-chief` 模块架构说明（开发参考）
 
-当前版本 `3.2.0` 在 `3.1.0` 基础之上新增 `M-1` 至 `M-5` 可信记忆与轻版 SOP 演进模块（`memory-retrieval.js`、`memory-lifecycle.js`、`dream-consolidation.js`、`memory-sop-reuse.js`），完善跨窗建议复用（审批决策强制保留人工确认），并将安全内核静态分析层收紧为正向命令行白名单、修复跨 Shell 引号分裂与 Windows NTFS 尾部点号/空格路径规范化，同时更新 `SECURITY.md` 明确静态护栏与宿主/OS 边界。
+当前版本 `3.3.0` 在 `3.2.0` 基础之上引入 W-0～W-8 宿主 Monitor（`ctx.jobs`）/ 官方编队（`agentTeams`）只读融合、`.dsh-chief.json` 只紧不松仓库策略、协作护栏与控制纪元急停、独立双模型（`chief` / `advisor`）路由以及工作流评审桥接与本地注意力回执账单（延续 `M-1` 至 `M-5` 可信记忆、正向命令行白名单与 `SECURITY.md` 边界声明）。
 
 > 想用大白话和互动动画快速看懂全部模块，可直接用浏览器打开 [visual-guide.html](visual-guide.html)。
 
@@ -22,7 +22,7 @@
   - 持有进程唯一 `hostState`（含 `activeAutoContinue`、`subagentRootMap`、`extensionBus`、`coldCompactInFlight` 与纯内存零写盘 `liveToolActivity` 脉搏 Map 等）与 `deps` 总线，按序装配工厂模块并对外转调：`apply`、`resolveWorkspaceIdForSession`、`getSessionCwd`、`executeHostSessionCompaction`、`deployStateToTargetChief`、`transferChief`。
   - 避免多实例各自持锁导致状态冲突。
 - **`board-schema.js` & `board-store.js` & `mission-store.js` & `subagent-runtime.js`**
-  - `board-schema.js`：维护常量、字段长度上限（`BODY_LIMIT` 等）、任务 DAG 归一化、工作流进度推演、`normalizeCursorBlocked`、`emptyBoard` 与版本标识 `BACKEND_BUILD = '3.2.0'`。
+  - `board-schema.js`：维护常量、字段长度上限（`BODY_LIMIT` 等）、任务 DAG 归一化、工作流进度推演、`normalizeCursorBlocked`、`emptyBoard` 与版本标识 `BACKEND_BUILD = '3.3.0'`。
   - `board-store.js`：负责看板 JSON 文件缓存、跨进程 `O_EXCL` 文件锁与带 `threadId` 的原子重命名写盘，自动合并全局红线 `pinnedBounds`；`sessionBoardFile` 支持按 `resolveMissionId` 解析常驻任务线载体。
   - `mission-store.js`（`v3.0.0` 新增 `ADR-08`）：维护 `%DSH_HOME%/chief/mission-bindings.json` 指针绑定表，实现物理执行尺（`resolveRootSessionId`）× 逻辑资产尺（`resolveMissionId`）双寻址、单活会话锁（退役会话写拒绝与只读锁定）与「在新对话中继续 `pitStopSwapMission`」（原位零拷贝切换 `@lead` 并落盘交班卡），绝不改动 `%DSH_HOME%/sessions/*.jsonl`。
   - `subagent-runtime.js`：解析子代理树谱系、工作区 `cwd` / `workspaceId`、会话 Token 用量（精确在 `compaction/summary` / `compaction/applied` 边界截断历史 `usage` 扫描，防止压后虚高）；`executeHostSessionCompaction` 优先走原生 `commands:/compact` 并回退 `compaction.compactNow`，将宿主温和跳过提示（`could not produce a useful/smaller summary` 等）归类为 `noop` 避免误报红框。
@@ -31,7 +31,10 @@
 - **`api-routes.js` & `api-handlers-{board,chief,ext,portability,v260,v300}.js`**
   - `api-routes.js` 注册全部 38 条 `/api/dsh-chief/*` 同源 HTTP 路由（含 `v3.0.0` `/missions` 与 `/stt/probe`；统一声明 `kind: 'exact'` 与 `auth: 'required'`），入口首行执行 `if (!guard(req, res)) return` 并实现跨代 fail-closed 三级鉴权（`WebServer` 3rd-arg `peer` → `connection.requestRejection` → `connection.admit` + `webCtx.root` 兜底探测，异常一律 `401/403`）；`api-handlers-board.js` 通过 `/snapshot` 只读附带 `chiefMeta.liveToolActivity`、`missionMeta`、`stt`（脱敏只进不出）、压缩状态与待审队列；`api-handlers-v300.js` 承担任务线管理/接力切换与开放 STT 在线连通探测（含端点切换密钥隔离）。
 - **`model-tools.js` & `runtime-hooks.js`**
-  - 注册 `chief_board`（含 `chief.consult` 兼容入口）、`chief_advisor`（独立轻量顾问会诊 `mode="consult"` + 正向支持请求 `mode="request_support"`）、`chief_memory`、`chief_boundaries`、`chief_handoff` 5 个模型工具；`runtime-hooks.js` 注册 Cordis `apply(ctx)` 生命周期钩子，在 `tools/pre-execute` 校验 `sessionEnabled` 与 `safetyGuardEnabled` / 物理驻墙（对只读 `chief_advisor` 自动放行），在 `session/event`（严格位于 `isSessionActive` 放行后）记录纯内存 `liveToolActivity` 脉搏与压缩落盘时间戳 `lastCompactedAt` / `lastCompactedSeq`，跟踪 `approval/request` 与 `user-questions/request` 外部等待态，并在异常/拦停/完工节点联动语音播报与远程传呼。
+  - `collectFieldSnapshot` 按根会话汇总看板、`agentTeams.listTasks`、子代理与 Monitor。每类最多 8 条明细，另附统计、可用性和风险告警。快照不包含作业原始日志。普通 Chief 对话、自动巡检、Router 与 Advisor 共用这一采集函数。同次内部送审复用同一份快照。
+  - Router 命中硬规则时先送审，再由 Chief 综合。主动送审时 Chief 可以先返回 `REQUEST_ADVISOR`，普通对话用单字段 `advisorReview` 请求。每次只允许一次内部送审，复核只返回文字，不能派发工具。相同现场和请求短时复用结果。顾问停用、超时、节流或输出无法解析时不推定通过。
+  - `advisorHolds` 按工作区和任务保存严重问题，两个模型工具的 `report_task` 共用完成检查。取消不受影响。解除已有阻断需要同一任务的非空补证及终检明确通过，不接受截断结果或仍有核查请求的答复。
+  - 注册 `chief_board`（含 `chief.consult` 兼容入口）、`chief_advisor`（独立轻量顾问会诊 `mode="consult"` + 正向支持请求 `mode="request_support"`）、`chief_memory`、`chief_boundaries`、`chief_handoff`、`chief_router` 6 个模型工具；`runtime-hooks.js` 注册 Cordis `apply(ctx)` 生命周期钩子，在 `tools/pre-execute` 校验 `sessionEnabled` 与 `safetyGuardEnabled` / 物理驻墙（仅对顾问 `consult` 与路由 `route` 两种默认咨询模式直接放行，答复、报结、支持和请示进入常规检查），在 `session/event`（严格位于 `isSessionActive` 放行后）记录纯内存 `liveToolActivity` 脉搏与压缩落盘时间戳 `lastCompactedAt` / `lastCompactedSeq`，跟踪 `approval/request` 与 `user-questions/request` 外部等待态，并在异常/拦停/完工节点联动语音播报与远程传呼。
 - **扩展能力模块（`v1.8` – `v2.6`）**
   - `chief-tts.js` & `chief-stt.js` (`v3.0.0` `ADR-09`) & `voice-inbox.js`：多引擎语音合成与开放语音识别路由（支持 `auto` 回落链 / `dsh-local` / `openai-compatible` / `local-http` / `deepseek` / `extension` / `browser`，支持 `wakeSeparateEngine` 唤醒轻量独立分流、静音 WAV 在线探测与 `SecretRedactor` 只进不出脱敏）、口语脱敏、叫名唤醒及 `~/.dsh/chief/voice-inbox/` 语音手记收件箱。
   - `remote-pager.js`：6 通道手机远程传呼（飞书 / 钉钉 / 企业微信 / Telegram / Discord / 自定义 Webhook），带密钥脱敏、HMAC 签名与防刷屏冷却。
@@ -86,7 +89,7 @@
 
 ## 五、客户端 ES Module 结构（`src/client/` 93 模块 → `client.js`）
 
-由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)（`93` 模块），`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `3.2.0`。
+由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)（`93` 模块），`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `3.3.0`。
 
 - **宿主入口与语音基础**：`entry.js`（注册右侧栏、主页面及 `13` 个 UI 槽，带 `sidebarRightTabs` 热重载防重注册容错）、`react-runtime.js`、`constants.js`、`i18n.js`（`zh/en` 切换）、`store.js`（唯一客户端可变状态，含 `archiveInFlightScopes` 按作用域并发刷新锁与宿主毛玻璃持久化）、`utils.js`、`notify.js`、`report.js`、`custom-theme.js`（WCAG 双模派生 + 社区配色 + JSON 导入导出 + 服务端同步）、`tts.js`（跨热重载/标签页全局音频互斥协调器）与 `voice-recorder.js`（去直流/增益归一化、600ms 自适应预录 VAD 与三层唤醒匹配）。
 - **通信与样式**：`api.js` + `api/{archives,board,chief,transport,v300}.js`（含 `setBoundScope` 规矩三态切换、L0 巡检只读明示，及 `/missions` 任务线管理/接力切换与 `/stt/probe` 在线探测调用）；`styles.js` + `styles/{archives,base,bubble,chief,extmem,modals,skins,tasks-flow,theme,tts,v180}.js` 及 `styles/skins/{cards,components,palettes,surfaces}.js`（遵循 `<head>` 单例按序注入、`hostGlass`/`Glass` 单通道静态 `::before` 毛玻璃及 `[data-status="waiting"]` 琥珀排队态配色）。

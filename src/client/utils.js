@@ -139,11 +139,46 @@ export function fullModelWithChannel(ref, catalog = null) {
   return `${provLabel} · ${modelLabel}`
 }
 
+/** Compact model display preserving version/tier suffix (e.g. `-1214`, `-eco`) via middle ellipsis. */
+export function compactModelDisplay(ref, catalog = null, maxLen = 22) {
+  const s = String(ref || '').trim()
+  if (!s) return { label: '跟随主对话', channel: '', full: '' }
+  const slashIdx = s.indexOf('/')
+  const provId = slashIdx > 0 ? s.slice(0, slashIdx) : ''
+  const rawModelId = slashIdx > 0 ? s.slice(slashIdx + 1) : s
+  const leafModel = rawModelId.includes('/') ? rawModelId.split('/').slice(1).join('/') : rawModelId
+  const modelsList = (catalog && Array.isArray(catalog.models))
+    ? catalog.models
+    : (store.secModelsCatalog && Array.isArray(store.secModelsCatalog.models) ? store.secModelsCatalog.models : [])
+  const hit = modelsList.find(m => m && m.ref === s)
+  const modelLabel = hit && hit.name ? String(hit.name).trim() : leafModel
+  const provName = hit && hit.providerName ? String(hit.providerName).trim() : provId
+
+  let chanShort = provName
+  if (provId === 'commandcode' || /command\s*code/i.test(provName)) chanShort = 'CC'
+  else if (/account/i.test(provId) || /account/i.test(provName)) chanShort = 'Account'
+  else if (provId === 'our-free-model') chanShort = 'Free'
+  if (chanShort && modelLabel.toLowerCase().includes(chanShort.toLowerCase())) chanShort = ''
+
+  const limit = Math.max(12, Number(maxLen) || 22)
+  let label = modelLabel
+  if (modelLabel.length > limit) {
+    const tailLen = 10
+    const headLen = Math.max(4, limit - tailLen - 1)
+    label = `${modelLabel.slice(0, headLen)}…${modelLabel.slice(-tailLen)}`
+  }
+  return {
+    label,
+    channel: chanShort,
+    full: fullModelWithChannel(ref, catalog) || s,
+  }
+}
+
 /** Shorten verbose auto-generated subagent IDs like `mnemon-review-072e7e671b4b4078` -> `mnemon-review·072e`. */
 export function shortAgentName(name, leafOnly = false) {
   const raw = String(name || '').trim().replace(/^@/, '')
   if (!raw) return ''
-  if (raw === 'lead' || raw === 'agent') return '主代理'
+  if (raw === 'lead' || raw === 'agent') return '主对话'
   const parts = raw.split('/').filter(Boolean)
   const fmtSeg = seg => seg.replace(/[-_]([0-9a-f]{8,40})$/i, (_, hex) => '·' + hex.slice(0, 4))
   if (leafOnly && parts.length > 1) {

@@ -68,6 +68,10 @@ import { abortConsultOnUserMessage, cancelActiveAdvisorConsult } from './advisor
 import { emitChiefLifecycleEvent } from './state-schema.js'
 import { createChiefExtensionBus, EXT_CONTEXT_SOURCE_KIND } from '../extensions/extension-bus.js'
 import { createHostJobsMonitor } from '../extensions/host-jobs-monitor.js'
+import { readHostTeamTasks } from '../extensions/host-teams-bridge.js'
+import { redactSecretString } from '../extensions/portability-redactor.js'
+import { loadRepoChiefPolicy, applyRepoForbiddenBounds, mergeRepoPolicyLimits } from '../extensions/repo-policy-loader.js'
+import { trackMutualReviewRound } from './model-tier-router.js'
 import { createCancelFenceRegistry, createIdempotentDeliveryRegistry } from './collab-guardrails.js'
 import { evaluateColdResumeStateSync, executeColdResumeCompact } from '../extensions/hygiene-cold-compact.js'
 import {
@@ -102,6 +106,7 @@ export function createRuntimeHooks(deps) {
   const getSessionCwd = (...args) => deps.getSessionCwd(...args)
   const getSubagentRoster = (...args) => deps.getSubagentRoster(...args)
   const handoffTool = (...args) => deps.handoffTool(...args)
+  const routerTool = (...args) => (typeof deps.routerTool === 'function' ? deps.routerTool(...args) : null)
   const advisorTool = (...args) => (typeof deps.advisorTool === 'function' ? deps.advisorTool(...args) : null)
   const injectInto = (...args) => deps.injectInto(...args)
   const linkedPeersForSession = (...args) => deps.linkedPeersForSession(...args)
@@ -332,6 +337,10 @@ export function createRuntimeHooks(deps) {
             if (hasRunningChild) {
               return { allowed: false, skipped: 'waiting-running-subagent', logMessage: '存在运行中子代理，主对话静默等待期跳过断线恢复' }
             }
+            const hasActiveJob = Boolean(key && key !== 'global' && deps.hostState && deps.hostState.hostJobsMonitor && deps.hostState.hostJobsMonitor.hasActiveJobs(key))
+            if (hasActiveJob) {
+              return { allowed: false, skipped: 'waiting-host-job', logMessage: '存在运行中宿主后台任务，主对话静默等待期跳过断线恢复' }
+            }
             if (board) {
               const open = openWork(board)
               const hasAnyItems = (Array.isArray(board.plan) && board.plan.length > 0) || (Array.isArray(board.tasks) && board.tasks.length > 0)
@@ -509,7 +518,27 @@ export function createRuntimeHooks(deps) {
 
     const hostJobsMonitor = createHostJobsMonitor({
       resolveRootSessionId: (sid) => resolveRootSessionId(sid) || sid,
-      isSessionActive: (sid) => isSessionActive(sid),
+      getKnownOwners: (rootId) => {
+        try {
+          const rid = String(rootId || '').trim()
+          if (!rid || rid === 'global') return []
+          const board = boardForSession(boardFileFor(rid))
+          const roster = getSubagentRoster(runtime, rid, board) || []
+          const owners = [rid]
+          for (const a of roster) {
+            if (a && a.id) owners.push(String(a.id))
+            if (a && a.sessionId) owners.push(String(a.sessionId))
+          }
+          return [...new Set(owners.filter(Boolean))]
+        } catch {
+          return []
+        }
+      },
+      isSessionActive: sid => {
+        if (!isSessionActive(sid)) return false
+        const cfg = resolveWorkspaceConfig(loadChiefState(), sid)
+        return !cfg.stopped && cfg.paceMode !== 'stopped'
+      },
       onJobSettled: (job) => {
         try {
           if (!job || !job.rootId) return
@@ -555,7 +584,26 @@ export function createRuntimeHooks(deps) {
             const rootId = sid ? (resolveRootSessionId(sid) || sid) : ''
             if (!rootId || !isSessionActive(rootId)) return
             if (deps.receipts && typeof deps.receipts.recordWorkflowReview === 'function') {
-              deps.receipts.recordWorkflowReview(rootId, payload)
+              const wfCwd = getSessionCwd(runtime, rootId)
+              const repoPol = wfCwd ? loadRepoChiefPolicy(wfCwd) : null
+              const activePol = repoPol && !repoPol.blocked && repoPol.policy ? repoPol.policy : undefined
+              deps.receipts.recordWorkflowReview(rootId, payload, activePol)
+              const revSrc = (payload && payload.review && typeof payload.review === 'object') ? payload.review : payload
+              const wfId = String((revSrc && revSrc.workflowId) || (payload && payload.workflowId) || 'default').trim()
+              const wfRunId = String((revSrc && (revSrc.runId || revSrc.executionId)) || (payload && (payload.runId || payload.executionId)) || '').trim()
+              const wfStage = String((revSrc && revSrc.stage) || 'code').trim() || 'code'
+              const roundCheck = trackMutualReviewRound(`${rootId}:${wfId}:${wfRunId}:${wfStage}`, {
+                kind: wfStage === 'repair' ? 'repair' : 'code',
+                limits: mergeRepoPolicyLimits({}, activePol),
+              })
+              if (roundCheck && roundCheck.tripped) {
+                const bFile = boardFileFor(rootId)
+                withBoardLock(bFile, () => {
+                  const b = loadBoard(bFile)
+                  pushLog(b, `🛑 外部 Workflow 评审/返工轮次触及熔断上限 (${roundCheck.round}/${roundCheck.limit})，建议由人工拍板`, 'guard', rootId)
+                  saveBoard(b, bFile)
+                })
+              }
             }
           } catch {}
         }
@@ -772,13 +820,7 @@ export function createRuntimeHooks(deps) {
       if (!curId) return null
       const rootId = resolveRootSessionId(curId, liveAgent) || curId
       if (!isSessionActive(rootId, liveAgent)) return null
-      let teamTasks
-      try {
-        const svc = runtime.get('agentTeams')
-        if (svc && typeof svc.listTasks === 'function' && liveAgent) {
-          teamTasks = svc.listTasks(liveAgent)
-        }
-      } catch {}
+      const teamTasks = readHostTeamTasks(runtime, rootId)
       const board = boardForSession(boardFileFor(rootId))
       const agentIdentity = resolveAgentIdentity(runtime, curId, liveAgent)
       const subagents = getSubagentRoster(runtime, rootId, board)
@@ -1340,7 +1382,7 @@ export function createRuntimeHooks(deps) {
             }
           } else if (/bash|shell|exec|command|terminal|run_check/i.test(toolName)) {
             const rawCmd = String(argsObj.command || argsObj.cmd || argsObj.CommandLine || '').trim()
-            const firstLine = rawCmd.split(/\r?\n/)[0].trim().slice(0, 48)
+            const firstLine = redactSecretString(rawCmd.split(/\r?\n/)[0].trim().slice(0, 48))
             if (firstLine) {
               entry.lastCommand = firstLine
               entry.lastTarget = firstLine
@@ -1779,7 +1821,7 @@ export function createRuntimeHooks(deps) {
 
     // Model tools: the cross-Session half of the same operations + whole-session pre-execute physical defense.
     ctx.inject(['tools'], toolCtx => {
-      for (const tool of [boardTool(runtime), boundariesTool(runtime), handoffTool(runtime), memoryTool(runtime), advisorTool(runtime)].filter(Boolean)) {
+      for (const tool of [boardTool(runtime), boundariesTool(runtime), handoffTool(runtime), memoryTool(runtime), routerTool(runtime), advisorTool(runtime)].filter(Boolean)) {
         toolCtx.effect(() => toolCtx.tools.register(tool), 'dsh-chief: tool ' + tool.name)
       }
       const hookOn = typeof toolCtx.on === 'function'
@@ -1807,7 +1849,9 @@ export function createRuntimeHooks(deps) {
         toolCtx.effect(() => hookOn('tools/pre-execute', async (exec, next) => {
           try {
             if (!exec || !exec.name) return next()
-            if (String(exec.name) === 'chief_advisor') return next()
+            const mode = exec.arguments?.mode
+            if (exec.name === 'chief_advisor' && (mode == null || mode === 'consult')) return next()
+            if (exec.name === 'chief_router' && (mode == null || mode === 'route')) return next()
             const caller = exec.agent || null
             const sid = caller && caller.id ? String(caller.id) : ''
             const rootId = resolveRootSessionId(sid, caller) || sid || 'global'
@@ -1830,11 +1874,15 @@ export function createRuntimeHooks(deps) {
               }
             }
             if (!verdict) {
+              const repoPolPre = cwd ? loadRepoChiefPolicy(cwd) : null
+              const boardWithPolicy = (repoPolPre && !repoPolPre.blocked && repoPolPre.policy && Array.isArray(repoPolPre.policy.extraForbiddenBounds) && repoPolPre.policy.extraForbiddenBounds.length)
+                ? { ...(board || {}), bounds: applyRepoForbiddenBounds(board && board.bounds, repoPolPre.policy) }
+                : board
               verdict = evaluatePreExecuteDefense({
                 tool: String(exec.name),
                 args: exec.arguments && typeof exec.arguments === 'object' ? exec.arguments : {},
                 cwd,
-                board,
+                board: boardWithPolicy,
                 safetyGuardEnabled,
               })
             }
@@ -2093,6 +2141,7 @@ export function createRuntimeHooks(deps) {
           }
           if (!tactical.intervention) continue
           if (hasRunningChild) continue
+          if (hostJobsMonitor && typeof hostJobsMonitor.hasActiveJobs === 'function' && hostJobsMonitor.hasActiveJobs(rootId)) continue
 
           const ws = state.workspaces && state.workspaces[rootId] ? state.workspaces[rootId] : null
           const rg = (ws && ws.runtimeGuard) || {}

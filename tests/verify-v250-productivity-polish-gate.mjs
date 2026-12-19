@@ -185,6 +185,20 @@ try {
   assert.equal(storeMod.store.secTarget, 'qa-bot')
   assert.equal(storeMod.store.secMode, 'followup', 'Q2 non-doing task defaults to followup mode')
 
+  const wishView = {
+    sessionId: 'wish', secView: { chat: [{ id: 'reply-1', role: 'chief', text: '有两个方案。' }] },
+    secLatestReply: { sessionId: 'wish', chatId: 'reply-1', nextQuestion: '两个方案各自的成本是多少？' },
+  }
+  const predict = (overrides = {}, board = {}) => composerMod.suggestChiefWish({ ...wishView, ...overrides }, board)
+  assert.equal(predict(), wishView.secLatestReply.nextQuestion)
+  assert.equal(predict({ secInput: '两个方案' }), wishView.secLatestReply.nextQuestion)
+  assert.equal(predict({ sessionId: 'different' }), '你推荐哪个方案，为什么？')
+  assert.equal(predict({ secView: { chat: [] } }, { tasks: [{ status: 'blocked' }] }), '现在卡在哪，需要我决定什么？')
+  for (const overrides of [{ secBusy: true }, { secInput: '无关内容' }, { secInput: '@lead' },
+    { secTarget: 'lead' }, { secQuoteTask: { id: 't' } }, { secImages: [{}] }, { voiceModeActive: true },
+    { secInput: wishView.secLatestReply.nextQuestion }, { chiefMeta: { sessionEnabled: false } }]) {
+    assert.equal(predict(overrides), '')
+  }
   const compTree = composerMod.ChiefComposerBar({ view: storeMod.store, board: { tasks: [] } })
   const { classifyChiefLlmCategory } = await import(modUrl('src/server/core/state-schema.js'))
   for (const kind of ['ask_chat', 'voice_chat', 'quick_status', 'ask_chief']) {
@@ -204,6 +218,20 @@ try {
   const hasReply = tree => Boolean(findNode(tree, n => n.props?.className === 'dnb-sec-reply'))
   assert.ok(hasReply(renderBar(false)))
   assert.ok(!hasReply(renderBar(true)))
+  const historyReply = { id: 'r1', role: 'chief', text: '审查结果' }
+  const onHome = {
+    ...replyView, tab: 'chief', settingsOpen: false, themeOpen: false, uiExperienceMode: 'simple',
+    sessionId: 'home', secLatestReply: { sessionId: 'home', chatId: 'r1', text: '审查结果' },
+    secView: { chat: [{ id: 'q1', role: 'user', text: '帮我看看' }, historyReply] },
+  }
+  assert.ok(!hasReply(renderBar(false, onHome)), 'recent chat owns the reply')
+  assert.ok(!hasReply(renderBar(false, { ...onHome, uiExperienceMode: 'expert' })))
+  assert.ok(!hasReply(renderBar(false, { ...onHome, secLatestReply: { text: '审查结果' } })))
+  assert.ok(hasReply(renderBar(false, { ...onHome, tab: 'tasks' })))
+  assert.ok(hasReply(renderBar(false, { ...onHome, secView: { chat: [historyReply] } })), 'unpaired reply remains accessible')
+  assert.ok(hasReply(renderBar(false, { ...onHome, secLatestReply: { chatId: 'r2', text: '审查结果' } })))
+  assert.ok(hasReply(renderBar(false, { ...onHome, secLatestReply: { chatId: 'r1', text: '审查结果还有补充' } })))
+  assert.ok(!hasReply(renderBar(false, { ...onHome, sessionId: 'other' })))
   assert.ok(hasReply(renderBar(false)))
   assert.match(nodeText(renderBar(false)), /消耗模型额度/)
   assert.match(nodeText(renderBar(false, { ...replyView, secTarget: 'lead' })), /宿主权限/)
@@ -257,6 +285,7 @@ try {
     themeId: 'linen',
     view: {
       sessionId: 'sess-q3',
+      uiExperienceMode: 'expert',
       uiSkin: 'editorial',
       subagents: [{ id: 'sess-q3', isLead: true, name: 'lead', status: 'inactive' }],
       chiefMeta: { permissionMode: 'advisor', runMode: 'patrol' },
@@ -269,7 +298,7 @@ try {
   })
   assert.ok(findNode(emptyChiefTree, n => String(n.props?.className || '').includes('cui-chief-onboarding')), 'Q3 keeps .cui-chief-onboarding even when root lead entry is in subagents')
   const onbMetaNode = findNode(emptyChiefTree, n => n.props && n.props['data-cui-onb-meta'] === '1')
-  assert.ok(onbMetaNode && nodeText(onbMetaNode).includes('L0 只读 · 默认只读'), 'Q3 renders .cui-chief-onb-meta permission badge')
+  assert.ok(onbMetaNode && nodeText(onbMetaNode).includes('L0 默认只读'), 'Q3 renders .cui-chief-onb-meta permission badge')
 
   const firstVisit = chiefMeta => chiefTabMod.ChiefTab({
     board: { tasks: [], plan: [] },
@@ -280,6 +309,61 @@ try {
   assert.ok(!findNode(disabledHome, n => n.props?.['data-cui-simple-big-actions']))
   assert.match(nodeText(firstVisit({ sessionEnabled: true, permissionMode: 'chief' })), /允许自主修改文件/)
   assert.match(nodeText(firstVisit({ sessionEnabled: true, permissionMode: 'advisor' })), /认识这个项目/)
+
+  assert.match(nodeText(firstVisit({ sessionEnabled: true, permissionMode: 'advisor' })), /参谋长默认只读，不改文件/)
+  const busyHome = chiefTabMod.ChiefTab({
+    board: { tasks: [{ title: '剪辑', status: 'doing' }, { title: '确认字幕', status: 'blocked' }], plan: [] },
+    view: { sessionId: 'busy', uiExperienceMode: 'simple', chiefMeta: { sessionEnabled: true },
+      secView: { chat: [], narrative: { text: '' } } },
+  })
+  const focus = findNode(busyHome, n => n.props?.className === 'cui-current-task')
+  assert.ok(focus && nodeText(focus).includes('确认字幕'))
+  const more = findNode(busyHome, n => n.type === 'details' && n.props?.className === 'cui-home-more')
+  assert.ok(more && !more.props.open && nodeText(more).includes('切换模型'))
+  assert.match(nodeText(busyHome), /检查风险/)
+
+  const long420 = '甲'.repeat(420)
+  const simplePolishHome = chiefTabMod.ChiefTab({
+    board: { tasks: [{ title: '整理精简主页', status: 'doing' }], plan: [] },
+    view: {
+      sessionId: 'simple-polish',
+      uiExperienceMode: 'simple',
+      archiveDeskLoaded: true,
+      archiveDeskItems: [
+        { id: 'doc-1', scope: 'session', title: '交接与架构摘要', summary: '测试认知桌面胶囊折叠' },
+      ],
+      chiefMeta: { sessionEnabled: true, permissionMode: 'advisor' },
+      secView: {
+        narrative: {
+          text: [
+            '【总目标】让精简视角保持清晰好读',
+            '【当前推进】已把进展卡改成整块可折叠',
+            '【受阻目标】暂无明确阻断',
+            '【需要什么】真机核对 300-390px 窄栏',
+            '【用户需要提供】暂无需额外提供',
+            '【行动建议】直接查看最新一轮完整回复',
+          ].join('\n'),
+        },
+        chat: [
+          { id: 'u-old', role: 'user', text: '上一轮长问题', at: 1000 },
+          { id: 'c-old', role: 'chief', text: long420, at: 2000 },
+          { id: 'u-new', role: 'user', text: '最新一轮长问题', at: 3000 },
+          { id: 'c-new', role: 'chief', text: long420, at: 4000 },
+        ],
+      },
+    },
+  })
+  const simpleDeskStrip = findNode(simplePolishHome, n => n.props?.className === 'cui-simple-desk-strip')
+  assert.ok(simpleDeskStrip && simpleDeskStrip.props['data-collapsed'] === '1', 'simple mode defaults desk strip to collapsed')
+  assert.equal(findNode(simplePolishHome, n => n.props?.className === 'cui-chief-desk-chip'), null, 'simple mode hides desk chips until expanded')
+  assert.ok(findNode(simplePolishHome, n => n.props?.className === 'dnb-editorial-goal'), 'simple mode renders editorial goal block')
+  assert.ok(findNode(simplePolishHome, n => n.props?.className === 'dnb-six-brief'), 'simple mode renders structured six-brief rows instead of truncating to 2')
+  const qaCards = collectNodes(simplePolishHome, n => n.props?.className === 'cui-simple-qa-card')
+  assert.equal(qaCards.length, 2)
+  assert.equal(qaCards[0].props['data-latest'], '1')
+  assert.equal(findNode(qaCards[0], n => n.props?.['data-clamped'] === '1'), null, 'latest 420-char reply is not clamped in simple mode')
+  assert.equal(qaCards[1].props['data-latest'], '0')
+  assert.ok(findNode(qaCards[1], n => n.props?.['data-clamped'] === '1'), 'older 420-char reply remains clamped in simple mode')
 
   const { BoundariesTab } = await import(modUrl('src/client/tabs/boundaries.js'))
   const renderWalls = guardWalls => BoundariesTab({ store: { ...storeMod.store, guardWalls, wallCollapsed: false } })

@@ -448,8 +448,13 @@ export function createMissionStore(deps) {
           ...(ws.config.tacticalModes && typeof ws.config.tacticalModes === 'object' ? ws.config.tacticalModes : {}),
           intervention: false,
         }
+        ws.controlEpoch = Math.max(1, Number(ws.controlEpoch) || 1) + 1
+        const archivedAt = nowMs()
         ws.pendingApprovals = (Array.isArray(ws.pendingApprovals) ? ws.pendingApprovals : []).map((a) => (
-          a && a.status === 'pending' ? { ...a, status: 'dismissed', decisionNote: `对话已归档 (${reason})`, decidedAt: nowMs() } : a
+          a && a.status === 'pending' ? { ...a, status: 'expired', resolvedBy: 'archive_rotate', decisionNote: `对话已归档 (${reason})`, decidedAt: archivedAt } : a
+        ))
+        ws.suggestions = (Array.isArray(ws.suggestions) ? ws.suggestions : []).map((sug) => (
+          sug && sug.status === 'pending' ? { ...sug, status: 'dismissed', resolvedBy: 'archive_rotate', resolvedAt: archivedAt } : sug
         ))
         ws.pendingElevation = null
       })
@@ -702,11 +707,7 @@ export function createMissionStore(deps) {
   function reconcileHostArchivedMissions(runtime) {
     if (!runtime || typeof runtime.get !== 'function') return
     let wr = null
-    let sessSvc = null
-    try {
-      wr = runtime.get('workspaceRegistry')
-      sessSvc = runtime.get('sessions')
-    } catch {}
+    try { wr = runtime.get('workspaceRegistry') } catch { return }
     if (!wr) return
 
     const archivedSet = collectHostArchivedSessionIds(runtime)
@@ -723,24 +724,8 @@ export function createMissionStore(deps) {
         }
       }
     } catch {}
-    try {
-      if (sessSvc && typeof sessSvc.list === 'function') {
-        const list = sessSvc.list()
-        for (const s of Array.isArray(list) ? list : []) {
-          const sid = cleanSid(s && (s.id || s.sessionId))
-          if (sid && !archivedSet.has(sid)) knownActiveSet.add(sid)
-        }
-      }
-    } catch {}
-
-    const canRestoreActive = (sid) => {
-      if (!sid || archivedSet.has(sid)) return false
-      if (knownActiveSet.has(sid)) return true
-      if (sessSvc && typeof sessSvc.get === 'function') {
-        try { if (sessSvc.get(sid)) return true } catch {}
-      }
-      return knownActiveSet.size === 0
-    }
+    // Loaded session objects may still be archived. Require active workspace membership.
+    const canRestoreActive = sid => knownActiveSet.has(sid) && !archivedSet.has(sid)
 
     const snapStore = loadMissionStore()
     let needsMutation = false
@@ -760,7 +745,6 @@ export function createMissionStore(deps) {
     if (!needsMutation) return
 
     const retireSids = []
-    const restoreSids = []
     const now = nowMs()
     withMissionLock((store, commit) => {
       let changed = false
@@ -796,7 +780,6 @@ export function createMissionStore(deps) {
               }
             }
           }
-          restoreSids.push(activeSid)
           changed = true
         }
       }
@@ -806,19 +789,7 @@ export function createMissionStore(deps) {
     for (const sid of retireSids) {
       retirePhysicalSession(sid, 'host_session_archived')
     }
-    for (const sid of restoreSids) {
-      try {
-        activateChiefSession(sid, { force: true })
-        mutateChiefState((state) => {
-          const ws = ensureWorkspace(state, sid)
-          if (ws && ws.config && typeof ws.config === 'object') {
-            ws.config.sessionEnabled = true
-            ws.config.stopped = false
-            if (ws.config.paceMode === 'stopped') ws.config.paceMode = 'manual'
-          }
-        })
-      } catch {}
-    }
+    // Restoring a mission does not grant execution or clear an emergency stop.
   }
 
   function renameMission(missionId, title, runtime = null) {
@@ -1945,7 +1916,8 @@ export function createMissionStore(deps) {
             const oc = oldWs.config
             const nc = (newWs.config && typeof newWs.config === 'object') ? newWs.config : {}
             const safeKeys = [
-              'modelRef', 'advisorDisabled', 'advisorContextTier', 'advisorVision',
+              'modelRef', 'advisorDisabled', 'advisorModelRef', 'advisorThinkingEffort',
+              'advisorContextTier', 'advisorVision',
               'thinkingEffort', 'teamEffortMode', 'chatterMode', 'uiLang',
               'notifyEnabled', 'notifySound', 'managedBudgetMaxCalls',
               'managedBudgetMaxTokens', 'managedIdleTimeoutMs', 'chiefName',

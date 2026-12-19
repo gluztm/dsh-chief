@@ -953,6 +953,7 @@ try {
     themeId: 'glass',
     view: {
       sessionId: 'desk-chief-check',
+      uiExperienceMode: 'expert',
       uiSkin: 'glass',
       subagents: [],
       chiefMeta: {},

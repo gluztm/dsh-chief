@@ -67,9 +67,19 @@ export function computeQuestionSimilarity(textA = '', textB = '') {
  */
 export function computeAttentionBill(rows = [], opts = {}) {
   const list = Array.isArray(rows) ? rows : []
-  const questionRows = list.filter(r => r && r.type === 'question')
-  const joinRows = list.filter(r => r && r.type === 'join')
-  const answerRows = list.filter(r => r && r.type === 'answer')
+  const dedupMap = (items, keyFn) => {
+    const m = new Map()
+    for (const item of items) {
+      const k = keyFn(item)
+      if (!k) continue
+      if (!m.has(k)) m.set(k, item)
+    }
+    return [...m.values()]
+  }
+  const questionRows = dedupMap(list.filter(r => r && r.type === 'question'), q => q.id || `${q.decisionKey || ''}:${q.op || ''}:${q.text || ''}`)
+  const joinRows = dedupMap(list.filter(r => r && r.type === 'join'), j => `${j.questionId || ''}:${j.op || ''}`)
+  const answerRows = dedupMap(list.filter(r => r && r.type === 'answer'), a => a.id || a.questionId || '')
+  const settledOps = new Set(list.filter(r => r && r.type === 'result' && r.op).map(r => r.op))
   const claimOps = new Set(list.filter(r => r && r.type === 'claim' && r.op).map(r => r.op))
   const assignedOps = new Set()
   let duplicateDispatches = 0
@@ -85,32 +95,52 @@ export function computeAttentionBill(rows = [], opts = {}) {
     if (!assignedOps.has(op)) unconfirmedDispatches += 1
   }
 
-  const answeredQuestionIds = new Set(answerRows.map(a => a.questionId).filter(Boolean))
+  const answerByQid = new Map()
+  for (const a of answerRows) {
+    if (a.questionId && !answerByQid.has(a.questionId)) answerByQid.set(a.questionId, a)
+  }
+  const answeredQuestionIds = new Set(answerByQid.keys())
   const closedJoinOps = new Set()
   for (const j of joinRows) {
-    if (answeredQuestionIds.has(j.questionId) && j.op) closedJoinOps.add(j.op)
+    if (j.op && (answeredQuestionIds.has(j.questionId) || settledOps.has(j.op))) closedJoinOps.add(j.op)
   }
 
-  let reasks = 0
-  const seenKeysAfterAnswer = new Set()
-  for (const q of questionRows) {
+  const firstAnswerMetaByKey = new Map()
+  questionRows.forEach((q, idx) => {
     const dk = String(q.decisionKey || q.identity || '').trim()
-    if (!dk) continue
-    if (seenKeysAfterAnswer.has(dk)) reasks += 1
-    if (answeredQuestionIds.has(q.id)) seenKeysAfterAnswer.add(dk)
-  }
+    if (!dk || !answeredQuestionIds.has(q.id)) return
+    const ans = answerByQid.get(q.id)
+    const ansAt = Number(ans && ans.at) || Number(q.at) || 0
+    const prev = firstAnswerMetaByKey.get(dk)
+    if (!prev || (ansAt > 0 && (prev.at === 0 || ansAt < prev.at)) || (ansAt === 0 && prev.at === 0 && idx < prev.idx)) {
+      firstAnswerMetaByKey.set(dk, { at: ansAt, qId: q.id, idx })
+    }
+  })
+
+  let reasks = 0
+  questionRows.forEach((q, idx) => {
+    const dk = String(q.decisionKey || q.identity || '').trim()
+    const first = dk ? firstAnswerMetaByKey.get(dk) : null
+    if (!first || q.id === first.qId) return
+    const qAt = Number(q.at) || 0
+    if (first.at > 0 && qAt > 0) {
+      if (qAt > first.at) reasks += 1
+    } else if (idx > first.idx) {
+      reasks += 1
+    }
+  })
 
   let falseGreens = 0
   for (const r of list) {
     if (!r || (r.type !== 'turn' && r.type !== 'result')) continue
     const checks = r.checks && typeof r.checks === 'object' ? Object.values(r.checks) : []
     const hasFailed = checks.some(c => c && c.status === 'failed')
-    if (hasFailed && r.status === 'passed') {
+    if ((hasFailed || r.incomplete === true) && r.status === 'passed') {
       falseGreens += 1
     }
   }
 
-  const openQuestions = questionRows.filter(q => !answeredQuestionIds.has(q.id))
+  const openQuestions = questionRows.filter(q => !answeredQuestionIds.has(q.id) && !(q.op && settledOps.has(q.op)))
   const semanticMerged = joinRows.filter(j => j.mergedBy === 'semantic').length
   const blockerCount = Number.isFinite(Number(opts.blockerCount))
     ? Number(opts.blockerCount)

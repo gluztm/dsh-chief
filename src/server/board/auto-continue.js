@@ -60,6 +60,8 @@ const EXTERNAL_WAIT_OR_DELEGATION_TOOLS = new Set([
   'subagent',
   'subagent_fork',
   'send_message',
+  'job_output',
+  'job_list',
 ])
 const EXTERNAL_WAIT_BOARD_ACTION_RE = /"action"\s*:\s*"(?:mail\.send|task\.dispatch|team\.steer|chief\.request|permission\.request|bounds\.propose)"/
 

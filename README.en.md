@@ -26,7 +26,7 @@ Save the rule in your project notes and put “Test 1000, 1001, 1500 and 1501 g�
 
 Start on **Home** in simple mode to see progress and blockers. Choose **Check Risks** for an independent read-only review, or switch to expert mode to adjust permissions and memory.
 
-[Read the v3.2.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v3.2.0) · [v3.1.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 archive](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0) · [Security Policy (SECURITY.md)](SECURITY.md)
+[Read the v3.3.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v3.3.0) · [v3.2.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.2.0) · [v3.1.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 archive](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0) · [Security Policy (SECURITY.md)](SECURITY.md)
 
 > **Permission boundary**: Chief's permissions govern Chief only. Your main chat, subagents, and external CLI tools keep their own permissions. Casual chats where Chief is not enabled remain strictly **0-byte, 0-UI, and 0-block** isolated.
 
@@ -41,6 +41,16 @@ Start on **Home** in simple mode to see progress and blockers. Choose **Check Ri
 - **🧠 Global & Project Memory Isolation**: Built-in notebook physically isolates `MEMORY.md` (Global) from `projects/<projectKey>/MEMORY.md` (Project); toggling Memory off also stops `@lead` digest memory injection; engineering dossiers pull on demand via a `2,400T` Cognitive Desktop with KV-safe Cold-Resume Compact.
 - **🔌 Satellite Extension Bus (`dsh-chief.extension/v1`)**: Exposes Pipe A engineering context slots, Pipe B isolated persona/vibe lane, 15 redacted lifecycle events, and official Child Slots with instant DnD & Disconnect-All controls (100% standalone without satellites).
 - **💰 Cost-Safe & Instant Halt**: `Off` and `Patrol` make `0` idle background calls; hit red `⏹ Halt` anytime to stop all background activity.
+
+</details>
+
+<details>
+<summary>v3.3.0 Highlights: Dual-Model Review, DSH 0.3.x Native Fusion & UI Clarity</summary>
+
+- **Dual-Model Autonomous Review (`chief_router` × `chief_advisor`)**: Independent daily and read-only review model slots with per-role usage attribution (`llmLedger.byRole`), shared 4-source live snapshots, task-scoped `advisorHolds` blocking both report channels until verified approval (fixing the `before_done` self-referential digest deadlock), and dual-channel silent inquiries.
+- **DSH `0.3.x` Integration & `#14` Fix**: New `task.dispatch` subagents resolve the host default model and allowlist (handling DSH `0.3.0-rc.4` `resolveName` single-token passthrough safely); read-only host Monitor jobs and official Agent Teams summary bridging without implicit dual-writes.
+- **Wish-Box Tab Completion & Clearer Copy**: Press `Tab` to accept next-sentence prompts (`Esc` to dismiss); Simple Mode home aligned with Expert readability and single-row composer restored across all 5 themes; unambiguous role labels (`参谋 · 日常` / `复核 · 只读` / `主对话` / `行动建议` / `上次复核`), fixed `@助手建议` target labels, and middle-ellipsis model names preserving version suffixes.
+- **Tighten-Only Repo Policy & Guardrails**: `.dsh-chief.json` tighten-only policy loading, control-epoch locks, 23/23 direct panel action E2E tests, and full 6-step DSH `0.3.0-rc.4` live acceptance.
 
 </details>
 
@@ -86,8 +96,8 @@ Start on **Home** in simple mode to see progress and blockers. Choose **Check Ri
 # Install directly from GitHub main
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# Install v3.2.0 prebuilt Release tarball
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.2.0/dsh-chief-3.2.0.tgz
+# Install v3.3.0 prebuilt Release tarball
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.3.0/dsh-chief-3.3.0.tgz
 ```
 
 - **Guard Wall preset packs on demand**: Open **DIY Workshop → Community → Guard Walls** to install packs. Manage scope (`Global / Project / Paused`) or remove local rules anytime without disabling built-in mistake protection.
@@ -95,7 +105,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 | DeepSeek Harness (DSH) Version | Panel / Board / Vaults / Safety Gate | Named Subagent Tree (`task.dispatch` / `team.*`) | Notes |
 | :--- | :---: | :---: | :--- |
-| **`>= 0.2.2-rc.5` (incl. `0.2.3+` / `0.3.0-rc.2`)** | Full support | Full support | Adapted for Cordis 4.2, 3-generation fail-closed HTTP guards, reload-safe sidebar tabs, native dialogs & lazy compaction summary |
+| **`>= 0.2.2-rc.5` (incl. `0.2.3+` / `0.3.x`, tested on `0.3.0-rc.4`)** | Full support | Full support | Adapted for Cordis 4.2, 3-generation fail-closed HTTP guards, reload-safe sidebar tabs, native dialogs, read-only Monitor / Teams integration & lazy compaction summary |
 | `0.2.2-rc.2 ~ 0.2.2-rc.4` | Full support | Full support | Native subagent name resolution and `tools/pre-execute` hooks |
 | `0.2.0 ~ 0.2.2-rc.1` | Panel works | Upgrade notice | Safely restricts unsafe `team.*` calls and prompts host upgrade |
 
@@ -200,6 +210,12 @@ Captured in DSH Web with Chief v3.0.0 using a fictional bookstore project. Selec
 
 ---
 
+### Collaboration preview in the development build
+
+On DSH 0.3.0, expand the activity summary to see background jobs, dependencies and write conflicts. Open Official Teams for the full timeline. Delegations and shared tasks are counted separately. Chief reads the host task board without copying local edits into it.
+
+Restoring a host session makes its mission visible again. Execution stays disabled until you enable it. Similar questions need separate answers. Sharing an answer requires matching decision keys, wording, write scopes and permissions.
+
 ## Deep Dive
 
 <details>
@@ -211,7 +227,7 @@ Captured in DSH Web with Chief v3.0.0 using a fictional bookstore project. Selec
 - **🎨 DIY Workshop & Fixed 5-Theme Order**: Unified Community / Skin & Wallpaper / Plugins tabs with 1-click desktop satellite install and video wallpapers (with sound/volume); 5 themes stay in fixed order without jumping; Global & Project memory physically isolated.
 - **🛡️ Safety & Guard Wall Overhaul**: Direct Codex dispatch defaults to read-only and refuses unsupported hosts; Guard Wall presets move to on-demand Workshop installs; equal-height cards with flat merged titles.
 
-Read the full `v1.0.0` – `v3.2.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
+Read the full `v1.0.0` – `v3.3.0` history in 👉 **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
 
 </details>
 
@@ -237,9 +253,9 @@ Read the full `v1.0.0` – `v3.2.0` history in 👉 **[Changelog (`CHANGELOG.md`
 </details>
 
 <details>
-<summary>Modular Architecture, 5 Model Tools & Local Security Guarantees (v3.2.0)</summary>
+<summary>Modular Architecture, 6 Model Tools & Local Security Guarantees (v3.3.0)</summary>
 
-`v3.2.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`82` server modules + `index.js`, `93` client modules). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
+`v3.3.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`90` server modules + `index.js`, `93` client modules). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
 
 | Layer | Module Scope | Key Boundaries & Guarantees |
 | :--- | :--- | :--- |
@@ -247,9 +263,16 @@ Read the full `v1.0.0` – `v3.2.0` history in 👉 **[Changelog (`CHANGELOG.md`
 | **Safety & Storage Kernel (`src/server/safety/` etc.)** | `9` modules in `src/server/safety/` + `chief-executor.js` (MD5 checksum locked) | `O_EXCL` cross-process atomic locks; compound/inline/symlink/quote-backslash de-obfuscation; `[REDACTED]` scrubbing |
 | **Extension Bus & Long-Run Hygiene (`src/server/extensions/` etc.)** | `extension-bus.js`, `mission-store.js`, `chief-stt.js`, `hygiene-cold-compact.js`, `hygiene-subagent-retire.js` | Pipe A/B isolation, decoupled Task Lines, Open STT routing, KV-safe Cold-Resume Compact, and non-destructive subagent archiving |
 
-| Tool Name | Purpose | Common Actions |
+Chief and Router can ask Advisor for an independent review and return a single recommendation to the lead. Use the `before_plan`, `stuck` or `before_done` intent on `chief_router`. Both models see the same summary of board tasks, native team dependencies, subagents and Monitor jobs. Unavailable services are marked explicitly. Detail lists prioritize blocked and active work.
+
+Include the delegated `taskId` when requesting a review. A blocking verdict prevents `report_task` from completing that task. After a fix, submit the same `taskId` with `intent="before_done"` and verification `evidence`. Only explicit Advisor approval clears the hold. Chief weighs ordinary suggestions. An unscoped final review does not freeze unrelated tasks.
+
+The composer starts on one line in all five themes. Buttons move closer together in narrow panels. Use Router for coordination and Advisor for a second opinion. Advisor can ask one factual question with its advice. The lead receives it on the next active step, with at most one reminder before expiry. It never wakes an idle lead. Reply through the original channel with the inquiry ID. Legacy board replies and Advisor support and task reports remain available.
+
+| Tool Name | Purpose | Common actions or modes |
 | :--- | :--- | :--- |
-| `chief_advisor` | Standalone read-only L0 advisor consult (3 context tiers + optional vision) and positive support requests | `consult`, `request_support` |
+| `chief_router` | Route work, coordinate, request support, report completion and answer inquiries | `route`, `request`, `support`, `report_task`, `reply_inquiry` |
+| `chief_advisor` | Get a read-only review with optional images and three context tiers, or answer a fact check | `consult`, `reply_inquiry` |
 | `chief_board` | Task flow, cold archive search/pull, peer/chief requests, wall queries, compaction | `graph.plan`, `task.update`, `archive.search`, `archive.pull`, `wall.list`, `context.compact` |
 | `chief_memory` | Session hot items (`decisions`, `progress`, `verify`, `risks`) | `list`, `get`, `add`, `update`, `remove` |
 | `chief_boundaries` | Global `📌` redlines, must-do checks (`allowed`), and notes | `get`, `set`, `add`, `pin`, `remove` |

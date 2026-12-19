@@ -5,7 +5,7 @@ import { React, h } from '../react-runtime.js'
 import { RELAY_MODES, SEC_MAX_IMAGES, STATUS_HEX, COMPACT_MODES_META } from '../constants.js'
 import { bi, chiefDisplayName, chiefShortName } from '../i18n.js'
 import { store, patch, runtimeRefs, clearQuotedTask, focusSecInput, saveUiExperienceMode } from '../store.js'
-import { normalizeMaxTurnsVal, clampTitle, shortAgentName } from '../utils.js'
+import { normalizeCursorBlocked, normalizeMaxTurnsVal, clampTitle, shortAgentName } from '../utils.js'
 import {
   updateSecConfig,
   applyScenarioPreset,
@@ -15,7 +15,7 @@ import {
 } from '../api.js'
 import { stopChiefSpeech } from '../tts.js'
 import { matchChiefWakeCall } from '../voice-recorder.js'
-import { Icon, renderStructuredText } from '../components/common.js'
+import { Icon, renderStructuredText, findChiefHistoryReply } from '../components/common.js'
 import { ChiefTacticalMenu } from './chief-tactical-menu.js'
 import { ChiefBlockerBar } from '../v3/blocker-bar.js'
 
@@ -59,9 +59,61 @@ function cuiComposerWriteAutosave(sid, text) {
   } catch {}
 }
 
+// Only infer intent locally. Never turn raw task or assistant text into a command.
+export function suggestChiefWish(view, board) {
+  const input = String(view.secInput || '')
+  if (!view.sessionId || view.secBusy || view.chiefMeta?.sessionEnabled === false ||
+      view.secTarget && view.secTarget !== 'auto' || view.secImages?.length || view.secQuoteTask?.id ||
+      view.voiceModeActive || ['recording', 'transcribing'].includes(view.voiceRecState) ||
+      input.length > 48 || /[\r\n@/]/.test(input)) return ''
+  const sec = view.secView || {}
+  const tasks = Array.isArray(board?.tasks) ? board.tasks : []
+  const chat = Array.isArray(sec.chat) ? sec.chat : []
+  const last = chat[chat.length - 1]
+  const reply = last?.role === 'chief' ? String(last.text || '').slice(-600) : ''
+  const receipt = view.chiefMeta?.receipts?.latest
+  const candidates = []
+  const latest = view.secLatestReply
+  if (latest?.sessionId === view.sessionId && latest.chatId && last?.id === latest.chatId &&
+      last.role === 'chief' && typeof latest.nextQuestion === 'string' && latest.nextQuestion) {
+    candidates.push(latest.nextQuestion)
+  }
+  if (sec.advisorHolds?.length || view.chiefMeta?.advisorConsults?.holds?.length) {
+    candidates.push(bi('顾问还需要哪些证据？', 'What evidence does the advisor need?'))
+  }
+  if (receipt?.testMutated || receipt?.status === 'failed') {
+    candidates.push(bi('帮我查一下为什么没通过。', 'Why did the check fail?'))
+  }
+  if (normalizeCursorBlocked(board?.cursor?.blocked) || tasks.some(t => t?.status === 'blocked')) {
+    candidates.push(bi('现在卡在哪，需要我决定什么？', 'What is blocked and what do I need to decide?'))
+  }
+  if (/方案|选项|取舍|options|alternatives/i.test(reply)) {
+    candidates.push(bi('你推荐哪个方案，为什么？', 'Which option do you recommend and why?'))
+  }
+  if (/报错|失败|异常|failed|error/i.test(reply)) {
+    candidates.push(bi('帮我定位原因，先别改文件。', 'Find the cause without editing files.'))
+  }
+  if ((tasks.length && tasks.every(t => t?.status === 'done')) || /已完成|已修复|已实现|fixed|completed/i.test(reply)) {
+    candidates.push(bi('帮我检查还有哪些遗漏。', 'Check for anything we missed.'))
+  }
+  if (tasks.some(t => t?.status === 'doing')) candidates.push(bi('现在进展怎么样了？', 'How is the work progressing?'))
+  if (reply || tasks.length || board?.objective) candidates.push(bi('下一步建议怎么做？', 'What should we do next?'))
+  if (input) candidates.push(
+    bi('帮我总结一下当前进度。', 'Summarize the progress so far.'),
+    bi('帮我检查一下风险。', 'Check for risks.'),
+    bi('还有哪些问题没解决？', 'What is still unresolved?'),
+    bi('请用简单的话解释一下。', 'Please explain that in plain language.'),
+    bi('继续检查剩下的任务。', 'Continue reviewing the remaining tasks.'))
+  const match = candidates.find(text => text.length > input.length && text.toLowerCase().startsWith(input.toLowerCase()))
+  return match ? input + match.slice(input.length) : ''
+}
+
 export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false }) {
   const fileInputRef = React.useRef(null)
   const [composerFocused, setComposerFocused] = React.useState(false)
+  const [atInputEnd, setAtInputEnd] = React.useState(false)
+  const [composing, setComposing] = React.useState(false)
+  const [dismissedWish, setDismissedWish] = React.useState('')
   const [composerMultiline, setComposerMultiline] = React.useState(false)
   const [voiceMenuOpen, setVoiceMenuOpen] = React.useState(false)
   const [postureMenuOpen, setPostureMenuOpen] = React.useState(false)
@@ -281,7 +333,8 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       descEn: 'Can edit files. Stops on idle timeout or budget limit.',
     },
   ]
-  const showUrgentStrip = Boolean(tm.intervention || isManagedMode || !effectiveSafetyOn || guard.circuitBroken)
+  const showGuardChip = !effectiveSafetyOn && !view.secView?.safetyGuardReminder?.disabled
+  const showUrgentStrip = Boolean(tm.intervention || isManagedMode || showGuardChip || guard.circuitBroken)
   const commitTokenThresholdInput = (rawText) => {
     const valStr = String(rawText ?? '').trim() || '64K'
     void updateSecConfig({
@@ -473,14 +526,28 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
     return tgt && tgt !== 'auto'
   }
 
+  const checkCaret = el => el.selectionStart === el.value.length && el.selectionEnd === el.value.length
+  const wish = atInputEnd && !composing && !composerMultiline && !draftMenuOpen && !postureMenuOpen &&
+    !voiceMenuOpen && !view.secPermMenuOpen && !view.tacticalMenuOpen && !view.secModelMenuOpen
+    ? suggestChiefWish(view, board) : ''
+  const wishKey = JSON.stringify([view.sessionId, view.secInput || '', wish])
+  const showWish = Boolean(wish && dismissedWish !== wishKey)
+  const longWish = wish.replace(/[^\x00-\x7f]/g, 'xx').length > 40
+  const acceptWish = el => {
+    if (!showWish || !el || !checkCaret(el) || el.value !== (view.secInput || '') ||
+        el.value !== (store.secInput || '') || store.secTarget && store.secTarget !== 'auto' ||
+        view.sessionId !== store.sessionId || store.secBusy) return false
+    patch({ secInput: wish })
+    return true
+  }
   const placeholder = view.voiceModeActive
     ? bi('✨ 极速口语模式（秒回并自动朗读）：打字回车或点上方开麦…', '✨ Voice Mode (fast chat + TTS): type or tap talk…')
     : (secImages.length > 0
         ? bi('已放 ' + secImages.length + ' 张图，按回车发送或补充说明…', `${secImages.length} image(s) attached. Enter to send…`)
         : (activeTarget === 'auto'
             ? (isSimpleMode
-                ? bi(`向${chiefShortName(view)}提问、查看进度，或点击上方快捷操作…`, `Ask ${chiefShortName(view)} for progress or ideas…`)
-                : bi(`向${chiefShortName(view)}提问或布置任务（同步左侧当前对话）…`, `Ask ${chiefShortName(view)} or assign a task (synced with active chat)…`))
+                ? bi(`问${chiefShortName(view)}…`, `Ask ${chiefShortName(view)} for progress or ideas…`)
+                : bi(`提问或布置任务…`, `Ask ${chiefShortName(view)} or assign a task (synced with active chat)…`))
             : activeTarget === 'all'
               ? bi('给所有人发消息（', 'Message everyone (') + modeObj.label + ')…'
               : (bi('给 @', 'To @') + shortAgentName(activePeer ? activePeer.name : activeTarget, true) + ' ' + modeObj.label + '…')))
@@ -490,6 +557,10 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
     {
       ref: barRef,
       className: 'dnb-sec-bar',
+      onFocusCapture: () => setComposerFocused(true),
+      onBlurCapture: e => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setComposerFocused(false)
+      },
       'data-dragover': view.secDragOver ? '1' : '0',
       onDragOver: e => {
         if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
@@ -539,7 +610,9 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
 
 
     // Dismissible Structured Latest Reply Bubble
-    !usageOpen && view.secLatestReply
+    !usageOpen && view.secLatestReply &&
+    (!view.secLatestReply.sessionId || view.secLatestReply.sessionId === view.sessionId) &&
+    !findChiefHistoryReply(view)
       ? h(
           'div',
           { className: 'dnb-sec-reply' },
@@ -598,7 +671,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
                 'data-cui-tip': bi('当前处于自动托管模式，点击右侧「急停」可随时停止', 'Managed mode active — click Stop on the right anytime'),
               }, h(Icon, { name: 'bolt', size: 11 }), bi('自动托管', 'Managed'))
             : null,
-          !effectiveSafetyOn
+          showGuardChip
             ? h('button', {
                 type: 'button',
                 className: 'dnb-tac-chip',
@@ -853,10 +926,9 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
     h('div', {
       className: 'dnb-sec-usage-note',
       style: {
-        fontSize: 10,
+        fontSize: 11,
         lineHeight: 1.3,
-        color: 'var(--dnb-text-3, var(--cui-muted))',
-        opacity: activeTarget === 'auto' ? 0.58 : 0.85,
+        color: 'var(--dnb-text-2, var(--cui-muted))',
         marginBottom: 2,
       },
     },
@@ -869,7 +941,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
     (() => {
       const hasRunningSubagent = targetChips.some(p => p.key !== 'lead' && p.status === 'running')
       const showTargetChips = isSimpleMode
-        ? (activeTarget !== 'auto' || hasRunningSubagent || String(view.secInput || '').includes('@'))
+        ? (activeTarget !== 'auto' || composerFocused || String(view.secInput || '').includes('@'))
         : (composerFocused || activeTarget !== 'auto' || hasRunningSubagent || String(view.secInput || '').includes('@'))
       if (isSimpleMode && !composerFocused && !postureMenuOpen && !showTargetChips && !view.secPermMenuOpen) {
         return null
@@ -1228,6 +1300,11 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
         })()
       : null,
 
+    showWish && h('button', {
+      className: 'cui-wish-preview', type: 'button', tabIndex: -1, 'data-long': longWish ? '1' : '0',
+      onMouseDown: e => e.preventDefault(),
+      onClick: () => acceptWish(runtimeRefs.secInputEl),
+    }, h('span', null, wish), h('kbd', null, 'Tab')),
     // DS-Bot Style Rounded Pill Input + Centered `+` Tactical Button + Attach Image + Voice Input + Voice Mode + Up-Arrow Send Button
     h(
       'div',
@@ -1334,49 +1411,65 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
             )
           : null,
       ),
-      h('textarea', {
-        ref: el => {
-          runtimeRefs.secInputEl = el
-          if (el) syncComposerHeight(el)
-        },
-        rows: 1,
-        className: 'dnb-sec-input',
-        placeholder: view.secBusy ? bi(`${chiefShortName(view)}正在处理…`, `${chiefShortName(view)} is thinking…`) : placeholder,
-        disabled: view.secBusy,
-        value: view.secInput || '',
-        onFocus: () => setComposerFocused(true),
-        onBlur: () => setTimeout(() => setComposerFocused(false), 180),
-        onChange: e => {
-          patch({ secInput: e.target.value })
-          syncComposerHeight(e.target)
-        },
-        onPaste: e => {
-          const items = (e.clipboardData && e.clipboardData.items) ? Array.from(e.clipboardData.items) : []
-          let imgFiles = items
-            .filter(it => it && it.kind === 'file' && String(it.type || '').startsWith('image/'))
-            .map(it => it.getAsFile())
-            .filter(Boolean)
-          if (!imgFiles.length && e.clipboardData && e.clipboardData.files) {
-            imgFiles = Array.from(e.clipboardData.files).filter(f => f && String(f.type || '').startsWith('image/'))
-          }
-          if (imgFiles.length) {
-            e.preventDefault()
-            void ingestSecImageFiles(imgFiles)
-          }
-        },
-        onKeyDown: e => {
-          if (
-            e.key === 'Enter'
-            && !e.shiftKey
-            && !e.isComposing
-            && !(e.nativeEvent && e.nativeEvent.isComposing)
-            && e.keyCode !== 229
-          ) {
-            e.preventDefault()
-            void submitCurrentComposer()
-          }
-        },
-      }),
+      h('div', { className: 'cui-wish-input', 'data-suggesting': showWish && !longWish ? '1' : '0' },
+        h('textarea', {
+          ref: el => {
+            runtimeRefs.secInputEl = el
+            if (el) syncComposerHeight(el)
+          },
+          rows: 1,
+          className: 'dnb-sec-input',
+          'aria-label': placeholder,
+          'aria-autocomplete': 'inline',
+          'aria-description': showWish ? bi('按 Tab 填入建议，按 Esc 忽略。', 'Tab to complete, Escape to dismiss.') + wish : undefined,
+          onFocus: e => { setAtInputEnd(checkCaret(e.currentTarget)); setDismissedWish('') },
+          onBlur: () => { setAtInputEnd(false); setComposing(false) },
+          onSelect: e => setAtInputEnd(checkCaret(e.currentTarget)),
+          onCompositionStart: () => setComposing(true),
+          onCompositionEnd: e => { setComposing(false); setAtInputEnd(checkCaret(e.currentTarget)) },
+          placeholder: view.secBusy ? bi(`${chiefShortName(view)}正在处理…`, `${chiefShortName(view)} is thinking…`) : placeholder,
+          disabled: view.secBusy,
+          value: view.secInput || '',
+          onChange: e => {
+            setDismissedWish('')
+            setAtInputEnd(checkCaret(e.target))
+            patch({ secInput: e.target.value })
+            syncComposerHeight(e.target)
+          },
+          onPaste: e => {
+            const items = (e.clipboardData && e.clipboardData.items) ? Array.from(e.clipboardData.items) : []
+            let imgFiles = items
+              .filter(it => it && it.kind === 'file' && String(it.type || '').startsWith('image/'))
+              .map(it => it.getAsFile())
+              .filter(Boolean)
+            if (!imgFiles.length && e.clipboardData && e.clipboardData.files) {
+              imgFiles = Array.from(e.clipboardData.files).filter(f => f && String(f.type || '').startsWith('image/'))
+            }
+            if (imgFiles.length) {
+              e.preventDefault()
+              void ingestSecImageFiles(imgFiles)
+            }
+          },
+          onKeyDown: e => {
+            if (composing || e.isComposing || e.nativeEvent?.isComposing || e.keyCode === 229) return
+            if (showWish && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+              if (e.key === 'Escape' || (e.key === 'Tab' && acceptWish(e.currentTarget))) {
+                e.preventDefault()
+                e.stopPropagation()
+                setDismissedWish(wishKey)
+                return
+              }
+            }
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              void submitCurrentComposer()
+            }
+          },
+        }),
+        showWish && !longWish && h('div', { className: 'cui-wish-ghost', 'aria-hidden': 'true' },
+          h('span', null, h('span', { style: { visibility: 'hidden' } }, view.secInput || ''), wish.slice((view.secInput || '').length)),
+          h('kbd', null, 'Tab')),
+      ),
       h(
         'div',
         { className: 'cui-voice-hub-wrap', onClick: e => e.stopPropagation() },

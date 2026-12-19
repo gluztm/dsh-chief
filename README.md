@@ -24,16 +24,16 @@
 
 现在，把规则记进工程档案，把「验证 1000、1001、1500、1501 克」留在任务板上。打开 **「任务线」→「在新对话中继续」**，新对话就能接着做这四个测试。旧对话锁定为只读，随时可以回看当时的判断。
 
-第一次用，精简模式的「主页」就能看进度和卡点。想让另一个模型复核，点「检查风险」请只读顾问看一遍。需要细调权限和记忆时，再切到专家模式。
+第一次用，精简模式的「主页」就能看进度和卡点。想让另一个模型复核，点「检查风险」请只读顾问看一遍。要换模型或调整参谋长能做的事，打开「设置 → 模型与权限」。
 
-[查看 v3.2.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v3.2.0) · [v3.1.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 归档](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0) · [安全边界 (SECURITY.md)](SECURITY.md)
+[查看 v3.3.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v3.3.0) · [v3.2.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.2.0) · [v3.1.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 归档](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0) · [安全边界 (SECURITY.md)](SECURITY.md)
 
 > **权限边界**：小助手的权限设置只约束它自己；主对话、子代理和外部工具各自保留独立权限。未启用助手的普通对话保持严格 **0 字节、0 界面、0 拦截** 隔离。
 
 <details>
 <summary>展开查看 v3.0.0 全部核心能力</summary>
 
-- **✨ 精简 / 专家双轨界面**：首次打开默认进入清爽的「精简模式」（仅保留主页 / 任务 / 任务线 3 个入口与底栏左下角工作方式切换）；顶栏一键切入「专家模式」即可解锁 L0–L3 权限、安全拦截墙、边栏图标平滑拖拽排序与全套控制台。
+- **精简与专家模式**　默认显示主页、任务和任务线。有成员参与时会显示协同。切换到专家模式可调整托管、用量上限和安全规则，切换本身不会改变权限。
 - **🧵 任务线跨对话接力**：将任务板、三层工程档案与助手记录绑定在逻辑任务线上，三层卡片呈现「目标进度 → 多段接力历史 → 跨窗协同」；一键「在新对话中继续」开启全新 0 历史对话，绝不修改宿主原生 JSONL 日志。
 - **🎤 开放语音识别（Open STT）**：接入 5+1 类引擎（宿主本地、OpenAI 兼容接口、自定义本地 HTTP、DeepSeek、插件扩展与浏览器听写）并支持自动兜底；唤醒词监听与正式听写可独立分流（契约见 [docs/contracts/](docs/contracts/README.md)）。
 - **🎨 DIY 工坊、动态视频壁纸 & 五套固定主题**：工坊整合「社区 / 皮肤壁纸 / 插件」三栏，支持桌面端一键装卫星插件与本地静态图 / GIF / 带声音动态视频壁纸；五套主题（经典 / 岩板 / 亚麻 / 琉璃 / 棱镜）顺序永久固定、只高亮当前项。
@@ -41,6 +41,16 @@
 - **🧠 记忆与档案双层隔离**：自带记忆拆分为「全局记忆」与「本项目记忆」，关闭记忆总开关时同步停止向主对话注入记忆段落；工程定论通过 `2,400T` 认知桌面按需拉取，支持隔夜冷对话瘦身（保护热 KV 缓存）与已完成子代理归档。
 - **🔌 卫星扩展总线（`dsh-chief.extension/v1`）**：开放工程上下文槽、隔离语音/人格通道、15 类脱敏事件流与官方插槽，带一键断开总闸与免打扰模式（不装任何卫星插件同样 100% 完整可用）。
 - **💰 省钱且随时急停**：`关停 / 巡检` 空闲 0 后台调用；输入栏红钮 `⏹ 急停` 立即打断所有后台动作。
+
+</details>
+
+<details>
+<summary>v3.3.0 升级亮点：双模型自主复核、DSH 0.3.x 原生融合与前端精简</summary>
+
+- **双模型自主复核与双通道（`参谋 · 日常` × `复核 · 只读`）**：独立双模型槽与按角色用量归属；新增 `chief_router` 与 `chief_advisor` 双通道，同请求自动送审并按 `taskId` 落地 `advisorHolds` 严格阻断闭环（消除 `before_done` 自指死锁），升级双通道无感问询。
+- **DSH `0.3.x` 原生融合与 `#14` 修复**：`task.dispatch` 新建子代理接入宿主默认模型与白名单校验并兼容 `0.3.0-rc.4` `resolveName` 单 token 透传；只读接入宿主 Monitor 后台作业与官方编队摘要（绝不隐式双写）。
+- **许愿框补全、前端精简与清晰度升级**：输入框支持 `Tab` 填入下一句建议（`Esc` 忽略）；精简首页对齐专家模式可读性并恢复五主题经典单行输入条；统一 `参谋 · 日常 / 复核 · 只读 / 主对话 / 行动建议 / 上次复核` 称呼，修复 `@助手建议`，模型名中间省略保留版本号后缀。
+- **只紧不松仓库策略与协同护栏**：支持 `.dsh-chief.json` 严格只紧不松策略加载、控制纪元锁与 23/23 面板动作直接 E2E 覆盖，已完成 DSH `0.3.0-rc.4` 六步真机验收。
 
 </details>
 
@@ -86,8 +96,8 @@
 # 从 GitHub main 最新代码安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v3.2.0 预构建离线包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.2.0/dsh-chief-3.2.0.tgz
+# 安装 v3.3.0 预构建离线包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.3.0/dsh-chief-3.3.0.tgz
 ```
 
 - **按需安装拦截墙预设包**：前往 **「DIY 工坊 → 社区 → 拦截墙」** 挑选安装；安装后在工坊或安全边界页的「已安装预设包」即可切换 `全局 / 仅本工程 / 已暂停` 或移除（删除仅移除本地规则，不会关闭内置防误操作检查）。
@@ -95,17 +105,39 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 | DeepSeek Harness (DSH) 版本 | 面板 / 看板 / 档案 / 拦截 | 命名子代理树 (`task.dispatch` / `team.*`) | 说明 |
 | :--- | :---: | :---: | :--- |
-| **`>= 0.2.2-rc.5`（含 `0.2.3+` / `0.3.0-rc.2`）** | 完整可用 | 完整可用 | 已适配 Cordis 4.2、三代 fail-closed HTTP 鉴权、侧栏热重载防重挂载、原生确认弹窗与 `0.3.0-rc.2` 压缩摘要按需拉取 |
+| **`>= 0.2.2-rc.5`（含 `0.2.3+` / `0.3.x`，已实测 `0.3.0-rc.4`）** | 完整可用 | 完整可用 | 已适配 Cordis 4.2、三代 fail-closed HTTP 鉴权、侧栏热重载防重挂载、原生确认弹窗、Monitor / 官方编队只读协同与 `0.3.x` 压缩摘要按需拉取 |
 | `0.2.2-rc.2 ~ 0.2.2-rc.4` | 完整可用 | 完整可用 | 原生支持子代理名称解析与 `tools/pre-execute` 拦截 |
 | `0.2.0 ~ 0.2.2-rc.1` | 正常挂载 | 提示升级 | 自动限缩高风险子代理派发并提示升级宿主 |
+
+**子代理模型选择**（3.3.0）
+
+新建子代理时，`chief_board` 的 `task.dispatch` 优先使用本次传入的 `modelRef`，其次使用任务上保存的 `modelRef`，最后读取 DSH 的默认子代理模型。格式为 `provider/model`，例如 `worker/org/model-b`。`provider` 参数仍只表示启动方式 `spawn` 或 `fork`。
+
+启用白名单时，所选模型必须在名单内。未指定模型时，若名单只有一项则使用该项。若有多项且父模型不在其中，请指定一个允许的模型。未启用白名单时，未指定模型且无宿主默认值才继承父模型，显式选择仅允许当前父模型。已有会话续发不切换模型。
 
 </details>
 
 ---
 
+## 许愿框的下一句建议
+
+在主页点进参谋长输入框。有建议时，按 `Tab` 填入整句，检查或改写后再按 `Enter` 发送。`Esc` 可忽略，`Shift+Tab` 仍能返回上一个控件。窄栏可直接点输入框上方的建议。
+
+参谋长可在原有文字回复中附带一句追问。没有追问时，面板根据当前对话和看板在本地匹配建议。打字不会触发额外模型请求。指定收件人、引用任务、附图或语音输入时暂停补全。
+
 ## 10 秒选对工作方式
 
-从输入框左下角直接选择工作方式；切到专家模式后可分别细调写入权限与后台频率。
+打开「设置 → 模型与权限」。第一次用可以让参谋长跟随主对话，让顾问使用同一模型。两者分开工作，参谋长拆解任务、安排下一步，顾问独立复核风险和遗漏。需要第二个模型时，只改「顾问模型」即可。复核会消耗模型额度。
+
+| 你希望参谋长做什么 | 选择 |
+| --- | --- |
+| 看进度、提建议，不做修改 | 只给建议 |
+| 整理看板、记忆和档案，不改项目文件 | 帮我整理 |
+| 改文件、执行命令或派工前逐项确认 | 执行前问我 |
+
+这些权限只管参谋长，主对话由 DSH 单独管理。切回精简模式时，已启用的自主执行会保持生效，随时可以改回「只给建议」。
+
+如果还要调整后台运行频率，可在输入框左下角选择工作方式，或进入专家模式查看场景预设。
 
 | 你的场景 | 选这个预设 | 它会做什么 | 后台额外花钱吗？ |
 | :--- | :--- | :--- | :--- |
@@ -200,18 +232,24 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 ---
 
+### 协同页 · 开发版预览
+
+在 DSH 0.3.0 中，展开协同摘要可查看正在运行的后台作业、等待依赖的官方任务和写入冲突。打开「官方编队」查看完整时间线。普通委派与共享任务分别计数，参谋长只读查看官方任务板，编辑本地看板不会创建官方任务。
+
+宿主明确恢复会话后，任务线可重新显示。执行仍保持停用，请按需要手动启用。相似问题需分别答复，只有决策键、原文、写入范围和权限等条件一致时才共享答复。
+
 ## 深入了解
 
 <details>
 <summary>v3.0.0 核心更新亮点（双轨界面 · 任务线接力 · 开放语音 · DIY 工坊 · 安全重排）</summary>
 
-- **✨ 精简 / 专家双轨模式**：默认精简模式 3 入口清爽上手，顶栏一键切专家模式；支持 5 套主题边栏图标拖拽排序，命令面板支持点空白 / `Esc` 收起。
+- **界面偏好**　精简模式可设置称呼、语言、主题和提醒。专家模式保留布局、语音引擎、远程通知与维护选项。
 - **🧵 任务线：在新对话中继续**：任务板、档案与助手记录与单次对话解耦；上下文聊长后一键开 0 历史新对话继续推进，旧对话锁定只读可回看，运行中子代理醒目提醒。
 - **🎤 开放语音识别（Open STT）**：支持 5+1 类引擎与自动兜底，唤醒监听与正式听写独立分流，内置在线连通测试与密钥脱敏。
 - **🎨 DIY 工坊与五套固定主题**：工坊三栏整合社区 / 皮肤壁纸 / 卫星插件，支持动态视频壁纸（含音量控制）；五套主题位置永久固定不跳位，记忆支持全局与本项目双层隔离。
 - **🛡️ 安全与拦截规则升级**：面板直连 Codex 默认只读拒发无声明旧后台；拦截墙预设改去工坊按需安装；合并规则卡片等高对齐、去套娃命名。
 
-查看 `v1.0.0` – `v3.2.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
+查看 `v1.0.0` – `v3.3.0` 完整变更明细：👉 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)**。
 
 </details>
 
@@ -237,9 +275,9 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>模块架构、5 个模型工具与本地安全边界（v3.2.0）</summary>
+<summary>模块架构、6 个模型工具与本地安全边界（v3.3.0）</summary>
 
-`v3.2.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 82 模块 + `index.js` 与 `src/client/` 93 模块），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
+`v3.3.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 90 模块 + `index.js` 与 `src/client/` 93 模块），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
 
 | 分层 | 模块范围 | 关键边界与机制 |
 | :--- | :--- | :--- |
@@ -247,9 +285,16 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 | **安全与存储内核 (`src/server/safety/` 等)** | `src/server/safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
 | **扩展总线与长程防膨胀 (`src/server/extensions/` 等)** | `extension-bus.js`、`mission-store.js`、`chief-stt.js`、`hygiene-cold-compact.js`、`hygiene-subagent-retire.js` | Pipe A 工程槽 / Pipe B 0 字节隔离、任务线指针解耦、开放 STT 路由与冷对话三阶段瘦身 |
 
-| 注册工具 | 用途 | 常用动作 (`action`) |
+Chief 和 Router 可以直接请 Advisor 复核，再把综合结论交给主对话。计划前、卡点和交付前可分别用 `chief_router` 的 `before_plan`、`stuck` 和 `before_done` 意图。两边共享本地看板、官方编队、子代理和 Monitor 的现场摘要。服务不可用时会明确标记，明细优先保留受阻和活跃项。
+
+委派任务复核时请带 `taskId`。严重问题会阻止该任务通过 `report_task` 报告完成。修复后用相同的 `taskId`、`intent="before_done"` 和 `evidence` 提交验证结果，Advisor 明确通过后解除阻断。普通建议由 Chief 综合判断。未指定任务的终检只约束会话级复核，不会冻结其他任务。
+
+底部输入条在五种主题下默认单行显示，窄栏会收紧按钮间距。协调任务用 Router，复核方案用 Advisor。顾问缺少关键事实时可随建议附一条核查问题。主对话下次工作时才会收到，空闲时不会被唤醒。每条最多提醒一次，超时后关闭。答复时请使用原通道并带上问询 ID。旧版 `chief_board` 的问询答复和顾问的支持、报结入口仍可使用。
+
+| 注册工具 | 用途 | 常用动作或模式 |
 | :--- | :--- | :--- |
-| `chief_advisor` | 独立 L0 只读顾问会诊（支持多模态截图与 3 档上下文）及正向请求支持 | `consult`、`request_support` |
+| `chief_router` | 评估路由、发起协同、申请支持、报结任务和回传问询 | `route`、`request`、`support`、`report_task`、`reply_inquiry` |
+| `chief_advisor` | 独立只读会诊（支持截图与 3 档上下文）和核查答复 | `consult`、`reply_inquiry` |
 | `chief_board` | 任务流、档案检索拉取、协同传信、安全墙查询与压缩 | `graph.plan`、`task.update`、`archive.search`、`archive.pull`、`wall.list`、`context.compact` |
 | `chief_memory` | 会话热记忆读写（决策 / 进展 / 验证 / 风险） | `list`、`get`、`add`、`update`、`remove` |
 | `chief_boundaries` | 全局 `📌` 红线、必做检查与注意事项 | `get`、`set`、`add`、`pin`、`remove` |

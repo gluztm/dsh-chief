@@ -13,6 +13,7 @@ import { bi, getUiLangPref, presetList, chiefDisplayName } from '../i18n.js'
 import {
   useStore,
   patch,
+  saveUiExperienceMode,
   saveUiSkin,
   saveHostGlass,
   saveFontScale,
@@ -24,6 +25,7 @@ import { rollChiefBrandNickname } from '../utils.js'
 import {
   act,
   updateSecConfig,
+  loadChiefModels,
   applyScenarioPreset,
   fetchChiefTtsStatusApi,
   probeChiefTtsApi,
@@ -51,6 +53,7 @@ import { CUI_THEMES, CUI_THEME_ORDER, cuiThemeFromSkin, cuiSkinFromTheme, cuiSav
 import { CuiSatellitesCard, renderChiefChildSlot } from './extension-slots.js'
 import { CuiSttSettingsPanel } from './stt-settings.js'
 import {
+  renderCuiSessionSetup,
   renderCuiNicknameEditorBlock,
   renderCuiLanguageSelectorBlock,
   renderCuiPlacementSelectorBlock,
@@ -102,6 +105,8 @@ export function ChiefSettingsSection(props = {}) {
     runtime: false,
   })
   const [nsExportBusy, setNsExportBusy] = React.useState('')
+  const simple = view.uiExperienceMode !== 'expert'
+  const [saving, setSaving] = React.useState(false)
   const [advDetailsOpen, setAdvDetailsOpen] = React.useState(false)
   const noteTimerRef = React.useRef(null)
   const nsExportPlan = cuiPortabilityPlanExport(nsExportScopes)
@@ -129,13 +134,17 @@ export function ChiefSettingsSection(props = {}) {
   }, [savedName])
 
   React.useEffect(() => {
+    if (simple) {
+      if (view.sessionId && meta.sessionEnabled !== false) void loadChiefModels()
+      return () => clearTimeout(noteTimerRef.current)
+    }
     void fetchChiefTtsStatusApi()
     void fetchRemotePagerStatusApi()
     setBrowserVoices(listBrowserSpeechVoices())
     return () => {
       if (noteTimerRef.current) clearTimeout(noteTimerRef.current)
     }
-  }, [])
+  }, [simple, view.sessionId, meta.sessionEnabled])
 
   const uiLangVal = view.uiLangPref || meta.uiLang || getUiLangPref()
   const placementPref = (view && view.placementPref) || {
@@ -177,6 +186,23 @@ export function ChiefSettingsSection(props = {}) {
     if (res && res.ok !== false) flashNote(bi(msgZh, msgEn))
   }
 
+  const nicknameEditor = renderCuiNicknameEditorBlock({
+    variant: 'native',
+    key: 'name',
+    draft: nameDraft,
+    savedName,
+    onDraftChange: setNameDraft,
+    onSave: () => void saveSec({ chiefName: nameDraft.trim() }, '称呼已保存', 'Nickname saved'),
+    onRoll: () => {
+      const rolled = rollChiefBrandNickname('', nameDraft)
+      setNameDraft(rolled)
+      void saveSec({ chiefName: rolled }, `已切换称呼：${rolled}`, `Name: ${rolled}`)
+    },
+    onReset: () => {
+      setNameDraft('')
+      void saveSec({ chiefName: '' }, '已恢复默认称呼', 'Reset nickname')
+    },
+  })
   const selectTheme = nextId => {
     cuiSaveTheme(nextId)
     saveUiSkin(cuiSkinFromTheme(nextId))
@@ -226,6 +252,55 @@ export function ChiefSettingsSection(props = {}) {
     }
   }
 
+  const glassPreference = h(
+    'div',
+    { key: 'host-glass', className: 'cui-ns-row' },
+    h('div', { className: 'cui-ns-row-text' },
+      h('span', { className: 'cui-ns-label' }, bi('跟随宿主壁纸通透（毛玻璃融合）', 'Match DSH Wallpaper Frosted Glass')),
+      h('span', { className: 'cui-ns-hint' }, bi('「晨雾琉璃」默认透底，开启后其余主题也同步透出壁纸。', 'Frosted Mist syncs blur by default; enable to apply subtle frosted transparency to all themes.'))),
+    h(Switch, {
+      checked: v3Theme === 'glass' || hostGlassOn,
+      disabled: v3Theme === 'glass',
+      onChange: on => {
+        saveHostGlass(on)
+        flashNote(on ? bi('已开启全局宿主通透模式', 'Host frosted glass enabled') : bi('已切回纯色底板', 'Solid surface restored'))
+      },
+    }),
+  )
+  const toggleMode = h('button', { type: 'button', className: 'dnb-pill',
+    onClick: () => saveUiExperienceMode(simple ? 'expert' : 'simple') },
+    simple ? bi('切到专家模式', 'Expert mode') : bi('切到精简模式', 'Simple mode'))
+  if (simple) {
+    const save = async payload => {
+      if (saving) return
+      setSaving(true)
+      try {
+        const result = await updateSecConfig(payload, { preserveAppearance: true })
+        flashNote(result?.ok ? bi('已保存', 'Saved') : bi('未保存，请检查对话和权限。', 'Not saved. Check the chat and permissions.'))
+      } finally { setSaving(false) }
+    }
+    return h(React.Fragment, null, h(Style), h(CuiStyle),
+      h('div', { className: 'cui-host-settings', 'data-cui-host-settings': '1', 'data-cui-theme': v3Theme, 'data-dnb-skin': activeSkin },
+        h('nav', { className: 'cui-ns-sticky-nav', 'aria-label': bi('设置分组导航', 'Settings sections') },
+          h('a', { href: '#cui-ns-session', onClick: jumpToNsSection('cui-ns-session') }, bi('模型与权限', 'Models & access')),
+          h('a', { href: '#cui-ns-general', onClick: jumpToNsSection('cui-ns-general') }, bi('全局偏好', 'Preferences')),
+          toggleMode),
+        h('div', { id: 'cui-ns-session' }, renderCuiSessionSetup({ view, simple, save, saving, native: true, refresh: () => void loadChiefModels(true) })),
+        h('div', { id: 'cui-ns-general', className: 'cui-setup-box', 'data-cui-advisor-settings': '1' },
+          h('div', { className: 'cui-setup-row' }, bi('所有对话启用顾问复核', 'Advisor reviews for all chats'),
+            h(Switch, { ariaLabel: bi('顾问复核总开关', 'Global advisor reviews'), disabled: saving, checked: meta.advisorEnabled !== false,
+              onChange: on => save({ advisorEnabled: on }) })),
+          h('span', { className: 'cui-setup-hint' }, bi('关闭后保留各对话选好的模型。', 'Pausing preserves model selections.'))),
+        h('details', { className: 'cui-ns-details' },
+          h('summary', { className: 'cui-ns-details-sum' }, bi('称呼、语言与主题', 'Name, language and theme')),
+          h('div', { className: 'cui-ns-details-body' }, nicknameEditor,
+            renderCuiLanguageSelectorBlock({ variant: 'native', uiLangVal, onSelect: uiLang => save({ uiLang }) }),
+            h('label', { className: 'cui-setup-field' }, bi('主题', 'Theme'),
+              h('select', { value: v3Theme, onChange: e => selectTheme(e.target.value) },
+                CUI_THEME_ORDER.map(id => h('option', { key: id, value: id }, bi(CUI_THEMES[id].nameZh, CUI_THEMES[id].nameEn))))),
+            glassPreference)),
+        noteMsg && h('div', { className: 'cui-ns-note', role: 'status' }, noteMsg)))
+  }
   return h(
     React.Fragment,
     null,
@@ -243,6 +318,7 @@ export function ChiefSettingsSection(props = {}) {
         'div',
         { className: 'cui-ns-head' },
         h('h2', null, `${chiefDisplayName(view)} · v${EXPECTED_BACKEND_BUILD}`),
+        toggleMode,
         h('p', null, bi('全局偏好已并入 DSH 原生设置，进阶选项按需展开。', 'Global Chief preferences integrated directly into DSH Settings.')),
       ),
 
@@ -263,23 +339,7 @@ export function ChiefSettingsSection(props = {}) {
         bi('身份与视觉质感', 'Identity & Visual Style'),
         bi('设置助手称呼、界面风格及宿主壁纸通透效果。', 'Configure Chief name, UI architecture, and frosted glass.'),
         [
-          renderCuiNicknameEditorBlock({
-            variant: 'native',
-            key: 'name',
-            draft: nameDraft,
-            savedName,
-            onDraftChange: setNameDraft,
-            onSave: () => void saveSec({ chiefName: nameDraft.trim() }, '称呼已保存', 'Nickname saved'),
-            onRoll: () => {
-              const rolled = rollChiefBrandNickname('', nameDraft)
-              setNameDraft(rolled)
-              void saveSec({ chiefName: rolled }, `已切换称呼：${rolled}`, `Name: ${rolled}`)
-            },
-            onReset: () => {
-              setNameDraft('')
-              void saveSec({ chiefName: '' }, '已恢复默认称呼', 'Reset nickname')
-            },
-          }),
+          nicknameEditor,
 
           h(
             'div',
@@ -411,21 +471,7 @@ export function ChiefSettingsSection(props = {}) {
             ),
           ),
 
-          h(
-            'div',
-            { key: 'host-glass', className: 'cui-ns-row' },
-            h('div', { className: 'cui-ns-row-text' },
-              h('span', { className: 'cui-ns-label' }, bi('跟随宿主壁纸通透（毛玻璃融合）', 'Match DSH Wallpaper Frosted Glass')),
-              h('span', { className: 'cui-ns-hint' }, bi('「晨雾琉璃」默认透底，开启后其余主题也同步透出壁纸。', 'Frosted Mist syncs blur by default; enable to apply subtle frosted transparency to all themes.'))),
-            h(Switch, {
-              checked: v3Theme === 'glass' || hostGlassOn,
-              disabled: v3Theme === 'glass',
-              onChange: on => {
-                saveHostGlass(on)
-                flashNote(on ? bi('已开启全局宿主通透模式', 'Host frosted glass enabled') : bi('已切回纯色底板', 'Solid surface restored'))
-              },
-            }),
-          ),
+          glassPreference,
 
           renderCuiLanguageSelectorBlock({
             variant: 'native',

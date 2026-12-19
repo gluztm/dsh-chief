@@ -6,7 +6,7 @@
 
 import { MEMORY_SECTIONS } from '../memory/memory.js'
 import { lookupReusableProjectDecision } from '../memory/memory-sop-reuse.js'
-import { loadChiefState, mutateChiefState, ensureWorkspace, resolveWorkspaceConfig, pushAuditToWs } from './chief-state.js'
+import { isChiefSessionEnabled, loadChiefState, mutateChiefState, ensureWorkspace, resolveWorkspaceConfig, pushAuditToWs } from './chief-state.js'
 import {
   listPeerDirectory,
   deliverCrossMessage,
@@ -19,8 +19,9 @@ import {
 } from './chief.js'
 import { normalizePermissionMode } from '../chief-executor.js'
 import { computeBubbleState } from './chief-network.js'
-import { consultChiefAdvisor, submitAdvisorSupportRequest } from './command-ops.js'
+import { consultChiefAdvisor, consultChiefRouter, submitAdvisorSupportRequest } from './command-ops.js'
 import { stripUndefinedDeep } from './turn-digest.js'
+import { readHostTeamTasksAsync, normalizeHostTeamTasks } from '../extensions/host-teams-bridge.js'
 
 function summarizeBubbleSnapshot(secDeps, rootId, dir) {
   try {
@@ -168,6 +169,7 @@ export function createModelTools(deps) {
             blockedBy: { type: 'array', items: { type: 'string' } },
             owner: { type: 'string' },
             subagent: { type: 'string' },
+            modelRef: { type: 'string', description: 'Child provider/model (host policy applies).' },
             preset: { type: 'string', description: 'spawn/fork/preset id.' },
             intent: { type: 'string' },
             evidence: { type: 'string', description: 'Done proof.' },
@@ -196,6 +198,10 @@ export function createModelTools(deps) {
         type: 'string',
         enum: ['spawn', 'fork'],
         description: 'task.dispatch (def "spawn"=fresh; "fork"=inherit).',
+      },
+      modelRef: {
+        type: 'string',
+        description: 'Optional task.add/update/dispatch child provider/model. Omit for host default. New children only.',
       },
       preset: {
         type: 'string',
@@ -329,6 +335,11 @@ export function createModelTools(deps) {
     },
     required: ['action'],
     additionalProperties: false,
+  }
+
+  function validateInquirySender(caller, rawSession, session, identity, channel) {
+    if (caller?.id && rawSession === String(caller.id) && identity && session && session !== 'global' && isChiefSessionEnabled(loadChiefState(), session)) return null
+    return { ok: false, channel, code: 'inquiry_sender_invalid', error: '只允许已启用助手的当前会话回传问询' }
   }
 
   function boardTool(runtime) {
@@ -501,16 +512,18 @@ export function createModelTools(deps) {
           try {
             const board = session ? loadBoard(boardFileFor(session)) : emptyBoard()
             const roster = await refreshSubagentTree(runtime, session, board)
-            const svc = runtime.get('agentTeams')
-            const rawTeamTasks = (svc && typeof svc.listTasks === 'function' && callerAgent) ? (svc.listTasks(callerAgent) || []) : []
+            const targetSid = (callerAgent && callerAgent.id) || session || rawSession
+            const rawTeamTasks = await readHostTeamTasksAsync(runtime, targetSid)
+            const teamNorm = normalizeHostTeamTasks(rawTeamTasks || [])
             const secDeps = makeChiefDeps(runtime)
             const dir = await listPeerDirectory(secDeps, session || rawSession).catch(() => null)
             return {
               ok: true,
               subagents: roster,
-              teamTasks: rawTeamTasks.map(t => ({
+              teamAvailable: rawTeamTasks !== undefined,
+              teamTasks: teamNorm.tasks.map(t => ({
                 id: t.id, subject: t.subject, status: t.status,
-                owner: t.ownerName || '', blockedBy: t.blockedBy || [],
+                owner: t.owner || '', blockedBy: t.blockedBy || [],
                 ready: t.ready, revision: t.revision,
               })),
               bubble: summarizeBubbleSnapshot(secDeps, session || rawSession, dir),
@@ -542,11 +555,13 @@ export function createModelTools(deps) {
         }
 
         if (passed.action === 'inquiry.reply') {
+          const invalidSender = validateInquirySender(callerAgent, rawSession, session, identity, 'chief_board')
+          if (invalidSender) return invalidSender
           const replyBody = str(passed.text || passed.body || passed.message || passed.note, '').trim()
           if (!replyBody) return { ok: false, error: 'inquiry.reply 需要非空 text 参数' }
           const deliv = await deliverCrossMessage(makeChiefDeps(runtime), {
             fromSession: rawSession || session,
-            fromLabel: byDefault,
+            fromLabel: identity && identity.isChild ? identity.self : 'lead',
             target: 'chief',
             subject: '优先问询答复',
             text: replyBody,
@@ -567,13 +582,19 @@ export function createModelTools(deps) {
         if (passed.action === 'chief.request') {
           const reqBody = str(passed.text || passed.body || passed.message || passed.note, '').trim()
           if (!reqBody) return { ok: false, error: 'chief.request 需要非空 text 参数' }
-          const deliv = await deliverCrossMessage(makeChiefDeps(runtime), {
-            fromSession: rawSession || session,
+          const senderKey = rawSession || session
+          const chiefDepsReq = makeChiefDeps(runtime)
+          const prevRelay = chiefDepsReq?.hostState?.lastRelayDepthBySession?.get?.(senderKey)
+          const prevDepth = prevRelay && (Date.now() - prevRelay.at < 15 * 60_000) ? Number(prevRelay.depth) : -1
+          const deliv = await deliverCrossMessage(chiefDepsReq, {
+            fromSession: senderKey,
             fromLabel: byDefault,
             target: 'chief',
             subject: str(passed.subject || passed.title, '') || '主对话协同请求',
             text: reqBody,
             mode: 'followup',
+            relayDepth: Number.isFinite(Number(passed.relayDepth)) ? Number(passed.relayDepth) : (prevDepth >= 0 ? prevDepth + 1 : 0),
+            clientMessageId: str(passed.clientMessageId || passed.idempotencyKey, ''),
           })
           if (!deliv.ok) return { ok: false, error: deliv.error }
           const board = session ? boardForSession(boardFileFor(session)) : emptyBoard()
@@ -591,10 +612,13 @@ export function createModelTools(deps) {
         }
 
         if (passed.action === 'chief.consult') {
+          if (callerAgent?.id && rawSession !== String(callerAgent.id)) return { ok: false, error: '禁止跨会话代发复核' }
           const cRes = await consultChiefAdvisor(makeChiefDeps(runtime), {
             sessionId: rawSession || session,
             callerAgent,
             stage: str(passed.stage, 'general'),
+            taskId: str(passed.taskId, ''),
+            evidence: str(passed.evidence, ''),
             question: str(passed.question || passed.text || passed.subject || passed.body, ''),
             by: byDefault,
             signal: exec && exec.signal ? exec.signal : null,
@@ -612,7 +636,11 @@ export function createModelTools(deps) {
         if (passed.action === 'mail.send') {
           const target = str(passed.target || passed.agent || passed.subagent, 'lead').trim() || 'lead'
           const msgText = str(passed.text || passed.message || passed.prompt || passed.body || passed.note, '').trim()
-          const deliv = await deliverCrossMessage(makeChiefDeps(runtime), {
+          const senderKey = rawSession || session
+          const chiefDepsMail = makeChiefDeps(runtime)
+          const prevRelay = chiefDepsMail?.hostState?.lastRelayDepthBySession?.get?.(senderKey)
+          const prevDepth = prevRelay && (Date.now() - prevRelay.at < 15 * 60_000) ? Number(prevRelay.depth) : -1
+          const deliv = await deliverCrossMessage(chiefDepsMail, {
             fromSession: rawSession,
             fromLabel: byDefault,
             target,
@@ -620,6 +648,8 @@ export function createModelTools(deps) {
             text: msgText,
             readOnly: passed.readOnly === true,
             mode: ['steer', 'followup', 'silent'].includes(passed.delivery) ? passed.delivery : 'steer',
+            relayDepth: Number.isFinite(Number(passed.relayDepth)) ? Number(passed.relayDepth) : (prevDepth >= 0 ? prevDepth + 1 : 0),
+            clientMessageId: str(passed.clientMessageId || passed.idempotencyKey, ''),
           })
           if (!deliv.ok) {
             return {
@@ -947,19 +977,272 @@ export function createModelTools(deps) {
     }
   }
 
-  function advisorTool(runtime) {
+  function executeReportTaskInternal(runtime, callerAgent, session, passed) {
+    const chief = makeChiefDeps(runtime)
+    const actual = callerAgent?.id
+    if (actual && actual === session && passed.outcome === 'completed') {
+      const hold = loadChiefState().workspaces?.[session]?.advisorHolds?.find(h => h.taskId === passed.taskId)
+      if (hold) return { ok: false, code: 'advisor_review_blocked', error: '暂不可结案，使用 chief_router 的 before_done 提交同一 taskId 和 evidence 复核。' + hold.reason }
+    }
+    const ok = actual && actual === session && chief.decisionScope(actual) &&
+      chief.receipts?.settle(actual, passed.taskId, passed.outcome)
+    if (ok && passed.outcome === 'cancelled' && passed.taskId) {
+      try {
+        const cleanTid = String(passed.taskId).trim()
+        mutateChiefState((s) => {
+          const w = s.workspaces && s.workspaces[session]
+          if (w && Array.isArray(w.advisorHolds) && w.advisorHolds.length > 0) {
+            w.advisorHolds = w.advisorHolds.filter(h => h && h.taskId !== cleanTid)
+          }
+        })
+      } catch {}
+    }
+    return ok ? { ok: true, message: '委派已结案', category: 'report_task' } : { ok: false, error: '无法核对委派' }
+  }
+
+  function executeSupportRequestInternal(runtime, callerAgent, session, rawSession, byDefault, passed) {
+    if (passed.category === 'decision') {
+      const chief = makeChiefDeps(runtime)
+      const actual = callerAgent?.id && resolveRootSessionId(callerAgent.id, callerAgent)
+      const scopeOk = actual && actual === session && actual === callerAgent.id && chief.decisionScope(actual)
+      let reuseHit = null
+      if (scopeOk) {
+        const cwdNow = chief.getSessionCwd(actual)
+        const stNow = loadChiefState()
+        const cfgNow = resolveWorkspaceConfig(stNow, actual)
+        const customDir = (cfgNow.externalMemory && cfgNow.externalMemory.memorySlot && cfgNow.externalMemory.memorySlot.vaultPath) || ''
+        reuseHit = lookupReusableProjectDecision({
+          cwd: cwdNow,
+          decisionKey: str(passed.decisionKey, ''),
+          question: str(passed.question || passed.detail, ''),
+          customDir,
+        })
+      }
+      const id = scopeOk && chief.receipts?.ask(
+        actual, chief.getSessionCwd(actual), passed, chief.decisionScope)
+      if (!id) {
+        return { ok: false, error: '未匹配当前派单、工作区或问题版本，请核对任务后再提问。' }
+      }
+      if (reuseHit && reuseHit.matched) {
+        try {
+          const stNow = loadChiefState()
+          const cfgNow = resolveWorkspaceConfig(stNow, actual)
+          mutateChiefState((s) => {
+            const w = ensureWorkspace(s, actual)
+            pushAuditToWs(w, {
+              mode: cfgNow.permissionMode,
+              stage: 'cross_window_reuse',
+              decision: 'suggested',
+              operation: 'decision.advisory_hint',
+              target: str(passed.decisionKey, str(passed.taskId, 'decision')),
+              reason: reuseHit.citation,
+              outcome: 'advisory_hint',
+              by: byDefault,
+            }, actual)
+          })
+        } catch {}
+        return {
+          ok: true,
+          category: 'decision',
+          title: '工程取舍',
+          questionId: id,
+          advisoryHint: {
+            answer: reuseHit.answer,
+            citation: reuseHit.citation,
+            sourceId: reuseHit.sourceId,
+            origin: reuseHit.origin,
+            matchType: reuseHit.matchType,
+            confidence: reuseHit.confidence,
+          },
+          message: `已提交到派单窗口，等待人工确认（历史定论仅作参考，不自动跳过人工拍板）。参考建议（${reuseHit.citation}）：\n${reuseHit.answer}`,
+        }
+      }
+      return { ok: true, category: 'decision', title: '工程取舍', message: '已提交到派单窗口，等待答复。只推进不依赖该决定的工作。', questionId: id }
+    }
+    const sRes = submitAdvisorSupportRequest(makeChiefDeps(runtime), {
+      sessionId: rawSession || session,
+      callerAgent,
+      category: str(passed.category, 'resource'),
+      title: str(passed.title, ''),
+      detail: str(passed.detail || passed.question, ''),
+      wallId: str(passed.wallId, ''),
+      by: byDefault,
+    })
+    return stripUndefinedDeep(sRes)
+  }
+
+  function routerTool(runtime) {
     return {
-      name: 'chief_advisor',
+      name: 'chief_router',
       description:
-        'Sync read-only advisor & support (L0 safe, never edits/blocks). '
-        + 'consult(default): call at before_edit / stuck(2x) / pivot / before_done / general. '
-        + 'request_support: ask user for resource/auth or guard relief; cross-window design uses category="decision", taskId, decisionKey, question (never grants permission).',
+        'Control-plane Chief+Router channel (coordination, routing, L0-L3 tiered requests, resource/rule support, and silent inquiry replies; never edits files behind your back). '
+        + 'route(default): fast sync routing & orchestration guidance (L0 safe, uses chief tier, automatically consults Advisor when needed, returns one synthesized answer); '
+        + 'request: submit L0-L3 tiered coordination/elevation/wall-blocker request to Chief; '
+        + 'support: request missing resource/auth/unblock_rule/decision from user; '
+        + 'report_task: close delegated EXECUTION_REQUEST task; '
+        + 'reply_inquiry: answer Chief+Router [INQUIRY #id] without interrupting own work.',
       parameters: {
         type: 'object',
         properties: {
           mode: {
             type: 'string',
-            enum: ['consult', 'request_support', 'report_task'],
+            enum: ['route', 'request', 'support', 'report_task', 'reply_inquiry'],
+          },
+          intent: {
+            type: 'string',
+            enum: ['route', 'dispatch', 'status', 'escalation', 'general', 'before_plan', 'before_done', 'stuck'],
+          },
+          subject: { type: 'string', description: 'Short headline for request.' },
+          question: { type: 'string', description: 'Routing/coordination question or decision question.' },
+          text: { type: 'string', description: 'Request body (request) or exact answer (reply_inquiry).' },
+          inquiryId: { type: 'string', description: 'Target inquiry id for reply_inquiry.' },
+          category: { type: 'string', enum: ['resource', 'auth', 'unblock_rule', 'decision'], description: 'support category.' },
+          taskId: { type: 'string', description: 'Delegated task id for review or reporting.' },
+          outcome: { type: 'string', enum: ['completed', 'cancelled'], description: 'report_task outcome.' },
+          decisionKey: { type: 'string', description: 'Shared design decision key+version.' },
+          title: { type: 'string', description: 'support headline.' },
+          detail: { type: 'string', description: 'Concrete context or blocker detail.' },
+          wallId: { type: 'string', description: 'Wall id (unblock_rule).' },
+          evidence: { type: 'string', description: 'Evidence for a blocked task. Use route intent before_done with the same taskId to request re-review.' },
+          stuckCount: { type: 'number', description: 'Consecutive stuck turns (>=2 triggers automatic review).' },
+          hasRedCard: { type: 'boolean', description: 'Whether a red-card/regression check triggered.' },
+          session: { type: 'string', description: 'Target session.' },
+        },
+        additionalProperties: false,
+      },
+      output: {
+        schema: { type: 'object', description: 'Chief+Router channel result.' },
+        render(_args, value) {
+          const v = value && typeof value === 'object' ? value : {}
+          if (v.error) return [{ type: 'text', text: `⚠️ chief_router error: ${v.error}` }]
+          if (v.inquiryAnswered) {
+            return [{ type: 'text', text: `⚡ chief_router inquiry_replied [#${v.inquiryAnswered.inquiryId}]: 已原路回传，继续当前工作。` }]
+          }
+          if (v.chiefRequest) {
+            return [{ type: 'text', text: `🧭 chief_router request [${v.chiefRequest.mode || 'handled'} · ${v.chiefRequest.actionTaken || ''}]: ${v.chiefRequest.reply || '已提交助手处理'}` }]
+          }
+          if (v.queued !== undefined || v.category) {
+            const wallPart = v.matchedWallTitle ? ` [规则: ${v.matchedWallTitle}]` : ''
+            return [{ type: 'text', text: `🧰 chief_router support (${v.category || 'resource'}${wallPart}): ${v.title || ''}\n${v.message || ''}`.trim() }]
+          }
+          const escNote = v.advisorReview
+            ? '\n[独立复核 ' + (v.blocked ? 'blocked' : v.advisorReview.verdict || v.advisorReview.status) + ']'
+            : ''
+          return [{
+            type: 'text',
+            text: `🧭 chief_router [${v.intent || 'route'} · ${v.permissionMode || 'advisor'}${v.modelRef ? ' · ' + v.modelRef : ''}]:\n${v.guidance || ''}${escNote}`.trim(),
+          }]
+        },
+      },
+      async execute(args, exec) {
+        const passed = args && typeof args === 'object' ? args : {}
+        const callerAgent = exec && exec.agent ? exec.agent : null
+        const rawSession = typeof passed.session === 'string' && passed.session
+          ? passed.session
+          : (callerAgent && callerAgent.id ? String(callerAgent.id) : '')
+        const session = resolveRootSessionId(rawSession, callerAgent) || rawSession
+        const identity = resolveAgentIdentity(runtime, rawSession, callerAgent)
+        const byDefault = identity && identity.isChild ? identity.self : 'lead'
+        const mode = str(passed.mode, 'route')
+
+        if (!session || session === 'global' || !isChiefSessionEnabled(loadChiefState(), session)) {
+          return stripUndefinedDeep({
+            ok: false,
+            channel: 'chief_router',
+            error: '当前会话尚未启用助手，已保持 0 字节隔离，无法使用 Chief+Router 通道。',
+          })
+        }
+
+        if (mode === 'report_task') {
+          return stripUndefinedDeep(executeReportTaskInternal(runtime, callerAgent, session, passed))
+        }
+        if (mode === 'support') {
+          return stripUndefinedDeep(executeSupportRequestInternal(runtime, callerAgent, session, rawSession, byDefault, passed))
+        }
+        if (mode === 'reply_inquiry') {
+          const invalidSender = validateInquirySender(callerAgent, rawSession, session, identity, 'chief_router')
+          if (invalidSender) return invalidSender
+          const replyBody = str(passed.text || passed.detail || passed.question, '').trim()
+          if (!replyBody) return stripUndefinedDeep({ ok: false, channel: 'chief_router', error: 'reply_inquiry 需要非空 text 参数' })
+          const deliv = await deliverCrossMessage(makeChiefDeps(runtime), {
+            fromSession: rawSession || session,
+            fromLabel: byDefault,
+            target: 'chief_router',
+            channel: 'chief_router',
+            subject: 'Chief+Router 无感问询答复',
+            text: replyBody,
+            envelopeKind: 'inquiry_reply',
+            inquiryId: str(passed.inquiryId || passed.taskId, ''),
+          })
+          if (!deliv.ok) return stripUndefinedDeep({ ok: false, channel: 'chief_router', error: deliv.error, ...(deliv.code ? { code: deliv.code } : {}) })
+          return stripUndefinedDeep({
+            ok: true,
+            channel: deliv.channel || 'chief_router',
+            inquiryAnswered: deliv.inquiryAnswered || null,
+            continueOwnWork: true,
+          })
+        }
+        if (mode === 'request') {
+          const reqBody = str(passed.text || passed.detail || passed.question, '').trim()
+          if (!reqBody) return stripUndefinedDeep({ ok: false, channel: 'chief_router', error: 'request 需要非空 text 参数' })
+          const senderKey = rawSession || session
+          const chiefDepsReq = makeChiefDeps(runtime)
+          const prevRelay = chiefDepsReq?.hostState?.lastRelayDepthBySession?.get?.(senderKey)
+          const prevDepth = prevRelay && (Date.now() - prevRelay.at < 15 * 60_000) ? Number(prevRelay.depth) : -1
+          const deliv = await deliverCrossMessage(chiefDepsReq, {
+            fromSession: senderKey,
+            fromLabel: byDefault,
+            target: 'chief',
+            subject: str(passed.subject || passed.title, '') || '主对话协同请求',
+            text: reqBody,
+            mode: 'followup',
+            relayDepth: prevDepth >= 0 ? prevDepth + 1 : 0,
+          })
+          if (!deliv.ok) return stripUndefinedDeep({ ok: false, channel: 'chief_router', error: deliv.error })
+          return stripUndefinedDeep({
+            ok: true,
+            channel: 'chief_router',
+            chiefRequest: {
+              mode: deliv.mode || deliv.deliveryMode || 'handled',
+              actionTaken: deliv.actionTaken || '',
+              taskId: deliv.taskId || '',
+              reply: deliv.reply || '',
+            },
+          })
+        }
+
+        if (callerAgent?.id && rawSession !== String(callerAgent.id)) return { ok: false, error: '禁止跨会话代发复核' }
+        const rRes = await consultChiefRouter(makeChiefDeps(runtime), {
+          sessionId: rawSession || session,
+          callerAgent,
+          intent: str(passed.intent, 'route'),
+          question: str(passed.question || passed.detail || passed.text, ''),
+          by: byDefault,
+          taskId: str(passed.taskId, ''),
+          evidence: str(passed.evidence, ''),
+          stuckCount: Number(passed.stuckCount) || 0,
+          hasRedCard: Boolean(passed.hasRedCard),
+          signal: exec && exec.signal ? exec.signal : null,
+        })
+        return stripUndefinedDeep(rRes)
+      },
+    }
+  }
+
+  function advisorTool(runtime) {
+    return {
+      name: 'chief_advisor',
+      description:
+        'Independent read-only Advisor review channel (never edits/blocks or dispatches tasks). '
+        + 'consult(default): call at before_edit / stuck(2x) / pivot / before_done / general for second-opinion review; '
+        + 'reply_inquiry: answer Advisor [INQUIRY #id] without interrupting own work. '
+        + 'request_support/report_task: still supported for compatibility (prefer chief_router for coordination/support).',
+      parameters: {
+        type: 'object',
+        properties: {
+          mode: {
+            type: 'string',
+            enum: ['consult', 'reply_inquiry', 'request_support', 'report_task'],
           },
           stage: {
             type: 'string',
@@ -969,12 +1252,21 @@ export function createModelTools(deps) {
             type: 'string',
             description: 'Focused question/hypothesis.',
           },
+          text: {
+            type: 'string',
+            description: 'reply_inquiry answer text.',
+          },
+          inquiryId: {
+            type: 'string',
+            description: 'reply_inquiry: target Advisor [INQUIRY #id].',
+          },
           category: {
             type: 'string',
             enum: ['resource', 'auth', 'unblock_rule', 'decision'],
             description: 'request_support.',
           },
           taskId: { type: 'string', description: 'decision/report_task: EXECUTION_REQUEST task id.' },
+          evidence: { type: 'string', description: 'New verification evidence for before_done review.' },
           outcome: { type: 'string', enum: ['completed', 'cancelled'], description: 'report_task: close delegation & withdraw questions. Never use for progress.' },
           decisionKey: { type: 'string', description: 'Shared design question only: stable key+version (e.g. compat.api.v1). Never for access/approvals.' },
           title: {
@@ -997,10 +1289,13 @@ export function createModelTools(deps) {
         additionalProperties: false,
       },
       output: {
-        schema: { type: 'object', description: 'Advisor consult or support request result.' },
+        schema: { type: 'object', description: 'Advisor consult, inquiry reply, or support request result.' },
         render(_args, value) {
           const v = value && typeof value === 'object' ? value : {}
           if (v.error) return [{ type: 'text', text: `⚠️ chief_advisor error: ${v.error}` }]
+          if (v.inquiryAnswered) {
+            return [{ type: 'text', text: `🩺 advisor inquiry_replied [#${v.inquiryAnswered.inquiryId}]: 已原路回传给 Advisor，继续当前工作。` }]
+          }
           if (v.queued !== undefined || v.category) {
             const wallPart = v.matchedWallTitle ? ` [规则: ${v.matchedWallTitle}]` : ''
             return [{ type: 'text', text: `🧰 support_request (${v.category || 'resource'}${wallPart}): ${v.title || ''}\n${v.message || ''}`.trim() }]
@@ -1008,10 +1303,11 @@ export function createModelTools(deps) {
           if (v.available === false) {
             return [{ type: 'text', text: `🩺 advisor unavailable [${v.stageLabel || v.stage || 'general'}]: ${v.advice || v.reason || 'unavailable'}` }]
           }
+          const reviewNote = v.review?.blocked ? '[复核阻断，修复后须补证复核] ' : ''
           const truncNote = v.truncated ? '\n[提示：顾问回复已达单次输出上限被截断，可针对未完部分继续追问]' : ''
           return [{
             type: 'text',
-            text: `🩺 advisor consult [${v.stageLabel || v.stage || 'general'}${v.modelRef ? ' · ' + v.modelRef : ''}]:\n${v.advice || ''}${truncNote}`,
+            text: `🩺 advisor consult ${reviewNote}[${v.stageLabel || v.stage || 'general'}${v.modelRef ? ' · ' + v.modelRef : ''}]:\n${v.advice || ''}${truncNote}`,
           }]
         },
       },
@@ -1025,87 +1321,42 @@ export function createModelTools(deps) {
         const identity = resolveAgentIdentity(runtime, rawSession, callerAgent)
         const byDefault = identity && identity.isChild ? identity.self : 'lead'
         const mode = str(passed.mode, 'consult')
+        if (mode === 'reply_inquiry') {
+          const invalidSender = validateInquirySender(callerAgent, rawSession, session, identity, 'advisor')
+          if (invalidSender) return invalidSender
+          const replyBody = str(passed.text || passed.detail || passed.question, '').trim()
+          if (!replyBody) return stripUndefinedDeep({ ok: false, channel: 'advisor', error: 'reply_inquiry 需要非空 text 参数' })
+          const deliv = await deliverCrossMessage(makeChiefDeps(runtime), {
+            fromSession: rawSession || session,
+            fromLabel: byDefault,
+            target: 'advisor',
+            channel: 'advisor',
+            subject: 'Advisor 无感核查回传',
+            text: replyBody,
+            envelopeKind: 'inquiry_reply',
+            inquiryId: str(passed.inquiryId || passed.taskId, ''),
+          })
+          if (!deliv.ok) return stripUndefinedDeep({ ok: false, channel: 'advisor', error: deliv.error, ...(deliv.code ? { code: deliv.code } : {}) })
+          return stripUndefinedDeep({
+            ok: true,
+            channel: 'advisor',
+            inquiryAnswered: deliv.inquiryAnswered || null,
+            continueOwnWork: true,
+          })
+        }
         if (mode === 'report_task') {
-          const chief = makeChiefDeps(runtime)
-          const actual = callerAgent?.id
-          const ok = actual && actual === session && chief.decisionScope(actual) &&
-            chief.receipts?.settle(actual, passed.taskId, passed.outcome)
-          return ok ? { ok: true, message: '委派已结案', category: 'report_task' } : { ok: false, error: '无法核对委派' }
+          return stripUndefinedDeep(executeReportTaskInternal(runtime, callerAgent, session, passed))
         }
         if (mode === 'request_support') {
-          if (passed.category === 'decision') {
-            const chief = makeChiefDeps(runtime)
-            const actual = callerAgent?.id && resolveRootSessionId(callerAgent.id, callerAgent)
-            const scopeOk = actual && actual === session && actual === callerAgent.id && chief.decisionScope(actual)
-            let reuseHit = null
-            if (scopeOk) {
-              const cwdNow = chief.getSessionCwd(actual)
-              const stNow = loadChiefState()
-              const cfgNow = resolveWorkspaceConfig(stNow, actual)
-              const customDir = (cfgNow.externalMemory && cfgNow.externalMemory.memorySlot && cfgNow.externalMemory.memorySlot.vaultPath) || ''
-              reuseHit = lookupReusableProjectDecision({
-                cwd: cwdNow,
-                decisionKey: str(passed.decisionKey, ''),
-                question: str(passed.question || passed.detail, ''),
-                customDir,
-              })
-            }
-            const id = scopeOk && chief.receipts?.ask(
-              actual, chief.getSessionCwd(actual), passed, chief.decisionScope)
-            if (!id) {
-              return { ok: false, error: '未匹配当前派单、工作区或问题版本，请核对任务后再提问。' }
-            }
-            if (reuseHit && reuseHit.matched) {
-              try {
-                const stNow = loadChiefState()
-                const cfgNow = resolveWorkspaceConfig(stNow, actual)
-                mutateChiefState((s) => {
-                  const w = ensureWorkspace(s, actual)
-                  pushAuditToWs(w, {
-                    mode: cfgNow.permissionMode,
-                    stage: 'cross_window_reuse',
-                    decision: 'suggested',
-                    operation: 'decision.advisory_hint',
-                    target: str(passed.decisionKey, str(passed.taskId, 'decision')),
-                    reason: reuseHit.citation,
-                    outcome: 'advisory_hint',
-                    by: byDefault,
-                  }, actual)
-                })
-              } catch {}
-              return {
-                ok: true,
-                category: 'decision',
-                title: '工程取舍',
-                questionId: id,
-                advisoryHint: {
-                  answer: reuseHit.answer,
-                  citation: reuseHit.citation,
-                  sourceId: reuseHit.sourceId,
-                  origin: reuseHit.origin,
-                  matchType: reuseHit.matchType,
-                  confidence: reuseHit.confidence,
-                },
-                message: `已提交到派单窗口，等待人工确认（历史定论仅作参考，不自动跳过人工拍板）。参考建议（${reuseHit.citation}）：\n${reuseHit.answer}`,
-              }
-            }
-            return { ok: true, category: 'decision', title: '工程取舍', message: '已提交到派单窗口，等待答复。只推进不依赖该决定的工作。', questionId: id }
-          }
-          const sRes = submitAdvisorSupportRequest(makeChiefDeps(runtime), {
-            sessionId: rawSession || session,
-            callerAgent,
-            category: str(passed.category, 'resource'),
-            title: str(passed.title, ''),
-            detail: str(passed.detail || passed.question, ''),
-            wallId: str(passed.wallId, ''),
-            by: byDefault,
-          })
-          return stripUndefinedDeep(sRes)
+          return stripUndefinedDeep(executeSupportRequestInternal(runtime, callerAgent, session, rawSession, byDefault, passed))
         }
+        if (callerAgent?.id && rawSession !== String(callerAgent.id)) return { ok: false, error: '禁止跨会话代发复核' }
         const cRes = await consultChiefAdvisor(makeChiefDeps(runtime), {
           sessionId: rawSession || session,
           callerAgent,
           stage: str(passed.stage, 'general'),
+          taskId: str(passed.taskId, ''),
+          evidence: str(passed.evidence, ''),
           question: str(passed.question || passed.detail, ''),
           by: byDefault,
           signal: exec && exec.signal ? exec.signal : null,
@@ -1121,6 +1372,7 @@ export function createModelTools(deps) {
     memoryTool,
     boundariesTool,
     handoffTool,
+    routerTool,
     advisorTool,
   }
 }

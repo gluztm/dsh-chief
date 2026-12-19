@@ -773,7 +773,7 @@ export function SearchDrawer({ view }) {
             className: 'dnb-pill dnb-pill-accent',
             style: { height: 30 },
             onClick: askModel,
-            title: bi('直接发给助手来回答或安排', 'Send directly to DSH Chief to answer or handle'),
+            title: bi('直接交给参谋长处理', 'Send directly to DSH Chief to answer or handle'),
           }, h(Icon, { name: 'sparkles', size: 12 }), bi('问参谋长', 'Ask Chief'))
         : null,
       h('button', {
@@ -1187,6 +1187,25 @@ export function groupChatHistoryTurnsNewestFirst(rawList) {
   }
   turns.reverse()
   return turns
+}
+
+// Keep the full composer reply until the home feed has the same answer.
+export function findChiefHistoryReply(view) {
+  const latest = view.secLatestReply
+  const chat = view.secView?.chat
+  if (!latest?.text || !Array.isArray(chat) || view.settingsOpen || view.themeOpen ||
+      (view.tab && view.tab !== 'chief') || (latest.sessionId && latest.sessionId !== view.sessionId)) return null
+  const simple = (view.uiExperienceMode || store.uiExperienceMode || 'simple') !== 'expert'
+  const turns = groupChatHistoryTurnsNewestFirst(chat.slice(simple ? -24 : -32))
+  const recent = simple ? turns.filter(t => t.kind === 'turn').slice(0, 2) : turns
+  for (const turn of recent) {
+    for (const item of turn.replies) {
+      if (item.role !== 'chief' || item.kind === 'consult') continue
+      if (latest.chatId ? item.id !== latest.chatId : item !== chat.at(-1)) continue
+      if (String(item.text || '').trim() === latest.text.trim()) return item
+    }
+  }
+  return null
 }
 
 /* ------------------------------------------- Interactive Fan Thinking Gauge (Skin-Harmonized) */

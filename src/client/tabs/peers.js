@@ -33,11 +33,11 @@ import {
   restoreArchivedSubagentApi,
   cuiFormatRetireSubagentsFeedback,
   copyText,
+  loadArchiveDetail,
 } from '../api.js'
 import { openHostOfficialTeamsTab } from '../api/v300.js'
 import { Icon, AccCard } from '../components/common.js'
 import { cuiThemeFromSkin } from '../v3/themes.js'
-import { CuiPageLeadBand } from '../v3/page-chrome.js'
 
 const CODEX_OFFICIAL_SVG_PATH =
   'M11.6475 18.3409C11.0975 18.3409 10.575 18.2364 10.08 18.0274C9.58502 17.8184 9.14502 17.5269 8.76002 17.1529C8.34202 17.2959 7.90751 17.3674 7.45651 17.3674C6.71951 17.3674 6.03751 17.1859 5.41051 16.8229C4.78351 16.4599 4.27751 15.9649 3.89251 15.3379C3.51851 14.7109 3.33151 14.0124 3.33151 13.2424C3.33151 12.9234 3.37551 12.5769 3.46351 12.2029C3.02351 11.7959 2.68251 11.3284 2.44051 10.8004C2.19851 10.2614 2.07751 9.70044 2.07751 9.11744C2.07751 8.52344 2.20401 7.95144 2.45701 7.40144C2.71001 6.85144 3.06201 6.37844 3.51301 5.98244C3.97501 5.57544 4.50851 5.29494 5.11351 5.14094C5.23451 4.51394 5.48751 3.95294 5.87251 3.45794C6.26851 2.95194 6.75252 2.55594 7.32452 2.26994C7.89652 1.98394 8.50702 1.84094 9.15602 1.84094C9.70602 1.84094 10.2285 1.94544 10.7235 2.15444C11.2185 2.36344 11.6585 2.65494 12.0435 3.02894C12.4615 2.88594 12.896 2.81444 13.347 2.81444C14.084 2.81444 14.766 2.99594 15.393 3.35894C16.02 3.72194 16.5205 4.21694 16.8945 4.84394C17.2795 5.47094 17.472 6.16944 17.472 6.93944C17.472 7.25844 17.428 7.60494 17.34 7.97894C17.78 8.38594 18.121 8.85894 18.363 9.39794C18.605 9.92594 18.726 10.4814 18.726 11.0644C18.726 11.6584 18.5995 12.2304 18.3465 12.7804C18.0935 13.3304 17.736 13.8089 17.274 14.2159C16.823 14.6119 16.295 14.8869 15.69 15.0409C15.569 15.6679 15.3105 16.2289 14.9145 16.7239C14.5295 17.2299 14.051 17.6259 13.479 17.9119C12.907 18.1979 12.2965 18.3409 11.6475 18.3409ZM7.57201 16.2784C8.12201 16.2784 8.60051 16.1629 9.00751 15.9319L12.1095 14.1499C12.2195 14.0729 12.2745 13.9684 12.2745 13.8364V12.4174L8.28152 14.7109C8.03952 14.8539 7.79751 14.8539 7.55552 14.7109L4.43701 12.9124C4.43701 12.9454 4.43151 12.9839 4.42051 13.0279C4.42051 13.0719 4.42051 13.1379 4.42051 13.2259C4.42051 13.7869 4.55252 14.3039 4.81651 14.7769C5.09152 15.2389 5.47101 15.6019 5.95501 15.8659C6.43901 16.1409 6.97801 16.2784 7.57201 16.2784ZM7.73701 13.5889C7.80301 13.6219 7.86351 13.6384 7.91851 13.6384C7.97351 13.6384 8.02852 13.6219 8.08352 13.5889L9.32101 12.8794L5.34451 10.5694C5.10251 10.4264 4.98151 10.2119 4.98151 9.92594V6.34544C4.43151 6.58744 3.99151 6.96144 3.66151 7.46744C3.33151 7.96244 3.16651 8.51244 3.16651 9.11744C3.16651 9.65644 3.30401 10.1734 3.57901 10.6684C3.85401 11.1634 4.21151 11.5374 4.65151 11.7904L7.73701 13.5889ZM11.6475 17.2519C12.2305 17.2519 12.7585 17.1199 13.2315 16.8559C13.7045 16.5919 14.0785 16.2289 14.3535 15.7669C14.6285 15.3049 14.766 14.7879 14.766 14.2159V10.6519C14.766 10.5199 14.711 10.4209 14.601 10.3549L13.347 9.62894V14.2324C13.347 14.5184 13.226 14.7329 12.984 14.8759L9.86551 16.6744C10.4045 17.0594 10.9985 17.2519 11.6475 17.2519ZM12.2745 11.2129V8.96894L10.41 7.91294L8.52902 8.96894V11.2129L10.41 12.2689L12.2745 11.2129ZM7.45651 5.94944C7.45651 5.66344 7.57752 5.44894 7.81952 5.30594L10.938 3.50744C10.399 3.12244 9.80502 2.92994 9.15602 2.92994C8.57302 2.92994 8.04501 3.06194 7.57201 3.32594C7.09902 3.58994 6.72502 3.95294 6.45002 4.41494C6.18602 4.87694 6.05401 5.39394 6.05401 5.96594V9.51344C6.05401 9.64544 6.10901 9.74994 6.21902 9.82694L7.45651 10.5529V5.94944ZM15.8385 13.8364C16.3885 13.5944 16.823 13.2204 17.142 12.7144C17.472 12.2084 17.637 11.6584 17.637 11.0644C17.637 10.5254 17.4995 10.0084 17.2245 9.51344C16.9495 9.01844 16.592 8.64444 16.152 8.39144L13.0665 6.60944C13.0005 6.56544 12.94 6.54894 12.885 6.55994C12.83 6.55994 12.775 6.57644 12.72 6.60944L11.4825 7.30244L15.4755 9.62894C15.5965 9.69494 15.6845 9.78294 15.7395 9.89294C15.8055 9.99194 15.8385 10.1129 15.8385 10.2559V13.8364ZM12.522 5.45444C12.764 5.30044 13.006 5.30044 13.248 5.45444L16.383 7.28594C16.383 7.20894 16.383 7.10994 16.383 6.98894C16.383 6.46094 16.251 5.96044 15.987 5.48744C15.734 5.00344 15.3655 4.61844 14.8815 4.33244C14.4085 4.04644 13.8585 3.90344 13.2315 3.90344C12.6815 3.90344 12.203 4.01894 11.796 4.24994L8.69402 6.03194C8.58402 6.10894 8.52902 6.21344 8.52902 6.34544V7.76444L12.522 5.45444Z'
@@ -398,10 +398,12 @@ function computeLiquidLinks(stageEl, hubEl, advisorEl, leadEl, allyElsMap, allie
       'advisor',
       { x: advBox.cx, y: advBox.bottom },
       { x: Math.min(leadBox.right - 14, leadBox.cx + (advBox.cx > leadBox.cx ? 36 : 16)), y: leadBox.top - 2 },
-      '#a78bfa',
+      linkActivity.advisorHoldCount > 0 ? '#ef4444' : '#a78bfa',
       true,
-      '把关',
-      Boolean(linkActivity.advisorActive),
+      linkActivity.advisorHoldCount > 0
+        ? '阻断待补证'
+        : (linkActivity.advisorInquiryCount > 0 ? '无感核查' : '把关'),
+      Boolean(linkActivity.advisorActive || linkActivity.advisorHoldCount > 0 || linkActivity.advisorInquiryCount > 0),
     )
   }
 
@@ -480,6 +482,9 @@ function computeLiquidLinks(stageEl, hubEl, advisorEl, leadEl, allyElsMap, allie
 export function PeersTab({ view, themeId = '' }) {
   const resolvedTheme = themeId || cuiThemeFromSkin((view && view.uiSkin) || 'glass')
   React.useEffect(() => {
+    setSubFilter('all')
+    setSubLimit(SUB_BATCH)
+    setShowArchivedInGraph(false)
     void loadChiefView(false)
   }, [view.sessionId])
 
@@ -680,6 +685,9 @@ export function PeersTab({ view, themeId = '' }) {
   const hasDetachedMail = [...drawersMap.values()].some(d => d.kind === 'detached')
   const hasArchivableSubagents = peers.some(p => p && p.kind === 'subagent' && p.status !== 'running')
 
+  const [metricsOpen, setMetricsOpen] = React.useState(false)
+  const compactTeam = (view.uiExperienceMode || 'simple') !== 'expert'
+  const showMetrics = !compactTeam || metricsOpen
   const [confirmStop, setConfirmStop] = React.useState(false)
   const [dispatchTarget, setDispatchTarget] = React.useState('')
   const [dispatchText, setDispatchText] = React.useState('')
@@ -710,7 +718,8 @@ export function PeersTab({ view, themeId = '' }) {
   const [retireBusyKey, setRetireBusyKey] = React.useState('')
   const [subFilter, setSubFilter] = React.useState('all')
   const [subViewMode, setSubViewMode] = React.useState('cards')
-  const [subExpanded, setSubExpanded] = React.useState(false)
+  const SUB_BATCH = 8
+  const [subLimit, setSubLimit] = React.useState(SUB_BATCH)
   const [showArchivedInGraph, setShowArchivedInGraph] = React.useState(false)
 
   const handleRefreshDock = async (e) => {
@@ -786,7 +795,23 @@ export function PeersTab({ view, themeId = '' }) {
   const hostTeamCounts = (hostTeamSummary && hostTeamSummary.counts) || { total: 0, inProgress: 0, pending: 0, completed: 0, blocked: 0 }
   const hostTeamAlerts = Array.isArray(hostTeamSummary && hostTeamSummary.alerts) ? hostTeamSummary.alerts : []
   const hostTeamWarnAlerts = hostTeamAlerts.filter(a => a && (a.severity === 'warn' || a.severity === 'error'))
-  const showHostTeamBridge = Boolean(hostTeamSummary && (hostTeamCounts.total > 0 || hostTeamAlerts.length > 0))
+  const activeJobs = (sec.hostJobs || []).filter(j => j && ['running', 'stopping'].includes(j.status))
+  const waits = (hostTeamSummary?.teamTasks || []).filter(t => t.status === 'blocked')
+  const activitySummary = [
+    hostTeamWarnAlerts.length ? bi(`需检查 ${hostTeamWarnAlerts.length} 项`, `Review ${hostTeamWarnAlerts.length}`) : '',
+    hostTeamCounts.blocked ? bi(`等待 ${hostTeamCounts.blocked} 项`, `Waiting ${hostTeamCounts.blocked}`) : '',
+    activeJobs.length ? bi(`后台作业 ${activeJobs.length} 项`, `Background jobs ${activeJobs.length}`) : '',
+    hostTeamCounts.total ? bi(`官方任务已完成 ${hostTeamCounts.completed}/${hostTeamCounts.total}`, `Team tasks ${hostTeamCounts.completed}/${hostTeamCounts.total} done`) : '',
+  ].filter(Boolean)
+  const activityRows = [
+    ...hostTeamWarnAlerts.map(a => [bi('需检查', 'Review'), a.title, a.detail]),
+    ...waits.map(t => [bi('等待依赖', 'Waiting'), t.subject, [t.owner, t.blockedBy?.join(', ')].filter(Boolean).join(' · ')]),
+    ...activeJobs.map(j => [j.status === 'stopping' ? bi('停止中', 'Stopping') : bi('运行中', 'Running'), j.label || j.kind || j.jobId, j.progressText]),
+    ...(hostTeamSummary?.teamTasks || []).filter(t => t.status !== 'blocked').map(t => [
+      t.status === 'completed' ? bi('已完成', 'Done') : t.status === 'in_progress' ? bi('进行中', 'In progress') : bi('待处理', 'Pending'),
+      t.subject, t.owner,
+    ]),
+  ]
   const hotSubagentMap = new Map(
     (Array.isArray(hostTeamSummary && hostTeamSummary.hotSubagents) ? hostTeamSummary.hotSubagents : [])
       .filter(hItem => hItem && hItem.name)
@@ -809,6 +834,15 @@ export function PeersTab({ view, themeId = '' }) {
   const advisorEffortMeta = effortMeta(meta.advisorThinkingEffort || meta.thinkingEffort || 'auto')
   const advConsults = meta.advisorConsults || sec.advisorConsults || null
   const advBusyNow = Boolean(advConsults && advConsults.active)
+  const advisorHolds = Array.isArray(sec.advisorHolds)
+    ? sec.advisorHolds
+    : (Array.isArray(advConsults && advConsults.holds) ? advConsults.holds : [])
+  const nowInqMs = Date.now()
+  const openPeersInq = (Array.isArray(sec.inquiries) ? sec.inquiries : []).filter(
+    q => q && (q.status === 'pending' || q.status === 'delivered') && !(q.expiresAt && nowInqMs > q.expiresAt),
+  )
+  const openRouterPeersInq = openPeersInq.filter(q => (q.channel || 'chief_router') === 'chief_router')
+  const openAdvisorPeersInq = openPeersInq.filter(q => q.channel === 'advisor')
   const openModelSlot = (slotKey, e) => {
     if (e && typeof e.stopPropagation === 'function') e.stopPropagation()
     patch({
@@ -822,10 +856,12 @@ export function PeersTab({ view, themeId = '' }) {
   }
 
   const linkActivity = {
-    hubLead: Boolean(chiefActiveWork || leadRunningNow || primarySubRunning),
+    hubLead: Boolean(chiefActiveWork || leadRunningNow || primarySubRunning || openRouterPeersInq.length > 0),
     hubAlly: Boolean(rightAllyRunning || (chiefActiveWork && hasRightAllies)),
     leadAlly: Boolean(rightAllyRunning || (leadRunningNow && hasRightAllies)),
     advisorActive: advBusyNow,
+    advisorHoldCount: advisorHolds.length,
+    advisorInquiryCount: openAdvisorPeersInq.length,
     advisorOff,
   }
 
@@ -835,10 +871,11 @@ export function PeersTab({ view, themeId = '' }) {
     harnessWing.map(hItem => `${hItem.provider}:${hItem.running ? 1 : 0}`).join(','),
     bubbleLocked ? 'L' : 'U',
     isWorking ? 'W1' : 'W0',
-    advisorOff ? 'AO' : (advBusyNow ? 'AB' : (hasExplicitAdvisor ? 'AE' : 'AF')),
+    advisorOff ? 'AO' : (advBusyNow ? 'AB' : (advisorHolds.length > 0 ? `AH${advisorHolds.length}` : (openAdvisorPeersInq.length > 0 ? `AI${openAdvisorPeersInq.length}` : (hasExplicitAdvisor ? 'AE' : 'AF')))),
+    openRouterPeersInq.length > 0 ? `RI${openRouterPeersInq.length}` : 'R0',
     subFilter,
     subViewMode,
-    subExpanded ? 'SE1' : 'SE0',
+    subLimit,
     showArchivedInGraph ? 'AG1' : 'AG0',
     `${linkActivity.hubLead ? 1 : 0}${linkActivity.hubAlly ? 1 : 0}${linkActivity.leadAlly ? 1 : 0}`,
   ].join('|')
@@ -998,22 +1035,13 @@ export function PeersTab({ view, themeId = '' }) {
     {
       className: 'dnb-view cui-page-wrap',
       'data-cui-page': 'peers',
+      'data-team-compact': showMetrics ? '0' : '1',
       'data-cui-theme': resolvedTheme,
     },
-    h(CuiPageLeadBand, {
-      themeId: resolvedTheme,
-      code: '03 SQUAD',
-      titleZh: '多端协同与编队',
-      titleEn: 'Squad & Harnesses',
-      subZh: bubbleLocked ? '运行期间结构已安全锁定' : (summaryParts.join(' · ') || '拖放成员或唤醒外部工具'),
-      subEn: bubbleLocked ? 'Structure locked while running' : 'Coordinate peers & external tools',
-      metaText: counts.running > 0 ? `${counts.running}/${counts.total} ${bi('运行中', 'Running')}` : `${counts.total} ${bi('成员', 'peers')}`,
-      tone: bubbleLocked ? 'warn' : (counts.running > 0 ? 'accent' : 'ok'),
-    }),
     // Section 1: Collaboration System Topology & Standby Dock
     h(
       'div',
-      { 'data-dnb-section': 'peers-net' },
+      { className: 'cui-home-zone', 'data-cui-home-zone': 'net', 'data-dnb-section': 'peers-net' },
       h(
         AccCard,
         {
@@ -1021,11 +1049,11 @@ export function PeersTab({ view, themeId = '' }) {
           onToggle: () => patch({ peersNetCollapsed: !view.peersNetCollapsed }),
         tone: 'cyan',
         icon: h(Icon, { name: 'network', size: 12.5, style: { color: 'var(--dnb-text-2)' } }),
-        title: bi('协同系统', 'Collaboration System'),
+        title: bi('协同成员', 'Team'),
         headTitle: bubbleLocked
           ? bi('协作中暂禁增减，可等完工或点击急停解锁', 'Locked during work: finish or Stop & Unlock first')
           : bi('展示成员层级与协作连线，支持拖拽编队', 'Shows squad hierarchy & live links; drag or click to enroll'),
-        count: counts.total ? String(counts.total) : '',
+        count: counts.total ? (counts.running > 0 ? `${counts.running}/${counts.total}` : String(counts.total)) : '',
         preview: bubbleLocked
           ? `🔒 ${bubbleLockReason || bi('协作中暂禁增减', 'Locked while active')}`
           : summaryParts.join(' · '),
@@ -1037,7 +1065,7 @@ export function PeersTab({ view, themeId = '' }) {
             type: 'button',
             className: 'dnb-pill',
             'data-cui-open-host-teams': '1',
-            style: { height: 22, fontSize: 10.5, padding: '0 8px' },
+            style: { height: 24, fontSize: 11, padding: '0 8px' },
             'data-cui-tip-title': bi('打开 DSH 官方「编队」视图', 'Open Official DSH Teams View'),
             'data-cui-tip-meta': bi('实时拓扑 · 跨 Agent 泳道 · 原始消息', 'Live Topology · Swimlane · Raw Events'),
             'data-cui-tip': bi(
@@ -1059,7 +1087,7 @@ export function PeersTab({ view, themeId = '' }) {
             ? h('button', {
                 type: 'button',
                 className: 'dnb-pill dnb-pill-accent',
-                style: { height: 22, fontSize: 10.5, padding: '0 8px' },
+                style: { height: 24, fontSize: 11, padding: '0 8px' },
                 'data-cui-tip': bi('在下方输入框快捷切换到 @全体 广播模式', 'Switch composer below to broadcast to @All'),
                 onClick: () => {
                   patch({ secTarget: 'all', secMode: 'steer', notice: bi('已选好发给所有人，请在下方输入', 'Sending to everyone; type below') })
@@ -1072,41 +1100,23 @@ export function PeersTab({ view, themeId = '' }) {
       h(
         'div',
         { className: 'dnb-bubble-stage' },
-        showHostTeamBridge
-          ? h(
-              'div',
-              {
-                className: 'cui-host-teams-bridge',
-                'data-cui-host-teams-bridge': '1',
-                'data-warn': hostTeamWarnAlerts.length > 0 ? '1' : '0',
-              },
-              h(
-                'div',
-                { className: 'cui-host-teams-bridge-info' },
-                hostTeamCounts.total > 0
-                  ? h('span', { className: 'cui-host-teams-badge' },
-                      bi(`官方任务 ${hostTeamCounts.completed}/${hostTeamCounts.total}`, `Team Tasks ${hostTeamCounts.completed}/${hostTeamCounts.total}`))
-                  : null,
-                hostTeamSummary && Array.isArray(hostTeamSummary.hotSubagents) && hostTeamSummary.hotSubagents.length > 0
-                  ? h('span', { className: 'cui-host-teams-badge', 'data-tone': 'warn' },
-                      bi(`⚠️ ${hostTeamSummary.hotSubagents.length} 个高耗/长跑子代理`, `⚠️ ${hostTeamSummary.hotSubagents.length} hot subagent(s)`))
-                  : null,
-                hostTeamSummary && Array.isArray(hostTeamSummary.writeScopeConflicts) && hostTeamSummary.writeScopeConflicts.length > 0
-                  ? h('span', { className: 'cui-host-teams-badge', 'data-tone': 'warn' },
-                      bi(`⚠️ ${hostTeamSummary.writeScopeConflicts.length} 处写路径重叠`, `⚠️ ${hostTeamSummary.writeScopeConflicts.length} write conflict(s)`))
-                  : null,
-                hostTeamAlerts[0]
-                  ? h('span', { className: 'cui-host-teams-note' }, hostTeamAlerts[0].title)
-                  : null,
+        activitySummary.length
+          ? h('details', {
+              key: view.sessionId,
+              className: 'cui-host-teams-bridge',
+              'data-cui-host-teams-bridge': '1',
+              'data-warn': hostTeamWarnAlerts.length ? '1' : '0',
+            },
+            h('summary', null, activitySummary.map((part, i) =>
+              h('span', { key: i }, part),
+            )),
+            h('div', { className: 'cui-host-activity' }, activityRows.map(([status, title, note], index) =>
+              h('div', { key: index, className: 'cui-host-activity-row' },
+                h('span', null, status),
+                h('div', null, title, note ? h('div', null, note) : null),
               ),
-              h('button', {
-                type: 'button',
-                className: 'dnb-pill',
-                style: { height: 22, fontSize: 10.5, padding: '0 8px', flexShrink: 0 },
-                onClick: () => openHostOfficialTeamsTab(),
-              }, bi('查看官方编队 ↗', 'Open Teams ↗')),
-            )
-          : null,
+            )),
+          ) : null,
         // Unified Collaboration System Canvas
         h(
           'div',
@@ -1159,8 +1169,8 @@ export function PeersTab({ view, themeId = '' }) {
                   void toggleBubbleLock(!bubble.manualLocked)
                 },
               }, (bubbleAutoLocked && bubbleLocked)
-                ? bi('🔒 自动锁定中', '🔒 Auto-Locked')
-                : (bubble.manualLocked ? bi('🔓 解锁', '🔓 Unlock') : bi('🔒 锁定成员', '🔒 Lock'))),
+                ? bi('自动锁定', 'Auto-locked')
+                : (bubble.manualLocked ? bi('解锁', 'Unlock') : bi('锁定成员', 'Lock'))),
               bubbleLocked
                 ? h('button', {
                     type: 'button',
@@ -1328,22 +1338,26 @@ export function PeersTab({ view, themeId = '' }) {
                   'data-locked': bubbleLocked ? '1' : '0',
                   'data-working': isWorking ? '1' : '0',
                   'data-off': chiefOff ? '1' : '0',
-                  'data-cui-tip-title': bi('✦ 参谋模型（日常中枢）', '✦ Chief Model (Daily Hub)'),
-                  'data-cui-tip-meta': chiefRawRef || bi('默认跟随主对话', 'Follows @lead'),
+                  ...(openRouterPeersInq.length > 0 ? { 'data-inquiry': '1' } : {}),
+                  'data-cui-tip-title': bi('✦ 参谋模型（Chief+Router 控制面）', '✦ Chief+Router Model (Control Hub)'),
+                  'data-cui-tip-meta': openRouterPeersInq.length > 0
+                    ? bi(`待答无感问询 ×${openRouterPeersInq.length}`, `Pending silent inquiries ×${openRouterPeersInq.length}`)
+                    : (chiefRawRef || bi('默认跟随主对话', 'Follows @lead')),
                   'data-cui-tip': bi(
-                    '平时看盘、多端协调、任务派单与进度梳理，串联主对话、子代理、联动窗与外部工具。点击可直接切换参谋模型。',
-                    'Orchestrates daily patrol, multi-window coordination & task dispatch. Click to switch Chief model.',
+                    '负责日常巡检、任务分派、路由协调与无感问询回传（chief_router）。点击切换参谋模型。',
+                    'Orchestrates daily patrol, multi-window coordination, routing & silent inquiry replies (chief_router). Click to switch Chief model.',
                   ),
                   onClick: e => openModelSlot('chief', e),
                 },
-                h('span', { className: 'dnb-liquid-hub-star' }, '✦'),
-                h('span', { className: 'dnb-liquid-hub-name' }, bi('参谋模型', 'Chief')),
-                h('span', { className: 'dnb-liquid-hub-model' }, chiefModelName),
-                !chiefOff
-                  ? h('span', { className: 'dnb-liquid-hub-badge' }, chiefEffortMeta.shortLabel)
-                  : null,
-                counts.running > 0
-                  ? h('span', { className: 'dnb-liquid-run-badge' }, `${counts.running} ${bi('运行', 'run')}`)
+                h('span', { className: 'dnb-liquid-hub-name' }, bi('参谋', 'Chief')),
+                h('span', { className: 'dnb-liquid-hub-model', title: chiefRawRef || chiefModelName }, chiefModelName.split(' · ').pop()),
+                (openRouterPeersInq.length > 0 || chiefOff || (meta.thinkingEffort && meta.thinkingEffort !== 'auto'))
+                  ? h('span', {
+                      className: 'dnb-liquid-hub-badge',
+                      ...(openRouterPeersInq.length > 0 && !chiefOff ? { 'data-alert': 'inquiry' } : {}),
+                    }, chiefOff
+                      ? bi('已关', 'Off')
+                      : (openRouterPeersInq.length > 0 ? bi(`问询${openRouterPeersInq.length}`, `Inq ${openRouterPeersInq.length}`) : chiefEffortMeta.shortLabel))
                   : null,
               ),
               h(
@@ -1356,32 +1370,45 @@ export function PeersTab({ view, themeId = '' }) {
                   'data-explicit': hasExplicitAdvisor && !advisorOff ? '1' : '0',
                   'data-busy': advBusyNow ? '1' : '0',
                   'data-off': advisorOff ? '1' : '0',
-                  'data-cui-tip-title': bi('🩺 顾问模型（把关复核）', '🩺 Advisor Model (Review Hub)'),
+                  ...(advisorHolds.length > 0 ? { 'data-blocked': '1' } : {}),
+                  ...(openAdvisorPeersInq.length > 0 ? { 'data-inquiry': '1' } : {}),
+                  'data-cui-tip-title': bi('🩺 顾问模型（Advisor 只读把关）', '🩺 Advisor Model (Read-Only Hub)'),
                   'data-cui-tip-meta': advisorOff
                     ? bi('当前已暂停', 'Paused')
-                    : (hasExplicitAdvisor
-                        ? `${bi('独立顾问 · ', 'Dedicated · ')}${meta.advisorModelRef}`
-                        : bi('未单设 · 暂跟参谋模型', 'Fallback · Same as Chief')),
+                    : (advisorHolds.length > 0
+                        ? bi(`复核阻断 ×${advisorHolds.length} · 待补证`, `Advisor hold ×${advisorHolds.length}`)
+                        : (openAdvisorPeersInq.length > 0
+                            ? bi(`无感核查 ×${openAdvisorPeersInq.length}`, `Silent check ×${openAdvisorPeersInq.length}`)
+                            : (hasExplicitAdvisor
+                                ? `${bi('独立顾问 · ', 'Dedicated · ')}${meta.advisorModelRef}`
+                                : bi('未单设 · 暂跟参谋模型', 'Fallback · Same as Chief')))),
                   'data-cui-tip': bi(
-                    '与参谋模型并排坐镇：在完工终检、计划把关、连续卡死与写路径冲突时提供只读复核把关。点击可单独指定更强的顾问模型。',
-                    'Sits alongside Chief to give read-only second opinions on before_done, before_plan, stuck loops & write conflicts. Click to configure.',
+                    '独立复核计划、阻塞、写入冲突与交付结果（chief_advisor，只读不改代码），可阻断结案并发起只读无感核查。点击切换顾问模型。',
+                    'Read-only second-opinion reviewer for plans, holds, write conflicts & deliverables (chief_advisor). Click to configure.',
                   ),
                   onClick: e => openModelSlot('advisor', e),
                 },
-                advBusyNow
-                  ? h('span', { className: 'dnb-spin-ring', style: { '--dnb-spin-size': '9px', color: '#c4b5fd' } })
-                  : h('span', { className: 'dnb-liquid-hub-star', style: { color: advisorOff ? 'var(--dnb-text-3)' : '#c4b5fd' } }, '🩺'),
-                h('span', { className: 'dnb-liquid-hub-name' }, bi('顾问模型', 'Advisor')),
-                h('span', { className: 'dnb-liquid-hub-model' }, advisorModelName),
-                h(
-                  'span',
-                  { className: 'dnb-liquid-hub-badge', 'data-role': 'advisor' },
-                  advBusyNow
-                    ? bi('把关中', 'Reviewing')
-                    : (advisorOff
-                        ? bi('已关', 'Off')
-                        : (hasExplicitAdvisor ? `${bi('独立', 'Dedicated')} · ${advisorEffortMeta.shortLabel}` : bi('跟随', 'Follow'))),
-                ),
+                h('span', { className: 'dnb-liquid-hub-name' }, bi('顾问', 'Advisor')),
+                h('span', { className: 'dnb-liquid-hub-model', title: advisorOff ? advisorModelName : meta.advisorModelRef || advisorModelName }, advisorModelName.split(' · ').pop()),
+                (advBusyNow || advisorHolds.length > 0 || openAdvisorPeersInq.length > 0 || advisorOff || !hasExplicitAdvisor || (meta.advisorThinkingEffort && meta.advisorThinkingEffort !== 'auto'))
+                  ? h(
+                      'span',
+                      {
+                        className: 'dnb-liquid-hub-badge',
+                        'data-role': 'advisor',
+                        ...(!advBusyNow && advisorHolds.length > 0 ? { 'data-alert': 'block' } : (!advBusyNow && openAdvisorPeersInq.length > 0 ? { 'data-alert': 'inquiry' } : {})),
+                      },
+                      advBusyNow
+                        ? bi('把关中', 'Reviewing')
+                        : (advisorHolds.length > 0
+                            ? bi(`阻断${advisorHolds.length}`, `Hold ${advisorHolds.length}`)
+                            : (openAdvisorPeersInq.length > 0
+                                ? bi(`核查${openAdvisorPeersInq.length}`, `Check ${openAdvisorPeersInq.length}`)
+                                : (advisorOff
+                                    ? bi('已关', 'Off')
+                                    : (hasExplicitAdvisor ? advisorEffortMeta.shortLabel : bi('跟随', 'Follow'))))),
+                    )
+                  : null,
               ),
             ),
 
@@ -1412,13 +1439,14 @@ export function PeersTab({ view, themeId = '' }) {
                       const isSubHot = (sPeer) => {
                         const nm = String((sPeer && sPeer.name) || '')
                         if (hotSubagentMap.has(nm)) return true
-                        return Number(sPeer && sPeer.totalTokens) >= 1_000_000
+                        return Number(sPeer && (sPeer.cumulativeTokens || sPeer.totalTokens)) >= 1_000_000
                           || Number(sPeer && sPeer.costCny) >= 1.0
                           || Number(sPeer && sPeer.steps) >= 25
                       }
                       const subHotCount = allSubs.filter(c => isSubHot(c && c.raw)).length
                       const totalSubTokens = allSubs.reduce((sum, c) => sum + (Number(c && c.raw && (c.raw.cumulativeTokens || c.raw.totalTokens)) || 0), 0)
                       const totalSubCost = allSubs.reduce((sum, c) => sum + (Number(c && c.raw && c.raw.costCny) || 0), 0)
+                      const memberIndex = new Map(allSubs.map((sub, i) => [sub, i]))
                       const sortedSubs = allSubs.slice().sort((a, b) => {
                         const ar = (a && a.raw && a.raw.status === 'running') ? 1 : 0
                         const br = (b && b.raw && b.raw.status === 'running') ? 1 : 0
@@ -1433,8 +1461,7 @@ export function PeersTab({ view, themeId = '' }) {
                         if (subFilter === 'hot') return isSubHot(raw)
                         return true
                       })
-                      const SUB_COLLAPSE_CAP = 8
-                      const visibleSubs = subExpanded ? filteredSubs : filteredSubs.slice(0, SUB_COLLAPSE_CAP)
+                      const visibleSubs = filteredSubs.slice(0, subLimit)
                       const hiddenSubCount = Math.max(0, filteredSubs.length - visibleSubs.length)
                       const hasLeadMetrics = Boolean(leadTokLabel || leadCostLabel || leadStepsLabel || leadPct > 0 || allSubs.length > 0)
 
@@ -1459,7 +1486,7 @@ export function PeersTab({ view, themeId = '' }) {
                               : h('span', { className: 'dnb-squad-dot', style: { background: '#38bdf8', width: 8, height: 8 } }),
                             h('span', { className: 'dnb-tier-badge', 'data-tier': 'primary' }, primaryBranch.tierBadge),
                             h('span', { className: 'dnb-liquid-lead-name' }, leadPeer.name || bi('主对话', 'Main')),
-                            leadModelLabel ? h('span', { className: 'dnb-squad-model-tag' }, leadModelLabel) : null,
+                            (showMetrics || !allSubs.length) && leadModelLabel ? h('span', { className: 'dnb-squad-model-tag' }, leadModelLabel) : null,
                             leadPeer.key
                               ? h('button', {
                                   type: 'button',
@@ -1476,16 +1503,13 @@ export function PeersTab({ view, themeId = '' }) {
                                 }, '@递话')
                               : null,
                           ),
-                          hasLeadMetrics
+                          (showMetrics || !allSubs.length) && hasLeadMetrics
                             ? h(
                                 'div',
                                 { className: 'dnb-liquid-lead-metrics' },
                                 leadTokLabel ? h('span', { className: 'dnb-squad-metric-chip' }, `${leadTokLabel} Token`) : null,
                                 leadCostLabel ? h('span', { className: 'dnb-squad-metric-chip' }, leadCostLabel) : null,
                                 leadStepsLabel ? h('span', { className: 'dnb-squad-metric-chip' }, leadStepsLabel) : null,
-                                allSubs.length > 0
-                                  ? h('span', { className: 'dnb-squad-metric-chip' }, `${allSubs.length} ${bi('成员', 'sub')}${subRunningCount > 0 ? ` · ${subRunningCount} ${bi('运行', 'run')}` : ''}`)
-                                  : null,
                                 leadPct > 0
                                   ? h(
                                       'span',
@@ -1513,14 +1537,25 @@ export function PeersTab({ view, themeId = '' }) {
                                 h(
                                   'div',
                                   { className: 'dnb-squad-sub-summary' },
-                                  h('span', { className: 'dnb-squad-sub-count' }, bi(`子代理 ${allSubs.length}`, `Subagents ${allSubs.length}`)),
+                                  h('span', { className: 'dnb-squad-sub-count' },
+                                    filteredSubs.length === allSubs.length
+                                      ? bi(`子代理 ${allSubs.length}`, `Subagents ${allSubs.length}`)
+                                      : bi(`子代理 ${filteredSubs.length}/${allSubs.length}`, `Subagents ${filteredSubs.length}/${allSubs.length}`)),
+                                  archivedSubagents.length > 0
+                                    ? h('span', { className: 'dnb-squad-sub-stat' }, bi(`已归档 ${archivedSubagents.length}/${allSubs.length + archivedSubagents.length}`, `Archived ${archivedSubagents.length}/${allSubs.length + archivedSubagents.length}`))
+                                    : null,
                                   subRunningCount > 0
                                     ? h('span', { className: 'dnb-squad-sub-stat', 'data-tone': 'run' }, `${subRunningCount} ${bi('运行中', 'running')}`)
                                     : null,
-                                  totalSubTokens > 0
+                                  compactTeam && h('button', {
+                                    type: 'button', className: 'cui-team-usage',
+                                    'aria-pressed': metricsOpen,
+                                    onClick: () => setMetricsOpen(v => !v),
+                                  }, metricsOpen ? bi('收起用量', 'Hide usage') : bi('查看用量', 'Show usage')),
+                                  showMetrics && totalSubTokens > 0
                                     ? h('span', { className: 'dnb-squad-sub-stat' }, `${formatCompactTokens(totalSubTokens)}`)
                                     : null,
-                                  totalSubCost > 0
+                                  showMetrics && totalSubCost > 0
                                     ? h('span', { className: 'dnb-squad-sub-stat' }, `¥${totalSubCost.toFixed(2)}`)
                                     : null,
                                   subHotCount > 0
@@ -1532,15 +1567,16 @@ export function PeersTab({ view, themeId = '' }) {
                                   { className: 'dnb-squad-sub-controls' },
                                   [
                                     { key: 'all', zh: '全部', en: 'All' },
-                                    ...(subRunningCount > 0 ? [{ key: 'running', zh: '运行中', en: 'Run' }] : []),
-                                    ...(subHotCount > 0 ? [{ key: 'hot', zh: '预警', en: 'Alert' }] : []),
+                                    ...(subRunningCount > 0 || subFilter === 'running' ? [{ key: 'running', zh: '运行中', en: 'Run' }] : []),
+                                    ...(subHotCount > 0 || subFilter === 'hot' ? [{ key: 'hot', zh: '预警', en: 'Alert' }] : []),
                                   ].map(f =>
                                     h('button', {
                                       key: f.key,
                                       type: 'button',
                                       className: 'dnb-squad-filter-btn',
                                       'data-active': subFilter === f.key ? '1' : '0',
-                                      onClick: () => setSubFilter(f.key),
+                                      'aria-pressed': subFilter === f.key,
+                                      onClick: () => { setSubLimit(SUB_BATCH); setSubFilter(f.key) },
                                     }, bi(f.zh, f.en)),
                                   ),
                                   h('button', {
@@ -1548,16 +1584,29 @@ export function PeersTab({ view, themeId = '' }) {
                                     className: 'dnb-squad-filter-btn',
                                     'data-cui-tip': bi('在可视化详情卡片与精简胶囊间切换', 'Toggle rich cards vs compact pills'),
                                     onClick: () => setSubViewMode(m => (m === 'cards' ? 'compact' : 'cards')),
-                                  }, subViewMode === 'cards' ? bi('紧凑', 'Compact') : bi('卡片', 'Cards')),
+                                  }, subViewMode === 'cards' ? bi('列表', 'List') : bi('卡片', 'Cards')),
                                 ),
                               ),
                               filteredSubs.length === 0
-                                ? h('div', { className: 'dnb-squad-sub-empty' }, bi('当前筛选下暂无子代理', 'No matching subagents'))
+                                ? h(
+                                    'div',
+                                    { className: 'dnb-squad-sub-empty' },
+                                    h('span', null, bi('当前筛选下暂无子代理', 'No matching subagents')),
+                                    subFilter !== 'all'
+                                      ? h('button', {
+                                          type: 'button',
+                                          className: 'dnb-squad-filter-btn',
+                                          'data-cui-sub-filter-reset': '1',
+                                          onClick: () => { setSubLimit(SUB_BATCH); setSubFilter('all') },
+                                        }, bi('重置筛选', 'Reset filter'))
+                                      : null,
+                                  )
                                 : (subViewMode === 'cards'
                                     ? h(
                                         'div',
                                         { className: 'dnb-squad-sub-grid', 'data-cui-squad-sub-grid': '1' },
-                                        visibleSubs.map((sub, idx) => {
+                                        visibleSubs.map(sub => {
+                                          const idx = memberIndex.get(sub)
                                           const sPeer = sub.raw || {}
                                           const sRun = sPeer.status === 'running'
                                           const sHot = isSubHot(sPeer)
@@ -1606,7 +1655,7 @@ export function PeersTab({ view, themeId = '' }) {
                                                       onClick: () => {
                                                         if (!openSubagentChat(sPeer)) patch({ notice: bi('该子代理暂无独立面板视图', 'No dedicated pane view for this subagent') })
                                                       },
-                                                    }, h(Icon, { name: 'chat', size: 9 }), bi('看', 'V'))
+                                                    }, bi('查看', 'View'))
                                                   : null,
                                                 sPeer.key
                                                   ? h('button', {
@@ -1628,10 +1677,12 @@ export function PeersTab({ view, themeId = '' }) {
                                             h(
                                               'div',
                                               { className: 'dnb-squad-sub-desc' },
-                                              mShort ? h('span', { className: 'dnb-squad-sub-model' }, mShort) : null,
+                                              showMetrics && mShort ? h('span', { className: 'dnb-squad-sub-model' }, mShort) : null,
                                               h('span', { className: 'dnb-squad-sub-role' }, roleDesc),
                                             ),
-                                            h(
+                                            !showMetrics && !sHot
+                                              ? h('span', { className: 'cui-member-state' }, sRun ? bi('进行中', 'Running') : bi('待命', 'Idle'))
+                                              : h(
                                               'div',
                                               { className: 'dnb-squad-sub-foot' },
                                               h(
@@ -1714,14 +1765,14 @@ export function PeersTab({ view, themeId = '' }) {
                                           )
                                         }),
                                       )),
-                              (filteredSubs.length > SUB_COLLAPSE_CAP)
+                              (filteredSubs.length > SUB_BATCH)
                                 ? h('button', {
                                     type: 'button',
                                     className: 'dnb-squad-sub-more-btn',
-                                    onClick: () => setSubExpanded(v => !v),
-                                  }, subExpanded
-                                    ? bi(`收起子代理（保留前 ${SUB_COLLAPSE_CAP} 个）▴`, `Show top ${SUB_COLLAPSE_CAP} ▴`)
-                                    : bi(`展开其余 ${hiddenSubCount} 个子代理（共 ${filteredSubs.length} 个）▾`, `Show ${hiddenSubCount} more (${filteredSubs.length} total) ▾`))
+                                    onClick: () => setSubLimit(n => hiddenSubCount ? Math.min(filteredSubs.length, n + SUB_BATCH) : SUB_BATCH),
+                                  }, hiddenSubCount
+                                    ? bi('显示更多 · 还有 ' + hiddenSubCount + ' 个', 'Show more · ' + hiddenSubCount + ' left')
+                                    : bi('收起子代理', 'Show fewer'))
                                 : null,
                             )
                           : (archivedSubagents.length > 0
@@ -1836,7 +1887,10 @@ export function PeersTab({ view, themeId = '' }) {
                                                   ? h('button', {
                                                       type: 'button',
                                                       className: 'dnb-sat-btn',
-                                                      onClick: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, selectedArchiveId: item.archiveEntryId }),
+                                                      onClick: () => {
+                                                        patch({ tab: 'archive', settingsOpen: false, themeOpen: false, archiveFocusKey: `session:${item.archiveEntryId}` })
+                                                        void loadArchiveDetail(item.archiveEntryId, false, { scope: 'session' })
+                                                      },
                                                     }, `#${item.archiveEntryId}`)
                                                   : null,
                                               ),
@@ -2142,7 +2196,7 @@ export function PeersTab({ view, themeId = '' }) {
                         style: { flex: 1, minWidth: 140, height: 24, fontSize: 10.5 },
                         disabled: sending,
                         value: chainInstruction,
-                        placeholder: bi(`交接给 @${chainNextProvider} 后让它干嘛（如：复核改动并补单测）…`, `Instruction for @${chainNextProvider}…`),
+                        placeholder: bi(`交接给 @${chainNextProvider} 后需要执行的任务（如：复核改动并补单测）…`, `Instruction for @${chainNextProvider}…`),
                         onChange: e => setChainInstruction(e.target.value),
                       })
                     : null,
@@ -2386,7 +2440,10 @@ export function PeersTab({ view, themeId = '' }) {
                                 className: 'dnb-mini-btn',
                                 'data-cui-archived-archive': item.archiveEntryId,
                                 'data-cui-tip': bi('在「资料」页打开这份子代理结论备份', 'Open this subagent summary in Docs'),
-                                onClick: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, selectedArchiveId: item.archiveEntryId }),
+                                onClick: () => {
+                                  patch({ tab: 'archive', settingsOpen: false, themeOpen: false, archiveFocusKey: `session:${item.archiveEntryId}` })
+                                  void loadArchiveDetail(item.archiveEntryId, false, { scope: 'session' })
+                                },
                               }, `#${item.archiveEntryId}`) : null,
                             ),
                             item.summary ? h('div', { className: 'cui-arch-sub-sum' }, String(item.summary).slice(0, 180)) : null,
@@ -2427,7 +2484,7 @@ export function PeersTab({ view, themeId = '' }) {
       const allMailExpanded = visibleMailIds.length > 0 && visibleMailIds.every(id => Boolean(expandedMailIds[id]))
       return h(
         'div',
-        { 'data-dnb-section': 'peers-mail' },
+        { className: 'cui-home-zone', 'data-cui-home-zone': 'mail', 'data-dnb-section': 'peers-mail' },
         h(
           AccCard,
           {

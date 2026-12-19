@@ -176,9 +176,13 @@ export function renderHandoff(board, boundaries, budget = 5200, viewer = '', ext
       const done = teamTasks.filter(t => t.status === 'completed')
       const lines = ['## 团队共享任务（' + open.length + ' 项' + (done.length ? '，' + done.length + ' 已完成' : '') + '）']
       for (const t of open.slice(0, 8)) {
-        const status = t.status === 'in_progress' ? 'doing' : t.status === 'completed' ? 'done' : t.status || 'pending'
-        const owner = t.ownerName ? ' → ' + clip(t.ownerName, 20) : ''
-        const deps = (Array.isArray(t.blockedBy) ? t.blockedBy : []).length && t.status !== 'completed' ? ' [等 ' + t.blockedBy.join(',') + ']' : ''
+        const rawSt = String(t.status || '').toLowerCase()
+        const blockedList = Array.isArray(t.blockedBy) ? t.blockedBy : []
+        const effSt = rawSt === 'pending' && (t.ready === false || (blockedList.length > 0 && t.ready !== true)) ? 'blocked' : rawSt
+        const status = effSt === 'in_progress' ? 'doing' : (effSt === 'completed' || effSt === 'done') ? 'done' : effSt || 'pending'
+        const rawOwner = t.ownerName || t.ownerId || t.owner || ''
+        const owner = rawOwner ? ' → ' + clip(rawOwner, 20) : ''
+        const deps = blockedList.length && status !== 'done' ? ' [等 ' + blockedList.join(',') + ']' : ''
         lines.push('- [' + status + '] ' + clip(t.id, 12) + ' ' + clip(t.subject, 60) + owner + deps)
       }
       if (open.length > 8) lines.push('…另有 ' + (open.length - 8) + ' 项（调 team_task_list 看全量）')

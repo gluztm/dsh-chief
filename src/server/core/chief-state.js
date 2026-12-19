@@ -613,40 +613,85 @@ export function upsertResumeTaskOnWs(ws, rawTask = {}) {
   return upsertTaskLedgerOnWs(ws, rawTask)
 }
 
+function expireInquiry(ws, q, now) {
+  q.status = 'expired'
+  for (const t of ws.taskLedger || []) {
+    if (t.inquiryId === q.inquiryId && t.status === 'awaiting_inquiry') {
+      Object.assign(t, { status: 'expired', resolvedAt: now, updatedAt: now })
+    }
+  }
+}
+
+export function expireDueInquiries(ws, now = Date.now()) {
+  for (const q of ws.inquiries || []) {
+    if (q && ['pending', 'delivered'].includes(q.status) && q.expiresAt && now >= q.expiresAt) expireInquiry(ws, q, now)
+  }
+}
+
 export function enqueueChiefInquiryOnWs(ws, raw = {}) {
   if (!ws || typeof ws !== 'object') return null
   if (!Array.isArray(ws.inquiries)) ws.inquiries = []
   const norm = normalizeInquiryItem(raw)
   if (!norm) return null
+  const now = Date.now()
+  expireDueInquiries(ws, now)
   const dup = ws.inquiries.find(
-    q => q && (q.status === 'pending' || q.status === 'delivered') && q.question === norm.question && q.target === norm.target,
+    q => q
+      && (q.status === 'pending' || q.status === 'delivered')
+      && !(q.expiresAt && now > q.expiresAt)
+      && (q.channel || 'chief_router') === norm.channel
+      && q.question === norm.question
+      && q.target === norm.target,
   )
-  if (dup) return dup
+  if (dup) return raw.newOnly ? null : dup
+  if (raw.trackTask) {
+    const task = upsertTaskLedgerOnWs(ws, {
+      taskId: norm.taskId || undefined,
+      kind: 'inquiry',
+      status: 'awaiting_inquiry',
+      originalText: '[' + norm.channel + ' @' + norm.target + '] ' + norm.question,
+      forcedTarget: norm.target,
+      inquiryId: norm.inquiryId,
+      expiresAt: norm.expiresAt,
+    })
+    if (!task) return null
+    norm.taskId = task.taskId
+  }
+  if (ws.inquiries.length >= 24 && ['pending', 'delivered'].includes(ws.inquiries[0]?.status)) {
+    expireInquiry(ws, ws.inquiries[0], now)
+  }
   ws.inquiries.push(norm)
   if (ws.inquiries.length > 24) ws.inquiries = ws.inquiries.slice(-24)
   return norm
 }
 
-export function answerChiefInquiry(sessionId = 'global', { inquiryId = '', answer = '', by = 'lead' } = {}) {
+export function answerChiefInquiry(sessionId = 'global', { inquiryId = '', answer = '', by = 'lead', channel = '', senderId = '' } = {}) {
   const rootId = String(sessionId || 'global').trim() || 'global'
   const cleanAns = cleanMultiline(answer || '', 1200)
   if (!cleanAns) return { ok: false, error: 'inquiry.reply 需要非空答复文本 (text)' }
+  const cleanCh = channel === 'advisor' ? 'advisor' : (channel === 'chief_router' ? 'chief_router' : '')
   return mutateChiefState((state) => {
     const ws = ensureWorkspace(state, rootId)
     if (!Array.isArray(ws.inquiries)) ws.inquiries = []
-    let idx = inquiryId
-      ? ws.inquiries.findIndex(q => q && (q.inquiryId === inquiryId || q.id === inquiryId))
-      : -1
-    if (idx < 0 && !inquiryId) {
-      for (let i = ws.inquiries.length - 1; i >= 0; i -= 1) {
-        if (ws.inquiries[i] && (ws.inquiries[i].status === 'pending' || ws.inquiries[i].status === 'delivered')) {
-          idx = i
-          break
-        }
-      }
+    const now = Date.now()
+    expireDueInquiries(ws, now)
+    const canonical = value => String(value || '').trim().replace(/^@/, '').toLowerCase()
+    const handles = new Set([canonical(by), canonical(senderId)].filter(Boolean))
+    if (canonical(by) === 'lead') handles.add('主对话')
+    const matchesTarget = q => {
+      const target = canonical(q.target || 'lead')
+      if (target === 'lead' || target === '主对话') return (!senderId || senderId === rootId) && canonical(by) === 'lead'
+      return handles.has(target)
     }
-    if (idx < 0) return { ok: false, error: `未找到待回复问询：${inquiryId || '最近未答问询'}` }
+    const matchesChannel = q => !cleanCh || (q.channel || 'chief_router') === cleanCh
+    const idx = inquiryId
+      ? ws.inquiries.findIndex(q => q && (q.inquiryId === inquiryId || q.id === inquiryId))
+      : ws.inquiries.findLastIndex(q => q && ['pending', 'delivered'].includes(q.status) && matchesChannel(q) && matchesTarget(q))
+    if (idx < 0) return { ok: false, error: '未找到本通道中可答复的问询' }
     const existing = ws.inquiries[idx]
+    if (!matchesChannel(existing)) return { ok: false, code: 'inquiry_channel_mismatch', error: '请使用问询指定的通道答复' }
+    if (!matchesTarget(existing)) return { ok: false, code: 'inquiry_target_mismatch', error: '当前调用者不是问询接收者' }
+    if (existing.status === 'expired') return { ok: false, code: 'inquiry_expired', error: '问询已过期' }
     if (!existing || existing.status === 'answered' || (existing.status !== 'pending' && existing.status !== 'delivered')) {
       const prevId = (existing && existing.inquiryId) || inquiryId
       const prevStatus = (existing && existing.status) || 'unknown'
@@ -669,9 +714,9 @@ export function answerChiefInquiry(sessionId = 'global', { inquiryId = '', answe
         inquiry: existing,
       }
     }
-    const now = Date.now()
     const item = {
       ...existing,
+      channel: existing.channel || cleanCh || 'chief_router',
       status: 'answered',
       answer: cleanAns,
       answeredBy: clamp(by || 'lead', 40),
@@ -688,25 +733,27 @@ export function answerChiefInquiry(sessionId = 'global', { inquiryId = '', answe
         resolvedAt: now,
       })
     }
+    const isAdvisor = item.channel === 'advisor'
+    const channelBadge = isAdvisor ? '🩺 Advisor 只读通道' : '⚡ Chief+Router 通道'
     const rws = ensureMissionWorkspace(state, rootId)
     rws.chat.push({
       id: nextId('chat'),
       role: 'chief',
       kind: 'receipt',
-      text: `- 【⚡ 优先问询回执 #${item.inquiryId}】已收到 \`${item.answeredBy}\` 不中断原路回复：\n- 【问】${item.question}\n- 【答】${cleanAns}`,
+      text: `- 【${channelBadge} · 优先问询回执 #${item.inquiryId}】已收到 \`${item.answeredBy}\` 不中断原路回复：\n- 【问】${item.question}\n- 【答】${cleanAns}`,
       actions: [`问询已回执 #${item.inquiryId}`],
       at: now,
     })
     if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
     pushAuditToWs(ws, {
       mode: resolveWorkspaceConfig(state, rootId).permissionMode,
-      stage: 'inquiry_channel',
+      stage: isAdvisor ? 'advisor_inquiry' : 'inquiry_channel',
       rule: 'inquiry_reply',
       decision: 'answered',
-      operation: '优先问询原路回复',
+      operation: isAdvisor ? 'advisor.inquiry_replied' : '优先问询原路回复',
       target: item.inquiryId,
-      reason: clamp(cleanAns, 140),
-      outcome: 'ok',
+      reason: clamp(cleanAns, 180),
+      outcome: isAdvisor ? 'answered' : 'ok',
       by: item.answeredBy,
     }, rootId)
     return { ok: true, inquiry: item }

@@ -120,7 +120,7 @@ export function notePlanWrite(sessionId, turn) {
   if (set.size > 64) planWriteTurns.set(id, new Set([...set].sort((a, b) => b - a).slice(0, 32)))
 }
 
-const EXTERNAL_WAIT_TOOL_NAMES = new Set(['wait_agent', 'wait_subagent', 'agent_wait'])
+const EXTERNAL_WAIT_TOOL_NAMES = new Set(['wait_agent', 'wait_subagent', 'agent_wait', 'job_output', 'job_list'])
 const EXTERNAL_WAIT_BOARD_ACTION = /"action"\s*:\s*"(?:mail\.send|chief\.request|permission\.request|bounds\.propose|inquiry\.reply)"/
 
 /** Whether one tool call initiated external communication or legitimately entered an external wait. */
@@ -719,6 +719,9 @@ export function shouldGuard({ board, session, sessionId, turn, settings, strongI
   const cursorBlocked = Boolean(board && board.cursor && String(board.cursor.blocked || '').trim())
   const allOpenTasksBlocked = work.tasks.length > 0 && work.tasks.every(t => t.status === 'blocked')
   const hasExternalWaitGrounding = calledExternalWait || Boolean(hasRunningSubagent) || Boolean(hasLinkedPeers) || Boolean(hasActiveHostJob) || cursorBlocked || allOpenTasksBlocked
+  if (hasActiveHostJob && !detectPrematurePromiseText(answer.lastText)) {
+    return null
+  }
   const waitingExternalText = isWaitingExternalInputText(answer.lastText)
   if (waitingExternalText && hasExternalWaitGrounding) {
     return null

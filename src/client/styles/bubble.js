@@ -1655,11 +1655,19 @@ export const CSS_BUBBLE = `
     background: rgba(255, 255, 255, 0.96);
     border-color: rgba(148, 163, 184, 0.32);
   }
+  html[data-ds-theme-source="light"] .dnb-squad-sub-card[data-running="1"],
+  html[data-ds-theme="light"] .dnb-squad-sub-card[data-running="1"],
+  [data-ds-theme-source="light"] .dnb-squad-sub-card[data-running="1"] {
+    background: rgba(236, 253, 245, 0.96);
+    border-color: rgba(16, 185, 129, 0.52);
+    border-left: 3px solid #059669;
+  }
   html[data-ds-theme-source="light"] .dnb-squad-sub-card[data-hot="1"],
   html[data-ds-theme="light"] .dnb-squad-sub-card[data-hot="1"],
   [data-ds-theme-source="light"] .dnb-squad-sub-card[data-hot="1"] {
     background: rgba(255, 251, 235, 0.98);
     border-color: rgba(245, 158, 11, 0.55);
+    border-left: 3px solid #d97706;
   }
   html[data-ds-theme-source="light"] .dnb-squad-sub-model,
   html[data-ds-theme="light"] .dnb-squad-sub-model,
