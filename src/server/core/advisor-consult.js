@@ -270,6 +270,8 @@ export async function consultChiefAdvisor(deps, {
 
   const reviewTask = String(taskId || '').trim()
   if (reviewTask.length > 128) return { ok: false, error: '任务 ID 过长' }
+  // Pin the version before any asynchronous model or evidence work.
+  const waitingTarget = reviewTask ? deps?.waitingCenter?.deliveryTarget?.(rootId, reviewTask) : null
   const priorHold = state.workspaces?.[rootId]?.advisorHolds?.find(h => h.taskId === reviewTask)
   const proof = clamp(scrubExternalMemoryText(String(evidence || '').trim()), 1200)
   const rawStage = String(stage || '').trim()
@@ -352,7 +354,8 @@ export async function consultChiefAdvisor(deps, {
   } catch {}
 
   const consultNow = Date.now()
-  const throttleStageKey = (priorHold && proof) ? 'evidence' : (reviewTask ? `${cleanStage}:${reviewTask}` : cleanStage)
+  const targetKey = waitingTarget ? `:${waitingTarget.attempt}:${waitingTarget.artifactVersion}` : ''
+  const throttleStageKey = (priorHold && proof) ? 'evidence' : (reviewTask ? `${cleanStage}:${reviewTask}${targetKey}` : cleanStage)
   if (!bypassThrottle) {
     const throttleCheck = checkConsultThrottle(rootId, throttleStageKey, consultNow)
     if (throttleCheck.throttled) {
@@ -678,18 +681,21 @@ export async function consultChiefAdvisor(deps, {
     : scrubbedAdvice
   const modelUsed = String((llmRes && llmRes.modelRef) || explicitRef || leadModelRef || '')
   const usedModelLabel = formatChiefModelLabel(modelUsed, [], [], true) || modelLabel
-  const review = { verdict, taskId: reviewTask, blocked: Boolean(priorHold), consultId }
+  const latestTarget = reviewTask ? deps?.waitingCenter?.deliveryTarget?.(rootId, reviewTask) : null
+  const superseded = waitingTarget?.attempt !== latestTarget?.attempt ||
+    waitingTarget?.artifactVersion !== latestTarget?.artifactVersion
+  const review = { verdict: superseded ? 'unverified' : verdict, taskId: reviewTask, blocked: Boolean(priorHold), consultId }
   const deliveredImages = (llmRes && llmRes.degradedToTextOnly) ? 0 : sendImages.length
 
   mutateChiefState((s) => {
     const w = ensureWorkspace(s, rootId)
     const holds = w.advisorHolds ||= []
     const existing = holds.find(h => h.taskId === reviewTask)
-    if (verdict === 'block' && cleanAdvice && (reviewTask || cleanStage === 'before_done')) {
+    if (!superseded && verdict === 'block' && cleanAdvice && (reviewTask || cleanStage === 'before_done')) {
       const hold = { taskId: reviewTask, consultId, reason: clamp(cleanAdvice, 400), at: finishedAt }
       if (existing) Object.assign(existing, hold)
       else holds.push(hold)
-    } else if (existing && existing.consultId === priorHold?.consultId && proof && verdict === 'approve' && !request && cleanStage === 'before_done') {
+    } else if (!superseded && existing && existing.consultId === priorHold?.consultId && proof && verdict === 'approve' && !request && cleanStage === 'before_done') {
       holds.splice(holds.indexOf(existing), 1)
     }
     review.blocked = verdict === 'block' || holds.some(h => h.taskId === reviewTask)
@@ -723,7 +729,7 @@ export async function consultChiefAdvisor(deps, {
     modelRef: modelUsed,
     modelLabel: usedModelLabel,
     status: 'done',
-    verdict,
+    verdict: review.verdict,
     blocked: review.blocked,
     taskId: reviewTask,
     question: safeQuestion,
@@ -737,6 +743,19 @@ export async function consultChiefAdvisor(deps, {
     elapsedMs,
     reason: 'ok',
   })
+
+  if (reviewTask && deps && deps.waitingCenter && typeof deps.waitingCenter.recordReviewSettled === 'function') {
+    try {
+      deps.waitingCenter.recordReviewSettled(rootId, {
+        delegationId: reviewTask,
+        ...waitingTarget,
+        consultId,
+        verdict: verdict === 'unverified' ? 'unknown' : verdict,
+        evidence: String(cleanAdvice || '').slice(0, 200),
+        proofRequest: verdict === 'block' ? String(cleanAdvice || '').slice(0, 200) : '',
+      })
+    } catch {}
+  }
 
   return stripUndefinedDeep({
     ok: true,
@@ -1064,7 +1083,8 @@ export async function consultChiefRouter(deps, {
   let advisorReview = null
   async function reviewOnce(reason) {
     if (held && !proof) return { status: 'awaiting_evidence', blocked: true, advice: held.reason }
-    const key = 'router:' + createHash('sha256').update(JSON.stringify([rootId, task, held?.consultId, cleanIntent, reason, cleanQ, proof, field.summary, effCfg.advisorModelRef, state.workspaces?.[rootId]?.controlEpoch])).digest('hex')
+    const target = task ? deps?.waitingCenter?.deliveryTarget?.(rootId, task) : null
+    const key = 'router:' + createHash('sha256').update(JSON.stringify([rootId, task, target, held?.consultId, cleanIntent, reason, cleanQ, proof, field.summary, effCfg.advisorModelRef, state.workspaces?.[rootId]?.controlEpoch])).digest('hex')
     const now = Date.now()
     for (const [k, v] of routedReviews) if (v.until <= now) routedReviews.delete(k)
     Object.assign(recommendedEscalation, { shouldEscalateToAdvisor: true, hardRule: reason, targetTool: 'chief_advisor' })

@@ -771,7 +771,7 @@ try {
   fs.mkdirSync(vMemDir, { recursive: true })
   const vMemFile = connMod.defaultChiefMemoryFile(vMemDir)
   // Mix legacy format + plain bullet + old dated line
-  const oldDate = '2026-06-01'
+  const oldDate = new Date(Date.now() - 150 * 86400000).toISOString().slice(0, 10)
   const todayDate = new Date().toISOString().slice(0, 10)
   fs.writeFileSync(
     vMemFile,

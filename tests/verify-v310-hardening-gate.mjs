@@ -976,7 +976,7 @@ try {
         mockStreamAttempts1 += 1
         const outTok = mockStreamAttempts1 === 1 ? 1000 : 2000
         mockStreamProviderTotal1 += 6000 + outTok
-        yield { type: 'text', text: 'partial-ok' }
+        yield { type: 'text-delta', index: 0, text: 'partial-ok' }
         yield { type: 'finish', reason: { kind: mockStreamAttempts1 === 1 ? 'max-tokens' : 'stop', usage: { inputTokens: 6000, outputTokens: outTok } } }
       },
     }),
@@ -1017,7 +1017,7 @@ try {
         if (midStopAttempts === 1) {
           await stateMod.updateChiefConfig({ session: sidMidStop, emergencyStopIntervention: true })
         }
-        yield { type: 'text', text: 'first-part' }
+        yield { type: 'text-delta', index: 0, text: 'first-part' }
         yield { type: 'finish', reason: { kind: 'max-tokens', usage: { inputTokens: 6000, outputTokens: 1000 } } }
       },
     }),
@@ -1056,7 +1056,7 @@ try {
       stream: async function* () {
         cumAttempts += 1
         const outTok = cumAttempts === 1 ? 1000 : 2000
-        yield { type: 'text', text: cumAttempts === 1 ? 'part' : 'final-answer' }
+        yield { type: 'text-delta', index: 0, text: cumAttempts === 1 ? 'part' : 'final-answer' }
         yield { type: 'finish', reason: { kind: cumAttempts === 1 ? 'max-tokens' : 'stop', usage: { inputTokens: 6000, outputTokens: outTok } } }
       },
     }),
@@ -1118,7 +1118,7 @@ try {
       listModels: async () => [{ provider: 'mock', id: 'm1', name: 'M1', defaultMaxTokens: 2000 }],
       resolveModelInfo: async () => ({ defaultMaxTokens: 2000 }),
       stream: async function* () {
-        yield { type: 'text', text: 'partial' }
+        yield { type: 'text-delta', index: 0, text: 'partial' }
         midStreamAc.abort('user_abort_with_final_usage')
         yield { type: 'finish', reason: { kind: 'stop', usage: { inputTokens: 9000, outputTokens: 2000 } } }
       },
@@ -1182,7 +1182,7 @@ try {
       resolveModelInfo: async () => ({ defaultMaxTokens: 2000 }),
       stream: async function* () {
         tightenProviderCalls += 1
-        yield { type: 'text', text: 'should-not-run' }
+        yield { type: 'text-delta', index: 0, text: 'should-not-run' }
         yield { type: 'finish', reason: { kind: 'stop', usage: { inputTokens: 9000, outputTokens: 2000 } } }
       },
     }),
@@ -1218,7 +1218,7 @@ try {
       listModels: async () => [{ provider: 'mock', id: 'm1', name: 'M1', defaultMaxTokens: 2000 }],
       resolveModelInfo: async () => ({ defaultMaxTokens: 2000 }),
       stream: async function* () {
-        yield { type: 'text', text: 'chunk1 ', usage: { inputTokens: 6000 } }
+        yield { type: 'text-delta', index: 0, text: 'chunk1 ', usage: { inputTokens: 6000 } }
         yield { type: 'finish', reason: { kind: 'stop', usage: { outputTokens: 900 } } }
       },
     }),
@@ -1272,7 +1272,7 @@ try {
       stream: async function* ({ model }) {
         if (model === 'm1') {
           discTightPrimaryCalls += 1
-          yield { type: 'text', text: 'x'.repeat(2700) }
+          yield { type: 'text-delta', index: 0, text: 'x'.repeat(2700) }
           throw new Error('stream disconnected')
         }
         discTightBackupCalls += 1
@@ -1317,10 +1317,10 @@ try {
       resolveModelInfo: async (_p, m) => ({ defaultMaxTokens: m === 'm2' ? 6000 : 2000 }),
       stream: async function* ({ model }) {
         if (model === 'm1') {
-          yield { type: 'text', text: 'x'.repeat(2700) }
+          yield { type: 'text-delta', index: 0, text: 'x'.repeat(2700) }
           throw new Error('stream disconnected')
         }
-        yield { type: 'text', text: 'ok' }
+        yield { type: 'text-delta', index: 0, text: 'ok' }
         yield { type: 'finish', reason: { kind: 'stop', usage: { inputTokens: 6000, outputTokens: 900 } } }
       },
     }),
@@ -1362,7 +1362,7 @@ try {
       resolveModelInfo: async () => ({ defaultMaxTokens: 1000 }),
       stream: async function* ({ model }) {
         if (model === 'm1') {
-          yield { type: 'text', text: 'abc'.repeat(900), usage: { inputTokens: 6000 } }
+          yield { type: 'text-delta', index: 0, text: 'abc'.repeat(900), usage: { inputTokens: 6000 } }
           throw new Error('partial disconnect')
         }
         partialBackupCalls += 1
@@ -1400,9 +1400,9 @@ try {
       listModels: async () => [],
       resolveModelInfo: async () => ({ defaultMaxTokens: 2000 }),
       stream: async function* () {
-        yield { type: 'text', text: 'abc'.repeat(900), usage: { inputTokens: 6000 } }
+        yield { type: 'text-delta', index: 0, text: 'abc'.repeat(900), usage: { inputTokens: 6000 } }
         partAbortAc.abort('abort_partial')
-        yield { type: 'text', text: '' }
+        yield { type: 'text-delta', index: 0, text: '' }
       },
     }),
   }, {
@@ -1435,7 +1435,7 @@ try {
       listModels: async () => [],
       resolveModelInfo: async () => ({ defaultMaxTokens: 2000 }),
       stream: async function* () {
-        yield { type: 'text', text: 'ok', usage: { inputTokens: 6000, estimated: true } }
+        yield { type: 'text-delta', index: 0, text: 'ok', usage: { inputTokens: 6000, estimated: true } }
         yield { type: 'finish', reason: { kind: 'stop', usage: { outputTokens: 900 } } }
       },
     }),

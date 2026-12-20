@@ -2845,4 +2845,221 @@ export const CSS_CUI_WORKBENCH = `
   .cui-notice .cui-banner { box-shadow: none; }
   .cui-notice .cui-rcpt-guide-desc { font-size: 12px; }
   .cui-notice :is(.cui-rcpt-editor,.cui-rcpt-mut-list) { width: 100%; }
+
+  /* v3.4.0 Waiting Center (5 themes x light/dark + 358px narrow sidebar) */
+  .cui-waiting-center {
+    min-width: 0;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--cui-border);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--cui-card) 86%, transparent);
+    color: var(--cui-text);
+    font-size: 12px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .cui-waiting-center[data-tone="unknown"] {
+    border-color: color-mix(in srgb, var(--cui-amber) 55%, var(--cui-border));
+  }
+  .cui-waiting-center[data-tone="blocked"] {
+    border-color: color-mix(in srgb, var(--cui-danger, #e05252) 50%, var(--cui-border));
+  }
+  .cui-waiting-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .cui-waiting-title-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .cui-waiting-title {
+    font-weight: 600;
+    font-size: 12px;
+  }
+  .cui-waiting-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    line-height: 1.5;
+    border: 1px solid var(--cui-border);
+    color: var(--cui-muted);
+    background: color-mix(in srgb, var(--cui-text) 5%, transparent);
+  }
+  .cui-waiting-badge[data-tone="unknown"],
+  .cui-waiting-badge[data-tone="warn"] {
+    color: var(--cui-amber);
+    border-color: color-mix(in srgb, var(--cui-amber) 45%, transparent);
+    background: color-mix(in srgb, var(--cui-amber) 12%, transparent);
+  }
+  .cui-waiting-reconcile-btn {
+    height: 22px;
+    font-size: 10.5px;
+    padding: 0 8px;
+    flex-shrink: 0;
+  }
+  .cui-waiting-notice {
+    margin-bottom: 6px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    color: var(--cui-muted);
+    background: color-mix(in srgb, var(--cui-text) 5%, transparent);
+  }
+  .cui-waiting-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .cui-waiting-item {
+    min-width: 0;
+    border: 1px solid color-mix(in srgb, var(--cui-border) 80%, transparent);
+    border-radius: 8px;
+    background: var(--cui-card);
+    overflow: hidden;
+  }
+  .cui-waiting-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 7px 9px;
+    cursor: pointer;
+    list-style: none;
+    min-width: 0;
+  }
+  .cui-waiting-summary::-webkit-details-marker { display: none; }
+  .cui-waiting-summary:focus-visible {
+    outline: 2px solid var(--cui-accent);
+    outline-offset: -2px;
+  }
+  .cui-waiting-summary-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .cui-waiting-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--cui-accent);
+  }
+  .cui-waiting-status-dot[data-status="unknown"] { background: var(--cui-amber); }
+  .cui-waiting-status-dot[data-status="blocked"] { background: var(--cui-danger, #e05252); }
+  .cui-waiting-status-dot[data-status="accepted"] { background: var(--cui-ok, #3aa76d); }
+  .cui-waiting-status-dot[data-status="cancelled"],
+  .cui-waiting-status-dot[data-status="stopped"] { background: var(--cui-muted); }
+  .cui-waiting-item-title {
+    font-weight: 600;
+    font-size: 12px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .cui-waiting-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    border-radius: 5px;
+    font-size: 10px;
+    border: 1px solid var(--cui-border);
+    color: var(--cui-muted);
+    background: color-mix(in srgb, var(--cui-text) 4%, transparent);
+  }
+  .cui-waiting-chip[data-status="unknown"] { color: var(--cui-amber); border-color: color-mix(in srgb, var(--cui-amber) 45%, transparent); }
+  .cui-waiting-chip[data-status="blocked"] { color: var(--cui-danger, #e05252); border-color: color-mix(in srgb, var(--cui-danger, #e05252) 45%, transparent); }
+  .cui-waiting-chip[data-status="accepted"] { color: var(--cui-ok, #3aa76d); border-color: color-mix(in srgb, var(--cui-ok, #3aa76d) 45%, transparent); }
+  .cui-waiting-summary-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    font-size: 11px;
+    color: var(--cui-muted);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .cui-waiting-timeout-warn {
+    color: var(--cui-amber);
+    font-weight: 600;
+  }
+  .cui-waiting-wakeup-tag {
+    color: var(--cui-accent);
+    font-weight: 500;
+  }
+  .cui-waiting-detail {
+    border-top: 1px solid color-mix(in srgb, var(--cui-border) 70%, transparent);
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    background: color-mix(in srgb, var(--cui-text) 2%, transparent);
+    min-width: 0;
+  }
+  .cui-waiting-node {
+    display: grid;
+    grid-template-columns: 7.4em minmax(0, 1fr);
+    gap: 6px;
+    font-size: 11px;
+    align-items: start;
+  }
+  @media (max-width: 390px) {
+    .cui-waiting-node {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+  .cui-waiting-node-name {
+    color: var(--cui-muted);
+    font-weight: 600;
+  }
+  .cui-waiting-node-body {
+    color: var(--cui-text);
+    overflow-wrap: anywhere;
+  }
+  .cui-waiting-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-top: 4px;
+  }
+  .cui-waiting-reject-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 2px;
+  }
+  .cui-waiting-reject-input {
+    flex: 1 1 140px;
+    min-width: 0;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    color: var(--cui-text);
+    background: var(--cui-card);
+    border: 1px solid var(--cui-border);
+    border-radius: 6px;
+  }
+  .cui-waiting-audit {
+    margin-top: 3px;
+    font-size: 10.5px;
+    color: var(--cui-muted);
+  }
+  .cui-waiting-audit summary {
+    cursor: pointer;
+  }
+  .cui-waiting-audit-row {
+    padding: 2px 0;
+    overflow-wrap: anywhere;
+  }
 `

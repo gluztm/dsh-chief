@@ -1070,7 +1070,7 @@ try {
     },
     stream: async function* (request) {
       seenRequests.push({ ...request })
-      yield { type: 'text', text: '{"reply":"来自真实 callChiefLlm 的响应"}' }
+      yield { type: 'text-delta', index: 0, text: '{"reply":"来自真实 callChiefLlm 的响应"}' }
       yield { type: 'finish', reason: { kind: 'stop' } }
     },
   })

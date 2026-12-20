@@ -443,7 +443,8 @@ export function CuiWorkbench({
         n.key === 'chief'
         || n.key === 'tasks'
         || n.key === 'missions'
-        || (n.key === 'peers' && (peersBadge > 0 || backgroundJobs.length > 0 || view.secView?.hostTeamSummary?.counts?.total > 0))
+        || (n.key === 'peers' && (peersBadge > 0 || backgroundJobs.length > 0 || view.secView?.hostTeamSummary?.counts?.total > 0
+          || view.secView?.waitingCenter?.counts?.total > 0 || meta.waitingCenter?.counts?.total > 0))
         || (!view.settingsOpen && !view.themeOpen && curTabKey === n.key)
       ))
     : CUI_PRIMARY_NAV

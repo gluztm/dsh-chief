@@ -1552,6 +1552,13 @@ export function resolveWorkspaceConfig(state, sessionId = '') {
   const notifySound = typeof (wsCfg && wsCfg.notifySound) === 'boolean'
     ? wsCfg.notifySound
     : (typeof base.notifySound === 'boolean' ? base.notifySound : false)
+  const waitingReminderEnabled = typeof (wsCfg && wsCfg.waitingReminderEnabled) === 'boolean'
+    ? wsCfg.waitingReminderEnabled
+    : (base.waitingReminderEnabled === true)
+  const rawWaitMin = (wsCfg && wsCfg.waitingTimeoutMin !== undefined) ? wsCfg.waitingTimeoutMin : base.waitingTimeoutMin
+  const waitingTimeoutMin = Number.isFinite(Number(rawWaitMin))
+    ? Math.min(60, Math.max(1, Math.round(Number(rawWaitMin))))
+    : 10
   const uiLang = normalizeUiLang(
     (wsCfg && typeof wsCfg.uiLang === 'string' && wsCfg.uiLang)
       || (typeof base.uiLang === 'string' && base.uiLang)
@@ -1586,6 +1593,8 @@ export function resolveWorkspaceConfig(state, sessionId = '') {
     managedIdleTimeoutMs,
     notifyEnabled,
     notifySound,
+    waitingReminderEnabled,
+    waitingTimeoutMin,
     uiLang,
     uiSkin: normalizeUiSkinPref(base.uiSkin),
     customSkin: normalizeServerCustomSkin(base.customSkin),
@@ -1718,6 +1727,10 @@ export function normalizeState(raw) {
         : DEFAULT_MANAGED_IDLE_TIMEOUT_MS,
       notifyEnabled: typeof cfg.notifyEnabled === 'boolean' ? cfg.notifyEnabled : true,
       notifySound: typeof cfg.notifySound === 'boolean' ? cfg.notifySound : false,
+      waitingReminderEnabled: cfg.waitingReminderEnabled === true,
+      waitingTimeoutMin: Number.isFinite(Number(cfg.waitingTimeoutMin))
+        ? Math.min(60, Math.max(1, Math.round(Number(cfg.waitingTimeoutMin))))
+        : 10,
       uiLang: normalizeUiLang(cfg.uiLang),
       uiSkin: normalizeUiSkinPref(cfg.uiSkin),
       customSkin: normalizeServerCustomSkin(cfg.customSkin),

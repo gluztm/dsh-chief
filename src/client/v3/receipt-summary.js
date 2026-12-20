@@ -363,5 +363,11 @@ export function CuiReceiptSummary({ view, expert }) {
               `${bi('🧾 注意力账单', '🧾 Attention Bill')} · ${attentionBill.verdict} · Q=${attentionBill.questionsAsked}/M=${attentionBill.questionsMerged}(S=${attentionBill.semanticMerged})/Re=${attentionBill.reasks}/Dup=${attentionBill.duplicateDispatches}`),
           ]
         : []),
+      ...(meta.waitingCenter && meta.waitingCenter.counts && meta.waitingCenter.counts.total > 0
+        ? [
+            h('div', { key: 'wc-sum', 'data-cui-waiting-summary': String(meta.waitingCenter.counts.total), style: { color: meta.waitingCenter.counts.unknown > 0 ? 'var(--cui-amber)' : 'var(--cui-muted)' } },
+              `${bi('⏳ 等待中心', '⏳ Waiting Center')} · total=${meta.waitingCenter.counts.total} / wait=${meta.waitingCenter.counts.waiting} / blk=${meta.waitingCenter.counts.blocked} / unk=${meta.waitingCenter.counts.unknown}`),
+          ]
+        : []),
       ...(results || []).map(r => h('div', { key: r.task + r.at }, r.task + ' · ' + labels[r.status])))))
 }

@@ -1404,6 +1404,7 @@ export function createSubagentRuntime(deps) {
       getAttachments: () => safe(() => (rt && typeof rt.get === 'function' ? rt.get('attachments') : null), null),
       getSessionCwd: (sid) => getSessionCwd(rt, sid),
       receipts: deps.receipts,
+      waitingCenter: deps.waitingCenter,
       decisionScope: (sid, taskId = '') => {
         const st = loadChiefState()
         const cfg = resolveWorkspaceConfig(st, sid)
@@ -2086,6 +2087,7 @@ export function createSubagentRuntime(deps) {
           if (autoStep) task.planStepId = autoStep
         }
         if (explicitTargetStepId) task.targetPlanStepId = explicitTargetStepId
+        task.delegationAttempt = (task.delegationAttempt || (task.dispatchedAt ? 1 : 0)) + 1
         task.dispatchedAt = nowMs()
         task.updatedAt = nowMs()
         board.cursor = {
@@ -2100,6 +2102,19 @@ export function createSubagentRuntime(deps) {
         return { ok: true, task, board: saveBoard(board, file) }
       })
       if (!updated.ok) return updated
+      try {
+        deps.waitingCenter?.recordDelegationStarted?.(rootId || session, {
+          delegationId: taskId,
+          attempt: updated.task.delegationAttempt,
+          title: updated.task && updated.task.title,
+          owner: dispatchedName,
+          childSessionId,
+          hostTaskId: (updated.task && updated.task.hostTaskId) || null,
+          hostTaskRevision: (updated.task && updated.task.hostTaskRevision) ?? null,
+          jobApplicable: false,
+          reviewApplicable: true,
+        })
+      } catch {}
       const roster = await refreshSubagentTree(rt, rootId || session, updated.board)
       return {
         ok: true,
@@ -2188,6 +2203,15 @@ export function createSubagentRuntime(deps) {
         return { ok: true, task, board: saveBoard(board, file) }
       })
       const roster = await refreshSubagentTree(rt, rootId || session, updated.board)
+      try {
+        if (updated && updated.task && updated.task.id) {
+          deps.waitingCenter?.recordDelegationCancelled?.(rootId || session, {
+            delegationId: updated.task.id,
+            attempt: updated.task.delegationAttempt,
+            reason: 'interrupted_by_operator',
+          })
+        }
+      } catch {}
       return { ok: true, interrupted: targetName, board: updated.board, subagents: roster }
     }
 

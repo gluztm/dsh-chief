@@ -1245,7 +1245,16 @@ async function run() {
     stateMod.updateChiefConfig({ sessionId: sid12Edge, modelRef: 'mock/chief-fast', advisorModelRef: 'mock/advisor-pro', _fromUiPanel: true, byUser: true })
     let edgeTurn = 0
     const advisorSystems = []
+    const { createWaitingCenter } = await import(modUrl('src/server/board/waiting-center.js'))
+    const raceCenter = createWaitingCenter({ memoryOnly: true, bypassSessionCheck: true })
+    const raceDelivery = { delegationId: 'receipt-race', attempt: 1, artifactVersion: 1 }
+    const raceSid = 'w12-receipt-race'
+    stateMod.activateChiefSession(raceSid, 'w12-receipt-race')
+    stateMod.updateChiefConfig({ sessionId: raceSid, modelRef: 'mock/chief-fast', advisorModelRef: 'mock/advisor-pro', _fromUiPanel: true, byUser: true })
+    const raceExec = { agent: { id: raceSid } }
+    let raceCalls = 0
     const edgeDeps = {
+      waitingCenter: raceCenter,
       ...deps12,
       refreshSubagentTree: async () => [],
       resolveWorkspaceIdForSession: () => 'ws-w12-edge',
@@ -1260,7 +1269,10 @@ async function run() {
           let text = 'routine-chief-ok'
           if (isAdv) {
             advisorSystems.push(String(req.system || ''))
-            if (prompt.includes('edge-proof')) text = '  **REVIEW APPROVE**\n已核对补证。'
+            if (prompt.includes('wc-race-proof')) {
+              if (++raceCalls === 1) raceCenter.recordWorkerDelivered(raceSid, { ...raceDelivery, artifactVersion: 2 })
+              text = raceCalls === 1 ? 'REVIEW BLOCK\nlate v1' : 'REVIEW APPROVE\nchecked v2'
+            } else if (prompt.includes('edge-proof')) text = '  **REVIEW APPROVE**\n已核对补证。'
             else if (prompt.includes('edge-advise-still-held')) text = 'REVIEW ADVISE\n本轮最新补证仍需核查。'
             else text = '**REVIEW BLOCK**\n缺少回归证据。'
           }
@@ -1297,6 +1309,19 @@ async function run() {
     const cancelTaskOut = await edgeRouter.execute({ mode: 'report_task', taskId: 't-cancel-12', outcome: 'cancelled' }, edgeExec)
     assert.equal(cancelTaskOut.ok, true)
     assert.equal(stateMod.loadChiefState({ forceDisk: true }).workspaces[sid12Edge].advisorHolds.some(h => h.taskId === 't-cancel-12'), false, 'Cancelled task clears its advisor hold')
+    // The advisor is in flight while v2 arrives. No hold or cached v1 ruling may leak to v2.
+    raceCenter.recordWorkerDelivered(raceSid, raceDelivery)
+    const raceArgs = { mode: 'route', intent: 'before_done', taskId: raceDelivery.delegationId, question: 'wc-race-proof' }
+    const stale = await edgeRouter.execute(raceArgs, raceExec)
+    assert.equal(stale.advisorReview.verdict, 'unverified')
+    const raceItem = () => raceCenter.getViewSummary(raceSid).items.find(it => it.delegationId === raceDelivery.delegationId)
+    assert.equal(raceItem().nodes.review_settled.status, 'pending')
+    assert.equal(raceItem().staleArchive.at(-1).artifactVersion, 1)
+    assert.ok(!stateMod.loadChiefState().workspaces[raceSid].advisorHolds.some(h => h.taskId === raceDelivery.delegationId))
+    const current = await edgeRouter.execute(raceArgs, raceExec)
+    assert.equal(current.advisorReview.verdict, 'approve')
+    assert.equal(raceCalls, 2)
+    assert.equal(raceItem().nodes.review_settled.artifactVersion, 2)
     // Frontend AdvisorTurnTail & built client dual-channel awareness markers
     const tailBlk = advTailMod.buildAdvisorTurnTailModel({ enabled: true, history: [{ id: 'c1', status: 'done', verdict: 'block', blocked: true, advice: 'missing proof' }] })
     assert.equal(tailBlk.verdict, 'block')

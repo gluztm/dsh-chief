@@ -16,6 +16,12 @@
 
 ---
 
+## v3.4.0 · Waiting Center & Delegation Receipts
+
+Open Collaboration → Waiting Center in a Chief-enabled session to see owner, waiting reason, next step, timeout progress, and single wakeup owner at a glance. Expand any delegation to inspect job exit, worker delivery, review, and decision as four separate evidence nodes. Reviewed deliveries can only be accepted after approval or advice, or returned with a reason; new attempts invalidate prior decisions, and late or stale events are kept only in audit logs. Multiple concurrent jobs under the same delegation stay aggregated until all settle, standalone native jobs are never linked by title, restarts mark unconfirmed items as `unknown` (with manual Reconcile and automatic recovery on exact child session ID evidence), and long log compaction preserves accepted states.
+
+Timeout reminders are off by default. Configure `waitingReminderEnabled` and `waitingTimeoutMin` (1–60 minutes, default 10). Mute or unmute individual items as needed; Do Not Disturb and emergency stop silence reminders.
+
 ## v3.0.0 puts tasks at the center of collaboration
 
 A single job in DeepSeek Harness (DSH) can span several chats. **A Task Line keeps the goal, board and project notes together across those chats.** Each chat handles one part of the job.

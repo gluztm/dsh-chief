@@ -157,6 +157,16 @@ export async function handleSnapshot(ctx, req, res) {
         sessionEnabled: Boolean(effCfg.sessionEnabled),
         receipts: effCfg.sessionEnabled && rootSid && ctx.deps?.receipts
           ? ctx.deps.receipts.summary(rootSid) : null,
+        waitingCenter: effCfg.sessionEnabled && rootSid && rootSid !== 'global' && ctx.deps?.waitingCenter?.getViewSummary
+          ? ctx.deps.waitingCenter.getViewSummary(rootSid, {
+              board,
+              hostJobs: (ctx.deps?.hostState?.hostJobsMonitor?.listJobs?.(rootSid)) || [],
+              subagents: Array.isArray(subagents) ? subagents : [],
+              config: effCfg,
+              stopped: Boolean(effCfg.stopped || effCfg.paceMode === 'stopped'),
+              presenceDnd: Boolean(effCfg.extensions && effCfg.extensions.presenceDnd),
+            })
+          : null,
         defaultAutoEnableSessions: Boolean(effCfg.defaultAutoEnableSessions),
         globalSafetyGuardEnabled: effCfg.globalSafetyGuardEnabled !== false,
         sessionSafetyGuardEnabled: effCfg.sessionSafetyGuardEnabled !== false,

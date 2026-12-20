@@ -742,12 +742,16 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     cursorStep: (progressBoard.cursor && progressBoard.cursor.expectedTaskId) || '',
   }
   let hostTeamSummary = null
+  let hostTeamTasksForWait = []
+  let subagentsForWait = []
   try {
     const rt = (deps && (deps.runtime || (deps.hostState && deps.hostState.activeRuntime))) || null
     const rawTeamTasks = await readHostTeamTasksAsync(rt, rootId)
+    hostTeamTasksForWait = Array.isArray(rawTeamTasks) ? rawTeamTasks : []
     const subagents = (deps && typeof deps.getSubagentRoster === 'function' && rootId && rootId !== 'global')
       ? deps.getSubagentRoster(rootId, progressBoard)
       : []
+    subagentsForWait = Array.isArray(subagents) ? subagents : []
     hostTeamSummary = evaluateSubagentTeamHealth({
       subagents,
       teamTasks: rawTeamTasks || [],
@@ -756,6 +760,23 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
       teamAvailable: Array.isArray(rawTeamTasks),
     })
   } catch {}
+  const hostJobsList = (deps && deps.hostState && deps.hostState.hostJobsMonitor && typeof deps.hostState.hostJobsMonitor.listJobs === 'function')
+    ? deps.hostState.hostJobsMonitor.listJobs(rootId)
+    : []
+  let waitingCenter = null
+  if (effectiveConfig.sessionEnabled && rootId && rootId !== 'global' && deps && deps.waitingCenter && typeof deps.waitingCenter.getViewSummary === 'function') {
+    try {
+      waitingCenter = deps.waitingCenter.getViewSummary(rootId, {
+        board: progressBoard,
+        hostJobs: hostJobsList,
+        hostTeamSummary: { ...(hostTeamSummary || {}), teamTasks: hostTeamTasksForWait },
+        subagents: subagentsForWait,
+        config: effectiveConfig,
+        stopped: Boolean(effectiveConfig.stopped || effectiveConfig.paceMode === 'stopped'),
+        presenceDnd: Boolean(effectiveConfig.extensions && effectiveConfig.extensions.presenceDnd),
+      })
+    } catch {}
+  }
   const extBus = deps && deps.hostState && deps.hostState.extensionBus
   const extensionsMeta = extBus && typeof extBus.getStatusSummary === 'function'
     ? extBus.getStatusSummary(rootId)
@@ -847,9 +868,8 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     repoPolicy: repoPolicyRes && repoPolicyRes.present ? repoPolicyRes : null,
     boardProgressStatus,
     hostTeamSummary,
-    hostJobs: (deps && deps.hostState && deps.hostState.hostJobsMonitor && typeof deps.hostState.hostJobsMonitor.listJobs === 'function')
-      ? deps.hostState.hostJobsMonitor.listJobs(rootId)
-      : [],
+    hostJobs: hostJobsList,
+    waitingCenter,
     safetyGuardReminder: (!effectiveConfig.globalSafetyGuardEnabled || !effectiveConfig.sessionSafetyGuardEnabled)
       ? {
           disabled: true,

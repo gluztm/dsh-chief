@@ -400,6 +400,9 @@ export async function handleChiefConfig(ctx, req, res) {
         deps.hostState.activeAutoContinue.cancelSession(sessionId, 'chief stopped')
         if (rootSid && rootSid !== sessionId) deps.hostState.activeAutoContinue.cancelSession(rootSid, 'chief stopped')
       }
+      try {
+        deps.waitingCenter?.recordSessionStopped?.(rootSid, updated.emergencyStopped ? 'emergency_stop' : 'session_stopped')
+      } catch {}
     }
     let immediateKickoff = null
     if (updated && updated.ok !== false && wantsInterventionOn && targetSessionForBoard && body && body.startImmediately === true) {

@@ -690,6 +690,10 @@ export function applyUpdateChiefConfig(patch, { mutateChiefState, ensureWorkspac
       }
       if (typeof safePatch.notifyEnabled === 'boolean') targetCfg.notifyEnabled = safePatch.notifyEnabled
       if (typeof safePatch.notifySound === 'boolean') targetCfg.notifySound = safePatch.notifySound
+      if (typeof safePatch.waitingReminderEnabled === 'boolean') targetCfg.waitingReminderEnabled = safePatch.waitingReminderEnabled
+      if (safePatch.waitingTimeoutMin !== undefined && Number.isFinite(Number(safePatch.waitingTimeoutMin))) {
+        targetCfg.waitingTimeoutMin = Math.min(60, Math.max(1, Math.round(Number(safePatch.waitingTimeoutMin))))
+      }
       if (typeof safePatch.uiLang === 'string') targetCfg.uiLang = normalizeUiLang(safePatch.uiLang)
       if (safePatch.managedBudgetMaxCalls !== undefined) {
         targetCfg.managedBudgetMaxCalls = normalizeManagedBudgetCalls(safePatch.managedBudgetMaxCalls)

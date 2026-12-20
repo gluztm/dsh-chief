@@ -19,6 +19,82 @@ export async function handleMissions(ctx, req, res) {
     const sessionId = typeof body.session === 'string' ? body.session.trim() : ''
     const rootSid = resolveBoundRootSid(sessionId)
 
+    if (op === 'waiting.decide' || op === 'waiting.reconcile' || op === 'waiting.remind') {
+      const cfgNow = resolveWorkspaceConfig(loadChiefState(), rootSid || sessionId || 'global')
+      if (!rootSid || rootSid === 'global' || !cfgNow.sessionEnabled) {
+        sendJson(res, 403, { ok: false, error: '当前会话未启用参谋，等待中心保持隔离' })
+        return
+      }
+      const wc = deps && deps.waitingCenter
+      if (!wc) {
+        sendJson(res, 503, { ok: false, error: 'waitingCenter 未初始化' })
+        return
+      }
+      const hostJobs = (deps.hostState?.hostJobsMonitor?.listJobs?.(rootSid)) || []
+      const subagents = (typeof deps.getSubagentRoster === 'function')
+        ? (deps.getSubagentRoster(runtime, rootSid, ctx.boardForSession?.(ctx.boardFileFor?.(rootSid))) || [])
+        : []
+      const stopped = Boolean(cfgNow.stopped || cfgNow.paceMode === 'stopped')
+      const presenceDnd = Boolean(cfgNow.extensions && cfgNow.extensions.presenceDnd)
+
+      if (op === 'waiting.decide') {
+        const delegationId = typeof body.delegationId === 'string' ? body.delegationId.trim() : ''
+        const decision = typeof body.decision === 'string' ? body.decision.trim().toLowerCase() : ''
+        if (!delegationId || !['accept', 'reject', 'cancel'].includes(decision)) {
+          sendJson(res, 400, { ok: false, error: '缺少 delegationId 或非法 decision' })
+          return
+        }
+        if (stopped || !Number.isSafeInteger(body.attempt) || body.attempt < 1 ||
+            !Number.isSafeInteger(body.artifactVersion) || body.artifactVersion < 0) {
+          sendJson(res, 409, { ok: false, error: '已停止或缺少有效交付版本，请刷新后重试' })
+          return
+        }
+        const rec = wc.recordDecision(rootSid, {
+          delegationId,
+          decision,
+          decidedBy: 'user',
+          reason: typeof body.reason === 'string' ? body.reason : '',
+          attempt: body.attempt,
+          artifactVersion: body.artifactVersion,
+        })
+        const waitingCenter = wc.getViewSummary(rootSid, { hostJobs, subagents, config: cfgNow, stopped, presenceDnd, includeEmpty: true })
+        sendJson(res, rec?.ok ? 200 : 409, {
+          ok: Boolean(rec?.ok), result: rec, waitingCenter,
+          ...(!rec?.ok ? { error: '交付版本已变化、尚未通过复核或已结案，请刷新后重试' } : {}),
+        })
+        return
+      }
+
+      if (op === 'waiting.reconcile') {
+        const rawTeamTasks = typeof ctx.fetchTeamTasks === 'function' ? ctx.fetchTeamTasks(runtime, { id: rootSid }) : []
+        const rec = wc.reconcile(rootSid, {
+          restarted: body.restarted === true,
+          hostJobs,
+          subagents,
+          hostTeamTasks: Array.isArray(rawTeamTasks) ? rawTeamTasks : [],
+        })
+        const waitingCenter = wc.getViewSummary(rootSid, { hostJobs, subagents, hostTeamSummary: { teamTasks: Array.isArray(rawTeamTasks) ? rawTeamTasks : [] }, config: cfgNow, stopped, presenceDnd, autoReconcile: false, includeEmpty: true })
+        sendJson(res, 200, { ok: true, reconcile: rec, waitingCenter })
+        return
+      }
+
+      if (op === 'waiting.remind') {
+        const action = typeof body.action === 'string' ? body.action.trim().toLowerCase() : 'check'
+        const delegationId = typeof body.delegationId === 'string' ? body.delegationId.trim() : ''
+        if ((action === 'mute' || action === 'unmute') && delegationId) {
+          wc.recordEvent(rootSid, {
+            type: 'delegation_mute',
+            delegationId,
+            muted: action === 'mute',
+          })
+        }
+        const reminders = wc.evaluateReminders(rootSid, { config: cfgNow, stopped, presenceDnd })
+        const waitingCenter = wc.getViewSummary(rootSid, { hostJobs, subagents, config: cfgNow, stopped, presenceDnd, includeEmpty: true })
+        sendJson(res, 200, { ok: true, reminders, waitingCenter })
+        return
+      }
+    }
+
     if (op === 'answer' || op === 'revision') {
       const chief = ctx.makeChiefDeps(runtime)
       const result = await deps.receipts.respond(rootSid, body, chief.decisionScope, async (target, text, stillAllowed) => {

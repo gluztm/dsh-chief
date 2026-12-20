@@ -62,6 +62,9 @@ function pickJobPayload(raw) {
   return {
     jobId,
     sessionId,
+    delegationId: clampStr(String(job.delegationId || src.delegationId || job.taskId || src.taskId || ''), 128),
+    attempt: Number(job.attempt ?? src.attempt),
+    artifactVersion: Number(job.artifactVersion ?? src.artifactVersion),
     label,
     kind,
     artifactPath,
@@ -77,6 +80,7 @@ export function createHostJobsMonitor({
   isSessionActive = () => true,
   getKnownOwners = null,
   onJobSettled = null,
+  onJobEvent = null,
 } = {}) {
   const jobsByRoot = new Map()
   const removedTombstones = new Map()
@@ -203,6 +207,9 @@ export function createHostJobsMonitor({
     const shouldNotify = Boolean(!snapshot && normType === 'job/settled' && typeof onJobSettled === 'function' && !prev?.settledNotified)
     const record = {
       jobId: parsed.jobId,
+      delegationId: prev?.delegationId || parsed.delegationId,
+      attempt: prev?.attempt || (Number.isSafeInteger(parsed.attempt) && parsed.attempt > 0 ? parsed.attempt : undefined),
+      artifactVersion: prev?.artifactVersion || (Number.isSafeInteger(parsed.artifactVersion) && parsed.artifactVersion > 0 ? parsed.artifactVersion : undefined),
       sessionId: parsed.sessionId || (prev && prev.sessionId) || rootId,
       rootId,
       label: parsed.label || (prev && prev.label) || '后台任务',
@@ -232,6 +239,12 @@ export function createHostJobsMonitor({
     if (shouldNotify) {
       try {
         onJobSettled({ ...record })
+      } catch {}
+    }
+
+    if (!snapshot && typeof onJobEvent === 'function') {
+      try {
+        onJobEvent(normType, { ...record })
       } catch {}
     }
 

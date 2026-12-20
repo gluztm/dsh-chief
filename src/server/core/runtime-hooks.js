@@ -552,6 +552,12 @@ export function createRuntimeHooks(deps) {
           })
         } catch {}
       },
+      onJobEvent: (eventType, job) => {
+        try {
+          if (!job || !job.rootId || !isSessionActive(job.rootId)) return
+          deps.waitingCenter?.recordJobEvent?.(job.rootId, { eventType, job })
+        } catch {}
+      },
     })
     deps.hostState.hostJobsMonitor = hostJobsMonitor
     if (!deps.hostState.cancelFence) deps.hostState.cancelFence = createCancelFenceRegistry()
@@ -589,6 +595,19 @@ export function createRuntimeHooks(deps) {
               const activePol = repoPol && !repoPol.blocked && repoPol.policy ? repoPol.policy : undefined
               deps.receipts.recordWorkflowReview(rootId, payload, activePol)
               const revSrc = (payload && payload.review && typeof payload.review === 'object') ? payload.review : payload
+              const revTaskId = String((revSrc && (revSrc.delegationId || revSrc.taskId)) || (payload && (payload.delegationId || payload.taskId)) || '').trim()
+              if (revTaskId && deps.waitingCenter && typeof deps.waitingCenter.recordReviewSettled === 'function') {
+                const rawVerdict = String((revSrc && (revSrc.verdict || revSrc.status)) || (payload && (payload.verdict || payload.status)) || 'unknown').trim()
+                deps.waitingCenter.recordReviewSettled(rootId, {
+                  delegationId: revTaskId,
+                  attempt: Number(revSrc?.attempt ?? payload?.attempt) || undefined,
+                  artifactVersion: Number((revSrc && revSrc.artifactVersion) || (payload && payload.artifactVersion)) || 0,
+                  verdict: rawVerdict,
+                  evidence: String((revSrc && (revSrc.summary || revSrc.reason || revSrc.evidence)) || '').slice(0, 220),
+                  proofRequest: String((revSrc && revSrc.proofRequest) || '').slice(0, 220),
+                  consultId: String((revSrc && (revSrc.reviewId || revSrc.runId || revSrc.executionId)) || '').slice(0, 80),
+                })
+              }
               const wfId = String((revSrc && revSrc.workflowId) || (payload && payload.workflowId) || 'default').trim()
               const wfRunId = String((revSrc && (revSrc.runId || revSrc.executionId)) || (payload && (payload.runId || payload.executionId)) || '').trim()
               const wfStage = String((revSrc && revSrc.stage) || 'code').trim() || 'code'
@@ -1644,6 +1663,19 @@ export function createRuntimeHooks(deps) {
                   : -1
                 const returnTag = returnStepIdx >= 0 ? '（已回指步骤 ' + (returnStepIdx + 1) + '）' : ''
                 pushLog(board, '✅ 子代理 ' + identity.self + ' 完成任务 #' + task.id + '「' + task.title.slice(0, 36) + '」' + returnTag, identity.self, id)
+                try {
+                  const wcRoot = resolveRootSessionId(id, agent) || id
+                  deps.waitingCenter?.recordWorkerDelivered?.(wcRoot, {
+                    delegationId: task.id,
+                    attempt: task.delegationAttempt || 1,
+                    owner: identity.self || task.subagent || task.owner || 'subagent',
+                    title: task.title,
+                    childSessionId: id,
+                    summary: String(capturedEntry.title || capturedEntry.text).slice(0, 180),
+                    hostTaskId: task.hostTaskId || null,
+                    hostTaskRevision: task.hostTaskRevision ?? null,
+                  })
+                } catch {}
               }
             }
             if (settledCount > 0) {
@@ -1720,6 +1752,7 @@ export function createRuntimeHooks(deps) {
             hasLinkedPeers = Boolean(linkedForGuard && Number(linkedForGuard.linkedPeersCount) > 0)
           } catch {}
           const hasActiveHostJob = Boolean(hostJobsMonitor && hostJobsMonitor.hasActiveJobs(rootId))
+          const hasWaitingExternalOwner = Boolean(deps.waitingCenter && typeof deps.waitingCenter.hasActiveExternalWait === 'function' && deps.waitingCenter.hasActiveExternalWait(rootId))
           const verdict = shouldGuard({
             board,
             session: agent && agent.session,
@@ -1731,6 +1764,7 @@ export function createRuntimeHooks(deps) {
             hasRunningSubagent,
             hasLinkedPeers,
             hasActiveHostJob,
+            hasWaitingExternalOwner,
           })
           if (!verdict) {
             saveBoard(board, file)

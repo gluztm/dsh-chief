@@ -982,10 +982,28 @@ export function createModelTools(deps) {
     const actual = callerAgent?.id
     if (actual && actual === session && passed.outcome === 'completed') {
       const hold = loadChiefState().workspaces?.[session]?.advisorHolds?.find(h => h.taskId === passed.taskId)
-      if (hold) return { ok: false, code: 'advisor_review_blocked', error: '暂不可结案，使用 chief_router 的 before_done 提交同一 taskId 和 evidence 复核。' + hold.reason }
+      if (hold) {
+        return { ok: false, code: 'advisor_review_blocked', error: '暂不可结案，使用 chief_router 的 before_done 提交同一 taskId 和 evidence 复核。' + hold.reason }
+      }
     }
     const ok = actual && actual === session && chief.decisionScope(actual) &&
       chief.receipts?.settle(actual, passed.taskId, passed.outcome)
+    if (ok && passed.taskId) {
+      try {
+        const attempt = boardForSession(boardFileFor(session))?.tasks?.find(t => t.id === passed.taskId)?.delegationAttempt || 1
+        if (passed.outcome === 'completed') {
+          chief.waitingCenter?.recordWorkerDelivered?.(session, {
+            delegationId: passed.taskId, attempt,
+            summary: String(passed.summary || passed.evidence || '委派已提交结案报告').slice(0, 200),
+          })
+        } else if (passed.outcome === 'cancelled') {
+          chief.waitingCenter?.recordDelegationCancelled?.(session, {
+            delegationId: passed.taskId, attempt,
+            reason: 'cancelled_via_report_task',
+          })
+        }
+      } catch {}
+    }
     if (ok && passed.outcome === 'cancelled' && passed.taskId) {
       try {
         const cleanTid = String(passed.taskId).trim()

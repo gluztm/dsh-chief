@@ -8,7 +8,7 @@ import { normalizeMemory } from '../memory/memory.js'
 
 export const API = '/api/dsh-chief'
 
-export const BACKEND_BUILD = '3.3.0'
+export const BACKEND_BUILD = '3.4.0'
 
 export const BOARD_VERSION = 1
 
@@ -395,6 +395,7 @@ export function normalizeTask(raw) {
     subagent: str(task.subagent, '').slice(0, 120),
     modelRef: str(task.modelRef, '').trim(),
     preset: str(task.preset, '').slice(0, 80),
+    ...(Number.isSafeInteger(task.delegationAttempt) && task.delegationAttempt > 0 ? { delegationAttempt: task.delegationAttempt } : {}),
     dispatchedAt: typeof task.dispatchedAt === 'number' ? task.dispatchedAt : 0,
     intent: str(task.intent, '').slice(0, 600),
     evidence: str(task.evidence, '').slice(0, 600),
