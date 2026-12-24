@@ -2,40 +2,63 @@
 
 # DSH Chief (`dsh-chief`)
 
-**Start a fresh chat. Keep working on the same task.**
+**Say what you want. Get something you can use.**
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
-<img src="assets/hero-banner.webp?v=4.0.0" alt="DSH Chief · New chat. Same task. A glass orca follows a single task line through three chat windows." width="100%" />
+<img src="assets/hero-banner.webp?v=4.0.0" alt="DSH Chief 4.0 · Say what you want. Get something you can use." width="100%" />
 
-<sub>Zero intrusion in plain chats · Read-only L0 by default · Zero external deps · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">Video Demo (BV1Fksq6iEw8)</a></sub>
+<sub>Zero intrusion in plain chats · Asks before key writes · Zero external deps · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">Video Demo (BV1Fksq6iEw8)</a></sub>
 
-[简体中文](README.md) · **English** · [Why](#why-dsh-chief-manage-tasks-not-chats) · [Quick Start](#quick-start-30s) · [Working Modes](#pick-a-working-mode-in-10-seconds) · [Interface](#interface-at-a-glance) · [Deep Dive](#deep-dive) · [Release History](#release-history) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · **English** · [One Entry](#one-entry-finished-results) · [Quick Start](#quick-start-30s) · [Working Modes](#working-modes) · [Interface](#interface-at-a-glance) · [Deep Dive](#deep-dive) · [Release History](#release-history) · [Changelog](CHANGELOG.md)
 
 </div>
 
 ---
 
-## Why DSH Chief: manage tasks, not chats
+## One Entry, Finished Results
 
-A single job in DeepSeek Harness (DSH) can span several chats. **A Task Line keeps the goal, board and project notes together across those chats.** Each chat handles one part of the job.
+DSH Chief 3.x helped you manage tasks: boards, task lines, project notes and a waiting center. It was thorough, but you had to learn those concepts before it felt natural. 4.0 rebuilds the front end from scratch: **open Chief and you see one input box.** Say what you want, and Chief coordinates the main chat, an advisor and subagents behind the scenes, then hands you a result you can preview, revise and export.
 
-Suppose you fix a shipping calculator. The first chat establishes that every fraction of an extra 500 g counts as a full unit. The code is ready, but the boundary tests are still on your list.
+### You only do three things
 
-Save the rule in your project notes and put “Test 1000, 1001, 1500 and 1501 g” on the board. Choose **Task Lines → Continue in New Chat**. The next chat can pick up those four tests without a recap. The old chat stays available for read-only review.
+1. **Say what you want.** Type on the welcome screen, for example "Turn the H1 sales sheet into a one-page report site." There is no model picker, task line or permission tier to learn first. Sending starts a new chat automatically.
+2. **Make only the decisions that matter.** Routine steps run quietly. Chief stops to ask only for style choices, file writes or commands, and changes in cost or permissions, with clickable options that say what will be affected.
+3. **Watch progress, collect the result.** One status card shows the current stage (Plan, Build, Check, Review, Save). When the work is done, the same card becomes the result: preview it, compare versions, download it, open it in a local app, or revise it with one more sentence.
 
-Start on **Home** in simple mode to see progress and blockers. Choose **Check Risks** for an independent read-only review, or switch to expert mode to adjust permissions and memory.
+Take a pagination bug. All you say is "The last page is missing. Fix it and add a test."
 
-> **Permission boundary**: Chief's permissions govern Chief only. Your main chat, subagents, and external CLI tools keep their own permissions. Casual chats where Chief is not enabled remain strictly **0-byte, 0-UI, and 0-block** isolated.
+| Stage | What you see | What happens behind the scenes |
+| :--- | :--- | :--- |
+| Received | Confirming the problem | Binds the chat, project and request |
+| Build | Reproduced the missing last page, fixing it | Moves on real test results; parallel subtasks are counted separately |
+| Decision | Needs to edit one file and run tests | Lists the file and command; you can approve, decline or add context |
+| Review | Verifying the fix | The advisor checks the actual diff, exit codes and regressions, and redoes only what failed |
+| Delivered | Fix notes and test results | Diff and verification evidence expand on demand; diagnosis-only work is marked "awaiting approval" |
 
-## What's New in 4.0.0 · Dual-Track Simple Stage, iOS Wave Voice Mode & Full Polish
+**Only Chief talks to you.** The main chat executes, the advisor reviews independently, and subagents handle split-off parts in parallel. Their back-and-forth, reasoning and model switches stay out of your way; you see what actually changed in the project. Switch to Expert Mode for the full detail.
 
-`v4.0.0` establishes the **Simple Mode full-page (wish-to-build) × Expert Mode sidebar (multi-panel control)** dual-track experience:
+### What changed from 3.x
 
-- **Simple Full-Page Stage & Deliverable Workbench**: Type on the welcome screen to spin up a chat automatically; the right-hand deliverable stage supports checkbox-driven follow-ups, version history, and native app launch; clearing a chat returns immediately to the StartPage (keeping ambient safety reminders visible without trapping the screen); archives & memory are enabled out of the box with unlimited default Away Mode budget (optional hard caps configurable in Expert Mode).
-- **Classic iOS Frosted Wave Voice Mode & Full-Unicode Fuzzy Wake Word**: Splits composer voice controls into two direct buttons (**Record Audio / Voice-to-Text** and **Voice Mode**); replaces the enclosed legacy orb room with a 5-layer silk sound-wave frosted overlay that tracks all 5 themes and dark/light modes; adds a zero-dependency full-Unicode Chinese & English fuzzy phonetic wake-word engine (`voice-phonetics.js`: flat/retroflex, front/back nasals, `n/l/r`, `f↔h`, BPE pinyin leads, and ASCII fuzzy match); moves wake-word toggle into Settings and adds a dedicated Simple **Voice** tab plus an in-overlay **Voice Settings** frosted sheet to switch **DeepSeek / Local OS / Cloud or Local OpenAI-compatible TTS** and STT engines anytime.
-- **5-Theme Brand Compass, Daylight Optical Waves & Holiday Edition**: Refines brand-matched compass icons across all 5 themes (`prism`, `slate`, `linen`, `glass`, `class`), fixes daylight wave washout and `glass` translucent border bleed-through, keeps 4px auto-hiding rounded scrollbars, and ships a seasonal Christmas snow/snowman/sleigh overlay (auto-retires after Jan 4).
-- **Three-Role Model Settings & Portable CI**: Consolidates `Main / Router / Advisor` selection into one modal with Top-Layer theme tooltips; grows to **154 client + 120 server modules**, removes hardcoded local developer paths, and enables portable `check:types` and Blink DOM geometry checks in CI.
+| | 3.x | 4.0 |
+| :--- | :--- | :--- |
+| First screen | Several management panels in the sidebar | A full-page welcome screen with one input box (Simple Mode, full page by default) |
+| What you manage | Boards, task lines, notes, waiting center | Just the chat and the result |
+| Multi-agent work | Inspect delegations and receipts one by one | Chief is the single point of contact; work is split, reviewed and redone in the background |
+| What you get | Text conclusions and a list of delivered files | A result card: preview, versions, download, open locally, keep revising |
+| The full 3.x workbench | — | Moved into Expert Mode (sidebar by default), one click away |
+| Engineering | Iterated on 3.3 | 251 files rebuilt into 154 client and 120 server modules |
+
+> **No migration needed.** Task lines, project notes, global and project memory, and custom guard rules carry over, and host chat logs are never rewritten. Chats without Chief enabled stay strictly **0-byte, 0-UI and 0-block** isolated.
+
+## Other 4.0 Highlights
+
+- **Classic iOS wave voice**: The composer now has two buttons. **Record Audio** turns speech into text in the input box, and **Voice Mode** (`Alt+V`) lets you talk to Chief directly. A 5-layer glowing wave overlay follows your theme and light or dark mode, and a corner sheet switches between DeepSeek, local OS and OpenAI-compatible speech engines at any time.
+- **Fuzzy wake word for any Chinese character**: A zero-dependency pinyin engine covers flat and retroflex initials, front and back nasals, `n/l/r`, `f↔h` and English near-matches, so the wake word still works when speech recognition picks a homophone. Guardrails against false triggers remain.
+- **Five themes with brand compasses**: Prism, Slate, Glass, Linen and Class, each in light and dark. Moving the mouse sends optical ripples across the background. A Christmas snow scene retires automatically after January 4, 2027.
+- **Friendly to modest hardware**: The background canvas is capped at 1.25x resolution, idle animation drops to 20 fps, quiet themes sleep at 0 fps, and frosted-glass blur radii are tighter.
+- **Three-role model settings**: Set the Main, Router and Advisor models and thinking depth in one dialog at the bottom of the composer.
+- **Sensible defaults**: Notes and memory are on out of the box. Away Mode has no call or budget limit by default; set hard caps in Expert Mode.
 
 [Full v4.0.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.0) · [Changelog](CHANGELOG.md)
 
@@ -47,9 +70,9 @@ Start on **Home** in simple mode to see progress and blockers. Choose **Check Ri
    ```bash
    dsh plugin --profile desktop add dsh-chief
    ```
-2. **Open & enable**: Reload or restart DSH and open **DSH Chief** in the top-right sidebar. New chats start unenabled—click **Enable Assistant** to begin; disabling it also turns off plugin interception for that chat.
-3. **Run a read-only check**: In Simple Mode Home, click **Explore Project** or **Check Risks** (note: these buttons send a live model request and may incur token usage).
-4. **Adjust working mode anytime**: Use the bottom-left posture switcher; stay on **Observer** for strict read-only advice. Switching between Simple and Expert only changes the UI—it never elevates permissions.
+2. **Open Chief**: Reload or restart DSH and select **DSH Chief** in the top-right corner. It opens in the full-page Simple Mode. Chief only works in chats where you enable it; your other chats are unaffected.
+3. **Make your first request**: Describe the result you want on the welcome screen and send it. A new chat starts automatically. Sending makes a model request and uses tokens.
+4. **Switch when you need to**: Choose **Collab Mode** or **Away Mode** on the welcome screen. For the full 3.x workbench, open **More options → Switch to Expert** in the top-right corner. Switching modes changes only the interface, never your permissions.
 
 <details>
 <summary>More Install Options (GitHub / Release Tarball), Guard Wall Packs & External Dispatch</summary>
@@ -75,15 +98,29 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 ---
 
-## Pick a Working Mode in 10 Seconds
+## Working Modes
 
-Pick your posture directly from the bottom-left composer switcher (Expert Mode also lets you tune write tiers and background supervision independently):
+The welcome screen and composer offer two ways to work. Switch between them at any time:
+
+| Mode | What Chief does |
+| :--- | :--- |
+| **Collab Mode** (default) | Asks before key writes and dispatches |
+| **Away Mode** | Moves ahead without step-by-step confirmation, keeps safety guardrails, and pauses on loops or hard blockers. No call or budget limit by default; set hard caps in Expert Mode |
+
+Choose models in the **Main · Router · Advisor** dialog at the bottom of the composer. The advisor reviews the main chat's work independently, and each review uses model tokens.
+
+<details>
+<summary>Finer permissions and background presets in Expert Mode</summary>
+
+Pick your posture from the bottom-left composer switcher. Expert Mode also lets you tune write tiers and background supervision independently. These settings govern Chief only; DSH manages the main chat's permissions separately.
 
 | Your situation | Pick this | What it does | Extra background cost? |
 | :--- | :--- | :--- | :--- |
 | Just watching, touch nothing | `👁 Observer` (`L0 · Off`) | Read-only; answers only when directly asked | 0 background LLM calls |
 | **Everyday coding (recommended)** | **`🤝 Daily Co-Pilot` (`L2 · Patrol`)** | Quiet & free at idle; steps in only on errors, disconnects, or safety blocks, asks before edits | 0 calls while idle |
-| Stepping away for a long run | `🚀 Away Mode` (`L3 · Managed`) | Watches continuously, archives & compacts at 80%, keeps screen awake + voice/mobile alerts (double confirmation) | Yes; unlimited by default (optional hard caps in Expert Mode) |
+| Stepping away for a long run | `🚀 Away Mode` (`L3 · Managed`) | Watches continuously, archives & compacts at 80%, keeps screen awake + voice/mobile alerts (double confirmation) | Yes; unlimited by default (optional hard caps) |
+
+</details>
 
 ---
 
@@ -119,7 +156,7 @@ Rendered in headless Chrome with **`dsh-chief v4.0.0`** using isolated demo data
 </table>
 
 <details>
-<summary>Expand v3.0.0 archive screenshots (Task lines, project notes, memory map, linked chats, DIY)</summary>
+<summary>Expert Mode and 3.x screenshots (Task lines, project notes, memory map, linked chats, DIY)</summary>
 
 <div align="center">
 <a href="assets/readme/09-v3-task-lines.webp"><img src="assets/readme/09-v3-task-lines.webp" width="100%" alt="Linen · Task line handoff · The first chat is read-only. The second opens with the same three of seven steps complete." /></a><br />
@@ -201,6 +238,10 @@ Rendered in headless Chrome with **`dsh-chief v4.0.0`** using isolated demo data
 
 ## Deep Dive
 
+### Simple and Expert Modes
+
+Simple Mode opens full page and is built for asking and receiving results. Expert Mode opens in the sidebar and keeps the complete 3.x workbench: task line handoff, boards and task flow, project notes and the memory map, collaboration and the waiting center, guard walls, the DIY workshop and mobile alerts. Both modes read and write the same data, so you can switch back and forth freely.
+
 ### Collaboration · Official Agent Teams (DSH 0.3.x)
 
 On DSH 0.3.0, expand the activity summary to see background jobs, dependencies and write conflicts. Open Official Teams for the full timeline. Delegations and shared tasks are counted separately. Chief reads the host task board without copying local edits into it.
@@ -212,10 +253,10 @@ Restoring a host session makes its mission visible again. Execution stays disabl
 
 - **Will it spend tokens silently in the background?** No. `⏸ Off` and `🛡 Patrol` make `0` idle background LLM calls; only `🤖 Managed` runs checks continuously (unlimited by default, with optional hard caps in Expert Mode `⚙️ Settings` and a per-category ledger).
 - **Will it block paths in normal chats I never enabled?** Never. New chats start unenabled—no prompt injection, no file writes, and no pre-execute blocks unless you enable a session (or turn on global auto-enable in `⚙️ Settings`).
-- **Can AI edit files or disable my Guard Walls?** Defaults to `L0` read-only. Destructive deletes, force pushes, and `.env`/symlink probes are code-blocked whenever Safety Block is on; no model can delete locked Custom Block Rules.
+- **Can AI edit files or disable my Guard Walls?** Collab Mode is the default, so key writes wait for your approval. Destructive deletes, force pushes, and `.env`/symlink probes are code-blocked whenever Safety Block is on; no model can delete locked Custom Block Rules.
 - **How do I stop it immediately?** Click the red `⏹ Halt` button on the composer bar to abort all background drivers right away, or switch to `⏸ Off`.
 - **Where is data stored? Any telemetry?** Everything stays locally under `~/.dsh/chief/` with `0` external dependencies and `0` telemetry. Suspected keys are scrubbed to `[REDACTED]` before storage.
-- **Do I need to write regex or code?** No—type plain instructions in the composer, ask the helper to draft rules, or click `Explain` on any task step.
+- **Do I need to write regex or code?** No. Simple Mode is built for this: describe what you want in plain words, then preview, point-and-revise and download on the result card.
 
 | Term | Plain Explanation |
 | :--- | :--- |
@@ -264,7 +305,7 @@ The composer starts on one line in all five themes. Buttons move closer together
 
 ## Release History
 
-Every generation's core capabilities live on in 4.0. Expand a release below, or read the full `v1.0.0` – `v4.0.0` history in **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
+Every 3.x capability lives on in 4.0's Expert Mode. Expand a release below, or read the full `v1.0.0` – `v4.0.0` history in **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**.
 
 <details>
 <summary>v3.4.0 Waiting Center: 4-node receipts, concurrent job aggregation & restart reconcile</summary>
@@ -311,6 +352,14 @@ Timeout reminders are off by default. Configure `waitingReminderEnabled` and `wa
 <details>
 <summary>v3.0.0 Paradigm Shift: Task Lines, Simple/Expert Modes, Open STT &amp; DIY Workshop</summary>
 
+A single job in DeepSeek Harness (DSH) can span several chats. **A Task Line keeps the goal, board and project notes together across those chats.** Each chat handles one part of the job.
+
+Suppose you fix a shipping calculator. The first chat establishes that every fraction of an extra 500 g counts as a full unit. The code is ready, but the boundary tests are still on your list.
+
+Save the rule in your project notes and put “Test 1000, 1001, 1500 and 1501 g” on the board. Choose **Task Lines → Continue in New Chat**. The next chat can pick up those four tests without a recap. The old chat stays available for read-only review.
+
+Start on **Home** in simple mode to see progress and blockers. Choose **Check Risks** for an independent read-only review, or switch to expert mode to adjust permissions and memory.
+
 - **✨ Simple / Expert Dual-Track UI**: Opens in a clean **Simple Mode** by default (Home / Tasks / Task Lines + a single bottom-left posture switcher); click the top-bar pill anytime to unlock **Expert Mode** with L0–L3 tiers, guard walls, drag-to-reorder sidebar icons, and full controls.
 - **🧵 Task Lines (Continue in New Chat)**: Decouples persistent boards, 3-tier engineering archives, and helper logs from single chat sessions; swap to a fresh 0-history chat anytime without altering native JSONL logs.
 - **🎤 Open Speech-to-Text (Open STT)**: Pluggable `dsh-local` / `openai-compatible` / `local-http` / `deepseek` / `extension` / `browser` & `auto` fallback chain, with a separate low-cost wake-word engine and live probe (see [docs/contracts/](docs/contracts/README.md)).
@@ -322,7 +371,7 @@ Timeout reminders are off by default. Configure `waitingReminderEnabled` and `wa
 
 </details>
 
-[v3.3.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v3.3.0) · [v3.2.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.2.0) · [v3.1.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 archive](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0) · [Security Policy (SECURITY.md)](SECURITY.md)
+[v3.4.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v3.4.0) · [v3.3.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.3.0) · [v3.2.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.2.0) · [v3.1.0](https://github.com/gluztm/dsh-chief/releases/tag/v3.1.0) · [v3.0.0 archive](https://github.com/gluztm/dsh-chief/releases/tag/v3.0.0) · [Security Policy (SECURITY.md)](SECURITY.md)
 
 ---
 
