@@ -326,21 +326,6 @@ Timeout reminders are off by default. Configure `waitingReminderEnabled` and `wa
 
 ---
 
-## Star History
-
-<div align="center">
-
-<a href="https://star-history.com/#gluztm/dsh-chief&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=gluztm/dsh-chief&type=Date&theme=dark" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=gluztm/dsh-chief&type=Date" width="80%" />
-  </picture>
-</a>
-
-</div>
-
----
-
 ## Contributors
 
 | Contributor | Role |
