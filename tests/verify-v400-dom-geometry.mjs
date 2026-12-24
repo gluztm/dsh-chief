@@ -207,10 +207,24 @@ async function launchCdp(browserPath) {
   let seq = 0
   const pending = new Map()
   const eventWaiters = new Map()
+  const clearAllPending = (err) => {
+    for (const { reject, timer } of pending.values()) {
+      clearTimeout(timer)
+      reject(err)
+    }
+    pending.clear()
+    for (const waiters of eventWaiters.values()) {
+      for (const w of waiters) w(null)
+    }
+    eventWaiters.clear()
+  }
+  ws.addEventListener('close', () => clearAllPending(new Error('CDP WebSocket closed')))
+  ws.addEventListener('error', () => clearAllPending(new Error('CDP WebSocket error')))
   ws.addEventListener('message', ev => {
     const msg = JSON.parse(String(ev.data))
     if (msg.id && pending.has(msg.id)) {
-      const { resolve, reject } = pending.get(msg.id)
+      const { resolve, reject, timer } = pending.get(msg.id)
+      clearTimeout(timer)
       pending.delete(msg.id)
       if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)))
       else resolve(msg.result)
@@ -220,15 +234,37 @@ async function launchCdp(browserPath) {
       for (const fn of waiters) fn(msg.params)
     }
   })
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
+  const send = (method, params = {}, timeoutMs = 15000) => new Promise((resolve, reject) => {
     const id = ++seq
-    pending.set(id, { resolve, reject })
-    ws.send(JSON.stringify({ id, method, params }))
+    const timer = setTimeout(() => {
+      pending.delete(id)
+      reject(new Error(`CDP timeout: ${method}`))
+    }, timeoutMs)
+    pending.set(id, { resolve, reject, timer })
+    try {
+      ws.send(JSON.stringify({ id, method, params }))
+    } catch (err) {
+      clearTimeout(timer)
+      pending.delete(id)
+      reject(err)
+    }
   })
   const waitForEvent = (method, timeoutMs = 10000) => new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), timeoutMs)
+    const fn = (params) => {
+      clearTimeout(timer)
+      resolve(params)
+    }
+    const timer = setTimeout(() => {
+      const list = eventWaiters.get(method)
+      if (list) {
+        const next = list.filter(item => item !== fn)
+        if (next.length) eventWaiters.set(method, next)
+        else eventWaiters.delete(method)
+      }
+      resolve(null)
+    }, timeoutMs)
     const list = eventWaiters.get(method) || []
-    list.push((params) => { clearTimeout(timer); resolve(params) })
+    list.push(fn)
     eventWaiters.set(method, list)
   })
   const navigateAndWait = async (url) => {
@@ -237,13 +273,25 @@ async function launchCdp(browserPath) {
     await loaded
     await send('Runtime.evaluate', {
       awaitPromise: true,
-      expression: 'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))',
-    })
+      expression: 'new Promise(r => { const t = setTimeout(r, 120); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); })',
+    }, 5000)
   }
   const close = async () => {
+    clearAllPending(new Error('CDP closing'))
     try { ws.close() } catch {}
-    try { proc.kill() } catch {}
-    await new Promise(r => setTimeout(r, 150))
+    if (proc.exitCode === null) {
+      const exited = new Promise(resolve => proc.once('exit', resolve))
+      try { proc.kill('SIGTERM') } catch {}
+      const timer = setTimeout(() => {
+        if (proc.exitCode === null) {
+          try { proc.kill('SIGKILL') } catch {}
+        }
+        try { proc.unref?.() } catch {}
+      }, 300)
+      await Promise.race([exited, new Promise(resolve => setTimeout(resolve, 350))])
+      clearTimeout(timer)
+    }
+    try { proc.unref?.() } catch {}
     try { fs.rmSync(tmpDir, { recursive: true, force: true }) } catch {}
   }
   return { send, navigateAndWait, close }
@@ -387,6 +435,7 @@ test('Poteto Blink DOM Geometry Gate: 5 themes, 358px narrow & 1680px Full-Page 
     assert.ok(modalMetrics.awayModal && modalMetrics.awayModal.w <= 540, `AwayPresetConfirmModal too wide: ${modalMetrics.awayModal?.w}`)
   } finally {
     await cdp.close()
+    server.closeAllConnections?.()
     server.close()
   }
 })
@@ -549,6 +598,7 @@ test('Expert Mode Blink DOM Geometry Gate: 5 themes, 358px narrow & 1680px Full-
     }
   } finally {
     await cdp.close()
+    server.closeAllConnections?.()
     server.close()
   }
 })
@@ -649,6 +699,7 @@ test('Full-Page Modal Width Caps (1680px/2560px) & Linen Cross-Column Serif Comp
     assert.doesNotMatch(slateRes.result.value, /Noto Serif|SimSun|STSong|Georgia/i, `slate body must stay sans, got: ${slateRes.result.value}`)
   } finally {
     await cdp.close()
+    server.closeAllConnections?.()
     server.close()
   }
 })
