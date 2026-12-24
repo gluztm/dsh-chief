@@ -954,7 +954,7 @@
     min-height: 76px;
   }
 
-  /* 4. 双轨对比 & 3.x → 4.0 重构表 */
+  /* 4. 双轨模式 */
   .dual-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1683,11 +1683,11 @@
       <div>
         <div class="hero-pill">
           <span class="hero-pill-dot" aria-hidden="true"></span>
-          <span>v4.0.0 · 全面重构正式版 · 零外网依赖离线图解</span>
+          <span>v4.0.0 · 零外网依赖离线全景图解</span>
         </div>
         <h1>说出想要的结果，<br>拿到能用的成品。</h1>
         <p class="hero-lead">
-          3.x 帮你管任务看板；4.0 把前台彻底简化成<strong>一个参谋长和一个输入框</strong>。
+          打开 DSH 参谋长，只看到<strong>一个参谋长和一个输入框</strong>。
           你在欢迎页说完目标，它在后台调度主对话、顾问与子代理，把结果做成可预览、可对比版本、可下载、可继续修改的成品交给你。
         </p>
         <div class="hero-cta-row">
@@ -1918,7 +1918,7 @@
     </div>
   </section>
 
-  <!-- 4. 双轨对比 + 3.x → 4.0 -->
+  <!-- 4. 双轨模式 -->
   <section id="dual-track">
     <div class="sec-head">
       <div>
@@ -1946,71 +1946,20 @@
       <div class="dual-card">
         <div class="dual-head">
           <h3>专家模式（默认侧栏）</h3>
-          <span class="dual-tag muted">完整 3.x 工作台</span>
+          <span class="dual-tag muted">完整工程工作台</span>
         </div>
         <ul class="clean-list">
-          <li>保留 3.x 全部能力：任务线接力、任务流看板、工程档案、记忆与星图。</li>
+          <li>内置完整工程能力：任务线接力、任务流看板、工程档案、记忆与星图。</li>
           <li>展开「协同」查看等待中心四节点独立回执、Monitor 后台作业与官方编队（只读）。</li>
           <li>支持细粒度 L0–L3 四档权限、<code>关停 / 巡检 / 托管</code> 后台档位与硬熔断上限。</li>
           <li>管理自定义安全拦截墙、DIY 工坊（壁纸/插件/预设包）和 6 通道手机传呼。</li>
-          <li>4.0 同步增加摘要信号条与折叠/展开切换，减少信息噪音。</li>
+          <li>配备摘要信号条与折叠/展开切换，减少信息噪音、突出有效状态。</li>
         </ul>
       </div>
     </div>
 
-    <div class="table-wrap">
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>维度</th>
-              <th>3.x</th>
-              <th>4.0</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>打开后看到</td>
-              <td>侧栏里的多个管理面板</td>
-              <td>全屏欢迎页和一个输入框（精简模式默认大屏）</td>
-            </tr>
-            <tr>
-              <td>你要管的</td>
-              <td>看板、任务线、档案、等待中心</td>
-              <td>只有对话和成品</td>
-            </tr>
-            <tr>
-              <td>多智能体协作</td>
-              <td>在协同页逐条查看委派和回执</td>
-              <td>参谋长统一对接，后台分工、复核、返工</td>
-            </tr>
-            <tr>
-              <td>拿到的结果</td>
-              <td>文字结论和交付文件列表</td>
-              <td>成品卡：预览、版本、下载、本机打开、继续修改</td>
-            </tr>
-            <tr>
-              <td>3.x 完整工作台</td>
-              <td>唯一入口</td>
-              <td>收进专家模式（默认侧栏），随时切换</td>
-            </tr>
-            <tr>
-              <td>默认策略</td>
-              <td>部分维护与档案需手动调</td>
-              <td>档案与记忆开箱全开；离桌托管默认不限次数与额度（专家模式可设硬上限）</td>
-            </tr>
-            <tr>
-              <td>工程规模</td>
-              <td>基于 3.3 迭代</td>
-              <td>251 个文件重构，154 个前端模块 + 120 个后端模块</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
     <div class="note-banner">
-      <strong>不用迁移：</strong>已有任务线、工程档案、全局与项目记忆、自定义拦截规则自动沿用，绝不改写宿主的原始聊天记录。未启用参谋长的普通对话依旧 <strong>0 字节、0 界面、0 拦截</strong>。
+      <strong>零侵入、数据留在本机：</strong>所有任务线、工程档案、全局与项目记忆及自定义拦截规则仅存于本机，绝不改写宿主的原始聊天记录。未启用参谋长的普通对话严格保持 <strong>0 字节、0 界面、0 拦截</strong>。
     </div>
   </section>
 
@@ -2073,7 +2022,7 @@
       <div>
         <div class="sec-eyebrow">能力清单</div>
         <h2 class="sec-title">可搜索功能目录</h2>
-        <p class="sec-sub">汇总 v4.0.0 新特性与继续保留在专家模式中的 3.x 经典能力。点击任意卡片可展开场景示例和源码路径。</p>
+        <p class="sec-sub">汇总精简成品台与专家工作台的全部核心能力。点击任意卡片可展开场景示例和源码路径。</p>
       </div>
     </div>
 
@@ -2087,7 +2036,7 @@
       </div>
       <div class="filter-pills" id="cat-filters" role="group" aria-label="按分类筛选功能">
         <button type="button" class="filter-btn active" data-cat="all">全部</button>
-        <button type="button" class="filter-btn" data-cat="v4">4.0 精简新特性</button>
+        <button type="button" class="filter-btn" data-cat="v4">精简成品台</button>
         <button type="button" class="filter-btn" data-cat="voice">主题与语音</button>
         <button type="button" class="filter-btn" data-cat="collab">协同与复核</button>
         <button type="button" class="filter-btn" data-cat="memory">记忆与档案</button>
@@ -2505,21 +2454,21 @@
 
   /* ---------- 6. 可搜索 / 可筛选功能目录 ---------- */
   const CATALOG = [
-    { cat: 'v4', badge: '4.0 新', v4: true, kw: '欢迎 起始页 新建 对话', name: '精简大屏欢迎页与自动建对话', plain: '打开只看到指南针与输入框，说出目标自动新建独立对话开工。', eg: '清空对话后会乐观重置并可靠回到起始页，同时保留输入框上方安全提醒条。', files: ['src/client/simple/home.js', 'src/client/simple/console-state.js'] },
-    { cat: 'v4', badge: '4.0 新', v4: true, kw: '作品 版本 导出 下载 html csv md 成品', name: '作品库与多轮转换', plain: '集中存放每次交付的成品，支持版本历史、重命名、导出、删除与跨格式转换。', eg: '可把执行方案、检查清单、简报转为离线 HTML 汇报网页并保留约束继承。', files: ['src/client/simple/result-library.js', 'src/server/core/result-library.js', 'src/server/core/result-transform.js'] },
-    { cat: 'v4', badge: '4.0 新', v4: true, kw: '成品 预览 对比 版本 下载 本机 打开', name: '成品卡与本机应用直开', plain: '成品完成后原地变成可操作卡片：预览、对比版本、下载或用本机默认应用打开。', eg: '点选结果某部分继续修改，仅重算受影响内容，核验通过后生成新版本。', files: ['src/client/simple/result-card.js', 'src/client/simple/deliverables.js'] },
-    { cat: 'v4', badge: '4.0 新', v4: true, kw: '模型 思考 深度 路由 顾问 主对话', name: '三角色统一模型弹窗', plain: '一个弹窗收口「主对话 · 路由模型 · 顾问模型」三槽模型与思考深度。', eg: '完整展示模型名不截断，悬停提示通过浏览器 Top Layer 确保不被遮挡。', files: ['src/client/simple/composer-minimal.js'] },
-    { cat: 'v4', badge: '4.0 新', v4: true, kw: '离桌 托管 协作 挂机 自动', name: '人机协作 / 离桌托管切换', plain: '欢迎页两张卡片直选工作方式；离桌托管默认不限次数与额度，专家模式可设硬上限。', eg: '离桌托管仍保留安全红线，遇死循环或硬阻塞会自动暂停。', files: ['src/client/simple/collab-controls.js'] },
-    { cat: 'v4', badge: '4.0 新', v4: true, kw: '流程 阶段 拓扑 分隔条 双栏', name: '右舞台四阶段流水线与拓扑', plain: '「收到目标 → 协同推进 → 核验把关 → 交付成品」实时展示主对话、顾问与子代理连线。', eg: '双栏分隔条支持拖动调节（32%–68%）与键盘微调，双击恢复默认宽度。', files: ['src/client/simple/stage-visuals.js', 'src/client/simple/stage-inspector.js'] },
-    { cat: 'voice', badge: '4.0 升级', v4: true, kw: '皮肤 罗盘 波纹 低配 圣诞 雪景 prism slate glass linen class', name: '五套主题与厂牌罗盘', plain: '星夜幻想、精密蓝图、晨雾琉璃、温润纸感、经典纯粹，各有明暗两版与专属罗盘。', eg: '鼠标划过触发光学波纹，低配瘦身实现闲时 20fps、安静时 0fps 真休眠。', files: ['src/client/v3/themes.js', 'src/client/v3/wave-field.js', 'src/client/v3/wave-holiday.js'] },
-    { cat: 'voice', badge: '4.0 升级', v4: true, kw: '语音 声波 ios tts stt alt+v 录制 音频', name: '经典 iOS 声波语音模式', plain: '底栏拆分为「录制音频」与「语音模式（Alt+V）」双按钮，5 层发光声波跟随主题变色。', eg: '浮层右上角随时切换 DeepSeek 合成、本机系统语音或 OpenAI 兼容 TTS/STT。', files: ['src/client/v3/voice-stage.js', 'src/client/v3/voice-quick-settings.js'] },
-    { cat: 'voice', badge: '4.0 新', v4: true, kw: '语音 唤醒 模糊音 拼音 昵称 stt wake', name: '全字库模糊音唤醒', plain: '零依赖拼音引擎含 GB2312 一级字库 394 条音节边界与 ICU 兜底，支持英文近音。', eg: '喊名字被听成同音字或平翘舌/前后鼻音偏差时同样可唤醒，保留防误触护栏。', files: ['src/client/voice-phonetics.js'] },
+    { cat: 'v4', badge: '精简', v4: true, kw: '欢迎 起始页 新建 对话', name: '精简大屏欢迎页与自动建对话', plain: '打开只看到指南针与输入框，说出目标自动新建独立对话开工。', eg: '清空对话后会乐观重置并可靠回到起始页，同时保留输入框上方安全提醒条。', files: ['src/client/simple/home.js', 'src/client/simple/console-state.js'] },
+    { cat: 'v4', badge: '精简', v4: true, kw: '作品 版本 导出 下载 html csv md 成品', name: '作品库与多轮转换', plain: '集中存放每次交付的成品，支持版本历史、重命名、导出、删除与跨格式转换。', eg: '可把执行方案、检查清单、简报转为离线 HTML 汇报网页并保留约束继承。', files: ['src/client/simple/result-library.js', 'src/server/core/result-library.js', 'src/server/core/result-transform.js'] },
+    { cat: 'v4', badge: '精简', v4: true, kw: '成品 预览 对比 版本 下载 本机 打开', name: '成品卡与本机应用直开', plain: '成品完成后原地变成可操作卡片：预览、对比版本、下载或用本机默认应用打开。', eg: '点选结果某部分继续修改，仅重算受影响内容，核验通过后生成新版本。', files: ['src/client/simple/result-card.js', 'src/client/simple/deliverables.js'] },
+    { cat: 'v4', badge: '精简', v4: true, kw: '模型 思考 深度 路由 顾问 主对话', name: '三角色统一模型弹窗', plain: '一个弹窗收口「主对话 · 路由模型 · 顾问模型」三槽模型与思考深度。', eg: '完整展示模型名不截断，悬停提示通过浏览器 Top Layer 确保不被遮挡。', files: ['src/client/simple/composer-minimal.js'] },
+    { cat: 'v4', badge: '精简', v4: true, kw: '离桌 托管 协作 挂机 自动', name: '人机协作 / 离桌托管切换', plain: '欢迎页两张卡片直选工作方式；离桌托管默认不限次数与额度，专家模式可设硬上限。', eg: '离桌托管仍保留安全红线，遇死循环或硬阻塞会自动暂停。', files: ['src/client/simple/collab-controls.js'] },
+    { cat: 'v4', badge: '精简', v4: true, kw: '流程 阶段 拓扑 分隔条 双栏', name: '右舞台四阶段流水线与拓扑', plain: '「收到目标 → 协同推进 → 核验把关 → 交付成品」实时展示主对话、顾问与子代理连线。', eg: '双栏分隔条支持拖动调节（32%–68%）与键盘微调，双击恢复默认宽度。', files: ['src/client/simple/stage-visuals.js', 'src/client/simple/stage-inspector.js'] },
+    { cat: 'voice', badge: '体验', v4: true, kw: '皮肤 罗盘 波纹 低配 圣诞 雪景 prism slate glass linen class', name: '五套主题与厂牌罗盘', plain: '星夜幻想、精密蓝图、晨雾琉璃、温润纸感、经典纯粹，各有明暗两版与专属罗盘。', eg: '鼠标划过触发光学波纹，低配瘦身实现闲时 20fps、安静时 0fps 真休眠。', files: ['src/client/v3/themes.js', 'src/client/v3/wave-field.js', 'src/client/v3/wave-holiday.js'] },
+    { cat: 'voice', badge: '体验', v4: true, kw: '语音 声波 ios tts stt alt+v 录制 音频', name: '经典 iOS 声波语音模式', plain: '底栏拆分为「录制音频」与「语音模式（Alt+V）」双按钮，5 层发光声波跟随主题变色。', eg: '浮层右上角随时切换 DeepSeek 合成、本机系统语音或 OpenAI 兼容 TTS/STT。', files: ['src/client/v3/voice-stage.js', 'src/client/v3/voice-quick-settings.js'] },
+    { cat: 'voice', badge: '体验', v4: true, kw: '语音 唤醒 模糊音 拼音 昵称 stt wake', name: '全字库模糊音唤醒', plain: '零依赖拼音引擎含 GB2312 一级字库 394 条音节边界与 ICU 兜底，支持英文近音。', eg: '喊名字被听成同音字或平翘舌/前后鼻音偏差时同样可唤醒，保留防误触护栏。', files: ['src/client/voice-phonetics.js'] },
     { cat: 'voice', badge: '专家', v4: false, kw: 'diy 工坊 壁纸 视频 预设 皮肤 插件', name: 'DIY 工坊与动态壁纸', plain: '整合「社区 / 皮肤壁纸 / 插件」三栏，支持静态图、GIF 与带声音动态视频壁纸。', eg: '拦截墙预设包也可在此按需安装、切换全局/仅本项目或暂停移除。', files: ['src/client/components/modals/theme-diy.js', 'src/server/extensions/chief-theme-diy.js'] },
     { cat: 'collab', badge: '专家', v4: false, kw: '任务线 接力 新对话 跨窗口', name: '任务线跨对话接力', plain: '把长项目目标、任务板与档案绑在逻辑任务线上，一键「在新对话中继续」不丢进度。', eg: '旧对话自动锁定为只读，随时回看当时判断，绝不改动宿主原生 JSONL 日志。', files: ['src/server/board/mission-store.js'] },
     { cat: 'collab', badge: '专家', v4: false, kw: '等待 中心 回执 退回 对账 静默', name: '等待中心四节点独立回执', plain: '分开显示作业退出、执行者交付、复核结果与最终采纳，绑定交付版本防迟到覆盖。', eg: '支持单项退回修改、重启对账（标 unknown）、单项静默与超时提醒配置。', files: ['src/server/board/waiting-center.js', 'src/client/v3/waiting-center.js'] },
     { cat: 'collab', badge: '专家', v4: false, kw: 'monitor 编队 作业 只读 0.3', name: 'Monitor 与官方编队只读联动', plain: '在 DSH 0.3.x 中只读读取后台作业与官方编队任务/依赖/写入冲突并送入顾问二审。', eg: '编辑本地看板不会隐式创建或双写官方任务板。', files: ['src/server/extensions/host-jobs-monitor.js', 'src/server/extensions/host-teams-bridge.js'] },
     { cat: 'memory', badge: '专家', v4: false, kw: '档案 认知 桌面 双链 冷库 回滚', name: '工程档案与 2,400T 认知桌面', plain: '仅把摆上桌面的少量核心档案送入主对话，其余留档案柜按需检索拉取，省 Token 不失忆。', eg: '支持双链解析、冷库 0 字节隔离与历史版本快照无损回滚。', files: ['src/server/memory/archives.js', 'src/server/memory/archive-core.js'] },
-    { cat: 'memory', badge: '专家', v4: false, kw: '记忆 星图 梦境 sop 归档', name: '长期记忆、星图与梦境漫游 3.0', plain: '区分全局与项目记忆、来源分级与生命周期折半；梦境整理对照原文纠偏并提炼 SOP 规程。', eg: '支持被动注入不强化、退索引软归档、星图可视化及原子回滚。', files: ['src/server/memory/dream-consolidation.js', 'src/server/memory/memory-sop-reuse.js'] },
+    { cat: 'memory', badge: '专家', v4: false, kw: '记忆 星图 梦境 sop 归档', name: '长期记忆、星图与梦境整理', plain: '区分全局与项目记忆、来源分级与生命周期折半；梦境整理对照原文纠偏并提炼 SOP 规程。', eg: '支持被动注入不强化、退索引软归档、星图可视化及原子回滚。', files: ['src/server/memory/dream-consolidation.js', 'src/server/memory/memory-sop-reuse.js'] },
     { cat: 'ops', badge: '专家', v4: false, kw: '安全 拦截 规则 权限 l0 l1 l2 l3 急停 红线', name: '安全拦截墙与四档权限', plain: '执行前硬拦破坏性命令与凭据路径，支持全局/本项目/已暂停三态规则和 L0–L3 权限。', eg: '仓库级 .dsh-chief.json 遵循只紧不松原则，急停按钮立刻推进控制纪元作废待批卡。', files: ['src/server/safety/guard-walls.js', 'src/server/safety/invariant-guards.js'] },
     { cat: 'ops', badge: '专家', v4: false, kw: '传呼 手机 通知 飞书 钉钉 企微 telegram discord webhook', name: '6 通道手机远程传呼', plain: '异常、等待审批或任务完工时推送到飞书、钉钉、企业微信、Telegram、Discord 或自定义 Webhook。', eg: '内置密钥脱敏、HMAC 签名与防刷屏冷却。', files: ['src/server/extensions/remote-pager.js'] },
     { cat: 'ops', badge: '专家', v4: false, kw: '冷对话 压缩 瘦身 迁移 zip 备份 导出 脱敏', name: '冷对话瘦身与脱敏打包迁移', plain: '隔夜冷对话三阶段瘦身保护热 KV 缓存；支持一键导出脱敏 ZIP 快照与 3 份自动回滚。', eg: '换新电脑时导出配置包（自动剔除私密 Key），新环境导入前可先 Dry-Run 预览。', files: ['src/server/extensions/hygiene-cold-compact.js', 'src/server/extensions/portability-bundle.js'] }
