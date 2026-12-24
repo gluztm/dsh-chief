@@ -128,6 +128,46 @@ async function syncAppliedFactsToExternalMemory(rawExtCfg, appliedFacts, { sessi
   }
 }
 
+const EXTERNAL_HARNESS_NAME_ALIASES = {
+  codex: ['codex'],
+  claude: ['claude', 'claude code', 'claudecode', 'claude-code', '克劳德'],
+  'claude-code': ['claude', 'claude code', 'claudecode', 'claude-code', '克劳德'],
+  gemini: ['gemini', 'gemini cli'],
+  opencode: ['opencode'],
+  aider: ['aider'],
+}
+
+function escapeRegExp(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function isUserExplicitlyNamingExternalHarness(inputText, extHit) {
+  if (!inputText || !extHit) return false
+  const textLow = String(inputText).toLowerCase()
+  const providerLow = String(extHit.provider || '').trim().toLowerCase()
+  if (providerLow && textLow.includes(`@${providerLow}`)) return true
+  const tokens = new Set()
+  if (providerLow) tokens.add(providerLow)
+  const labelLow = String(extHit.label || '').trim().toLowerCase()
+  if (labelLow) tokens.add(labelLow)
+  const aliases = EXTERNAL_HARNESS_NAME_ALIASES[providerLow]
+  if (Array.isArray(aliases)) {
+    for (const a of aliases) {
+      const clean = String(a || '').trim().toLowerCase()
+      if (clean) tokens.add(clean)
+    }
+  }
+  for (const token of tokens) {
+    if (/^[\x00-\x7f]+$/.test(token)) {
+      const re = new RegExp(`(?:^|[^a-z0-9_])${escapeRegExp(token)}(?:$|[^a-z0-9_])`, 'i')
+      if (re.test(textLow)) return true
+    } else if (textLow.includes(token)) {
+      return true
+    }
+  }
+  return false
+}
+
 export async function applyChiefAskPostActions({
   deps,
   sessionId,
@@ -168,9 +208,12 @@ export async function applyChiefAskPostActions({
   forcedCompactOut,
   workflowBlockedNeedsElevation,
   chiefSystemBlockedNeedsElevation,
+  interactiveResult = false,
+  lazyLeadEnforced = false,
 }) {
   // Execute decomposed relays with strict 4-tier workflow permission gating
   const relayResults = []
+  const preparedBlockedRelays = []
   const deliveryFailures = []
   const actionBadges = [...loopBadges]
   const relayGate = evaluateChiefPermissionGate({
@@ -180,11 +223,45 @@ export async function applyChiefAskPostActions({
     opClass: 'workflow',
     tool: 'relay',
   })
+  const isSimpleUserDirectDispatch = Boolean(
+    !_fromLeadRequest
+    && effCfg
+    && effCfg.uiExperienceMode === 'simple'
+    && permissionMode === 'strategist'
+    && relayGate.decision === 'require_approval'
+    && relayGate.rule === 'strategist_require_approval'
+  )
+  const systemGate = evaluateChiefPermissionGate({
+    permissionMode,
+    hasChiefRiskAck,
+    policyPlugins,
+    opClass: 'chief_system',
+    tool: 'chief_system',
+  })
+  const rawNetworkOps = Array.isArray(parsed.networkOps) ? parsed.networkOps : []
+  let executedNetworkOps = []
+  let networkOpsPreExecuted = false
+  if (rawNetworkOps.length > 0 && (systemGate.decision === 'allow' || systemGate.decision === 'allow_approved')) {
+    executedNetworkOps = applyNetworkOps(rootId, rawNetworkOps, directory)
+    networkOpsPreExecuted = true
+    for (const n of executedNetworkOps) actionBadges.push(n)
+  }
 
   // Anti-lip-service guard in Voice Mode: ensure push/relay voice commands actually route through L0-L3 relays & elevation gates
   const VOICE_PUSH_INTENT_RE = /(?:push|催|推一下|推动|推他|推它|叫主对话|叫他|让主对话|让他|给主对话|发给主对话|通知主对话|主会话.{0,12}(?:暂停|停了|继续|推进|干活|执行)|派给主对话)/i
   const VOICE_PURE_QUESTION_RE = /^(?:能|可以|要|需要|该不该|是不是要|能不能).*(?:吗|呢|\?|？)$/i
-  const REPLY_CLAIMED_SENT_RE = /(?:已(?:经)?(?:替你|帮你|为您)?(?:给|向|对)?主对话|已(?:经)?(?:替你|帮你|为您)?(?:催|推|通知|推送|转达|发(?:出|送)?|派发|安排)|马上(?:催|推|去催|通知)|这就(?:去|替你|帮你)?(?:催|推|通知)|让(?:他|它|主对话)(?:接着|继续))/i
+  const REPLY_CLAIMED_SENT_RE = /(?:已(?:经)?(?:替你|帮你|为您)?(?:给|向|对)?主对话|已(?:经)?(?:把.{0,24})?(?:派发|派|发|交|转|投递|分派)(?:给|到|至)?主(?:对话|会话)|已(?:经)?(?:替你|帮你|为您)?(?:催|推|通知|推送|转达|发(?:出|送)?|派发|安排)|稍等(?:片刻)?即可验收|马上(?:催|推|去催|通知)|这就(?:去|替你|帮你)?(?:催|推|通知)|让(?:他|它|主对话)(?:接着|继续))/i
+  const DEFERRED_BOARD_OPS = new Set(['task.add', 'task.update', 'task.upsert_graph', 'graph.plan', 'task.batch', 'cursor.set'])
+  const rawParsedBoardOps = Array.isArray(parsed.boardOps) ? parsed.boardOps : []
+  const hasCandidateRelay = Array.isArray(parsed.relays) && parsed.relays.some(r => r && r.text)
+  const shouldStageDeferredBoardOps = relayGate.decision === 'require_approval' && !isSimpleUserDirectDispatch && hasCandidateRelay && rawParsedBoardOps.length > 0
+  const immediateBoardOps = shouldStageDeferredBoardOps
+    ? rawParsedBoardOps.filter(op => !op || !DEFERRED_BOARD_OPS.has(String(op.action || op.op || '').trim()))
+    : rawParsedBoardOps
+  const deferredBoardOps = shouldStageDeferredBoardOps
+    ? rawParsedBoardOps.filter(op => op && DEFERRED_BOARD_OPS.has(String(op.action || op.op || '').trim()))
+    : []
+  let deferredBoardOpsAttached = false
   if (
     isVoiceChat
     && (!Array.isArray(parsed.relays) || parsed.relays.length === 0)
@@ -224,8 +301,44 @@ export async function applyChiefAskPostActions({
       continue
     }
 
+    const autoExternalHarnessOn = Boolean(effCfg && effCfg.tacticalModes && effCfg.tacticalModes.autoExternalHarness)
+    const userNamedExt = Boolean(extHarnessHit && isUserExplicitlyNamingExternalHarness(input, extHarnessHit))
+    if (extHarnessHit && !autoExternalHarnessOn && !userNamedExt) {
+      const blockedReason = `外部工具自动协同开关已关闭，已阻止自主向 ${extHarnessHit.label} 派单（开启「外部协同」开关或在需求中明确点名 @${extHarnessHit.provider} 后可调用）。`
+      actionBadges.push(`🛡️ 已拦截自主外调 → ${extHarnessHit.label}`)
+      relayResults.push({ ok: false, target: targetName, blockedBySetting: true, error: blockedReason })
+      appendChiefAuditLog(rootId, {
+        mode: permissionMode,
+        stage: 'setting_gate',
+        rule: 'auto_external_harness_disabled',
+        decision: 'blocked',
+        operation: '派单外部工具（独立进程）',
+        target: String(extHarnessHit.provider || targetName),
+        reason: blockedReason,
+        outcome: 'blocked',
+        by: 'chief',
+      })
+      continue
+    }
+    const allowAutoEnrollForRelay = extHarnessHit
+      ? Boolean(autoExternalHarnessOn || userNamedExt)
+      : true
+
     if (relayGate.decision === 'deny_mode' || relayGate.decision === 'deny_unacknowledged_l3' || relayGate.decision === 'deny_policy_plugin') {
-      if (relayGate.decision !== 'deny_policy_plugin') workflowBlockedNeedsElevation = true
+      if (relayGate.decision !== 'deny_policy_plugin') {
+        workflowBlockedNeedsElevation = true
+        if (preparedBlockedRelays.length < 4) {
+          preparedBlockedRelays.push({
+            target: targetName,
+            subject: clamp(r.subject || '', 160),
+            text: clamp(r.text, 4000),
+            mode: relayMode,
+            isBlankContext: Boolean(isBlankContext),
+            ...(!deferredBoardOpsAttached && deferredBoardOps.length > 0 ? { deferredBoardOps } : {}),
+          })
+          if (!deferredBoardOpsAttached && deferredBoardOps.length > 0) deferredBoardOpsAttached = true
+        }
+      }
       actionBadges.push(relayGate.badge || '🔒 权限禁调工作流')
       relayResults.push({ ok: false, target: targetName, deniedByMode: true, error: relayGate.error })
       appendChiefAuditLog(rootId, {
@@ -242,7 +355,7 @@ export async function applyChiefAskPostActions({
       continue
     }
 
-    if (relayGate.decision === 'require_approval') {
+    if (relayGate.decision === 'require_approval' && !(isSimpleUserDirectDispatch && (isLeadTarget || !extHarnessHit))) {
       const apr = queueChiefApproval(rootId, {
         category: isLeadTarget ? 'main_workflow' : 'subagent_workflow',
         operationLabel: isLeadTarget ? '调整主对话工作流（投递指令）' : (extHarnessHit ? '派单外部工具（独立进程）' : '调整子代理工作流（投递指令）'),
@@ -256,6 +369,7 @@ export async function applyChiefAskPostActions({
         preview: clamp(r.text, 240),
         kind: 'relay',
         capabilityScope: buildCapabilityScope({ kind: 'relay', tool: 'relay', target: targetName }),
+        ...(!deferredBoardOpsAttached && deferredBoardOps.length > 0 ? { deferredBoardOps } : {}),
         payload: {
           fromSession: rootId,
           fromLabel: 'DSH 助手 (执行请求 · 逐项授权)',
@@ -268,10 +382,14 @@ export async function applyChiefAskPostActions({
           imageBlocks,
           savedImagePaths,
           isBlankContext,
+          allowAutoEnroll: allowAutoEnrollForRelay,
         },
         by: 'chief',
       })
-      if (apr) queuedApprovals.push(apr)
+      if (apr) {
+        queuedApprovals.push(apr)
+        if (!deferredBoardOpsAttached && deferredBoardOps.length > 0) deferredBoardOpsAttached = true
+      }
       actionBadges.push(extHarnessHit ? `🛡️ 待确认外部派单 → ${extHarnessHit.label}` : `🛡️ 待确认递话 → ${isLeadTarget ? '主对话' : targetName}`)
       relayResults.push({ ok: false, pendingApproval: true, approvalId: apr && apr.id, target: targetName })
       appendChiefAuditLog(rootId, {
@@ -325,6 +443,8 @@ export async function applyChiefAskPostActions({
       taskId: r.taskId || '',
       imageBlocks,
       savedImagePaths,
+      allowAutoEnroll: allowAutoEnrollForRelay,
+      enforceExternalHarnessSetting: !userNamedExt,
     })
     if (relayProv) {
       deliv.provenance = relayProv.provenance
@@ -349,7 +469,7 @@ export async function applyChiefAskPostActions({
     relayResults.push(deliv)
     appendChiefAuditLog(rootId, {
       mode: permissionMode,
-      stage: 'executor',
+      stage: (isSimpleUserDirectDispatch && (isLeadTarget || !extHarnessHit)) ? 'simple_direct_dispatch' : 'executor',
       decision: 'executed',
       operation: isLeadTarget ? '主对话递话' : (extHarnessHit ? '外部工具派单' : '子代理递话'),
       target: String(deliv.target || targetName),
@@ -401,25 +521,19 @@ export async function applyChiefAskPostActions({
       internalArchiveOps.push(opItem)
     }
   }
+  const hasPendingRelayApproval = queuedApprovals.some(a => a && a.kind === 'relay') && !relayResults.some(r => r && r.ok)
+  const boardOpsToRun = (hasPendingRelayApproval && deferredBoardOps.length > 0) ? immediateBoardOps : rawParsedBoardOps
   const hasSystemOps = Boolean(
-    (Array.isArray(parsed.boardOps) && parsed.boardOps.length > 0)
+    boardOpsToRun.length > 0
     || internalArchiveOps.length > 0
-    || (Array.isArray(parsed.networkOps) && parsed.networkOps.length > 0)
+    || rawNetworkOps.length > 0
     || (Array.isArray(parsed.memoryChanges) && parsed.memoryChanges.length > 0)
     || rawBoundListSrc.length > 0
     || rawWallProposals.length > 0,
   )
-  const systemGate = evaluateChiefPermissionGate({
-    permissionMode,
-    hasChiefRiskAck,
-    policyPlugins,
-    opClass: 'chief_system',
-    tool: 'chief_system',
-  })
 
   let executedBoardOps = []
   let executedArchiveOps = []
-  let executedNetworkOps = []
   let executedEffortOps = []
   const pendingArchiveSuggestions = []
   const pendingEffortSuggestions = []
@@ -443,15 +557,17 @@ export async function applyChiefAskPostActions({
       by: 'chief',
     })
   } else if (hasSystemOps) {
-    executedBoardOps = applyBoardOps(deps, rootId, parsed.boardOps, { callerOrigin: 'chief_llm' })
+    executedBoardOps = applyBoardOps(deps, rootId, boardOpsToRun, { callerOrigin: 'chief_llm' })
     for (const b of executedBoardOps) actionBadges.push(b)
 
     const archiveExec = await applyArchiveOps(deps, rootId, internalArchiveOps, { input, allowPinToDesktop: false })
     executedArchiveOps = archiveExec.executed || []
     for (const a of executedArchiveOps) actionBadges.push(a)
 
-    executedNetworkOps = applyNetworkOps(rootId, parsed.networkOps, directory)
-    for (const n of executedNetworkOps) actionBadges.push(n)
+    if (!networkOpsPreExecuted) {
+      executedNetworkOps = applyNetworkOps(rootId, rawNetworkOps, directory)
+      for (const n of executedNetworkOps) actionBadges.push(n)
+    }
 
     if (executedBoardOps.length || executedArchiveOps.length || executedNetworkOps.length) {
       appendChiefAuditLog(rootId, {
@@ -669,6 +785,40 @@ export async function applyChiefAskPostActions({
   }
 
   const cleanedParsedReply = stripModelControlMarkup(stripToolCallMarkup(parsed.reply || '')).trim()
+  const hasDeliveredRelay = relayResults.some(r => r && r.ok)
+  const humanizeDeliveryErr = (raw) => {
+    const s = String(raw || '').trim()
+    if (!s) return '目标通道暂不可用'
+    if (/expected=.*actual=/i.test(s) || /agent_mismatch|identity_mismatch/i.test(s)) return '目标会话已切换，未能送达原窗口'
+    if (/ECONNREFUSED|ETIMEDOUT|fetch failed|socket hang up/i.test(s)) return '本机通道连接超时，请稍后重试'
+    return stripModelControlMarkup(stripToolCallMarkup(s)) || '目标通道暂不可用'
+  }
+  const deliveryFailuresClean = deliveryFailures.map(humanizeDeliveryErr)
+  const hasBlockedDispatch = Boolean((queuedApprovals.length > 0 || finalElevation || deliveryFailuresClean.length > 0) && !hasDeliveredRelay)
+  const isLazyLeadTurn = Boolean(lazyLeadEnforced || (interactiveResult && relayResults.length > 0 && !cleanedParsedReply))
+  const replaceWithHonestDispatchReply = Boolean(
+    isLazyLeadTurn
+    || (interactiveResult && hasBlockedDispatch && relayResults.length > 0 && REPLY_CLAIMED_SENT_RE.test(cleanedParsedReply)),
+  )
+  const taskBrief = clamp(String(input || '').replace(/\s+/g, ' ').trim(), 48)
+  const taskRef = taskBrief ? `「${taskBrief}」` : '这项任务'
+  const lazyLeadReply = replaceWithHonestDispatchReply
+    ? (relayResults.some(r => r && r.ok && !r.stagedPending)
+        ? `收到，已将${taskRef}安排给主对话开始处理，进展会实时同步在右侧。`
+        : (relayResults.some(r => r && r.stagedPending)
+            ? `收到，已整理好${taskRef}的执行说明并暂存待领；在主对话发送任意消息启动后即刻执行。`
+            : (queuedApprovals.length > 0
+                ? ((isLazyLeadTurn || interactiveResult)
+                    ? `收到，我来安排主对话处理${taskRef}。\n请在弹出的确认窗口中点击「允许本次操作」后再开始执行。`
+                    : '这项操作需要你的确认后才会派发给主对话，请在弹出的确认窗口中点击「允许本次操作」。')
+                : (finalElevation
+                    ? ((isLazyLeadTurn || interactiveResult)
+                        ? `收到，处理${taskRef}需要由主对话执行；请先在弹出的权限确认中同意升级，通过后我立刻安排开工。`
+                        : '当前权限暂不支持直接派发给主对话，请在弹出的权限确认中同意升级后再自动继续。')
+                    : (deliveryFailuresClean.length > 0
+                        ? `尝试将${taskRef}派发给主对话时受阻，指令尚未送达：${deliveryFailuresClean[0]}`
+                        : `已收到${taskRef}，正在按主对话协同流程处理。`)))))
+    : ''
   const compactOutcomeNote = forcedCompactOut
     ? (forcedCompactOut.ok
         ? (forcedCompactOut.noop
@@ -682,7 +832,7 @@ export async function applyChiefAskPostActions({
         : '')
   const voiceBlockedLipService = Boolean(
     isVoiceChat
-    && (finalElevation || queuedApprovals.length > 0 || deliveryFailures.length > 0)
+    && (finalElevation || queuedApprovals.length > 0 || deliveryFailuresClean.length > 0)
     && REPLY_CLAIMED_SENT_RE.test(cleanedParsedReply),
   )
   let honestVoiceReply = cleanedParsedReply
@@ -693,26 +843,36 @@ export async function applyChiefAskPostActions({
       honestVoiceReply = `当前为「${CHIEF_PERMISSION_META[permissionMode].level} · ${CHIEF_PERMISSION_META[permissionMode].title}」，暂不能直接向主对话发令，已为你弹出提权至「${tgtMeta.level || 'L2'} · ${tgtMeta.title || finalElevation.targetMode}」确认窗，批准后我立刻催主对话继续！`
     } else if (queuedApprovals.length > 0) {
       honestVoiceReply = `当前为「L2 · 参谋模式」，催办指令已进入逐项确认弹窗（共 ${queuedApprovals.length} 项），点「允许本次操作」后我立刻发给主对话！`
-    } else if (deliveryFailures.length > 0) {
-      honestVoiceReply = `主对话通道暂时受阻，催办指令尚未送达：${deliveryFailures[0]}`
+    } else if (deliveryFailuresClean.length > 0) {
+      honestVoiceReply = `主对话通道暂时受阻，催办指令尚未送达：${deliveryFailuresClean[0]}`
     }
-  } else {
-    for (const failMsg of [...new Set(deliveryFailures)]) {
+  } else if (!replaceWithHonestDispatchReply) {
+    for (const failMsg of [...new Set(deliveryFailuresClean)]) {
       permissionStatusNotes.push(`- 【⚠️ 主对话通道受阻】${failMsg}`)
     }
     const blockedRelays = relayResults.filter(r => r && (r.blockedBySafetyGuard || r.deniedByMode))
     for (const br of blockedRelays) {
-      permissionStatusNotes.push(`- 【派单未发出 · 拦截回执】发往 @${br.target || 'lead'} 的工作流递话已被安全/权限策略拦截，实际并未送达（${br.error || '受控拦截'}）。`)
+      permissionStatusNotes.push(`- 【派单未发出 · 拦截回执】发往 @${br.target || 'lead'} 的工作流递话已被安全/权限策略拦截，实际并未送达（${humanizeDeliveryErr(br.error || '受控拦截')}）。`)
     }
     if (queuedApprovals.length > 0 && !/操作授权|允许本次操作/.test(cleanedParsedReply)) {
-      permissionStatusNotes.push(`- 【🛡️ 待逐项确认】已为您弹出「操作授权请求」弹窗（共 ${queuedApprovals.length} 项受控操作），点击「允许本次操作」后才会实际执行。`)
+      if (interactiveResult) {
+        permissionStatusNotes.push('请在弹出的确认窗口中点击「允许本次操作」后再开始执行。')
+      } else {
+        permissionStatusNotes.push(`- 【🛡️ 待逐项确认】已为您弹出「操作授权请求」弹窗（共 ${queuedApprovals.length} 项受控操作），点击「允许本次操作」后才会实际执行。`)
+      }
     }
-    if (finalElevation && !/提权/.test(cleanedParsedReply)) {
-      const tgtMeta = CHIEF_PERMISSION_META[finalElevation.targetMode] || {}
-      permissionStatusNotes.push(`- 【🔐 已申请提权】当前为「${CHIEF_PERMISSION_META[permissionMode].level} · ${CHIEF_PERMISSION_META[permissionMode].title}」，已向您发起提权至「${tgtMeta.level || ''} · ${tgtMeta.title || finalElevation.targetMode}」的申请弹窗。`)
+    if (finalElevation && !/提权|权限确认/.test(cleanedParsedReply)) {
+      if (interactiveResult) {
+        permissionStatusNotes.push('请在弹出的权限确认中同意升级，通过后我会继续安排执行。')
+      } else {
+        const tgtMeta = CHIEF_PERMISSION_META[finalElevation.targetMode] || {}
+        permissionStatusNotes.push(`- 【🔐 已申请提权】当前为「${CHIEF_PERMISSION_META[permissionMode].level} · ${CHIEF_PERMISSION_META[permissionMode].title}」，已向您发起提权至「${tgtMeta.level || ''} · ${tgtMeta.title || finalElevation.targetMode}」的申请弹窗。`)
+      }
     }
   }
-  const baseParsedReply = honestVoiceReply || buildSmartFallbackReply({ input, board, liveDigest, directory, facts: numberedFacts, mailbox: view.mailbox, conciseBrief: isConciseBrief }) || '- 【已执行】已按你的吩咐安排妥当。'
+  const baseParsedReply = replaceWithHonestDispatchReply
+    ? lazyLeadReply
+    : (honestVoiceReply || buildSmartFallbackReply({ input, board, liveDigest, directory, facts: numberedFacts, mailbox: view.mailbox, conciseBrief: isConciseBrief }) || '- 【已执行】已按你的吩咐安排妥当。')
   const combinedParsedReply = [
     compactOutcomeNote,
     baseParsedReply,
@@ -980,6 +1140,8 @@ export async function applyChiefAskPostActions({
       memoryRecall: extMem && extMem.recallMeta ? extMem.recallMeta : null,
       moodBadge: extMem && extMem.moodBadge ? extMem.moodBadge : null,
       forceReceipt: mainTurnIsReceipt,
+      lazyLeadDispatch: Boolean(lazyLeadEnforced || (interactiveResult && relayResults.length > 0)),
+      preparedRelays: preparedBlockedRelays,
     }, rws)
   })
   if (appliedFacts.length > 0) {

@@ -54,7 +54,7 @@ function isTailNotice(line) {
 
 function tagged(board, tag) {
   const needle = String(tag).toLowerCase()
-  return (board.notes || []).filter(note => (note.tags || []).some(item => String(item).toLowerCase() === needle))
+  return (board.notes || []).filter(note => note && !note.shared && (note.tags || []).some(item => String(item).toLowerCase() === needle))
 }
 
 /**
@@ -102,8 +102,9 @@ export function renderHandoff(board, boundaries, budget = 5200, viewer = '', ext
     const decisions = tagged(b, 'decision')
     const evidence = done.filter(task => task.evidence)
 
+    const ownObjective = (b.inherited && b.inherited.objective) ? '' : (b.objective || '')
     const head = []
-    head.push('# 交接单 · ' + (clip(b.objective, 48) || '（未写目标）'))
+    head.push('# 交接单 · ' + (clip(ownObjective, 48) || '（未写目标）'))
     // 落款说的是「谁把这张单子渲染出来的」，不是「谁上次盖过章」。
     // 旧写法读 b.handoff.session：没盖过章就打成「会话 —」，盖过章就把上一个
     // 交班的人当成生成者——两种都在骗读者。生成者只有调用方知道，所以从参数进来。
@@ -119,8 +120,8 @@ export function renderHandoff(board, boundaries, budget = 5200, viewer = '', ext
     }
     head.push('')
     head.push('## 一句话')
-    head.push(clip(b.objective, 300) || '（板上没有写目标：先补一句再动手）')
-    if (b.objectiveBy) head.push('（由' + ownerName(b.objectiveBy) + ' 于 ' + stamp(b.objectiveAt) + ' 设定）')
+    head.push(clip(ownObjective, 300) || '（板上没有写目标：先补一句再动手）')
+    if (ownObjective && b.objectiveBy) head.push('（由' + ownerName(b.objectiveBy) + ' 于 ' + stamp(b.objectiveAt) + ' 设定）')
     head.push('')
 
     // 「别做的事」是这张单子的底线：读者即使只读了最后几行，也必须看见这四条。

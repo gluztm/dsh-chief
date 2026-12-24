@@ -45,7 +45,8 @@ export const CSS_SKINS_SURFACES = `
    * ======================================================================== */
 
   .dnb-diy-modal {
-    max-width: 470px;
+    width: min(100%, 720px);
+    max-width: min(760px, calc(100% - 24px));
     gap: 11px;
   }
   .dnb-diy-tabs {
@@ -199,6 +200,9 @@ export const CSS_SKINS_SURFACES = `
     background: var(--dnb-accent-soft);
   }
   .dnb-diy-preview {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
     border: 1px solid var(--dnb-border-strong);
     background-color: var(--dnb-skin-bg);
     background-image: var(--dnb-skin-ambient, none);

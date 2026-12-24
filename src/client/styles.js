@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * src/client/styles.js — DSH Chief 客户端样式总装配门面与 <Style /> 注入器
  *
@@ -51,7 +52,7 @@ const STYLE_SHEETS = [
   CSS_SKINS,
 ]
 
-const RESOLVED_CSS = expandLightThemeSelectors(STYLE_SHEETS.join('\n'))
+const RESOLVED_CSS = '@layer dsh-base, dsh-v3, dsh-v3-pages, dsh-v3-tactile;\n@layer dsh-base {\n' + expandLightThemeSelectors(STYLE_SHEETS.join('\n')) + '\n}'
 
 export const Style = (typeof React.memo === 'function' ? React.memo : (fn) => fn)(function Style() {
   const mountedInHead = ensureHeadStyleTag('dnb-chief-base-style', 'data-dnb', '3', RESOLVED_CSS)

@@ -115,7 +115,7 @@ export const CHAT_OPPORTUNISTIC_SUMMARY_COOLDOWN_MS = 60_000
 
 export const CHIEF_RUN_MODES = ['off', 'patrol', 'managed']
 
-export const DEFAULT_MANAGED_IDLE_TIMEOUT_MS = 15 * 60 * 1000
+export const DEFAULT_MANAGED_IDLE_TIMEOUT_MS = 60 * 60 * 1000
 
 export const CHIEF_THINKING_EFFORTS = ['auto', 'off', 'low', 'medium', 'high', 'xhigh']
 
@@ -701,6 +701,7 @@ export function normalizePendingApproval(raw) {
     payload,
     payloadHash,
     capabilityScope,
+    deferredBoardOps: Array.isArray(raw.deferredBoardOps) ? raw.deferredBoardOps.filter(op => op && typeof op === 'object').slice(0, 12) : [],
     taskId,
     epoch: Math.max(1, Number(raw.epoch) || 1),
     resumeTaskId: taskId,
@@ -788,6 +789,22 @@ export function normalizeTaskLedgerEntry(raw) {
   const completedActions = Array.isArray(rawCompleted)
     ? rawCompleted.map(x => clamp(x, 220)).filter(Boolean).slice(-12)
     : []
+  const rawPreparedRelays = Array.isArray(spec.preparedRelays) ? spec.preparedRelays : raw.preparedRelays
+  const preparedRelays = Array.isArray(rawPreparedRelays)
+    ? rawPreparedRelays
+        .filter(r => r && typeof r === 'object' && typeof r.text === 'string' && r.text.trim())
+        .slice(0, 4)
+        .map(r => ({
+          target: clamp(r.target || 'lead', 64) || 'lead',
+          subject: clamp(r.subject || '', 160),
+          text: clamp(r.text, 4000),
+          mode: ['steer', 'followup', 'silent'].includes(r.mode) ? r.mode : 'steer',
+          isBlankContext: Boolean(r.isBlankContext),
+          ...(Array.isArray(r.deferredBoardOps) && r.deferredBoardOps.length > 0
+            ? { deferredBoardOps: r.deferredBoardOps.slice(0, 12) }
+            : {}),
+        }))
+    : []
   const retryCount = Math.max(0, Math.min(4, Math.round(Number(raw.retryCount !== undefined ? raw.retryCount : raw.resumeDepth) || 0)))
   const capabilityScope = raw.capabilityScope && typeof raw.capabilityScope === 'object' ? raw.capabilityScope : null
   const payloadHash = typeof raw.payloadHash === 'string' ? raw.payloadHash.trim() : ''
@@ -804,6 +821,8 @@ export function normalizeTaskLedgerEntry(raw) {
       forcedMode,
       savedImagePaths,
       completedActions,
+      ...(spec.lazyLeadDispatch || raw.lazyLeadDispatch ? { lazyLeadDispatch: true } : {}),
+      ...(preparedRelays.length > 0 ? { preparedRelays } : {}),
     },
     originalText,
     forcedTarget,
@@ -874,6 +893,7 @@ export function emptyWorkspace() {
     auditLog: [],
     facts: [],
     narrative: { hash: '', text: '', at: 0, byModel: '', clusterSig: '', formatRev: '', conciseBrief: false },
+    lastConclusion: null,
     suggestions: [],
     advisorConsults: [],
     advisorHolds: [],
@@ -894,6 +914,8 @@ export function emptyWorkspace() {
       cooldownUntil: 0,
       circuitBroken: false,
       circuitReason: '',
+      circuitKind: '',
+      circuitDetail: '',
       hazardAlert: null,
       lastGoalAchievedSig: '',
       autoPilotStartedAt: 0,
@@ -1220,10 +1242,30 @@ export function normalizeWorkspace(raw) {
       const imageCount = Math.max(0, Math.round(Number(item.imageCount) || 0))
       const kind = item.kind === 'receipt'
         ? 'receipt'
-        : (item.kind === 'qa' ? 'qa' : (item.kind === 'chatter' ? 'chatter' : (item.kind === 'consult' ? 'consult' : '')))
+        : (item.kind === 'qa'
+            ? 'qa'
+            : (item.kind === 'chatter'
+                ? 'chatter'
+                : (item.kind === 'consult'
+                    ? 'consult'
+                    : (item.kind === 'completion' ? 'completion' : ''))))
       const resumeTaskId = item.resumeTaskId ? String(item.resumeTaskId) : ''
+      const internalChannel = item.internalChannel ? clamp(item.internalChannel, 40) : ''
+      const fromRole = item.fromRole ? clamp(item.fromRole, 60) : ''
+      const toRole = item.toRole ? clamp(item.toRole, 60) : ''
+      const inquiryId = item.inquiryId ? clamp(item.inquiryId, 120) : ''
+      const receiptEvent = item.receiptEvent && typeof item.receiptEvent === 'object' && !Array.isArray(item.receiptEvent)
+        ? { ...item.receiptEvent }
+        : null
       const thinkingEffort = typeof item.thinkingEffort === 'string' && item.thinkingEffort ? item.thinkingEffort : ''
       const thinkingEffortMode = item.thinkingEffortMode === 'auto' || item.thinkingEffortMode === 'manual' ? item.thinkingEffortMode : ''
+      const delivered = item.delivered && typeof item.delivered === 'object' && typeof item.delivered.id === 'string' && item.delivered.id.trim()
+        ? {
+            id: clamp(item.delivered.id, 120),
+            version: Math.max(1, Math.round(Number(item.delivered.version) || 1)),
+            title: clamp(item.delivered.title || '', 80),
+          }
+        : null
       return {
         id: String(item.id || nextId('chat')),
         role: item.role === 'user' ? 'user' : 'chief',
@@ -1231,9 +1273,17 @@ export function normalizeWorkspace(raw) {
         target: item.target ? String(item.target) : '',
         ...(kind ? { kind } : {}),
         ...(resumeTaskId ? { resumeTaskId } : {}),
+        ...(internalChannel ? { internalChannel } : {}),
+        ...(fromRole ? { fromRole } : {}),
+        ...(toRole ? { toRole } : {}),
+        ...(inquiryId ? { inquiryId } : {}),
+        ...(receiptEvent ? { receiptEvent } : {}),
         ...(thinkingEffort ? { thinkingEffort } : {}),
         ...(thinkingEffortMode ? { thinkingEffortMode } : {}),
+        ...(delivered ? { delivered } : {}),
         ...(item.isOneStopReport ? { isOneStopReport: true } : {}),
+        ...(item.memoryRecall && typeof item.memoryRecall === 'object' ? { memoryRecall: item.memoryRecall } : {}),
+        ...(item.moodBadge ? { moodBadge: clamp(item.moodBadge, 48) } : {}),
         ...(imageCount > 0 ? { imageCount } : {}),
         actions: Array.isArray(item.actions) ? item.actions.slice(0, 8) : [],
         at: Number(item.at) || Date.now(),
@@ -1265,6 +1315,8 @@ export function normalizeWorkspace(raw) {
     cooldownUntil: Math.max(0, Number(rg.cooldownUntil) || 0),
     circuitBroken: Boolean(rg.circuitBroken),
     circuitReason: String(rg.circuitReason || ''),
+    circuitKind: ['blocker', 'hazard', 'circuit'].includes(String(rg.circuitKind || '')) ? String(rg.circuitKind) : '',
+    circuitDetail: String(rg.circuitDetail || '').slice(0, 420),
     hazardAlert: rg.hazardAlert && typeof rg.hazardAlert === 'object' && (rg.hazardAlert.reason || rg.hazardAlert.title)
       ? {
           id: String(rg.hazardAlert.id || ''),
@@ -1276,6 +1328,7 @@ export function normalizeWorkspace(raw) {
         }
       : null,
     lastGoalAchievedSig: String(rg.lastGoalAchievedSig || ''),
+    lastCompletionChatStamp: String(rg.lastCompletionChatStamp || ''),
     autoPilotStartedAt: Math.max(0, Number(rg.autoPilotStartedAt) || 0),
     autoPilotHadTurn: Boolean(rg.autoPilotHadTurn),
     managedStartedAt: Math.max(0, Number(rg.managedStartedAt) || Number(rg.autoPilotStartedAt) || 0),
@@ -1291,6 +1344,9 @@ export function normalizeWorkspace(raw) {
         }
       : null,
   }
+  base.lastConclusion = src.lastConclusion && typeof src.lastConclusion === 'object' && !Array.isArray(src.lastConclusion) && src.lastConclusion.summary
+    ? { ...src.lastConclusion }
+    : null
   base.chiefRiskAck = normalizeChiefRiskAck(src.chiefRiskAck)
   base.pendingApprovals = (Array.isArray(src.pendingApprovals) ? src.pendingApprovals : [])
     .map(normalizePendingApproval)
@@ -1351,6 +1407,10 @@ export function normalizeWorkspace(raw) {
       managedIdleTimeoutMs,
       ...(typeof src.config.notifyEnabled === 'boolean' ? { notifyEnabled: src.config.notifyEnabled } : {}),
       ...(typeof src.config.notifySound === 'boolean' ? { notifySound: src.config.notifySound } : {}),
+      ...(typeof src.config.waitingReminderEnabled === 'boolean' ? { waitingReminderEnabled: src.config.waitingReminderEnabled } : {}),
+      ...(src.config.waitingTimeoutMin !== undefined && Number.isFinite(Number(src.config.waitingTimeoutMin))
+        ? { waitingTimeoutMin: Math.min(60, Math.max(1, Math.round(Number(src.config.waitingTimeoutMin)))) }
+        : {}),
       ...(typeof src.config.uiLang === 'string' ? { uiLang: normalizeUiLang(src.config.uiLang) } : {}),
       ...(src.config.managedBudgetMaxCalls !== undefined ? { managedBudgetMaxCalls: normalizeManagedBudgetCalls(src.config.managedBudgetMaxCalls) } : {}),
       ...(src.config.managedBudgetMaxTokens !== undefined ? { managedBudgetMaxTokens: normalizeManagedBudgetTokens(src.config.managedBudgetMaxTokens) } : {}),
@@ -1623,8 +1683,8 @@ export function resolveWorkspaceConfig(state, sessionId = '') {
 
 export const DEFAULT_TACTICAL_MODES = {
   intervention: false,
-  autoCompact: false,
-  smartCompact: false,
+  autoCompact: true,
+  smartCompact: true,
   compactThresholdMode: 'pct',
   compactThresholdPct: 80,
   compactThresholdTokens: 64_000,
@@ -1633,9 +1693,13 @@ export const DEFAULT_TACTICAL_MODES = {
   redlineSentinel: false,
   conciseBrief: false,
   safetyGuardEnabled: true,
+  cleanIntermediateArtifacts: true,
+  advisorReviewEnabled: true,
+  autoExternalHarness: false,
+  multiSessionCollab: false,
   maxInterventionTurns: 10,
   coldResumeEnabled: true,
-  coldResumeAutoSilent: false,
+  coldResumeAutoSilent: true,
   coldCacheTtlMin: 60,
   coldResumeMinTokens: 60_000,
   subagentAutoRetireEnabled: true,
@@ -1644,6 +1708,8 @@ export const DEFAULT_TACTICAL_MODES = {
 
 export function normalizeTacticalModes(raw) {
   const src = raw && typeof raw === 'object' ? raw : {}
+  const autoCompact = src.autoCompact !== false
+  const smartCompact = autoCompact ? (src.smartCompact !== false) : false
   const pct = Math.round(Number(src.compactThresholdPct) || DEFAULT_TACTICAL_MODES.compactThresholdPct)
   const mode = src.compactThresholdMode === 'tokens' ? 'tokens' : 'pct'
   const rawTokens = Math.round(Number(src.compactThresholdTokens) || DEFAULT_TACTICAL_MODES.compactThresholdTokens)
@@ -1661,8 +1727,8 @@ export function normalizeTacticalModes(raw) {
   const subagentRetireAfterMin = Math.min(1440, Math.max(5, Math.round(Number(src.subagentRetireAfterMin) || DEFAULT_TACTICAL_MODES.subagentRetireAfterMin)))
   return {
     intervention: Boolean(src.intervention),
-    autoCompact: Boolean(src.autoCompact),
-    smartCompact: Boolean(src.smartCompact),
+    autoCompact,
+    smartCompact,
     compactThresholdMode: mode,
     compactThresholdPct: Math.min(COMPACT_THRESHOLD_MAX_PCT, Math.max(COMPACT_THRESHOLD_MIN_PCT, pct)),
     compactThresholdTokens,
@@ -1671,9 +1737,13 @@ export function normalizeTacticalModes(raw) {
     redlineSentinel: Boolean(src.redlineSentinel),
     conciseBrief: Boolean(src.conciseBrief),
     safetyGuardEnabled: src.safetyGuardEnabled !== false,
+    cleanIntermediateArtifacts: src.cleanIntermediateArtifacts !== false,
+    advisorReviewEnabled: src.advisorReviewEnabled !== false,
+    autoExternalHarness: Boolean(src.autoExternalHarness),
+    multiSessionCollab: Boolean(src.multiSessionCollab),
     maxInterventionTurns: parsedTurns,
     coldResumeEnabled: src.coldResumeEnabled !== false,
-    coldResumeAutoSilent: Boolean(src.coldResumeAutoSilent),
+    coldResumeAutoSilent: src.coldResumeAutoSilent !== false,
     coldCacheTtlMin,
     coldResumeMinTokens,
     subagentAutoRetireEnabled: src.subagentAutoRetireEnabled !== false,

@@ -17,17 +17,19 @@ export const CSS_MODALS = `
   .dnb-modal-backdrop {
     position: absolute;
     inset: 0;
-    z-index: 80;
+    z-index: 400;
     background: rgba(0, 0, 0, 0.46);
     backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 12px;
+    padding: 20px;
   }
   .dnb-modal-card {
-    width: 100%;
+    width: min(100%, 520px);
+    max-width: min(540px, calc(100% - 24px));
     max-height: 92%;
+    margin: 0 auto;
     overflow-y: auto;
     border-radius: 12px;
     background: var(--dnb-elevated);
@@ -73,7 +75,9 @@ export const CSS_MODALS = `
   .dnb-tactical-pop {
     position: absolute;
     left: 12px;
-    right: calc(12px + var(--dnb-safe-right, 0px));
+    right: auto;
+    width: min(440px, calc(100% - 24px - var(--dnb-safe-right, 0px)));
+    max-width: calc(100% - 24px);
     bottom: calc(100% + 6px);
     z-index: 65;
     border-radius: 12px;
@@ -468,7 +472,9 @@ export const CSS_MODALS = `
   .dnb-perm-pop {
     position: absolute;
     left: 12px;
-    right: calc(12px + var(--dnb-safe-right, 0px));
+    right: auto;
+    width: min(480px, calc(100% - 24px - var(--dnb-safe-right, 0px)));
+    max-width: calc(100% - 24px);
     bottom: calc(100% + 6px);
     max-height: min(72vh, 560px);
     overflow-y: auto;
@@ -646,7 +652,9 @@ export const CSS_MODALS = `
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin: 0 12px 8px;
+    width: calc(100% - 24px);
+    max-width: min(860px, calc(100% - 24px));
+    margin: 0 auto 8px;
     max-height: 235px;
     overflow-y: auto;
     flex-shrink: 0;

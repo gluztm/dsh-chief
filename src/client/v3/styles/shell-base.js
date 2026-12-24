@@ -101,22 +101,22 @@ export const CSS_CUI_SHELL_BASE = `
     --dnb-canvas-float-text: #ECF1F8;
     --dnb-canvas-3d-bg: radial-gradient(circle at 50% 48%, #070b14 0%, #03050a 64%, #010205 100%);
 
-    font-family: var(--cui-font-sans) !important;
+    font-family: var(--cui-font-sans);
     font-weight: 400;
     letter-spacing: 0.014em;
-    background: var(--cui-panel) !important;
-    background-image: none !important;
+    background: var(--cui-panel);
+    background-image: none;
     backdrop-filter: none !important;
-    color: var(--cui-text) !important;
-    border-color: var(--cui-border-strong) !important;
-    border-radius: var(--cui-radius) !important;
-    box-shadow: ${CUI_DARK.shadow} !important;
+    color: var(--cui-text);
+    border-color: var(--cui-border-strong);
+    border-radius: var(--cui-radius);
+    box-shadow: ${CUI_DARK.shadow};
   }
 
   .dnb-panel.cui-v3-host.dnb-main {
     border-radius: 0 !important;
-    box-shadow: none !important;
-    border: none !important;
+    box-shadow: none;
+    border: none;
   }
 
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host {
@@ -174,7 +174,7 @@ export const CSS_CUI_SHELL_BASE = `
     --dnb-canvas-float-border: rgba(30, 99, 230, 0.24);
     --dnb-canvas-float-text: #121E33;
     --dnb-canvas-3d-bg: radial-gradient(circle at 50% 48%, #070b14 0%, #03050a 64%, #010205 100%);
-    box-shadow: ${CUI_LIGHT.shadow} !important;
+    box-shadow: ${CUI_LIGHT.shadow};
   }
 
   /* ------------------------------------------------ Root Workbench Shell */
@@ -330,7 +330,7 @@ export const CSS_CUI_SHELL_BASE = `
     gap: 7px;
   }
   .cui-topbar svg {
-    vertical-align: 0 !important;
+    vertical-align: 0;
   }
   .cui-style-pill {
     display: inline-flex;
@@ -519,18 +519,32 @@ export const CSS_CUI_SHELL_BASE = `
     min-width: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 10px 12px 64px;
+    padding: 10px 12px 80px;
   }
   .cui-stage::-webkit-scrollbar {
-    width: 5px;
-    height: 5px;
+    width: 4px;
+    height: 4px;
   }
-  .cui-stage::-webkit-scrollbar-track {
+  .cui-stage::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  .cui-stage::-webkit-scrollbar-track,
+  .cui-stage::-webkit-scrollbar-corner {
     background: transparent;
   }
   .cui-stage::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.24);
-    border-radius: 3px;
+    background: transparent;
+    border-radius: 999px;
+  }
+  .cui-stage:hover::-webkit-scrollbar-thumb,
+  .cui-stage[data-cui-scrolling="1"]::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--cui-muted) 38%, transparent);
+  }
+  .cui-stage::-webkit-scrollbar-thumb:hover,
+  .cui-stage::-webkit-scrollbar-thumb:active {
+    background: color-mix(in srgb, var(--cui-accent) 56%, var(--cui-muted));
   }
 
   /* Banners & Popovers */
@@ -1024,8 +1038,8 @@ export const CSS_CUI_SHELL_BASE = `
 
   /* ------------------------------------------------ DSH Shell Unification for Embedded Views & Modals */
   .cui-root .dnb-view {
-    padding: 0 !important;
-    font-family: var(--cui-font-sans) !important;
+    padding: 0;
+    font-family: var(--cui-font-sans);
   }
   .cui-root .dnb-card,
   .cui-root .dnb-group,
@@ -1036,59 +1050,66 @@ export const CSS_CUI_SHELL_BASE = `
   .cui-root .dnb-extmem-studio-head,
   .cui-root .dnb-drawer-box,
   .cui-root .dnb-settings-bar {
-    background: var(--cui-card) !important;
-    background-image: none !important;
-    border-color: var(--cui-border) !important;
-    border-radius: var(--cui-card-radius) !important;
-    box-shadow: var(--cui-bevel) !important;
+    background: var(--cui-card);
+    background-image: none;
+    border-color: var(--cui-border);
+    border-radius: var(--cui-card-radius);
+    box-shadow: var(--cui-bevel);
   }
   .cui-root .dnb-input,
+  .cui-root .dnb-select {
+    background: var(--cui-well);
+    border-color: var(--cui-border);
+    border-radius: var(--cui-btn-radius);
+    box-shadow: var(--cui-well-shadow);
+    color: var(--cui-text);
+    font-family: var(--cui-font-sans);
+  }
   .cui-root .dnb-textarea,
-  .cui-root .dnb-select,
   .cui-root .dnb-points-sheet,
   .cui-root .dnb-subpoint-detail {
-    background: var(--cui-well) !important;
-    border-color: var(--cui-border) !important;
-    border-radius: var(--cui-btn-radius) !important;
-    box-shadow: var(--cui-well-shadow) !important;
-    color: var(--cui-text) !important;
-    font-family: var(--cui-font-sans) !important;
+    background: var(--cui-well);
+    border-color: var(--cui-border);
+    border-radius: min(var(--cui-card-radius, 10px), 10px);
+    box-shadow: var(--cui-well-shadow);
+    color: var(--cui-text);
+    font-family: var(--cui-font-sans);
   }
   .cui-root .dnb-pill,
   .cui-root .dnb-mini-btn,
   .cui-root .dnb-primary-btn,
   .cui-root .dnb-seg-btn {
-    border-radius: var(--cui-btn-radius) !important;
-    font-family: var(--cui-font-sans) !important;
+    border-radius: var(--cui-btn-radius);
+    font-family: var(--cui-font-sans);
   }
   .cui-root .dnb-primary-btn {
-    background: linear-gradient(180deg, var(--cui-accent-hi) 0%, var(--cui-accent) 100%) !important;
-    border-color: var(--cui-accent) !important;
-    color: #FFFFFF !important;
+    background: linear-gradient(180deg, var(--cui-accent-hi) 0%, var(--cui-accent) 100%);
+    border-color: var(--cui-accent);
+    color: #FFFFFF;
   }
   .dnb-panel.cui-v3-host .dnb-composer {
-    background: var(--cui-card) !important;
-    border-top: 1px solid var(--cui-border) !important;
+    background: var(--cui-card);
+    border-top: 1px solid var(--cui-border);
     border-radius: 0 !important;
-    font-family: var(--cui-font-sans) !important;
+    font-family: var(--cui-font-sans);
   }
   .dnb-panel.cui-v3-host .dnb-composer-box {
-    border-radius: 10px !important;
-    font-family: var(--cui-font-sans) !important;
+    border-radius: 10px;
+    font-family: var(--cui-font-sans);
   }
   .dnb-panel.cui-v3-host .dnb-sec-shell {
-    border-radius: 12px !important;
+    border-radius: 12px;
   }
   .dnb-panel.cui-v3-host .dnb-sec-input {
-    border-radius: 4px !important;
-    font-family: var(--cui-font-sans) !important;
+    border-radius: 4px;
+    font-family: var(--cui-font-sans);
   }
   .dnb-panel.cui-v3-host .dnb-modal-card {
-    background: var(--cui-card) !important;
-    border: 1px solid var(--cui-border-strong) !important;
-    border-radius: var(--cui-radius) !important;
-    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58), var(--cui-bevel) !important;
-    font-family: var(--cui-font-sans) !important;
+    background: var(--cui-card);
+    border: 1px solid var(--cui-border-strong);
+    border-radius: var(--cui-radius);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58), var(--cui-bevel);
+    font-family: var(--cui-font-sans);
   }
   .dnb-panel.cui-v3-host .dnb-theme-diy-embedded > :last-child {
     padding-right: calc(8px + var(--dnb-safe-right, 0px));

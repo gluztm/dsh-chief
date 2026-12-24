@@ -52,6 +52,65 @@ export function createBoardStore(deps) {
     } catch {}
   }
 
+  function clearPendingForSession(rootId) {
+    const clean = String(rootId || '').trim()
+    if (!clean || clean === 'global') return false
+    const pending = readPending()
+    if (!pending) return false
+    const pendingSid = String(pending.session || '').trim()
+    const pendingRoot = pendingSid ? (resolveRootSessionId(pendingSid) || pendingSid) : ''
+    if (pendingSid === clean || pendingRoot === clean) {
+      clearPending()
+      return true
+    }
+    return false
+  }
+
+  function resetSessionBoardScratch(rootId, { clearObjective = true, preserveBounds = true } = {}) {
+    const clean = String(rootId || '').trim()
+    if (!clean || clean === 'global') return { ok: false, cleared: false }
+    const file = boardFileFor(clean)
+    if (!file || !fs.existsSync(file)) return { ok: true, cleared: false }
+    return withBoardLock(file, () => {
+      const board = loadBoard(file)
+      const cursor = board.cursor && typeof board.cursor === 'object' ? board.cursor : {}
+      const hasObjective = Boolean(clearObjective && str(board.objective, ''))
+      const hasScratch = Boolean(
+        (Array.isArray(board.tasks) && board.tasks.length > 0)
+        || (Array.isArray(board.plan) && board.plan.length > 0)
+        || (Array.isArray(board.notes) && board.notes.length > 0)
+        || (Array.isArray(board.log) && board.log.length > 0)
+        || Boolean(board.goalApproval)
+        || Boolean(str(cursor.step, '') || str(cursor.next, '') || str(cursor.blocked, ''))
+        || hasObjective,
+      )
+      if (!hasScratch) return { ok: true, cleared: false }
+      const fresh = emptyBoard()
+      board.tasks = []
+      board.plan = []
+      board.notes = []
+      board.log = []
+      board.goalApproval = null
+      board.cursor = fresh.cursor
+      if (clearObjective) {
+        const clearedAt = nowMs()
+        board.objective = ''
+        board.objectiveBy = ''
+        board.objectiveAt = clearedAt
+        board.objectiveUpdatedAt = clearedAt
+      }
+      if (!preserveBounds) {
+        board.bounds = fresh.bounds
+        board.pausedBounds = fresh.pausedBounds
+      }
+      if (!board.handoff || !board.handoff.pinned) {
+        board.handoff = fresh.handoff
+      }
+      saveBoard(board, file)
+      return { ok: true, cleared: true }
+    })
+  }
+
   function pendingDeployFile() {
     return path.join(path.dirname(boardFile()), 'pending-chief-deploy.json')
   }
@@ -438,6 +497,8 @@ export function createBoardStore(deps) {
     readPending,
     writePending,
     clearPending,
+    clearPendingForSession,
+    resetSessionBoardScratch,
     pendingDeployFile,
     readPendingDeploy,
     writePendingDeploy,

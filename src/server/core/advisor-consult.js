@@ -133,6 +133,7 @@ function sanitizeActiveConsult(entry) {
   const now = Date.now()
   return {
     id: entry.id,
+    source: entry.source,
     turn: entry.turn || 0,
     stage: entry.stage || 'general',
     stageLabel: entry.stageLabel || '通用复核',
@@ -154,6 +155,7 @@ export function getAdvisorConsultState(rootSessionId = '') {
       enabled: false,
       advisorEnabled: true,
       advisorDisabled: false,
+      advisorReviewEnabled: true,
       advisorEffectiveEnabled: false,
       modelRef: '',
       advisorModelRef: '',
@@ -188,16 +190,34 @@ export function getAdvisorConsultState(rootSessionId = '') {
     enabled,
     advisorEnabled: cfg.advisorEnabled !== false,
     advisorDisabled: Boolean(cfg.advisorDisabled),
-    advisorEffectiveEnabled: Boolean(enabled && cfg.advisorEffectiveEnabled),
+    advisorReviewEnabled: !(cfg.tacticalModes && cfg.tacticalModes.advisorReviewEnabled === false),
+    advisorEffectiveEnabled: Boolean(enabled && cfg.advisorEffectiveEnabled && !(cfg.tacticalModes && cfg.tacticalModes.advisorReviewEnabled === false)),
     modelRef: cfg.modelRef || '',
     advisorModelRef: cfg.advisorModelRef || '',
     advisorThinkingEffort: cfg.advisorThinkingEffort || '',
     advisorContextTier: cfg.advisorContextTier || 'standard',
     advisorVision: cfg.advisorVision !== false,
-    active: enabled ? sanitizeActiveConsult(activeConsults.get(rootId)) : null,
+    active: enabled ? sanitizeActiveConsult(pruneStaleActiveConsult(rootId)) : null,
     history,
     holds,
   }
+}
+
+function pruneStaleActiveConsult(rootId) {
+  const entry = activeConsults.get(rootId)
+  if (!entry) return null
+  const maxAgeMs = Math.max(Number(entry.timeoutMs) || ADVISOR_CONSULT_TIMEOUT_MS, ADVISOR_CONSULT_TIMEOUT_MS) + 15000
+  if (Date.now() - (Number(entry.startedAt) || 0) > maxAgeMs) {
+    try { entry.controller.abort('stale_timeout') } catch {}
+    activeConsults.delete(rootId)
+    emitChiefLifecycleEvent('chief:advisor-state', {
+      sessionId: rootId,
+      state: 'idle',
+      consultId: entry.id,
+    })
+    return null
+  }
+  return entry
 }
 
 export function cancelActiveAdvisorConsult(rootSessionId = '', reason = 'user_cancelled') {
@@ -210,6 +230,14 @@ export function cancelActiveAdvisorConsult(rootSessionId = '', reason = 'user_ca
   try {
     entry.controller.abort(cleanReason)
   } catch {}
+  if (activeConsults.get(rootId)?.id === entry.id) {
+    activeConsults.delete(rootId)
+    emitChiefLifecycleEvent('chief:advisor-state', {
+      sessionId: rootId,
+      state: 'idle',
+      consultId: entry.id,
+    })
+  }
   return {
     ok: true,
     cancelled: true,
@@ -313,6 +341,18 @@ export async function consultChiefAdvisor(deps, {
       advice: '当前对话已单独选为「无（停用顾问）」，不影响其它对话。请主模型按当前实证自行判断继续。',
     })
   }
+  if (effCfg.tacticalModes && effCfg.tacticalModes.advisorReviewEnabled === false) {
+    return stripUndefinedDeep({
+      ok: true,
+      available: false,
+      skippedByUser: true,
+      disabledBy: 'review_toggle',
+      stage: cleanStage,
+      stageLabel,
+      sameAsLeadModel,
+      advice: '用户已关闭独立顾问复核（主路由与参谋正常执行），请按当前实证与本机核验直接推进。',
+    })
+  }
 
   let targetAgent = callerAgent || null
   if (!targetAgent && deps && typeof deps.findLiveCallerAgent === 'function') {
@@ -410,7 +450,7 @@ export async function consultChiefAdvisor(deps, {
   const bounds = (board && board.bounds) || { allowed: [], forbidden: [], notes: [] }
   const planSteps = Array.isArray(board && board.plan) ? board.plan : []
   const safeQuestion = clamp(scrubExternalMemoryText(String(question || '').trim()), 600)
-  const safeObjective = board && board.objective ? clamp(scrubExternalMemoryText(board.objective), 320) : ''
+  const safeObjective = board && board.objective && !(board.inherited && board.inherited.objective) ? clamp(scrubExternalMemoryText(board.objective), 320) : ''
   const safeInitial = digest && digest.initialUserPrompt ? scrubExternalMemoryText(digest.initialUserPrompt) : ''
   const safeLatest = digest && digest.latestUserPrompt ? scrubExternalMemoryText(digest.latestUserPrompt) : ''
   const safeDigestText = digest && digest.text ? clamp(scrubExternalMemoryText(digest.text), tierSpec.maxChars) : ''
@@ -489,6 +529,7 @@ export async function consultChiefAdvisor(deps, {
     try { prevActive.controller.abort('superseded') } catch {}
   }
   const activeEntry = {
+    source: by === 'chief_router' ? 'chief' : by === 'operator' ? 'operator' : rawSid === rootId ? 'lead' : 'worker',
     id: consultId,
     turn: turnNum,
     stage: cleanStage,
@@ -499,6 +540,7 @@ export async function consultChiefAdvisor(deps, {
     contextTier: tierSpec.id,
     imageCount: sendImages.length,
     startedAt,
+    timeoutMs: Number(timeoutMs) > 0 ? Math.max(1000, Math.round(Number(timeoutMs))) : ADVISOR_CONSULT_TIMEOUT_MS,
     status: 'running',
     controller,
   }
@@ -1052,7 +1094,7 @@ export async function consultChiefRouter(deps, {
   const openAdvisorInq = rawInq.filter(q => q && (q.status === 'pending' || q.status === 'delivered') && !(q.expiresAt && nowCheck > q.expiresAt) && q.channel === 'advisor')
   const stateSnapshot = {
     permissionMode: permMode,
-    objective: board && board.objective ? clamp(scrubExternalMemoryText(board.objective), 180) : '',
+    objective: board && board.objective && !(board.inherited && board.inherited.objective) ? clamp(scrubExternalMemoryText(board.objective), 180) : '',
     planTotal: Array.isArray(board && board.plan) ? board.plan.length : 0,
     tasksTotal: tasks.length,
     doingCount: doingTasks.length,
@@ -1081,7 +1123,9 @@ export async function consultChiefRouter(deps, {
   const recommendedEscalation = { shouldEscalateToAdvisor: false, hardRule: '', claimAllowed: false }
   const deadline = Date.now() + Math.min(120000, Math.max(1000, Number(timeoutMs) || 45000))
   let advisorReview = null
+  const advisorReviewOff = Boolean(effCfg.tacticalModes && effCfg.tacticalModes.advisorReviewEnabled === false)
   async function reviewOnce(reason) {
+    if (advisorReviewOff) return { status: 'skipped_by_user', advice: '用户已关闭独立顾问复核。' }
     if (held && !proof) return { status: 'awaiting_evidence', blocked: true, advice: held.reason }
     const target = task ? deps?.waitingCenter?.deliveryTarget?.(rootId, task) : null
     const key = 'router:' + createHash('sha256').update(JSON.stringify([rootId, task, target, held?.consultId, cleanIntent, reason, cleanQ, proof, field.summary, effCfg.advisorModelRef, state.workspaces?.[rootId]?.controlEpoch])).digest('hex')
@@ -1092,7 +1136,7 @@ export async function consultChiefRouter(deps, {
     const cached = routedReviews.get(key)
     if (cached && (!cached.consultId || cached.consultId === lastConsult)) return { ...await cached.promise, reused: true }
     if (cached) resetAdvisorEscalationGuard(key)
-    if (activeConsults.has(rootId)) return { status: 'busy' }
+    if (pruneStaleActiveConsult(rootId)) return { status: 'busy' }
     if (signal?.aborted || deadline <= now) return { status: 'aborted' }
     const claim = claimAdvisorEscalation(key, { fromRole: 'chief', requireEventKey: true })
     recommendedEscalation.claimAllowed = claim.allowed
@@ -1119,7 +1163,7 @@ export async function consultChiefRouter(deps, {
     }
     return result
   }
-  if (tierDecision.role === 'advisor' || held) advisorReview = await reviewOnce(held ? 'pending_evidence' : tierDecision.hardRule)
+  if (!advisorReviewOff && (tierDecision.role === 'advisor' || held)) advisorReview = await reviewOnce(held ? 'pending_evidence' : tierDecision.hardRule)
   const routerSpec = resolveEffectiveTierModel(effCfg, 'chief')
   const routerPrompt = [
     `控制面路由意图：${cleanIntent} | 当前权限档位：${permMode}`,
@@ -1149,7 +1193,7 @@ export async function consultChiefRouter(deps, {
   }
   let modelUsed = routerSpec.modelRef || ''
   let llmText = await synthesize(advisorReview)
-  if (llmText === 'REQUEST_ADVISOR' && !advisorReview) {
+  if (llmText === 'REQUEST_ADVISOR' && !advisorReview && !advisorReviewOff) {
     advisorReview = await reviewOnce('router_escalation')
     llmText = await synthesize(advisorReview)
   }

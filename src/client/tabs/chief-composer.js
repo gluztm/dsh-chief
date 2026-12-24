@@ -1,17 +1,21 @@
 /**
  * ChiefComposerBar component extracted from tabs/chief.js.
  */
+import { renderMinimalModelStrip } from '../simple/composer-minimal.js'
+import { teamIntent,syncTeam } from '../simple/team.js'
+import { sendDirectEdit, followsWork, followWork, transformTarget } from '../simple/direct-edit.js'
 import { React, h } from '../react-runtime.js'
 import { RELAY_MODES, SEC_MAX_IMAGES, STATUS_HEX, COMPACT_MODES_META } from '../constants.js'
 import { bi, chiefDisplayName, chiefShortName } from '../i18n.js'
 import { store, patch, runtimeRefs, clearQuotedTask, focusSecInput, saveUiExperienceMode } from '../store.js'
-import { normalizeCursorBlocked, normalizeMaxTurnsVal, clampTitle, shortAgentName } from '../utils.js'
+import { normalizeCursorBlocked, normalizeMaxTurnsVal, clampTitle, shortAgentName, shortModelName } from '../utils.js'
 import {
   updateSecConfig,
   applyScenarioPreset,
   ingestSecImageFiles,
   submitChiefBar,
   refresh,
+  loadChiefModels,
 } from '../api.js'
 import { stopChiefSpeech } from '../tts.js'
 import { matchChiefWakeCall } from '../voice-recorder.js'
@@ -79,7 +83,7 @@ export function suggestChiefWish(view, board) {
     candidates.push(latest.nextQuestion)
   }
   if (sec.advisorHolds?.length || view.chiefMeta?.advisorConsults?.holds?.length) {
-    candidates.push(bi('顾问还需要哪些证据？', 'What evidence does the advisor need?'))
+    candidates.push(bi('还需要补充哪些确认？', 'What still needs confirmation?'))
   }
   if (receipt?.testMutated || receipt?.status === 'failed') {
     candidates.push(bi('帮我查一下为什么没通过。', 'Why did the check fail?'))
@@ -108,21 +112,37 @@ export function suggestChiefWish(view, board) {
   return match ? input + match.slice(input.length) : ''
 }
 
-export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false }) {
+export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false, minimal = false, allowNewSession = false }) {
   const fileInputRef = React.useRef(null)
   const [composerFocused, setComposerFocused] = React.useState(false)
   const [atInputEnd, setAtInputEnd] = React.useState(false)
   const [composing, setComposing] = React.useState(false)
   const [dismissedWish, setDismissedWish] = React.useState('')
   const [composerMultiline, setComposerMultiline] = React.useState(false)
-  const [voiceMenuOpen, setVoiceMenuOpen] = React.useState(false)
   const [postureMenuOpen, setPostureMenuOpen] = React.useState(false)
   const [draftMenuOpen, setDraftMenuOpen] = React.useState(false)
   const [draftList, setDraftList] = React.useState(() => cuiComposerReadDrafts())
   React.useEffect(() => {
-    if (view && view.secPermMenuOpen) setPostureMenuOpen(false)
-  }, [Boolean(view && view.secPermMenuOpen)])
+    if (view?.secPermMenuOpen || usageOpen) setPostureMenuOpen(false)
+  }, [Boolean(view?.secPermMenuOpen), usageOpen])
+  React.useEffect(() => {
+    if (!minimal || !postureMenuOpen || typeof document === 'undefined') return undefined
+    const closePosture = e => {
+      if (e.type === 'keydown' ? e.key === 'Escape' : !e.target.closest?.('[data-cui-posture-pop],[data-cui-simple-posture-btn]')) {
+        setPostureMenuOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', closePosture)
+    document.addEventListener('keydown', closePosture)
+    return () => {
+      document.removeEventListener('pointerdown', closePosture)
+      document.removeEventListener('keydown', closePosture)
+    }
+  }, [minimal, postureMenuOpen])
+  const [,refreshDraft] = React.useState(0)
+  const nativeSizing = minimal && typeof CSS !== 'undefined' && CSS.supports?.('field-sizing','content') && typeof ResizeObserver === 'function'
   const syncComposerHeight = React.useCallback(el => {
+    if(nativeSizing)return
     if (!el || !el.style) return
     const MAX_COMPOSER_HEIGHT = 188
     el.style.height = 'auto'
@@ -132,26 +152,24 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
     el.style.overflowY = sh > MAX_COMPOSER_HEIGHT ? 'auto' : 'hidden'
     const isMulti = String(el.value || '').includes('\n') || sh > 40
     setComposerMultiline(prev => (prev === isMulti ? prev : isMulti))
-  }, [])
+  }, [nativeSizing])
+  const bindDraft=React.useCallback(el=>{
+    runtimeRefs.secInputEl=el
+    if(el)syncComposerHeight(el)
+  },[syncComposerHeight])
   React.useLayoutEffect(() => {
-    syncComposerHeight(runtimeRefs.secInputEl)
+    if(!nativeSizing)syncComposerHeight(runtimeRefs.secInputEl)
   }, [view.secInput, view.fontScale, syncComposerHeight])
   React.useEffect(() => {
     const el = runtimeRefs.secInputEl
     if (!el || typeof ResizeObserver !== 'function') return undefined
-    const ro = new ResizeObserver(() => syncComposerHeight(el))
+    const ro = new ResizeObserver(entries => {
+      if(nativeSizing)setComposerMultiline(entries[0].contentRect.height>46)
+      else syncComposerHeight(el)
+    })
     ro.observe(el)
     return () => ro.disconnect()
   }, [syncComposerHeight])
-  React.useEffect(() => {
-    if (!voiceMenuOpen || typeof document === 'undefined') return undefined
-    const close = () => setVoiceMenuOpen(false)
-    const timer = setTimeout(() => document.addEventListener('click', close), 0)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('click', close)
-    }
-  }, [voiceMenuOpen])
   React.useEffect(() => {
     if (!draftMenuOpen || typeof document === 'undefined') return undefined
     const close = () => setDraftMenuOpen(false)
@@ -165,7 +183,12 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
     cuiComposerWriteAutosave(store.sessionId || 'global', view.secInput || '')
   }, [view.secInput])
   const secImages = Array.isArray(view.secImages) ? view.secImages : []
-  const canSend = (Boolean((view.secInput || '').trim()) || secImages.length > 0) && !view.secBusy && view.voiceRecState !== 'transcribing'
+  const direct = minimal && !view.c4Shelf && !view.voiceModeActive && view.c4Output?.sid===view.sessionId && view.c4Output?.direct
+  const conversion=minimal&&!direct&&transformTarget(view)
+  const teamMode = false
+  const locked = (direct && (direct.busy||direct.token||secImages.length||view.secQuoteTask||view.secTarget&&view.secTarget!=='auto')) || minimal && Boolean(view.sessionId && view.chiefMeta?.sessionEnabled === false)
+  const canStartChat = minimal && allowNewSession && view.uiExperienceMode !== 'expert'
+  const canSend = !locked && (!minimal || Boolean(view.sessionId) || canStartChat) && (Boolean((view.secInput || '').trim()) || secImages.length > 0) && !view.secBusy && view.voiceRecState !== 'transcribing'
   const peers = (view.secView && Array.isArray(view.secView.peers)) ? view.secView.peers : []
   const fallbackChildren = Array.isArray(view.subagents)
     ? view.subagents.filter(a => a && a.name && a.name !== 'lead').map(a => ({
@@ -189,7 +212,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       return rb - ra
     })
 
-  const activeTarget = view.secTarget || 'auto'
+  const activeTarget = minimal ? 'auto' : (view.secTarget || 'auto')
   const activePeer = targetChips.find(p => p.key === activeTarget) || null
   const modeObj = RELAY_MODES.find(m => m.key === (view.secMode || 'steer')) || RELAY_MODES[0]
   const meta = view.chiefMeta || {}
@@ -447,13 +470,6 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
     return undefined
   }
 
-  const toggleWakeWord = () => {
-    if (typeof runtimeRefs.toggleWakeWord === 'function') {
-      return runtimeRefs.toggleWakeWord()
-    }
-    return undefined
-  }
-
   const exitVoiceModeAll = () => {
     if (typeof runtimeRefs.exitVoiceMode === 'function') {
       runtimeRefs.exitVoiceMode()
@@ -484,6 +500,19 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
   }
 
   const submitCurrentComposer = () => {
+    if (minimal && !canSend) return
+    if (direct) {
+      cuiComposerWriteAutosave(store.sessionId || 'global', '')
+      return sendDirectEdit(view.c4Output)
+    }
+    if (minimal && !teamMode && (conversion || followsWork(view))) {
+      cuiComposerWriteAutosave(store.sessionId || 'global','')
+      return followWork(view.c4Output,conversion)
+    }
+    if(teamMode){
+      cuiComposerWriteAutosave(store.sessionId || 'global', '')
+      return syncTeam('start')
+    }
     const rawText = String(store.secInput || '').trim()
     const imgs = Array.isArray(store.secImages) ? store.secImages : []
     cuiComposerWriteAutosave(store.sessionId || 'global', '')
@@ -496,7 +525,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
     if (view.voiceModeActive && !overrideHasExplicitTarget(activeTarget)) {
       return submitChiefBar('', '', { voiceChat: true })
     }
-    return submitChiefBar()
+    return minimal ? submitChiefBar('', '', { interactiveResult:true }) : submitChiefBar()
   }
 
   const autosavedDraft = cuiComposerReadAutosave(store.sessionId || 'global')
@@ -528,7 +557,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
 
   const checkCaret = el => el.selectionStart === el.value.length && el.selectionEnd === el.value.length
   const wish = atInputEnd && !composing && !composerMultiline && !draftMenuOpen && !postureMenuOpen &&
-    !voiceMenuOpen && !view.secPermMenuOpen && !view.tacticalMenuOpen && !view.secModelMenuOpen
+    !view.secPermMenuOpen && !view.tacticalMenuOpen && !view.secModelMenuOpen
     ? suggestChiefWish(view, board) : ''
   const wishKey = JSON.stringify([view.sessionId, view.secInput || '', wish])
   const showWish = Boolean(wish && dismissedWish !== wishKey)
@@ -540,13 +569,17 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
     patch({ secInput: wish })
     return true
   }
-  const placeholder = view.voiceModeActive
-    ? bi('✨ 极速口语模式（秒回并自动朗读）：打字回车或点上方开麦…', '✨ Voice Mode (fast chat + TTS): type or tap talk…')
+  const placeholder = direct ? '想怎么改'+direct.label+'？' : view.voiceModeActive
+    ? bi('语音模式：打字回车或点击开口…', 'Voice mode: type or tap talk…')
     : (secImages.length > 0
         ? bi('已放 ' + secImages.length + ' 张图，按回车发送或补充说明…', `${secImages.length} image(s) attached. Enter to send…`)
         : (activeTarget === 'auto'
             ? (isSimpleMode
-                ? bi(`问${chiefShortName(view)}…`, `Ask ${chiefShortName(view)} for progress or ideas…`)
+                ? minimal
+                    ? (!view.sessionId && canStartChat
+                        ? bi('直接输入需求，回车会自动新建对话并开工…', 'Describe your task and press Enter to start a new chat automatically…')
+                        : bi('说说你想完成的事…', 'What would you like to do?'))
+                    : bi(`问${chiefShortName(view)}…`, `Ask ${chiefShortName(view)} for progress or ideas…`)
                 : bi(`提问或布置任务…`, `Ask ${chiefShortName(view)} or assign a task (synced with active chat)…`))
             : activeTarget === 'all'
               ? bi('给所有人发消息（', 'Message everyone (') + modeObj.label + ')…'
@@ -557,6 +590,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
     {
       ref: barRef,
       className: 'dnb-sec-bar',
+      'data-compact-target': minimal && activeTarget === 'auto' && !String(view.secInput || '').includes('@') ? '1' : undefined,
       onFocusCapture: () => setComposerFocused(true),
       onBlurCapture: e => {
         if (!e.currentTarget.contains(e.relatedTarget)) setComposerFocused(false)
@@ -623,14 +657,14 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
               'div',
               { style: { flex: 1, minWidth: 0 } },
               renderStructuredText(view.secLatestReply.text),
-              view.secLatestReply.memoryRecall && view.secLatestReply.memoryRecall.count
+              !minimal && view.secLatestReply.memoryRecall && view.secLatestReply.memoryRecall.count
                 ? h('div', { style: { marginTop: 5, fontSize: 10.5, color: 'var(--dnb-text-3)' } },
                     `🧠 ${bi(`已参考 ${view.secLatestReply.memoryRecall.count} 条外部记忆`, `Referenced ${view.secLatestReply.memoryRecall.count} external memor${view.secLatestReply.memoryRecall.count > 1 ? 'ies' : 'y'}`)}${view.secLatestReply.memoryRecall.provider ? ` (${view.secLatestReply.memoryRecall.provider})` : ''}${view.secLatestReply.moodBadge && view.secLatestReply.moodBadge.text ? ` · ${view.secLatestReply.moodBadge.glyph || '💫'} ${view.secLatestReply.moodBadge.text}` : ''}`)
-                : (view.secLatestReply.moodBadge && view.secLatestReply.moodBadge.text
+                : (!minimal && view.secLatestReply.moodBadge && view.secLatestReply.moodBadge.text
                     ? h('div', { style: { marginTop: 5, fontSize: 10.5, color: 'var(--dnb-text-3)' } },
                         `${view.secLatestReply.moodBadge.glyph || '💫'} ${view.secLatestReply.moodBadge.text}`)
                     : null),
-              Array.isArray(view.secLatestReply.actions) && view.secLatestReply.actions.length
+              !minimal && Array.isArray(view.secLatestReply.actions) && view.secLatestReply.actions.length
                 ? h(
                     'div',
                     { style: { display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 5 } },
@@ -652,7 +686,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       : null,
 
     // Active Tactical Mode Strip (shows urgent modes only: intervention, safety off, circuit broken)
-    showUrgentStrip
+    !minimal && showUrgentStrip
       ? h(
           'div',
           { className: 'dnb-tactical-strip' },
@@ -829,11 +863,11 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       : null,
 
     // Simple Mode 3-in-1 Posture Picker Popover (direct child of .dnb-sec-bar so overflow-x never clips it)
-    isSimpleMode && postureMenuOpen && !view.secPermMenuOpen
+    !minimal && isSimpleMode && postureMenuOpen && !view.secPermMenuOpen
       ? h(
           React.Fragment,
           null,
-          h('div', {
+          !minimal && h('div', {
             style: { position: 'fixed', inset: 0, zIndex: 78 },
             onClick: () => setPostureMenuOpen(false),
           }),
@@ -865,7 +899,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
                     },
                   },
                   h('div', { className: 'cui-mode-opt-top' },
-                    h('span', null, `${opt.icon} ${bi(opt.titleZh, opt.titleEn)}`),
+                    h('span', null, minimal ? bi(opt.titleZh, opt.titleEn) : `${opt.icon} ${bi(opt.titleZh, opt.titleEn)}`),
                     isCur
                       ? h('span', { className: 'cui-mode-opt-tag' }, bi('当前', 'Active'))
                       : h('span', { className: 'cui-posture-hint' }, bi(opt.tagZh, opt.tagEn))),
@@ -888,7 +922,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       : null,
 
     // Unified Blocker Queue Strip (circuit break, pending approval, elevation, blocked tasks)
-    h(ChiefBlockerBar, { view, board: board || store.board }),
+    !minimal && h(ChiefBlockerBar, { view, board: board || store.board }),
 
     // Active TTS Speech Mini Now-Playing Bar (only when loading or playing)
     (view.ttsPlayer && view.ttsPlayer.status !== 'idle')
@@ -923,27 +957,31 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
         )
       : null,
 
-    h('div', {
+    (!minimal || direct) && h('div', {
       className: 'dnb-sec-usage-note',
+      'data-quiet': (!direct && activeTarget === 'auto') ? '1' : '0',
       style: {
-        fontSize: 11,
-        lineHeight: 1.3,
+        fontSize: (!direct && activeTarget === 'auto') ? 10 : 11,
+        lineHeight: 1.25,
+        opacity: (!direct && activeTarget === 'auto') ? 0.72 : 1,
         color: 'var(--dnb-text-2, var(--cui-muted))',
         marginBottom: 2,
       },
     },
-      activeTarget === 'lead'
+      direct ? (direct.target.kind==='transform'?'成果转换 · 保留原版':'局部修改 · 确认后才保存')
+        : activeTarget === 'lead'
         ? bi('主对话按宿主权限执行，可能修改文件并消耗模型额度。', 'The main chat uses host permissions and may edit files and consume model credits.')
         : activeTarget === 'auto'
           ? bi('提问消耗模型额度', 'Uses model credits')
           : bi('接收方可能调用模型并按自身权限执行任务。', 'Recipients may use model credits and act with their own permissions.')),
     // Compact Target, Permission & Posture Strip (Simple unified posture vs Expert full chips)
     (() => {
+      if (minimal) return null
       const hasRunningSubagent = targetChips.some(p => p.key !== 'lead' && p.status === 'running')
       const showTargetChips = isSimpleMode
-        ? (activeTarget !== 'auto' || composerFocused || String(view.secInput || '').includes('@'))
+        ? (activeTarget !== 'auto' || (!minimal && composerFocused) || String(view.secInput || '').includes('@'))
         : (composerFocused || activeTarget !== 'auto' || hasRunningSubagent || String(view.secInput || '').includes('@'))
-      if (isSimpleMode && !composerFocused && !postureMenuOpen && !showTargetChips && !view.secPermMenuOpen) {
+      if (!minimal && isSimpleMode && !composerFocused && !postureMenuOpen && !showTargetChips && !view.secPermMenuOpen) {
         return null
       }
       return h(
@@ -1186,11 +1224,11 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
                 { style: { display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 } },
                 h(Icon, { name: 'voiceSpark', size: 15, style: { color: 'var(--dnb-accent)', flexShrink: 0 } }),
                 h('div', { style: { minWidth: 0 } },
-                  h('div', { style: { fontWeight: 600, fontSize: 11.5 } },
+                  h('div', { style: { fontWeight: minimal ? 500 : 600, fontSize: minimal ? 12 : 11.5 } },
                     view.voiceHandsFreeStandby
                       ? bi('语音免提静默待命中（喊名字即可继续）', 'Hands-Free Standby (Say Chief name to resume)')
                       : bi('语音面聊模式已收起（极速口语 · 自动朗读）', 'Voice Mode Minimized (Fast Chat + TTS)')),
-                  h('div', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } },
+                  h('div', { style: { fontSize: minimal ? 11 : 10.5, color: minimal ? 'var(--c4-muted)' : 'var(--dnb-text-3)' } },
                     view.voiceHandsFreeStandby
                       ? bi(`直接喊「${chiefShortName(view)} / 助手」或点「开口唠嗑」继续对话。`, `Say "${chiefShortName(view)}" or click Talk to resume.`)
                       : bi('当前可直接打字或开麦，对话自动存入语音手记待梦境整理。', 'Type or speak anytime; queued for Dream Roam.')),
@@ -1210,7 +1248,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
                   type: 'button',
                   className: 'dnb-mini-btn',
                   onClick: () => patch({ voiceStageMinimized: false }),
-                }, bi('✨ 展开模糊舞台', '✨ Stage')),
+                }, minimal ? bi('展开语音舞台', 'Stage') : bi('✨ 展开模糊舞台', '✨ Stage')),
                 h('button', {
                   type: 'button',
                   className: 'dnb-mini-btn',
@@ -1232,17 +1270,22 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
               padding: '4px 10px',
               marginBottom: 4,
               borderRadius: 99,
-              fontSize: 10.5,
-              background: 'rgba(56, 189, 248, 0.08)',
-              border: '1px solid rgba(56, 189, 248, 0.24)',
-              color: 'var(--dnb-text-2)',
+              fontSize: minimal ? 11 : 10.5,
+              background: minimal ? 'var(--c4-soft)' : 'rgba(56, 189, 248, 0.08)',
+              border: minimal ? '1px solid var(--c4-edge)' : '1px solid rgba(56, 189, 248, 0.24)',
+              color: minimal ? 'var(--c4-muted)' : 'var(--dnb-text-2)',
             },
           },
           h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-            bi(
-              `🎙️ 待命中（喊「${chiefShortName(view)}」/「助手」唤醒）· 刚听到「${view.voiceWakeLastHeard}」`,
-              `🎙️ Wake listening ("${chiefShortName(view)}") · Heard "${view.voiceWakeLastHeard}"`,
-            )),
+            minimal
+              ? bi(
+                  `待命中（喊「${chiefShortName(view)}」/「助手」唤醒）· 刚听到「${view.voiceWakeLastHeard}」`,
+                  `Wake listening ("${chiefShortName(view)}") · Heard "${view.voiceWakeLastHeard}"`,
+                )
+              : bi(
+                  `🎙️ 待命中（喊「${chiefShortName(view)}」/「助手」唤醒）· 刚听到「${view.voiceWakeLastHeard}」`,
+                  `🎙️ Wake listening ("${chiefShortName(view)}") · Heard "${view.voiceWakeLastHeard}"`,
+                )),
         )
       : null,
 
@@ -1353,7 +1396,7 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
           ? h('span', { className: 'dnb-sec-attach-badge' }, String(secImages.length))
           : null,
       ),
-      h(
+      !minimal && h(
         'div',
         { className: 'cui-voice-hub-wrap', onClick: e => e.stopPropagation() },
         h('button', {
@@ -1413,10 +1456,11 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
       ),
       h('div', { className: 'cui-wish-input', 'data-suggesting': showWish && !longWish ? '1' : '0' },
         h('textarea', {
-          ref: el => {
+          ref: minimal ? bindDraft : el => {
             runtimeRefs.secInputEl = el
             if (el) syncComposerHeight(el)
           },
+          'data-natural':nativeSizing?'1':undefined,
           rows: 1,
           className: 'dnb-sec-input',
           'aria-label': placeholder,
@@ -1433,8 +1477,12 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
           onChange: e => {
             setDismissedWish('')
             setAtInputEnd(checkCaret(e.target))
-            patch({ secInput: e.target.value })
-            syncComposerHeight(e.target)
+            const value=e.target.value
+            if(minimal && view===store && Boolean(value)===Boolean(store.secInput)){
+              store.secInput=value
+              refreshDraft(n=>n+1)
+            }else patch({secInput:value})
+            if(!minimal)syncComposerHeight(e.target)
           },
           onPaste: e => {
             const items = (e.clipboardData && e.clipboardData.items) ? Array.from(e.clipboardData.items) : []
@@ -1470,72 +1518,37 @@ export function ChiefComposerBar({ view, barRef, board = null, usageOpen = false
           h('span', null, h('span', { style: { visibility: 'hidden' } }, view.secInput || ''), wish.slice((view.secInput || '').length)),
           h('kbd', null, 'Tab')),
       ),
-      h(
-        'div',
-        { className: 'cui-voice-hub-wrap', onClick: e => e.stopPropagation() },
-        h('button', {
-          type: 'button',
-          className: 'dnb-voice-btn',
-          'data-cui-voice-hub': '1',
-          disabled: Boolean(view.secBusy) || view.voiceRecState === 'transcribing',
-          'data-active': (view.voiceModeActive || view.voiceWakeEnabled) ? '1' : '0',
-          'data-recording': view.voiceRecState === 'recording' ? '1' : '0',
-          'data-wake': view.voiceWakeListening ? '1' : '0',
-          title: view.voiceRecState === 'recording'
-            ? bi('点击完成录音', 'Click to finish recording')
-            : (view.voiceModeActive
-                ? bi('语音模式运行中（点击查看语音选项或退出）', 'Voice Mode ON (click for options or exit)')
-                : bi('语音功能（听写 / 叫名唤醒 / 语音舞台 Alt+V）', 'Voice Hub (Dictate / Wake Word / Voice Stage Alt+V)')),
-          onClick: () => {
-            if (view.voiceRecState === 'recording') {
-              void triggerVoiceAction(view.voiceRecPurpose || 'dictation')
-              return
-            }
-            setVoiceMenuOpen(v => !v)
-          },
-        }, h(Icon, { name: view.voiceModeActive ? 'voiceSpark' : (view.voiceWakeEnabled ? 'waves' : 'mic'), size: 15 })),
-        voiceMenuOpen
-          ? h(
-              'div',
-              { className: 'cui-voice-menu' },
-              h('button', {
-                type: 'button',
-                className: 'dnb-more-item',
-                onClick: () => {
-                  setVoiceMenuOpen(false)
-                  void triggerVoiceAction('dictation')
-                },
-              }, h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7 } },
-                h(Icon, { name: 'mic', size: 13.5 }),
-                h('span', null, bi('语音输入（转文字入框）', 'Dictate into composer')))),
-              h('button', {
-                type: 'button',
-                className: 'dnb-more-item',
-                'data-active': view.voiceWakeEnabled ? '1' : '0',
-                onClick: () => {
-                  setVoiceMenuOpen(false)
-                  void toggleWakeWord()
-                },
-              }, h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7 } },
-                h(Icon, { name: 'waves', size: 13.5 }),
-                h('span', null, view.voiceWakeEnabled ? bi('关闭叫名唤醒', 'Disable Wake Word') : bi(`开启叫名唤醒（喊「${chiefShortName(view)}」）`, `Enable Wake Word ("${chiefShortName(view)}")`)))),
-              h('button', {
-                type: 'button',
-                className: 'dnb-more-item',
-                'data-active': view.voiceModeActive ? '1' : '0',
-                onClick: () => {
-                  setVoiceMenuOpen(false)
-                  void toggleVoiceMode()
-                },
-              }, h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 7 } },
-                h(Icon, { name: 'voiceSpark', size: 13.5 }),
-                h('span', null, view.voiceModeActive ? bi('退出语音舞台 (Alt+V)', 'Exit Voice Stage (Alt+V)') : bi('开启语音舞台 (Alt+V)', 'Open Voice Stage (Alt+V)')))),
-            )
-          : null,
-      ),
+      h('button', {
+        type: 'button',
+        className: 'dnb-voice-btn',
+        'data-cui-voice-dictate': '1',
+        disabled: Boolean(view.secBusy) || view.voiceRecState === 'transcribing',
+        'data-recording': (view.voiceRecState === 'recording' && (view.voiceRecPurpose || 'dictation') !== 'voice_chat') ? '1' : '0',
+        'aria-label': bi('录制音频（语音转文字）', 'Record audio (voice to text)'),
+        title: (view.voiceRecState === 'recording' && (view.voiceRecPurpose || 'dictation') !== 'voice_chat')
+          ? bi('点击完成录音并转文字', 'Click to finish dictation')
+          : bi('录制音频（语音转文字入框）', 'Record audio (dictate into composer)'),
+        onClick: () => void triggerVoiceAction('dictation'),
+      }, h(Icon, { name: 'mic', size: 15 })),
+      h('button', {
+        type: 'button',
+        className: 'dnb-voice-btn',
+        'data-cui-voice-mode': '1',
+        'data-cui-voice-hub': '1',
+        disabled: Boolean(view.secBusy) && !view.voiceModeActive,
+        'data-active': view.voiceModeActive ? '1' : '0',
+        'data-wake': view.voiceWakeListening ? '1' : '0',
+        'aria-label': bi('语音模式（与参谋语音聊天）', 'Voice mode (chat with Chief)'),
+        title: view.voiceModeActive
+          ? bi('退出语音模式 (Alt+V)', 'Exit Voice Mode (Alt+V)')
+          : bi('语音模式（与参谋聊天 · Alt+V）', 'Voice Mode (Chat with Chief · Alt+V)'),
+        onClick: () => void toggleVoiceMode(),
+      }, h(Icon, { name: 'waves', size: 15 })),
+      minimal && renderMinimalModelStrip(view),
       h('button', {
         type: 'button',
         className: 'dnb-sec-send',
+        'aria-label': bi('发送', 'Send'),
         disabled: !canSend,
         title: bi(`发给 ${chiefDisplayName(view)}`, `Send to ${chiefDisplayName(view)}`),
         onClick: () => void submitCurrentComposer(),

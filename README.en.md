@@ -16,11 +16,20 @@
 
 ---
 
-## v3.4.0 · Waiting Center & Delegation Receipts
+## 4.0.0 · Dual-Track Simple Stage, iOS Wave Voice Mode & Full Polish
 
-Open Collaboration → Waiting Center in a Chief-enabled session to see owner, waiting reason, next step, timeout progress, and single wakeup owner at a glance. Expand any delegation to inspect job exit, worker delivery, review, and decision as four separate evidence nodes. Reviewed deliveries can only be accepted after approval or advice, or returned with a reason; new attempts invalidate prior decisions, and late or stale events are kept only in audit logs. Multiple concurrent jobs under the same delegation stay aggregated until all settle, standalone native jobs are never linked by title, restarts mark unconfirmed items as `unknown` (with manual Reconcile and automatic recovery on exact child session ID evidence), and long log compaction preserves accepted states.
+`v4.0.0` establishes the **Simple Mode full-page (wish-to-build) × Expert Mode sidebar (multi-panel control)** dual-track experience:
 
-Timeout reminders are off by default. Configure `waitingReminderEnabled` and `waitingTimeoutMin` (1–60 minutes, default 10). Mute or unmute individual items as needed; Do Not Disturb and emergency stop silence reminders.
+- **Simple Full-Page Stage & Deliverable Workbench**: Type on the welcome screen to spin up a chat automatically; the right-hand deliverable stage supports checkbox-driven follow-ups, version history, and native app launch; clearing a chat returns immediately to the StartPage (keeping ambient safety reminders visible without trapping the screen); archives & memory are enabled out of the box with unlimited default Away Mode budget (optional hard caps configurable in Expert Mode).
+- **Classic iOS Frosted Wave Voice Mode & Full-Unicode Fuzzy Wake Word**: Splits composer voice controls into two direct buttons (**Record Audio / Voice-to-Text** and **Voice Mode**); replaces the enclosed legacy orb room with a 5-layer silk sound-wave frosted overlay that tracks all 5 themes and dark/light modes; adds a zero-dependency full-Unicode Chinese & English fuzzy phonetic wake-word engine (`voice-phonetics.js`: flat/retroflex, front/back nasals, `n/l/r`, `f↔h`, BPE pinyin leads, and ASCII fuzzy match); moves wake-word toggle into Settings and adds a dedicated Simple **Voice** tab plus an in-overlay **Voice Settings** frosted sheet to switch **DeepSeek / Local OS / Cloud or Local OpenAI-compatible TTS** and STT engines anytime.
+- **5-Theme Brand Compass, Daylight Optical Waves & Holiday Edition**: Refines brand-matched compass icons across all 5 themes (`prism`, `slate`, `linen`, `glass`, `class`), fixes daylight wave washout and `glass` translucent border bleed-through, keeps 4px auto-hiding rounded scrollbars, and ships a seasonal Christmas snow/snowman/sleigh overlay (auto-retires after Jan 4).
+- **Three-Role Model Settings & Portable CI**: Consolidates `Main / Router / Advisor` selection into one modal with Top-Layer theme tooltips; grows to **154 client + 120 server modules**, removes hardcoded local developer paths, and enables portable `check:types` and Blink DOM geometry checks in CI.
+
+## 3.4.0 · Waiting Center
+
+Open Collaboration → Waiting Center in a Chief-enabled session. Expand a delegation to inspect job exit, delivery, review and decision separately. Accept a reviewed version after approval or advice, or return it for changes. New attempts invalidate prior decisions. Jobs are never linked by title. Use Reconcile to check unknown tasks after a restart.
+
+Timeout reminders are off by default. Configure `waitingReminderEnabled` and `waitingTimeoutMin` (1–60 minutes, default 10). Mute individual items if needed. Do Not Disturb and emergency stop silence reminders.
 
 ## v3.0.0 puts tasks at the center of collaboration
 
@@ -102,8 +111,8 @@ Start on **Home** in simple mode to see progress and blockers. Choose **Check Ri
 # Install directly from GitHub main
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# Install v3.3.0 prebuilt Release tarball
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.3.0/dsh-chief-3.3.0.tgz
+# Install v4.0.0 prebuilt Release tarball
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.0.0/dsh-chief-4.0.0.tgz
 ```
 
 - **Guard Wall preset packs on demand**: Open **DIY Workshop → Community → Guard Walls** to install packs. Manage scope (`Global / Project / Paused`) or remove local rules anytime without disabling built-in mistake protection.
@@ -127,13 +136,43 @@ Pick your posture directly from the bottom-left composer switcher (Expert Mode a
 | :--- | :--- | :--- | :--- |
 | Just watching, touch nothing | `👁 Observer` (`L0 · Off`) | Read-only; answers only when directly asked | 0 background LLM calls |
 | **Everyday coding (recommended)** | **`🤝 Daily Co-Pilot` (`L2 · Patrol`)** | Quiet & free at idle; steps in only on errors, disconnects, or safety blocks, asks before edits | 0 calls while idle |
-| Stepping away for a long run | `🚀 Away Mode` (`L3 · Managed`) | Watches continuously, archives & compacts at 80%, keeps screen awake + voice/mobile alerts (double confirmation) | Yes, stops at `30 calls / 300K` |
+| Stepping away for a long run | `🚀 Away Mode` (`L3 · Managed`) | Watches continuously, archives & compacts at 80%, keeps screen awake + voice/mobile alerts (double confirmation) | Yes; unlimited by default (optional hard caps in Expert Mode) |
 
 ---
 
 ## Interface at a Glance
 
-Captured in DSH Web with Chief v3.0.0 using a fictional bookstore project. Select any screenshot for the full-size image.
+Rendered in headless Chrome with **`dsh-chief v4.0.0`** using isolated demo data. Select any screenshot for the full-size image.
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-simple-welcome.png"><img src="assets/readme/v4-simple-welcome.png" width="100%" alt="v4.0.0 Simple Mode welcome page (Dark Prism, draggable compass, 2 direct voice buttons, seasonal snow)" /></a><br />
+<b>Simple Full-Page Welcome (Dark Prism)</b><br />
+<sub>Draggable compass · Direct dictate & voice buttons · Seasonal snow (auto-retires Jan 4)</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/readme/v4-simple-stage.png"><img src="assets/readme/v4-simple-stage.png" width="100%" alt="v4.0.0 Simple Mode active stage & deliverables (Dark Glass)" /></a><br />
+<b>Active Stage & Deliverables (Dark Glass)</b><br />
+<sub>4-stage pipeline · Live 4-node topology · One-click native open</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-ios-voice-mode.png"><img src="assets/readme/v4-ios-voice-mode.png" width="100%" alt="v4.0.0 Classic iOS frosted wave voice overlay & anytime voice settings" /></a><br />
+<b>Classic iOS Frosted Wave Voice & Settings</b><br />
+<sub>5-layer silk wave overlay · Switch DeepSeek / Local OS / Cloud TTS & STT anytime</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/readme/v4-five-themes-daylight.png"><img src="assets/readme/v4-five-themes-daylight.png" width="100%" alt="v4.0.0 Five themes daylight optical wave comparison" /></a><br />
+<b>Five Themes · Daylight Optical Waves</b><br />
+<sub>Prism / Slate / Glass / Linen / Class</sub>
+</td>
+</tr>
+</table>
+
+<details>
+<summary>Expand v3.0.0 archive screenshots (Task lines, project notes, memory map, linked chats, DIY)</summary>
 
 <div align="center">
 <a href="assets/readme/09-v3-task-lines.webp"><img src="assets/readme/09-v3-task-lines.webp" width="100%" alt="Linen · Task line handoff · The first chat is read-only. The second opens with the same three of seven steps complete." /></a><br />
@@ -167,9 +206,6 @@ Captured in DSH Web with Chief v3.0.0 using a fictional bookstore project. Selec
 </td>
 </tr>
 </table>
-
-<details>
-<summary>More screenshots · Linked chats, memory, safety, alerts and DIY</summary>
 
 <table>
 <tr>
@@ -240,7 +276,7 @@ Read the full `v1.0.0` – `v3.3.0` history in 👉 **[Changelog (`CHANGELOG.md`
 <details>
 <summary>FAQ & Glossary (Token Cost, Data Privacy, Instant Halt & Terms)</summary>
 
-- **Will it spend tokens silently in the background?** No. `⏸ Off` and `🛡 Patrol` make `0` idle background LLM calls; only `🤖 Managed` runs checks and halts at `30 calls / 300K tokens` by default (per-category ledger in `⚙️ Settings`).
+- **Will it spend tokens silently in the background?** No. `⏸ Off` and `🛡 Patrol` make `0` idle background LLM calls; only `🤖 Managed` runs checks continuously (unlimited by default, with optional hard caps in Expert Mode `⚙️ Settings` and a per-category ledger).
 - **Will it block paths in normal chats I never enabled?** Never. New chats start unenabled—no prompt injection, no file writes, and no pre-execute blocks unless you enable a session (or turn on global auto-enable in `⚙️ Settings`).
 - **Can AI edit files or disable my Guard Walls?** Defaults to `L0` read-only. Destructive deletes, force pushes, and `.env`/symlink probes are code-blocked whenever Safety Block is on; no model can delete locked Custom Block Rules.
 - **How do I stop it immediately?** Click the red `⏹ Halt` button on the composer bar to abort all background drivers right away, or switch to `⏸ Off`.
@@ -259,13 +295,13 @@ Read the full `v1.0.0` – `v3.3.0` history in 👉 **[Changelog (`CHANGELOG.md`
 </details>
 
 <details>
-<summary>Modular Architecture, 6 Model Tools & Local Security Guarantees (v3.3.0)</summary>
+<summary>Modular Architecture, 6 Model Tools & Local Security Guarantees (v4.0.0)</summary>
 
-`v3.3.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`90` server modules + `index.js`, `93` client modules). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
+`v4.0.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`120` server modules + `index.js`, `154` client modules). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
 
 | Layer | Module Scope | Key Boundaries & Guarantees |
 | :--- | :--- | :--- |
-| **Frontend (`src/client/`)** | `93` modules (incl. 5-theme `v3/` single-pass glass, `mission-room`, `diy-workshop`, `stt-settings`, `blocker-bar`, `compaction-divider`, zero-dep `markdown`) | Sidebar + full-tab view; 38 same-origin loopback routes (3-tier fail-closed `401/403`) |
+| **Frontend (`src/client/`)** | `154` modules (incl. `simple/` dual-track workbench, 5-theme `v3/` with optical `wave-field`/`wave-holiday`, `voice-phonetics` fuzzy wake word, `voice-quick-settings`, `compass` system, classic iOS wave voice overlay, zero-dep `markdown`) | Full-page Simple & sidebar Expert modes; 38 same-origin loopback routes (3-tier fail-closed `401/403`) |
 | **Safety & Storage Kernel (`src/server/safety/` etc.)** | `9` modules in `src/server/safety/` + `chief-executor.js` (MD5 checksum locked) | `O_EXCL` cross-process atomic locks; compound/inline/symlink/quote-backslash de-obfuscation; `[REDACTED]` scrubbing |
 | **Extension Bus & Long-Run Hygiene (`src/server/extensions/` etc.)** | `extension-bus.js`, `mission-store.js`, `chief-stt.js`, `hygiene-cold-compact.js`, `hygiene-subagent-retire.js` | Pipe A/B isolation, decoupled Task Lines, Open STT routing, KV-safe Cold-Resume Compact, and non-destructive subagent archiving |
 

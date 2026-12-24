@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * store.js
  *
@@ -46,7 +47,7 @@ function readSavedMissionClaimDismissed() {
 }
 
 export const CUI_ALL_PRIMARY_NAV_KEYS = ['chief', 'tasks', 'missions', 'peers', 'archive', 'extmem']
-export const CUI_ALL_TOOL_NAV_KEYS = ['boundaries', 'extensions', 'portability', 'theme', 'settings']
+export const CUI_ALL_TOOL_NAV_KEYS = ['boundaries', 'extensions', 'portability', 'settings']
 
 export function readSavedHostGlass() {
   try {
@@ -267,7 +268,6 @@ export const store = {
   boundPinDraft: { allowed: false, forbidden: false, notes: false },
   boundSelected: { allowed: [], forbidden: [], notes: [] },
   boundConsolidating: '',
-  boundSubTab: 'rules',
   boundCollapsedCols: {},
   wallCollapsed: false,
   wallSelectedIds: [],
@@ -339,8 +339,8 @@ export const store = {
       },
     },
     uiLang: 'auto',
-    managedBudgetMaxCalls: 30,
-    managedBudgetMaxTokens: 300000,
+    managedBudgetMaxCalls: 0,
+    managedBudgetMaxTokens: 0,
     llmLedgerSummary: null,
     alertEvents: [],
     paceMode: 'manual',
@@ -361,8 +361,8 @@ export const store = {
       intervention: false,
       maxInterventionTurns: 10,
       strictVerify: false,
-      autoCompact: false,
-      smartCompact: false,
+      autoCompact: true,
+      smartCompact: true,
       compactThresholdMode: 'pct',
       compactThresholdPct: 80,
       compactThresholdTokens: 64000,
@@ -370,6 +370,10 @@ export const store = {
       redlineSentinel: false,
       conciseBrief: false,
       safetyGuardEnabled: true,
+      cleanIntermediateArtifacts: true,
+      coldResumeEnabled: true,
+      coldResumeAutoSilent: true,
+      subagentAutoRetireEnabled: true,
     },
     runtimeGuard: {
       consecutiveInterventionTurns: 0,
@@ -432,6 +436,7 @@ export const store = {
   staleBackendDismissed: false,
   hostCompat: null,
   hostCompatDismissed: false,
+  hostPendingInteractions: {},
   handoffMeta: {
     source: 'auto',
     isCustom: false,
@@ -451,6 +456,9 @@ export const store = {
   mailOpenDrawers: {},
   secView: null,
   secBusy: false,
+  secBusyStartedAt: 0,
+  lastTurnDispatchedAt: 0,
+  secPendingPrompt: null,
   chiefQuickAction: '',
   secRegenerating: false,
   secInput: '',
@@ -496,13 +504,12 @@ export const store = {
   diyLocalPage: 'skin',
   customSkin: readSavedCustomSkin(),
   customThemeModalOpen: false,
+  diyPreviewCustom: false,
   skinMenuOpen: false,
   placementPref: readSavedPlacementPref(),
   seenAlertEventIds: {},
   ledgerExpanded: false,
   settingsOpen: false,
-  themeOpen: false,
-  themeStudioTab: 'presets',
   diyWorkshopTab: 'hub',
   chiefRiskModalOpen: false,
   chiefRiskAgreed: false,
@@ -513,9 +520,13 @@ export const store = {
   safetyGuardPauseWalls: false,
   safetyGuardBusy: false,
   dismissedApprovalIds: {},
+  resolvedApprovalIds: {},
   openApprovalModalId: '',
   approvalBusyId: '',
   dismissedElevationIds: {},
+  resolvedElevationIds: {},
+  dismissedWaitIds: {},
+  dismissedReceiptWarningIds: {},
   elevationChosenMode: '',
   elevationAgreed: false,
   elevationBusy: false,
@@ -624,6 +635,9 @@ export const runtimeRefs = {
   navigation: null,
   layout: null,
   hostCtx: null,
+  hostInteractions: new Map(),
+  inFlightAskBySession: new Map(),
+  c4OutputBySession: new Map(),
   secInputEl: null,
   convViewOpenView: null,
   dockMountCount: 0,
@@ -675,10 +689,49 @@ export function subscribe(listener) {
   return () => listeners.delete(listener)
 }
 
+export function shallowEqual(a, b) {
+  if (Object.is(a, b)) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i += 1) {
+      if (!Object.is(a[i], b[i])) return false
+    }
+    return true
+  }
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  if (ka.length !== kb.length) return false
+  for (let i = 0; i < ka.length; i += 1) {
+    const k = ka[i]
+    if (!Object.prototype.hasOwnProperty.call(b, k) || !Object.is(a[k], b[k])) return false
+  }
+  return true
+}
+
 export function useStore() {
   const [, bump] = React.useState(0)
   React.useEffect(() => subscribe(() => bump(v => v + 1)), [])
   return store
+}
+
+export function useStoreSelector(selector, equalityFn = shallowEqual) {
+  const [, bump] = React.useState(0)
+  const selRef = React.useRef(selector)
+  const eqRef = React.useRef(equalityFn)
+  selRef.current = selector
+  eqRef.current = equalityFn
+  const snapRef = React.useRef(selector(store))
+  React.useEffect(() => subscribe(() => {
+    const next = selRef.current(store)
+    if (!eqRef.current(snapRef.current, next)) {
+      snapRef.current = next
+      bump(v => v + 1)
+    }
+  }), [])
+  const latest = selector(store)
+  snapRef.current = latest
+  return latest
 }
 
 /* ----------------------------------------------------------- text helpers */
@@ -736,7 +789,6 @@ export function quoteTaskForSteer(task, opts = {}) {
   patch({
     secQuoteTask,
     settingsOpen: false,
-    themeOpen: false,
     ...targetPatch,
     ...prefillPatch,
   })
@@ -982,7 +1034,7 @@ export function switchConversationView(targetViewId) {
       return true
     } catch {}
   }
-  const tabEl = findConversationTabEl(target)
+  const tabEl = /** @type {HTMLElement | null} */ (findConversationTabEl(target))
   if (tabEl) {
     if (tabEl.getAttribute && (tabEl.getAttribute('aria-selected') === 'true' || tabEl.getAttribute('data-state') === 'active')) {
       return true
@@ -1013,7 +1065,7 @@ export function saveUiSkin(nextSkin, { syncServer = true } = {}) {
       if (document.body) document.body.setAttribute('data-dnb-skin', clean)
     }
   } catch {}
-  patch({ uiSkin: clean })
+  patch({ uiSkin: clean, diyPreviewCustom: false })
   if (syncServer !== false) {
     runtimeRefs.localSkinChangedAt = Date.now()
     if (typeof runtimeRefs.syncThemeToServer === 'function') {
@@ -1023,7 +1075,7 @@ export function saveUiSkin(nextSkin, { syncServer = true } = {}) {
   return clean
 }
 
-export function saveUiExperienceMode(mode, { silent = false } = {}) {
+export function saveUiExperienceMode(mode, { silent = false, syncSurface = true } = {}) {
   const next = normalizeUiExperienceMode(mode)
   try {
     if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
@@ -1032,14 +1084,44 @@ export function saveUiExperienceMode(mode, { silent = false } = {}) {
   } catch {}
   patch({
     uiExperienceMode: next,
+    ...(next === 'simple'
+      ? {
+          tab: 'chief',
+          settingsOpen: false,
+          classicSimple: false,
+        }
+      : {}),
+    secModelMenuOpen: false,
+    secModelMenuPos: null,
+    tacticalMenuOpen: false,
+    secPermMenuOpen: false,
+    secPaceMenuOpen: false,
+    searchOpen: false,
+    c4Shelf: null,
     ...(silent
       ? {}
-    : {
-        notice: next === 'expert'
-          ? '已切到专家模式，权限不变'
-          : '已切到精简模式，权限不变',
-      }),
+      : {
+          notice: next === 'expert'
+            ? '已切到专家模式，权限不变'
+            : '已切到精简模式，权限不变',
+        }),
   })
+  if (syncSurface !== false && typeof document !== 'undefined' && chiefShown()) {
+    const placement = (store.placementPref && store.placementPref.placement) || DEFAULT_PLACEMENT_PREF.placement
+    if (placement === 'both') {
+      if (next === 'simple' && !store.convView && store.panel !== SIDE_ID) {
+        runtimeRefs.simplePageRequest = {
+          session: store.sessionId,
+          epoch: store.sessionEpoch,
+          at: Date.now(),
+        }
+        openChiefInMainPage()
+      } else if (next === 'expert' && (store.convView || store.panel === SIDE_ID)) {
+        runtimeRefs.simplePageRequest = null
+        openChiefInRightbar()
+      }
+    }
+  }
   return next
 }
 
@@ -1190,13 +1272,13 @@ let wallpaperHydrating = false
 
 export async function hydrateCustomSkinWallpaper() {
   if (wallpaperHydrating) return store.customSkin
-  const cur = store.customSkin || {}
+  const cur = /** @type {Record<string, any>} */ (store.customSkin || {})
   if (cur.bgImageStorage !== 'idb' || cur.bgImageUrl) return cur
   wallpaperHydrating = true
   try {
     const blob = await loadCustomWallpaperBlob()
     if (!blob) return store.customSkin
-    const latest = store.customSkin || {}
+    const latest = /** @type {Record<string, any>} */ (store.customSkin || {})
     if (latest.bgImageStorage !== 'idb' || latest.bgImageUrl) return latest
     const objUrl = createManagedWallpaperUrl(blob)
     if (!objUrl) return latest
@@ -1241,6 +1323,7 @@ export function buildServerSafeCustomSkin(skin) {
     serifTitle: Boolean(skin.serifTitle),
     moodNote: skin.moodNote || '',
     source: skin.source || 'manual',
+    ...(skin.stage && typeof skin.stage === 'object' ? { stage: skin.stage } : {}),
     updatedAt: Number(skin.updatedAt) || Date.now(),
   }
 }
@@ -1303,8 +1386,26 @@ export function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = u
     }
     return null
   }
-  const prev = store.customSkin || {}
-  const baseMerged = { ...prev, ...(nextPartial || {}), updatedAt: (nextPartial && Number(nextPartial.updatedAt)) || Date.now() }
+  const prev = /** @type {Record<string, any>} */ (store.customSkin || {})
+  const incoming = /** @type {Record<string, any>} */ (nextPartial && typeof nextPartial === 'object' ? nextPartial : {})
+  const preserveLocalIdb = !syncServer
+    && prev.bgImageStorage === 'idb'
+    && !incoming.bgImageUrl
+    && !incoming.bgImageStorage
+  const baseMerged = {
+    ...prev,
+    ...incoming,
+    ...(preserveLocalIdb
+      ? {
+          bgImageUrl: prev.bgImageUrl,
+          bgImageStorage: 'idb',
+          bgImageMeta: prev.bgImageMeta,
+          bgMediaType: prev.bgMediaType,
+          bgImageEnabled: incoming.bgImageEnabled !== false,
+        }
+      : {}),
+    updatedAt: syncServer ? Date.now() : ((incoming && Number(incoming.updatedAt)) || Date.now()),
+  }
   if (wallpaperBlob && typeof Blob !== 'undefined' && wallpaperBlob instanceof Blob) {
     const objUrl = createManagedWallpaperUrl(wallpaperBlob)
     if (objUrl) {
@@ -1314,7 +1415,7 @@ export function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = u
   }
   const clean = writeSavedCustomSkin(baseMerged)
   applyCustomSkinStyle(clean)
-  patch({ customSkin: clean })
+  patch({ customSkin: clean, diyPreviewCustom: false })
   if (activate) saveUiSkin('custom', { syncServer: false })
   if (syncServer) {
     runtimeRefs.localSkinChangedAt = Date.now()
@@ -1340,7 +1441,7 @@ export function saveCustomSkin(nextPartial, { activate = true, wallpaperBlob = u
       applyCustomSkinStyle(fallbackCfg)
       patch({ customSkin: fallbackCfg })
     })
-  } else if (nextPartial && nextPartial.bgImageUrl === '' && !nextPartial.bgImageStorage) {
+  } else if (syncServer && nextPartial && nextPartial.bgImageUrl === '' && !nextPartial.bgImageStorage) {
     void deleteCustomWallpaperBlob()
   }
   return clean
@@ -1350,27 +1451,22 @@ export function clearCustomSkin(options = {}) {
   return saveCustomSkin(null, options)
 }
 
-export function openThemeStudio(subTab = '') {
+export function openCustomThemeModal() {
+  openDiyWorkshop('skin-diy', 'skin')
+}
+
+export function openSimpleDiyModal() {
   applyCustomSkinStyle(store.customSkin)
   void hydrateCustomSkinWallpaper()
-  const targetTab = subTab === 'presets' || subTab === 'diy'
-    ? subTab
-    : (store.uiSkin === 'custom' ? 'diy' : 'presets')
   patch({
-    themeOpen: true,
-    themeStudioTab: targetTab,
-    settingsOpen: false,
+    customThemeModalOpen: true,
     skinMenuOpen: false,
-    customThemeModalOpen: false,
+    settingsOpen: false,
     secModelMenuOpen: false,
     secPaceMenuOpen: false,
     secPermMenuOpen: false,
     tacticalMenuOpen: false,
   })
-}
-
-export function openCustomThemeModal() {
-  openDiyWorkshop('skin-diy', 'skin')
 }
 
 export function openDiyWorkshop(subTab = 'hub', localPage = '') {
@@ -1383,7 +1479,6 @@ export function openDiyWorkshop(subTab = 'hub', localPage = '') {
     diyWorkshopTab: targetSub,
     ...(validLocal ? { diyLocalPage: validLocal } : {}),
     settingsOpen: false,
-    themeOpen: false,
     skinMenuOpen: false,
     customThemeModalOpen: false,
     secModelMenuOpen: false,
@@ -1462,6 +1557,9 @@ export function savePlacementPref(nextPartial) {
 
 export function openChiefInMainPage() {
   runtimeRefs.userDismissedChief = false
+  if (store.sessionId && (!runtimeRefs.simplePageRequest || Date.now() - (runtimeRefs.simplePageRequest.at || 0) > 1000)) {
+    runtimeRefs.simplePageRequest = { session: store.sessionId, at: Date.now() }
+  }
   const cur = (store.placementPref && store.placementPref.placement) || DEFAULT_PLACEMENT_PREF.placement
   if (cur === 'sidebar') {
     savePlacementPref({ placement: 'both' })
@@ -1533,15 +1631,75 @@ export function openChiefInRightbar() {
     selectPanel(null)
     if (store.panel === SIDE_ID) patch({ panel: '' })
   }
-  return openTabInRightbar(SIDE_ID)
+  const opened = openTabInRightbar(SIDE_ID)
+  if (!opened) return openChiefInMainPage()
+  return opened
+}
+
+export function rememberSessionOutput(sid, output) {
+  const cleanSid = String(sid || '').trim()
+  if (!cleanSid || !output || !output.spec) return
+  if (!(runtimeRefs.c4OutputBySession instanceof Map)) {
+    runtimeRefs.c4OutputBySession = new Map()
+  }
+  const map = runtimeRefs.c4OutputBySession
+  map.delete(cleanSid)
+  map.set(cleanSid, { output: { ...output, sid: cleanSid }, savedAt: Date.now() })
+  while (map.size > 24) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined) break
+    map.delete(oldest)
+  }
+}
+
+export function clearSessionOutput(sid) {
+  const cleanSid = String(sid || '').trim()
+  if (!cleanSid || !(runtimeRefs.c4OutputBySession instanceof Map)) return
+  runtimeRefs.c4OutputBySession.delete(cleanSid)
+}
+
+export function openHostMainChat(targetSessionId = '') {
+  const sid = String(targetSessionId || '').trim()
+  if (sid && sid !== store.sessionId) {
+    try {
+      if (runtimeRefs.navigation && typeof runtimeRefs.navigation.selectSession === 'function') {
+        runtimeRefs.navigation.selectSession(sid)
+      }
+    } catch {}
+  }
+  if (store.convView) switchConversationView('chat')
+  if (store.panel === SIDE_ID) {
+    selectPanel(null)
+    if (store.panel === SIDE_ID) patch({ panel: '' })
+  }
+  patch({ open: false })
+  return true
 }
 
 export function openChief() {
   runtimeRefs.userDismissedChief = false
   const placement = (store.placementPref && store.placementPref.placement) || DEFAULT_PLACEMENT_PREF.placement
+  const isExpert = (store.uiExperienceMode || 'simple') === 'expert'
   if (placement === 'topTab') {
     if (switchConversationView(SIDE_ID)) return 'conv-view'
     if (selectPanel(SIDE_ID)) return 'page'
+  }
+  if (placement === 'both' && !isExpert) {
+    runtimeRefs.simplePageRequest = {
+      session: store.sessionId,
+      epoch: store.sessionEpoch,
+      at: Date.now(),
+    }
+    if (switchConversationView(SIDE_ID)) return 'conv-view'
+    if (selectPanel(SIDE_ID)) {
+      if (typeof setTimeout === 'function') {
+        setTimeout(() => {
+          if (!chiefShown()) patch({ open: true })
+        }, 110)
+      }
+      return 'page'
+    }
+    if (openChiefInMainPage()) return 'page'
   }
   if (openTabInRightbar(SIDE_ID)) {
     runtimeRefs.initialRightbarSeeded = true

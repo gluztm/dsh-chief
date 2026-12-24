@@ -748,8 +748,9 @@ export function shouldGuard({ board, session, sessionId, turn, settings, strongI
   const hasPlan = Array.isArray(board && board.plan) && board.plan.length > 0
   const hasTaskGraph = Array.isArray(board && board.tasks) && board.tasks.length > 0
   const recordedOrHandedOff = wrote || wroteLog || calledExternalWait
+  const strictPlanGuard = flags.strictPlanGuard === true
   if (!hasPlan && !hasTaskGraph) {
-    if (!called || recordedOrHandedOff) return null
+    if (!called || recordedOrHandedOff || !strictPlanGuard) return null
     return { kind: 'no-plan', work, answer }
   }
 
@@ -760,6 +761,7 @@ export function shouldGuard({ board, session, sessionId, turn, settings, strongI
     if (answer.chars > limits.shortAnswer) return null
     return { kind: 'idle-close', work, answer }
   }
+  if (!strictPlanGuard) return null
   return { kind: 'stale-plan', work, answer }
 }
 

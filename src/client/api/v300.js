@@ -715,13 +715,10 @@ export async function probeSttApi({ sessionId = '', target = 'main', stt = null 
   }
 }
 
-/**
- * Safely locate and activate DSH's official native 「编队」 / Teams header tab in the main pane.
- */
-export function openHostOfficialTeamsTab() {
+function findHostTeamsTabMatch() {
   try {
     if (typeof document === 'undefined' || !document.querySelectorAll) {
-      return { ok: false, reason: 'no_dom' }
+      return null
     }
     const candidates = Array.from(document.querySelectorAll('button, [role="tab"]'))
     const tabMatches = []
@@ -742,13 +739,29 @@ export function openHostOfficialTeamsTab() {
       tabMatches.push({ el, score: exact ? 2 : 1, rawText })
     }
     tabMatches.sort((a, b) => b.score - a.score)
-    if (tabMatches.length > 0) {
-      tabMatches[0].el.click()
-      return { ok: true, via: 'dom-tab', label: tabMatches[0].rawText }
-    }
-  } catch {}
+    return tabMatches[0] || null
+  } catch {
+    return null
+  }
+}
+
+export function hasHostTeamsTab() {
+  return Boolean(findHostTeamsTabMatch())
+}
+
+/**
+ * Safely locate and activate an installed 「编队」 / Teams tab (e.g. dsh-context) in the main pane.
+ */
+export function openHostOfficialTeamsTab() {
+  const match = findHostTeamsTabMatch()
+  if (match) {
+    try {
+      match.el.click()
+      return { ok: true, via: 'dom-tab', label: match.rawText }
+    } catch {}
+  }
   patch({
-    notice: '当前窗口未检测到官方「编队」标签，请在主对话顶栏切换「编队」查看拓扑与泳道',
+    notice: '当前窗口未检测到「编队」页签（该视图通常由 dsh-context 等插件提供）',
   })
   return { ok: false, reason: 'host_tab_not_found' }
 }

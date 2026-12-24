@@ -19,11 +19,13 @@ export const CSS_CUI_PRISM = `
     --cui-radius: ${CUI_PRISM_THEME.radius};
     --cui-card-radius: ${CUI_PRISM_THEME.cardRadius};
     --cui-btn-radius: ${CUI_PRISM_THEME.btnRadius};
-    --cui-prism-grad: linear-gradient(135deg, #3D9BFF 0%, #A06BFF 38%, #FF5FA2 72%, #FFC24B 100%);
-    --cui-prism-conic: conic-gradient(from 0deg, #3D9BFF, #A06BFF, #FF5FA2, #FFC24B, #3D9BFF);
-    --cui-prism-rim-accent: #B07CFF;
-    --cui-prism-card-accent: #3D9BFF;
-    --cui-prism-btn-grad: linear-gradient(135deg, #3D9BFF 0%, #7C6BFF 55%, #B07CFF 100%);
+    --cui-prism-grad: linear-gradient(125deg, #4285F4 0%, #EA4335 34%, #FBBC05 68%, #34A853 100%);
+    --cui-prism-conic: conic-gradient(from 0deg, #4285F4, #EA4335, #FBBC05, #34A853, #4285F4);
+    --cui-gemini-border: linear-gradient(125deg, #4285F4 0%, #EA4335 34%, #FBBC05 66%, #34A853 100%);
+    --cui-gemini-border-soft: linear-gradient(125deg, rgba(66, 133, 244, 0.44) 0%, rgba(234, 67, 53, 0.34) 34%, rgba(251, 188, 5, 0.34) 66%, rgba(52, 168, 83, 0.42) 100%);
+    --cui-prism-rim-accent: #4285F4;
+    --cui-prism-card-accent: #4285F4;
+    --cui-prism-btn-grad: linear-gradient(135deg, #4285F4 0%, #3B82F6 55%, #34A853 100%);
 
     --cui-rail: ${CUI_PRISM_DARK.rail};
     --cui-panel: ${CUI_PRISM_DARK.panel};
@@ -56,7 +58,7 @@ export const CSS_CUI_PRISM = `
     --dnb-surface: var(--cui-card);
     --dnb-surface-2: var(--cui-well);
     --dnb-surface-sub: var(--cui-well);
-    --dnb-head-tint: rgba(155, 114, 203, 0.05);
+    --dnb-head-tint: rgba(66, 133, 244, 0.05);
     --dnb-card: var(--cui-card);
     --dnb-card-hover: var(--cui-card-hover);
     --dnb-fill: var(--cui-well);
@@ -72,7 +74,7 @@ export const CSS_CUI_PRISM = `
     --dnb-accent-border: var(--cui-accent-border);
     --dnb-primary-bg: var(--cui-accent);
     --dnb-primary-bg-hover: var(--cui-accent-hi);
-    --dnb-primary-fg: #F4F0FC;
+    --dnb-primary-fg: #F4F7FC;
     --dnb-sage: var(--cui-green);
     --dnb-sage-soft: var(--cui-green-soft);
     --dnb-amber: var(--cui-amber);
@@ -80,38 +82,40 @@ export const CSS_CUI_PRISM = `
     --dnb-coral: var(--cui-red);
     --dnb-coral-soft: var(--cui-red-soft);
     --dnb-switch-on: var(--cui-accent);
-    --dnb-switch-off: rgba(155, 114, 203, 0.24);
+    --dnb-switch-off: rgba(66, 133, 244, 0.24);
     --dnb-radius-panel: var(--cui-radius);
     --dnb-radius-card: var(--cui-card-radius);
     --dnb-radius-pill: var(--cui-btn-radius);
     --dnb-canvas-pattern: prism;
     --dnb-canvas-surface-alpha: 1;
-    --dnb-canvas-bg: #0B0A13;
-    --dnb-canvas-line: #9688BD;
-    --dnb-canvas-label: #F2F0FA;
-    --dnb-canvas-label-meta: #A6A0BC;
-    --dnb-canvas-focus: #9B72CB;
-    --dnb-canvas-glow-a: rgba(61, 155, 255, 0.18);
-    --dnb-canvas-glow-b: rgba(160, 107, 255, 0.17);
-    --dnb-canvas-border: rgba(176, 124, 255, 0.30);
-    --dnb-canvas-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 0 0 1px rgba(124, 108, 214, 0.10);
-    --dnb-canvas-bg-image: linear-gradient(90deg, transparent 0%, rgba(61, 155, 255, 0.80) 15%, rgba(160, 107, 255, 0.85) 40%, rgba(255, 95, 162, 0.78) 65%, rgba(255, 194, 75, 0.70) 85%, transparent 100%), linear-gradient(112deg, transparent 16%, rgba(61, 155, 255, 0.11) 32%, rgba(160, 107, 255, 0.13) 46%, rgba(255, 95, 162, 0.09) 60%, rgba(255, 194, 75, 0.055) 72%, transparent 86%), radial-gradient(70% 55% at 12% 0%, var(--dnb-canvas-glow-a), transparent 70%), radial-gradient(60% 55% at 92% 100%, var(--dnb-canvas-glow-b), transparent 70%), radial-gradient(42% 36% at 82% 8%, rgba(255, 95, 162, 0.07), transparent 66%), radial-gradient(120% 80% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.22) 100%);
+    --dnb-canvas-bg: #0A0D14;
+    --dnb-canvas-line: #6F8FBE;
+    --dnb-canvas-label: #F2F5FA;
+    --dnb-canvas-label-meta: #9EAEC8;
+    --dnb-canvas-focus: #4285F4;
+    --dnb-canvas-glow-a: rgba(66, 133, 244, 0.16);
+    --dnb-canvas-glow-b: rgba(52, 168, 83, 0.14);
+    --dnb-canvas-border: rgba(66, 133, 244, 0.34);
+    --dnb-canvas-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 0 0 1px rgba(66, 133, 244, 0.10);
+    --dnb-canvas-bg-image: linear-gradient(90deg, transparent 0%, rgba(66, 133, 244, 0.82) 15%, rgba(234, 67, 53, 0.78) 40%, rgba(251, 188, 5, 0.72) 65%, rgba(52, 168, 83, 0.76) 85%, transparent 100%), linear-gradient(112deg, transparent 16%, rgba(66, 133, 244, 0.11) 32%, rgba(234, 67, 53, 0.07) 46%, rgba(251, 188, 5, 0.055) 60%, rgba(52, 168, 83, 0.08) 72%, transparent 86%), radial-gradient(70% 55% at 12% 0%, var(--dnb-canvas-glow-a), transparent 70%), radial-gradient(60% 55% at 92% 100%, var(--dnb-canvas-glow-b), transparent 70%), radial-gradient(42% 36% at 82% 8%, rgba(234, 67, 53, 0.055), transparent 66%), radial-gradient(120% 80% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.22) 100%);
     --dnb-canvas-bg-size: 100% 1.5px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
     --dnb-canvas-bg-pos: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0;
     --dnb-canvas-bg-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
-    --dnb-canvas-float-bg: rgba(16, 15, 24, 0.88);
-    --dnb-canvas-float-border: rgba(155, 114, 203, 0.30);
-    --dnb-canvas-float-text: #F2F0FA;
+    --dnb-canvas-float-bg: rgba(14, 18, 26, 0.88);
+    --dnb-canvas-float-border: rgba(66, 133, 244, 0.30);
+    --dnb-canvas-float-text: #F2F5FA;
     --dnb-canvas-3d-bg: radial-gradient(circle at 50% 48%, #070b14 0%, #03050a 64%, #010205 100%);
     letter-spacing: 0.002em;
-    box-shadow: ${CUI_PRISM_DARK.shadow} !important;
+    box-shadow: ${CUI_PRISM_DARK.shadow};
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="prism"] {
-    --cui-prism-grad: linear-gradient(135deg, #4C8DF6 0%, #9B72CB 38%, #D96570 72%, #F2B84B 100%);
-    --cui-prism-conic: conic-gradient(from 0deg, #4C8DF6, #9B72CB, #D96570, #F2B84B, #4C8DF6);
-    --cui-prism-btn-grad: linear-gradient(135deg, #4C8DF6 0%, #7B6FD6 60%, #9B72CB 100%);
-    --cui-prism-rim-accent: #6B4CC7;
-    --cui-prism-card-accent: #4B79D6;
+    --cui-prism-grad: linear-gradient(125deg, #2563EB 0%, #DC2626 34%, #D97706 68%, #16A34A 100%);
+    --cui-prism-conic: conic-gradient(from 0deg, #2563EB, #DC2626, #D97706, #16A34A, #2563EB);
+    --cui-gemini-border: linear-gradient(125deg, #2563EB 0%, #DC2626 34%, #D97706 66%, #16A34A 100%);
+    --cui-gemini-border-soft: linear-gradient(125deg, rgba(37, 99, 235, 0.36) 0%, rgba(220, 38, 38, 0.28) 34%, rgba(217, 119, 6, 0.28) 66%, rgba(22, 163, 74, 0.34) 100%);
+    --cui-prism-btn-grad: linear-gradient(135deg, #2563EB 0%, #3B82F6 60%, #16A34A 100%);
+    --cui-prism-rim-accent: #2563EB;
+    --cui-prism-card-accent: #2563EB;
     --cui-rail: ${CUI_PRISM_LIGHT.rail};
     --cui-panel: ${CUI_PRISM_LIGHT.panel};
     --cui-card: ${CUI_PRISM_LIGHT.card};
@@ -143,7 +147,7 @@ export const CSS_CUI_PRISM = `
     --dnb-surface: var(--cui-card);
     --dnb-surface-2: var(--cui-well);
     --dnb-surface-sub: var(--cui-well);
-    --dnb-head-tint: rgba(107, 76, 199, 0.055);
+    --dnb-head-tint: rgba(37, 99, 235, 0.05);
     --dnb-card: var(--cui-card);
     --dnb-card-hover: var(--cui-card-hover);
     --dnb-fill: var(--cui-well);
@@ -159,7 +163,7 @@ export const CSS_CUI_PRISM = `
     --dnb-accent-border: var(--cui-accent-border);
     --dnb-primary-bg: var(--cui-accent);
     --dnb-primary-bg-hover: var(--cui-accent-hi);
-    --dnb-primary-fg: #F4F0FC;
+    --dnb-primary-fg: #FFFFFF;
     --dnb-sage: var(--cui-green);
     --dnb-sage-soft: var(--cui-green-soft);
     --dnb-amber: var(--cui-amber);
@@ -167,43 +171,43 @@ export const CSS_CUI_PRISM = `
     --dnb-coral: var(--cui-red);
     --dnb-coral-soft: var(--cui-red-soft);
     --dnb-switch-on: var(--cui-accent);
-    --dnb-switch-off: #CFC3E8;
+    --dnb-switch-off: #CBD7EB;
     --dnb-canvas-pattern: prism;
     --dnb-canvas-surface-alpha: 1;
-    --dnb-canvas-bg: #ECE6F8;
-    --dnb-canvas-line: #6D5C9E;
-    --dnb-canvas-label: #18132B;
-    --dnb-canvas-label-meta: #453D60;
-    --dnb-canvas-focus: #6B4CC7;
-    --dnb-canvas-glow-a: rgba(75, 121, 214, 0.11);
-    --dnb-canvas-glow-b: rgba(155, 114, 203, 0.10);
-    --dnb-canvas-border: rgba(107, 76, 199, 0.22);
-    --dnb-canvas-shadow: inset 0 0 0 1px rgba(107, 76, 199, 0.07);
-    --dnb-canvas-bg-image: linear-gradient(90deg, transparent 0%, rgba(75, 121, 214, 0.68) 15%, rgba(107, 76, 199, 0.72) 40%, rgba(194, 70, 91, 0.64) 65%, rgba(181, 119, 26, 0.56) 85%, transparent 100%), linear-gradient(112deg, transparent 16%, rgba(75, 121, 214, 0.085) 32%, rgba(107, 76, 199, 0.095) 46%, rgba(217, 101, 112, 0.075) 60%, rgba(242, 184, 75, 0.055) 72%, transparent 86%), radial-gradient(70% 56% at 12% 2%, var(--dnb-canvas-glow-a), transparent 72%), radial-gradient(64% 56% at 90% 92%, var(--dnb-canvas-glow-b), transparent 72%), radial-gradient(120% 80% at 50% 50%, transparent 58%, rgba(107, 76, 199, 0.03) 100%);
+    --dnb-canvas-bg: #E8EFFB;
+    --dnb-canvas-line: #5B76A8;
+    --dnb-canvas-label: #131C2E;
+    --dnb-canvas-label-meta: #455470;
+    --dnb-canvas-focus: #2563EB;
+    --dnb-canvas-glow-a: rgba(37, 99, 235, 0.10);
+    --dnb-canvas-glow-b: rgba(22, 163, 74, 0.10);
+    --dnb-canvas-border: rgba(37, 99, 235, 0.24);
+    --dnb-canvas-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.07);
+    --dnb-canvas-bg-image: linear-gradient(90deg, transparent 0%, rgba(37, 99, 235, 0.72) 15%, rgba(220, 38, 38, 0.62) 40%, rgba(217, 119, 6, 0.56) 65%, rgba(22, 163, 74, 0.64) 85%, transparent 100%), linear-gradient(112deg, transparent 16%, rgba(37, 99, 235, 0.08) 32%, rgba(220, 38, 38, 0.05) 46%, rgba(217, 119, 6, 0.045) 60%, rgba(22, 163, 74, 0.06) 72%, transparent 86%), radial-gradient(70% 56% at 12% 2%, var(--dnb-canvas-glow-a), transparent 72%), radial-gradient(64% 56% at 90% 92%, var(--dnb-canvas-glow-b), transparent 72%), radial-gradient(120% 80% at 50% 50%, transparent 58%, rgba(37, 99, 235, 0.03) 100%);
     --dnb-canvas-bg-size: 100% 1.5px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
     --dnb-canvas-bg-pos: 0 0, 0 0, 0 0, 0 0, 0 0;
     --dnb-canvas-bg-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
-    --dnb-canvas-float-bg: rgba(246, 244, 253, 0.92);
-    --dnb-canvas-float-border: rgba(107, 76, 199, 0.24);
-    --dnb-canvas-float-text: #18132B;
+    --dnb-canvas-float-bg: rgba(244, 248, 254, 0.92);
+    --dnb-canvas-float-border: rgba(37, 99, 235, 0.24);
+    --dnb-canvas-float-text: #131C2E;
     --dnb-canvas-3d-bg: radial-gradient(circle at 50% 48%, #070b14 0%, #03050a 64%, #010205 100%);
-    background: radial-gradient(56% 44% at 14% 8%, rgba(107, 76, 199, 0.08), transparent 68%), radial-gradient(46% 38% at 88% 88%, rgba(75, 121, 214, 0.07), transparent 62%), var(--cui-panel) !important;
-    box-shadow: ${CUI_PRISM_LIGHT.shadow} !important;
+    background: radial-gradient(56% 44% at 14% 8%, rgba(37, 99, 235, 0.075), transparent 68%), radial-gradient(46% 38% at 88% 88%, rgba(22, 163, 74, 0.065), transparent 62%), var(--cui-panel);
+    box-shadow: ${CUI_PRISM_LIGHT.shadow};
   }
 
   /* Shell D: Optical Instrument Three-Zone Frame with Smooth Crystal Facets */
   .cui-prm-shell {
     position: relative;
-    flex-direction: column !important;
+    flex-direction: column;
     background: var(--cui-panel);
   }
   .dnb-panel.cui-v3-host[data-cui-theme="prism"]:not([data-dnb-skin="custom"]):not([data-cui-host-glass="1"]) .cui-prm-main {
     background-color: var(--cui-panel);
-    background-image: linear-gradient(112deg, transparent 20%, rgba(61, 155, 255, 0.045) 36%, rgba(160, 107, 255, 0.05) 48%, rgba(255, 95, 162, 0.032) 60%, rgba(255, 194, 75, 0.022) 70%, transparent 80%), radial-gradient(54% 44% at 16% 12%, rgba(61, 155, 255, 0.085), transparent 68%), radial-gradient(50% 42% at 88% 86%, rgba(160, 107, 255, 0.085), transparent 68%);
+    background-image: linear-gradient(112deg, transparent 20%, rgba(66, 133, 244, 0.048) 36%, rgba(234, 67, 53, 0.026) 48%, rgba(251, 188, 5, 0.022) 60%, rgba(52, 168, 83, 0.036) 72%, transparent 82%), radial-gradient(54% 44% at 16% 12%, rgba(66, 133, 244, 0.085), transparent 68%), radial-gradient(50% 42% at 88% 86%, rgba(52, 168, 83, 0.068), transparent 68%);
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="prism"]:not([data-dnb-skin="custom"]):not([data-cui-host-glass="1"]) .cui-prm-main {
     background-color: var(--cui-panel);
-    background-image: linear-gradient(112deg, transparent 20%, rgba(75, 121, 214, 0.045) 36%, rgba(107, 76, 199, 0.05) 48%, rgba(217, 101, 112, 0.035) 60%, rgba(242, 184, 75, 0.025) 70%, transparent 80%), radial-gradient(54% 44% at 16% 12%, rgba(75, 121, 214, 0.07), transparent 68%), radial-gradient(50% 42% at 88% 86%, rgba(217, 128, 148, 0.06), transparent 68%);
+    background-image: linear-gradient(112deg, transparent 20%, rgba(37, 99, 235, 0.045) 36%, rgba(220, 38, 38, 0.025) 48%, rgba(217, 119, 6, 0.022) 60%, rgba(22, 163, 74, 0.032) 72%, transparent 82%), radial-gradient(54% 44% at 16% 12%, rgba(37, 99, 235, 0.07), transparent 68%), radial-gradient(50% 42% at 88% 86%, rgba(22, 163, 74, 0.055), transparent 68%);
   }
   .cui-prm-workspace {
     flex: 1 1 auto;
@@ -271,8 +275,8 @@ export const CSS_CUI_PRISM = `
     background: var(--cui-prism-grad);
   }
   html[data-ds-theme-source="light"] .cui-prm-glide {
-    background: color-mix(in srgb, var(--cui-prism-rim-accent, #6B4CC7) 13%, transparent);
-    box-shadow: inset 0 1px 0 rgba(244, 240, 252, 0.90);
+    background: color-mix(in srgb, var(--cui-prism-rim-accent, #2563EB) 12%, transparent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90);
   }
   .cui-prm-topbar {
     height: 38px;
@@ -374,7 +378,7 @@ export const CSS_CUI_PRISM = `
   }
   .cui-prm-cell[data-active="1"] {
     background: linear-gradient(var(--cui-card-hover), var(--cui-card-hover)) padding-box;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cui-prism-rim-accent, #9B72CB) 45%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cui-prism-rim-accent, #4285F4) 48%, transparent);
   }
   .cui-prm-cell[data-active="1"]::before {
     content: "";
@@ -386,7 +390,7 @@ export const CSS_CUI_PRISM = `
     background: var(--cui-prism-grad);
   }
   html[data-ds-theme-source="light"] .cui-prm-cell[data-active="1"] {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cui-prism-rim-accent, #6B4CC7) 45%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cui-prism-rim-accent, #2563EB) 48%, transparent);
   }
   .cui-prm-cell-top {
     display: flex;
@@ -532,13 +536,15 @@ export const CSS_CUI_PRISM = `
   .cui-prm-rim {
     position: relative;
     border-radius: 8px;
-    background: linear-gradient(var(--cui-card), var(--cui-card)) padding-box, var(--cui-prism-grad) border-box;
-    border: 1px solid transparent;
+    background: var(--cui-card);
+    border: 1px solid var(--cui-border-strong);
     box-shadow: var(--cui-bevel);
-    transition: box-shadow 160ms ease;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
   }
-  .cui-prm-rim:hover {
-    box-shadow: var(--cui-bevel), 0 0 14px color-mix(in srgb, var(--cui-prism-rim-accent, #9B72CB) 18%, transparent);
+  .cui-prm-rim:is(:hover, :focus-within) {
+    background: linear-gradient(var(--cui-card), var(--cui-card)) padding-box, var(--cui-prism-grad) border-box;
+    border-color: transparent;
+    box-shadow: var(--cui-bevel), 0 0 14px rgba(66, 133, 244, 0.20), 0 0 10px rgba(52, 168, 83, 0.14);
   }
   .cui-prm-slim-box {
     height: 32px;
@@ -570,8 +576,8 @@ export const CSS_CUI_PRISM = `
     border-radius: 7px;
   }
   .cui-prm-composer-wrap .dnb-composer {
-    background: transparent !important;
-    border-top: none !important;
+    background: transparent;
+    border-top: none;
   }
   .cui-prm-statusbar {
     height: 25px;
@@ -675,16 +681,16 @@ export const CSS_CUI_PRISM = `
   }
   [data-cui-theme="prism"] .cui-btn[data-tone="primary"],
   [data-cui-theme="prism"] .dnb-primary-btn {
-    background: var(--cui-prism-btn-grad, linear-gradient(135deg, #4C8DF6 0%, #7B6FD6 60%, #9B72CB 100%)) !important;
-    border-color: color-mix(in srgb, var(--cui-prism-rim-accent, #9B72CB) 55%, transparent) !important;
-    color: #FFFFFF !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 10px color-mix(in srgb, var(--cui-prism-card-accent, #4C8DF6) 24%, transparent), 0 0 12px rgba(160, 107, 255, 0.20) !important;
+    background: var(--cui-prism-btn-grad, linear-gradient(135deg, #4285F4 0%, #3B82F6 55%, #34A853 100%));
+    border-color: color-mix(in srgb, var(--cui-prism-rim-accent, #4285F4) 58%, transparent);
+    color: #FFFFFF;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 10px rgba(66, 133, 244, 0.26), 0 0 12px rgba(52, 168, 83, 0.16);
   }
   html[data-ds-theme-source="light"] [data-cui-theme="prism"] .cui-btn[data-tone="primary"] {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 10px color-mix(in srgb, var(--cui-prism-card-accent, #4B79D6) 26%, transparent) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 10px rgba(37, 99, 235, 0.24);
   }
   html[data-ds-theme-source="light"] [data-cui-theme="prism"] .dnb-primary-btn {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 10px color-mix(in srgb, var(--cui-prism-card-accent, #4B79D6) 26%, transparent) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 10px color-mix(in srgb, var(--cui-prism-card-accent, #4B79D6) 26%, transparent);
   }
 
 `

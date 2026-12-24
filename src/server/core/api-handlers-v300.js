@@ -19,7 +19,7 @@ export async function handleMissions(ctx, req, res) {
     const sessionId = typeof body.session === 'string' ? body.session.trim() : ''
     const rootSid = resolveBoundRootSid(sessionId)
 
-    if (op === 'waiting.decide' || op === 'waiting.reconcile' || op === 'waiting.remind') {
+    if (op === 'waiting.decide' || op === 'waiting.reconcile' || op === 'waiting.remind' || op === 'waiting.dismiss') {
       const cfgNow = resolveWorkspaceConfig(loadChiefState(), rootSid || sessionId || 'global')
       if (!rootSid || rootSid === 'global' || !cfgNow.sessionEnabled) {
         sendJson(res, 403, { ok: false, error: '当前会话未启用参谋，等待中心保持隔离' })
@@ -91,6 +91,21 @@ export async function handleMissions(ctx, req, res) {
         const reminders = wc.evaluateReminders(rootSid, { config: cfgNow, stopped, presenceDnd })
         const waitingCenter = wc.getViewSummary(rootSid, { hostJobs, subagents, config: cfgNow, stopped, presenceDnd, includeEmpty: true })
         sendJson(res, 200, { ok: true, reminders, waitingCenter })
+        return
+      }
+
+      if (op === 'waiting.dismiss') {
+        const delegationId = typeof body.delegationId === 'string' ? body.delegationId.trim() : ''
+        const scope = typeof body.scope === 'string' && body.scope.trim()
+          ? body.scope.trim().toLowerCase()
+          : (delegationId ? 'single' : 'unknown')
+        const dismissed = wc.dismissItems(rootSid, {
+          scope,
+          delegationId,
+          reason: typeof body.reason === 'string' ? body.reason : '用户手动清理',
+        })
+        const waitingCenter = wc.getViewSummary(rootSid, { hostJobs, subagents, config: cfgNow, stopped, presenceDnd, autoReconcile: false, includeEmpty: true })
+        sendJson(res, 200, { ok: true, dismissed, waitingCenter })
         return
       }
     }

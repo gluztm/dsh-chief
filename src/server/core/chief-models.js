@@ -989,9 +989,10 @@ export async function callChiefLlm(deps, callOpts) {
     }
   }
 
-  const hardCapMaxTokens = budgetCheck && Number(budgetCheck.hardMaxOutputTokens) > 0
+  const managedCap = budgetCheck && Number(budgetCheck.hardMaxOutputTokens) > 0
     ? Number(budgetCheck.hardMaxOutputTokens)
     : 0
+  const hardCapMaxTokens = safeCallOpts.teamStep===true ? Math.min(managedCap||maxTokens,maxTokens) : managedCap
   const effectiveMaxTokens = hardCapMaxTokens > 0 ? Math.min(maxTokens, hardCapMaxTokens) : maxTokens
   const reservationId = (budgetCheck && budgetCheck.reservationId) || ''
   const reservationGeneration = (budgetCheck && Number(budgetCheck.reservationGeneration)) || 0
@@ -1146,6 +1147,7 @@ export async function callChiefLlm(deps, callOpts) {
       estimated: attemptLedger.estimated,
     })
     const authorizeNextAttempt = (requestedMaxTokens, forceRetry = false) => {
+      if(safeCallOpts.teamStep===true&&attemptLedger.attempts>=1)return {allowed:false,reason:'已达本步骤调用上限'}
       return authorizeManagedProviderAttempt(rootSid, {
         reservationId,
         reservationGeneration,

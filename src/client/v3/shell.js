@@ -1,13 +1,13 @@
 /**
- * src/client/v3/shell.js — V3 四套独立主题工作台外壳引擎 (`CuiWorkbench`)
+ * src/client/v3/shell.js — 五套独立主题工作台总控门面（1 总控 + 2 渠道）
  *
- * 根据当前 `v3Theme` 分派 4 套截然不同的 React 组件骨架（而非仅改 CSS）：
- *   1. `slate` & `custom-diy` (`原生简约`): 44px 机械停靠左轨 + 40px 硬件仪表顶栏 + 贴底凹槽输入栏
- *   2. `linen` (`温润纸感`): 无左侧轨！双层书页顶栏（下划线文字导航）+ 宽留白阅读区 + 暖纸浮卡圆钮输入区
- *   3. `glass`      (`晨雾琉璃`): 云母三岛悬浮布局（左导轨岛 + 独立悬浮圆角顶栏岛 + 主内容岛）+ 24px 悬浮输入胶囊
- *   4. `prism`     (`星夜幻想`): 52px 禅意晶石轨 (glide 滑块) + 38px 蚀刻顶条 + 四色折射输入坞 + 24px 光学状态底栏
+ *   - 渠道 1：./shell/chrome-and-modals.js （导航常量、顶栏工具组、模式切换、更多模块浮层）
+ *   - 渠道 2：./shell/theme-layouts.js     （linen / glass / prism / class / slate 骨架布局）
  */
-
+import { SimpleHeader } from '../simple/home.js'
+import { C4CollabDrawer } from '../simple/collab-controls.js'
+import { simpleStyle } from '../simple/style.js'
+import { syncTeam } from '../simple/team.js'
 import { React, h } from '../react-runtime.js'
 import {
   BRAND_NAME,
@@ -25,9 +25,10 @@ import {
   openChiefInRightbar,
   switchConversationView,
   closeChief,
-  openThemeStudio,
   saveFontScale,
   saveClaudeFont,
+  openSimpleDiyModal,
+  clearCustomSkin,
   saveUiExperienceMode,
   CUI_ALL_PRIMARY_NAV_KEYS,
   CUI_ALL_TOOL_NAV_KEYS,
@@ -51,6 +52,7 @@ import {
   updateSecConfig,
   applyScenarioPreset,
   loadArchives,
+  resetSimpleChiefChat,
   refresh,
   fetchVoiceInboxApi,
   listMissionsApi,
@@ -70,226 +72,23 @@ import { CuiPageLeadBand, CuiTooltipLayer } from './page-chrome.js'
 import { CuiSatellitesCard, renderChiefChildSlot } from './extension-slots.js'
 import { CuiMemoryView } from './memory-view.js'
 import { CuiDocsView } from './docs-view.js'
-import { CuiThemePickerGallery } from './theme-pickers.js'
 import { ChiefBlockerBar } from './blocker-bar.js'
 import { CuiMissionBanner, CuiMissionCommandRoom } from './mission-room.js'
 import { CuiReceiptSummary } from './receipt-summary.js'
 import { CuiDiyWorkshopHub } from './diy-workshop.js'
-
-const CUI_CHATTER_CYCLE = ['silent', 'keypoint', 'chatty']
-
-const CUI_CHATTER_META = {
-  silent: {
-    badge: '🤫',
-    labelZh: '沉默',
-    labelEn: 'Silent',
-    descZh: '仅硬阻塞、高危急停与必守红线时打扰，日常零旁白',
-    descEn: 'Silent by default; alerts only on hard blockers or hazards',
-    linesZh: [
-      '嘘——收到摸头，乖乖闭麦待命。',
-      '摸头确认🤫 非紧要关头绝不啰嗦！',
-    ],
-    linesEn: [
-      'Shh—pat received. Staying quiet unless critical.',
-      'Quiet mode locked🤫 Speaking only on hard blockers.',
-    ],
-  },
-  keypoint: {
-    badge: '✦',
-    labelZh: '关键点插话',
-    labelEn: 'Keypoint',
-    descZh: '卡点与关键转折主动提示，平时安静值守不打扰',
-    descEn: 'Interjects on blockers and milestones without noise',
-    linesZh: [
-      '舒服～切回关键点插话，卡点一定提醒你！',
-      '收到摸头✦ 关键时刻才开口，不打乱节奏～',
-    ],
-    linesEn: [
-      'Nice pat~ Back to keypoint alerts when it counts!',
-      'Keypoint cadence✦ Quietly watching, ready on turns.',
-    ],
-  },
-  chatty: {
-    badge: '💬',
-    labelZh: '话痨',
-    labelEn: 'Chatty',
-    descZh: '每轮积极点评亮点、提醒细节并主动陪你多聊几句',
-    descEn: 'Chimes in every turn with lively commentary & tips',
-    linesZh: [
-      '欸嘿～话痨参谋长上线！等会儿多陪你唠几句～',
-      '摸头充能完毕💬 待会儿每轮都来汇报新发现！',
-    ],
-    linesEn: [
-      'Hehe~ Chatty mode! Ready to chime in every turn~',
-      'Pat power-up💬 Expect lively commentary after each turn!',
-    ],
-  },
-}
-
-const CUI_PRIMARY_NAV = [
-  {
-    key: 'chief',
-    icon: 'sparkles',
-    zh: '主页',
-    en: 'Home',
-    subZh: '汇报与建议',
-    subEn: 'Briefing',
-    tipTitleZh: '主工作台',
-    tipTitleEn: 'Home Workbench',
-    tipMetaZh: '随时待命',
-    tipMetaEn: 'Standby',
-    tipZh: '查看参谋长汇报、实时建议与对话沟通；默认仅只读分析，不修改代码。',
-    tipEn: 'View Chief status reports, proactive tips & chat. Read-only by default.',
-  },
-  {
-    key: 'tasks',
-    icon: 'list',
-    zh: '任务',
-    en: 'Tasks',
-    subZh: '推进追踪',
-    subEn: 'Progress',
-    tipTitleZh: '任务进度看板',
-    tipTitleEn: 'Task Board',
-    tipMetaZh: '推进追踪',
-    tipMetaEn: 'Live Flow',
-    tipZh: '追踪主对话与子代理拆解的待办步骤、执行断点与卡点。',
-    tipEn: 'Track steps, cursor progress & blockers across main chat and subagents.',
-  },
-  {
-    key: 'missions',
-    icon: 'layers',
-    zh: '任务线',
-    en: 'Task Lines',
-    subZh: '跨对话接力',
-    subEn: 'Task Lines',
-    tipTitleZh: '任务线与多对话接力',
-    tipTitleEn: 'Task Lines & Chat Handoff',
-    tipMetaZh: '换对话不丢进度',
-    tipMetaEn: 'Continue in New Chat',
-    tipZh: '管理独立任务线、查看正在后台运行的对话，可带着进度换新对话。',
-    tipEn: 'Manage independent task lines, monitor running sessions, and continue in a new chat.',
-  },
-  {
-    key: 'peers',
-    icon: 'network',
-    zh: '协同',
-    en: 'Peers',
-    subZh: '协作编队',
-    subEn: 'Squad',
-    tipTitleZh: '多代理协作编队',
-    tipTitleEn: 'Agent Squad',
-    tipMetaZh: '团队视图',
-    tipMetaEn: 'Multi-Agent',
-    tipZh: '查看子代理、关联窗口、本机外协与任务线接力。',
-    tipEn: 'Inspect subagents, linked windows, local CLIs & task line continuations.',
-  },
-  {
-    key: 'archive',
-    icon: 'archive',
-    zh: '资料',
-    en: 'Docs',
-    subZh: '可复现经验与避坑',
-    subEn: 'Playbooks & pitfalls',
-    tipTitleZh: '经验与档案柜',
-    tipTitleEn: 'Playbooks & Archives',
-    tipMetaZh: '可递主对话',
-    tipMetaEn: 'Shared Vault',
-    tipZh: '存放可复现步骤、避坑清单与专题 Wiki，平时 0 字节不打扰。',
-    tipEn: 'Stores reusable playbooks, pitfalls & Wikis. 0-byte until pinned to Desk or relayed.',
-  },
-  {
-    key: 'extmem',
-    icon: 'brain',
-    zh: '记忆',
-    en: 'Memory',
-    subZh: '大概细节与偏好',
-    subEn: 'Light clues & prefs',
-    tipTitleZh: '私密记忆',
-    tipTitleEn: 'Private Memory',
-    tipMetaZh: '参谋长私密',
-    tipMetaEn: '0-Byte Isolated',
-    tipZh: '仅记习惯偏好与轻量线索，对主对话 0 字节隔离，可一键沉淀为资料。',
-    tipEn: 'Remembers habits & light clues privately (0-byte isolated from @lead). Promote lessons to Docs anytime.',
-  },
-]
-
-const CUI_TOOL_NAV_META = [
-  {
-    key: 'boundaries',
-    icon: 'shield',
-    zh: '安全边界',
-    en: 'Guards & Limits',
-    descZh: '调 L0–L3 权限与执行前防误操作拦截墙',
-    descEn: 'Permission tiers L0–L3 & pre-execute safety walls',
-    tipTitleZh: '安全边界与拦截墙',
-    tipTitleEn: 'Safety Guards & Boundaries',
-    tipMetaZh: '执行前门禁',
-    tipMetaEn: 'Pre-Execute',
-    tipZh: '配置 4 档权限与执行前拦截规则。',
-    tipEn: 'Configure 4 permission levels and pre-execute guard walls.',
-    kind: 'tab',
-  },
-  {
-    key: 'extensions',
-    icon: 'puzzle',
-    zh: 'DIY 工坊',
-    en: 'DIY workshop',
-    descZh: '壁纸、配色、提示词、拦截墙和插件',
-    descEn: 'Wallpapers, colors, prompts, guard walls and plugins',
-    tipTitleZh: 'DIY 工坊',
-    tipTitleEn: 'DIY workshop',
-    tipMetaZh: '插件 · 色板 · 皮肤',
-    tipMetaEn: 'Add-ons · Skins',
-    tipZh: '调整壁纸和配色，管理提示词、拦截墙和插件。',
-    tipEn: 'Customize colors and wallpaper, manage prompts, guard walls and plugins.',
-    kind: 'tab',
-  },
-  {
-    key: 'portability',
-    icon: 'package',
-    zh: '备份与迁移',
-    en: 'Backup & Transfer',
-    descZh: '脱敏导出配置包、跨端恢复与回滚',
-    descEn: 'Redacted ZIP backup, restore & rollback',
-    tipTitleZh: '备份与换机迁移',
-    tipTitleEn: 'Backup, Export & Rollback',
-    tipMetaZh: '脱敏导出',
-    tipMetaEn: 'Redacted ZIP',
-    tipZh: '导出配置/档案包、换机恢复、体积体检与回滚快照。',
-    tipEn: 'Export redacted backups, restore and inspect snapshots.',
-    kind: 'tab',
-  },
-  {
-    key: 'theme',
-    icon: 'palette',
-    zh: '主题预览',
-    en: 'Appearance',
-    descZh: '预览并切换界面主题',
-    descEn: 'Preview and switch themes',
-    tipTitleZh: '主题预览',
-    tipTitleEn: 'Appearance',
-    tipMetaZh: '5 套主题',
-    tipMetaEn: 'Themes',
-    tipZh: `预览并切换 ${CUI_THEME_ORDER.length} 套界面风格。`,
-    tipEn: `Switch among ${CUI_THEME_ORDER.length} UI themes.`,
-    kind: 'theme',
-  },
-  {
-    key: 'settings',
-    icon: 'settings',
-    zh: '偏好设置',
-    en: 'Settings',
-    descZh: '参谋长名称、语音音色、传呼告警与边栏设置',
-    descEn: 'Chief name, voice, remote pager & preferences',
-    tipTitleZh: '偏好设置与传呼告警',
-    tipTitleEn: 'Preferences & Remote Pager',
-    tipMetaZh: '系统偏好',
-    tipMetaEn: 'Preferences',
-    tipZh: '设置参谋长称呼、语音音色、手机远程传呼与安全上限。',
-    tipEn: 'Configure Chief name, TTS voice, mobile pager & safety caps.',
-    kind: 'settings',
-  },
-]
+import { CuiWaveField } from './wave-field.js'
+import {
+  CUI_CHATTER_CYCLE,
+  CUI_CHATTER_META,
+  CUI_PRIMARY_NAV,
+  CUI_TOOL_NAV_META,
+  renderShellHeaderUtilityBtns,
+  renderShellMoreGridSvg,
+  renderShellExperienceSegSwitch,
+  renderShellMoreModulesPopover,
+  useShellNavDnd,
+} from './shell/chrome-and-modals.js'
+import { renderShellThemeLayout } from './shell/theme-layouts.js'
 
 export function CuiWorkbench({
   view,
@@ -300,6 +99,7 @@ export function CuiWorkbench({
   openView,
   renderSlot,
   childSlotPrefix = 'chief.panel',
+  simpleSurface = 'classic',
   secBarRef,
   composerExpanded,
   setComposerExpanded,
@@ -308,14 +108,21 @@ export function CuiWorkbench({
   githubStarNode,
   voiceStageNode,
 }) {
+  const [briefOpen, setBriefOpen] = React.useState(false)
+  const [collabDrawer, setCollabDrawer] = React.useState({ open: false, section: '' })
+  React.useEffect(() => {
+    setBriefOpen(false)
+    setCollabDrawer({ open: false, section: '' })
+  }, [view.sessionId, view.tab, view.uiExperienceMode])
+  const onOpenCollab = React.useCallback((section = '') => {
+    const targetSec = typeof section === 'string' ? section : ''
+    setCollabDrawer(prev => (prev.open && (!targetSec || prev.section === targetSec)
+      ? { open: false, section: '' }
+      : { open: true, section: targetSec }))
+  }, [])
   const [moreOpen, setMoreOpen] = React.useState(false)
   const [usageOpen, setUsageOpen] = React.useState(false)
   const [moreModulesOpen, setMoreModulesOpen] = React.useState(false)
-  const [dragNav, setDragNav] = React.useState(null)
-  const [removeDropOver, setRemoveDropOver] = React.useState(false)
-  const [diyZoneOver, setDiyZoneOver] = React.useState(null)
-  const dragSessionRef = React.useRef(null)
-  const justDraggedUntilRef = React.useRef(0)
   const [wakeLockActive, setWakeLockActive] = React.useState(false)
   const [addSignals, setAddSignals] = React.useState({ extmem: 0, archive: 0 })
   const [patFx, setPatFx] = React.useState(null)
@@ -328,6 +135,37 @@ export function CuiWorkbench({
   }, [])
 
   React.useEffect(() => {
+    if (typeof document === 'undefined') return undefined
+    const timers = new WeakMap()
+    const activeEls = new Set()
+    const onScroll = (ev) => {
+      const target = ev && ev.target
+      if (!target || target.nodeType !== 1 || typeof target.setAttribute !== 'function') return
+      if (!target.closest || !target.closest('.cui-root, .dnb-panel, .dnb-page')) return
+      target.setAttribute('data-cui-scrolling', '1')
+      activeEls.add(target)
+      const prev = timers.get(target)
+      if (prev) clearTimeout(prev)
+      const tid = setTimeout(() => {
+        timers.delete(target)
+        activeEls.delete(target)
+        try { target.removeAttribute('data-cui-scrolling') } catch {}
+      }, 850)
+      timers.set(target, tid)
+    }
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => {
+      document.removeEventListener('scroll', onScroll, { capture: true })
+      for (const el of activeEls) {
+        const tid = timers.get(el)
+        if (tid) clearTimeout(tid)
+        try { el.removeAttribute('data-cui-scrolling') } catch {}
+      }
+      activeEls.clear()
+    }
+  }, [])
+
+  React.useEffect(() => {
     setMoreOpen(false)
     setUsageOpen(false)
     setMoreModulesOpen(false)
@@ -335,7 +173,7 @@ export function CuiWorkbench({
     setDragNav(null)
     setRemoveDropOver(false)
     setDiyZoneOver(null)
-  }, [view.tab, view.settingsOpen, view.themeOpen])
+  }, [view.tab, view.settingsOpen])
 
   React.useEffect(() => {
     if (!view.sessionId) return undefined
@@ -434,60 +272,28 @@ export function CuiWorkbench({
   const uiExperienceMode = (view.uiExperienceMode || store.uiExperienceMode || 'simple') === 'expert' ? 'expert' : 'simple'
   const isSimpleMode = uiExperienceMode !== 'expert'
   const isTopTabArch = v3Theme === 'linen' || v3Theme === 'class'
-  const customNavCfg = normalizeCustomNavIcons(
-    view.customNavIcons !== undefined ? view.customNavIcons : store.customNavIcons,
-  )
-  const isCustomNav = Boolean(customNavCfg)
-  const defaultPrimaryNav = isSimpleMode
-    ? CUI_PRIMARY_NAV.filter(n => (
-        n.key === 'chief'
-        || n.key === 'tasks'
-        || n.key === 'missions'
-        || (n.key === 'peers' && (peersBadge > 0 || backgroundJobs.length > 0 || view.secView?.hostTeamSummary?.counts?.total > 0
-          || view.secView?.waitingCenter?.counts?.total > 0 || meta.waitingCenter?.counts?.total > 0))
-        || (!view.settingsOpen && !view.themeOpen && curTabKey === n.key)
-      ))
-    : CUI_PRIMARY_NAV
-  const visiblePrimaryNav = (() => {
-    if (!customNavCfg) return defaultPrimaryNav
-    const mapByKey = new Map(CUI_PRIMARY_NAV.map(n => [n.key, n]))
-    const list = customNavCfg.primary.map(k => mapByKey.get(k)).filter(Boolean)
-    if (!view.settingsOpen && !view.themeOpen && mapByKey.has(curTabKey) && !list.some(n => n.key === curTabKey)) {
-      list.push(mapByKey.get(curTabKey))
-    }
-    return list
-  })()
-  const pinnedPrimarySet = new Set(customNavCfg ? customNavCfg.primary : defaultPrimaryNav.map(n => n.key))
-  const defaultToolsBase = isTopTabArch
-    ? (isSimpleMode ? ['settings'] : ['boundaries', 'settings'])
-    : (isSimpleMode ? ['settings'] : [...CUI_ALL_TOOL_NAV_KEYS])
-  const visibleToolKeys = (() => {
-    const activeToolKey = view.settingsOpen
-      ? 'settings'
-      : (view.themeOpen
-          ? 'theme'
-          : (['boundaries', 'extensions', 'portability'].includes(curTabKey) ? curTabKey : ''))
-    if (customNavCfg) {
-      const list = [...customNavCfg.tools]
-      if (activeToolKey && !list.includes(activeToolKey)) list.push(activeToolKey)
-      return list
-    }
-    const list = [...defaultToolsBase]
-    if (activeToolKey && !list.includes(activeToolKey)) {
-      if (activeToolKey !== 'settings' && list.includes('settings')) {
-        const sIdx = list.indexOf('settings')
-        list.splice(sIdx, 0, activeToolKey)
-      } else {
-        list.push(activeToolKey)
-      }
-    }
-    return list
-  })()
-  const pinnedToolsSet = new Set(customNavCfg ? customNavCfg.tools : defaultToolsBase)
-  const fallbackCurrentForDiy = {
-    primary: defaultPrimaryNav.map(n => n.key),
-    tools: defaultToolsBase,
-  }
+  const navDnd = useShellNavDnd({
+    view,
+    isSimpleMode,
+    isTopTabArch,
+    curTabKey,
+    counts: { openCount, missionsBadge, peersBadge, secBadge, archiveBadge, backgroundJobs },
+    setMoreOpen,
+    setMoreModulesOpen,
+  })
+  const {
+    dragNav, setDragNav,
+    setRemoveDropOver,
+    diyZoneOver, setDiyZoneOver,
+    dragSessionRef, justDraggedUntilRef,
+    customNavCfg, isCustomNav,
+    visiblePrimaryNav, pinnedPrimarySet,
+    visibleToolKeys, pinnedToolsSet,
+    fallbackCurrentForDiy,
+    navigateTab, navBadgeCount,
+    parseDragPayload, clearDragState, startDragSession, liveSwapNav,
+    bindBarContainerDropProps, bindBarDragProps, bindRemoveDropProps,
+  } = navDnd
   React.useEffect(() => {
     void listMissionsApi(view.sessionId)
   }, [curTabKey === 'missions' ? 'missions' : '', view.sessionId])
@@ -495,9 +301,7 @@ export function CuiWorkbench({
   const chiefNameText = chiefDisplayName(view)
   const activeTitle = view.settingsOpen
     ? bi('偏好设置', 'Settings')
-    : view.themeOpen
-      ? bi('主题预览', 'Appearance')
-      : curTabKey === 'boundaries'
+    : curTabKey === 'boundaries'
         ? bi('安全边界', 'Guards')
         : curTabKey === 'extensions'
           ? bi('DIY 工坊', 'DIY workshop')
@@ -506,9 +310,7 @@ export function CuiWorkbench({
             : (tabLabel(curTabKey) || chiefNameText)
   const pageContextSub = view.settingsOpen
     ? bi('偏好设置', 'Settings')
-    : view.themeOpen
-      ? bi('主题预览', 'Appearance')
-      : curTabKey === 'boundaries'
+    : curTabKey === 'boundaries'
         ? bi('安全边界', 'Guards')
         : curTabKey === 'extensions'
           ? bi('DIY 工坊', 'DIY workshop')
@@ -518,9 +320,7 @@ export function CuiWorkbench({
 
   const activeSub = view.settingsOpen
     ? bi('名称、通知与上限', 'Name & limits')
-    : view.themeOpen
-      ? ''
-      : curTabKey === 'boundaries'
+    : curTabKey === 'boundaries'
         ? bi('护栏与权限', 'Safety rules')
         : curTabKey === 'extensions'
           ? bi('社区资源、本地定制与插件', 'Add-ons, palettes & skin DIY')
@@ -602,71 +402,75 @@ export function CuiWorkbench({
     )
   }
 
-  const renderBrandIdentity = (titleClass = 'cui-topbar-title') => {
+  const renderChiefPatButton = (titleClass = 'cui-topbar-title') => {
     const chiefChars = Array.from(String(chiefNameText || '参谋长'))
+    return h(
+      'button',
+      {
+        type: 'button',
+        className: `${titleClass} cui-chief-name cui-chief-pat-btn`,
+        'data-cui-pat-toggle': '1',
+        'data-default-name': chiefNameText === chiefShortName(view) ? '0' : '1',
+        'data-chatter': curChatterMode,
+        'data-patting': patFx ? '1' : '0',
+        'data-pat-mode': patFx ? patFx.mode : '',
+        'aria-label': bi(
+          `摸头切换参谋长闲聊频率（当前：${curChatterInfo.labelZh}）`,
+          `Pat Chief to switch chatter mode (current: ${curChatterInfo.labelEn})`,
+        ),
+        ...(patFx
+          ? {}
+          : {
+              'data-cui-tip-title': `${chiefNameText} · ${curChatterInfo.badge} ${bi(curChatterInfo.labelZh, curChatterInfo.labelEn)}`,
+              'data-cui-tip-meta': bi('点击摸头切换', 'Head-Pat Toggle'),
+              'data-cui-tip': `${bi(curChatterInfo.descZh, curChatterInfo.descEn)} ${bi('点一下名字摸头，在「沉默 → 关键点插话 → 话痨」间循环切换。', 'Click name to head-pat and cycle Silent → Keypoint → Chatty.')}`,
+            }),
+        onClick: handleChiefHeadPat,
+      },
+      h(
+        'span',
+        { key: patFx ? 'pat-' + patFx.id : 'idle', className: 'cui-chief-name-txt' },
+        ...chiefChars.map((ch, idx) =>
+          h(
+            'span',
+            {
+              key: 'ch-' + idx,
+              className: 'cui-chief-char',
+              style: { '--cui-char-i': idx },
+            },
+            ch,
+          ),
+        ),
+      ),
+      h('span', { className: 'cui-chatter-pip', 'data-chatter': curChatterMode, 'aria-hidden': 'true' },
+        curChatterMode === 'silent'
+          ? h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
+              h('circle', { cx: 8, cy: 8, r: 2.3, stroke: 'currentColor', strokeWidth: 1.45 }),
+              h('path', { d: 'M5.2 10.8 10.8 5.2', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }))
+          : curChatterMode === 'chatty'
+            ? h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
+                h('path', {
+                  d: 'M2.6 9.8V6.2a2.2 2.2 0 0 1 2.2-2.2h6.4a2.2 2.2 0 0 1 2.2 2.2v2.7a2.2 2.2 0 0 1-2.2 2.2H7.1l-2.6 2.1v-2.1h-.1a1.8 1.8 0 0 1-1.8-1.3Z',
+                  fill: 'currentColor',
+                  fillOpacity: 0.18,
+                  stroke: 'currentColor',
+                  strokeWidth: 1.35,
+                  strokeLinejoin: 'round',
+                }),
+                h('circle', { cx: 5.7, cy: 7.6, r: 0.85, fill: 'currentColor', stroke: 'none' }),
+                h('circle', { cx: 8, cy: 7.6, r: 0.85, fill: 'currentColor', stroke: 'none' }),
+                h('circle', { cx: 10.3, cy: 7.6, r: 0.85, fill: 'currentColor', stroke: 'none' }))
+            : h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
+                h('path', { d: 'M8 2.1l1.35 3.65L13 7.1l-3.65 1.35L8 12.1l-1.35-3.65L3 7.1l3.65-1.35L8 2.1z', fill: 'currentColor' }))),
+    )
+  }
+
+  const renderBrandIdentity = (titleClass = 'cui-topbar-title') => {
     return h(
       React.Fragment,
       null,
-      h('span', { className: 'cui-status-dot', 'data-state': dotState, 'aria-hidden': 'true' }),
-      h(
-        'button',
-        {
-          type: 'button',
-          className: `${titleClass} cui-chief-name cui-chief-pat-btn`,
-          'data-cui-pat-toggle': '1',
-          'data-default-name': chiefNameText === chiefShortName(view) ? '0' : '1',
-          'data-chatter': curChatterMode,
-          'data-patting': patFx ? '1' : '0',
-          'data-pat-mode': patFx ? patFx.mode : '',
-          'aria-label': bi(
-            `摸头切换参谋长闲聊频率（当前：${curChatterInfo.labelZh}）`,
-            `Pat Chief to switch chatter mode (current: ${curChatterInfo.labelEn})`,
-          ),
-          ...(patFx
-            ? {}
-            : {
-                'data-cui-tip-title': `${chiefNameText} · ${curChatterInfo.badge} ${bi(curChatterInfo.labelZh, curChatterInfo.labelEn)}`,
-                'data-cui-tip-meta': bi('点击摸头切换', 'Head-Pat Toggle'),
-                'data-cui-tip': `${bi(curChatterInfo.descZh, curChatterInfo.descEn)} ${bi('点一下名字摸头，在「沉默 → 关键点插话 → 话痨」间循环切换。', 'Click name to head-pat and cycle Silent → Keypoint → Chatty.')}`,
-              }),
-          onClick: handleChiefHeadPat,
-        },
-        h(
-          'span',
-          { key: patFx ? 'pat-' + patFx.id : 'idle', className: 'cui-chief-name-txt' },
-          ...chiefChars.map((ch, idx) =>
-            h(
-              'span',
-              {
-                key: 'ch-' + idx,
-                className: 'cui-chief-char',
-                style: { '--cui-char-i': idx },
-              },
-              ch,
-            ),
-          ),
-        ),
-        h('span', { className: 'cui-chatter-pip', 'data-chatter': curChatterMode, 'aria-hidden': 'true' },
-          curChatterMode === 'silent'
-            ? h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
-                h('circle', { cx: 8, cy: 8, r: 2.3, stroke: 'currentColor', strokeWidth: 1.45 }),
-                h('path', { d: 'M5.2 10.8 10.8 5.2', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }))
-            : curChatterMode === 'chatty'
-              ? h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
-                  h('path', {
-                    d: 'M2.6 9.8V6.2a2.2 2.2 0 0 1 2.2-2.2h6.4a2.2 2.2 0 0 1 2.2 2.2v2.7a2.2 2.2 0 0 1-2.2 2.2H7.1l-2.6 2.1v-2.1h-.1a1.8 1.8 0 0 1-1.8-1.3Z',
-                    fill: 'currentColor',
-                    fillOpacity: 0.18,
-                    stroke: 'currentColor',
-                    strokeWidth: 1.35,
-                    strokeLinejoin: 'round',
-                  }),
-                  h('circle', { cx: 5.7, cy: 7.6, r: 0.85, fill: 'currentColor', stroke: 'none' }),
-                  h('circle', { cx: 8, cy: 7.6, r: 0.85, fill: 'currentColor', stroke: 'none' }),
-                  h('circle', { cx: 10.3, cy: 7.6, r: 0.85, fill: 'currentColor', stroke: 'none' }))
-              : h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
-                  h('path', { d: 'M8 2.1l1.35 3.65L13 7.1l-3.65 1.35L8 12.1l-1.35-3.65L3 7.1l3.65-1.35L8 2.1z', fill: 'currentColor' }))),
-      ),
+      h(Icon, { name: 'compass', size: 24, className: 'cui-bearing is-' + dotState }),
+      renderChiefPatButton(titleClass),
       h('span', {
         className: 'cui-head-ver',
         'data-stale': view.staleBackendDetected ? '1' : '0',
@@ -819,29 +623,7 @@ export function CuiWorkbench({
     h('span', { className: 'cui-mute-pill-caret', 'aria-hidden': 'true' }, '▾'),
   )
 
-  const navigateTab = nextTab => {
-    setMoreOpen(false)
-    setMoreModulesOpen(false)
-    patch({
-      tab: nextTab,
-      settingsOpen: false,
-      themeOpen: false,
-      secModelMenuOpen: false,
-      secPaceMenuOpen: false,
-      secPermMenuOpen: false,
-      tacticalMenuOpen: false,
-      boundMoreMenuOpen: false,
-    })
-  }
 
-  const navBadgeCount = key => {
-    if (key === 'tasks') return openCount
-    if (key === 'missions') return missionsBadge
-    if (key === 'peers') return peersBadge
-    if (key === 'chief') return secBadge
-    if (key === 'archive') return archiveBadge
-    return 0
-  }
 
   const cursorBlocked = normalizeCursorBlocked(board && board.cursor && board.cursor.blocked)
   const cursorText = board && board.cursor && (board.cursor.next || board.cursor.step || cursorBlocked)
@@ -871,11 +653,28 @@ export function CuiWorkbench({
 
   const showVoiceStage = Boolean(view.voiceModeActive && !view.voiceStageMinimized)
 
+  const simpleHome = simpleSurface === 'conversation' && isSimpleMode && curTabKey === 'chief' && !view.settingsOpen
+  const useConversation = simpleHome && !briefOpen
+  const onRestoreSafetyGuard = info => void updateSecConfig(
+    info?.globalDisabled
+      ? { globalSafetyGuardEnabled: true, ...(info?.sessionDisabled ? { tacticalModes: { safetyGuardEnabled: true } } : {}) }
+      : { tacticalModes: { safetyGuardEnabled: true } },
+  )
+  const onResumeStopped = () => updateSecConfig({ sessionEnabled: true, runMode: 'patrol', paceMode: 'smart', resumeFromPause: true })
+  const onStopManaged = () => void updateSecConfig({ emergencyStopIntervention: true })
+  const conversation = useConversation ? {
+    isPage: Boolean(isPage),
+    v3Theme,
+    onOpenCollab,
+    onToggleSession: handleSessionMuteToggle,
+    onStopManaged,
+    onResumeStopped,
+    onRestoreSafetyGuard,
+    composer: h(ChiefComposerBar, { view, barRef: secBarRef, board, minimal: true, allowNewSession: true, usageOpen }),
+  } : null
   const bodyNode = view.settingsOpen
     ? h('div', { className: 'dnb-view' }, h(HandoffTab, { view, themeId: v3Theme }))
-    : view.themeOpen
-      ? h(CuiThemePickerGallery, { v3Theme, view, onSelectV3Theme })
-      : curTabKey === 'extmem'
+    : curTabKey === 'extmem'
         ? h(CuiMemoryView, {
             view,
             themeId: v3Theme,
@@ -889,7 +688,7 @@ export function CuiWorkbench({
               addSignal: addSignals.archive,
             })
           : curTabKey === 'chief'
-            ? h(ChiefTab, { board, view, themeId: v3Theme })
+            ? h(ChiefTab, { board, view, themeId: v3Theme, conversation })
             : curTabKey === 'peers'
               ? h(PeersTab, {
                   key: view.sessionId,
@@ -939,7 +738,7 @@ export function CuiWorkbench({
   const activeRailSub = ''
 
   const showFullComposer = Boolean(
-    (!view.settingsOpen && !view.themeOpen && (curTabKey === 'chief' || !curTabKey))
+    (!view.settingsOpen && (curTabKey === 'chief' || !curTabKey))
     || composerExpanded
     || view.secBusy
     || Boolean(view.secQuoteTask && view.secQuoteTask.id)
@@ -954,146 +753,6 @@ export function CuiWorkbench({
     if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
     else patch({ voiceModeActive: !view.voiceModeActive, voiceStageMinimized: false })
   }
-
-  const headerUtilityBtns = (btnClass = 'cui-sq-btn') => h(
-    React.Fragment,
-    null,
-    renderChiefMutePill(),
-    h('button', {
-      type: 'button',
-      className: 'cui-mode-track-btn',
-      'data-cui-mode-track-toggle': '1',
-      'data-mode': uiExperienceMode,
-      'aria-label': isSimpleMode
-        ? bi('当前精简模式，点击切到专家模式', 'Simple mode active, click for Expert mode')
-        : bi('当前专家模式，点击切回精简模式', 'Expert mode active, click for Simple mode'),
-      'data-cui-tip-title': isSimpleMode
-        ? bi('精简模式（开箱即用）', 'Simple Mode (Quick Start)')
-        : bi('专家模式（全能工作台）', 'Expert Mode (Full Controls)'),
-      'data-cui-tip-meta': bi('前端双轨 · 1 键切换', 'Dual-Track Toggle'),
-      'data-cui-tip': isSimpleMode
-        ? bi('显示全部工具，不改变权限。', 'Show all tools without changing permissions.')
-        : bi('只显示常用工具，不改变权限。', 'Show essentials without changing permissions.'),
-      onClick: e => {
-        if (e && e.stopPropagation) e.stopPropagation()
-        setMoreOpen(false)
-        setUsageOpen(false)
-        setMoreModulesOpen(false)
-        saveUiExperienceMode(isSimpleMode ? 'expert' : 'simple')
-      },
-    }, isSimpleMode ? bi('精简', 'Simple') : bi('专家', 'Expert')),
-    (curTabKey === 'extmem' || curTabKey === 'archive') && !view.settingsOpen && !view.themeOpen
-      ? h('button', {
-          type: 'button',
-          className: btnClass,
-          'aria-label': curTabKey === 'extmem' ? bi('记一条新记忆', 'New Memory') : bi('新建资料', 'New Doc'),
-          'data-cui-tip-title': curTabKey === 'extmem' ? bi('记一条轻量记忆', 'New Private Memory') : bi('新建工程资料', 'New Playbook / Archive'),
-          'data-cui-tip': curTabKey === 'extmem'
-            ? bi('记下习惯偏好、个人底线或轻量线索（只给参谋长看）。', 'Save personal preferences or light clues privately for Chief.')
-            : bi('记录可复现排障步骤、避坑清单或工程坐标，供日后复用。', 'Record reusable playbooks, pitfalls, or project anchors.'),
-          onClick: () => setAddSignals(prev => ({ ...prev, [curTabKey]: (prev[curTabKey] || 0) + 1 })),
-        }, h(Icon, { name: 'plus', size: 13.5 }))
-      : null,
-    !isSimpleMode
-      ? h('button', {
-          type: 'button',
-          className: btnClass,
-          'data-cui-search-toggle': '1',
-          'data-active': view.searchOpen ? '1' : '0',
-          'aria-label': bi('全局搜索或问参谋长', 'Search Board'),
-          'data-cui-tip-title': bi('搜索或问参谋长', 'Search or Ask Chief'),
-          'data-cui-tip': bi('快速检索当前看板、档案资料与跨会话线索。', 'Quickly search tasks, playbooks & cross-session clues.'),
-          onClick: e => {
-            if (e && e.stopPropagation) e.stopPropagation()
-            patch({ searchOpen: !store.searchOpen, askHits: null })
-          },
-        }, h(Icon, { name: 'search', size: 13 }))
-      : null,
-    isTtsActive
-      ? h('button', {
-          type: 'button',
-          className: btnClass,
-          'data-active': '1',
-          'aria-label': bi('停止语音播报', 'Stop Speech'),
-          'data-cui-tip-title': bi('停止语音播报', 'Stop Voice Playback'),
-          'data-cui-tip': bi('立即打断当前参谋长的语音朗读。', 'Immediately stop the current voice output.'),
-          onClick: () => stopChiefSpeech(),
-        }, h(Icon, { name: 'waves', size: 13 }))
-      : ((!isSimpleMode || view.voiceModeActive || voicePendingCount > 0)
-          ? h('button', {
-              type: 'button',
-              className: `${btnClass} cui-voice-head-btn`,
-              'data-active': view.voiceModeActive ? '1' : '0',
-              'aria-label': bi(`语音面聊 (Alt+V · ${chiefShortName(view)})`, 'Voice Chat (Alt+V)'),
-              'data-cui-tip-title': bi(`语音面聊与手记箱 · ${chiefShortName(view)}`, 'Voice Stage & Inbox'),
-              'data-cui-tip-meta': voicePendingCount > 0 && voiceOtherPendingCount > 0
-                ? bi(`本对话 ${voicePendingCount} 条 · 另 ${voiceOtherPendingCount} 条在历史对话 · Alt+V`, `${voicePendingCount} here · ${voiceOtherPendingCount} other · Alt+V`)
-                : (voicePendingCount > 0
-                    ? bi(`本对话 ${voicePendingCount} 条待分拣 · Alt+V`, `${voicePendingCount} pending here · Alt+V`)
-                    : (voiceOtherPendingCount > 0
-                        ? bi(`本对话 0 条 · 另有 ${voiceOtherPendingCount} 条在历史对话 · Alt+V`, `0 here · ${voiceOtherPendingCount} in other chats · Alt+V`)
-                        : 'Alt+V')),
-              'data-cui-tip': bi('打开语音舞台与口述手记箱；默认仅显示当前对话手记（可切全部），经梦境整理入库。', 'Open Voice Stage; defaults to active session notes (switch to All in Inbox drawer).'),
-              onClick: toggleVoiceAction,
-            },
-            h(Icon, { name: 'voiceSpark', size: 13 }),
-            voicePendingCount > 0 ? h('span', { className: 'cui-voice-inbox-dot', 'aria-hidden': 'true' }, voicePendingCount > 9 ? '9+' : String(voicePendingCount)) : null)
-          : null),
-    h('button', {
-      type: 'button',
-      className: `${btnClass} dnb-head-rail-moved`,
-      'data-active': moreOpen ? '1' : '0',
-      'aria-label': bi('工作台控制', 'Workbench Controls'),
-      'data-cui-tip-title': bi('工作台与模型控制', 'Model & Workbench Controls'),
-      'data-cui-tip': bi('切模型、切换精简/专家视图、换主题或切全屏。', 'Switch model, Simple/Expert view, quick theme, refresh or full-page view.'),
-      onClick: () => {
-        setUsageOpen(false)
-        setMoreModulesOpen(false)
-        setMoreOpen(v => !v)
-      },
-    }, h(Icon, { name: 'more', size: 14 })),
-  )
-
-  const renderMoreGridSvg = (size = 14) => h(
-    'svg',
-    {
-      width: size,
-      height: size,
-      viewBox: '0 0 24 24',
-      fill: 'none',
-      stroke: 'currentColor',
-      strokeWidth: 1.7,
-      strokeLinecap: 'round',
-      strokeLinejoin: 'round',
-      'aria-hidden': 'true',
-      style: { display: 'inline-block', verticalAlign: '-2px', flexShrink: 0 },
-    },
-    h('rect', { x: 3.5, y: 3.5, width: 7, height: 7, rx: 1.6 }),
-    h('rect', { x: 13.5, y: 3.5, width: 7, height: 7, rx: 1.6 }),
-    h('rect', { x: 3.5, y: 13.5, width: 7, height: 7, rx: 1.6 }),
-    h('rect', { x: 13.5, y: 13.5, width: 7, height: 7, rx: 1.6 }),
-  )
-
-  const renderExperienceSegSwitch = (variant = 'compact') => h(
-    'div',
-    {
-      className: 'cui-exp-seg',
-      'data-variant': variant,
-      'data-cui-exp-toggle': '1',
-      onClick: e => e.stopPropagation(),
-    },
-    [
-      { key: 'simple', zh: '精简视图', en: 'Simple' },
-      { key: 'expert', zh: '专家视图', en: 'Expert' },
-    ].map(opt => h('button', {
-      key: opt.key,
-      type: 'button',
-      className: 'cui-exp-seg-btn',
-      'data-cui-exp-switch': opt.key,
-      'data-active': uiExperienceMode === opt.key ? '1' : '0',
-      onClick: () => saveUiExperienceMode(opt.key),
-    }, bi(opt.zh, opt.en))),
-  )
 
   const morePopoverNode = moreOpen
     ? h(
@@ -1112,7 +771,7 @@ export function CuiWorkbench({
                 'div',
                 { className: 'cui-exp-row' },
                 h('span', { className: 'cui-exp-row-label' }, bi('界面视图', 'Layout Mode')),
-                renderExperienceSegSwitch('compact'),
+                renderShellExperienceSegSwitch({ uiExperienceMode }, 'compact'),
               ),
               h('button', {
                 type: 'button',
@@ -1126,7 +785,7 @@ export function CuiWorkbench({
                 },
               },
               h('span', { className: 'cui-pop-item-main' },
-                renderMoreGridSvg(13.5),
+                renderShellMoreGridSvg(13.5),
                 h('span', null, bi('自定义边栏', 'Customize sidebar'))),
               isCustomNav ? h('span', { style: { fontSize: 10.5, color: 'var(--cui-accent)' } }, bi('已定制', 'DIY')) : null),
             )
@@ -1153,7 +812,7 @@ export function CuiWorkbench({
           onClick: () => {
             setMoreOpen(false)
             const nextOpen = !view.secModelMenuOpen
-            patch({ secModelMenuOpen: nextOpen, secPaceMenuOpen: false, secPermMenuOpen: false })
+            patch({ secModelMenuOpen: nextOpen, ...(nextOpen ? { secModelMenuSlot: 'chief' } : {}), secPaceMenuOpen: false, secPermMenuOpen: false })
             if (nextOpen) void loadChiefModels(true)
           },
         },
@@ -1183,17 +842,6 @@ export function CuiWorkbench({
               },
             }, bi(spec.shortZh, spec.shortEn))
           }),
-          !isSimpleMode && h('button', {
-            type: 'button',
-            className: 'cui-btn',
-            'data-pop-tool': 'theme',
-            style: { justifyContent: 'center', height: 24, padding: '0 4px', fontSize: 11 },
-            onClick: () => {
-              setMoreOpen(false)
-              if (view.themeOpen) patch({ themeOpen: false })
-              else openThemeStudio('presets')
-            },
-          }, bi(view.themeOpen ? '关闭预览' : '预览主题', view.themeOpen ? 'Close preview' : 'Preview themes')),
         ),
         h('div', { className: 'cui-pop-sep' }),
         h(
@@ -1288,10 +936,10 @@ export function CuiWorkbench({
                   navigateTab('extensions')
                 },
               },
-              h('span', { className: 'cui-pop-item-main', style: !view.settingsOpen && !view.themeOpen && curTabKey === 'extensions' ? { color: 'var(--cui-accent)', fontWeight: 600 } : undefined },
+              h('span', { className: 'cui-pop-item-main', style: !view.settingsOpen && curTabKey === 'extensions' ? { color: 'var(--cui-accent)', fontWeight: 600 } : undefined },
                 h(Icon, { name: 'puzzle', size: 13.5, className: 'cui-pop-ico' }),
                 h('span', null, bi('DIY 工坊', 'DIY workshop'))),
-              !view.settingsOpen && !view.themeOpen && curTabKey === 'extensions'
+              !view.settingsOpen && curTabKey === 'extensions'
                 ? h('span', { style: { fontSize: 10.5, color: 'var(--cui-accent)' } }, bi('当前', 'Active'))
                 : null),
               h('button', {
@@ -1304,10 +952,10 @@ export function CuiWorkbench({
                   navigateTab('portability')
                 },
               },
-              h('span', { className: 'cui-pop-item-main', style: !view.settingsOpen && !view.themeOpen && curTabKey === 'portability' ? { color: 'var(--cui-accent)', fontWeight: 600 } : undefined },
+              h('span', { className: 'cui-pop-item-main', style: !view.settingsOpen && curTabKey === 'portability' ? { color: 'var(--cui-accent)', fontWeight: 600 } : undefined },
                 h(Icon, { name: 'package', size: 13.5, className: 'cui-pop-ico' }),
                 h('span', null, bi('备份与迁移', 'Backup & Transfer'))),
-              !view.settingsOpen && !view.themeOpen && curTabKey === 'portability'
+              !view.settingsOpen && curTabKey === 'portability'
                 ? h('span', { style: { fontSize: 10.5, color: 'var(--cui-accent)' } }, bi('当前', 'Active'))
                 : null),
             )
@@ -1380,7 +1028,7 @@ export function CuiWorkbench({
           h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, cursorText),
         )
       : null,
-    !isSimpleMode && liveActivityText
+    !isSimpleMode && curTabKey !== 'chief' && curTabKey !== 'peers' && liveActivityText
       ? h(
           'div',
           {
@@ -1435,7 +1083,7 @@ export function CuiWorkbench({
       !isSimpleMode && view.tab === 'chief' && backgroundJobs.length > 0
         ? h('button', {
             type: 'button', className: 'cui-banner cui-job-link', 'data-cui-host-jobs-banner': '1',
-            onClick: () => patch({ tab: 'peers', settingsOpen: false, themeOpen: false }),
+            onClick: () => patch({ tab: 'peers', settingsOpen: false }),
           },
           h('span', null, bi(`后台作业 ${backgroundJobs.length} 项`, `Background jobs ${backgroundJobs.length}`)),
           h('span', { className: 'cui-job-label', title: backgroundJobs[0].label }, backgroundJobs[0].label),
@@ -1448,7 +1096,7 @@ export function CuiWorkbench({
       ? h(
           'div',
           { className: 'cui-banner' },
-          h('span', { style: { color: 'var(--cui-muted)' } }, bi('本对话未启用参谋长，插件拦截已关闭。', 'Chief and its checks are off in this chat.')),
+          h('span', { style: { color: 'var(--cui-muted)' } }, useConversation ? bi('当前已停用，可先写草稿。', 'Off · Drafts only') : bi('本对话未启用参谋长，插件拦截已关闭。', 'Chief and its checks are off in this chat.')),
           h('button', {
             type: 'button',
             className: 'cui-btn',
@@ -1457,7 +1105,7 @@ export function CuiWorkbench({
           }, bi('启用参谋长', 'Enable Chief')),
         )
       : null,
-    view.sessionId && meta.sessionEnabled !== false && isExplicitlyStopped && !isSimpleMode
+    view.sessionId && meta.sessionEnabled !== false && isExplicitlyStopped && (!isSimpleMode || useConversation)
       ? h(
           'div',
           { className: 'cui-banner' },
@@ -1561,438 +1209,166 @@ export function CuiWorkbench({
     },
   ]
 
-  const parseDragPayload = e => {
-    if (dragSessionRef.current && dragSessionRef.current.key) return dragSessionRef.current
-    if (dragNav && dragNav.key) return dragNav
-    try {
-      const raw = e && e.dataTransfer ? e.dataTransfer.getData('text/plain') : ''
-      const idx = raw.indexOf(':')
-      if (idx > 0) {
-        return {
-          group: raw.slice(0, idx) === 'tools' ? 'tools' : 'primary',
-          key: raw.slice(idx + 1).trim(),
-          fromBar: true,
+
+
+  const renderUsagePopover = (bottomPos = false) => renderShellUsagePopover({
+    meta, isSimpleMode, usageOpen, setUsageOpen, isChiefMuted, handleSessionMuteToggle,
+    ledger, ledgerBuckets, deskCap, openCount, tasks, archiveBadge, extMemBadge,
+    advAct, advTone, advSummary,
+    runModeCards: CUI_RUNMODE_CARDS, curRunMode,
+    navigateTab,
+  }, bottomPos)
+
+  const stageNode = h(
+    'div',
+    { className: 'cui-stage' },
+    h(CuiWaveField, { theme: v3Theme }),
+    h(ChiefErrorBoundary, { key: (view.tab || 'chief') + ':' + (view.sessionId || 'none') }, bodyNode),
+    (!simpleHome && showVoiceStage) ? voiceStageNode : null,
+  )
+
+  if (simpleHome) {
+    const onClose = () => {
+      if (inConversationView) {
+        if (typeof openView === 'function') {
+          try { openView('chat', ''); return } catch {}
         }
+        if (switchConversationView('chat')) return
       }
-    } catch {}
-    return null
-  }
-
-  const clearDragState = (commitToast = false) => {
-    const sess = dragSessionRef.current
-    if (commitToast && sess && sess.moved) {
-      patch({ notice: '✦ 已调整边栏图标顺序' })
+      if (!closeChief()) {
+        if (isPage) selectPanel(null)
+        else patch({ open: false })
+      }
     }
-    if (sess) {
-      justDraggedUntilRef.current = Date.now() + 140
+    const onOpenModelSlot = (slotKey = 'chief') => {
+      const targetSlot = slotKey === 'advisor' ? 'advisor' : 'chief'
+      const sameOpen = Boolean(view.secModelMenuOpen && (view.secModelMenuSlot || 'chief') === targetSlot && !view.secModelMenuPos)
+      patch({
+        secModelMenuOpen: !sameOpen,
+        secModelMenuSlot: targetSlot,
+        secModelMenuPos: null,
+        secPaceMenuOpen: false,
+        secPermMenuOpen: false,
+        tacticalMenuOpen: false,
+      })
+      if (!sameOpen) void loadChiefModels(true)
     }
-    dragSessionRef.current = null
-    setDragNav(null)
-    setRemoveDropOver(false)
-    setDiyZoneOver(null)
-  }
-
-  const startDragSession = (e, group, key, fromBar) => {
-    const payload = {
-      group,
-      key,
-      fromBar,
-      moved: false,
-      lastTargetKey: '',
-      lastSwapAt: 0,
-    }
-    dragSessionRef.current = payload
-    setDragNav({ group, key })
-    setRemoveDropOver(false)
-    setDiyZoneOver(null)
-    try {
-      if (e && e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData('text/plain', `${group}:${key}`)
-      }
-    } catch {}
-  }
-
-  const liveSwapNav = (group, targetKey) => {
-    const sess = dragSessionRef.current
-    if (!sess || sess.group !== group || !targetKey || sess.key === targetKey) return false
-    const now = Date.now()
-    if (sess.lastTargetKey === targetKey && now - sess.lastSwapAt < 160) return true
-    const beforeCfg = store.customNavIcons
-    reorderCustomNavIcon(group, sess.key, targetKey, fallbackCurrentForDiy, { silent: true })
-    sess.lastTargetKey = targetKey
-    sess.lastSwapAt = now
-    if (store.customNavIcons !== beforeCfg) {
-      sess.moved = true
-      sess.fromBar = true
-    }
-    return true
-  }
-
-  const bindBarContainerDropProps = () => ({
-    onDragOver: e => {
-      if (!dragSessionRef.current) return
-      e.preventDefault()
-      try {
-        if (e && e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-      } catch {}
-    },
-    onDrop: e => {
-      if (!dragSessionRef.current) return
-      e.preventDefault()
-      clearDragState(true)
-    },
-  })
-
-  const bindBarDragProps = (group, key, isLocked = false) => ({
-    draggable: !isLocked,
-    'data-dragging': dragNav && dragNav.group === group && dragNav.key === key ? '1' : undefined,
-    onDragStart: isLocked
-      ? undefined
-      : e => startDragSession(e, group, key, true),
-    onDragEnter: e => {
-      const payload = parseDragPayload(e)
-      if (!payload) return
-      e.preventDefault()
-      try {
-        if (e && e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-      } catch {}
-      if (payload.group === group && payload.key !== key) {
-        liveSwapNav(group, key)
-      }
-    },
-    onDragOver: e => {
-      const payload = parseDragPayload(e)
-      if (!payload) return
-      e.preventDefault()
-      try {
-        if (e && e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-      } catch {}
-      if (payload.group === group && payload.key !== key) {
-        liveSwapNav(group, key)
-      }
-    },
-    onDrop: e => {
-      const payload = parseDragPayload(e)
-      if (!payload) return
-      e.preventDefault()
-      e.stopPropagation()
-      if (payload.group === group && payload.key !== key) {
-        liveSwapNav(group, key)
-      }
-      clearDragState(true)
-    },
-    onDragEnd: () => clearDragState(true),
-  })
-
-  const bindRemoveDropProps = () => ({
-    'data-drop-remove': removeDropOver ? '1' : undefined,
-    onDragOver: e => {
-      const payload = parseDragPayload(e)
-      if (!payload || !payload.fromBar) return
-      if (payload.group === 'primary' && payload.key === 'chief') return
-      e.preventDefault()
-      e.stopPropagation()
-      try {
-        if (e && e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-      } catch {}
-      if (!removeDropOver) setRemoveDropOver(true)
-    },
-    onDragLeave: e => {
-      if (removeDropOver && e.currentTarget && !e.currentTarget.contains(e.relatedTarget)) {
-        setRemoveDropOver(false)
-      }
-    },
-    onDrop: e => {
-      const payload = parseDragPayload(e)
-      if (!payload || !payload.fromBar) return
-      if (payload.group === 'primary' && payload.key === 'chief') return
-      e.preventDefault()
-      e.stopPropagation()
-      const metaList = payload.group === 'tools' ? CUI_TOOL_NAV_META : CUI_PRIMARY_NAV
-      const found = metaList.find(m => m.key === payload.key)
-      const label = found ? bi(found.zh, found.en) : payload.key
-      unpinCustomNavIcon(payload.group, payload.key, fallbackCurrentForDiy, label)
-      clearDragState(false)
-    },
-  })
-
-  const moreModulesPopoverNode = moreModulesOpen
-    ? (() => {
-        const primaryMetaByKey = new Map(CUI_PRIMARY_NAV.map(n => [n.key, n]))
-        const toolMetaByKey = new Map(CUI_TOOL_NAV_META.map(n => [n.key, n]))
-        const pinnedPrimaryArr = customNavCfg ? customNavCfg.primary : fallbackCurrentForDiy.primary
-        const pinnedToolsArr = customNavCfg ? customNavCfg.tools : fallbackCurrentForDiy.tools
-        const pinnedEntries = [
-          ...pinnedPrimaryArr.map(k => ({ group: 'primary', item: primaryMetaByKey.get(k) })).filter(e => e.item),
-          ...pinnedToolsArr.map(k => ({ group: 'tools', item: toolMetaByKey.get(k) })).filter(e => e.item),
-        ]
-        const unpinnedEntries = [
-          ...CUI_ALL_PRIMARY_NAV_KEYS.filter(k => !pinnedPrimarySet.has(k)).map(k => ({ group: 'primary', item: primaryMetaByKey.get(k) })).filter(e => e.item),
-          ...CUI_ALL_TOOL_NAV_KEYS.filter(k => !pinnedToolsSet.has(k)).map(k => ({ group: 'tools', item: toolMetaByKey.get(k) })).filter(e => e.item),
-        ]
-
-        const jumpToModule = (item) => {
-          setMoreModulesOpen(false)
-          clearDragState()
-          if (item.key === 'theme') {
-            if (view.themeOpen) patch({ themeOpen: false })
-            else openThemeStudio()
-          } else if (item.key === 'settings') {
-            patch({ settingsOpen: !view.settingsOpen, themeOpen: false })
-          } else {
-            navigateTab(item.key)
-          }
-        }
-
-        const renderDiyCardRow = ({ group, item }, isPinned) => {
-          const isCur = item.key === 'settings'
-            ? Boolean(view.settingsOpen)
-            : (item.key === 'theme'
-                ? Boolean(view.themeOpen)
-                : (!view.settingsOpen && !view.themeOpen && curTabKey === item.key))
-          const badge = group === 'primary' ? navBadgeCount(item.key) : 0
-          const isAnchoredChief = group === 'primary' && item.key === 'chief'
-          const itemTitle = bi(item.zh, item.en)
-          const itemDesc = group === 'primary'
-            ? bi(item.subZh || item.tipZh, item.subEn || item.tipEn)
-            : bi(item.descZh, item.descEn)
-          const isBeingDragged = Boolean(dragNav && dragNav.group === group && dragNav.key === item.key)
-          return h(
-            'div',
-            {
-              key: `${group}:${item.key}`,
-              className: 'cui-more-mod-row cui-diy-chip-row',
-              draggable: !isAnchoredChief,
-              'data-active': isCur ? '1' : '0',
-              'data-pinned': isPinned ? '1' : '0',
-              'data-mod-key': item.key,
-              'data-dragging': isBeingDragged ? '1' : undefined,
-              onDragStart: isAnchoredChief
-                ? undefined
-                : e => startDragSession(e, group, item.key, isPinned),
-              onDragOver: isPinned
-                ? e => {
-                    const payload = parseDragPayload(e)
-                    if (!payload) return
-                    e.preventDefault()
-                    try {
-                      if (e && e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-                    } catch {}
-                    if (diyZoneOver !== 'pinned') setDiyZoneOver('pinned')
-                    if (payload.group === group && payload.key !== item.key && !isAnchoredChief) {
-                      liveSwapNav(group, item.key)
-                    }
-                  }
-                : undefined,
-              onDrop: isPinned
-                ? e => {
-                    const payload = parseDragPayload(e)
-                    if (!payload) return
-                    if (payload.group === group && payload.key !== item.key) {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      if (!isAnchoredChief) liveSwapNav(group, item.key)
-                      clearDragState(true)
-                    }
-                  }
-                : undefined,
-              onDragEnd: () => clearDragState(true),
+    return h(React.Fragment, null,
+      h('div', { className: 'cui-root c4-root', 'data-cui-theme': v3Theme, 'data-c4-page': isPage ? '1' : '0' },
+        h('style', null, simpleStyle),
+      briefOpen
+        ? h('header', { className: 'c4-head' }, h('button', {
+            type: 'button', onClick: () => setBriefOpen(false),
+          }, h(Icon, { name: 'arrowLeft', size: 15 }), bi('返回对话', 'Back to chat')))
+        : h(SimpleHeader, {
+            key: view.sessionId, view, board, name: chiefNameText, version: EXPECTED_BACKEND_BUILD, githubStarNode, isPage, onClose,
+            dotState,
+            brandNameNode: renderChiefPatButton('c4-head-name'),
+            onLayout: () => {
+              if (isPage) return openChiefInRightbar()
+              runtimeRefs.simplePageRequest = {
+                session: view.sessionId, epoch: view.sessionEpoch, at: Date.now(),
+              }
+              return openChiefInMainPage()
             },
-            !isAnchoredChief
-              ? h('span', { className: 'cui-diy-drag-handle', 'aria-hidden': 'true', title: bi('按住拖动', 'Drag to move') }, '⋮⋮')
-              : h('span', { className: 'cui-diy-drag-handle', 'data-locked': '1', 'aria-hidden': 'true' }, '•'),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'cui-more-mod-main',
-                onClick: () => jumpToModule(item),
-              },
-              h('div', { className: 'cui-more-mod-ico' }, h(Icon, { name: item.icon, size: 13.5 })),
-              h(
-                'div',
-                { className: 'cui-more-mod-txt' },
-                h(
-                  'div',
-                  { className: 'cui-more-mod-name' },
-                  h('span', null, itemTitle),
-                  badge > 0 ? h('span', { className: 'cui-more-mod-badge' }, badge > 99 ? '99+' : String(badge)) : null,
-                ),
-                h('div', { className: 'cui-more-mod-desc' }, itemDesc),
-              ),
-            ),
-            h(
-              'div',
-              { className: 'cui-more-mod-ops' },
-              isAnchoredChief
-                ? h('span', { className: 'cui-nav-lock-tag' }, bi('常驻', 'Lock'))
-                : h('button', {
-                    type: 'button',
-                    className: 'cui-nav-pin-btn',
-                    'data-cui-nav-pin': item.key,
-                    'data-pinned': isPinned ? '1' : '0',
-                    title: isPinned
-                      ? bi(`将「${itemTitle}」从边栏撤回`, `Remove ${itemTitle}`)
-                      : bi(`将「${itemTitle}」放到边栏`, `Add ${itemTitle}`),
-                    onClick: e => {
-                      e.stopPropagation()
-                      if (isPinned) unpinCustomNavIcon(group, item.key, fallbackCurrentForDiy, itemTitle)
-                      else pinCustomNavIconAt(group, item.key, -1, fallbackCurrentForDiy, itemTitle)
-                    },
-                  }, isPinned ? '×' : '+'),
-            ),
-          )
-        }
+            onExpert: () => { setUsageOpen(false); saveUiExperienceMode('expert') },
+            onOpenModelSlot,
+            onOpenCollab,
+            onResetChat: () => void resetSimpleChiefChat(),
+            onToggleSession: handleSessionMuteToggle,
+            onStopActive: () => {
+              const teamRunning = view.c4Team?.sid === view.sessionId && ['running', 'decision'].includes(view.c4Team?.run?.status)
+              if (teamRunning) void syncTeam('stop')
+              if (meta.runMode === 'managed' || meta.tacticalModes?.intervention) onStopManaged()
+            },
+            onResumeStopped,
+            onRestoreSafetyGuard,
+            onAuditLog: () => patch({ auditLogModalOpen: true }),
+            themes: CUI_THEME_ORDER.map(key => ({
+              key, active: key === v3Theme, label: bi(CUI_THEMES[key].shortZh, CUI_THEMES[key].shortEn),
+            })),
+            onTheme: onSelectV3Theme,
+            v3Theme,
+            onClaudeFont: saveClaudeFont,
+            onOpenDiy: openSimpleDiyModal,
+            onClearDiy: () => clearCustomSkin(),
+            onFontScale: saveFontScale,
+            onUpdateConfig: updateSecConfig,
+          }),
+      !useConversation && renderUsagePopover(),
+      !useConversation && h('div', { className: 'c4-alerts' }, bannersNode),
+      stageNode,
+      briefOpen && h(ChiefComposerBar, { view, barRef: secBarRef, board }),
+      h(C4CollabDrawer, {
+        view,
+        open: collabDrawer.open,
+        focusSection: collabDrawer.section,
+        onClose: () => setCollabDrawer({ open: false, section: '' }),
+        onStopManaged,
+      }),
+      h(ModelPickerPopover, { view, simple: true }),
+      h(CuiTooltipLayer, null),
+      renderPatOverlay()),
+      showVoiceStage ? voiceStageNode : null)
+  }
 
-        return h(
-          'div',
-          {
-            className: 'cui-popover cui-more-modules-pop',
-            'data-cui-more-modules': '1',
-            'data-arch': isTopTabArch ? 'top' : 'rail',
-            onClick: e => e.stopPropagation(),
-          },
-          h(
-            'div',
-            { className: 'cui-more-mod-hd' },
-            h(
-              'div',
-              null,
-              h('div', { className: 'cui-more-mod-title' }, bi('自由 DIY 边栏图标', 'Drag & DIY Sidebar Icons')),
-              h('div', { className: 'cui-more-mod-sub' }, bi('按住 ⋮⋮ 拖动可跨区放进/撤出边栏，或直接在边栏上拖动换顺序', 'Drag ⋮⋮ between zones or right on the sidebar to reorder')),
-            ),
-            renderExperienceSegSwitch('compact'),
-          ),
-          h(
-            'div',
-            { className: 'cui-diy-nav-bar' },
-            h('span', { className: 'cui-diy-nav-status', 'data-custom': isCustomNav ? '1' : '0' },
-              isCustomNav ? bi('✦ 已自定义布局', '✦ Custom Layout') : bi('当前默认布局', 'Default Layout')),
-            h(
-              'div',
-              { className: 'cui-diy-nav-actions' },
-              h('button', {
-                type: 'button',
-                className: 'cui-diy-nav-act-btn',
-                'data-cui-nav-preset': 'minimal',
-                onClick: () => saveCustomNavIcons(
-                  { primary: ['chief', 'tasks', 'missions'], tools: ['settings'] },
-                  { noticeText: '✦ 已套用精简 4 图标布局' },
-                ),
-              }, bi('精简', 'Min')),
-              h('button', {
-                type: 'button',
-                className: 'cui-diy-nav-act-btn',
-                'data-cui-nav-preset': 'all',
-                onClick: () => saveCustomNavIcons(
-                  { primary: [...CUI_ALL_PRIMARY_NAV_KEYS], tools: [...CUI_ALL_TOOL_NAV_KEYS] },
-                  { noticeText: '✦ 已将全部图标放到边栏' },
-                ),
-              }, bi('全放', 'All')),
-              isCustomNav
-                ? h('button', {
-                    type: 'button',
-                    className: 'cui-diy-nav-act-btn',
-                    'data-cui-nav-reset': '1',
-                    onClick: () => resetCustomNavIcons(),
-                  }, bi('恢复默认', 'Reset'))
-                : null,
-            ),
-          ),
-          h(
-            'div',
-            { className: 'cui-more-mod-grid' },
-            h(
-              'div',
-              {
-                className: 'cui-diy-drop-zone',
-                'data-cui-diy-zone': 'pinned',
-                'data-drop-active': diyZoneOver === 'pinned' ? '1' : undefined,
-                onDragOver: e => {
-                  const payload = parseDragPayload(e)
-                  if (!payload) return
-                  e.preventDefault()
-                  try {
-                    if (e && e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-                  } catch {}
-                  if (diyZoneOver !== 'pinned') setDiyZoneOver('pinned')
-                },
-                onDragLeave: e => {
-                  if (diyZoneOver === 'pinned' && e.currentTarget && !e.currentTarget.contains(e.relatedTarget)) {
-                    setDiyZoneOver(null)
-                  }
-                },
-                onDrop: e => {
-                  const payload = parseDragPayload(e)
-                  if (!payload) return
-                  e.preventDefault()
-                  const alreadyPinned = payload.group === 'tools'
-                    ? pinnedToolsSet.has(payload.key)
-                    : pinnedPrimarySet.has(payload.key)
-                  if (alreadyPinned) {
-                    clearDragState(true)
-                    return
-                  }
-                  const metaList = payload.group === 'tools' ? CUI_TOOL_NAV_META : CUI_PRIMARY_NAV
-                  const found = metaList.find(m => m.key === payload.key)
-                  const label = found ? bi(found.zh, found.en) : payload.key
-                  pinCustomNavIconAt(payload.group, payload.key, -1, fallbackCurrentForDiy, label)
-                  clearDragState(false)
-                },
-              },
-              h('div', { className: 'cui-more-mod-sec' }, `📌 ${bi('已在边栏（按住拖动换顺序 · 点 × 撤出）', 'Pinned in Bar (Drag to reorder)')}`),
-              pinnedEntries.map(ent => renderDiyCardRow(ent, true)),
-            ),
-            h(
-              'div',
-              {
-                className: 'cui-diy-drop-zone',
-                'data-cui-diy-zone': 'unpinned',
-                'data-drop-active': diyZoneOver === 'unpinned' ? '1' : undefined,
-                onDragOver: e => {
-                  const payload = parseDragPayload(e)
-                  if (!payload || (payload.group === 'primary' && payload.key === 'chief')) return
-                  e.preventDefault()
-                  try {
-                    if (e && e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-                  } catch {}
-                  if (diyZoneOver !== 'unpinned') setDiyZoneOver('unpinned')
-                },
-                onDragLeave: e => {
-                  if (diyZoneOver === 'unpinned' && e.currentTarget && !e.currentTarget.contains(e.relatedTarget)) {
-                    setDiyZoneOver(null)
-                  }
-                },
-                onDrop: e => {
-                  const payload = parseDragPayload(e)
-                  if (!payload || (payload.group === 'primary' && payload.key === 'chief')) return
-                  e.preventDefault()
-                  const isCurPinned = payload.group === 'tools'
-                    ? pinnedToolsSet.has(payload.key)
-                    : pinnedPrimarySet.has(payload.key)
-                  if (!isCurPinned) {
-                    clearDragState(false)
-                    return
-                  }
-                  const metaList = payload.group === 'tools' ? CUI_TOOL_NAV_META : CUI_PRIMARY_NAV
-                  const found = metaList.find(m => m.key === payload.key)
-                  const label = found ? bi(found.zh, found.en) : payload.key
-                  unpinCustomNavIcon(payload.group, payload.key, fallbackCurrentForDiy, label)
-                  clearDragState(false)
-                },
-              },
-              h('div', { className: 'cui-more-mod-sec' }, `📦 ${bi('更多功能（按住拖到上方放边栏，或点 + / 点名称打开）', 'Available Modules (Drag up to pin or click)')}`),
-              unpinnedEntries.length > 0
-                ? unpinnedEntries.map(ent => renderDiyCardRow(ent, false))
-                : h('div', { className: 'cui-diy-empty-tip' }, bi('所有功能图标都已放到边栏啦！按住任意图标拖下来可撤出。', 'All icons pinned! Drag any down here to unpin.')),
-            ),
-          ),
-        )
-      })()
-    : null
+  const { renderLeftRail, renderTopToolIcons } = buildShellRailRenderers({
+    view,
+    meta,
+    mode: { isSimpleMode },
+    nav: {
+      curTabKey, isCustomNav, visiblePrimaryNav, visibleToolKeys,
+      extMemBadge, justDraggedUntilRef,
+      navigateTab, navBadgeCount,
+      bindBarContainerDropProps, bindBarDragProps, bindRemoveDropProps,
+    },
+    menus: { moreModulesOpen, setMoreOpen, setUsageOpen, setMoreModulesOpen },
+    host: { renderSlot, childSlotPrefix },
+  })
 
-  const renderUsagePopover = (bottomPos = false) => (usageOpen
+  const moreModulesPopoverNode = renderShellMoreModulesPopover({
+    view,
+    open: moreModulesOpen,
+    setOpen: setMoreModulesOpen,
+    tasks,
+    nav: {
+      dragNav, diyZoneOver, setDiyZoneOver, curTabKey, isTopTabArch,
+      customNavCfg, isCustomNav, pinnedPrimarySet, pinnedToolsSet,
+      fallbackCurrentForDiy, navigateTab, navBadgeCount,
+      parseDragPayload, clearDragState, startDragSession, liveSwapNav,
+    },
+  })
+
+  const headerUtilityProps = {
+    view,
+    meta,
+    mode: { isSimpleMode, uiExperienceMode, curTabKey, isTtsActive },
+    menus: { moreOpen, setMoreOpen, setUsageOpen, setMoreModulesOpen, setAddSignals },
+    counts: { tasks, voicePendingCount, voiceOtherPendingCount },
+    actions: { renderChiefMutePill, toggleVoiceAction },
+  }
+
+  return renderShellThemeLayout({
+    view,
+    board,
+    v3Theme,
+    header: { setMoreOpen, usageOpen, setUsageOpen, meta, activeTitle, renderPatOverlay, renderBrandIdentity, effBadge, modelShort, toggleVoiceAction, utilityProps: headerUtilityProps },
+    nav: { justDraggedUntilRef, extMemBadge, curTabKey, visiblePrimaryNav, navigateTab, navBadgeCount, activeRailSub, bindBarContainerDropProps, bindBarDragProps, renderLeftRail, renderTopToolIcons },
+    content: { showFullComposer, collapsedBlockerDock, bannersNode, ledger, stageNode },
+    overlays: { morePopoverNode, renderUsagePopover, moreModulesPopoverNode },
+    host: { renderSlot, childSlotPrefix, secBarRef, setComposerExpanded },
+  })
+}
+
+function renderShellUsagePopover(props, bottomPos = false) {
+  const {
+    meta, isSimpleMode, usageOpen, setUsageOpen, isChiefMuted, handleSessionMuteToggle,
+    ledger, ledgerBuckets, deskCap, openCount, tasks, archiveBadge, extMemBadge,
+    advAct, advTone, advSummary,
+    runModeCards: CUI_RUNMODE_CARDS, curRunMode,
+    navigateTab,
+  } = props
+  return (usageOpen
     ? h(
         'div',
         {
@@ -2116,7 +1492,7 @@ export function CuiWorkbench({
               className: 'cui-usage-cell',
               'data-cui-tip-title': bi('费用账本（本对话用量）', 'Usage & Budget Ledger'),
               'data-cui-tip': bi('参谋长本对话累计 Token（不含主模型），点此调上限。', 'Cumulative Chief LLM tokens in this chat (excludes main chat). Click to open Settings.'),
-              onClick: () => { setUsageOpen(false); patch({ settingsOpen: true, settingsSubTab: 'safety', themeOpen: false }) },
+              onClick: () => { setUsageOpen(false); patch({ settingsOpen: true, settingsSubTab: 'safety' }) },
             },
             h('span', null, isSimpleMode ? bi('本局用量', 'Usage') : bi('费用账本', 'Budget')),
             h('b', null, `${Math.round((Number(ledger.totalTokens) || 0) / 1000)}K`)),
@@ -2148,7 +1524,7 @@ export function CuiWorkbench({
             'data-cui-tip': bi('主对话遇关键节点向独立只读顾问请求第二意见，L0–L3 通用，不改代码。', 'Main chat asks a read-only advisor model for a second opinion at key points (all tiers L0–L3).'),
             onClick: () => {
               setUsageOpen(false)
-              if (meta.advisorEnabled === false) patch({ settingsOpen: true, settingsSubTab: 'safety', themeOpen: false })
+              if (meta.advisorEnabled === false) patch({ settingsOpen: true, settingsSubTab: 'safety' })
               else navigateTab('chief')
             },
           },
@@ -2210,14 +1586,26 @@ export function CuiWorkbench({
         ),
       )
     : null)
+}
 
-  const stageNode = showVoiceStage
-    ? h('div', { className: 'cui-stage', style: { padding: 0, display: 'flex', flexDirection: 'column' } }, voiceStageNode)
-    : h(
-        'div',
-        { className: 'cui-stage' },
-        h(ChiefErrorBoundary, { key: (view.tab || 'chief') + ':' + (view.sessionId || 'none') }, bodyNode),
-      )
+
+function buildShellRailRenderers({
+  view,
+  meta,
+  mode,
+  nav,
+  menus,
+  host,
+}) {
+  const { isSimpleMode } = mode
+  const {
+    curTabKey, isCustomNav, visiblePrimaryNav, visibleToolKeys,
+    extMemBadge, justDraggedUntilRef,
+    navigateTab, navBadgeCount,
+    bindBarContainerDropProps, bindBarDragProps, bindRemoveDropProps,
+  } = nav
+  const { moreModulesOpen, setMoreOpen, setUsageOpen, setMoreModulesOpen } = menus
+  const { renderSlot, childSlotPrefix } = host
 
   const toolMetaByKeyMap = new Map(CUI_TOOL_NAV_META.map(t => [t.key, t]))
 
@@ -2226,9 +1614,7 @@ export function CuiWorkbench({
     if (!spec) return null
     const isCur = spec.key === 'settings'
       ? Boolean(view.settingsOpen)
-      : (spec.key === 'theme'
-          ? Boolean(view.themeOpen)
-          : (!view.settingsOpen && !view.themeOpen && curTabKey === spec.key))
+      : (!view.settingsOpen && curTabKey === spec.key)
     return h(
       'button',
       {
@@ -2236,7 +1622,7 @@ export function CuiWorkbench({
         type: 'button',
         className: btnClass,
         ...(spec.kind === 'tab' ? { 'data-tab': spec.key } : {}),
-        ...(spec.key === 'theme' || spec.key === 'settings' ? { 'data-tool-key': spec.key } : {}),
+        ...(spec.key === 'settings' ? { 'data-tool-key': spec.key } : {}),
         'data-active': isCur ? '1' : '0',
         'aria-label': bi(spec.zh, spec.en),
         'data-cui-tip-title': bi(spec.tipTitleZh, spec.tipTitleEn),
@@ -2245,11 +1631,8 @@ export function CuiWorkbench({
         ...bindBarDragProps('tools', spec.key, false),
         onClick: () => {
           if (Date.now() < justDraggedUntilRef.current) return
-          if (spec.key === 'settings') patch({ settingsOpen: !view.settingsOpen, themeOpen: false })
-          else if (spec.key === 'theme') {
-            if (view.themeOpen) patch({ themeOpen: false })
-            else openThemeStudio()
-          } else navigateTab(spec.key)
+          if (spec.key === 'settings') patch({ settingsOpen: !view.settingsOpen })
+          else navigateTab(spec.key)
         },
       },
       withZenGlide && isCur ? h('span', { className: 'cui-prm-glide', 'aria-hidden': 'true' }) : null,
@@ -2267,7 +1650,7 @@ export function CuiWorkbench({
       ...bindBarContainerDropProps(),
     },
     visiblePrimaryNav.map(nav => {
-      const isCur = !view.settingsOpen && !view.themeOpen && curTabKey === nav.key
+      const isCur = !view.settingsOpen && curTabKey === nav.key
       const cnt = navBadgeCount(nav.key)
       const memOff = nav.key === 'extmem' && !extMemBadge
       const isLocked = nav.key === 'chief'
@@ -2294,6 +1677,8 @@ export function CuiWorkbench({
         },
         withZenGlide && isCur ? h('span', { className: 'cui-prm-glide', 'aria-hidden': 'true' }) : null,
         h(Icon, { name: nav.icon, size: 15.5 }),
+        !isSimpleMode && h('span', { className: 'cui-rail-caption', 'aria-hidden': 'true' },
+          ({ chief: bi('看板', 'Home'), tasks: bi('任务', 'Map'), missions: bi('任务线', 'Plans'), peers: bi('协同', 'Team'), archive: bi('资料', 'Docs'), extmem: bi('记忆', 'Mem') })[nav.key] || bi(nav.zh, nav.en)),
         cnt > 0 ? h('span', { className: 'cui-rail-cnt' }, cnt > 99 ? '99+' : String(cnt)) : null,
       )
     }),
@@ -2328,7 +1713,7 @@ export function CuiWorkbench({
             },
           },
           withZenGlide && moreModulesOpen ? h('span', { className: 'cui-prm-glide', 'aria-hidden': 'true' }) : null,
-          renderMoreGridSvg(15),
+          renderShellMoreGridSvg(15),
         )
       : null,
   )
@@ -2353,584 +1738,9 @@ export function CuiWorkbench({
             setUsageOpen(false)
             setMoreModulesOpen(v => !v)
           },
-        }, renderMoreGridSvg(iconSize))
+        }, renderShellMoreGridSvg(iconSize))
       : null,
   )
 
-  /* ==========================================================================
-   * SHELL ARCHITECTURE B: Warm Paper (温润纸感 — 无左侧轨 + 双层书页顶栏 + 悬浮纸卡)
-   * ======================================================================== */
-  if (v3Theme === 'linen') {
-    return h(
-      React.Fragment,
-      null,
-      h(
-        'div',
-        {
-          className: 'cui-root cui-ed-shell',
-          'data-cui-theme': v3Theme,
-          ...(activeRailSub ? { 'data-rail-sub': activeRailSub } : {}),
-        },
-        h(
-          'header',
-          { className: 'cui-ed-header', onClick: e => e.stopPropagation() },
-          h(
-            'div',
-            { className: 'cui-ed-header-top' },
-            h(
-              'div',
-              { className: 'cui-topbar-left' },
-              renderBrandIdentity('cui-ed-title'),
-            ),
-            h(
-              'div',
-              { className: 'cui-topbar-right' },
-              headerUtilityBtns('cui-ed-icon-btn'),
-            ),
-            morePopoverNode,
-            moreModulesPopoverNode,
-            renderUsagePopover(false),
-            h(ModelPickerPopover, { view }),
-          ),
-          h(
-            'div',
-            { className: 'cui-ed-nav-row' },
-            h(
-              'nav',
-              {
-                className: 'cui-ed-nav-tabs',
-                'aria-label': bi('书页导航', 'Sections'),
-                ...bindBarContainerDropProps(),
-              },
-              visiblePrimaryNav.map(nav => {
-                const isCur = !view.settingsOpen && !view.themeOpen && curTabKey === nav.key
-                const cnt = navBadgeCount(nav.key)
-                const memOff = nav.key === 'extmem' && !extMemBadge
-                return h(
-                  'button',
-                  {
-                    key: nav.key,
-                    type: 'button',
-                    className: 'cui-ed-tab',
-                    'data-tab': nav.key,
-                    'data-active': isCur ? '1' : '0',
-                    ...(memOff ? { 'data-mem-off': '1' } : {}),
-                    'data-cui-tip-title': bi(nav.tipTitleZh, nav.tipTitleEn),
-                    'data-cui-tip-meta': bi(nav.tipMetaZh, nav.tipMetaEn),
-                    'data-cui-tip': bi(nav.tipZh, nav.tipEn),
-                    ...bindBarDragProps('primary', nav.key, nav.key === 'chief'),
-                    onClick: () => {
-                      if (Date.now() < justDraggedUntilRef.current) return
-                      navigateTab(nav.key)
-                    },
-                  },
-                  h('span', null, bi(nav.zh, nav.en)),
-                  cnt > 0 ? h('span', { className: 'cui-ed-tab-cnt' }, cnt > 99 ? '99+' : String(cnt)) : null,
-                )
-              }),
-              renderChiefChildSlot(renderSlot, `${childSlotPrefix}.tabs`, { view, meta, activeTab: curTabKey, navigateTab }),
-            ),
-            h('div', { className: 'cui-ed-nav-tools', ...bindBarContainerDropProps() }, renderTopToolIcons('cui-ed-icon-btn', 13.5)),
-          ),
-        ),
-        bannersNode,
-        stageNode,
-      ),
-      showFullComposer
-        ? h('div', { className: 'cui-ed-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen }))
-        : h(
-            React.Fragment,
-            null,
-            collapsedBlockerDock,
-            h(
-              'div',
-              { ref: secBarRef, className: 'cui-ed-composer-wrap' },
-              h(
-                'div',
-                { className: 'cui-ed-composer-card' },
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'cui-ed-composer-prompt',
-                    onClick: () => setComposerExpanded(true),
-                  },
-                  h(Icon, { name: 'plus', size: 13.5, style: { color: 'var(--cui-faint)' } }),
-                  h('span', null, bi('给当前对话参谋长发消息…', 'Message Chief for this chat…')),
-                ),
-                h(
-                  'div',
-                  { className: 'cui-ed-composer-actions' },
-                  h('button', {
-                    type: 'button',
-                    className: 'cui-ed-icon-btn',
-                    'aria-label': bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                    'data-cui-tip': bi('打开语音面聊模式 (Alt+V)', 'Open Voice Mode (Alt+V)'),
-                    onClick: () => {
-                      if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                      else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                    },
-                  }, h(Icon, { name: 'mic', size: 13.5 })),
-                  h('button', {
-                    type: 'button',
-                    className: 'cui-ed-send-circle',
-                    'aria-label': bi('展开对话输入', 'Open Composer'),
-                    'data-cui-tip': bi('展开完整输入框，支持 @指定目标与快捷指令', 'Expand full composer'),
-                    onClick: () => setComposerExpanded(true),
-                  }, '↑'),
-                ),
-              ),
-            ),
-          ),
-      renderPatOverlay(),
-    h(CuiTooltipLayer, null),
-    )
-  }
-
-  /* ==========================================================================
-   * SHELL ARCHITECTURE C: Frosted Mist (晨雾琉璃 — 悬浮云母三岛 + 24px 胶囊)
-   * ======================================================================== */
-  if (v3Theme === 'glass') {
-    return h(
-      React.Fragment,
-      null,
-      h(
-        'div',
-        {
-          className: 'cui-root cui-cdx-shell',
-          'data-cui-theme': v3Theme,
-          ...(activeRailSub ? { 'data-rail-sub': activeRailSub } : {}),
-        },
-        renderLeftRail(false),
-        h(
-          'div',
-          { className: 'cui-cdx-col' },
-          h(
-            'header',
-            { className: 'cui-topbar cui-cdx-float-bar', onClick: e => e.stopPropagation() },
-            h(
-              'div',
-              { className: 'cui-topbar-left' },
-              renderBrandIdentity('cui-topbar-title'),
-            ),
-            h(
-              'div',
-              { className: 'cui-topbar-right' },
-              headerUtilityBtns('cui-sq-btn'),
-            ),
-            morePopoverNode,
-            moreModulesPopoverNode,
-            renderUsagePopover(false),
-            h(ModelPickerPopover, { view }),
-          ),
-          h(
-            'div',
-            { className: 'cui-main cui-cdx-float-stage' },
-            bannersNode,
-            stageNode,
-          ),
-          showFullComposer
-            ? h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen })
-            : h(
-                React.Fragment,
-                null,
-                collapsedBlockerDock,
-                h(
-                  'div',
-                  { ref: secBarRef, className: 'cui-cdx-composer-dock' },
-                  h(
-                    'div',
-                    { className: 'cui-cdx-composer-pill' },
-                    h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'cui-cdx-composer-prompt',
-                        onClick: () => setComposerExpanded(true),
-                      },
-                      h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
-                      h('span', null, bi('向参谋长发消息…', 'Message Chief…')),
-                    ),
-                    h('button', {
-                      type: 'button',
-                      className: 'cui-sq-btn',
-                      title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                      onClick: () => {
-                        if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                        else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                      },
-                    }, h(Icon, { name: 'mic', size: 13 })),
-                    h('button', {
-                      type: 'button',
-                      className: 'cui-cdx-send-circle',
-                      title: bi('展开对话输入', 'Open Composer'),
-                      onClick: () => setComposerExpanded(true),
-                    }, '↑'),
-                  ),
-                ),
-              ),
-        ),
-      ),
-      renderPatOverlay(),
-    h(CuiTooltipLayer, null),
-    )
-  }
-
-  /* ==========================================================================
-   * SHELL ARCHITECTURE D: Starlight (星夜幻想 — 52px 禅意晶石轨 + 四色折射 + 24px 光谱底栏)
-   * ======================================================================== */
-  if (v3Theme === 'prism') {
-    return h(
-      React.Fragment,
-      null,
-      h(
-        'div',
-        {
-          className: 'cui-root cui-prm-shell',
-          'data-cui-theme': v3Theme,
-          ...(activeRailSub ? { 'data-rail-sub': activeRailSub } : {}),
-        },
-        h(
-          'div',
-          { className: 'cui-prm-workspace' },
-          renderLeftRail(true),
-          h(
-            'div',
-            { className: 'cui-main cui-prm-main' },
-            h(
-              'header',
-              { className: 'cui-topbar cui-prm-topbar', onClick: e => e.stopPropagation() },
-              h(
-                'div',
-                { className: 'cui-topbar-left' },
-                renderBrandIdentity('cui-topbar-title'),
-              ),
-              h(
-                'div',
-                { className: 'cui-topbar-right' },
-                headerUtilityBtns('cui-sq-btn'),
-              ),
-              morePopoverNode,
-              moreModulesPopoverNode,
-              renderUsagePopover(false),
-              h(ModelPickerPopover, { view }),
-            ),
-            bannersNode,
-            stageNode,
-            showFullComposer
-              ? h('div', { className: 'cui-prm-rim cui-prm-composer-wrap' }, h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen }))
-              : h(
-                  React.Fragment,
-                  null,
-                  collapsedBlockerDock,
-                  h(
-                    'div',
-                    { ref: secBarRef, className: 'cui-prm-slim-wrap' },
-                    h(
-                      'div',
-                      { className: 'cui-prm-rim cui-prm-slim-box' },
-                      h(
-                        'button',
-                        {
-                          type: 'button',
-                          className: 'cui-prm-slim-prompt',
-                          onClick: () => setComposerExpanded(true),
-                        },
-                        h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-accent-hi)' } }),
-                        h('span', null, bi('向参谋长提问…', 'Ask Chief…')),
-                      ),
-                      h('button', {
-                        type: 'button',
-                        className: 'cui-sq-btn',
-                        style: { width: 26, height: 26 },
-                        title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                        onClick: () => {
-                          if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                          else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                        },
-                      }, h(Icon, { name: 'mic', size: 12.5 })),
-                      h('button', {
-                        type: 'button',
-                        className: 'cui-sq-btn',
-                        style: { width: 26, height: 26 },
-                        'aria-label': bi('展开对话输入', 'Open Composer'),
-                        'data-cui-tip': bi('展开完整输入框，支持 @指定目标与快捷指令', 'Expand full composer'),
-                        onClick: () => setComposerExpanded(true),
-                      }, '↑'),
-                    ),
-                  ),
-                ),
-          ),
-        ),
-        h(
-          'footer',
-          { className: 'cui-prm-statusbar' },
-          h(
-            'div',
-            { className: 'cui-prm-status-left' },
-            h('span', { className: 'cui-prm-dots', 'aria-hidden': 'true' },
-              h('span', { style: { background: '#4C8DF6' } }),
-              h('span', { style: { background: '#9B72CB' } }),
-              h('span', { style: { background: '#D96570' } }),
-              h('span', { style: { background: '#F2B84B' } })),
-            h('span', { className: 'cui-prm-status-page' }, activeTitle),
-            h('span', { className: 'cui-prm-status-sep', 'aria-hidden': 'true' }, '·'),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'cui-prm-status-btn',
-                title: bi('切换参谋模型与思考档位', 'Switch Chief model & effort'),
-                onClick: e => {
-                  e.stopPropagation()
-                  setMoreOpen(false)
-                  setUsageOpen(false)
-                  const nextOpen = !view.secModelMenuOpen
-                  patch({ secModelMenuOpen: nextOpen, secPaceMenuOpen: false, secPermMenuOpen: false })
-                  if (nextOpen) void loadChiefModels(true)
-                },
-              },
-              `${modelShort} / ${effBadge}`,
-            ),
-          ),
-          h(
-            'div',
-            { className: 'cui-prm-status-right' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'cui-prm-status-btn',
-                title: bi('查看 Token 用量与账本详情', 'Inspect token usage & ledger'),
-                onClick: e => {
-                  e.stopPropagation()
-                  setMoreOpen(false)
-                  setUsageOpen(v => !v)
-                },
-              },
-              `${ledger.totalCalls || 0}x · ${Math.round((Number(ledger.totalTokens) || 0) / 1000)}K`,
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'cui-prm-kbd',
-                style: { cursor: 'pointer', background: 'transparent', border: 'none' },
-                'data-cui-tip-title': bi('语音对话快捷键', 'Voice Mode Shortcut'),
-                'data-cui-tip': bi('点击切换语音界面（快捷键 Alt+V）', 'Click to toggle voice mode (Alt+V)'),
-                onClick: toggleVoiceAction,
-              },
-              'ALT+V',
-            ),
-          ),
-        ),
-      ),
-      renderPatOverlay(),
-    h(CuiTooltipLayer, null),
-    )
-  }
-
-  /* ==========================================================================
-   * SHELL ARCHITECTURE E: Class Theme (Class 主题 — 无左侧轨 + 顶部分段胶囊 + 零纹理)
-   * ======================================================================== */
-  if (v3Theme === 'class') {
-    return h(
-      React.Fragment,
-      null,
-      h(
-        'div',
-        {
-          className: 'cui-root cui-cls-shell',
-          'data-cui-theme': v3Theme,
-          ...(activeRailSub ? { 'data-rail-sub': activeRailSub } : {}),
-        },
-        h(
-          'header',
-          { className: 'cui-cls-header', onClick: e => e.stopPropagation() },
-          h(
-            'div',
-            { className: 'cui-cls-header-top' },
-            h(
-              'div',
-              { className: 'cui-topbar-left' },
-              renderBrandIdentity('cui-cls-title'),
-            ),
-            h(
-              'div',
-              { className: 'cui-topbar-right' },
-              headerUtilityBtns('cui-cls-icon-btn'),
-            ),
-            morePopoverNode,
-            moreModulesPopoverNode,
-            renderUsagePopover(false),
-            h(ModelPickerPopover, { view }),
-          ),
-          h(
-            'div',
-            { className: 'cui-cls-nav-row' },
-            h(
-              'nav',
-              {
-                className: 'cui-cls-seg-tabs',
-                'aria-label': bi('分段导航', 'Segmented Navigation'),
-                ...bindBarContainerDropProps(),
-              },
-              visiblePrimaryNav.map(nav => {
-                const isCur = !view.settingsOpen && !view.themeOpen && curTabKey === nav.key
-                const cnt = navBadgeCount(nav.key)
-                const memOff = nav.key === 'extmem' && !extMemBadge
-                return h(
-                  'button',
-                  {
-                    key: nav.key,
-                    type: 'button',
-                    className: 'cui-cls-seg-tab',
-                    'data-tab': nav.key,
-                    'data-active': isCur ? '1' : '0',
-                    ...(memOff ? { 'data-mem-off': '1' } : {}),
-                    'data-cui-tip-title': bi(nav.tipTitleZh, nav.tipTitleEn),
-                    'data-cui-tip-meta': bi(nav.tipMetaZh, nav.tipMetaEn),
-                    'data-cui-tip': bi(nav.tipZh, nav.tipEn),
-                    ...bindBarDragProps('primary', nav.key, nav.key === 'chief'),
-                    onClick: () => {
-                      if (Date.now() < justDraggedUntilRef.current) return
-                      navigateTab(nav.key)
-                    },
-                  },
-                  h('span', null, bi(nav.zh, nav.en)),
-                  cnt > 0 ? h('span', { className: 'cui-cls-seg-cnt' }, cnt > 99 ? '99+' : String(cnt)) : null,
-                )
-              }),
-              renderChiefChildSlot(renderSlot, `${childSlotPrefix}.tabs`, { view, meta, activeTab: curTabKey, navigateTab }),
-            ),
-            h('div', { className: 'cui-cls-nav-tools', ...bindBarContainerDropProps() }, renderTopToolIcons('cui-cls-icon-btn', 13.5)),
-          ),
-        ),
-        bannersNode,
-        stageNode,
-      ),
-      showFullComposer
-        ? h('div', { className: 'cui-cls-composer-shell' }, h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen }))
-        : h(
-            React.Fragment,
-            null,
-            collapsedBlockerDock,
-            h(
-              'div',
-              { ref: secBarRef, className: 'cui-cls-composer-bar' },
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'cui-cls-composer-prompt',
-                  onClick: () => setComposerExpanded(true),
-                },
-                h(Icon, { name: 'sparkles', size: 12.5, style: { color: 'var(--cui-accent)' } }),
-                h('span', null, bi('向当前对话参谋长发消息…', 'Message Chief for this chat…')),
-              ),
-              h('button', {
-                type: 'button',
-                className: 'cui-cls-icon-btn',
-                'aria-label': bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-                'data-cui-tip': bi('打开语音面聊模式 (Alt+V)', 'Open Voice Mode (Alt+V)'),
-                onClick: () => {
-                  if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                  else patch({ voiceModeActive: true, voiceStageMinimized: false })
-                },
-              }, h(Icon, { name: 'mic', size: 13 })),
-              h('button', {
-                type: 'button',
-                className: 'cui-cls-send-btn',
-                'aria-label': bi('展开对话输入', 'Open Composer'),
-                'data-cui-tip': bi('展开完整输入框，支持 @指定目标与快捷指令', 'Expand full composer'),
-                onClick: () => setComposerExpanded(true),
-              }, '↑'),
-            ),
-          ),
-      renderPatOverlay(),
-    h(CuiTooltipLayer, null),
-    )
-  }
-
-  /* ==========================================================================
-   * SHELL ARCHITECTURE A: Classic Clean & Custom DIY (原生简约 — 44px 停靠左轨)
-   * ======================================================================== */
-  return h(
-    React.Fragment,
-    null,
-    h(
-      'div',
-      {
-        className: 'cui-root',
-        'data-cui-theme': v3Theme,
-        ...(activeRailSub ? { 'data-rail-sub': activeRailSub } : {}),
-      },
-      renderLeftRail(false),
-      h(
-        'div',
-        { className: 'cui-main' },
-        h(
-          'header',
-          { className: 'cui-topbar', onClick: e => e.stopPropagation() },
-          h(
-            'div',
-            { className: 'cui-topbar-left' },
-            renderBrandIdentity('cui-topbar-title'),
-          ),
-          h(
-            'div',
-            { className: 'cui-topbar-right' },
-            headerUtilityBtns('cui-sq-btn'),
-          ),
-          morePopoverNode,
-          moreModulesPopoverNode,
-          renderUsagePopover(false),
-          h(ModelPickerPopover, { view }),
-        ),
-        bannersNode,
-        stageNode,
-      ),
-    ),
-    showFullComposer
-      ? h(ChiefComposerBar, { view, barRef: secBarRef, board, usageOpen })
-      : h(
-          React.Fragment,
-          null,
-          collapsedBlockerDock,
-          h(
-            'div',
-            { ref: secBarRef, className: 'cui-slim-bar' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'cui-slim-trigger',
-                onClick: () => setComposerExpanded(true),
-              },
-              h(Icon, { name: 'sparkles', size: 12, style: { color: 'var(--cui-cyan)' } }),
-              h('span', null, bi('向参谋长提问…', 'Ask Chief…')),
-            ),
-            h('button', {
-              type: 'button',
-              className: 'cui-sq-btn',
-              style: { width: 30, height: 30 },
-              title: bi('语音模式 (Alt+V)', 'Voice Mode (Alt+V)'),
-              onClick: () => {
-                if (typeof runtimeRefs.toggleVoiceMode === 'function') void runtimeRefs.toggleVoiceMode()
-                else patch({ voiceModeActive: true, voiceStageMinimized: false })
-              },
-            }, h(Icon, { name: 'mic', size: 13 })),
-            h('button', {
-              type: 'button',
-              className: 'cui-sq-btn',
-              style: { width: 30, height: 30 },
-              'aria-label': bi('展开对话输入', 'Open Composer'),
-              'data-cui-tip': bi('展开完整输入框，支持 @指定目标与快捷指令', 'Expand full composer'),
-              onClick: () => setComposerExpanded(true),
-            }, '↑'),
-          ),
-        ),
-    renderPatOverlay(),
-    h(CuiTooltipLayer, null),
-  )
+  return { renderLeftRail, renderTopToolIcons }
 }

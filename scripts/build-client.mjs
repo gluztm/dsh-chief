@@ -132,6 +132,240 @@ for (const modPath of topoOrder) {
   }
 }
 
+// Per-module ESM unbound cross-module identifier checker (catches imports masked by flat bundling)
+function extractCodeTokens(code) {
+  const tokens = []
+  let i = 0
+  const len = code.length
+  const tplStack = []
+  while (i < len) {
+    const ch = code[i]
+    const next = code[i + 1]
+    if (ch === '/' && next === '/') {
+      i += 2
+      while (i < len && code[i] !== '\n') i += 1
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i < len && !(code[i] === '*' && code[i + 1] === '/')) i += 1
+      i += 2
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      const q = ch
+      i += 1
+      while (i < len && code[i] !== q) {
+        if (code[i] === '\\') i += 1
+        i += 1
+      }
+      i += 1
+      tokens.push({ type: 'str', val: '' })
+      continue
+    }
+    if (ch === '`') {
+      i += 1
+      while (i < len) {
+        if (code[i] === '\\') { i += 2; continue }
+        if (code[i] === '$' && code[i + 1] === '{') { tplStack.push(0); i += 2; tokens.push({ type: 'punc', val: '${' }); break }
+        if (code[i] === '`') { i += 1; tokens.push({ type: 'str', val: '' }); break }
+        i += 1
+      }
+      continue
+    }
+    if (tplStack.length > 0) {
+      if (ch === '{') { tplStack[tplStack.length - 1] += 1; i += 1; tokens.push({ type: 'punc', val: '{' }); continue }
+      if (ch === '}') {
+        if (tplStack[tplStack.length - 1] === 0) {
+          tplStack.pop()
+          i += 1
+          while (i < len) {
+            if (code[i] === '\\') { i += 2; continue }
+            if (code[i] === '$' && code[i + 1] === '{') { tplStack.push(0); i += 2; tokens.push({ type: 'punc', val: '${' }); break }
+            if (code[i] === '`') { i += 1; tokens.push({ type: 'str', val: '' }); break }
+            i += 1
+          }
+          continue
+        }
+        tplStack[tplStack.length - 1] -= 1
+        i += 1
+        tokens.push({ type: 'punc', val: '}' })
+        continue
+      }
+    }
+    if (ch === '/') {
+      const prev = tokens[tokens.length - 1]
+      const canBeRegex = !prev
+        || (prev.type === 'punc' && !')]}'.includes(prev.val))
+        || (prev.type === 'id' && /^(return|case|throw|in|of|typeof|void|delete|new|else|do|yield|await)$/.test(prev.val))
+      if (canBeRegex) {
+        i += 1
+        let inClass = false
+        while (i < len && code[i] !== '\n') {
+          if (code[i] === '\\') { i += 2; continue }
+          if (code[i] === '[') inClass = true
+          else if (code[i] === ']') inClass = false
+          else if (code[i] === '/' && !inClass) {
+            i += 1
+            while (i < len && /[a-z]/i.test(code[i])) i += 1
+            break
+          }
+          i += 1
+        }
+        tokens.push({ type: 're', val: '' })
+        continue
+      }
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      const s = i
+      i += 1
+      while (i < len && /[A-Za-z0-9_$]/.test(code[i])) i += 1
+      tokens.push({ type: 'id', val: code.slice(s, i) })
+      continue
+    }
+    if (/[0-9]/.test(ch)) {
+      while (i < len && /[0-9a-fA-FxXoObBn._]/.test(code[i])) i += 1
+      tokens.push({ type: 'num', val: '' })
+      continue
+    }
+    if (/\s/.test(ch)) { i += 1; continue }
+    if (ch === '?' && next === '.' && !/[0-9]/.test(code[i + 2] || '')) {
+      tokens.push({ type: 'punc', val: '?.' })
+      i += 2
+      continue
+    }
+    if (ch === '=' && next === '>') {
+      tokens.push({ type: 'punc', val: '=>' })
+      i += 2
+      continue
+    }
+    if (ch === '.' && next === '.' && code[i + 2] === '.') {
+      tokens.push({ type: 'punc', val: '...' })
+      i += 3
+      continue
+    }
+    tokens.push({ type: 'punc', val: ch })
+    i += 1
+  }
+  return tokens
+}
+
+function collectPatternBindings(toks, start, end, out) {
+  let depthBrace = 0
+  let depthBracket = 0
+  let inDefault = false
+  let defaultDepth = 0
+  for (let j = start; j < end; j += 1) {
+    const tk = toks[j]
+    if (inDefault) {
+      if (tk.val === '{' || tk.val === '[' || tk.val === '(') defaultDepth += 1
+      else if (tk.val === '}' || tk.val === ']' || tk.val === ')') {
+        if (defaultDepth === 0) { inDefault = false; j -= 1 }
+        else defaultDepth -= 1
+      } else if (tk.val === ',' && defaultDepth === 0) {
+        inDefault = false
+      }
+      continue
+    }
+    if (tk.val === '{') depthBrace += 1
+    else if (tk.val === '}') depthBrace = Math.max(0, depthBrace - 1)
+    else if (tk.val === '[') depthBracket += 1
+    else if (tk.val === ']') depthBracket = Math.max(0, depthBracket - 1)
+    else if (tk.val === '=') { inDefault = true; defaultDepth = 0 }
+    else if (tk.type === 'id') {
+      const nxt = toks[j + 1]
+      if (!nxt || nxt.val !== ':') out.add(tk.val)
+    }
+  }
+}
+
+const scopeErrors = []
+for (const modPath of topoOrder) {
+  const mod = modules.get(modPath)
+  if (mod.relName === 'react-runtime.js') continue
+  const importedNames = new Set()
+  const impRe = /(?:^|\n)import\s*\{([\s\S]*?)\}\s*from\s*['"](\.[^'"]+)['"][ \t]*;?[ \t]*(?=\n|$)/g
+  let im
+  while ((im = impRe.exec(mod.src)) !== null) {
+    for (const part of im[1].split(',')) {
+      const clean = part.trim()
+      if (!clean) continue
+      importedNames.add(clean.split(/\s+as\s+/).pop().trim())
+    }
+  }
+  const topDecls = new Set()
+  for (const line of mod.body.split('\n')) {
+    const dm = line.match(/^(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z0-9_$]+)/)
+    if (dm) topDecls.add(dm[1])
+  }
+  const toks = extractCodeTokens(mod.body)
+  const localNames = new Set([...topDecls, ...importedNames])
+  for (let i = 0; i < toks.length; i += 1) {
+    const t = toks[i]
+    if (t.type === 'id' && /^(const|let|var|function|class)$/.test(t.val)) {
+      const nxt = toks[i + 1]
+      if (nxt && nxt.type === 'id') localNames.add(nxt.val)
+      if (nxt && (nxt.val === '{' || nxt.val === '[')) {
+        let depth = 0
+        let end = i + 1
+        for (; end < toks.length; end += 1) {
+          if (toks[end].val === '{' || toks[end].val === '[') depth += 1
+          else if (toks[end].val === '}' || toks[end].val === ']') { depth -= 1; if (depth === 0) break }
+        }
+        collectPatternBindings(toks, i + 1, end + 1, localNames)
+      }
+      if (t.val === 'function') {
+        let p = (nxt && nxt.type === 'id') ? i + 2 : i + 1
+        if (toks[p] && toks[p].val === '*') p += 1
+        if (toks[p] && toks[p].type === 'id') p += 1
+        if (toks[p] && toks[p].val === '(') {
+          let depth = 0
+          let end = p
+          for (; end < toks.length; end += 1) {
+            if (toks[end].val === '(') depth += 1
+            else if (toks[end].val === ')') { depth -= 1; if (depth === 0) break }
+          }
+          collectPatternBindings(toks, p + 1, end, localNames)
+        }
+      }
+    } else if (t.type === 'id' && t.val === 'catch' && toks[i + 1] && toks[i + 1].val === '(') {
+      let depth = 0
+      let end = i + 1
+      for (; end < toks.length; end += 1) {
+        if (toks[end].val === '(') depth += 1
+        else if (toks[end].val === ')') { depth -= 1; if (depth === 0) break }
+      }
+      collectPatternBindings(toks, i + 2, end, localNames)
+    } else if (t.type === 'punc' && t.val === '=>') {
+      const prev = toks[i - 1]
+      if (prev && prev.type === 'id') localNames.add(prev.val)
+      else if (prev && prev.val === ')') {
+        let depth = 0
+        let start = i - 1
+        for (; start >= 0; start -= 1) {
+          if (toks[start].val === ')') depth += 1
+          else if (toks[start].val === '(') { depth -= 1; if (depth === 0) break }
+        }
+        collectPatternBindings(toks, start + 1, i - 1, localNames)
+      }
+    }
+  }
+  for (let i = 0; i < toks.length; i += 1) {
+    const t = toks[i]
+    if (t.type !== 'id') continue
+    const owner = declOwners.get(t.val)
+    if (!owner || owner === mod.relName || localNames.has(t.val)) continue
+    const prev = toks[i - 1]
+    const next = toks[i + 1]
+    if (prev && (prev.val === '.' || prev.val === '?.')) continue
+    if (next && next.val === ':' && prev && (prev.val === '{' || prev.val === ',')) continue
+    scopeErrors.push(`Module ${mod.relName} references "${t.val}" (owned by ${owner}) without importing it`)
+  }
+}
+if (scopeErrors.length) {
+  fail(`Unbound cross-module references (${scopeErrors.length}):\n  - ${scopeErrors.join('\n  - ')}`)
+}
+
 // Enforce synchronized backend & client version constants
 const schemaPath = path.join(PKG_DIR, 'src', 'server', 'board', 'board-schema.js')
 const constPath = path.join(SRC_ROOT, 'constants.js')
@@ -194,9 +428,9 @@ if (CHECK_ONLY) {
   if (onDisk !== built) {
     fail(`pkg/client.js is out of sync with pkg/src/client/ (run \`node pkg/scripts/build-client.mjs\`)`)
   }
-  console.log(`CLIENT_BUILD_CHECK OK (modules=${topoOrder.length}, decls=${declOwners.size}, bytes=${Buffer.byteLength(built, 'utf8')})`)
+  console.log(`CLIENT_BUILD_CHECK OK (modules=${topoOrder.length}, decls=${declOwners.size}, scopeChecked=${topoOrder.length}, bytes=${Buffer.byteLength(built, 'utf8')})`)
 } else {
   fs.writeFileSync(OUT_FILE, built, 'utf8')
   execFileSync(process.execPath, ['--check', OUT_FILE], { stdio: 'pipe' })
-  console.log(`Built pkg/client.js from ${topoOrder.length} modules (${built.split('\n').length} lines, ${Buffer.byteLength(built, 'utf8')} bytes)`)
+  console.log(`Built pkg/client.js from ${topoOrder.length} modules (${built.split('\n').length} lines, ${Buffer.byteLength(built, 'utf8')} bytes, scopeChecked=${topoOrder.length})`)
 }

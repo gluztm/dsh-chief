@@ -12,9 +12,12 @@
  *   - `api/chief.js`     助手视图、模型目录、协同水泡控制与许愿盒对话提交
  */
 
-import { store, SESSION_SOURCES, patch, isSubagentSessionId, runtimeRefs } from './store.js'
+import { API } from './constants.js'
+import { store, SESSION_SOURCES, patch, isSubagentSessionId, runtimeRefs, rememberSessionOutput } from './store.js'
 import { sessionIdFromUrl } from './utils.js'
-import { call, applySecView } from './api/transport.js'
+import { call, applySecView, apiBridge } from './api/transport.js'
+import { clearTabTitleBadge } from './notify.js'
+import { stopChiefSpeech } from './tts.js'
 import {
   refresh,
   act,
@@ -84,6 +87,7 @@ import {
   prefillSuggestion,
   ingestSecImageFiles,
   submitChiefBar,
+  resetSimpleChiefChat,
   fetchGithubStarStatus,
   toggleGithubStarApi,
   probeExternalMemoryApi,
@@ -221,6 +225,7 @@ export {
   prefillSuggestion,
   ingestSecImageFiles,
   submitChiefBar,
+  resetSimpleChiefChat,
   fetchGithubStarStatus,
   toggleGithubStarApi,
   probeExternalMemoryApi,
@@ -288,6 +293,82 @@ export {
   probeSttApi,
 }
 
+function notifyLeaveBlankSession(prevSid) {
+  const sid = String(prevSid || '').trim()
+  if (!sid || sid === 'global' || typeof fetch !== 'function') return
+  if (runtimeRefs.inFlightAskBySession instanceof Map && runtimeRefs.inFlightAskBySession.has(sid)) return
+  if (store.secBusy && (!store.sessionId || store.sessionId === sid)) return
+  if (store.c4Output && store.c4Output.sid === sid) return
+  if (store.c4Team && store.c4Team.sid === sid) return
+  if (runtimeRefs.c4OutputBySession instanceof Map && runtimeRefs.c4OutputBySession.has(sid)) return
+  try {
+    void fetch(API + '/chief/ask', {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ session: sid, quickAction: 'reset_chat', onlyIfBlank: true, clearBoard: true }),
+    }).catch(() => {})
+  } catch {}
+}
+
+function buildResetChiefMeta(prevMeta) {
+  return {
+    ...(prevMeta || {}),
+    missionMeta: null,
+    receipts: null,
+    waitingCenter: null,
+    activeWork: null,
+    liveToolActivity: null,
+    advisorConsults: null,
+    conclusionSummary: null,
+    deliveredFiles: [],
+    hostJobs: [],
+    pendingApprovals: [],
+    pendingApprovalsCount: 0,
+    pendingElevation: null,
+    hasPendingElevation: false,
+    hostTeamSummary: null,
+    safetyGuardReminder: null,
+    runtimeGuard: { circuitBroken: false, circuitReason: '', circuitKind: '', circuitDetail: '', hazardAlert: null },
+    stopped: false,
+    paceMode: 'manual',
+    runMode: 'off',
+    autoPilot: false,
+    permissionMode: 'advisor',
+    sessionSafetyGuardEnabled: true,
+    sessionEnabled: true,
+    chiefRiskVerified: false,
+    chiefRiskAcknowledged: false,
+    chiefRiskAck: null,
+    alertEvents: [],
+    auditLog: [],
+    pendingSuggestions: 0,
+    factsCount: 0,
+    mailboxCount: 0,
+    linkedPeersCount: 0,
+    flippedCount: 0,
+    coldResume: null,
+    hygieneStatus: null,
+    archivedSubagents: [],
+    contextUsage: null,
+    llmLedgerSummary: null,
+    controlEpoch: 1,
+    modelRef: '',
+    followModelRef: '',
+    resolvedModelRef: '',
+  }
+}
+
+function clearSessionSideEffects() {
+  if (runtimeRefs.fastWorkPollTimer) {
+    clearTimeout(runtimeRefs.fastWorkPollTimer)
+    runtimeRefs.fastWorkPollTimer = null
+  }
+  try { clearTabTitleBadge() } catch {}
+  try { stopChiefSpeech() } catch {}
+}
+
 function clearBoundSessionToBlank() {
   runtimeRefs.sessionClearTimer = null
   let stillActive = ''
@@ -296,19 +377,44 @@ function clearBoundSessionToBlank() {
   }
   if (stillActive || sessionIdFromUrl()) return
   if (!store.sessionId) return
+  const prevSid = store.sessionId
   store.sessionId = ''
+  clearSessionSideEffects()
+  notifyLeaveBlankSession(prevSid)
   patch({
     sessionId: '',
     sessionEpoch: (Number(store.sessionEpoch) || 0) + 1,
     secBusy: false,
+    secBusyStartedAt: 0,
+    lastTurnDispatchedAt: 0,
+    secRegenerating: false,
+    secPendingPrompt: null,
+    error: '',
     networkError: '',
+    notice: '',
+    chiefQuickAction: '',
+    planResetPrompt: null,
     subagents: [],
-    hostJobs: [],
+    agentIdentity: null,
+    boundaries: null,
+    guardWalls: [],
+    c4DeliveryWatchUntil: 0,
+    seenHazardAlertIds: {},
+    secModelMenuOpen: false,
+    secModelMenuPos: null,
+    secPaceMenuOpen: false,
+    secPermMenuOpen: false,
+    tacticalMenuOpen: false,
+    settingsOpen: false,
     open: false,
     board: null,
     secView: null,
     secLatestReply: null,
     secQuoteTask: null,
+    c4Output: null,
+    c4Shelf: null,
+    c4Team: null,
+    c4Visual: null,
     blockerDockDismissKey: '',
     secTarget: 'auto',
     selectedTaskId: '',
@@ -345,9 +451,13 @@ function clearBoundSessionToBlank() {
     chiefRiskAgreed: false,
     chiefRiskBusy: false,
     dismissedApprovalIds: {},
+    resolvedApprovalIds: {},
     openApprovalModalId: '',
     approvalBusyId: '',
     dismissedElevationIds: {},
+    resolvedElevationIds: {},
+    dismissedWaitIds: {},
+    dismissedReceiptWarningIds: {},
     elevationChosenMode: '',
     elevationAgreed: false,
     elevationBusy: false,
@@ -358,6 +468,12 @@ function clearBoundSessionToBlank() {
     distillGlobalModal: null,
     chiefAdviceModal: null,
     seenAdvicePopupIds: {},
+    hazardHaltModal: null,
+    safetyGuardModalOpen: false,
+    unlimitedTurnsModalOpen: false,
+    awayPresetModalOpen: false,
+    awayPresetAgreed: false,
+    missionSwapModalOpen: false,
     selectedArchiveMap: {},
     archiveDeskItems: [],
     archiveDeskLoaded: false,
@@ -385,12 +501,7 @@ function clearBoundSessionToBlank() {
     chiefWorkFx: null,
     seenBackendWorkIds: {},
     secModelsCatalog: null,
-    chiefMeta: {
-      ...(store.chiefMeta || {}),
-      modelRef: '',
-      followModelRef: '',
-      resolvedModelRef: '',
-    },
+    chiefMeta: buildResetChiefMeta(store.chiefMeta),
     archiveUnboundSession: true,
   })
   void refresh()
@@ -420,8 +531,22 @@ export function adoptSession(source, sessionId, inputActions) {
   }
   if (next === store.sessionId) return
 
-  const switchedConversation = Boolean(store.sessionId && next && store.sessionId !== next)
+  const prevSid = store.sessionId
+  const switchedConversation = Boolean((prevSid && next && prevSid !== next) || (!prevSid && next && store.secView))
+  if (switchedConversation && prevSid && store.c4Output && store.c4Output.sid === prevSid) {
+    rememberSessionOutput(prevSid, store.c4Output)
+  }
+  const inflightForNext = (switchedConversation && next && runtimeRefs.inFlightAskBySession instanceof Map)
+    ? runtimeRefs.inFlightAskBySession.get(next) || null
+    : null
+  const savedOutForNext = (switchedConversation && next && runtimeRefs.c4OutputBySession instanceof Map)
+    ? runtimeRefs.c4OutputBySession.get(next)?.output || null
+    : null
   store.sessionId = next
+  if (switchedConversation) {
+    clearSessionSideEffects()
+    notifyLeaveBlankSession(prevSid)
+  }
   patch({
     sessionId: next,
     sessionEpoch: (Number(store.sessionEpoch) || 0) + 1,
@@ -432,9 +557,32 @@ export function adoptSession(source, sessionId, inputActions) {
           secView: null,
           secLatestReply: null,
           secQuoteTask: null,
+          c4Output: savedOutForNext && savedOutForNext.sid === next ? savedOutForNext : null,
+          c4Shelf: null,
+          c4Team: null,
+          c4Visual: null,
           subagents: [],
-          hostJobs: [],
-          secBusy: false,
+          agentIdentity: null,
+          boundaries: null,
+          guardWalls: [],
+          c4DeliveryWatchUntil: 0,
+          secRegenerating: false,
+          chiefQuickAction: '',
+          notice: '',
+          planResetPrompt: null,
+          secModelMenuOpen: false,
+          secModelMenuPos: null,
+          secPaceMenuOpen: false,
+          secPermMenuOpen: false,
+          tacticalMenuOpen: false,
+          settingsOpen: false,
+          lastTurnDispatchedAt: 0,
+          secBusy: Boolean(inflightForNext),
+          secBusyStartedAt: inflightForNext ? inflightForNext.startedAt : 0,
+          secPendingPrompt: inflightForNext
+            ? { text: inflightForNext.text, at: inflightForNext.startedAt, sessionId: next }
+            : null,
+          error: '',
           networkError: '',
           blockerDockDismissKey: '',
           secTarget: 'auto',
@@ -472,9 +620,13 @@ export function adoptSession(source, sessionId, inputActions) {
           chiefRiskAgreed: false,
           chiefRiskBusy: false,
           dismissedApprovalIds: {},
+          resolvedApprovalIds: {},
           openApprovalModalId: '',
           approvalBusyId: '',
           dismissedElevationIds: {},
+          resolvedElevationIds: {},
+          dismissedWaitIds: {},
+          dismissedReceiptWarningIds: {},
           elevationChosenMode: '',
           elevationAgreed: false,
           elevationBusy: false,
@@ -487,6 +639,11 @@ export function adoptSession(source, sessionId, inputActions) {
           seenAdvicePopupIds: {},
           hazardHaltModal: null,
           seenHazardAlertIds: {},
+          safetyGuardModalOpen: false,
+          unlimitedTurnsModalOpen: false,
+          awayPresetModalOpen: false,
+          awayPresetAgreed: false,
+          missionSwapModalOpen: false,
           selectedArchiveMap: {},
           archiveDeskItems: [],
           archiveDeskLoaded: false,
@@ -516,20 +673,7 @@ export function adoptSession(source, sessionId, inputActions) {
           chiefWorkFx: null,
           seenBackendWorkIds: {},
           secModelsCatalog: null,
-          chiefMeta: {
-            ...(store.chiefMeta || {}),
-            missionMeta: null,
-            receipts: null,
-            activeWork: null,
-            advisorConsults: null,
-            pendingApprovals: [],
-            pendingElevation: null,
-            hostTeamSummary: null,
-            controlEpoch: 1,
-            modelRef: '',
-            followModelRef: '',
-            resolvedModelRef: '',
-          },
+          chiefMeta: buildResetChiefMeta(store.chiefMeta),
           archiveUnboundSession: !next,
         }
       : {}),
@@ -537,3 +681,5 @@ export function adoptSession(source, sessionId, inputActions) {
   void refresh()
   if (switchedConversation && store.tab === 'archive') void loadArchives(true)
 }
+
+apiBridge.adoptSession = adoptSession

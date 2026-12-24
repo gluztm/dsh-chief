@@ -367,11 +367,11 @@ function liveSessionsLines(extras, limit = 5) {
     const label = clamp(s.title || ownerName(s.sessionId), 26)
     const sidPart = s.sessionId ? ' | id=' + clamp(String(s.sessionId), 36) : ''
     const toolPart = s.lastTool ? '（正调 ' + clamp(s.lastTool, 24) + '）' : ''
-    const mPart = s.missionTitle ? ' · 任务线=' + clamp(s.missionTitle, 28) : ''
+    const mPart = (s.linked && s.missionTitle) ? ' · 任务线=' + clamp(s.missionTitle, 28) : ''
     const bs = s.boardSummary || {}
-    const objPart = bs.objective ? ' · 目标=' + clamp(bs.objective, 44) : ''
+    const objPart = (s.linked && bs.objective) ? ' · 目标=' + clamp(bs.objective, 44) : ''
     const c = bs.counts || {}
-    const taskPart = Number(c.total) > 0
+    const taskPart = (s.linked && Number(c.total) > 0)
       ? ' · 任务 ' + (Number(c.doing) || 0) + '做/' + (Number(c.todo) || 0) + '待/' + (Number(c.blocked) || 0) + '阻'
       : ''
     lines.push('  · [' + label + sidPart + '] 运行中' + toolPart + mPart + objPart + taskPart)
@@ -425,7 +425,7 @@ function takenOutArchiveLines(extras, limit, budget) {
 }
 
 function anchorLines(board, limit, budget) {
-  const notes = Array.isArray(board.notes) ? board.notes : []
+  const notes = (Array.isArray(board.notes) ? board.notes : []).filter(n => n && !n.shared)
   const anchors = notes.filter(note => (note.tags || []).some(tag => String(tag).toLowerCase() === ANCHOR_TAG))
   if (!anchors.length) return []
   const ranked = anchors.slice().sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
@@ -521,9 +521,14 @@ export function renderDigestParts(board, extras) {
     const postureLine = chiefPostureLine(extras && extras.chiefPermissionMode)
     head.push(postureLine)
     metaLines.push(postureLine)
+    if (extras && extras.cleanIntermediateArtifacts === true) {
+      const cleanLine = '交付清场已开启：每次交付最终成品前，务必清理本次任务自建的临时/中间产物（验证脚本、临时截图、临时浏览器目录、草稿缓存等），仅保留最终成品与用户原有文件。'
+      head.push(cleanLine)
+      metaLines.push(cleanLine)
+    }
 
     let objectiveLine = ''
-    if (board.objective) {
+    if (board.objective && !(board.inherited && board.inherited.objective)) {
       const owner = board.objectiveBy ? '（' + ownerName(board.objectiveBy) + ' 设定）' : ''
       objectiveLine = '目标' + owner + ': ' + clamp(board.objective, 200)
       head.push(objectiveLine)
@@ -544,10 +549,10 @@ export function renderDigestParts(board, extras) {
       (hideMemory ? 0 : memoryLines(board, 3).join('\n').length) + logLines(board, 3).join('\n').length + 2
 
     const hasAnchors = (Array.isArray(board.notes) ? board.notes : []).some(note =>
-      (note.tags || []).some(tag => String(tag).toLowerCase() === ANCHOR_TAG),
+      note && !note.shared && (note.tags || []).some(tag => String(tag).toLowerCase() === ANCHOR_TAG),
     )
 
-    const unreadNotes = (Array.isArray(board.notes) ? board.notes : []).filter(note => !(note.readBy || []).length)
+    const unreadNotes = (Array.isArray(board.notes) ? board.notes : []).filter(note => note && !note.shared && !(note.readBy || []).length)
     const unreadLine = unreadNotes.length
       ? '未读笔记 ' + unreadNotes.length + ' 条：' + unreadNotes.slice(0, 3).map(n => clamp(n.title || n.body.slice(0, 24), 30)).join(' · ') + (unreadNotes.length > 3 ? ' 等' : '') + '（note.read 打开即标记已读）'
       : ''

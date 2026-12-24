@@ -326,7 +326,9 @@ export function processIncomingAlertEvents(events, { notifyEnabled = true, notif
     persistedSeen[ev.id] = nowMs
     persistedDirty = true
     const age = nowMs - (Number(ev.at) || 0)
-    if (age <= ALERT_RECENT_WINDOW_MS) fresh.push(ev)
+    const routine = store.uiExperienceMode==='simple' && !store.classicSimple &&
+      ['auto_continue_rescue','managed_auto_sleep'].includes(ev.kind) && ev.level!=='danger'
+    if (!routine && age <= ALERT_RECENT_WINDOW_MS) fresh.push(ev)
   }
 
   if (persistedDirty) {

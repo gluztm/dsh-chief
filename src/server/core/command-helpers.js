@@ -363,7 +363,7 @@ export function buildSmartFallbackReply({ input, board, liveDigest, directory, f
   }
 
   // Comprehensive Live Situation & Progress Briefing (default + asksProgress + asksBlocked)
-  if (board && board.objective) {
+  if (board && board.objective && !(board.inherited && board.inherited.objective)) {
     bullets.push(`- 【核心目标】${clamp(board.objective, 130)}`)
   }
   if (cursor.step || cursor.next || cursor.blocked) {
@@ -525,7 +525,7 @@ export function buildRecentChiefChatWindow(chatEntries, {
     if (!entry || typeof entry !== 'object') continue
     const role = entry.role === 'user' ? 'user' : (entry.role === 'chief' ? 'chief' : '')
     if (!role) continue
-    if (entry.kind === 'receipt' || entry.isOneStopReport === true) continue
+    if (entry.kind === 'receipt' || entry.kind === 'completion' || entry.isOneStopReport === true) continue
     const rawText = stripCheckpointNoise(String(entry.text || '')).replace(/\r\n/g, '\n').trim()
     if (!rawText) continue
     if (role === 'chief' && SYSTEM_RECEIPT_PREFIX_RE.test(rawText)) continue

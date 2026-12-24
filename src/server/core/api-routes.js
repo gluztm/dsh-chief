@@ -82,6 +82,8 @@ export function createApiRoutes(deps) {
   const makeChiefDeps = (...args) => deps.makeChiefDeps(...args)
   const probeSubagentSupport = (...args) => deps.probeSubagentSupport(...args)
   const readPending = (...args) => deps.readPending(...args)
+  const clearPendingForSession = (...args) => (typeof deps.clearPendingForSession === 'function' ? deps.clearPendingForSession(...args) : false)
+  const resetSessionBoardScratch = (...args) => (typeof deps.resetSessionBoardScratch === 'function' ? deps.resetSessionBoardScratch(...args) : { ok: false, cleared: false })
   const refreshSubagentTree = (...args) => deps.refreshSubagentTree(...args)
   const resolveAgentIdentity = (...args) => deps.resolveAgentIdentity(...args)
   const resolveEffectiveHandoff = (...args) => deps.resolveEffectiveHandoff(...args)
@@ -348,6 +350,8 @@ export function createApiRoutes(deps) {
       makeChiefDeps,
       probeSubagentSupport,
       readPending,
+      clearPendingForSession,
+      resetSessionBoardScratch,
       refreshSubagentTree,
       resolveAgentIdentity,
       resolveEffectiveHandoff,

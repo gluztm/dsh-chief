@@ -6,7 +6,7 @@
  *   2. 统一 CleanUI V3 扁平卡片流 + 内嵌搜索与单一下拉范围筛选（全部有效 / 本局 / 全局 / Wiki / 桌面 / 手记 / 冷藏）；
  *   3. 点击卡片翻开 CleanUI 深色内嵌凹槽，延迟拉取 `loadArchiveDetail` 展现完整摘要与要点，
  *      并提供 4 个利落动作：递给主对话 / 放上桌面 / 编辑 / 冷藏；
- *   4. 新建/编辑弹窗复用 `ArchiveEditorCard`，语音手记与冷藏库无缝委托给现有 `ArchiveTab` 子视图。
+ *   4. 新建/编辑、语音手记与冷藏库已全量收编为 CleanUI V3（`docs-subviews.js`）。
  */
 
 import { React, h } from '../react-runtime.js'
@@ -24,8 +24,7 @@ import {
   searchArchivesRemoteApi,
 } from '../api.js'
 import { Icon } from '../components/common.js'
-import { ArchiveEditorCard } from '../tabs/archives-cards.js'
-import { ArchiveTab } from '../tabs/archives.js'
+import { CuiArchiveEditorCard, CuiColdVaultView, CuiVoiceNotesView } from './docs-subviews.js'
 import { CUI_DEFAULT_THEME } from './themes.js'
 import { CuiPageLeadBand } from './page-chrome.js'
 import { CuiDocsListRenderer } from './item-renderers.js'
@@ -90,7 +89,6 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
   React.useEffect(() => {
     void loadArchives(false, '', 'global')
     if (view.sessionId) void loadArchives(false, '', 'session')
-    void searchColdArchives('')
   }, [view.sessionId, view.chiefMeta && view.chiefMeta.missionMeta && view.chiefMeta.missionMeta.missionId])
 
   React.useEffect(() => {
@@ -371,9 +369,9 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       session: valid.filter(it => it._scope === 'session').length,
       global: valid.filter(it => it._scope === 'global').length,
       wiki: wikiBase.filter(it => it.dossierKind === 'wiki').length,
-      precipitated: Array.isArray(view.precipitatedItems) ? view.precipitatedItems.length : 0,
+      precipitated: Array.isArray(view.archivePrecipitated) ? view.archivePrecipitated.length : 0,
     }
-  }, [mergedDocs, scopeFilter, view.precipitatedItems])
+  }, [mergedDocs, scopeFilter, view.archivePrecipitated])
 
   // CleanUI Orthogonal Toolbar: Search + Cold Toggle + New + Actions
   const topToolbar = h(
@@ -529,6 +527,35 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
       )
     : null
 
+  const handleArchiveDoc = it => {
+    if (!it) return
+    const label = `《${clampTitle(it.title, 24)}》`
+    if (it._scope === 'global') {
+      patch({
+        precipitateModal: {
+          op: 'items',
+          vaultScope: 'global',
+          cabinetId: '',
+          ids: [it.id],
+          label,
+          clearSource: false,
+        },
+      })
+      return
+    }
+    patch({
+      distillGlobalModal: {
+        ids: [it.id],
+        clearSource: false,
+        instruction: '',
+      },
+      notice: bi(
+        `${label} 属于本局档案：需先存到全局档案柜，才能进一步转入长期冷藏库`,
+        `${label} is a session doc: save to Global Vault first before moving to Cold Vault`,
+      ),
+    })
+  }
+
   if (showNotes) {
     return h(
       'div',
@@ -543,17 +570,22 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
         metaText: bi('手记收件箱', 'Notes Inbox'),
         tone: 'accent',
       }),
-      h(
-        'div',
-        { className: 'cui-subbar', style: { marginBottom: 6 } },
-        h('button', {
-          type: 'button',
-          className: 'cui-btn',
-          'data-cui-tip': bi('返回经验与档案柜主列表', 'Back to Docs & Archives'),
-          onClick: () => switchScope(scopeFilter),
-        }, bi('← 返回在用资料', '← Back to Active Docs')),
-      ),
-      h(ArchiveTab, { board, view, embedded: true }),
+      h(CuiVoiceNotesView, {
+        view,
+        themeId,
+        isBoundSession,
+        folderOptions,
+        expandedId,
+        onToggleExpand: handleToggleExpand,
+        onRelay: it => openArchiveRelayModal([{ id: it.id, vaultScope: it._scope, title: it.title }]),
+        onToggleDesktop: it => void mutateArchiveApi(
+          { op: it.takenOut ? 'putBack' : 'takeOut', archiveId: it.id, vaultScope: it._scope },
+          it.takenOut ? bi('已撤出桌面', 'Removed from Desk') : bi('已放到桌面', 'Pinned to Desk'),
+        ),
+        onEdit: it => void handleOpenEdit(it),
+        onArchive: handleArchiveDoc,
+        onBack: () => switchScope(scopeFilter),
+      }),
     )
   }
 
@@ -574,7 +606,19 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
         tone: 'accent',
       }),
       topToolbar,
-      h(ArchiveTab, { board, view, embedded: true }),
+      view.archiveEditor
+        ? h('div', { style: { marginBottom: 8 } },
+            h(CuiArchiveEditorCard, {
+              folders: folderOptions,
+              editor: view.archiveEditor,
+              defaultScope: 'global',
+            }))
+        : null,
+      h(CuiColdVaultView, {
+        view,
+        query,
+        isBoundSession,
+      }),
     )
   }
 
@@ -867,7 +911,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
 
     view.archiveEditor
       ? h('div', { style: { marginBottom: 8 } },
-          h(ArchiveEditorCard, {
+          h(CuiArchiveEditorCard, {
             folders: folderOptions,
             editor: view.archiveEditor,
             defaultScope: scopeFilter === 'global' || !isBoundSession ? 'global' : 'session',
@@ -896,34 +940,7 @@ export function CuiDocsView({ board, view, themeId = CUI_DEFAULT_THEME, onTeleme
             it.takenOut ? bi('已撤出桌面', 'Removed from Desk') : bi('已放到桌面', 'Pinned to Desk'),
           ),
           onEdit: it => void handleOpenEdit(it),
-          onArchive: it => {
-            if (!it) return
-            const label = `《${clampTitle(it.title, 24)}》`
-            if (it._scope === 'global') {
-              patch({
-                precipitateModal: {
-                  op: 'items',
-                  vaultScope: 'global',
-                  cabinetId: '',
-                  ids: [it.id],
-                  label,
-                  clearSource: false,
-                },
-              })
-              return
-            }
-            patch({
-              distillGlobalModal: {
-                ids: [it.id],
-                clearSource: false,
-                instruction: '',
-              },
-              notice: bi(
-                `${label} 属于本局档案：需先存到全局档案柜，才能进一步转入长期冷藏库`,
-                `${label} is a session doc: save to Global Vault first before moving to Cold Vault`,
-              ),
-            })
-          },
+          onArchive: handleArchiveDoc,
         }),
 
     oldDocs.length > 0

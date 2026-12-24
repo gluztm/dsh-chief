@@ -12,7 +12,7 @@
 import { React, h } from '../react-runtime.js'
 import { API } from '../constants.js'
 import { bi } from '../i18n.js'
-import { useStore, store, patch } from '../store.js'
+import { useStoreSelector, store, patch } from '../store.js'
 import { cancelAdvisorConsultApi } from '../api/chief.js'
 import { compactModelDisplay } from '../utils.js'
 
@@ -374,7 +374,10 @@ function _advTailSetFastPoll(sid, token, active) {
 }
 
 export function AdvisorTurnTail(props) {
-  const storeView = useStore()
+  const storeView = useStoreSelector(s => ({
+    sessionId: s.sessionId,
+    chiefMeta: s.chiefMeta,
+  }))
   const turnObj = props && props.turn && typeof props.turn === 'object' ? props.turn : null
   const variant = props && props.variant === 'panel' ? 'panel' : 'turn'
   const sid = String(

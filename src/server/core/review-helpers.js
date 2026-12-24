@@ -542,6 +542,7 @@ export async function applyReviewCompactAndDispatches({
           const seq = Math.max(0, Math.round(Number(liveUsage && liveUsage.seq) || digest.msgCount || 0))
           const ratioPct = totalTokens > 0 ? (totalTokens / contextWindow) * 100 : 0
           updateChiefActiveWork(rootId, reviewWorkId, {
+            kind: 'compaction',
             tone: 'archive',
             tab: 'archive',
             label: '助手正在自动抢救归档与压缩中...',

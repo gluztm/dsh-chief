@@ -1331,8 +1331,8 @@ try {
   assert.equal(pAwayOk.config.tacticalModes.autoCompact, true)
   assert.equal(pAwayOk.config.tacticalModes.compactThresholdMode, 'pct')
   assert.equal(pAwayOk.config.tacticalModes.compactThresholdPct, 80)
-  assert.equal(pAwayOk.config.managedBudgetMaxCalls, 30)
-  assert.equal(pAwayOk.config.managedBudgetMaxTokens, 300000)
+  assert.equal(pAwayOk.config.managedBudgetMaxCalls, 0)
+  assert.equal(pAwayOk.config.managedBudgetMaxTokens, 0)
   console.log('[W15 PASS] 3 Scenario presets (Observer / Co-Pilot / Away Mode) & L3 risk gate verified')
 
   // =========================================================================

@@ -50,6 +50,7 @@ import { buildChiefCompactFn, recordSmartCompactionChatReceipt } from './chief-c
 import { askOrCommandChief, executeChiefArchiveInjectionOp } from './chief-commands.js'
 import { shouldInspectRelayAsCommand } from './command-helpers.js'
 import { loadRepoChiefPolicy, applyRepoForbiddenBounds } from '../extensions/repo-policy-loader.js'
+import { applyBoardOps } from './command-ops.js'
 
 export async function handleSuggestionDecision(deps, { sessionId, suggestionId, decision, editedText, boundField, pinGlobal, _suppressChatReceipt = false, _byUserClick = true }) {
   const rootId = deps.resolveRootSessionId(sessionId) || String(sessionId || 'global')
@@ -395,6 +396,19 @@ export async function handleSuggestionDecision(deps, { sessionId, suggestionId, 
       text: leadMsg,
       mode: 'followup',
     })
+    if (delivery && delivery.ok !== false) {
+      try {
+        mutateChiefState((s) => {
+          const ws = ensureWorkspace(s, rootId)
+          if (ws && ws.runtimeGuard && ws.runtimeGuard.circuitBroken && ws.runtimeGuard.circuitKind !== 'hazard') {
+            ws.runtimeGuard.circuitBroken = false
+            ws.runtimeGuard.circuitReason = ''
+            ws.runtimeGuard.circuitKind = ''
+            ws.runtimeGuard.circuitDetail = ''
+          }
+        })
+      } catch {}
+    }
     appendChiefAuditLog(rootId, {
       mode: resolveWorkspaceConfig(loadChiefState(), rootId).permissionMode || DEFAULT_CHIEF_PERMISSION_MODE,
       stage: 'advisor_support',
@@ -663,7 +677,24 @@ export async function handleApprovalDecision(deps, {
     effSafetyGuardEnabled = !(eff && eff.tacticalModes && eff.tacticalModes.safetyGuardEnabled === false)
     const item = (ws.pendingApprovals || []).find(a => a && a.id === approvalId && a.status === 'pending')
     if (!item) {
-      existingNonPending = (ws.pendingApprovals || []).some(a => a && a.id === approvalId)
+      const priorItem = (ws.pendingApprovals || []).find(a => a && a.id === approvalId) || null
+      if (priorItem && (priorItem.status === 'expired' || (priorItem.expiresAt && Date.now() > Number(priorItem.expiresAt)))) {
+        expiredApproval = true
+        found = { ...priorItem }
+        pushAuditToWs(ws, {
+          mode: currentMode,
+          stage: 'permission_gate',
+          rule: 'approval_expired',
+          decision: 'approval_expired',
+          operation: priorItem.operationLabel || '过期审批拦截',
+          target: priorItem.targetLabel || clamp(approvalId || '(empty)', 100),
+          reason: '审批单已超过有效期，拒绝执行',
+          outcome: 'rejected',
+          by: 'safety_guard',
+        }, rootId)
+        return
+      }
+      existingNonPending = Boolean(priorItem)
       pushAuditToWs(ws, {
         mode: currentMode,
         stage: 'permission_gate',
@@ -814,6 +845,17 @@ export async function handleApprovalDecision(deps, {
       }
       const ledgerList = Array.isArray(ws.taskLedger) ? ws.taskLedger : (Array.isArray(ws.resumeTasks) ? ws.resumeTasks : [])
       if (linkedTaskId) {
+        if (Array.isArray(ws.pendingApprovals)) {
+          const rejAt = Date.now()
+          for (const sib of ws.pendingApprovals) {
+            if (sib && sib.status === 'pending' && sib.id !== approvalId && (sib.linkedTaskId === linkedTaskId || (sib.payload && sib.payload.linkedTaskId === linkedTaskId))) {
+              sib.status = 'rejected'
+              sib.resolvedAt = rejAt
+              sib.resolvedBy = 'cascade'
+              sib.resultMessage = '因关联任务被拒绝而自动取消'
+            }
+          }
+        }
         const linkedTask = ledgerList.find(t => t && (t.taskId === linkedTaskId || t.id === linkedTaskId))
         if (linkedTask) {
           linkedTask.status = 'cancelled'
@@ -838,6 +880,10 @@ export async function handleApprovalDecision(deps, {
         role: 'chief',
         kind: 'receipt',
         text: `- 【⛔ 已拒绝本次操作】${item.operationLabel} · \`${item.targetLabel}\``,
+        receiptEvent: {
+          kind: 'approval_rejected',
+          target: item.targetLabel || '',
+        },
         actions: ['⛔ 用户拒绝操作'],
         at: Date.now(),
       })
@@ -866,6 +912,20 @@ export async function handleApprovalDecision(deps, {
   if (downgradedBlocked) return { ok: false, downgraded: true, error: '当前会话已降级至只读/助手档（L0/L1），拒绝执行历史 L2+ 实权审批' }
   if (hashMismatch) return { ok: false, tampered: true, error: '审批载荷哈希校验失败，已拒绝执行并写入安全审计' }
   if (decision !== 'approve') {
+    const rejectTaskId = found.payload && found.payload.taskId ? String(found.payload.taskId).trim() : ''
+    if (rejectTaskId && deps && typeof deps.runAction === 'function') {
+      try {
+        const curBoard = deps.boardForSession && deps.boardFileFor
+          ? deps.boardForSession(deps.boardFileFor(rootId))
+          : null
+        const boardTask = curBoard && Array.isArray(curBoard.tasks)
+          ? curBoard.tasks.find(t => t && t.id === rejectTaskId)
+          : null
+        if (boardTask && (boardTask.status === 'todo' || (boardTask.status === 'doing' && found.payload?.removeTaskOnReject === true))) {
+          deps.runAction({ action: 'task.remove', taskId: rejectTaskId, session: rootId, by: 'operator' })
+        }
+      } catch {}
+    }
     emitChiefLifecycleEvent('chief:approval-resolved', {
       sessionId: rootId,
       approvalId: found.id,
@@ -899,6 +959,7 @@ export async function handleApprovalDecision(deps, {
   let resultMsg = ''
   const approvalWorkId = (found && found.kind === 'compact' && !getChiefActiveWork(rootId))
     ? beginChiefActiveWork(rootId, {
+        kind: 'compaction',
         tone: 'archive',
         tab: 'chief',
         label: '🗜️ 已授权：正在抢救细节并压缩主对话…',
@@ -971,6 +1032,8 @@ export async function handleApprovalDecision(deps, {
             taskId: payload.taskId || '',
             imageBlocks: Array.isArray(payload.imageBlocks) ? payload.imageBlocks : [],
             savedImagePaths: Array.isArray(payload.savedImagePaths) ? payload.savedImagePaths : [],
+            enforceExternalHarnessSetting: false,
+            ...(payload.allowAutoEnroll !== undefined ? { allowAutoEnroll: payload.allowAutoEnroll } : {}),
           })
           const isLeadTarget = /^(?:lead|main|主对话)$/i.test(String(payload.target || 'lead').trim())
           if (isLeadTarget && !deliv.deliveryError && (!deliv.ok || (payload.isBlankContext && !deliv.deliveredPhysical)) && deps && typeof deps.stagePendingTransfer === 'function') {
@@ -998,6 +1061,11 @@ export async function handleApprovalDecision(deps, {
             resultMsg = execOk ? `已投递给 ${deliv.target || found.targetLabel}` : ((deliv && deliv.error) || '投递失败')
           }
           appendChiefAuditLog(rootId, { mode: currentMode, stage: 'executor', rule: 'approved_once', decision: 'executed_approved', operation: found.operationLabel, target: found.targetLabel, reason: clamp(resultMsg, 120), outcome: execOk ? 'ok' : 'error', by: 'operator' })
+          if (execOk && Array.isArray(found.deferredBoardOps) && found.deferredBoardOps.length > 0) {
+            try {
+              applyBoardOps(deps, rootId, found.deferredBoardOps, { callerOrigin: 'chief_llm' })
+            } catch {}
+          }
         }
       }
     } else if (found.kind === 'compact') {
@@ -1100,6 +1168,11 @@ export async function handleApprovalDecision(deps, {
       text: execOk
         ? `- 【✅ 已允许并执行】${found.operationLabel} · \`${found.targetLabel}\`\n  结果：${clamp(resultMsg, 240)}`
         : `- 【⚠️ 授权操作未完成】${found.operationLabel} · \`${found.targetLabel}\`\n  说明：${clamp(resultMsg, 240)}`,
+      receiptEvent: {
+        kind: execOk ? 'approval_exec' : 'approval_failed',
+        target: found.targetLabel || '',
+        ok: Boolean(execOk),
+      },
       actions: [execOk ? '✅ 逐项授权执行' : '⚠️ 授权执行异常'],
       at: Date.now(),
     })
@@ -1413,6 +1486,119 @@ export async function handleElevationDecision(deps, {
       const preElevEpoch = Math.max(1, Number(ensureWorkspace(preElevSt, rootId).controlEpoch) || 1)
       if (!preElevCfg.stopped && (!elev._elevEpoch || preElevEpoch === elev._elevEpoch)) {
       const spec = resumeTaskToRun.resumeSpec || resumeTaskToRun
+      const preparedRelays = Array.isArray(spec.preparedRelays) ? spec.preparedRelays.filter(r => r && r.text) : []
+      const savedImages = Array.isArray(spec.savedImagePaths || resumeTaskToRun.savedImagePaths)
+        ? (spec.savedImagePaths || resumeTaskToRun.savedImagePaths)
+        : []
+      const isPureLeadPrepared = preparedRelays.every(pr => {
+        const tgt = String(pr.target || 'lead').trim().toLowerCase()
+        return tgt === 'lead' || tgt === '@lead'
+      })
+      const canFastDispatchPrepared = preparedRelays.length > 0
+        && savedImages.length === 0
+        && permissionRank(chosenMode) >= 2
+        && (chosenMode === 'chief' || Boolean(spec.lazyLeadDispatch || resumeTaskToRun.lazyLeadDispatch) || isPureLeadPrepared)
+      if (canFastDispatchPrepared) {
+        const effSafetyOn = !(preElevCfg && preElevCfg.tacticalModes && preElevCfg.tacticalModes.safetyGuardEnabled === false)
+        const boardForGuard = (deps && deps.boardForSession && deps.boardFileFor)
+          ? deps.boardForSession(deps.boardFileFor(rootId))
+          : null
+        let anyOk = false
+        let anyStaged = false
+        let firstErr = ''
+        let lastTargetLabel = 'lead'
+        for (const pr of preparedRelays) {
+          const targetName = String(pr.target || 'lead').trim() || 'lead'
+          lastTargetLabel = targetName
+          const guardRes = evaluateSafetyGuardHardRules({
+            tool: 'relay',
+            opClass: 'workflow',
+            command: shouldInspectRelayAsCommand(pr.text) ? pr.text : '',
+            content: pr.text,
+            board: boardForGuard,
+            safetyGuardEnabled: effSafetyOn,
+          })
+          if (guardRes && guardRes.blocked) {
+            if (!firstErr) firstErr = guardRes.reason || '安全规则已拦截本次派发'
+            continue
+          }
+          const deliv = await deliverCrossMessage(deps, {
+            fromSession: rootId,
+            fromLabel: 'DSH 助手 (授权直发)',
+            target: targetName,
+            subject: pr.subject || '',
+            text: pr.text,
+            mode: pr.mode || 'steer',
+            envelopeKind: 'execution_request',
+            enforceExternalHarnessSetting: false,
+          })
+          const isLeadTarget = /^(?:lead|main|主对话)$/i.test(String(targetName || 'lead').trim())
+          if (deliv && deliv.ok) {
+            anyOk = true
+            if (isLeadTarget && pr.isBlankContext && !deliv.deliveredPhysical && typeof deps?.stagePendingTransfer === 'function') {
+              try {
+                const staged = deps.stagePendingTransfer(
+                  `[DSH 参谋长预派发指令 · 授权直发${pr.subject ? ' · ' + pr.subject : ''}]\n${pr.text}`,
+                  rootId,
+                  { by: 'chief', subject: pr.subject || '', target: targetName },
+                )
+                if (staged) anyStaged = true
+              } catch {}
+            }
+            if (Array.isArray(pr.deferredBoardOps) && pr.deferredBoardOps.length > 0) {
+              try {
+                applyBoardOps(deps, rootId, pr.deferredBoardOps, { callerOrigin: 'chief_llm' })
+              } catch {}
+            }
+          } else if (isLeadTarget && pr.isBlankContext && typeof deps?.stagePendingTransfer === 'function') {
+            try {
+              const staged = deps.stagePendingTransfer(
+                `[DSH 参谋长预派发指令 · 授权直发${pr.subject ? ' · ' + pr.subject : ''}]\n${pr.text}`,
+                rootId,
+                { by: 'chief', subject: pr.subject || '', target: targetName },
+              )
+              if (staged) {
+                anyOk = true
+                anyStaged = true
+              }
+            } catch {}
+            if (anyOk && Array.isArray(pr.deferredBoardOps) && pr.deferredBoardOps.length > 0) {
+              try {
+                applyBoardOps(deps, rootId, pr.deferredBoardOps, { callerOrigin: 'chief_llm' })
+              } catch {}
+            } else if (!anyOk && !firstErr) {
+              firstErr = (deliv && deliv.error) || `派发给 ${targetName} 失败`
+            }
+          } else if (!firstErr) {
+            firstErr = (deliv && deliv.error) || `派发给 ${targetName} 失败`
+          }
+        }
+        const displayTarget = (lastTargetLabel === 'lead' || lastTargetLabel === '@lead') ? '主对话' : `@${lastTargetLabel.replace(/^@/, '')}`
+        const directMsg = anyOk
+          ? (anyStaged
+              ? `已确认并暂存待领；在${displayTarget}启动后即刻执行。`
+              : `已确认并交由${displayTarget}开始执行。`)
+          : (firstErr || '派发未成功，请重试。')
+        mutateChiefState((s) => {
+          const rws = ensureMissionWorkspace(s, rootId)
+          rws.chat.push({
+            id: nextId('chat'),
+            role: 'chief',
+            kind: 'receipt',
+            resumeTaskId: rTaskId,
+            text: anyOk ? `- 【✅ 已允许并执行】授权直发${displayTarget}（${directMsg}）` : `- 【⚠️ 授权操作未完成】${directMsg}`,
+            receiptEvent: {
+              kind: anyOk ? 'approval_exec' : 'approval_failed',
+              target: lastTargetLabel,
+              ok: anyOk,
+            },
+            actions: [anyOk ? '✅ 授权直发' : '⚠️ 直发受阻'],
+            at: Date.now(),
+          })
+          if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
+        })
+        resumeOut = { ok: anyOk, resumed: true, directDispatched: true, reply: directMsg }
+      } else {
       resumeOut = await askOrCommandChief(deps, {
         sessionId: rootId,
         text: spec.originalText || resumeTaskToRun.originalText,
@@ -1424,8 +1610,10 @@ export async function handleElevationDecision(deps, {
           triggerKind: 'elevation',
           executedSummary: `已批准提权至 ${meta.level} · ${meta.title}`,
           savedImagePaths: spec.savedImagePaths || resumeTaskToRun.savedImagePaths || [],
+          ...(spec.lazyLeadDispatch || resumeTaskToRun.lazyLeadDispatch ? { lazyLeadDispatch: true } : {}),
         },
       })
+      }
       }
       mutateChiefState((st) => {
         const ws = ensureWorkspace(st, rootId)

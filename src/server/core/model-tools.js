@@ -266,7 +266,7 @@ export function createModelTools(deps) {
       },
       body: { type: 'string', description: 'Note Markdown.' },
       tags: { type: 'array', items: { type: 'string' } },
-      pinned: { type: 'boolean', description: 'note.write: anchor; bounds.*: true=global, false=task-only.' },
+      pinned: { type: 'boolean', description: 'note.write: pin in current session (pass scope:"shared" for machine-wide); bounds.*: true=global, false=task-only.' },
       title: { type: 'string', description: 'Task/note title.' },
       note: { type: 'string', description: 'Task detail.' },
       owner: { type: 'string', description: 'Task owner (def caller).' },
@@ -342,6 +342,19 @@ export function createModelTools(deps) {
     return { ok: false, channel, code: 'inquiry_sender_invalid', error: '只允许已启用助手的当前会话回传问询' }
   }
 
+  function scopeBoardNotesForTool(boardObj, allowShared) {
+    if (!boardObj || typeof boardObj !== 'object' || allowShared) return boardObj
+    const rawNotes = Array.isArray(boardObj.notes) ? boardObj.notes : []
+    const hasSharedNotes = rawNotes.some(n => n && n.shared)
+    const hasInheritedObj = Boolean(boardObj.inherited && boardObj.inherited.objective)
+    if (!hasSharedNotes && !hasInheritedObj) return boardObj
+    return {
+      ...boardObj,
+      ...(hasSharedNotes ? { notes: rawNotes.filter(n => n && !n.shared) } : {}),
+      ...(hasInheritedObj ? { objective: '', objectiveBy: '' } : {}),
+    }
+  }
+
   function boardTool(runtime) {
     return {
       name: 'chief_board',
@@ -381,6 +394,15 @@ export function createModelTools(deps) {
           }
           if (view.archiveSaved) {
             lines.push('🗄️ archived dossier «' + view.archiveSaved.title + '» → drawer [' + view.archiveSaved.folder + '] (' + view.archiveSaved.id + ', cold-sealed)')
+          }
+          if (view.note && typeof view.note === 'object') {
+            const nt = view.note
+            const tagStr = Array.isArray(nt.tags) && nt.tags.length ? ' ' + nt.tags.join('/') : ''
+            if (view.noteAction === 'note.read') {
+              lines.push('note «' + (nt.title || '(untitled)') + '»' + tagStr + '  (' + nt.id + ')' + (nt.body ? '\n' + String(nt.body) : ''))
+            } else if (view.noteAction === 'note.write') {
+              lines.push('saved note «' + (nt.title || '(untitled)') + '»' + tagStr + '  (' + nt.id + ')')
+            }
           }
           if (view.mailDelivered) {
             const md = view.mailDelivered
@@ -547,10 +569,11 @@ export function createModelTools(deps) {
           if (!propRes.ok) return { ok: false, error: propRes.error }
           const board = session ? boardForSession(boardFileFor(session)) : emptyBoard()
           const roster = session ? await refreshSubagentTree(runtime, session, board) : []
+          const allowSharedNotes = !session || str(passed.scope, '') === 'shared'
           return {
             ok: true,
             boundProposed: propRes,
-            ...summary(board, roster),
+            ...summary(scopeBoardNotesForTool(board, allowSharedNotes), roster),
           }
         }
 
@@ -599,6 +622,7 @@ export function createModelTools(deps) {
           if (!deliv.ok) return { ok: false, error: deliv.error }
           const board = session ? boardForSession(boardFileFor(session)) : emptyBoard()
           const roster = session ? await refreshSubagentTree(runtime, session, board) : []
+          const allowSharedNotes = !session || str(passed.scope, '') === 'shared'
           return {
             ok: true,
             chiefRequest: {
@@ -607,7 +631,7 @@ export function createModelTools(deps) {
               taskId: deliv.taskId || '',
               reply: deliv.reply || '',
             },
-            ...summary(board, roster),
+            ...summary(scopeBoardNotesForTool(board, allowSharedNotes), roster),
           }
         }
 
@@ -626,10 +650,11 @@ export function createModelTools(deps) {
           if (!cRes.ok) return { ok: false, error: cRes.error }
           const board = session ? boardForSession(boardFileFor(session)) : emptyBoard()
           const roster = session ? await refreshSubagentTree(runtime, session, board) : []
+          const allowSharedNotes = !session || str(passed.scope, '') === 'shared'
           return stripUndefinedDeep({
             ok: true,
             consultResult: cRes,
-            ...summary(board, roster),
+            ...summary(scopeBoardNotesForTool(board, allowSharedNotes), roster),
           })
         }
 
@@ -650,6 +675,8 @@ export function createModelTools(deps) {
             mode: ['steer', 'followup', 'silent'].includes(passed.delivery) ? passed.delivery : 'steer',
             relayDepth: Number.isFinite(Number(passed.relayDepth)) ? Number(passed.relayDepth) : (prevDepth >= 0 ? prevDepth + 1 : 0),
             clientMessageId: str(passed.clientMessageId || passed.idempotencyKey, ''),
+            enforceExternalHarnessSetting: true,
+            allowAutoEnroll: false,
           })
           if (!deliv.ok) {
             return {
@@ -712,10 +739,11 @@ export function createModelTools(deps) {
           }
           const board = session ? boardForSession(boardFileFor(session)) : emptyBoard()
           const roster = session ? await refreshSubagentTree(runtime, session, board) : []
+          const allowSharedNotes = !session || str(passed.scope, '') === 'shared'
           return {
             ok: true,
             smartCompact: scRes,
-            ...summary(board, roster),
+            ...summary(scopeBoardNotesForTool(board, allowSharedNotes), roster),
           }
         }
 
@@ -730,25 +758,27 @@ export function createModelTools(deps) {
           })
           const board = session ? boardForSession(boardFileFor(session)) : emptyBoard()
           const roster = session ? await refreshSubagentTree(runtime, session, board) : []
+          const allowSharedNotes = !session || str(passed.scope, '') === 'shared'
           return {
             ok: true,
             elevationRequested: elv,
             elevationMessage: elv
               ? `已向用户弹出提权申请（请求升至 ${CHIEF_PERMISSION_META[reqTarget]?.level || reqTarget} · ${CHIEF_PERMISSION_META[reqTarget]?.title || reqTarget}），等待用户点击确认。`
               : '当前权限已满足或高于目标档位，无需重复提权。',
-            ...summary(board, roster),
+            ...summary(scopeBoardNotesForTool(board, allowSharedNotes), roster),
           }
         }
 
         if (passed.action === 'task.dispatch' || passed.action === 'team.steer' || passed.action === 'team.interrupt') {
           const subRes = await executeSubagentAction(runtime, { ...passed, by: byDefault, session }, callerAgent, exec && exec.signal)
           if (!subRes.ok) return { ok: false, error: subRes.error }
+          const allowSharedNotes = !session || str(passed.scope, '') === 'shared'
           return {
             ok: true,
             ...(subRes.dispatched ? { dispatched: subRes.dispatched } : {}),
             ...(subRes.interrupted ? { interrupted: subRes.interrupted } : {}),
             ...(subRes.messageId ? { messageId: subRes.messageId, agent: subRes.agent } : {}),
-            ...summary(subRes.board, subRes.subagents),
+            ...summary(scopeBoardNotesForTool(subRes.board, allowSharedNotes), subRes.subagents),
           }
         }
 
@@ -774,9 +804,11 @@ export function createModelTools(deps) {
         }
         const mergedBoard = session && result.board ? boardForSession(boardFileFor(session)) : result.board
         const roster = session ? await refreshSubagentTree(runtime, session, mergedBoard) : []
+        const allowSharedNotes = !session || str(passed.scope, '') === 'shared'
         return {
           ok: true,
-          ...summary(mergedBoard, roster),
+          ...summary(scopeBoardNotesForTool(mergedBoard, allowSharedNotes), roster),
+          ...(result.note ? { note: result.note, noteAction: passed.action } : {}),
           ...(result.archiveSearch ? { archiveSearch: result.archiveSearch } : {}),
           ...(result.archiveItem ? { archiveItem: result.archiveItem } : {}),
           ...(result.archiveSaved ? { archiveSaved: result.archiveSaved } : {}),
@@ -826,13 +858,17 @@ export function createModelTools(deps) {
       },
       async execute(args, exec) {
         const passed = args && typeof args === 'object' ? args : {}
-        const session = typeof passed.session === 'string' && passed.session
+        const callerAgent = exec && exec.agent ? exec.agent : null
+        const rawSession = typeof passed.session === 'string' && passed.session
           ? passed.session
-          : (exec && exec.agent && exec.agent.id ? String(exec.agent.id) : '')
-        if (!session && passed.scope !== 'shared') {
+          : (callerAgent && callerAgent.id ? String(callerAgent.id) : '')
+        const session = rawSession ? resolveRootSessionId(rawSession, callerAgent) : ''
+        if (!session) {
           return { ok: false, error: 'no session bound — memory is per-conversation now' }
         }
-        const result = runAction(session ? { ...passed, session } : passed)
+        const safeArgs = { ...passed, session }
+        if (safeArgs.scope === 'shared') delete safeArgs.scope
+        const result = runAction(safeArgs)
         if (!result.ok) return { ok: false, error: result.error }
         if (passed.action === 'memory.ask') {
           return { ok: true, reply: result.reply, hits: result.hits, terms: result.terms }
@@ -952,7 +988,7 @@ export function createModelTools(deps) {
         // Render the inherited view: a packet handed over before the session ever
         // wrote bounds/objective must still tell the successor what the operator
         // forbade and what the machine is working on.
-        const board = boardForSession(selfFile)
+        const board = scopeBoardNotesForTool(boardForSession(selfFile), false)
         const hInfo = resolveEffectiveHandoff(
           runtime,
           session,

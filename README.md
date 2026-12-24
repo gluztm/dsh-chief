@@ -16,11 +16,20 @@
 
 ---
 
-## v3.4.0 · 等待中心与委派回执
+## 4.0.0 正式版 · 精简双轨成品台、iOS 模糊声波语音模式与全仓收口
 
-在已启用参谋的会话打开「协同 → 等待中心」，默认只看负责人、等待原因、下一步、超时进度与唯一唤醒方；展开一项委派，可分别查看作业退出、执行者交付、复核与最终决定四个独立节点。需要复核的交付在通过或给出建议后才能采纳，也可以填写原因退回修改；返工会清除旧版结论，迟到回执与旧版复核只留审计记录不覆写当前结果。同委派支持多并发作业聚合，独立作业退出后不按标题自动关联也不阻止催办；重启后无法确认的任务显式标为未知，支持点「重新对账」并在收到精确子代理 ID 存活证据时自动恢复，长事件日志自动压缩不撤销已采纳状态。
+`v4.0.0` 正式建立 **「精简模式默认大屏（许愿式开工）× 专家模式默认侧栏（多看板掌握动态）」** 双轨体验：
 
-超时提醒默认关闭，可通过 `waitingReminderEnabled` 和 `waitingTimeoutMin`（`1–60` 分钟，默认 `10` 分钟）控制；支持单项静默或恢复，勿扰和急停期间不提醒。
+- **精简大屏与成品工作台**：欢迎页直接输入即自动新建对话，右侧成品舞台支持清单勾选执行、版本历史与原生软件直开；清空对话即刻回到起始页，同时保留全局安全提醒条不丢失；默认省心配置（档案与记忆开箱全开，离桌托管默认不限次数与额度，可在专家模式按需设置硬上限）。
+- **经典 iOS 模糊声波语音模式 × 全字库模糊音唤醒**：底部语音拆分为「录制音频（转文字入框）」与「语音模式（实时聊）」双直达按钮；移除旧式小房间与内置收件箱，改为覆盖模糊工作区的 5 层发光丝绸声波浮层（随五套主题与明暗模式实时切换配色）；新增零依赖全字库拼音 + 模糊音引擎（支持平翘舌、前后鼻音、`n/l/r`、`f↔h`、BPE 拼音前缀与英文模糊唤醒），叫名唤醒归位至设置；精简模式设置新增独立 **「语音」** 页、语音浮层右上角新增 **「语音设置」** 悬浮卡，随时切换 **DeepSeek 合成 / 本机系统语音 / 云端或本地 OpenAI 兼容 TTS** 及 STT 引擎。
+- **五套主题厂牌罗盘、日间波纹精修与冬日限定**：深化五套主题专属罗盘视觉语言（`prism` 四色星芒 / `slate` 声呐准星 / `linen` 陶土星爆 / `glass` 琉璃菱晶 / `class` 双色表针）与明暗双极性光学波动场（修复日间模式白底混白发淡问题，并修复 `glass` 半透明边框透色），统一 4px 静止隐形滚动条；内置圣诞限定雪景/雪人/雪橇/围巾特效（1 月 4 日后自动收起）。
+- **三角色模型配置与便携工程化**：输入框底部收口「主对话 · 路由 · 顾问」三角色弹窗与 Top-Layer 主题悬停提示；全仓扩展为 **154 个前端模块 + 120 个后端 JS 模块**，清理本地硬编码路径，CI 兼容跨平台 `check:types` 与 Blink DOM 几何测试。
+
+## 3.4.0 · 等待中心
+
+在已启用参谋的会话打开「协同 → 等待中心」，展开一项委派，可分别查看作业退出、执行者交付、复核和最终决定。需要复核的交付在通过或给出建议后才能采纳，也可以退回修改。返工会清除旧版结论。独立作业不会按标题自动关联，重启后无法确认的任务显示为未知，可点「重新对账」。
+
+超时提醒默认关闭。配置项 `waitingReminderEnabled` 和 `waitingTimeoutMin` 控制提醒和时限（1–60 分钟，默认 10 分钟）。可单独静默或恢复，勿扰和急停期间不提醒。
 
 ## v3.0.0 的范式革命：从管理对话到管理任务
 
@@ -102,8 +111,8 @@
 # 从 GitHub main 最新代码安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v3.3.0 预构建离线包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v3.3.0/dsh-chief-3.3.0.tgz
+# 安装 v4.0.0 预构建离线包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.0.0/dsh-chief-4.0.0.tgz
 ```
 
 - **按需安装拦截墙预设包**：前往 **「DIY 工坊 → 社区 → 拦截墙」** 挑选安装；安装后在工坊或安全边界页的「已安装预设包」即可切换 `全局 / 仅本工程 / 已暂停` 或移除（删除仅移除本地规则，不会关闭内置防误操作检查）。
@@ -149,13 +158,43 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 | :--- | :--- | :--- | :--- |
 | 先观望，绝对不碰工作区 | `👁 只读旁观`（`L0 · 关停`） | 只看不改，只在你主动发问时回答 | 0 后台模型调用 |
 | **日常写代码、跑长任务（推荐）** | **`🤝 日常协作`（`L2 · 巡检`）** | 平时静默省钱；仅在报错、断流或安全拦截时协助，写改前问你 | 空闲时 0 调用 |
-| 离开电脑，挂机跑完长任务 | `🚀 离桌托管`（`L3 · 托管`） | 持续盯进度，80% 自动存档并压缩，防休眠 + 音箱/手机告警（需双重确认） | 会调用，默认 `30 次 / 300K` 硬熔断 |
+| 离开电脑，挂机跑完长任务 | `🚀 离桌托管`（`L3 · 托管`） | 持续盯进度，80% 自动存档并压缩，防休眠 + 音箱/手机告警（需双重确认） | 会调用，默认不限次数与额度，可在专家模式按需配置硬熔断上限 |
 
 ---
 
 ## 核心界面一览
 
-以下是 DSH 网页端运行参谋长 v3.0.0 的实机截图，使用虚构的「海岛书店」示例项目。点击图片可查看原图。
+以下是 **`dsh-chief v4.0.0`** 的无头 Chrome 实机渲染预览（使用隔离演示数据）。点击图片可查看原图。
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-simple-welcome.png"><img src="assets/readme/v4-simple-welcome.png" width="100%" alt="v4.0.0 精简模式大屏欢迎页（暗色星夜幻想 + 可拖动罗盘 + 双直达语音键 + 冬日限定雪景）" /></a><br />
+<b>精简大屏欢迎页（星夜幻想 · 暗色）</b><br />
+<sub>可拖动指南针 · 双直达语音键 · 冬日限定雪景（1 月 4 日自动收起）</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/readme/v4-simple-stage.png"><img src="assets/readme/v4-simple-stage.png" width="100%" alt="v4.0.0 精简模式工作舞台与成品交付卡（晨雾琉璃）" /></a><br />
+<b>精简工作台与成品交付（晨雾琉璃 · 暗色）</b><br />
+<sub>四阶段流水线 · 四节点协同拓扑 · 成品一键直开</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-ios-voice-mode.png"><img src="assets/readme/v4-ios-voice-mode.png" width="100%" alt="v4.0.0 经典 iOS 模糊声波语音浮层与随时语音设置" /></a><br />
+<b>经典 iOS 模糊声波浮层 & 随时语音设置</b><br />
+<sub>五层发光丝绸声波 · DeepSeek / 本机 / 云端 TTS 与 STT 随时切换</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/readme/v4-five-themes-daylight.png"><img src="assets/readme/v4-five-themes-daylight.png" width="100%" alt="v4.0.0 五套主题日间模式光学波纹对照" /></a><br />
+<b>五套主题日间模式光学波纹对照</b><br />
+<sub>星夜幻想 / 精密蓝图 / 晨雾琉璃 / 温润纸感 / 经典纯粹</sub>
+</td>
+</tr>
+</table>
+
+<details>
+<summary>展开查看 v3.0.0 历史实机图（任务线、档案桌面、记忆星图、跨窗协同、DIY 工坊）</summary>
 
 <div align="center">
 <a href="assets/readme/09-v3-task-lines.webp"><img src="assets/readme/09-v3-task-lines.webp" width="100%" alt="亚麻 · 任务线接力 · 第一段对话已转为只读，第二段已打开，任务进度仍是 3/7。" /></a><br />
@@ -189,9 +228,6 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </td>
 </tr>
 </table>
-
-<details>
-<summary>查看更多实机图 · 跨窗口协同、记忆、拦截规则、通知和 DIY 工坊</summary>
 
 <table>
 <tr>
@@ -262,7 +298,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 <details>
 <summary>常见问题与名词速查（会不会乱花钱？数据存哪？怎么急停？）</summary>
 
-- **会不会偷偷花钱？** 不会。`⏸ 关停` 与 `🛡 巡检` 空闲时 `0` 后台模型调用；只有 `🤖 托管` 主动巡检整理，默认 `30 次 / 300K Token` 硬熔断，可在 `⚙️ 设置` 分项查看账本。
+- **会不会偷偷花钱？** 不会。`⏸ 关停` 与 `🛡 巡检` 空闲时 `0` 后台模型调用；只有 `🤖 托管` 会主动巡检整理，默认不限次数与额度，可在专家模式 `⚙️ 设置` 中按需配置硬熔断上限并分项查看账本。
 - **不想普通聊天也挂着安全拦截怎么办？** 新对话默认**未启用**，不注提示词也不拦截；需要全自动保护可去 `⚙️ 设置` 开启「新会话默认自动启用」。
 - **会不会乱改文件或被 AI 绕过规矩？** 默认 `L0 只读`；删盘、强推、`git reset --hard` 与 `.env`/私钥符号链接在已启用会话由程序硬拦截，任何模型均无法私自删除你锁定的拦截规则。
 - **怎么立刻叫停？** 点输入栏最右侧红色 `⏹ 急停` 按钮立即打断全部后台动作；切回 `⏸ 关停` 即完全静默。
@@ -281,13 +317,13 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>模块架构、6 个模型工具与本地安全边界（v3.3.0）</summary>
+<summary>模块架构、6 个模型工具与本地安全边界（v4.0.0）</summary>
 
-`v3.3.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 90 模块 + `index.js` 与 `src/client/` 93 模块），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
+`v4.0.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 120 模块 + `index.js` 与 `src/client/` 154 模块），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
 
 | 分层 | 模块范围 | 关键边界与机制 |
 | :--- | :--- | :--- |
-| **前端视图 (`src/client/`)** | `93` 模块（含 `v3/` 五套主题与单层静态毛玻璃、`mission-room`、`diy-workshop`、`stt-settings`、`blocker-bar`、`compaction-divider`、原生 `markdown` 渲染等） | 右侧栏与顶部大屏双形态；38 条同源环回 API（三代 fail-closed 鉴权 `401/403`） |
+| **前端视图 (`src/client/`)** | `154` 模块（含 `simple/` 精简双轨成品台、`v3/` 五套主题与 `wave-field`/`wave-holiday` 光感背景、`voice-phonetics` 全字库模糊音唤醒、`voice-quick-settings` 随时语音设置、`compass` 指南针体系、iOS 声波语音浮层等） | 精简大屏与专家侧栏双形态；38 条同源环回 API（三代 fail-closed 鉴权 `401/403`） |
 | **安全与存储内核 (`src/server/safety/` 等)** | `src/server/safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
 | **扩展总线与长程防膨胀 (`src/server/extensions/` 等)** | `extension-bus.js`、`mission-store.js`、`chief-stt.js`、`hygiene-cold-compact.js`、`hygiene-subagent-retire.js` | Pipe A 工程槽 / Pipe B 0 字节隔离、任务线指针解耦、开放 STT 路由与冷对话三阶段瘦身 |
 

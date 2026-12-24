@@ -8,6 +8,12 @@
 
 import { call } from './api/transport.js'
 import { store } from './store.js'
+import {
+  vpAcousticCharScore,
+  vpMatchCjkSliceFuzzy,
+  vpBuildLeadPinyinPrefixes,
+  vpFuzzyAsciiMatch,
+} from './voice-phonetics.js'
 
 const TARGET_SAMPLE_RATE = 16000
 
@@ -768,7 +774,8 @@ function voiceRecCharsMatchAcoustic(a, b) {
   if (a === b) return true
   const ca = WAKE_CHAR_TO_CLUSTER.get(a)
   const cb = WAKE_CHAR_TO_CLUSTER.get(b)
-  return ca !== undefined && ca === cb
+  if (ca !== undefined && ca === cb) return true
+  return vpAcousticCharScore(a, b) >= 2
 }
 
 function voiceRecNormalizeCjkPunct(text) {
@@ -865,8 +872,8 @@ export function matchChiefWakeCall(rawText, chiefNames = [], opts = {}) {
     }
   }
 
-  // Tier 3: Generic CJK homophone cluster fallback for custom 2-4 char names (e.g. 星宝 -> 新保)
-  const cjkSeeds = candidates.filter(c => /^[\u4e00-\u9fff]{2,4}$/.test(c))
+  // Tier 3: Generic full-Unicode CJK pinyin + 模糊音 fallback for custom 2-6 char names (e.g. 极其猫 -> 即其猫 / 机器猫 / 机械猫)
+  const cjkSeeds = candidates.filter(c => /^[\u4e00-\u9fff]{2,6}$/.test(c))
   for (const cand of cjkSeeds) {
     const len = cand.length
     for (const textVar of variants) {
@@ -874,14 +881,7 @@ export function matchChiefWakeCall(rawText, chiefNames = [], opts = {}) {
       const slice = textVar.slice(0, len)
       if (!/^[\u4e00-\u9fff]+$/.test(slice)) continue
       if (textVar[len] === '的') continue
-      let ok = true
-      for (let i = 0; i < len; i += 1) {
-        if (!voiceRecCharsMatchAcoustic(cand[i], slice[i])) {
-          ok = false
-          break
-        }
-      }
-      if (ok) {
+      if (vpMatchCjkSliceFuzzy(cand, slice, voiceRecCharsMatchAcoustic)) {
         const tail = voiceRecExtractWakeTail(textVar.slice(len))
         return { matched: true, matchedName: cand, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
       }
@@ -895,14 +895,7 @@ export function matchChiefWakeCall(rawText, chiefNames = [], opts = {}) {
         const slice = textVar.slice(pos, pos + len)
         if (!/^[\u4e00-\u9fff]+$/.test(slice)) continue
         if (textVar[pos + len] === '的') continue
-        let ok = true
-        for (let i = 0; i < len; i += 1) {
-          if (!voiceRecCharsMatchAcoustic(cand[i], slice[i])) {
-            ok = false
-            break
-          }
-        }
-        if (ok) {
+        if (vpMatchCjkSliceFuzzy(cand, slice, voiceRecCharsMatchAcoustic)) {
           const tail = voiceRecExtractWakeTail(textVar.slice(pos + len))
           return { matched: true, matchedName: cand, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
         }
@@ -910,12 +903,20 @@ export function matchChiefWakeCall(rawText, chiefNames = [], opts = {}) {
     }
   }
 
-  // Tier 4: SenseVoice short-audio BPE pinyin-initial/syllable lead + acoustic CJK tail (e.g. "j宝。" / "jing宝..." -> "鲸宝")
+  // Tier 4: Generalized SenseVoice short-audio BPE pinyin-initial/syllable lead + fuzzy CJK tail (e.g. "j其猫。" / "ji奇毛..." -> "极其猫")
   for (const cand of cjkSeeds) {
-    const prefixes = WAKE_LEAD_CHAR_PINYIN.get(cand[0])
-    if (!prefixes || !prefixes.length) continue
-    const alt = prefixes.join('|')
+    const mergedPrefixes = Array.from(new Set([
+      ...(WAKE_LEAD_CHAR_PINYIN.get(cand[0]) || []),
+      ...vpBuildLeadPinyinPrefixes(cand[0]),
+    ])).sort((a, b) => b.length - a.length)
+    if (!mergedPrefixes.length) continue
+    const alt = mergedPrefixes.join('|')
     const tailLen = cand.length - 1
+    const candTail = cand.slice(1)
+    const matchTailFuzzy = (cjkTail) => {
+      if (tailLen >= 2) return vpMatchCjkSliceFuzzy(candTail, cjkTail, voiceRecCharsMatchAcoustic)
+      return voiceRecCharsMatchAcoustic(candTail[0], cjkTail[0])
+    }
     const reStartPy = new RegExp(
       `^(?:${alt})[\\s,，、·.]*([\\u4e00-\\u9fff]{${tailLen}})(?!的)(?:$|${WAKE_PARTICLE_TAIL}[\\s,，。!！?？:：~～、]*([\\s\\S]*))$`,
       'i',
@@ -923,15 +924,7 @@ export function matchChiefWakeCall(rawText, chiefNames = [], opts = {}) {
     for (const textVar of variants) {
       const m = textVar.match(reStartPy)
       if (!m) continue
-      const cjkTail = m[1]
-      let ok = true
-      for (let i = 0; i < tailLen; i += 1) {
-        if (!voiceRecCharsMatchAcoustic(cand[i + 1], cjkTail[i])) {
-          ok = false
-          break
-        }
-      }
-      if (ok) {
+      if (matchTailFuzzy(m[1])) {
         const tail = voiceRecExtractWakeTail(m[2] || '')
         return { matched: true, matchedName: cand, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
       }
@@ -945,17 +938,34 @@ export function matchChiefWakeCall(rawText, chiefNames = [], opts = {}) {
       for (const m of textVar.matchAll(reAnyPy)) {
         const before = textVar.slice(0, m.index || 0)
         if (voiceRecIsUnsafeBefore(before)) continue
-        const cjkTail = m[1]
-        let ok = true
-        for (let i = 0; i < tailLen; i += 1) {
-          if (!voiceRecCharsMatchAcoustic(cand[i + 1], cjkTail[i])) {
-            ok = false
-            break
-          }
-        }
-        if (ok) {
+        if (matchTailFuzzy(m[1])) {
           const tail = voiceRecExtractWakeTail(m[2] || '')
           return { matched: true, matchedName: cand, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
+        }
+      }
+    }
+  }
+
+  // Tier 5: ASCII / English fuzzy wake fallback (e.g. "Chiff, check status" -> "Chief", "Jervis" -> "Jarvis")
+  const asciiSeeds = candidates.filter(c => /^[a-z]{4,16}$/i.test(c))
+  if (asciiSeeds.length) {
+    const tokenRe = /(?<![a-z0-9])([a-z]{3,16})(?![a-z0-9])(?:$|[\s,，。!！?？:：~～、\u4e00-\u9fff]([\s\S]*))/ig
+    for (const cand of asciiSeeds) {
+      for (const textVar of variants) {
+        const mStart = textVar.match(/^\s*([a-z]{3,16})(?![a-z0-9])(?:$|[\s,，。!！?？:：~～、\u4e00-\u9fff]([\s\S]*))/i)
+        if (mStart && vpFuzzyAsciiMatch(cand, mStart[1])) {
+          const tail = voiceRecExtractWakeTail(mStart[2] || '')
+          return { matched: true, matchedName: cand, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
+        }
+      }
+      if (opts && opts.allowAnywhere) {
+        for (const m of raw.matchAll(tokenRe)) {
+          const before = raw.slice(0, m.index || 0)
+          if (voiceRecIsUnsafeBefore(before)) continue
+          if (vpFuzzyAsciiMatch(cand, m[1])) {
+            const tail = voiceRecExtractWakeTail(m[2] || '')
+            return { matched: true, matchedName: cand, remainder: tail.remainder, isGreetingOnly: tail.isGreetingOnly }
+          }
         }
       }
     }

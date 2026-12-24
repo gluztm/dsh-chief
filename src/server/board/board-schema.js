@@ -8,7 +8,7 @@ import { normalizeMemory } from '../memory/memory.js'
 
 export const API = '/api/dsh-chief'
 
-export const BACKEND_BUILD = '3.4.0'
+export const BACKEND_BUILD = '4.0.0'
 
 export const BOARD_VERSION = 1
 
@@ -411,6 +411,8 @@ export function normalizeTask(raw) {
       note: str(a && a.note, '').slice(0, CAP_ASSUMPTION),
     })).filter(a => a.text) : [],
     createdAt: typeof task.createdAt === 'number' ? task.createdAt : nowMs(),
+    startedAt: typeof task.startedAt === 'number' ? task.startedAt : 0,
+    completedAt: typeof task.completedAt === 'number' ? task.completedAt : 0,
     updatedAt: typeof task.updatedAt === 'number' ? task.updatedAt : nowMs(),
   }
 }

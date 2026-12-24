@@ -9,10 +9,11 @@
 
 import { React, h } from '../react-runtime.js'
 import { EXPECTED_BACKEND_BUILD } from '../constants.js'
-import { bi, getUiLangPref, presetList, chiefDisplayName } from '../i18n.js'
+import { bi, getUiLangPref, presetList, chiefDisplayName, chiefShortName } from '../i18n.js'
 import {
-  useStore,
+  useStoreSelector,
   patch,
+  runtimeRefs,
   saveUiExperienceMode,
   saveUiSkin,
   saveHostGlass,
@@ -83,7 +84,22 @@ function cuiNsSection(key, title, hint, children) {
 }
 
 export function ChiefSettingsSection(props = {}) {
-  const view = useStore()
+  const view = useStoreSelector(s => ({
+    autoInject: s.autoInject,
+    chiefMeta: s.chiefMeta,
+    claudeFont: s.claudeFont,
+    fontScale: s.fontScale,
+    guardIdle: s.guardIdle,
+    hostGlass: s.hostGlass,
+    placementPref: s.placementPref,
+    secModelsCatalog: s.secModelsCatalog,
+    secView: s.secView,
+    sessionId: s.sessionId,
+    ttsPlayer: s.ttsPlayer,
+    uiExperienceMode: s.uiExperienceMode,
+    uiLangPref: s.uiLangPref,
+    uiSkin: s.uiSkin,
+  }))
   const meta = view.chiefMeta || {}
   const ledger = (view.secView && view.secView.llmLedger) || meta.llmLedgerSummary || {}
   const mr = ledger.managedRun || {}
@@ -134,8 +150,8 @@ export function ChiefSettingsSection(props = {}) {
   }, [savedName])
 
   React.useEffect(() => {
+    if (view.sessionId && meta.sessionEnabled !== false) void loadChiefModels()
     if (simple) {
-      if (view.sessionId && meta.sessionEnabled !== false) void loadChiefModels()
       return () => clearTimeout(noteTimerRef.current)
     }
     void fetchChiefTtsStatusApi()
@@ -174,8 +190,8 @@ export function ChiefSettingsSection(props = {}) {
   const ttsVoice = savedTts.voiceId || (ttsProv === 'deepseek' ? 'stella' : 'alloy')
   const ttsPlayer = view.ttsPlayer || {}
 
-  const maxCalls = Number(meta.managedBudgetMaxCalls ?? (ledger.budget && ledger.budget.maxCalls) ?? 30)
-  const maxTokens = Number(meta.managedBudgetMaxTokens ?? (ledger.budget && ledger.budget.maxTokens) ?? 300000)
+  const maxCalls = Number(meta.managedBudgetMaxCalls ?? (ledger.budget && ledger.budget.maxCalls) ?? 0)
+  const maxTokens = Number(meta.managedBudgetMaxTokens ?? (ledger.budget && ledger.budget.maxTokens) ?? 0)
 
   const globalSafetyOn = meta.globalSafetyGuardEnabled !== false
   const sessionSafetyOn = meta.sessionSafetyGuardEnabled !== false
@@ -285,20 +301,91 @@ export function ChiefSettingsSection(props = {}) {
           h('a', { href: '#cui-ns-session', onClick: jumpToNsSection('cui-ns-session') }, bi('模型与权限', 'Models & access')),
           h('a', { href: '#cui-ns-general', onClick: jumpToNsSection('cui-ns-general') }, bi('全局偏好', 'Preferences')),
           toggleMode),
-        h('div', { id: 'cui-ns-session' }, renderCuiSessionSetup({ view, simple, save, saving, native: true, refresh: () => void loadChiefModels(true) })),
+        h('div', { id: 'cui-ns-session' }, renderCuiSessionSetup({
+          view,
+          simple,
+          save,
+          saving,
+          native: true,
+          confirmAutonomy: () => void save({ permissionMode: 'chief' }),
+          refresh: () => void loadChiefModels(true),
+        })),
         h('div', { id: 'cui-ns-general', className: 'cui-setup-box', 'data-cui-advisor-settings': '1' },
           h('div', { className: 'cui-setup-row' }, bi('所有对话启用顾问复核', 'Advisor reviews for all chats'),
             h(Switch, { ariaLabel: bi('顾问复核总开关', 'Global advisor reviews'), disabled: saving, checked: meta.advisorEnabled !== false,
               onChange: on => save({ advisorEnabled: on }) })),
           h('span', { className: 'cui-setup-hint' }, bi('关闭后保留各对话选好的模型。', 'Pausing preserves model selections.'))),
+        h('div', { className: 'cui-setup-box', 'data-cui-simple-safety-switch': '1' },
+          h('div', { className: 'cui-setup-row' }, bi('安全保护（拦截删文件与高危命令）', 'Safety protection (block risky ops)'),
+            h(Switch, {
+              ariaLabel: bi('安全保护开关', 'Safety protection switch'),
+              disabled: saving,
+              checked: effectiveSafetyOn,
+              onChange: on => {
+                if (on) {
+                  void save({
+                    ...(!globalSafetyOn ? { globalSafetyGuardEnabled: true } : {}),
+                    tacticalModes: { safetyGuardEnabled: true },
+                  })
+                } else {
+                  void save({
+                    tacticalModes: { safetyGuardEnabled: false },
+                    confirmedDisableSafetyGuard: true,
+                    safetyGuardDisableAck: {
+                      acknowledged: true,
+                      scope: 'session',
+                      at: Date.now(),
+                    },
+                  })
+                }
+              },
+            })),
+          h('span', { className: 'cui-setup-hint' }, bi('显式开关：按需开启或关闭，不再隐式锁定。', 'Explicit switch: toggle protection whenever you need.'))),
+        h('div', { className: 'cui-setup-box', 'data-cui-simple-clean-artifacts': '1' },
+          h('div', { className: 'cui-setup-row' }, bi('交付时清理中间产物', 'Clean temp files on delivery'),
+            h(Switch, {
+              ariaLabel: bi('交付时清理中间产物开关', 'Clean intermediate artifacts switch'),
+              disabled: saving,
+              checked: meta.tacticalModes?.cleanIntermediateArtifacts !== false,
+              onChange: on => void save({ tacticalModes: { cleanIntermediateArtifacts: on } }),
+            })),
+          h('span', { className: 'cui-setup-hint' }, bi('每次出成品前自动提醒模型清掉本次产生的临时脚本、截图与缓存。', 'Prompts the model to clean task-created temp scripts, screenshots, and caches before delivery.'))),
         h('details', { className: 'cui-ns-details' },
-          h('summary', { className: 'cui-ns-details-sum' }, bi('称呼、语言与主题', 'Name, language and theme')),
+          h('summary', { className: 'cui-ns-details-sum' }, bi('称呼、字号、语音与主题', 'Name, size, voice and theme')),
           h('div', { className: 'cui-ns-details-body' }, nicknameEditor,
             renderCuiLanguageSelectorBlock({ variant: 'native', uiLangVal, onSelect: uiLang => save({ uiLang }) }),
+            h('div', { className: 'cui-ns-row' },
+              h('span', { className: 'cui-ns-label' }, bi('界面字号', 'Font Size')),
+              h('div', { className: 'cui-ns-chips' },
+                [
+                  { key: 'compact', label: bi('紧凑', 'Compact') },
+                  { key: 'standard', label: bi('标准', 'Standard') },
+                  { key: 'large', label: bi('大字', 'Large') },
+                ].map(opt => h('button', {
+                  key: opt.key,
+                  type: 'button',
+                  className: 'cui-ns-chip',
+                  'data-ns-scale': opt.key,
+                  'data-active': fontScaleVal === opt.key ? '1' : '0',
+                  onClick: () => {
+                    saveFontScale(opt.key)
+                    flashNote(bi(`已切换字号：${opt.label}`, `Font size: ${opt.label}`))
+                  },
+                }, opt.label)))),
+            h('div', { className: 'cui-ns-row' },
+              h('span', { className: 'cui-ns-label' }, bi('自动朗读回复', 'Auto-read replies')),
+              h(Switch, {
+                ariaLabel: bi('自动朗读回复', 'Auto-read replies'),
+                disabled: saving,
+                checked: Boolean(meta.tts?.enabled && meta.tts?.autoSpeakReplies),
+                onChange: on => save({ tts: { autoSpeakReplies: on, ...(on ? { enabled: true } : {}) } }),
+              })),
             h('label', { className: 'cui-setup-field' }, bi('主题', 'Theme'),
               h('select', { value: v3Theme, onChange: e => selectTheme(e.target.value) },
                 CUI_THEME_ORDER.map(id => h('option', { key: id, value: id }, bi(CUI_THEMES[id].nameZh, CUI_THEMES[id].nameEn))))),
-            glassPreference)),
+            glassPreference,
+            h('p', { className: 'cui-ns-hint', 'data-cui-ns-auto-maint-note': '1', style: { margin: '4px 0 0' } },
+              bi('智选压缩与隔夜冷压已默认自动开启，通常无需手动调整。', 'Smart compact and cold-chat upkeep run automatically by default.')))),
         noteMsg && h('div', { className: 'cui-ns-note', role: 'status' }, noteMsg)))
   }
   return h(
@@ -710,6 +797,20 @@ export function ChiefSettingsSection(props = {}) {
             }),
           ),
 
+          h(
+            'div',
+            { key: 'wake-word', className: 'cui-ns-row', 'data-cui-wake-setting': '1' },
+            h('div', { className: 'cui-ns-row-text' },
+              h('span', { className: 'cui-ns-label' }, bi(`叫名唤醒（喊「${chiefShortName(view)}」）`, `Wake Word ("${chiefShortName(view)}")`)),
+              h('span', { className: 'cui-ns-hint' }, bi('开启后后台待命，喊参谋名字即可自动进入语音对话。', 'Stand by in background and enter Voice Mode when called by name.'))),
+            h(Switch, {
+              checked: Boolean(view.voiceWakeEnabled),
+              onChange: () => {
+                if (typeof runtimeRefs.toggleWakeWord === 'function') void runtimeRefs.toggleWakeWord()
+              },
+            }),
+          ),
+
           savedTts.handsFreeVad
             ? h(
                 'div',
@@ -846,7 +947,7 @@ export function ChiefSettingsSection(props = {}) {
               type: 'button',
               className: 'cui-ns-chip',
               onClick: () => {
-                patch({ tab: 'boundaries', settingsOpen: false, themeOpen: false })
+                patch({ tab: 'boundaries', settingsOpen: false })
                 openChiefInMainPage()
               },
             }, bi('前往助手安全边界 →', 'Open Safety Guards →')),
@@ -854,7 +955,7 @@ export function ChiefSettingsSection(props = {}) {
               type: 'button',
               className: 'cui-ns-chip',
               onClick: () => {
-                patch({ settingsOpen: true, settingsSubTab: 'notify', themeOpen: false })
+                patch({ settingsOpen: true, settingsSubTab: 'notify' })
                 openChiefInMainPage()
               },
             }, bi('配置手机远程传呼 →', 'Open Remote Pager →')),
@@ -966,7 +1067,7 @@ export function ChiefSettingsSection(props = {}) {
               type: 'button',
               className: 'cui-ns-chip',
               onClick: () => {
-                patch({ tab: 'portability', settingsOpen: false, themeOpen: false })
+                patch({ tab: 'portability', settingsOpen: false })
                 openChiefInMainPage()
               },
             }, bi('导入与回滚 →', 'Import & Rollback →')),
@@ -999,6 +1100,61 @@ export function ChiefSettingsSection(props = {}) {
           }),
         ],
       ),
+
+      (() => {
+        const tm = meta.tacticalModes || {}
+        const smartOn = Boolean(tm.autoCompact !== false && tm.smartCompact !== false)
+        const coldOn = tm.coldResumeEnabled !== false
+        const coldAuto = tm.coldResumeAutoSilent !== false
+        const retireOn = tm.subagentAutoRetireEnabled !== false
+        const autoEffort = (meta.thinkingEffort || 'auto') === 'auto'
+        return h('details', { className: 'cui-ns-details', 'data-cui-ns-auto-maint': '1' },
+          h('summary', { className: 'cui-ns-details-sum' },
+            bi('自动维护（已按最佳实践开启，通常无需修改）', 'Auto-Maintenance (Best Defaults Active)')),
+          h('div', { className: 'cui-ns-details-body' },
+            h('div', { className: 'cui-ns-row' },
+              h('div', { className: 'cui-ns-row-text' },
+                h('span', { className: 'cui-ns-label' }, bi('智选压缩', 'Smart Compaction')),
+                h('span', { className: 'cui-ns-hint' }, bi('阶段收口自动归档压缩并收纳冷子代理（L2/L3）。', 'Auto-compacts and archives cold subagents at milestones.'))),
+              h(Switch, {
+                checked: smartOn,
+                onChange: on => void saveSec({ tacticalModes: { autoCompact: on, smartCompact: on } }, on ? '已开启智选压缩' : '已关闭智选压缩', on ? 'Smart compact on' : 'Smart compact off'),
+              })),
+            h('div', { className: 'cui-ns-row' },
+              h('div', { className: 'cui-ns-row-text' },
+                h('span', { className: 'cui-ns-label' }, bi('隔夜冷对话自动冷压（L3 自动）', 'Cold Chat Auto-Compact (L3)')),
+                h('span', { className: 'cui-ns-hint' }, bi('仅 L3 自主模式静默冷压，L0–L2 一律轻提醒。', 'Silent trim only in L3; L0–L2 always remind gently.'))),
+              h(Switch, {
+                checked: coldOn && coldAuto,
+                onChange: on => void saveSec({ tacticalModes: { coldResumeEnabled: on, coldResumeAutoSilent: on } }, on ? '已开启隔夜冷压' : '已关闭隔夜冷压', on ? 'Cold upkeep on' : 'Cold upkeep off'),
+              })),
+            h('div', { className: 'cui-ns-row' },
+              h('div', { className: 'cui-ns-row-text' },
+                h('span', { className: 'cui-ns-label' }, bi('冷子代理自动沉淀', 'Auto-Archive Cold Subagents')),
+                h('span', { className: 'cui-ns-hint' }, bi('完工结论写入档案柜，保持队列清爽。', 'Archives finished subagent notes automatically.'))),
+              h(Switch, {
+                checked: retireOn,
+                onChange: on => void saveSec({ tacticalModes: { subagentAutoRetireEnabled: on } }, on ? '已开启自动沉淀' : '已关闭自动沉淀', on ? 'Auto-archive on' : 'Auto-archive off'),
+              })),
+            h('div', { className: 'cui-ns-row' },
+              h('span', { className: 'cui-ns-hint' },
+                bi(`当前思考深度：${autoEffort ? '自动匹配（推荐）' : (meta.thinkingEffort || 'auto')}`, `Thinking effort: ${autoEffort ? 'Auto (Recommended)' : (meta.thinkingEffort || 'auto')}`)),
+              h('button', {
+                type: 'button',
+                className: 'cui-ns-chip',
+                'data-cui-ns-reset-auto-maint': '1',
+                onClick: () => void saveSec({
+                  thinkingEffort: 'auto',
+                  tacticalModes: {
+                    autoCompact: true,
+                    smartCompact: true,
+                    coldResumeEnabled: true,
+                    coldResumeAutoSilent: true,
+                    subagentAutoRetireEnabled: true,
+                  },
+                }, '已恢复最佳实践默认配置', 'Restored recommended defaults'),
+              }, bi('恢复最佳实践', 'Restore defaults')))))
+      })(),
 
       noteMsg ? h('div', { className: 'cui-ns-note' }, noteMsg) : null,
     ),

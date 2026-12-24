@@ -147,8 +147,13 @@ export function CuiTooltipLayer() {
   }, [])
 
   React.useLayoutEffect(() => {
-    if (!tip || !tipRef.current || typeof window === 'undefined') return
-    const tipEl = tipRef.current
+    if (!tip || !tipRef.current || typeof window === 'undefined') return undefined
+    const tipEl = /** @type {any} */ (tipRef.current)
+    try {
+      if (typeof tipEl.showPopover === 'function' && (!tipEl.matches || !tipEl.matches(':popover-open'))) {
+        tipEl.showPopover()
+      }
+    } catch {}
     const tw = tipEl.offsetWidth || 220
     const th = tipEl.offsetHeight || 56
     const host = anchorRef.current && anchorRef.current.closest('.dnb-panel.cui-v3-host')
@@ -171,6 +176,13 @@ export function CuiTooltipLayer() {
       top = Math.max(minTop, maxBottom - th)
     }
     setPos({ left: Math.round(left), top: Math.round(top), placement })
+    return () => {
+      try {
+        if (typeof tipEl.hidePopover === 'function' && (!tipEl.matches || tipEl.matches(':popover-open'))) {
+          tipEl.hidePopover()
+        }
+      } catch {}
+    }
   }, [tip])
 
   return h(
@@ -182,6 +194,7 @@ export function CuiTooltipLayer() {
           'div',
           {
             ref: tipRef,
+            popover: 'manual',
             className: 'cui-tooltip',
             role: 'tooltip',
             'data-placement': (pos && pos.placement) || 'bottom',
@@ -283,10 +296,10 @@ export function CuiPageLeadBand({
         h(
           'span',
           { className: 'cui-prm-dots', 'aria-hidden': 'true' },
-          h('span', { style: { background: '#4C8DF6' } }),
-          h('span', { style: { background: '#9B72CB' } }),
-          h('span', { style: { background: '#D96570' } }),
-          h('span', { style: { background: '#F2B84B' } }),
+          h('span', { style: { background: '#4285F4' } }),
+          h('span', { style: { background: '#EA4335' } }),
+          h('span', { style: { background: '#FBBC05' } }),
+          h('span', { style: { background: '#34A853' } }),
         ),
         metaText ? h('span', { className: 'cui-pg-prm-meta', ...metaTipProps }, metaText) : null,
       ),

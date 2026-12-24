@@ -489,6 +489,50 @@ try {
     assert.equal(vrMod.matchChiefWakeCall(neg, ['鲸宝', '参谋长']).matched, false, `T8 false-positive guard (start) for "${neg}"`)
     assert.equal(vrMod.matchChiefWakeCall(neg, ['鲸宝', '参谋长'], { allowAnywhere: true }).matched, false, `T8 false-positive guard (anywhere) for "${neg}"`)
   }
+
+  // User exact failure case: 极其猫 ↔ 即其猫。/ 机器猫 / 急起毛 / 极奇帽 / 机械猫 + trailing command
+  for (const hom of ['即其猫。', '即其猫', '机器猫', '急起毛', '极奇帽', '机械猫']) {
+    const r = vrMod.matchChiefWakeCall(hom, ['极其猫'], { allowAnywhere: true })
+    assert.equal(r.matched, true, `T8 fuzzy homophone "${hom}" must match 极其猫`)
+    assert.equal(r.isGreetingOnly, true, `T8 "${hom}" must be greeting-only`)
+  }
+  const catCmd = vrMod.matchChiefWakeCall('即其猫，帮我看看任务', ['极其猫'], { allowAnywhere: true })
+  assert.equal(catCmd.matched, true)
+  assert.equal(catCmd.remainder, '帮我看看任务')
+
+  // Universal Mandarin 模糊音 across arbitrary custom names (平翘舌 / 前后鼻音 / 鼻边音 / f↔h / L2 chars / BPE lead / English)
+  const fuzzyPairs = [
+    ['租手，查一下日志', ['助手'], '查一下日志'],
+    ['森度君', ['深度君'], ''],
+    ['身度军', ['深度君'], ''],
+    ['生度均', ['深度君'], ''],
+    ['山谋张', ['参谋长'], ''],
+    ['餐谋掌', ['参谋长'], ''],
+    ['新宝', ['星宝'], ''],
+    ['心宝', ['星宝'], ''],
+    ['兴保', ['星宝'], ''],
+    ['敏月', ['明月'], ''],
+    ['小兰', ['小南'], ''],
+    ['灰灰', ['飞飞'], ''],
+    ['阿花', ['阿发'], ''],
+    ['菊毛', ['橘猫'], ''],
+    ['居帽', ['橘猫'], ''],
+    ['晓妙', ['小喵'], ''],
+    ['j其猫。', ['极其猫'], ''],
+    ['ji奇毛帮我看下状态', ['极其猫'], '帮我看下状态'],
+    ['Chiff, check status', ['Chief'], 'check status'],
+    ['Jervis', ['Jarvis'], ''],
+  ]
+  for (const [heard, names, expRem] of fuzzyPairs) {
+    const r = vrMod.matchChiefWakeCall(heard, names, { allowAnywhere: true })
+    assert.equal(r.matched, true, `T8 universal fuzzy "${heard}" must match ${JSON.stringify(names)}`)
+    if (expRem) assert.equal(r.remainder, expRem, `T8 universal fuzzy remainder for "${heard}"`)
+  }
+
+  for (const neg of ['今天极其热闹', '机器运行正常', '帮我改一下极其猫的头像', '修改j其猫配置', '买一只橘子', '小老鼠']) {
+    assert.equal(vrMod.matchChiefWakeCall(neg, ['极其猫', '橘猫', '小南']).matched, false, `T8 fuzzy neg guard (start) "${neg}"`)
+    assert.equal(vrMod.matchChiefWakeCall(neg, ['极其猫', '橘猫', '小南'], { allowAnywhere: true }).matched, false, `T8 fuzzy neg guard (anywhere) "${neg}"`)
+  }
   console.log('[T8 PASS] Voice wake-call 3-tier homophone, direct command & false-positive guards verified')
 
   // =========================================================================

@@ -404,9 +404,66 @@ async function main() {
     const clientJs = fs.readFileSync(path.join(PKG_DIR, 'client.js'), 'utf8')
     assert.ok(clientJs.includes('CuiWaitingCenter'), 'client.js must bundle CuiWaitingCenter')
     assert.ok(clientJs.includes('cui-waiting-center'), 'client.js must include waiting center styles')
+    assert.ok(clientJs.includes('data-cui-waiting-unknown-bar'), 'client.js must include compact unknown bar')
+    assert.ok(clientJs.includes('data-cui-waiting-dismiss-unknown'), 'client.js must include dismiss-unknown action')
   })
 
-  console.log(`\nV340_WAITING_CENTER_GATE OK (${passed}/8 checks passed)`)
+  await check('9. Ephemeral shell job flood auto-archives & waiting.dismiss clears unknown items', async () => {
+    const { activateChiefSession } = await import('../src/server/core/chief-state.js')
+    const wcFlood = createWaitingCenter({
+      memoryOnly: true,
+      isWaitingSessionEnabled: () => true,
+      bypassSessionCheck: true,
+    })
+    for (let i = 0; i < 156; i++) {
+      const hex = i.toString(16).padStart(16, '0')
+      const jid = `pwsh-${hex}`
+      wcFlood.recordJobEvent('flood-sid', {
+        eventType: 'job/registered',
+        jobId: jid,
+        label: `$p='D:\\test\\the-gilded-pelican.html'`,
+        at: Date.now() - 60_000,
+      })
+      wcFlood.recordJobEvent('flood-sid', {
+        eventType: 'job/removed',
+        jobId: jid,
+        status: 'removed',
+        exitCode: 0,
+        at: Date.now() - 59_000,
+      })
+    }
+    // 保留一个显式命名的失联作业验证不会被误归档
+    wcFlood.recordJobEvent('flood-sid', { delegationId: 'lost-explicit', eventType: 'job/registered', jobId: 'job-missing', at: Date.now() - 60_000 })
+    const summary = wcFlood.getViewSummary('flood-sid', { hostJobs: [], subagents: [] })
+    assert.equal(summary.counts.unknown, 0, '156 ephemeral pwsh-* jobs must auto-archive cleanly')
+    const rec2 = wcFlood.reconcile('flood-sid', { restarted: true, hostJobs: [], subagents: [] })
+    assert.ok(rec2.markedUnknown.includes('lost-explicit'), 'Explicit lost delegation must still be marked unknown')
+    const sumAfter = wcFlood.getViewSummary('flood-sid', { hostJobs: [], subagents: [], autoReconcile: false })
+    assert.equal(sumAfter.counts.unknown, 1)
+
+    // waiting.dismiss API 一键清理 unknown 项
+    activateChiefSession('flood-sid', { force: true })
+    const callFloodMissions = async (body) => {
+      let statusCode = 0
+      let payload = null
+      await handleMissions({
+        deps: { waitingCenter: wcFlood, hostState: {} },
+        runtime: null,
+        sendJson: (_res, s, v) => { statusCode = s; payload = v },
+        readBody: async () => body,
+        requirePost: () => true,
+        resolveBoundRootSid: (sid) => sid,
+      }, {}, {})
+      return { statusCode, payload }
+    }
+    const rDis = await callFloodMissions({ op: 'waiting.dismiss', session: 'flood-sid', scope: 'unknown' })
+    assert.equal(rDis.statusCode, 200)
+    assert.equal(rDis.payload.ok, true)
+    assert.equal(rDis.payload.dismissed.dismissed, 1)
+    assert.equal(rDis.payload.waitingCenter.counts.unknown, 0)
+  })
+
+  console.log(`\nV340_WAITING_CENTER_GATE OK (${passed}/9 checks passed)`)
 }
 
 main()

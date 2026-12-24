@@ -464,14 +464,13 @@ try {
     switchMode('wallpaper')
     switchMode('palette')
     assert.equal(color('主色').props.value, '#336699')
-    const { CuiThemePickerGallery } = await import(modUrl('src/client/v3/theme-pickers.js'))
     const order = ['class', 'slate', 'linen', 'glass', 'prism']
     for (const v3Theme of order) {
       hooks.length = 0
       const renderMenu = () => {
         index = 0
         return shellMod.CuiWorkbench({
-          view: { ...storeMod.store, uiExperienceMode: 'expert', themeOpen: false },
+          view: { ...storeMod.store, uiExperienceMode: 'expert' },
           board: { tasks: [] }, isPage: true, isDock: false, v3Theme, setComposerExpanded: () => {},
         })
       }
@@ -480,14 +479,10 @@ try {
       assert.ok(popup, v3Theme)
       assert.equal((nodeText(popup).match(/DIY.*?工坊/g) || []).length, 1, v3Theme)
       const quick = findNode(popup, n => n.props?.className === 'cui-theme-quick')
-      assert.ok(findNode(quick, n => n.props?.['data-pop-tool'] === 'theme'))
+      assert.equal(findNode(quick, n => n.props?.['data-pop-tool'] === 'theme'), null)
       const shortcuts = collectNodes(quick, n => n.props?.['data-quick-theme'])
       assert.deepEqual(shortcuts.map(n => n.props['data-quick-theme']), order)
       assert.deepEqual(shortcuts.filter(n => n.props['data-tone'] === 'primary').map(n => n.props['data-quick-theme']), [v3Theme])
-      const gallery = CuiThemePickerGallery({ v3Theme, view: storeMod.store })
-      const cards = collectNodes(gallery, n => n.props?.['data-theme-choice'])
-      assert.deepEqual(cards.map(n => n.props['data-theme-choice']), order)
-      assert.deepEqual(cards.filter(n => n.props['data-active'] === '1').map(n => n.props['data-theme-choice']), [v3Theme])
       assert.ok(findNode(popup, n => n.props?.['data-pop-tool'] === 'portability'))
     }
     hooks.length = 0
@@ -628,9 +623,9 @@ try {
   // Q5: 10 Safety MD5 Lock, Bundle Integrity, Zero Banned Words & Docs Sync
   // =========================================================================
   const EXPECTED_SAFETY_MD5_MAP = {
-    'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+    'src/server/chief-executor.js': 'e33c957a72a66e8ce883cc156635d250',
     'src/server/safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
-    'src/server/safety/command-analyzer.js': '9660261e4a8cc5c0d8ddaa9b1206966e',
+    'src/server/safety/command-analyzer.js': '6fd73963445005c3da7d1e22061bf368',
     'src/server/safety/guard-walls.js': 'e4f9df1e0c77da099263e037bdbbcab8',
     'src/server/safety/index.js': '3c9661bd7e281b911413493982a71cce',
     'src/server/safety/invariant-guards.js': '77b40d11322c0c72630a022e0206f1dc',
@@ -662,7 +657,7 @@ try {
 
   const archDoc = fs.readFileSync(path.join(PKG, 'docs/ARCHITECTURE.md'), 'utf8')
   const pkgVerNow = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8')).version
-  for (const expectedText of ['83 个后端模块', '38 条', '93 模块', pkgVerNow, 'blocker-bar', 'markdown']) {
+  for (const expectedText of ['83 个后端模块', '38 条', '154 模块', pkgVerNow, 'blocker-bar', 'markdown']) {
     assert.ok(archDoc.includes(expectedText), `Q5 docs/ARCHITECTURE.md missing synced fact: ${expectedText}`)
   }
 

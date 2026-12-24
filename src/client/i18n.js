@@ -298,8 +298,8 @@ export function presetList() {
       id: 'away',
       icon: '',
       title: bi('离桌托管', 'Away Mode'),
-      tag: bi('L3 自主 · 自动托管 · 30次/300K 上限', 'L3 · Managed · Budget Cap'),
-      desc: bi('离桌期间持续跟进，80% 自动压缩，达到 30 次或 300K Token 自动停止并提醒。', 'Monitors continuously, compacts at 80%, stops after 30 calls/300K tokens.'),
+      tag: bi('L3 自主 · 自动托管 · 默认不限额度', 'L3 · Managed · Unlimited'),
+      desc: bi('离桌期间持续跟进，80% 自动压缩，默认不限次数与额度；遇硬阻塞或空闲超时时暂停提醒。', 'Monitors continuously, compacts at 80%, unlimited by default; pauses on blockers or idle timeout.'),
     },
   ]
 }

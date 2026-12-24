@@ -50,7 +50,7 @@ try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'))
   const schemaMod = await import(modUrl('src/server/board/board-schema.js'))
   const constMod = await import(modUrl('src/client/constants.js'))
-  const supportedBuilds = ['2.5.0', '2.6.0', '3.0.0', '3.0.1-rc1', '3.1.0', '3.2.0', '3.3.0', '3.4.0']
+  const supportedBuilds = ['2.5.0', '2.6.0', '3.0.0', '3.0.1-rc1', '3.1.0', '3.2.0', '3.3.0', '3.4.0', '4.0.0']
   assert.ok(supportedBuilds.includes(pkgJson.version), 'P1 package.json must be one of ' + supportedBuilds.join(', '))
   assert.equal(schemaMod.BACKEND_BUILD, pkgJson.version, 'P1 BACKEND_BUILD must match package.json')
   assert.equal(constMod.EXPECTED_BACKEND_BUILD, pkgJson.version, 'P1 EXPECTED_BACKEND_BUILD must match package.json')

@@ -120,8 +120,8 @@ export function createBoardActions(deps) {
     if (str(args.scope, '') === 'shared') return true
     if (action === 'settings.set') return true
     if (!str(args.session, '') && action.startsWith('bounds.')) return true
-    // note.write only becomes machine-wide when it claims to pin.
-    return action === 'note.write' && asBool(args.pinned) === true
+    // note.write stays in the caller's session board unless scope:"shared" is passed (or no session exists).
+    return !str(args.session, '') && action === 'note.write' && asBool(args.pinned) === true
   }
 
   /** Check whether Strong Intervention (`主动强介入`) is active and locks `board.objective` for a session tree. */
@@ -395,13 +395,13 @@ export function createBoardActions(deps) {
         pushLog(board, '已将本会话全部任务重置为待推进（共 ' + board.tasks.length + ' 项）', by, session)
       } else {
         board.tasks = []
-        if (asBool(args.alsoResetPlan) === true) {
+        if (asBool(args.alsoResetPlan) === true || asBool(args.resetPlan) === true) {
           board.plan = []
           board.cursor = { at: nowMs(), step: '', next: '', blocked: '', by, session }
         }
         pushLog(board, '已重设清空本会话任务列表（原 ' + hadCount + ' 项）', by, session)
       }
-      return { ok: true, clearedTasks: hadCount, mode, board: saveBoard(board, file) }
+      return { ok: true, clearedTasks: hadCount, removedCount: hadCount, mode, board: saveBoard(board, file) }
     }
 
     if (action === 'task.add') {
@@ -418,11 +418,13 @@ export function createBoardActions(deps) {
       const targetPlanStepIdVal = args.targetPlanStepId !== undefined
         ? resolveStepRef(args.targetPlanStepId, '')
         : ''
+      const initStatus = STATUSES.includes(args.status) ? args.status : 'todo'
+      const addTs = nowMs()
       const task = normalizeTask({
         id: str(args.id, '') ? str(args.id, '').slice(0, 64) : newId('t'),
         title: clipInto(clips, 'task.title', title, CAP_TASK_TITLE),
         note: clipInto(clips, 'task.note', str(args.note, ''), CAP_TASK_NOTE),
-        status: STATUSES.includes(args.status) ? args.status : 'todo',
+        status: initStatus,
         priority: PRIORITIES.includes(args.priority) ? args.priority : 'normal',
         owner: ownerVal,
         subagent: str(args.subagent || args.target, ''),
@@ -437,8 +439,10 @@ export function createBoardActions(deps) {
         planStepId: planStepIdVal,
         targetPlanStepId: targetPlanStepIdVal,
         assumptions: str(args.assumption, '') ? [{ text: str(args.assumption, '').slice(0, CAP_ASSUMPTION), verified: false, verifiedAt: 0, note: '' }] : [],
-        createdAt: nowMs(),
-        updatedAt: nowMs(),
+        createdAt: addTs,
+        startedAt: initStatus === 'doing' ? addTs : 0,
+        completedAt: initStatus === 'done' ? addTs : 0,
+        updatedAt: addTs,
       })
       const writeScopeConflicts = task.status === 'doing' && Array.isArray(task.writeScopes) && task.writeScopes.length > 0
         ? detectWriteScopeConflicts(task, board.tasks)
@@ -648,7 +652,9 @@ export function createBoardActions(deps) {
         task.owner = str(args.owner, by)
         task.session = session || task.session
         task.status = 'doing'
-        task.updatedAt = nowMs()
+        const claimTs = nowMs()
+        if (!task.startedAt) task.startedAt = claimTs
+        task.updatedAt = claimTs
         pushLog(board, '接手任务：' + task.title, by, session)
         return { ok: true, task, board: saveBoard(board, file) }
       }
@@ -694,7 +700,10 @@ export function createBoardActions(deps) {
       const prevStatus = task.status
       if (STATUSES.includes(args.status)) task.status = args.status
       if (PRIORITIES.includes(args.priority)) task.priority = args.priority
-      task.updatedAt = nowMs()
+      const updTs = nowMs()
+      if (prevStatus !== 'doing' && task.status === 'doing' && !task.startedAt) task.startedAt = updTs
+      if (prevStatus !== 'done' && task.status === 'done') task.completedAt = updTs
+      task.updatedAt = updTs
       const writeScopeConflicts = task.status === 'doing' && Array.isArray(task.writeScopes) && task.writeScopes.length > 0
         ? detectWriteScopeConflicts(task, board.tasks)
         : []
@@ -1384,10 +1393,9 @@ export function createBoardActions(deps) {
     }
 
     if (action === 'note.pin') {
-      // Pinning is the one operation that crosses the per-Session boundary on
-      // behalf of the agent: a lesson learned here must survive into a session
-      // that never sees this board. So pin writes the note into THIS board and
-      // copies it, tagged `anchor`, onto the shared board the digest reads.
+      // Anchors stay session-scoped by default so one project's pinned note never
+      // leaks into unrelated new sessions. Explicit `scope: "shared"` (or no session)
+      // still promotes it onto the shared board.
       const id = str(args.noteId !== undefined ? args.noteId : args.id, '')
       const note = id
         ? board.notes.find(item => item.id === id)
@@ -1397,29 +1405,29 @@ export function createBoardActions(deps) {
       note.tags = tags
       note.updatedAt = nowMs()
       note.pinned = true
-      const sharedFile = boardFile()
-      const copy = { ...note, id: note.id, tags, pinned: true, session: session || note.session || '' }
-      withBoardLock(sharedFile, () => {
-        const sharedBoard = loadBoard(sharedFile)
-        const same = sharedBoard.notes.find(item => item.title === copy.title)
-        if (same) {
-          same.body = copy.body
-          same.tags = copy.tags
-          same.pinned = true
-          same.updatedAt = nowMs()
-          same.by = by
-          same.session = copy.session
-        } else {
-          sharedBoard.notes.unshift(normalizeNote(copy))
-        }
-        // Anchor notes are what a fresh Session actually reads, so the count is
-        // capped. note.pin and a pinned note.write both add anchors, so both run
-        // the same eviction here instead of each carrying half of the rule.
-        sharedBoard.notes = enforceAnchorCap(sharedBoard.notes)
-        pushLog(sharedBoard, '锚点笔记：' + String(note.title).slice(0, 60), by, session)
-        saveBoard(sharedBoard, sharedFile)
-      })
-      pushLog(board, '笔记已钉为锚点（下一会话可见）：' + String(note.title).slice(0, 60), by, session)
+      const promoteShared = !session || str(args.scope, '') === 'shared'
+      if (promoteShared) {
+        const sharedFile = boardFile()
+        const copy = { ...note, id: note.id, tags, pinned: true, session: session || note.session || '' }
+        withBoardLock(sharedFile, () => {
+          const sharedBoard = loadBoard(sharedFile)
+          const same = sharedBoard.notes.find(item => item.title === copy.title)
+          if (same) {
+            same.body = copy.body
+            same.tags = copy.tags
+            same.pinned = true
+            same.updatedAt = nowMs()
+            same.by = by
+            same.session = copy.session
+          } else {
+            sharedBoard.notes.unshift(normalizeNote(copy))
+          }
+          sharedBoard.notes = enforceAnchorCap(sharedBoard.notes)
+          pushLog(sharedBoard, '锚点笔记：' + String(note.title).slice(0, 60), by, session)
+          saveBoard(sharedBoard, sharedFile)
+        })
+      }
+      pushLog(board, (promoteShared ? '笔记已钉为全局锚点：' : '笔记已钉为本会话锚点：') + String(note.title).slice(0, 60), by, session)
       return { ok: true, note, board: saveBoard(board, file) }
     }
 

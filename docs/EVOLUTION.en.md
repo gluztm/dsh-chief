@@ -8,13 +8,13 @@ If you check `dsh-chief`'s CSS classes, almost all of them start with `dnb-`. On
 
 `dnb` stands for **DSH Notebook**.
 
-What now runs as **83 backend modules (9 in `safety/`) + 93 frontend modules + 38 same-origin loopback routes**—handling Simple/Expert dual-track UI, cross-chat Task Lines (`Continue in New Chat`), Open STT 5+1 routing & separate wake lane, DIY Workshop with video wallpapers, 6-channel mobile pager, five fixed-order themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the 15-event satellite extension bus with frozen public contracts, L0 standalone advisor consultations, trustworthy memory evolution (`M-1`–`M-5`) with light SOP distillation, and a positive-allowlist pre-execute safety gate—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
+What now runs as **120 backend modules (9 in `safety/`) + 154 frontend modules + 38 same-origin loopback routes**—handling full-page Simple / sidebar Expert dual-track UI, auto-chat creation and deliverable workbench, compass visual identity, Obsidian Prism-grade restrained optical wave field, cross-chat Task Lines (`Continue in New Chat`), Waiting Center and 4-node delegation receipts, Open STT 5+1 routing & separate wake lane, DIY Workshop with video wallpapers, 6-channel mobile pager, five fixed-order themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the 15-event satellite extension bus with frozen public contracts, L0 standalone advisor consultations, trustworthy memory evolution (`M-1`–`M-5`) with light SOP distillation, and a positive-allowlist pre-execute safety gate—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
 
-From `v1.0.0` on November 14, 2026 through `v3.2.0` on December 17, 2026 (34 days, 18 stages of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
+From `v1.0.0` on November 14, 2026 through `v4.0.0` on December 23, 2026 (40 days, 21 stages of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
 
 ---
 
-## Architecture Evolution (`v1.0` → `v3.2`)
+## Architecture Evolution (`v1.0` → `v4.0`)
 
 <div align="center">
   <img src="../assets/evolution-roadmap-en.gif?v=3.0.0" alt="dsh-chief architecture evolution animation" width="900" />
@@ -41,8 +41,11 @@ flowchart TD
   S16["Stage 16 · v3.0.0\nSimple/Expert Dual UI · Task Line Handoff (ADR-08) · Open STT 5+1 (ADR-09)\nFrozen Public DIY Contracts (docs/contracts) · Guard-Wall Card Overhaul · 76 + 92 + 38 API"]
   S17["Stage 17 · v3.1.0\nCross-Window Single-Reply & Receipts · H1-H7 Hardening (Mutation Audit/Provenance/3-Pool Budget)\nDSH 0.3.0-rc.2 Lazy Compaction Loader · Global 3-State Star · 79 + 93"]
   S18["Stage 18 · v3.2.0\nTrustworthy Memory M-1~M-5 (Truth/Index Split/Soft Archive/Dream 3.0/Light SOP/Fix 60-Cap)\n7-Round Red-Team Positive Shell Allowlist · Explicit SECURITY.md Boundaries · 83 + 93 + 38 API"]
+  S19["Stage 19 · v3.3.0\nRead-Only Host Monitor ctx.jobs / agentTeams · Tighter-Only .dsh-chief.json Policy\nCollab Guardrails · Dual-Model Routing & Receipt Ledger"]
+  S20["Stage 20 · v3.4.0\nWaiting Center & 4-Node Delegation Receipt State Machine\n6 Hard Invariants · Explicit Restart Reconciliation (unknown)"]
+  S21["Stage 21 · v4.0.0\nSimple Full-Page / Expert Sidebar Dual Track · Compass Identity · iOS Wave Voice & Fuzzy Wake\nAuto-Create Chat & Deliverable Workbench · 120 Server + 154 Client · Full Gates Green"]
 
-  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15 --> S16 --> S17 --> S18
+  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15 --> S16 --> S17 --> S18 --> S19 --> S20 --> S21
 ```
 
 ### Size and Focus by Stage
@@ -297,14 +300,14 @@ flowchart TB
     C1 --> C2 --> C3 --> C4
   end
 
-  Early -.->|"34 days · 18 stages to v3.2.0"| Current
+  Early -.->|"40 days · 21 stages to v4.0.0"| Current
 ```
 
 ---
 
-## Four Lessons From This Month
+## Four Lessons From This Journey
 
-Looking back across the evolution from `v1.0` to `v3.0`, four engineering principles still hold everything together:
+Looking back across the evolution from `v1.0` to `v4.0`, four engineering principles still hold everything together:
 
 1. **Memory is there to save prompt tokens, not stuff every turn.**  
    Whether via the `2,400`-token Cognitive Desktop + BM25/`[[WikiLink]]` pulls, zero-byte `@lead` isolation for Global/Project Memory, Voice Notes, and Pipe B satellites, or KV-safe Cold-Resume pruning, keep main chat context clean.
@@ -313,17 +316,18 @@ Looking back across the evolution from `v1.0` to `v3.0`, four engineering princi
    Starting read-only at `L0`, gating dispatch behind real L0–L3 approvals, and enforcing the 9-module `tools/pre-execute` kernel stop accidents without trapping normal workflows.
 
 3. **Keep teams audible and reachable even when you step away.**  
-   Visual beam flow, zero-token `liveToolActivity`, unified blocker queues, hard spend breakers, speaker-out alerts, and 6-channel mobile pagers keep long runs observable at and away from your desk.
+   Visual beam flow, zero-token `liveToolActivity`, unified blocker queues, 4-node Waiting Center receipts, hard spend breakers, speaker-out alerts, and 6-channel mobile pagers keep long runs observable at and away from your desk.
 
 4. **Stay quiet when not asked.**  
-   Zero idle background LLM calls, untouched unactivated chats, zero host chat DOM hacking, and preserved KV prefix caches—invisible until needed.
+   Zero idle background LLM calls, untouched unactivated chats, zero host chat DOM hacking, preserved KV prefix caches, and calm bottom-aurora wave retreat in active chats—invisible until needed.
 
 ---
 
-## Current Sealed Milestone (`v3.2.0`) & Next Steps
+## Current Sealed Milestone (`v4.0.0` Release-Ready)
 
-`v3.1.0` remains the current public release, while `v3.2.0` has completed local sealing, full CI/E2E gates, 7 cross-audit rounds, and local desktop deployment for live soak testing:
+`v4.0.0` has completed Simple/Expert dual-track polish, headless video QA, and full 51/51 gate verification in Live and is ready for release (no `git commit`, `git push`, or `npm publish` yet):
 
-- **Trustworthy Memory & Light SOP (`M-1` – `M-5`)**: Ships truth/index separation, soft de-indexing, multi-signal fusion + MMR deduplication, source authority tiers with lifecycle decay, Dream 3.0 atomic rollback, light `slot: sop:*` SOP distillation, cross-window `advisoryHint` reuse (strictly keeping human approval dialogs), zero-key local Ollama vectors, composer draft box, and the 60-item list truncation fix.
-- **Static Allowlist Freeze (`SECURITY.md`)**: Closes redline mis-extraction, full-payload scan gaps, cross-shell quote splitting, and Windows NTFS trailing dot/space path aliases, then freezes the static analyzer and explicitly documents host/OS sandbox boundaries in `SECURITY.md`.
-- **Next (`v3.3.0`)**: Lightweight subscription to native DSH `ctx.jobs` lifecycle events (0 raw log pollution, `idle-guard` coordination, on-demand `job.follow`/`job.kill`), multi-agent review round breakers, digest echo-suppression fixes, and slimmer out-of-the-box defaults.
+- **Dual-Track Experience & Deliverable Workbench**: Simple mode defaults to full-page with auto-chat creation on Enter, instant reset-to-startpage, clean deliverable links, explicit intermediate-artifact cleanup toggle, and full-width model picker; Expert mode defaults to sidebar with live multi-panel topology (`154` client / `120` server modules).
+- **Classic iOS Wave Voice & Fuzzy Wake Word**: Splits composer voice controls into direct Dictate and Voice Mode buttons, replaces the enclosed legacy orb room with a 5-layer silk wave frosted overlay (`voice-stage.js`) + reusable anytime Voice Settings (`voice-quick-settings.js`), and adds a zero-dependency full-Unicode Chinese & English fuzzy phonetic wake-word engine (`voice-phonetics.js`).
+- **Compass Identity, Daylight Optical Waves & Holiday Edition**: `compass.js` unifies 5-theme brand compass icons with auto-hiding 4px scrollbars; `wave-field.js` + `wave-holiday.js` fix daylight wave visibility and `glass` border bleed-through, and include a seasonal snow/snowman/sleigh overlay retiring after Jan 4.
+- **Waiting Center & Reliability Hardening (`v3.3.0` – `v4.0.0`)**: Carries forward read-only Monitor (`ctx.jobs`) / `agentTeams` fusion, tighter-only `.dsh-chief.json` policies, 4-node delegation receipts with 6 invariants, `check:types` (`errors=0`), `test:ci`, `check:e2e`, and **51/51** passing `verify-*.mjs` gates.

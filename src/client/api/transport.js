@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * src/client/api/transport.js — 底层 HTTP 通信、响应状态同步与助手工作态动效协调器
  *
@@ -24,6 +25,7 @@ let themeMigratedToServer = false
 
 /** Late-bound callbacks populated by upper API domain modules without creating import cycles. */
 export const apiBridge = {
+  adoptSession: null,
   applyArchiveHeaders: null,
   loadArchives: null,
   loadChiefView: null,
@@ -103,8 +105,8 @@ export function applySecView(viewData) {
     || (store.chiefMeta && store.chiefMeta.followModelRef)
     || ''
   const resolvedRef = (modelsObj && modelsObj.resolvedRef) || pinnedRef || followRef || ''
-  const prevMeta = store.chiefMeta || {}
-  const cfg = (viewData && viewData.config && typeof viewData.config === 'object') ? viewData.config : {}
+  const prevMeta = /** @type {Record<string, any>} */ (store.chiefMeta || {})
+  const cfg = /** @type {Record<string, any>} */ ((viewData && viewData.config && typeof viewData.config === 'object') ? viewData.config : {})
   const incomingAlerts = Array.isArray(viewData.alertEvents) ? viewData.alertEvents : (prevMeta.alertEvents || [])
   const nextNotifyEnabled = typeof cfg.notifyEnabled === 'boolean' ? cfg.notifyEnabled : (prevMeta.notifyEnabled !== false)
   const nextNotifySound = typeof cfg.notifySound === 'boolean' ? cfg.notifySound : Boolean(prevMeta.notifySound)
@@ -121,6 +123,7 @@ export function applySecView(viewData) {
           : {}),
       }
     : (prevMeta.tacticalModes || {})
+  /** @type {Record<string, any>} */
   const patchObj = {
     secView: viewData,
     uiLangPref: nextUiLang,
@@ -137,18 +140,19 @@ export function applySecView(viewData) {
       externalMemory: cfg.externalMemory !== undefined ? cfg.externalMemory : (prevMeta.externalMemory || null),
       externalMemoryStatus: viewData.externalMemoryStatus !== undefined ? viewData.externalMemoryStatus : (prevMeta.externalMemoryStatus || null),
       runMode: cfg.runMode || (cfg.stopped ? 'off' : (cfg.paceMode === 'auto' ? 'managed' : (cfg.paceMode === 'smart' ? 'patrol' : 'off'))),
-      managedIdleTimeoutMs: Number(cfg.managedIdleTimeoutMs) || prevMeta.managedIdleTimeoutMs || (15 * 60 * 1000),
+      managedIdleTimeoutMs: Number(cfg.managedIdleTimeoutMs) || prevMeta.managedIdleTimeoutMs || (60 * 60 * 1000),
       notifyEnabled: nextNotifyEnabled,
       notifySound: nextNotifySound,
       tts: cfg.tts !== undefined ? cfg.tts : (prevMeta.tts || null),
       stt: cfg.stt !== undefined ? cfg.stt : (prevMeta.stt || null),
       missionMeta: viewData.missionMeta !== undefined ? viewData.missionMeta : (prevMeta.missionMeta || null),
       receipts: viewData.receipts !== undefined ? viewData.receipts : (prevMeta.receipts || null),
+      waitingCenter: viewData.waitingCenter !== undefined ? viewData.waitingCenter : (prevMeta.waitingCenter || null),
       controlEpoch: viewData.controlEpoch !== undefined ? (Number(viewData.controlEpoch) || 1) : (Number(prevMeta.controlEpoch) || 1),
       remotePager: cfg.remotePager !== undefined ? cfg.remotePager : (prevMeta.remotePager || null),
       uiLang: nextUiLang,
-      managedBudgetMaxCalls: cfg.managedBudgetMaxCalls !== undefined ? cfg.managedBudgetMaxCalls : (prevMeta.managedBudgetMaxCalls ?? 30),
-      managedBudgetMaxTokens: cfg.managedBudgetMaxTokens !== undefined ? cfg.managedBudgetMaxTokens : (prevMeta.managedBudgetMaxTokens ?? 300000),
+      managedBudgetMaxCalls: cfg.managedBudgetMaxCalls !== undefined ? cfg.managedBudgetMaxCalls : (prevMeta.managedBudgetMaxCalls ?? 0),
+      managedBudgetMaxTokens: cfg.managedBudgetMaxTokens !== undefined ? cfg.managedBudgetMaxTokens : (prevMeta.managedBudgetMaxTokens ?? 0),
       llmLedgerSummary: viewData.llmLedger !== undefined ? viewData.llmLedger : (prevMeta.llmLedgerSummary || null),
       alertEvents: incomingAlerts,
       paceMode: cfg.paceMode || 'manual',
@@ -192,6 +196,8 @@ export function applySecView(viewData) {
       linkedPeersCount,
       activeWork: viewData.activeWork !== undefined ? viewData.activeWork : (prevMeta.activeWork || null),
       liveToolActivity: viewData.liveToolActivity !== undefined ? viewData.liveToolActivity : (prevMeta.liveToolActivity || null),
+      conclusionSummary: viewData.conclusionSummary !== undefined ? viewData.conclusionSummary : (prevMeta.conclusionSummary || null),
+      deliveredFiles: Array.isArray(viewData.deliveredFiles) ? viewData.deliveredFiles : (prevMeta.deliveredFiles || []),
       extensionsMeta: viewData.extensionsMeta !== undefined ? viewData.extensionsMeta : (prevMeta.extensionsMeta || null),
       hygieneStatus: viewData.hygieneStatus !== undefined ? viewData.hygieneStatus : (prevMeta.hygieneStatus || null),
       coldResume: viewData.coldResume !== undefined ? viewData.coldResume : (prevMeta.coldResume || null),
@@ -215,7 +221,8 @@ export function applySecView(viewData) {
   const localCustomTs = Number(localCustom && localCustom.updatedAt) || 0
   const srvCustomTs = Number(srvCustom && srvCustom.updatedAt) || 0
   const localSkinGrace = Date.now() - (runtimeRefs.localSkinChangedAt || 0) < 5000
-  if (!localSkinGrace) {
+  const diyEditing = Boolean(store.customThemeModalOpen || store.diyPreviewCustom)
+  if (!localSkinGrace && !diyEditing) {
     if (srvCustom && (srvCustomTs > localCustomTs || localCustomTs === 0)) {
       saveCustomSkin(srvCustom, { activate: false, syncServer: false })
     }
@@ -246,22 +253,59 @@ export function applySecView(viewData) {
 }
 
 
+export function callChiefAction(sessionId, quickAction, payload = {}) {
+  return call('chief/ask', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      session: String(sessionId || ''),
+      quickAction: String(quickAction || ''),
+      ...(payload && typeof payload === 'object' ? payload : {}),
+    }),
+  })
+}
+
 const viewPolls = { snapshot: { issued: 0, applied: 0 }, 'chief/view': { issued: 0, applied: 0 } }
+function bumpViewPolls() {
+  viewPolls.snapshot.applied = Math.max(viewPolls.snapshot.applied, viewPolls.snapshot.issued + 1)
+  viewPolls['chief/view'].applied = Math.max(viewPolls['chief/view'].applied, viewPolls['chief/view'].issued + 1)
+}
 
 export async function call(path, init) {
   const cleanPath = String(path || '').split('?')[0]
   const reqSessionId = extractRequestSessionId(path, init)
   const reqEpoch = Number(store.sessionEpoch || 0)
-  const isPollPath = Object.hasOwn(viewPolls, cleanPath) && (cleanPath === 'chief/view' || !init?.method || init.method === 'GET')
+  const methodUpper = String((init && init.method) || 'GET').toUpperCase()
+  const isPollPath = Object.hasOwn(viewPolls, cleanPath) && (cleanPath === 'chief/view' || methodUpper === 'GET')
   const poll = isPollPath ? viewPolls[cleanPath] : null
   const sequence = poll ? ++poll.issued : 0
-  const response = await fetch(API + '/' + path, {
-    cache: 'no-store',
-    credentials: 'same-origin',
-    ...init,
-    headers: { accept: 'application/json', ...(init && init.headers ? init.headers : {}) },
-  })
-  const text = await response.text()
+  const { timeoutMs: rawTimeoutMs, ...fetchInit } = init || {}
+  const timeoutMs = Number(rawTimeoutMs) > 0 ? Math.round(Number(rawTimeoutMs)) : 0
+  const useAbort = timeoutMs > 0 && !fetchInit.signal && typeof AbortController === 'function'
+  const abortCtrl = useAbort ? new AbortController() : null
+  const abortTimer = abortCtrl ? setTimeout(() => { try { abortCtrl.abort() } catch {} }, timeoutMs) : null
+  let response
+  let text = ''
+  try {
+    response = await fetch(API + '/' + path, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      ...fetchInit,
+      ...(abortCtrl ? { signal: abortCtrl.signal } : {}),
+      headers: { accept: 'application/json', ...(fetchInit.headers ? fetchInit.headers : {}) },
+    })
+    text = await response.text()
+  } catch (err) {
+    if (abortCtrl && abortCtrl.signal.aborted) {
+      const tErr = /** @type {Error & { status?: number, code?: string }} */ (new Error('请求超时，请确认 DSH 后台服务响应正常或重试'))
+      tErr.status = 408
+      tErr.code = 'ETIMEDOUT'
+      throw tErr
+    }
+    throw err
+  } finally {
+    if (abortTimer) clearTimeout(abortTimer)
+  }
   let value = null
   try {
     value = text ? JSON.parse(text) : null
@@ -274,7 +318,7 @@ export async function call(path, init) {
   if ((!sessionMatches || !epochMatches) && (cleanPath === 'snapshot' || cleanPath === 'chief/view')) {
     if (!epochMatches) return null
     if (!response.ok || (value && value.ok === false)) {
-      const err = new Error((value && value.error) || ('HTTP ' + response.status))
+      const err = /** @type {Error & { status?: number, payload?: any }} */ (new Error((value && value.error) || ('HTTP ' + response.status)))
       err.status = response.status
       err.payload = value
       throw err
@@ -283,7 +327,7 @@ export async function call(path, init) {
   }
   if (!epochMatches) {
     if (!response.ok || (value && value.ok === false)) {
-      const err = new Error((value && value.error) || ('HTTP ' + response.status))
+      const err = /** @type {Error & { status?: number, payload?: any }} */ (new Error((value && value.error) || ('HTTP ' + response.status)))
       err.status = response.status
       err.payload = value
       throw err
@@ -293,6 +337,8 @@ export async function call(path, init) {
   if (poll && response.ok && value && value.ok !== false) {
     if (sequence < poll.applied) return null
     poll.applied = sequence
+  } else if (!isPollPath && methodUpper !== 'GET' && response.ok && value && value.ok !== false) {
+    bumpViewPolls()
   }
   if (sessionMatches && value && value.board) patch({ board: value.board })
   if (sessionMatches && value && Array.isArray(value.subagents)) patch({ subagents: value.subagents })
@@ -302,8 +348,36 @@ export async function call(path, init) {
   if (sessionMatches && value && (value.chiefMeta || value.hostCompat)) {
     const patchObj = {}
     if (value.chiefMeta) {
-      const prevMeta = store.chiefMeta || {}
-      const nextChiefMeta = { ...prevMeta, ...value.chiefMeta }
+      const prevMeta = /** @type {Record<string, any>} */ (store.chiefMeta || {})
+      const secViewNow = store.secView && typeof store.secView === 'object' ? store.secView : null
+      const hasAuthoritativeSecConclusion = cleanPath === 'snapshot'
+        && Boolean(secViewNow && Object.prototype.hasOwnProperty.call(secViewNow, 'conclusionSummary'))
+      const keepPrevRuntimeGuard = cleanPath === 'snapshot'
+        && Boolean(
+          secViewNow
+          && secViewNow.runtimeGuard
+          && typeof secViewNow.runtimeGuard === 'object'
+          && value.chiefMeta.runtimeGuard
+          && value.chiefMeta.runtimeGuard.circuitBroken
+          && !secViewNow.runtimeGuard.circuitBroken
+          && value.chiefMeta.runtimeGuard.circuitKind !== 'hazard',
+        )
+      const keepPrevLiveAct = cleanPath === 'snapshot'
+        && Boolean(
+          prevMeta.liveToolActivity
+          && value.chiefMeta.liveToolActivity
+          && (Number(prevMeta.liveToolActivity.updatedAt) || 0) > (Number(value.chiefMeta.liveToolActivity.updatedAt) || 0),
+        )
+      const keepPrevWaiting = cleanPath === 'snapshot'
+        && Boolean(secViewNow && secViewNow.waitingCenter && !value.chiefMeta.waitingCenter)
+      const nextChiefMeta = {
+        ...prevMeta,
+        ...value.chiefMeta,
+        ...(hasAuthoritativeSecConclusion ? { conclusionSummary: prevMeta.conclusionSummary ?? null } : {}),
+        ...(keepPrevRuntimeGuard ? { runtimeGuard: prevMeta.runtimeGuard } : {}),
+        ...(keepPrevLiveAct ? { liveToolActivity: prevMeta.liveToolActivity } : {}),
+        ...(keepPrevWaiting ? { waitingCenter: prevMeta.waitingCenter } : {}),
+      }
       if (typeof nextChiefMeta.uiLang === 'string' && nextChiefMeta.uiLang && (nextChiefMeta.uiLang !== 'auto' || (prevMeta.uiLang && prevMeta.uiLang !== 'auto'))) {
         setRuntimeUiLang(nextChiefMeta.uiLang)
         patchObj.uiLangPref = nextChiefMeta.uiLang
@@ -368,7 +442,7 @@ export async function call(path, init) {
   if (sessionMatches && value && value.archives && Array.isArray(value.archives.items) && apiBridge.applyArchiveHeaders) apiBridge.applyArchiveHeaders(value.archives)
   if (sessionMatches && value.view) applySecView(value.view)
   if (!response.ok || (value && value.ok === false)) {
-    const err = new Error((value && value.error) || ('HTTP ' + response.status))
+    const err = /** @type {Error & { status?: number, payload?: any }} */ (new Error((value && value.error) || ('HTTP ' + response.status)))
     err.status = response.status
     err.payload = value
     throw err
@@ -465,15 +539,20 @@ export function resolveChiefSuggestionWorkFx(suggestions = []) {
   }
 }
 
+/**
+ * @param {Record<string, any>} [fxSpec]
+ * @param {() => Promise<any>} [fn]
+ */
 export async function withChiefWorkFx(fxSpec = {}, fn) {
-  const spec = fxSpec && typeof fxSpec === 'object' ? fxSpec : {}
+  const spec = /** @type {Record<string, any>} */ (fxSpec && typeof fxSpec === 'object' ? fxSpec : {})
   const token = 'fx-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)
   const targetTab = spec.tab || store.tab || 'chief'
   const minMs = Number(spec.minMs) || 0
   const startedAt = Date.now()
+  const isSimpleUi = store.uiExperienceMode === 'simple' && !store.classicSimple
   patch({
-    ...(spec.tab ? { tab: spec.tab } : {}),
-    ...(spec.boundSubTab ? { boundSubTab: spec.boundSubTab } : {}),
+    ...(!isSimpleUi && spec.tab ? { tab: spec.tab } : {}),
+    ...(!isSimpleUi && spec.boundSubTab ? { boundSubTab: spec.boundSubTab } : {}),
     chiefWorkFx: {
       token,
       tone: spec.tone || 'neon',

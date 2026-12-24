@@ -13,6 +13,22 @@
   "name": "钴蓝夜航",
   "baseTheme": "glass",
   "updatedAt": 1765369000000,
+  "accentHex": "#38bdf8",
+  "secondaryHex": "#4ade80",
+  "warmHex": "#f59e0b",
+  "bgTintHex": "#0f172a",
+  "radius": "round",
+  "ambientGlow": true,
+  "stage": {
+    "baseLayout": "glass",
+    "atmosphere": "aurora",
+    "motionStyle": "pulse",
+    "tempoSec": 2.2,
+    "surfaceOpacity": 0.78,
+    "cardBlur": 14,
+    "topoEdgeStyle": "glow",
+    "topologyAccent": "spectrum"
+  },
   "tokens": {
     "accent": "#38bdf8",
     "surface": "rgba(15, 23, 42, 0.78)",
@@ -23,6 +39,8 @@
   }
 }
 ```
+
+> **精简大屏扩展 (`stage`) 与动态壁纸说明**：`custom-skin-v1` 额外支持声明式 `stage` 对象（严格白名单键：`baseLayout`、`atmosphere`、`motionStyle`、`tempoSec`、`surfaceOpacity`、`cardBlur`、`topoEdgeStyle`、`topologyAccent`）、安全渐变 `bgGradient`，以及托管于 GitHub 的静态/视频壁纸（`bgImageUrl` + `bgMediaType: "image" | "video"`）。客户端自动将其编译为 `--c4-*` 精简大屏令牌与背景氛围，无需也不允许任何自定义 JS 或任意注入 CSS。
 
 ## 2. `chief-pet-pack/v1`（桌宠 / 精灵挂件包）
 

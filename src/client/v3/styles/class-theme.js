@@ -95,11 +95,11 @@ export const CSS_CUI_CLASS = `
     --dnb-canvas-float-border: rgba(255, 255, 255, 0.14);
     --dnb-canvas-float-text: #ECEEF2;
     --dnb-canvas-3d-bg: radial-gradient(circle at 50% 48%, #070b14 0%, #03050a 64%, #010205 100%);
-    background: var(--cui-panel) !important;
-    background-image: none !important;
+    background: var(--cui-panel);
+    background-image: none;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    box-shadow: ${CUI_CLASS_DARK.shadow} !important;
+    box-shadow: ${CUI_CLASS_DARK.shadow};
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="class"] {
     --cui-rail: ${CUI_CLASS_LIGHT.rail};
@@ -175,16 +175,16 @@ export const CSS_CUI_CLASS = `
     --dnb-canvas-float-border: rgba(15, 23, 42, 0.14);
     --dnb-canvas-float-text: #1E2430;
     --dnb-canvas-3d-bg: radial-gradient(circle at 50% 48%, #070b14 0%, #03050a 64%, #010205 100%);
-    background: var(--cui-panel) !important;
-    background-image: none !important;
+    background: var(--cui-panel);
+    background-image: none;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    box-shadow: ${CUI_CLASS_LIGHT.shadow} !important;
+    box-shadow: ${CUI_CLASS_LIGHT.shadow};
   }
 
   /* Shell E: Class Segmented Topbar (no left icon rail, crisp segmented tabs & attached footer bar) */
   .cui-cls-shell {
-    flex-direction: column !important;
+    flex-direction: column;
     background: var(--cui-panel);
   }
   .cui-cls-header {
@@ -408,9 +408,9 @@ export const CSS_CUI_CLASS = `
   }
   .cui-cls-composer-shell .dnb-composer,
   .cui-cls-composer-shell .dnb-sec-bar {
-    background: var(--cui-card) !important;
-    border-top: 1px solid var(--cui-border) !important;
-    padding: 8px calc(12px + var(--dnb-safe-right, 0px)) 10px 12px !important;
+    background: var(--cui-card);
+    border-top: 1px solid var(--cui-border);
+    padding: 8px calc(12px + var(--dnb-safe-right, 0px)) 10px 12px;
   }
   [data-cui-theme="class"] .cui-card {
     box-shadow: none;
@@ -490,11 +490,11 @@ export const CSS_CUI_CLASS = `
     --dnb-canvas-float-border: rgba(122, 170, 240, 0.30);
     --dnb-canvas-float-text: #EAF2FC;
     --dnb-canvas-3d-bg: radial-gradient(circle at 50% 48%, #070b14 0%, #03050a 64%, #010205 100%);
-    background: var(--cui-panel) !important;
+    background: var(--cui-panel);
   }
   .dnb-panel.cui-v3-host[data-cui-theme="glass"][data-dnb-skin="tide"] {
     --dnb-canvas-bg: rgba(8, 17, 30, 0.78);
-    background: radial-gradient(58% 46% at 18% 6%, rgba(122, 170, 240, 0.16), transparent 68%), radial-gradient(48% 42% at 86% 14%, rgba(53, 201, 139, 0.08), transparent 62%), linear-gradient(165deg, #0D1725 0%, #0B1420 55%, #070E18 100%) !important;
+    background: radial-gradient(58% 46% at 18% 6%, rgba(122, 170, 240, 0.16), transparent 68%), radial-gradient(48% 42% at 86% 14%, rgba(53, 201, 139, 0.08), transparent 62%), linear-gradient(165deg, #0D1725 0%, #0B1420 55%, #070E18 100%);
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme][data-dnb-skin="tide"] {
     --cui-rail: #D4E4F7;
@@ -567,11 +567,11 @@ export const CSS_CUI_CLASS = `
     --dnb-canvas-float-border: rgba(36, 88, 182, 0.24);
     --dnb-canvas-float-text: #0F1E30;
     --dnb-canvas-3d-bg: radial-gradient(circle at 50% 48%, #070b14 0%, #03050a 64%, #010205 100%);
-    background: var(--cui-panel) !important;
+    background: var(--cui-panel);
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme="glass"][data-dnb-skin="tide"] {
     --dnb-canvas-bg: rgba(220, 235, 251, 0.84);
-    background: radial-gradient(58% 46% at 18% 6%, rgba(36, 88, 182, 0.12), transparent 68%), radial-gradient(48% 42% at 86% 14%, rgba(26, 148, 100, 0.08), transparent 62%), linear-gradient(165deg, #E5F0FC 0%, #D9E9FA 55%, #CEE2F8 100%) !important;
+    background: radial-gradient(58% 46% at 18% 6%, rgba(36, 88, 182, 0.12), transparent 68%), radial-gradient(48% 42% at 86% 14%, rgba(26, 148, 100, 0.08), transparent 62%), linear-gradient(165deg, #E5F0FC 0%, #D9E9FA 55%, #CEE2F8 100%);
   }
 
   /* Custom DIY dynamic palette & wallpaper bridge preserving active 5-theme layout (zero var cycles) */
@@ -654,8 +654,8 @@ export const CSS_CUI_CLASS = `
     --dnb-canvas-float-border: var(--dnb-custom-canvas-float-border, var(--cui-border-strong));
     --dnb-canvas-float-text: var(--cui-text);
     --dnb-canvas-3d-bg: var(--dnb-custom-canvas-3d-bg);
-    background-color: var(--cui-panel) !important;
-    background-image: var(--cui-diy-ambient, none) !important;
+    background-color: var(--cui-panel);
+    background-image: var(--cui-diy-ambient, none);
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-theme][data-dnb-skin="custom"] {
     --cui-panel: var(--cui-diy-panel, #dfe3ef);
@@ -736,15 +736,18 @@ export const CSS_CUI_CLASS = `
     --dnb-canvas-float-border: var(--dnb-custom-canvas-float-border, var(--cui-border-strong));
     --dnb-canvas-float-text: var(--cui-text);
     --dnb-canvas-3d-bg: var(--dnb-custom-canvas-3d-bg);
-    background-color: var(--cui-panel) !important;
-    background-image: var(--cui-diy-ambient, none) !important;
+    background-color: var(--cui-panel);
+    background-image: var(--cui-diy-ambient, none);
   }
 
   /* Keep wallpaper ::before layer visible across all 5 layouts during custom DIY */
   .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-root,
   .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-main,
   .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-cls-shell,
+  .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-cls-composer-bar,
   .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-cdx-shell,
+  .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-slim-bar,
+  .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-blocker-bar,
   .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-ed-shell,
   .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-ed-header,
   .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-ed-composer-wrap,
@@ -762,7 +765,7 @@ export const CSS_CUI_CLASS = `
   .cui-cdx-composer-dock:has(.dnb-menu),
   .dnb-sec-bar:has(.dnb-menu) {
     position: relative;
-    z-index: 60 !important;
+    z-index: 60;
   }
   .dnb-panel.cui-v3-host[data-dnb-skin="tide"] .cui-ed-seg .cui-seg-btn[data-active="1"],
   .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-ed-seg .cui-seg-btn[data-active="1"] {
@@ -794,14 +797,14 @@ export const CSS_CUI_CLASS = `
     --dnb-canvas-surface-alpha: 0.78;
     --dnb-canvas-bg: rgb(16 22 42 / min(.76, calc(var(--dsh-skin-bubble-alpha, .54) * .72)));
     isolation: isolate;
-    background: transparent !important;
+    background: transparent;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"].dnb-main:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) {
     position: relative;
     isolation: isolate;
-    background: transparent !important;
+    background: transparent;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
@@ -840,7 +843,7 @@ export const CSS_CUI_CLASS = `
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-cls-shell,
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-shell,
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-composer-wrap {
-    background: transparent !important;
+    background: transparent;
   }
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-rail,
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-topbar,
@@ -848,12 +851,12 @@ export const CSS_CUI_CLASS = `
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-cls-header,
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-slim-bar,
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-cls-composer-bar {
-    background: rgb(16 22 42 / min(.76, calc(var(--dsh-skin-bubble-alpha, .54) * .72))) !important;
+    background: rgb(16 22 42 / min(.76, calc(var(--dsh-skin-bubble-alpha, .54) * .72)));
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-header {
-    background: rgb(32 29 27 / min(.78, calc(var(--dsh-skin-bubble-alpha, .54) * .74))) !important;
+    background: rgb(32 29 27 / min(.78, calc(var(--dsh-skin-bubble-alpha, .54) * .74)));
   }
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-card,
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-kpi-card,
@@ -863,7 +866,7 @@ export const CSS_CUI_CLASS = `
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-profile-card,
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-mem-profile-card,
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-doc-ribbon {
-    background: rgb(20 27 48 / min(.82, calc(var(--dsh-skin-bubble-alpha, .54) * .84))) !important;
+    background: rgb(20 27 48 / min(.82, calc(var(--dsh-skin-bubble-alpha, .54) * .84)));
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
@@ -874,12 +877,12 @@ export const CSS_CUI_CLASS = `
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-mem-profile-card,
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-doc-ribbon,
   .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .dnb-acc-card {
-    background: rgb(38 35 32 / min(.82, calc(var(--dsh-skin-bubble-alpha, .54) * .86))) !important;
+    background: rgb(38 35 32 / min(.82, calc(var(--dsh-skin-bubble-alpha, .54) * .86)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) {
     --dnb-canvas-surface-alpha: 0.80;
     --dnb-canvas-bg: rgb(232 238 248 / min(.82, calc(var(--dsh-skin-bubble-alpha, .58) * .86)));
-    background: transparent !important;
+    background: transparent;
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"])::before {
     background: rgb(236 241 248 / min(.82, calc(var(--dsh-skin-bubble-alpha, .58) * .82)));
@@ -887,67 +890,67 @@ export const CSS_CUI_CLASS = `
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) {
     --dnb-canvas-surface-alpha: 0.84;
     --dnb-canvas-bg: rgb(250 249 245 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .90)));
-    background: transparent !important;
+    background: transparent;
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"])::before {
     background: rgb(250 249 245 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .88)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"].dnb-main:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) {
-    background: transparent !important;
+    background: transparent;
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-rail {
-    background: rgb(228 235 245 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .88))) !important;
+    background: rgb(228 235 245 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .88)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-topbar {
-    background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90))) !important;
+    background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-cls-header {
-    background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90))) !important;
+    background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-slim-bar {
-    background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90))) !important;
+    background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-cls-composer-bar {
-    background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90))) !important;
+    background: rgb(234 240 248 / min(.84, calc(var(--dsh-skin-bubble-alpha, .58) * .90)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-header {
-    background: rgb(250 249 245 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .92))) !important;
+    background: rgb(250 249 245 / min(.86, calc(var(--dsh-skin-bubble-alpha, .58) * .92)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-card {
-    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
+    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-kpi-card {
-    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
+    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-prm-bento {
-    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
+    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .dnb-acc-card {
-    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
+    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-profile-card {
-    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
+    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-mem-profile-card {
-    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
+    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-doc-ribbon {
-    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02))) !important;
+    background: rgb(242 246 252 / min(.90, calc(var(--dsh-skin-bubble-alpha, .58) * 1.02)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"]:not([data-cui-theme="glass"]):not([data-dnb-skin="custom"]) .cui-ed-composer-card {
-    background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06))) !important;
+    background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-kpi-card {
-    background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06))) !important;
+    background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-doc-ribbon {
-    background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06))) !important;
+    background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-profile-card {
-    background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06))) !important;
+    background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06)));
   }
   html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-cui-host-glass="1"][data-cui-theme="linen"]:not([data-dnb-skin="custom"]) .cui-mem-profile-card {
-    background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06))) !important;
+    background: rgb(255 255 255 / min(.92, calc(var(--dsh-skin-bubble-alpha, .58) * 1.06)));
   }
 
 `

@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "strictFunctionTypes": true,
+    "noImplicitThis": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": [
+    "src/client/simple/types.d.ts",
+    "src/client/tabs/chief/expert-visuals.js",
+    "src/client/simple/console-state.js",
+    "src/client/simple/download-fallback.js",
+    "src/client/simple/progress.js",
+    "src/client/simple/deliverables.js",
+    "src/client/simple/collab-controls.js",
+    "src/client/simple/stage-visuals.js",
+    "src/client/simple/home.js",
+    "src/client/simple/composer-minimal.js",
+    "src/client/simple/result-card.js",
+    "src/client/simple/result-library.js",
+    "src/client/simple/result-output.js",
+    "src/client/simple/team.js",
+    "src/client/simple/style.js",
+    "src/client/simple/styles/*.js",
+    "src/client/api/transport.js",
+    "src/client/store.js",
+    "src/client/styles.js",
+    "src/client/v3/styles.js",
+    "src/server/core/simple-router.js",
+    "src/server/core/delivered-files.js"
+  ]
+}

@@ -39,6 +39,43 @@ const COMPACT_POLL_MS = 180
 
 const COMPACT_IDLE_WAIT_MS = 15_000
 
+const COMPACT_GUARD_ACTIVE_TTL_MS = 185_000
+const COMPACT_GUARD_TAIL_MS = 5_000
+
+export function markSessionCompacting(hostState, rootId, active, now = Date.now()) {
+  if (!hostState || typeof hostState !== 'object') return
+  const key = String(rootId || '').trim()
+  if (!key || key === 'global') return
+  if (!(hostState.compactingSessions instanceof Map)) {
+    hostState.compactingSessions = new Map()
+  }
+  const map = hostState.compactingSessions
+  if (active) {
+    map.set(key, { active: true, startedAt: now, until: now + COMPACT_GUARD_ACTIVE_TTL_MS })
+  } else {
+    map.set(key, { active: false, endedAt: now, until: now + COMPACT_GUARD_TAIL_MS })
+  }
+  if (map.size > 64) {
+    for (const [k, rec] of map.entries()) {
+      if (!rec || now > Number(rec.until || 0)) map.delete(k)
+    }
+  }
+}
+
+export function isSessionCompacting(hostState, rootId, now = Date.now()) {
+  const map = hostState && hostState.compactingSessions
+  if (!(map instanceof Map)) return false
+  const key = String(rootId || '').trim()
+  if (!key || key === 'global') return false
+  const rec = map.get(key)
+  if (!rec) return false
+  if (now > Number(rec.until || 0)) {
+    map.delete(key)
+    return false
+  }
+  return true
+}
+
 export async function waitUntilAgentIdle(getStatusFn, timeoutMs = COMPACT_IDLE_WAIT_MS, pollMs = COMPACT_POLL_MS) {
   const deadline = Date.now() + Math.max(200, timeoutMs)
   while (Date.now() < deadline) {
@@ -107,6 +144,12 @@ export function recordSmartCompactionChatReceipt(rootId, { cRes, ratioPct = 0, t
       role: 'chief',
       kind: 'receipt',
       text: receiptText,
+      receiptEvent: {
+        kind: 'compaction',
+        harvestId: cRes.harvestId || '',
+        ratioPct: Math.round(ratioPct || 0),
+        retiredSubagentCount: subCount,
+      },
       actions: ['✦ 智选压缩'],
       at: Date.now(),
     })
@@ -156,6 +199,7 @@ export async function executeHarvestAndCompact(deps, {
   const ownCompactWorkId = outerWork
     ? ''
     : beginChiefActiveWork(rootId, {
+        kind: 'compaction',
         tone: 'archive',
         tab: 'chief',
         label: `🗜️ ${logLabel}（1/2）：正在抢救本轮细节入档案柜…`,
@@ -163,6 +207,7 @@ export async function executeHarvestAndCompact(deps, {
   const activeWorkId = outerWork ? outerWork.id : ownCompactWorkId
   if (outerWork && activeWorkId) {
     updateChiefActiveWork(rootId, activeWorkId, {
+      kind: 'compaction',
       tone: 'archive',
       tab: 'chief',
       label: `🗜️ ${logLabel}（1/2）：正在抢救本轮细节入档案柜…`,
@@ -202,6 +247,7 @@ export async function executeHarvestAndCompact(deps, {
 
   if (activeWorkId) {
     updateChiefActiveWork(rootId, activeWorkId, {
+      kind: 'compaction',
       tone: 'archive',
       tab: 'chief',
       label: `🗜️ ${logLabel}（2/2）：细节已入柜，正在压缩主对话上下文…`,
@@ -210,6 +256,7 @@ export async function executeHarvestAndCompact(deps, {
 
   const cmdId = `dsh-chief-compact-${Date.now().toString(36)}`
   let compactRes
+  markSessionCompacting(deps && deps.hostState, rootId, true)
   try {
     compactRes = await deps.compactSessionNow(sid, cmdId)
   } catch (err) {
@@ -228,6 +275,8 @@ export async function executeHarvestAndCompact(deps, {
       )
     }
     return { ok: false, error: errMsg, harvestId: harvest.savedId }
+  } finally {
+    markSessionCompacting(deps && deps.hostState, rootId, false)
   }
 
   const subRetire = retireColdSubagentsAfterCompact(deps, rootId, retireColdSubagents)

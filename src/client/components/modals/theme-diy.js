@@ -14,11 +14,18 @@ import { bi } from '../../i18n.js'
 import { patch, saveUiSkin, saveCustomSkin } from '../../store.js'
 import {
   DEFAULT_CUSTOM_SKIN,
+  DEFAULT_CUSTOM_STAGE,
+  CUSTOM_STAGE_ATMOSPHERES,
+  CUSTOM_STAGE_MOTION_STYLES,
+  CUSTOM_STAGE_TOPO_EDGES,
+  CUSTOM_STAGE_TOPO_ACCENTS,
   normalizeCustomSkinConfig,
+  normalizeCustomStageConfig,
   applyCustomSkinStyle,
   extractPaletteFromImageFile,
   extractVideoWallpaperFromFile,
 } from '../../custom-theme.js'
+import { useDiyCommunityHub, cuiDiyBuildSkinBundle, cuiOpenExternalUrl } from '../../v3/diy/hub-store.js'
 import { encodeImageForChief } from '../../utils.js'
 import { designCustomThemeApi, copyText } from '../../api.js'
 import { Icon } from '../common.js'
@@ -34,7 +41,36 @@ function isVideoWallpaperFile(file) {
   if (!file) return false
   const t = String(file.type || '').toLowerCase()
   const n = String(file.name || '').toLowerCase()
-  return t.startsWith('video/') || /\.(?:mp4|webm|mov)$/.test(n)
+  return t.startsWith('video/') || /\.(?:mp4|webm|mov|m4v|ogv|mkv)$/.test(n)
+}
+
+function isSupportedWallpaperFile(file) {
+  if (!file) return false
+  const t = String(file.type || '').toLowerCase()
+  const n = String(file.name || '').toLowerCase()
+  return isVideoWallpaperFile(file) || t.startsWith('image/') || /\.(?:png|jpe?g|webp|gif|avif)$/.test(n)
+}
+
+function extractDroppedMediaFile(dataTransfer) {
+  if (!dataTransfer) return null
+  const files = dataTransfer.files ? Array.from(dataTransfer.files) : []
+  if (files.length > 0) {
+    return files.find(f => isSupportedWallpaperFile(f)) || files[0]
+  }
+  const items = dataTransfer.items ? Array.from(dataTransfer.items) : []
+  for (const it of items) {
+    if (it && it.kind === 'file' && typeof it.getAsFile === 'function') {
+      const f = it.getAsFile()
+      if (f && isSupportedWallpaperFile(f)) return f
+    }
+  }
+  for (const it of items) {
+    if (it && it.kind === 'file' && typeof it.getAsFile === 'function') {
+      const f = it.getAsFile()
+      if (f) return f
+    }
+  }
+  return null
 }
 
 function applyDomSkinAttr(skinKey) {
@@ -47,14 +83,73 @@ function applyDomSkinAttr(skinKey) {
   } catch {}
 }
 
+const CUI_HUB_STAGE_FALLBACK_PRESETS = [
+  {
+    id: 'eye-care-green',
+    official: true,
+    zh: '护眼柔绿',
+    en: 'Eye-Care Green',
+    tagZh: '官方',
+    tagEn: 'Official',
+    swatches: ['#4ea874', '#6ec492', '#d9b85f', '#0f1b14'],
+    diySeed: {
+      name: '护眼柔绿',
+      accentHex: '#4ea874',
+      secondaryHex: '#6ec492',
+      warmHex: '#d9b85f',
+      bgTintHex: '#0f1b14',
+      ambientGlow: false,
+      radius: 'round',
+      serifTitle: false,
+      moodNote: '官方低疲劳护眼绿色调，长时间专注阅读与协作更舒适',
+      stage: { ...DEFAULT_CUSTOM_STAGE, atmosphere: 'mist', motionStyle: 'calm' },
+    },
+  },
+]
+
+const STAGE_ATMOS_LABELS = {
+  auto: ['自动', 'Auto'],
+  none: ['纯净', 'None'],
+  blueprint: ['蓝图格', 'Blueprint'],
+  aurora: ['极光', 'Aurora'],
+  starfield: ['星点', 'Starfield'],
+  'paper-grain': ['纸纹', 'Paper'],
+  'cyber-grid': ['赛博格', 'Cyber'],
+  mist: ['柔雾', 'Mist'],
+}
+
+const STAGE_MOTION_LABELS = {
+  standard: ['标准', 'Std'],
+  still: ['静止', 'Still'],
+  calm: ['舒缓', 'Calm'],
+  lively: ['灵动', 'Lively'],
+  pulse: ['呼吸脉冲', 'Pulse'],
+}
+
+const STAGE_EDGE_LABELS = {
+  solid: ['实线', 'Solid'],
+  dashed: ['虚线', 'Dashed'],
+  dotted: ['点线', 'Dotted'],
+  glow: ['高亮', 'Glow'],
+}
+
+const STAGE_ACCENT_LABELS = {
+  accent: ['主色', 'Accent'],
+  secondary: ['辅色', 'Secondary'],
+  warm: ['暖色', 'Warm'],
+  spectrum: ['光谱', 'Spectrum'],
+}
+
 export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequestClose, onCommitted, onDraftChange = null, externalSeed = null }) {
   const [mode, setMode] = React.useState('wallpaper')
+  const hub = useDiyCommunityHub({ colorPresets: CUI_HUB_STAGE_FALLBACK_PRESETS })
   const [syncPaletteOnImage, setSyncPaletteOnImage] = React.useState(false)
   const [draft, setDraft] = React.useState(() => normalizeCustomSkinConfig(view && view.customSkin))
   const [activeSlot, setActiveSlot] = React.useState('accentHex')
   const [extracted, setExtracted] = React.useState({ swatches: [], previewUrl: '', fileName: '', palette: null })
   const [paletteCursor, setPaletteCursor] = React.useState(0)
   const [dropOver, setDropOver] = React.useState(false)
+  const [mediaLoading, setMediaLoading] = React.useState(false)
   const [aiPrompt, setAiPrompt] = React.useState('')
   const [aiRefImage, setAiRefImage] = React.useState(null)
   const [aiRefSwatches, setAiRefSwatches] = React.useState([])
@@ -89,15 +184,19 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
       if (force && snap.prevSkin !== 'custom' && !snap.hadCustom && (savedInSessionRef.current || (view && view.uiSkin === 'custom'))) {
         saveCustomSkin(null, { nextUiSkin: snap.prevSkin })
         applyDomSkinAttr(snap.prevSkin)
+        patch({ diyPreviewCustom: false })
       } else if (force && savedInSessionRef.current && snap.prevSkin === 'custom') {
         saveCustomSkin(snap.prevCustom, { activate: true })
         applyDomSkinAttr('custom')
+        patch({ diyPreviewCustom: false })
       } else {
         applyCustomSkinStyle(snap.prevCustom)
         applyDomSkinAttr(snap.prevSkin)
-        patch({ customSkin: snap.prevCustom })
+        patch({ customSkin: snap.prevCustom, diyPreviewCustom: false })
         saveUiSkin(snap.prevSkin)
       }
+    } else {
+      patch({ diyPreviewCustom: false })
     }
     previewingCustomRef.current = false
   }
@@ -118,15 +217,18 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
     setExtracted(prev => ({
       ...prev,
       previewUrl: prevCustom.bgImageUrl || '',
+      isVideo: prevCustom.bgMediaType === 'video',
     }))
     setLocalError('')
     setAiStatusNote(prevCustom.moodNote || '')
     if (startPreview) {
       applyDomSkinAttr('custom')
       applyCustomSkinStyle(prevCustom)
+      patch({ diyPreviewCustom: true })
     }
     return () => {
       if (!savedInSessionRef.current) restoreSnapshot(false)
+      else patch({ diyPreviewCustom: false })
     }
   }, [active])
 
@@ -135,7 +237,7 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
     if (previewingCustomRef.current) {
       applyDomSkinAttr('custom')
       applyCustomSkinStyle(draft)
-      patch({ customSkin: draft })
+      patch({ customSkin: draft, diyPreviewCustom: true })
     }
     if (typeof onDraftChange === 'function') {
       try { onDraftChange(draft) } catch {}
@@ -178,25 +280,18 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
     })
     draftPreviewUrlRef.current = ''
     savedInSessionRef.current = true
-    snapshotRef.current = { prevSkin: 'custom', prevCustom: saved }
+    setDraft(saved)
+    entrySnapshotRef.current = { prevSkin: 'custom', prevCustom: saved, hadCustom: true }
+    snapshotRef.current = { prevSkin: 'custom', prevCustom: saved, hadCustom: true }
     patch({
-      notice: bi(`🎨 已应用并同步自定义主题「${saved.name}」`, `🎨 Custom theme applied & synced: ${saved.name}`),
+      diyPreviewCustom: false,
+      notice: bi(`已应用并同步自定义主题「${saved.name}」`, `Custom theme applied & synced: ${saved.name}`),
     })
     if (typeof onCommitted === 'function') onCommitted(saved)
   }
 
   const handleExportColorJson = async () => {
-    const payload = {
-      name: draft.name,
-      accentHex: draft.accentHex,
-      secondaryHex: draft.secondaryHex,
-      warmHex: draft.warmHex,
-      bgTintHex: draft.bgTintHex,
-      ambientGlow: draft.ambientGlow,
-      radius: draft.radius,
-      serifTitle: draft.serifTitle,
-      moodNote: draft.moodNote,
-    }
+    const payload = cuiDiyBuildSkinBundle(view, draft, CUI_HUB_STAGE_FALLBACK_PRESETS)
     const serialized = JSON.stringify(payload, null, 2)
     let copied = false
     try {
@@ -234,9 +329,15 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
         bgImageUrl: prev.bgImageUrl,
         bgImageStorage: prev.bgImageStorage,
         bgImageMeta: prev.bgImageMeta,
+        bgMediaType: prev.bgMediaType,
         bgImageEnabled: prev.bgImageEnabled,
         bgImageOpacity: prev.bgImageOpacity,
         bgImageBlur: prev.bgImageBlur,
+        bgImageDim: prev.bgImageDim,
+        bgImageFit: prev.bgImageFit,
+        bgVideoMuted: prev.bgVideoMuted,
+        bgVideoVolume: prev.bgVideoVolume,
+        bgGradient: prev.bgGradient,
         source: 'manual',
       }))
       setJsonBoxOpen(false)
@@ -260,7 +361,7 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
     saveUiSkin(opt.key)
     applyDomSkinAttr(opt.key)
     snapshotRef.current = { prevSkin: opt.key, prevCustom: normalizeCustomSkinConfig(view && view.customSkin) }
-    patch({ notice: bi('已切换色调：', 'Palette applied: ') + bi(opt.zh, opt.en) + bi('（保留当前主题架构）', ' (current layout kept)') })
+    patch({ diyPreviewCustom: false, notice: bi('已切换色调：', 'Palette applied: ') + bi(opt.zh, opt.en) + bi('（保留当前主题架构）', ' (current layout kept)') })
   }
 
   const applyExtractedWallpaper = res => {
@@ -295,6 +396,7 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
   const handleExtractImage = async (file, { applyColors = syncPaletteOnImage, customLabel = '' } = {}) => {
     if (!file) return
     setLocalError('')
+    setMediaLoading(true)
     try {
       const isVid = isVideoWallpaperFile(file)
       const res = isVid
@@ -318,8 +420,10 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
         isVideo: isVid,
       })
       setPaletteCursor(0)
+      const isFirstVideo = isVid && (!draft.bgImageUrl || draft.bgMediaType !== 'video')
       const nextPatch = {
         ...wp.patchFields,
+        ...(isFirstVideo ? { bgImageOpacity: 0.52, bgImageBlur: 0, bgImageDim: 0.14 } : {}),
         bgGradient: '',
         source: 'image',
         moodNote: isVid
@@ -334,6 +438,8 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
       updateDraft(nextPatch)
     } catch (err) {
       setLocalError(String((err && err.message) || err || '壁纸加载失败'))
+    } finally {
+      setMediaLoading(false)
     }
   }
 
@@ -399,9 +505,15 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
           bgImageUrl: draft.bgImageUrl,
           bgImageStorage: draft.bgImageStorage,
           bgImageMeta: draft.bgImageMeta,
+          bgMediaType: draft.bgMediaType,
           bgImageEnabled: draft.bgImageEnabled,
           bgImageOpacity: draft.bgImageOpacity,
           bgImageBlur: draft.bgImageBlur,
+          bgImageDim: draft.bgImageDim,
+          bgImageFit: draft.bgImageFit,
+          bgVideoMuted: draft.bgVideoMuted,
+          bgVideoVolume: draft.bgVideoVolume,
+          bgGradient: draft.bgGradient,
           source: 'chief',
         })
         const tag = res.fallback
@@ -419,14 +531,45 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
   const handlePaste = e => {
     try {
       const items = e && e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : []
-      const imgItem = items.find(it => it && it.kind === 'file' && /^image\//i.test(it.type || ''))
-      if (!imgItem) return
-      const file = imgItem.getAsFile()
+      const mediaItem = items.find(it => {
+        if (!it || it.kind !== 'file') return false
+        const t = String(it.type || '')
+        if (/^(?:image|video)\//i.test(t)) return true
+        const f = typeof it.getAsFile === 'function' ? it.getAsFile() : null
+        return Boolean(f && isVideoWallpaperFile(f))
+      })
+      if (!mediaItem) return
+      const file = mediaItem.getAsFile()
       if (!file) return
       e.preventDefault()
-      if (mode === 'palette') void handleAttachAiRefImage(file)
-      else void handleExtractImage(file)
+      if (mode === 'palette' && !isVideoWallpaperFile(file)) void handleAttachAiRefImage(file)
+      else {
+        if (mode !== 'wallpaper') setMode('wallpaper')
+        void handleExtractImage(file)
+      }
     } catch {}
+  }
+
+  const hasDraggedFiles = e => {
+    try {
+      const types = e && e.dataTransfer && e.dataTransfer.types ? Array.from(e.dataTransfer.types) : []
+      return types.includes('Files') || (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0)
+    } catch {
+      return false
+    }
+  }
+
+  const handleWallpaperDrop = e => {
+    e.preventDefault()
+    e.stopPropagation()
+    setDropOver(false)
+    const file = extractDroppedMediaFile(e.dataTransfer)
+    if (!file) {
+      setLocalError(bi('未识别到拖入的媒体文件，请直接点击上传区域选择本地 MP4 / WebM / 图片', 'Could not read dropped file — click the upload box to pick a local MP4 / WebM / image.'))
+      return
+    }
+    if (mode !== 'wallpaper') setMode('wallpaper')
+    void handleExtractImage(file)
   }
 
   const colorSlots = [
@@ -440,6 +583,10 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
   const curActiveSkin = (view && view.uiSkin) || 'glass'
 
   const hasActiveWallpaper = Boolean(draft.bgImageUrl || draft.bgGradient)
+
+  const updateStage = stagePatch => {
+    updateDraft({ stage: normalizeCustomStageConfig({ ...(draft.stage || DEFAULT_CUSTOM_STAGE), ...(stagePatch || {}) }) })
+  }
 
   const workshopBody = h(
     React.Fragment,
@@ -467,6 +614,17 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
       },
       h(Icon, { name: 'palette', size: 12 }),
       h('span', null, bi('自由调色', 'Free palette'))),
+      !embedded && h('button', {
+        type: 'button',
+        className: 'dnb-diy-tab',
+        'data-cui-diy-skin-mode': 'hub',
+        'data-diy-mode': 'hub',
+        'aria-pressed': mode === 'hub',
+        'data-active': mode === 'hub' ? '1' : '0',
+        onClick: () => setMode('hub'),
+      },
+      h(Icon, { name: 'network', size: 12 }),
+      h('span', null, bi('社区商店 (Chief Hub)', 'Chief Hub'))),
     ),
 
     // Mode 1: Independent Wallpaper Studio (Static Image / GIF / Dynamic Video MP4 & WebM / Local Wallpaper Engine)
@@ -477,7 +635,7 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
           h('input', {
             ref: imageInputRef,
             type: 'file',
-            accept: 'image/*,video/mp4,video/webm,.mp4,.webm,.gif,.webp,.png,.jpg,.jpeg',
+            accept: 'image/*,video/*,video/mp4,video/webm,.mp4,.webm,.mov,.m4v,.ogv,.mkv,.gif,.webp,.png,.jpg,.jpeg',
             style: { display: 'none' },
             onChange: e => {
               const file = e.target.files && e.target.files[0]
@@ -491,14 +649,22 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
               className: 'dnb-diy-dropzone',
               'data-over': dropOver ? '1' : '0',
               onClick: () => imageInputRef.current && imageInputRef.current.click(),
-              onDragOver: e => { e.preventDefault(); setDropOver(true) },
-              onDragLeave: () => setDropOver(false),
-              onDrop: e => {
+              onDragEnter: e => {
                 e.preventDefault()
-                setDropOver(false)
-                const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]
-                void handleExtractImage(file)
+                e.stopPropagation()
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+                setDropOver(true)
               },
+              onDragOver: e => {
+                e.preventDefault()
+                e.stopPropagation()
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+                if (!dropOver) setDropOver(true)
+              },
+              onDragLeave: e => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setDropOver(false)
+              },
+              onDrop: handleWallpaperDrop,
             },
             extracted.previewUrl
               ? ((extracted.isVideo || draft.bgMediaType === 'video')
@@ -509,6 +675,12 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
                     loop: true,
                     muted: true,
                     playsInline: true,
+                    onLoadedData: e => {
+                      try {
+                        e.currentTarget.muted = true
+                        void e.currentTarget.play().catch(() => {})
+                      } catch {}
+                    },
                   })
                 : h('img', { src: extracted.previewUrl, alt: 'preview', className: 'dnb-diy-thumb' }))
               : h(
@@ -532,9 +704,11 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
               'div',
               { style: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 } },
               h('span', { style: { fontSize: 12, fontWeight: 550, color: 'var(--dnb-text)' } },
-                extracted.previewUrl
-                  ? bi(`已载入：${extracted.fileName || (draft.bgMediaType === 'video' ? '动态视频壁纸' : '本地壁纸')}（点此更换）`, `Loaded: ${extracted.fileName || 'wallpaper'} (click to replace)`)
-                  : bi('上传 / 拖拽 / 粘贴静态图或动态壁纸（MP4 / WebM / GIF）', 'Upload, drop, or paste image / GIF / MP4 / WebM wallpaper')),
+                mediaLoading
+                  ? bi('正在载入动态视频壁纸…', 'Loading video wallpaper…')
+                  : (extracted.previewUrl
+                    ? bi(`已载入：${extracted.fileName || (draft.bgMediaType === 'video' ? '动态视频壁纸' : '本地壁纸')}（点此更换）`, `Loaded: ${extracted.fileName || 'wallpaper'} (click to replace)`)
+                    : bi('上传 / 拖拽 / 粘贴静态图或动态壁纸（MP4 / WebM / GIF）', 'Upload, drop, or paste image / GIF / MP4 / WebM wallpaper'))),
               h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', lineHeight: 1.4 } },
                 bi('支持最高 150MB 高清动态视频与 GIF，默认保留当前配色，仅存于本机 IndexedDB。', 'Supports up to 150MB MP4/WebM/GIF locally in IndexedDB; keeps current palette by default.')),
             ),
@@ -615,8 +789,8 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
                       onClick: () => {
                         pendingBlobRef.current = null
                         revokeDraftPreviewUrl()
-                        updateDraft({ bgImageUrl: '', bgImageStorage: '', bgImageMeta: null, bgGradient: '', bgImageEnabled: false })
-                        setExtracted(prev => ({ ...prev, previewUrl: '' }))
+                        updateDraft({ bgImageUrl: '', bgImageStorage: '', bgImageMeta: null, bgMediaType: 'image', bgGradient: '', bgImageEnabled: false })
+                        setExtracted(prev => ({ ...prev, previewUrl: '', isVideo: false }))
                       },
                     }, bi('清除壁纸', 'Remove')),
                   ),
@@ -955,7 +1129,163 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
               }, bi('书卷体', 'Serif')),
             ),
           ),
+          h(
+            'div',
+            { className: 'dnb-diy-bg-box', 'data-cui-diy-stage-controls': '1', style: { display: 'flex', flexDirection: 'column', gap: 7 } },
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
+              h('span', { style: { fontSize: 11.5, fontWeight: 550, color: 'var(--dnb-text)' } },
+                bi('精简大屏动态与质感 (stage)', 'Simple Stage Atmosphere & Motion')),
+              h('button', {
+                type: 'button',
+                className: 'dnb-ghost-btn',
+                onClick: () => updateDraft({ stage: { ...DEFAULT_CUSTOM_STAGE } }),
+              }, bi('重置大屏参数', 'Reset'))),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' } },
+              h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginRight: 2 } }, bi('氛围', 'Sky')),
+              CUSTOM_STAGE_ATMOSPHERES.map(k =>
+                h('button', {
+                  key: k,
+                  type: 'button',
+                  className: 'dnb-diy-chip',
+                  'data-stage-atmos': k,
+                  style: (draft.stage?.atmosphere || 'auto') === k
+                    ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)', fontWeight: 600 }
+                    : null,
+                  onClick: () => updateStage({ atmosphere: k }),
+                }, bi((STAGE_ATMOS_LABELS[k] || [k, k])[0], (STAGE_ATMOS_LABELS[k] || [k, k])[1])))),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' } },
+              h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginRight: 2 } }, bi('动效', 'Motion')),
+              CUSTOM_STAGE_MOTION_STYLES.map(k =>
+                h('button', {
+                  key: k,
+                  type: 'button',
+                  className: 'dnb-diy-chip',
+                  'data-stage-motion': k,
+                  style: (draft.stage?.motionStyle || 'standard') === k
+                    ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)', fontWeight: 600 }
+                    : null,
+                  onClick: () => updateStage({ motionStyle: k }),
+                }, bi((STAGE_MOTION_LABELS[k] || [k, k])[0], (STAGE_MOTION_LABELS[k] || [k, k])[1])))),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' } },
+              h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)', marginRight: 2 } }, bi('连线', 'Edges')),
+              CUSTOM_STAGE_TOPO_EDGES.map(k =>
+                h('button', {
+                  key: k,
+                  type: 'button',
+                  className: 'dnb-diy-chip',
+                  style: (draft.stage?.topoEdgeStyle || 'solid') === k
+                    ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)' }
+                    : null,
+                  onClick: () => updateStage({ topoEdgeStyle: k }),
+                }, bi((STAGE_EDGE_LABELS[k] || [k, k])[0], (STAGE_EDGE_LABELS[k] || [k, k])[1]))),
+              h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)', margin: '0 2px 0 6px' } }, bi('流光', 'Flow')),
+              CUSTOM_STAGE_TOPO_ACCENTS.map(k =>
+                h('button', {
+                  key: k,
+                  type: 'button',
+                  className: 'dnb-diy-chip',
+                  style: (draft.stage?.topologyAccent || 'accent') === k
+                    ? { borderColor: 'var(--dnb-accent)', background: 'var(--dnb-accent-soft)', color: 'var(--dnb-accent)' }
+                    : null,
+                  onClick: () => updateStage({ topologyAccent: k }),
+                }, bi((STAGE_ACCENT_LABELS[k] || [k, k])[0], (STAGE_ACCENT_LABELS[k] || [k, k])[1])))),
+            h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 } },
+              h('label', { style: { display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: 'var(--dnb-text-2)' } },
+                h('span', null, bi(`卡片不透明度 ${Math.round((draft.stage?.surfaceOpacity ?? 0.86) * 100)}%`, `Card opacity ${Math.round((draft.stage?.surfaceOpacity ?? 0.86) * 100)}%`)),
+                h('input', {
+                  type: 'range',
+                  min: 42,
+                  max: 98,
+                  value: Math.round((draft.stage?.surfaceOpacity ?? 0.86) * 100),
+                  onChange: e => updateStage({ surfaceOpacity: Number(e.target.value) / 100 }),
+                })),
+              h('label', { style: { display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: 'var(--dnb-text-2)' } },
+                h('span', null, bi(`卡片毛玻璃 ${draft.stage?.cardBlur ?? 12}px`, `Card blur ${draft.stage?.cardBlur ?? 12}px`)),
+                h('input', {
+                  type: 'range',
+                  min: 0,
+                  max: 24,
+                  value: Number(draft.stage?.cardBlur ?? 12),
+                  onChange: e => updateStage({ cardBlur: Number(e.target.value) }),
+                })))),
         )
+      : null,
+
+    !embedded && mode === 'hub'
+      ? h(
+          'div',
+          { style: { display: 'flex', flexDirection: 'column', gap: 9 }, 'data-cui-diy-hub-pane': '1' },
+          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' } },
+            h('span', { style: { fontSize: 11.5, color: 'var(--dnb-text-2)' } },
+              bi(`来源：dsh-chief-hub（${hub.hubState.source === 'live' ? '已同步最新' : (hub.hubState.source === 'cache' ? '本地缓存' : '内置种子')}）`,
+                `Source: dsh-chief-hub (${hub.hubState.source})`)),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 5 } },
+              h('button', {
+                type: 'button',
+                className: 'dnb-diy-chip',
+                disabled: hub.hubState.loading,
+                onClick: () => void hub.refreshHub(true),
+              }, h(Icon, { name: 'refresh', size: 11 }), h('span', null, hub.hubState.loading ? bi('刷新中…', 'Refreshing…') : bi('刷新商店', 'Refresh'))),
+              h('button', {
+                type: 'button',
+                className: 'dnb-diy-chip',
+                onClick: () => cuiOpenExternalUrl('https://github.com/gluztm/dsh-chief-hub/issues/new/choose'),
+              }, bi('去社区投稿 ↗', 'Submit ↗')))),
+          h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 260, overflowY: 'auto' } },
+            hub.hubEntries
+              .filter(entry => entry && (entry.kind === 'theme' || entry.kind === 'wallpaper'))
+              .map(entry => {
+                const isTheme = entry.kind === 'theme'
+                const seed = isTheme ? (entry.preset && entry.preset.diySeed) : null
+                const wp = !isTheme ? entry.wallpaper : null
+                const swatches = isTheme && entry.preset && Array.isArray(entry.preset.swatches) ? entry.preset.swatches : []
+                const applyEntry = () => {
+                  previewingCustomRef.current = true
+                  if (isTheme && seed) {
+                    updateDraft({ ...seed, source: 'manual' })
+                    setAiStatusNote(bi(`已预览社区主题「${entry.title}」（含大屏参数），点保存即可应用`, `Previewing "${entry.title}"`))
+                  } else if (wp) {
+                    updateDraft({
+                      bgImageUrl: wp.bgImageUrl || '',
+                      bgImageStorage: wp.bgImageUrl ? 'https' : '',
+                      bgMediaType: wp.mediaType || 'image',
+                      bgImageEnabled: true,
+                      bgImageOpacity: wp.bgImageOpacity ?? 0.30,
+                      bgImageBlur: wp.bgImageBlur ?? 8,
+                      bgImageDim: wp.bgImageDim ?? 0.08,
+                      bgImageFit: wp.bgImageFit || 'cover',
+                    })
+                    setExtracted(prev => ({ ...prev, previewUrl: wp.bgImageUrl || '', isVideo: wp.mediaType === 'video' }))
+                    setAiStatusNote(bi(`已预览社区壁纸「${entry.title}」，点保存即可应用`, `Previewing wallpaper "${entry.title}"`))
+                  }
+                }
+                return h('div', {
+                  key: entry.key,
+                  className: 'dnb-diy-bg-box',
+                  style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '8px 10px' },
+                },
+                  h('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: 1 } },
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                      swatches.length > 0 && h('span', { style: { display: 'inline-flex', gap: 2 } },
+                        swatches.slice(0, 4).map((hex, i) => h('span', {
+                          key: i,
+                          style: { width: 9, height: 9, borderRadius: 999, background: hex, display: 'inline-block' },
+                        }))),
+                      h('strong', { style: { fontSize: 12, color: 'var(--dnb-text)' } }, entry.title),
+                      h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } },
+                        isTheme ? (seed && seed.stage ? bi('大屏动态', 'Stage FX') : bi('色板', 'Palette')) : (wp && wp.mediaType === 'video' ? bi('视频壁纸', 'Video') : bi('图片壁纸', 'Image')))),
+                    h('span', { style: { fontSize: 11, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                      `${entry.author || '@community'}${entry.desc ? ' · ' + entry.desc : ''}`)),
+                  h('button', {
+                    type: 'button',
+                    className: 'dnb-diy-chip',
+                    style: { flexShrink: 0, borderColor: 'var(--dnb-accent)', color: 'var(--dnb-accent)' },
+                    onClick: applyEntry,
+                  }, bi('一键套用', 'Apply')))
+              }),
+            hub.hubEntries.filter(entry => entry && (entry.kind === 'theme' || entry.kind === 'wallpaper')).length === 0
+              && h('div', { style: { fontSize: 11.5, color: 'var(--dnb-text-3)', padding: '12px 0', textAlign: 'center' } },
+                bi('暂无社区主题或壁纸，欢迎去 Chief Hub 投稿！', 'No community themes yet — submit one on Chief Hub!'))))
       : null,
 
     localError
@@ -1028,6 +1358,12 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
             muted: true,
             playsInline: true,
             'aria-hidden': 'true',
+            onLoadedData: e => {
+              try {
+                e.currentTarget.muted = true
+                void e.currentTarget.play().catch(() => {})
+              } catch {}
+            },
           })
         : null,
       h(
@@ -1121,6 +1457,28 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
       className: 'dnb-modal-backdrop',
       onClick: cancelAndClose,
       onPaste: handlePaste,
+      onDragEnter: e => {
+        if (mode === 'wallpaper' || hasDraggedFiles(e)) {
+          e.preventDefault()
+          e.stopPropagation()
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+          setDropOver(true)
+        }
+      },
+      onDragOver: e => {
+        if (mode === 'wallpaper' || hasDraggedFiles(e)) {
+          e.preventDefault()
+          e.stopPropagation()
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+          if (!dropOver) setDropOver(true)
+        }
+      },
+      onDragLeave: e => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setDropOver(false)
+      },
+      onDrop: e => {
+        if (mode === 'wallpaper' || hasDraggedFiles(e)) handleWallpaperDrop(e)
+      },
     },
     h(
       'div',
@@ -1129,6 +1487,25 @@ export function ThemeDiyWorkshop({ view, embedded = false, active = true, onRequ
         role: 'dialog',
         'aria-label': bi('自定义主题 DIY 工坊', 'Custom Theme DIY Studio'),
         onClick: e => e.stopPropagation(),
+        onDragEnter: e => {
+          if (mode === 'wallpaper' || hasDraggedFiles(e)) {
+            e.preventDefault()
+            e.stopPropagation()
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+            setDropOver(true)
+          }
+        },
+        onDragOver: e => {
+          if (mode === 'wallpaper' || hasDraggedFiles(e)) {
+            e.preventDefault()
+            e.stopPropagation()
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+            if (!dropOver) setDropOver(true)
+          }
+        },
+        onDrop: e => {
+          if (mode === 'wallpaper' || hasDraggedFiles(e)) handleWallpaperDrop(e)
+        },
       },
       h(
         'div',

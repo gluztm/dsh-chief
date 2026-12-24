@@ -17,6 +17,7 @@ import {
   patch,
   subscribe,
   useStore,
+  useStoreSelector,
   service,
   isSubagentSessionId,
   selectPanel,
@@ -873,6 +874,7 @@ function PanelInner(props) {
 
   const secBarRef = React.useRef(null)
   const activeSkin = (view && view.uiSkin) || DEFAULT_UI_SKIN
+  const effectiveSkin = (view && view.diyPreviewCustom) ? 'custom' : activeSkin
   const v3Theme = cuiThemeFromSkin(activeSkin)
 
   React.useEffect(() => {
@@ -891,7 +893,7 @@ function PanelInner(props) {
 
   React.useEffect(() => {
     setComposerExpanded(false)
-  }, [view && view.tab, view && view.settingsOpen, view && view.themeOpen])
+  }, [view && view.tab, view && view.settingsOpen])
 
   React.useEffect(() => {
     try {
@@ -922,6 +924,7 @@ function PanelInner(props) {
           return
         }
         if (low === 'k') {
+          if (store.uiExperienceMode !== 'expert') return
           e.preventDefault()
           patch({
             searchOpen: !store.searchOpen,
@@ -937,16 +940,17 @@ function PanelInner(props) {
         if (key === '/' || e.code === 'Slash') {
           e.preventDefault()
           setComposerExpanded(true)
-          patch({ settingsOpen: false, themeOpen: false, searchOpen: false })
+          patch({ settingsOpen: false, searchOpen: false })
           focusSecInput()
           return
         }
         if (/^[1-6]$/.test(key)) {
+          if (store.uiExperienceMode !== 'expert') return
           const tabByDigit = ['chief', 'tasks', 'missions', 'peers', 'archive', 'extmem']
           const targetTab = tabByDigit[Number(key) - 1]
           if (targetTab) {
             e.preventDefault()
-            patch({ tab: targetTab, settingsOpen: false, themeOpen: false })
+            patch({ tab: targetTab, settingsOpen: false })
           }
           return
         }
@@ -1007,7 +1011,7 @@ function PanelInner(props) {
       'div',
       {
         className: isDock ? 'dnb-panel dnb-main dnb-dock cui-v3-host' : isPage ? 'dnb-panel dnb-main cui-v3-host' : 'dnb-panel cui-v3-host',
-        'data-dnb-skin': activeSkin,
+        'data-dnb-skin': effectiveSkin,
         'data-cui-theme': v3Theme,
         'data-cui-scale': view.fontScale || 'standard',
         'data-cui-claude-font': view.claudeFont || 'official',
@@ -1020,7 +1024,8 @@ function PanelInner(props) {
         selfRef.current = node
       },
     },
-      (view && view.customSkin
+      (effectiveSkin === 'custom'
+        && view && view.customSkin
         && view.customSkin.bgImageEnabled
         && view.customSkin.bgImageUrl
         && view.customSkin.bgMediaType === 'video')
@@ -1033,13 +1038,46 @@ function PanelInner(props) {
             muted: view.customSkin.bgVideoMuted !== false,
             playsInline: true,
             'aria-hidden': 'true',
+            onLoadedData: e => {
+              const el = e.currentTarget
+              const wantMuted = view.customSkin.bgVideoMuted !== false
+              const vol = Math.max(0.05, Math.min(1, Number(view.customSkin.bgVideoVolume ?? 0.35)))
+              if (el.muted !== wantMuted) el.muted = wantMuted
+              if (Math.abs(el.volume - vol) > 0.01) el.volume = vol
+              if (el.paused) {
+                try {
+                  const p = el.play()
+                  if (p && typeof p.catch === 'function') {
+                    p.catch(() => { try { el.muted = true; void el.play() } catch {} })
+                  }
+                } catch {}
+              }
+            },
+            onCanPlay: e => {
+              const el = e.currentTarget
+              if (el && el.paused) {
+                try {
+                  const p = el.play()
+                  if (p && typeof p.catch === 'function') {
+                    p.catch(() => { try { el.muted = true; void el.play() } catch {} })
+                  }
+                } catch {}
+              }
+            },
             ref: el => {
               if (!el) return
               const wantMuted = view.customSkin.bgVideoMuted !== false
               const vol = Math.max(0.05, Math.min(1, Number(view.customSkin.bgVideoVolume ?? 0.35)))
               if (el.muted !== wantMuted) el.muted = wantMuted
               if (Math.abs(el.volume - vol) > 0.01) el.volume = vol
-              if (el.paused) { try { void el.play() } catch {} }
+              if (el.paused) {
+                try {
+                  const p = el.play()
+                  if (p && typeof p.catch === 'function') {
+                    p.catch(() => { try { el.muted = true; void el.play() } catch {} })
+                  }
+                } catch {}
+              }
             },
           })
         : null,
@@ -1049,6 +1087,7 @@ function PanelInner(props) {
             onBackToWorkbench: () => patch({ mainPageMode: 'workbench' }),
           })
         : h(CuiWorkbench, {
+            simpleSurface: view.classicSimple ? 'classic' : 'conversation',
             view,
             board,
             isPage,
@@ -1069,9 +1108,10 @@ function PanelInner(props) {
       // Persistent headless voice & wake-standby controller
       h(ChiefVoiceController, { view }),
 
-      // Chief System Active Working Stage FX Overlay (suppressed while inline Voice Stage is open)
+      // Chief System Active Working Stage FX Overlay (suppressed in minimal simple home & inline Voice Stage)
       h(ChiefWorkStageOverlay, {
-        fx: (view.voiceModeActive && !view.voiceStageMinimized)
+        fx: (((view.uiExperienceMode || 'simple') !== 'expert' && !view.classicSimple && !view.settingsOpen && (view.tab || 'chief') === 'chief')
+          || (view.voiceModeActive && !view.voiceStageMinimized))
           ? null
           : (view.chiefWorkFx || (meta && meta.activeWork) || null),
       }),
@@ -1152,7 +1192,7 @@ export function SessionProbe(props) {
 }
 
 function useDockShown() {
-  const view = useStore()
+  const view = useStoreSelector(s => ({ dock: s.dock }))
   const [expanded, setExpanded] = React.useState(() => rightbarExpanded())
   React.useEffect(() => {
     const read = () => {
@@ -1191,7 +1231,7 @@ export function ChiefIcon(props) {
 }
 
 function TriggerButton(props) {
-  const view = useStore()
+  const view = useStoreSelector(s => ({ board: s.board, chiefMeta: s.chiefMeta, open: s.open, panel: s.panel }))
   const tasks = (view.board && Array.isArray(view.board.tasks)) ? view.board.tasks : []
   const openCount = tasks.filter(t => t && t.status !== 'done').length
   const pendingSug = (view.chiefMeta && view.chiefMeta.pendingSuggestions) || 0
@@ -1218,7 +1258,7 @@ function TriggerButton(props) {
 }
 
 export function ComposerEntry(props) {
-  const view = useStore()
+  const view = useStoreSelector(s => ({ placementPref: s.placementPref }))
   const sessionId = props && props.sessionId ? String(props.sessionId) : ''
   const inputActions = props ? props.inputActions : null
   const isSubagent = useIsSubagentSession(sessionId)
@@ -1237,7 +1277,7 @@ export function ComposerEntry(props) {
 }
 
 export function CornerTrigger() {
-  const view = useStore()
+  const view = useStoreSelector(s => ({ convView: s.convView, open: s.open, panel: s.panel, placementPref: s.placementPref, sessionId: s.sessionId }))
   const dockShown = useDockShown()
   const urlSid = sessionIdFromUrl()
   const isSubagent = useIsSubagentSession(urlSid)
@@ -1286,6 +1326,14 @@ export function CornerTrigger() {
 }
 
 export function MainPanel() {
+  const [request] = React.useState(() => runtimeRefs.simplePageRequest)
+  React.useLayoutEffect(() => {
+    runtimeRefs.simplePageRequest = null
+    if (!request?.session || request.session !== store.sessionId ||
+        request.epoch !== store.sessionEpoch || Date.now() - request.at > 1200) return undefined
+    adoptSession('simple-page', request.session)
+    return () => adoptSession('simple-page', '')
+  }, [request])
   React.useEffect(() => {
     patch({ panel: SIDE_ID })
     return () => {
@@ -1296,7 +1344,7 @@ export function MainPanel() {
 }
 
 export function ConversationChiefView(props) {
-  const view = useStore()
+  const view = useStoreSelector(s => ({ placementPref: s.placementPref }))
   const sessionId = props && props.sessionId ? String(props.sessionId) : ''
   const inputActions = props ? props.inputActions : null
   const openView = props && typeof props.openView === 'function' ? props.openView : null

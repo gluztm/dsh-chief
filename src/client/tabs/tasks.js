@@ -350,6 +350,7 @@ export function TasksTab({ board, view = null, themeId = '' }) {
       board,
       topSlot: null,
       bentoMeta,
+      compactGoal: true,
       taskTopologySlot: null,
       renderUnifiedBoard,
       onTriggerPlanGraph: goalText => {

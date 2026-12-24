@@ -1,34 +1,97 @@
 /**
- * src/client/api/chief.js — 助手视图、模型目录、协同水泡联动、审批/提权与许愿盒对话 API
+ * src/client/api/chief.js — 助手视图、模型目录、配置切换、许愿盒提交与域 API 门面
  *
- * 【核心职责】
- *   承载 `loadChiefView` / `loadChiefModels` / `updateSecConfig` / 场景预设一键套用、
- *   操作审批（`decideApproval`）与权限提权（`decideElevation`）、
- *   协同水泡加退队/外协调用/锁死急停/待命池刷新扫描（`refreshBubbleDiscovery`）、
- *   以及建议条采纳、红线合并、图片附件摄入与底部许愿盒提交（`submitChiefBar`）。
- *
- * 【边界约定】
- *   - 处于 `src/client/api/*` 业务上层，单向依赖 `transport.js`、`board.js` 与 `archives.js`。
+ * Domain submodules (re-exported via bundler-safe separate import + export):
+ *   - ./chief/approvals-team.js
+ *   - ./chief/extmem.js
+ *   - ./chief/advisor-portability.js
+ *   - ./chief/voice-pager.js
  */
-
-import { CHIEF_PERMISSION_LABELS, SEC_IMAGE_MIMES, SEC_MAX_IMAGES } from '../constants.js'
-import { store, patch, runtimeRefs, saveUiSkin } from '../store.js'
+import { SIDE_ID, CHIEF_PERMISSION_LABELS, SEC_IMAGE_MIMES, SEC_MAX_IMAGES } from '../constants.js'
+import { store, patch, runtimeRefs, saveUiSkin, service, openChiefInMainPage, SESSION_SOURCES, rememberSessionOutput, clearSessionOutput } from '../store.js'
 import {
   clampTitle,
   shortSession,
+  shortModelName,
   fullModelWithChannel,
   encodeImageForChief,
   detectChiefBrandFromName,
   detectChiefBrandFromModelRef,
   rollChiefBrandNickname,
+  normalizeMaxTurnsVal,
 } from '../utils.js'
 import { bi, setRuntimeUiLang } from '../i18n.js'
-import { speakChiefText } from '../tts.js'
-import { apiBridge, call, applySecView, classifyChiefWorkFx, resolveChiefSuggestionWorkFx, withChiefWorkFx } from './transport.js'
+import { speakChiefText, stopChiefSpeech } from '../tts.js'
+import { apiBridge, call, callChiefAction, applySecView, classifyChiefWorkFx, resolveChiefSuggestionWorkFx, withChiefWorkFx } from './transport.js'
 import { refresh, loadHandoff } from './board.js'
 import { loadArchives } from './archives.js'
+import {
+  decideApproval,
+  decideElevation,
+  togglePeerSessionLink,
+  toggleBubbleHarness,
+  toggleBubbleLock,
+  emergencyStopBubble,
+  dispatchBubbleHarness,
+  refreshBubbleDiscovery,
+  requestTogglePeerLink,
+  decideSuggestion,
+  executePendingSuggestions,
+  dismissPendingSuggestions,
+  requestConsolidateBounds,
+  prefillSuggestion,
+} from './chief/approvals-team.js'
+import {
+  probeExternalMemoryApi,
+  retractExternalMemoryApi,
+  discoverExternalMemoryApi,
+  listExternalMemoryApi,
+  addExternalMemoryApi,
+  updateExternalMemoryApi,
+  archiveExternalMemoryApi,
+  restoreExternalMemoryApi,
+  rollbackExternalMemoryApi,
+  distillSopMemoryApi,
+  adoptSopMemoryApi,
+  removeExternalMemoryApi,
+  designCustomThemeApi,
+  probeEmbeddingApi,
+  listMemoryDiaryApi,
+  addMemoryDiaryApi,
+  updateMemoryDiaryApi,
+  deleteMemoryDiaryApi,
+  getMemoryProfileApi,
+  saveMemoryProfileApi,
+  getMemoryPromptsApi,
+  saveMemoryPromptApi,
+  resetMemoryPromptApi,
+  distillMemoryNowApi,
+  importExternalMemorySourceApi,
+} from './chief/extmem.js'
+import {
+  fetchGithubStarStatus,
+  toggleGithubStarApi,
+  cancelAdvisorConsultApi,
+  triggerAdvisorConsultApi,
+  fetchDiagnosticsSnapshotApi,
+  exportChiefBundleApi,
+  previewChiefBundleImportApi,
+  importChiefBundleApi,
+  rollbackChiefBundleApi,
+} from './chief/advisor-portability.js'
+import {
+  fetchChiefTtsStatusApi,
+  probeChiefTtsApi,
+  recordBrowserVoiceTranscriptApi,
+  deleteVoiceInboxApi,
+  dreamDigestVoiceInboxApi,
+  fetchRemotePagerStatusApi,
+  testRemotePagerApi,
+  sendRemotePagerDigestApi,
+} from './chief/voice-pager.js'
 
 export async function loadChiefView(regenerate = false, opts = {}) {
+  const reqEpoch = Number(store.sessionEpoch || 0)
   if (regenerate) patch({ secRegenerating: true, error: '' })
   try {
     const qs = new URLSearchParams()
@@ -51,6 +114,7 @@ export async function loadChiefView(regenerate = false, opts = {}) {
           }
         : undefined,
     )
+    if (reqEpoch !== Number(store.sessionEpoch || 0)) return null
     if (value && value.ok) applySecView(value)
     if (value && value.handoffSyncResult) {
       if (value.handoffSyncResult.synced) {
@@ -66,10 +130,10 @@ export async function loadChiefView(regenerate = false, opts = {}) {
     }
     return value
   } catch (error) {
-    if (regenerate) patch({ error: String((error && error.message) || error) })
+    if (regenerate && reqEpoch === Number(store.sessionEpoch || 0)) patch({ error: String((error && error.message) || error) })
     return null
   } finally {
-    if (regenerate) patch({ secRegenerating: false })
+    if (regenerate && reqEpoch === Number(store.sessionEpoch || 0)) patch({ secRegenerating: false })
   }
 }
 
@@ -99,7 +163,83 @@ export async function loadChiefModels(fresh = false) {
   }
 }
 
+export function formatChiefConfigToast(nextCfg, { isSimpleUi = false, effPerm = '' } = {}) {
+  if (!isSimpleUi || !nextCfg || typeof nextCfg !== 'object') return ''
+  const perm = String(effPerm || '').trim().toLowerCase()
+  const readOnly = perm === 'advisor'
+  if (nextCfg.emergencyStopIntervention) return bi('已暂停当前运行', 'Paused')
+  if (nextCfg.tacticalModes && typeof nextCfg.tacticalModes.cleanIntermediateArtifacts === 'boolean' && Object.keys(nextCfg.tacticalModes).length === 1) {
+    return nextCfg.tacticalModes.cleanIntermediateArtifacts
+      ? bi('已开启：交付成品时清理中间产物', 'Enabled: clean temp files on delivery')
+      : bi('已关闭：交付时保留中间产物', 'Disabled: keep temp files on delivery')
+  }
+  if (nextCfg.tacticalModes && typeof nextCfg.tacticalModes.safetyGuardEnabled === 'boolean' && (typeof nextCfg.globalSafetyGuardEnabled === 'boolean' || Object.keys(nextCfg.tacticalModes).length === 1)) {
+    return nextCfg.tacticalModes.safetyGuardEnabled
+      ? bi('已恢复安全保护', 'Safety protection restored')
+      : bi('已关闭安全保护', 'Safety protection turned off')
+  }
+  if (typeof nextCfg.runMode === 'string') {
+    if (nextCfg.runMode === 'patrol') {
+      if (nextCfg.sessionEnabled === true) {
+        return readOnly
+          ? bi('已启用（当前只读，不修改文件）', 'Enabled (read-only, no file edits)')
+          : bi('已在本对话启用', 'Enabled for this chat')
+      }
+      return readOnly
+        ? bi('已开启自动关注（当前只读，不修改文件）', 'Auto-watch on (read-only, no file edits)')
+        : bi('已开启自动关注', 'Auto-watch on')
+    }
+    if (nextCfg.runMode === 'off') {
+      if (nextCfg.sessionEnabled === true) {
+        return readOnly
+          ? bi('已启用（当前只读，不修改文件）', 'Enabled (read-only, no file edits)')
+          : bi('已在本对话启用', 'Enabled for this chat')
+      }
+      return bi('已切为按需响应', 'Switched to on-demand')
+    }
+    if (nextCfg.runMode === 'managed') return bi('已开启持续跟进', 'Continuous follow-up on')
+    return bi('已更新运行方式', 'Run mode updated')
+  }
+  if (typeof nextCfg.sessionEnabled === 'boolean') {
+    if (nextCfg.sessionEnabled === true) {
+      return readOnly
+        ? bi('已启用（当前只读，不修改文件）', 'Enabled (read-only, no file edits)')
+        : bi('已在本对话启用', 'Enabled for this chat')
+    }
+    return bi('已在本对话停用', 'Turned off for this chat')
+  }
+  return ''
+}
+
+const OPTIMISTIC_TACTICAL_BOOL_KEYS = [
+  'autoExternalHarness',
+  'multiSessionCollab',
+  'advisorReviewEnabled',
+  'cleanIntermediateArtifacts',
+  'conciseBrief',
+  'strictVerify',
+  'redlineSentinel',
+]
+
 export async function updateSecConfig(nextCfg, { preserveAppearance = false } = {}) {
+  const reqSid = String(store.sessionId || '')
+  const reqEpoch = Number(store.sessionEpoch || 0)
+  let optimisticPrevTactical = null
+  let optimisticKeys = []
+  const rollbackOptimisticTactical = () => {
+    if (!optimisticPrevTactical || !optimisticKeys.length) return
+    if (reqSid !== String(store.sessionId || '') || reqEpoch !== Number(store.sessionEpoch || 0)) return
+    const curMeta = (store && store.chiefMeta) || {}
+    const curTm = { ...(curMeta.tacticalModes || {}) }
+    for (const k of optimisticKeys) {
+      if (Object.prototype.hasOwnProperty.call(optimisticPrevTactical, k)) {
+        curTm[k] = optimisticPrevTactical[k]
+      } else {
+        delete curTm[k]
+      }
+    }
+    patch({ chiefMeta: { ...curMeta, tacticalModes: curTm } })
+  }
   try {
     if (nextCfg && typeof nextCfg.uiLang === 'string') {
       const normLang = setRuntimeUiLang(nextCfg.uiLang)
@@ -125,6 +265,36 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
     const catBefore = (store && (store.secModelsCatalog || (store.secView && store.secView.models))) || null
     const metaBefore = (store && store.chiefMeta) || {}
     let effectiveCfg = (nextCfg && typeof nextCfg === 'object') ? { ...nextCfg } : {}
+    const isResumeOp = Boolean(
+      nextCfg && (
+        nextCfg.resumeFromPause === true
+        || nextCfg.runMode === 'patrol'
+        || nextCfg.runMode === 'managed'
+        || nextCfg.paceMode === 'smart'
+        || nextCfg.paceMode === 'auto'
+        || (nextCfg.sessionEnabled === true && nextCfg.stopped === false)
+      ),
+    )
+    if (isResumeOp) {
+      const prevRg = (metaBefore && metaBefore.runtimeGuard && typeof metaBefore.runtimeGuard === 'object')
+        ? metaBefore.runtimeGuard
+        : {}
+      patch({
+        chiefMeta: {
+          ...metaBefore,
+          stopped: false,
+          ...(metaBefore.paceMode === 'stopped' ? { paceMode: 'smart' } : {}),
+          runtimeGuard: {
+            ...prevRg,
+            circuitBroken: false,
+            circuitReason: '',
+            circuitKind: '',
+            circuitDetail: '',
+            hazardAlert: null,
+          },
+        },
+      })
+    }
     let autoBrandEgg = null
     let autoRolledName = ''
 
@@ -144,9 +314,42 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
       }
     }
 
+    const reqTactical = effectiveCfg.tacticalModes && typeof effectiveCfg.tacticalModes === 'object'
+      ? effectiveCfg.tacticalModes
+      : null
+    const hasProtectedTactical = Boolean(
+      reqTactical && (
+        Object.prototype.hasOwnProperty.call(reqTactical, 'intervention')
+        || Object.prototype.hasOwnProperty.call(reqTactical, 'safetyGuardEnabled')
+        || Object.prototype.hasOwnProperty.call(reqTactical, 'maxInterventionTurns')
+      ),
+    )
+    if (reqTactical && !hasProtectedTactical) {
+      const optPatch = {}
+      for (const k of OPTIMISTIC_TACTICAL_BOOL_KEYS) {
+        if (typeof reqTactical[k] === 'boolean') {
+          optPatch[k] = reqTactical[k]
+          optimisticKeys.push(k)
+        }
+      }
+      if (optimisticKeys.length > 0) {
+        optimisticPrevTactical = { ...((metaBefore && metaBefore.tacticalModes) || {}) }
+        patch({
+          chiefMeta: {
+            ...metaBefore,
+            tacticalModes: {
+              ...optimisticPrevTactical,
+              ...optPatch,
+            },
+          },
+        })
+      }
+    }
+
     const value = await call('chief/config', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
+      timeoutMs: 15000,
       body: JSON.stringify({
         ...effectiveCfg,
         ...(lockPatchPayload ? { lockedModelEfforts: lockPatchPayload } : {}),
@@ -154,10 +357,12 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
       }),
     })
     if (value && value.requireAutoPilotConfirm) {
+      rollbackOptimisticTactical()
       patch({ autoPilotConfirmOpen: true, secPaceMenuOpen: false })
       return null
     }
     if (value && value.requireSafetyGuardConfirm) {
+      rollbackOptimisticTactical()
       patch({
         safetyGuardModalOpen: true,
         safetyGuardModalScope: value.scope === 'global' ? 'global' : 'session',
@@ -167,8 +372,34 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
       return null
     }
     if (!value || value.ok === false) {
+      rollbackOptimisticTactical()
       patch({ error: (value && value.error) || '保存设置失败' })
       return null
+    }
+    if (value.viewDeferred === true) {
+      void loadChiefView(false)
+    }
+    if (nextCfg.directSwitchMainModel && typeof nextCfg.directSwitchMainModel === 'object') {
+      const sw = value.switchModelRes
+      if (!sw || sw.ok === false) {
+        patch({ notice: (sw && sw.error) || bi('切换主对话模型失败', 'Failed to switch main chat model') })
+        return null
+      }
+      const cat = (value && value.view && value.view.models) || store.secModelsCatalog
+      const targetRef = String(nextCfg.directSwitchMainModel.modelRef || '').trim()
+      const label = targetRef ? shortModelName(targetRef, cat, false) : ''
+      patch({
+        chiefMeta: {
+          ...(store.chiefMeta || {}),
+          ...(targetRef ? { followModelRef: targetRef } : {}),
+        },
+        notice: label
+          ? bi(`主对话已切换为：${label}`, `Main chat switched to: ${label}`)
+          : bi('已切换主对话模型', 'Main chat model switched'),
+      })
+      void loadChiefModels(true)
+      void loadChiefView(false)
+      return value
     }
     const resolvedLocks = (value.config && value.config.lockedModelEfforts && typeof value.config.lockedModelEfforts === 'object')
       ? value.config.lockedModelEfforts
@@ -210,6 +441,11 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
     const resolvedTacticalModes = cfgObj && cfgObj.tacticalModes && typeof cfgObj.tacticalModes === 'object'
       ? cfgObj.tacticalModes
       : null
+    const resolvedRuntimeGuard = (value.runtimeGuard && typeof value.runtimeGuard === 'object')
+      ? value.runtimeGuard
+      : ((value.view && value.view.runtimeGuard && typeof value.view.runtimeGuard === 'object')
+          ? value.view.runtimeGuard
+          : null)
     const resolvedChiefName = (typeof value.chiefName === 'string')
       ? value.chiefName
       : (cfgObj && typeof cfgObj.chiefName === 'string' ? cfgObj.chiefName : null)
@@ -250,10 +486,13 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
           return { ...ag, effortLocked: lockedNow }
         })
       : null
+    if (reqSid !== String(store.sessionId || '') || reqEpoch !== Number(store.sessionEpoch || 0)) {
+      return value
+    }
     patch({
       compactInputDraft: null,
       compactLowWarning: value.compactLowWarning || '',
-      ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedStt !== null || resolvedPager !== null || resolvedAdvisorEnabled !== null || resolvedAdvisorDefaultModelRef !== null || resolvedAdvisorDisabled !== null || resolvedAdvisorEffective !== null || resolvedAdvisorTier !== null || resolvedAdvisorVision !== null || resolvedAdvisorModelRef !== null || resolvedExaminerModelRef !== null || resolvedExaminerEffort !== null)
+      ...((resolvedLocks || resolvedTeamEffortMode || resolvedSessionEnabled !== null || resolvedDefaultAutoEnable !== null || resolvedRunMode !== null || resolvedPaceMode !== null || resolvedGlobalSafety !== null || resolvedSessionSafety !== null || resolvedTacticalModes || resolvedRuntimeGuard || isResumeOp || resolvedChiefName !== null || resolvedChatterMode !== null || resolvedExternalMemory !== null || resolvedTts !== null || resolvedStt !== null || resolvedPager !== null || resolvedAdvisorEnabled !== null || resolvedAdvisorDefaultModelRef !== null || resolvedAdvisorDisabled !== null || resolvedAdvisorEffective !== null || resolvedAdvisorTier !== null || resolvedAdvisorVision !== null || resolvedAdvisorModelRef !== null || resolvedExaminerModelRef !== null || resolvedExaminerEffort !== null)
         ? {
             chiefMeta: {
               ...store.chiefMeta,
@@ -283,12 +522,36 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
               ...(resolvedTacticalModes
                 ? { tacticalModes: { ...(store.chiefMeta.tacticalModes || {}), ...resolvedTacticalModes } }
                 : {}),
+              ...((resolvedRuntimeGuard || isResumeOp)
+                ? {
+                    runtimeGuard: {
+                      ...((store.chiefMeta && store.chiefMeta.runtimeGuard) || {}),
+                      ...(resolvedRuntimeGuard || {}),
+                      ...(isResumeOp ? {
+                        circuitBroken: false,
+                        circuitReason: '',
+                        circuitKind: '',
+                        circuitDetail: '',
+                        hazardAlert: null,
+                      } : {}),
+                    },
+                    ...(isResumeOp ? { stopped: false } : {}),
+                  }
+                : {}),
             },
           }
         : {}),
       ...(updatedSubagents ? { subagents: updatedSubagents } : {}),
     })
     if (resolvedLocks) void refresh()
+    const isSimpleConfigUi = store.uiExperienceMode !== 'expert' && !store.classicSimple
+    const effPermForToast = String(
+      (value && value.view && value.view.config && value.view.config.permissionMode)
+      || (value && value.config && value.config.permissionMode)
+      || nextCfg.permissionMode
+      || (store.chiefMeta && store.chiefMeta.permissionMode)
+      || '',
+    ).trim().toLowerCase()
     if (nextCfg.ackHazardAlertId || nextCfg._quietToast) {
       // Quietly acknowledged (or interactive head-pat bubble handles its own feedback)
     } else if (typeof nextCfg.chatterMode === 'string') {
@@ -299,7 +562,7 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
       }
       patch({ notice: chatterMap[nextCfg.chatterMode] || bi('✦ 已更新交互频率', '✦ Chatter cadence updated') })
     } else if (nextCfg.emergencyStopIntervention) {
-      patch({ notice: '⏹ 已急停：强介入和自动恢复都已停下' })
+      patch({ notice: isSimpleConfigUi ? formatChiefConfigToast(nextCfg, { isSimpleUi: true, effPerm: effPermForToast }) : '⏹ 已急停：强介入和自动恢复都已停下' })
     } else if (typeof nextCfg.permissionMode === 'string') {
       const savedPerm = (value.config && value.config.permissionMode)
         || (value.view && value.view.config && value.view.config.permissionMode)
@@ -339,15 +602,75 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
         patch({ notice: nextCfg.tacticalModes.intervention ? '⚡ 已开启强介入' : '已关闭强介入' })
       } else if (typeof nextCfg.globalSafetyGuardEnabled === 'boolean' && nextCfg.tacticalModes && typeof nextCfg.tacticalModes.safetyGuardEnabled === 'boolean') {
         patch({
-          notice: nextCfg.globalSafetyGuardEnabled
-            ? '🛡 已开启全部对话与当前对话的安全拦截'
-            : '⚠ 已关闭安全拦截：自动防误操作已放行',
+          notice: isSimpleConfigUi
+            ? formatChiefConfigToast(nextCfg, { isSimpleUi: true, effPerm: effPermForToast })
+            : (nextCfg.globalSafetyGuardEnabled
+                ? '🛡 已开启全部对话与当前对话的安全拦截'
+                : '⚠ 已关闭安全拦截：自动防误操作已放行'),
         })
       } else if (typeof nextCfg.tacticalModes.safetyGuardEnabled === 'boolean' && Object.keys(nextCfg.tacticalModes).length === 1) {
         patch({
-          notice: nextCfg.tacticalModes.safetyGuardEnabled
-            ? '🛡 当前对话安全拦截已开启'
-            : '⚠ 当前对话已关闭安全拦截：自动防误操作已放行',
+          notice: isSimpleConfigUi
+            ? formatChiefConfigToast(nextCfg, { isSimpleUi: true, effPerm: effPermForToast })
+            : (nextCfg.tacticalModes.safetyGuardEnabled
+                ? '🛡 当前对话安全拦截已开启'
+                : '⚠ 当前对话已关闭安全拦截：自动防误操作已放行'),
+        })
+      } else if (typeof nextCfg.tacticalModes.cleanIntermediateArtifacts === 'boolean' && Object.keys(nextCfg.tacticalModes).length === 1) {
+        if (!resolvedTacticalModes || typeof resolvedTacticalModes.cleanIntermediateArtifacts !== 'boolean') {
+          rollbackOptimisticTactical()
+          patch({
+            staleBackendDetected: true,
+            staleBackendDismissed: false,
+            error: bi(
+              '后台插件仍在运行旧版本，请重启 DeepSeek Harness 后再切换「交付时清理中间产物」开关。',
+              'Backend is still running an older build. Restart DeepSeek Harness to toggle clean-artifacts.',
+            ),
+          })
+          return null
+        }
+        patch({
+          notice: isSimpleConfigUi
+            ? formatChiefConfigToast(nextCfg, { isSimpleUi: true, effPerm: effPermForToast })
+            : (nextCfg.tacticalModes.cleanIntermediateArtifacts
+                ? bi('已开启：交付成品时自动提醒清理中间产物', 'Enabled: clean temp files on delivery')
+                : bi('已关闭：交付时保留中间产物', 'Disabled: keep temp files on delivery')),
+        })
+      } else if (typeof nextCfg.tacticalModes.autoExternalHarness === 'boolean' && Object.keys(nextCfg.tacticalModes).length === 1) {
+        if (!resolvedTacticalModes || typeof resolvedTacticalModes.autoExternalHarness !== 'boolean') {
+          rollbackOptimisticTactical()
+          patch({
+            staleBackendDetected: true,
+            staleBackendDismissed: false,
+            error: bi(
+              '后台插件仍在运行旧版本，请重启 DeepSeek Harness 后再切换「外部自主协同」开关。',
+              'Backend is still running an older build. Restart DeepSeek Harness to toggle auto external collaboration.',
+            ),
+          })
+          return null
+        }
+        patch({
+          notice: nextCfg.tacticalModes.autoExternalHarness
+            ? bi('⚡ 已开启外部自主协同：允许主对话与参谋长按需自动调遣 Codex / Claude Code', '⚡ Auto external collaboration enabled')
+            : bi('已关闭外部自主协同：仅手动派单或显式 @ 点名时调用外部工具', 'Auto external collaboration disabled'),
+        })
+      } else if (typeof nextCfg.tacticalModes.multiSessionCollab === 'boolean' && Object.keys(nextCfg.tacticalModes).length === 1) {
+        if (!resolvedTacticalModes || typeof resolvedTacticalModes.multiSessionCollab !== 'boolean') {
+          rollbackOptimisticTactical()
+          patch({
+            staleBackendDetected: true,
+            staleBackendDismissed: false,
+            error: bi(
+              '后台插件仍在运行旧版本，请重启 DeepSeek Harness 后再切换「多会话协同」开关。',
+              'Backend is still running an older build. Restart DeepSeek Harness to toggle multi-session collaboration.',
+            ),
+          })
+          return null
+        }
+        patch({
+          notice: nextCfg.tacticalModes.multiSessionCollab
+            ? bi('已开启多会话协同', 'Multi-session collaboration enabled')
+            : bi('已关闭多会话协同', 'Multi-session collaboration disabled'),
         })
       } else {
         patch({ notice: '✦ 已更新自动控制开关' })
@@ -359,12 +682,7 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
           : '⚠ 已关闭全部对话安全拦截总开关：自动防误操作已放行',
       })
     } else if (typeof nextCfg.runMode === 'string') {
-      const effPerm = String(
-        (value && value.view && value.view.config && value.view.config.permissionMode)
-        || nextCfg.permissionMode
-        || (store.chiefMeta && store.chiefMeta.permissionMode)
-        || '',
-      ).trim().toLowerCase()
+      const effPerm = effPermForToast
       const rmMap = {
         off: '⏸ 已切换至手动响应：平时静默不耗额度，仅在你主动提问或操作时响应',
         patrol: effPerm === 'advisor'
@@ -372,7 +690,7 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
           : '🛡 已切换至自动巡检：平时静默不耗额度，仅在报错、断线或触发拦截规则时介入',
         managed: '⚡ 已切换至自动托管：持续跟进任务进度，空闲超时或达到用量上限时自动停止',
       }
-      patch({ notice: rmMap[nextCfg.runMode] || '已更新运行方式' })
+      patch({ notice: isSimpleConfigUi ? formatChiefConfigToast(nextCfg, { isSimpleUi: true, effPerm }) : (rmMap[nextCfg.runMode] || '已更新运行方式') })
     } else if (typeof nextCfg.thinkingEffort === 'string') {
       patch({ notice: `🧠 思考深度已切到「${nextCfg.thinkingEffort === 'auto' ? '自动' : nextCfg.thinkingEffort}」` })
     } else if (typeof nextCfg.advisorThinkingEffort === 'string') {
@@ -438,12 +756,18 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
       const l = Boolean(nextCfg.toggleLockAgentEffort.locked)
       patch({ notice: l ? `🔒 已锁定 @${t} 的思考深度，参谋长不能自动修改` : `🔓 已解锁 @${t} 的思考深度` })
     } else if (nextCfg.preset) {
-      const presetMap = {
-        observer: bi('👁 已切换至「只读旁观」：L0 只读 · 手动响应 · 低思考', '👁 Switched to Observer: L0 · Off · Low thinking'),
-        collab: bi('🤝 已切换至「日常协作」：L2 确认 · 自动巡检 · 执行前确认', '🤝 Switched to Co-Pilot: L2 · Patrol · Ask First'),
-        away: bi('🚀 已切换至「离桌托管」：L3 自主 · 自动托管 · 80%自动压缩 · 30次/300K上限', '🚀 Switched to Away Mode: L3 · Managed · 80% compact · 30 calls/300K cap'),
-      }
-      patch({ notice: presetMap[nextCfg.preset] || bi('✦ 已套用预设模式', '✦ Preset applied') })
+      const presetMap = isSimpleConfigUi
+        ? {
+            observer: bi('已切换至「只读旁观」：只查看进展，不修改文件', 'Switched to Observer: read-only, no file edits'),
+            collab: bi('已切换至「人机协作」：关键步骤会先请你确认', 'Switched to Collab Mode: asks confirmation before key steps'),
+            away: bi('已切换至「离桌托管」：自动推进免确认（达上限或空闲会自动暂停）', 'Switched to Away Mode: auto-runs with budget & idle guardrails'),
+          }
+        : {
+            observer: bi('👁 已切换至「只读旁观」：L0 只读 · 手动响应 · 低思考', '👁 Switched to Observer: L0 · Off · Low thinking'),
+            collab: bi('🤝 已切换至「日常协作」：L2 确认 · 自动巡检 · 执行前确认', '🤝 Switched to Co-Pilot: L2 · Patrol · Ask First'),
+            away: bi('🚀 已切换至「离桌托管」：L3 自主 · 自动托管 · 80%自动压缩 · 默认不限次数与额度', '🚀 Switched to Away Mode: L3 · Managed · 80% compact · Unlimited by default'),
+          }
+      patch({ notice: presetMap[nextCfg.preset] || (isSimpleConfigUi ? bi('已更新工作模式', 'Work mode updated') : bi('✦ 已套用预设模式', '✦ Preset applied')) })
     } else if (typeof nextCfg.uiLang === 'string') {
       const langNames = { auto: bi('自动', 'Auto'), zh: '简体中文', en: 'English' }
       patch({ notice: bi('🌐 语言已切到：', '🌐 Language: ') + (langNames[nextCfg.uiLang] || nextCfg.uiLang) })
@@ -461,9 +785,11 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
       patch({ notice: bi('📱 已保存手机远程传呼设置', '📱 Remote pager settings saved') })
     } else if (typeof nextCfg.sessionEnabled === 'boolean') {
       patch({
-        notice: nextCfg.sessionEnabled
-          ? bi('✅ 已在本对话启用参谋长（摘要、看板与安全拦截已生效）', '✅ Chief enabled for this chat (prompts, board & Safety Block active)')
-          : bi('⏸ 已停用本对话参谋长（恢复普通零侵入状态）', '⏸ Chief disabled for this chat (zero-intrusion mode)'),
+        notice: isSimpleConfigUi
+          ? formatChiefConfigToast(nextCfg, { isSimpleUi: true, effPerm: effPermForToast })
+          : (nextCfg.sessionEnabled
+              ? bi('✅ 已在本对话启用参谋长（摘要、看板与安全拦截已生效）', '✅ Chief enabled for this chat (prompts, board & Safety Block active)')
+              : bi('⏸ 已停用本对话参谋长（恢复普通零侵入状态）', '⏸ Chief disabled for this chat (zero-intrusion mode)')),
       })
       void refresh()
       void loadChiefView(false)
@@ -490,6 +816,8 @@ export async function updateSecConfig(nextCfg, { preserveAppearance = false } = 
     }
     return value
   } catch (error) {
+    if (reqEpoch !== Number(store.sessionEpoch || 0)) return null
+    rollbackOptimisticTactical()
     const payload = error && error.payload
     if (payload && payload.requireChiefRiskConfirm) {
       if (nextCfg && nextCfg.preset === 'away') {
@@ -536,453 +864,6 @@ export async function applyScenarioPreset(presetId, extra = {}) {
   return updateSecConfig({ preset: id, ...extra })
 }
 
-export async function decideApproval(approvalId, decision) {
-  if (!approvalId) return null
-  const pendingList = Array.isArray(store.chiefMeta && store.chiefMeta.pendingApprovals)
-    ? store.chiefMeta.pendingApprovals
-    : []
-  const targetApr = pendingList.find(a => a && a.id === approvalId) || null
-  const isCompactApprove = decision === 'approve' && targetApr && targetApr.kind === 'compact'
-  const reqEpoch = Number(store.sessionEpoch || 0)
-  const expectedEpoch = Number((store.chiefMeta && store.chiefMeta.controlEpoch) || 0)
-  patch({
-    approvalBusyId: approvalId,
-    error: '',
-    ...(isCompactApprove ? { notice: '✓ 已授权压缩：正在抢救细节并压缩主对话…' } : {}),
-  })
-  const runRequest = () => call('chief/approval', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      session: store.sessionId,
-      id: approvalId,
-      decision,
-      expectedEpoch,
-    }),
-  })
-  try {
-    const value = isCompactApprove
-      ? await withChiefWorkFx(
-          {
-            tone: 'archive',
-            tab: store.tab || 'chief',
-            label: '🗜️ 正在抢救细节并压缩主对话（大上下文约需数十秒）…',
-          },
-          runRequest,
-        )
-      : await runRequest()
-    if (reqEpoch !== Number(store.sessionEpoch || 0)) return value
-    patch({
-      approvalBusyId: '',
-      openApprovalModalId: '',
-      notice: decision === 'approve'
-        ? (value && value.resumed
-            ? '✓ 已批准并继续完成了原任务'
-            : ((value && value.executed) ? '✓ 已批准并执行这次操作' : '✓ 已批准操作'))
-        : '已拒绝这次操作',
-    })
-    return value
-  } catch (error) {
-    patch({ approvalBusyId: '', error: String((error && error.message) || error) })
-    return null
-  }
-}
-
-export async function decideElevation(elevationId, decision, targetMode, confirmedChiefRisk = false) {
-  if (!elevationId) return null
-  patch({ elevationBusy: true, error: '' })
-  try {
-    const value = await call('chief/elevation', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId,
-        id: elevationId,
-        decision,
-        ...(targetMode ? { targetMode } : {}),
-        confirmedChiefRisk: Boolean(confirmedChiefRisk),
-      }),
-    })
-    patch({
-      elevationBusy: false,
-      elevationAgreed: false,
-      elevationChosenMode: '',
-      ...(decision === 'approve' ? { secLatestReply: null } : {}),
-      notice: decision === 'approve'
-        ? (value && value.resumed
-            ? ('已批准升到 ' + (CHIEF_PERMISSION_LABELS[value.permissionMode || targetMode] || targetMode) + ' 并继续运行')
-            : ('已批准升到 ' + (CHIEF_PERMISSION_LABELS[value.permissionMode || targetMode] || targetMode)))
-        : '已拒绝提升权限',
-    })
-    return value
-  } catch (error) {
-    const payload = error && error.payload
-    if (payload && payload.requireChiefRiskConfirm) {
-      patch({ elevationBusy: false, error: '开启 L3 自主前，请先勾选下方的风险确认框' })
-      return null
-    }
-    patch({ elevationBusy: false, error: String((error && error.message) || error) })
-    return null
-  }
-}
-
-export async function togglePeerSessionLink(peerId, linked) {
-  try {
-    const value = await call('chief/link', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ session: store.sessionId, peerSession: peerId, linked }),
-    })
-    patch({
-      notice: linked
-        ? '已连上该对话，两边会同步进度和消息'
-        : '已断开连接，两边的摘要和记录已分开',
-    })
-    return value
-  } catch (error) {
-    patch({ error: String((error && error.message) || error) })
-    void loadChiefView(false)
-    return null
-  }
-}
-
-export async function toggleBubbleHarness(provider, joined, meta = {}) {
-  try {
-    const value = await call('chief/link', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId,
-        op: 'harness_toggle',
-        provider,
-        label: meta.label || '',
-        role: meta.role || '',
-        joined: Boolean(joined),
-      }),
-    })
-    patch({
-      notice: joined
-        ? bi(`🫧 已将 ${meta.label || provider} 拖入协同水泡`, `🫧 Added ${meta.label || provider} to Bubble`)
-        : bi(`🫧 已将 ${meta.label || provider} 移出协同水泡`, `🫧 Removed ${meta.label || provider} from Bubble`),
-    })
-    return value
-  } catch (error) {
-    patch({ error: String((error && error.message) || error) })
-    void loadChiefView(false)
-    return null
-  }
-}
-
-export async function toggleBubbleLock(locked, reason = '') {
-  try {
-    const value = await call('chief/link', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId,
-        op: 'bubble_lock',
-        locked: Boolean(locked),
-        reason,
-      }),
-    })
-    patch({
-      notice: locked
-        ? bi('🔒 协同水泡结构已锁死，禁止工作期间拆解成员', '🔒 Bubble structure locked while active')
-        : bi('🔓 已解除协同水泡结构锁定', '🔓 Bubble structure unlocked'),
-    })
-    return value
-  } catch (error) {
-    patch({ error: String((error && error.message) || error) })
-    void loadChiefView(false)
-    return null
-  }
-}
-
-export async function emergencyStopBubble() {
-  try {
-    const value = await call('chief/link', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId,
-        op: 'bubble_emergency_stop',
-      }),
-    })
-    patch({
-      notice: bi(
-        `⏹ 已急停解体并停止 ${(value && value.stoppedCount) || 0} 个在途执行，水泡结构已解锁`,
-        `⏹ Stopped ${(value && value.stoppedCount) || 0} active run(s) & unlocked Bubble`,
-      ),
-    })
-    return value
-  } catch (error) {
-    patch({ error: String((error && error.message) || error) })
-    void loadChiefView(false)
-    return null
-  }
-}
-
-export async function dispatchBubbleHarness(provider, text, label = '', chainNext = null, readOnly = false) {
-  const session = store.sessionId
-  try {
-    const bodyObj = {
-      session,
-      op: 'harness_dispatch',
-      readOnly: readOnly === true,
-      provider,
-      text,
-      label,
-    }
-    if (chainNext && typeof chainNext === 'object' && chainNext.provider) {
-      bodyObj.chainNext = {
-        provider: chainNext.provider,
-        instruction: chainNext.instruction || '',
-      }
-    }
-    const value = await call('chief/link', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(bodyObj),
-    })
-    if (store.sessionId !== bodyObj.session) return value
-    if (!value?.ok) throw new Error(bi('未收到派单确认', 'Dispatch not confirmed'))
-    const scope = value.sandbox === 'read-only' ? bi('（只读）', ' (read-only)')
-      : value.sandbox === 'workspace-write' ? bi('（可写入项目）', ' (workspace write)') : ''
-    patch({
-      notice: chainNext && chainNext.provider
-        ? bi(
-            `⚡ 已派发给 @${provider}（完成后将自动转交 @${chainNext.provider}）`,
-            `⚡ Dispatched to @${provider} (will chain to @${chainNext.provider})`,
-          )
-        : bi(
-            `@${provider} 已启动${scope}，完成后会发回结果`,
-            `@${provider} started${scope}. Results will follow.`,
-          ),
-    })
-    return value
-  } catch (error) {
-    const reason = String(error?.message || error)
-    const message = error?.status >= 400 && error.status < 500 && error.status !== 408
-      ? reason : bi('派单结果未确认，请先检查运行记录再重试。', 'Check recent runs before retrying. ') + ' ' + reason
-    if (store.sessionId === session) {
-      patch({ error: message })
-      void loadChiefView(false)
-    }
-    return { ok: false, error: message }
-  }
-}
-
-export async function refreshBubbleDiscovery() {
-  try {
-    const value = await call('chief/link', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId,
-        op: 'bubble_refresh',
-      }),
-    })
-    const ref = (value && value.refreshed) || {}
-    const hCount = Number(ref.harnesses) || 0
-    const sCount = Number(ref.otherSessions) || 0
-    patch({
-      notice: bi(
-        `↻ 已刷新待命池：发现 ${hCount} 个外部工具 · ${sCount} 个其他对话窗口`,
-        `↻ Refreshed Standby: ${hCount} external tool(s) · ${sCount} conversation window(s)`,
-      ),
-    })
-    return value
-  } catch (error) {
-    patch({ error: String((error && error.message) || error) })
-    return null
-  }
-}
-
-export function requestTogglePeerLink(sess, nextLinked) {
-  if (!sess || !sess.id) return
-  if (nextLinked) {
-    patch({
-      peerLinkConfirmModal: {
-        peerId: sess.id,
-        peerTitle: sess.name || shortSession(sess.id),
-        peerObjective: sess.objective || '',
-      },
-    })
-    return
-  }
-  void togglePeerSessionLink(sess.id, false)
-}
-
-export async function decideSuggestion(sug, decision, editedText = '', boundField = '', pinGlobal = undefined) {
-  if (!sug || !sug.id) return null
-  patch({ secBusy: true, error: '' })
-  try {
-    const value = await call('chief/suggestion', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId,
-        id: sug.id,
-        decision,
-        ...(editedText ? { text: editedText } : {}),
-        ...(boundField ? { boundField } : {}),
-        ...(typeof pinGlobal === 'boolean' ? { pinGlobal } : {}),
-      }),
-    })
-    if (decision === 'approve') {
-      if (sug.kind === 'bound') {
-        const applied = (value && value.boundApplied) || {}
-        const label = applied.label || sug.targetLabel || '边界'
-        const isPinned = Boolean(applied.pinned)
-        const replacedN = Number(applied.replacedCount || (Array.isArray(sug.replaces) ? sug.replaces.length : 0))
-        if (replacedN > 0) {
-          patch({ notice: `${isPinned ? '📌 ' : ''}已把 ${replacedN} 条规则合并进【${label}】${isPinned ? '（所有任务通用）' : '（只限这次）'}` })
-        } else {
-          patch({ notice: `${isPinned ? '📌 已添加到全局' : '已添加到本对话'}【${label}】` })
-        }
-      } else if (sug.kind === 'guard_wall') {
-        const applied = value && value.wallApplied
-        patch({ notice: '🚧 已启用自定义拦截规则：' + ((applied && applied.title) || sug.title || '') })
-      } else if (sug.kind === 'wall_removal') {
-        const removed = value && value.wallRemoved
-        patch({
-          notice: removed && removed.action === 'remove'
-            ? `🚧 已删除自定义拦截规则：${removed.title || sug.title || ''}`
-            : `⏸ 已暂停自定义拦截规则：${(removed && removed.title) || sug.title || ''}`,
-        })
-      } else if (sug.kind === 'advice') {
-        patch({ notice: '💡 已采纳建议并发送 → @' + (sug.targetLabel || sug.target || '主对话') })
-      } else {
-        patch({ notice: '已发送 → @' + (sug.targetLabel || sug.target) })
-      }
-      void refresh()
-    }
-    return value
-  } catch (error) {
-    patch({ error: String((error && error.message) || error) })
-    return null
-  } finally {
-    patch({ secBusy: false })
-  }
-}
-
-export async function executePendingSuggestions(opts = {}) {
-  const allPending = (store.secView && Array.isArray(store.secView.suggestions))
-    ? store.secView.suggestions.filter(s => s && s.status === 'pending')
-    : []
-  const targetList = (Array.isArray(opts.ids) && opts.ids.length)
-    ? allPending.filter(s => opts.ids.includes(s.id))
-    : allPending
-  const fxSpec = resolveChiefSuggestionWorkFx(targetList)
-  return await withChiefWorkFx({ ...fxSpec, minMs: 480 }, async () => {
-    patch({ secBusy: true, error: '' })
-    try {
-      const value = await call('chief/suggestion', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          session: store.sessionId,
-          decision: 'execute_batch',
-          batch: true,
-          ...(Array.isArray(opts.ids) && opts.ids.length ? { ids: opts.ids } : {}),
-          ...(typeof opts.includeGoalApproval === 'boolean' ? { includeGoalApproval: opts.includeGoalApproval } : {}),
-          ...(typeof opts.pinGlobalDefault === 'boolean' ? { pinGlobalDefault: opts.pinGlobalDefault } : {}),
-        }),
-      })
-      const execCount = Number(value && value.executedCount) || 0
-      const blockedCount = Number(value && value.blockedCount) || 0
-      const skippedGoals = Number(value && value.skippedGoalCount) || 0
-      const parts = [`✓ 已执行 ${execCount} 条建议`]
-      if (blockedCount > 0) parts.push(`拦住 ${blockedCount} 条越界建议`)
-      if (skippedGoals > 0) parts.push(`还有 ${skippedGoals} 条完成确认需要你单独点`)
-      patch({ notice: parts.join(' · ') })
-      void refresh()
-      return value
-    } catch (error) {
-      patch({ error: String((error && error.message) || error) })
-      return null
-    } finally {
-      patch({ secBusy: false })
-    }
-  })
-}
-
-export async function dismissPendingSuggestions(list = []) {
-  const targets = (Array.isArray(list) ? list : []).filter(s => s && s.id && s.status === 'pending')
-  if (!targets.length) return true
-  patch({ secBusy: true, error: '' })
-  try {
-    for (const sug of targets) {
-      await call('chief/suggestion', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ session: store.sessionId, id: sug.id, decision: 'dismiss' }),
-      })
-    }
-    patch({ notice: `已忽略 ${targets.length} 条建议` })
-    void refresh()
-    return true
-  } catch (error) {
-    patch({ error: String((error && error.message) || error) })
-    return false
-  } finally {
-    patch({ secBusy: false })
-  }
-}
-
-export async function requestConsolidateBounds(field = '', items = []) {
-  if (store.secBusy || store.boundConsolidating) return null
-  const tag = field || 'all'
-  return await withChiefWorkFx(
-    { tone: 'bounds', tab: 'boundaries', boundSubTab: 'rules', label: '正在合并边界规则…' },
-    async () => {
-      patch({ boundConsolidating: tag, secBusy: true, error: '' })
-      try {
-        const cleanItems = Array.isArray(items) ? items.filter(Boolean) : []
-        const value = await call('chief/consolidate-bounds', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            session: store.sessionId,
-            field,
-            items: cleanItems,
-          }),
-        })
-        if (value && value.ok) {
-          const nextSel = { ...(store.boundSelected || { allowed: [], forbidden: [], notes: [] }) }
-          if (field && nextSel[field]) nextSel[field] = []
-          else {
-            nextSel.allowed = []
-            nextSel.forbidden = []
-            nextSel.notes = []
-          }
-          patch({
-            boundSelected: nextSel,
-            notice: '🏛 边界规则已合并成 1 条，请在上方建议卡片里确认',
-          })
-        }
-        return value
-      } catch (error) {
-        patch({ error: String((error && error.message) || error) })
-        return null
-      } finally {
-        patch({ boundConsolidating: '', secBusy: false })
-      }
-    },
-  )
-}
-
-export function prefillSuggestion(sug) {
-  if (!sug) return
-  patch({
-    secTarget: sug.target || 'lead',
-    secMode: sug.mode || 'steer',
-    secInput: sug.draftText || '',
-    notice: '已填到下面输入框，改好就能发',
-  })
-  if (sug.id && !sug.isSynthetic) void decideSuggestion(sug, 'dismiss')
-}
-
 export async function ingestSecImageFiles(fileList) {
   const incoming = Array.from(fileList || []).filter(f => {
     if (!f) return false
@@ -1018,7 +899,6 @@ export async function ingestSecImageFiles(fileList) {
   }
 }
 
-
 export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts = null) {
   const opts = extraOpts && typeof extraOpts === 'object' ? extraOpts : {}
   const voiceChat = Boolean(opts.voiceChat)
@@ -1035,38 +915,199 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
   const text = quoteHeader
     ? (rawInput ? `${quoteHeader}\n${rawInput}` : quoteHeader)
     : rawInput
-  const target = (overrideText || voiceChat) ? 'auto' : (store.secTarget || 'auto')
+  const target = (overrideText || voiceChat || (opts.interactiveResult && store.uiExperienceMode !== 'expert')) ? 'auto' : (store.secTarget || 'auto')
   const mode = store.secMode || 'steer'
-  const fxSpec = classifyChiefWorkFx(text, quickTag)
-  const reqEpoch = Number(store.sessionEpoch || 0)
+  const interactive = opts.interactiveResult && target==='auto' && !voiceChat && !quoted && !quickTag &&
+    !/^[@/]/.test(rawInput) && store.uiExperienceMode!=='expert' && (!store.sessionId || store.chiefMeta?.sessionEnabled!==false)
+  const previous = interactive && !store.c4Shelf && store.c4Output?.sid===store.sessionId && store.c4Output.edit ? store.c4Output.spec : null
+  const priorOutput=previous?store.c4Output:null
+  const resultBase=priorOutput?.book?{id:priorOutput.book.id,version:priorOutput.version,revision:priorOutput.book.revision}:null
+  const fxSpec = interactive ? {tone:'neon',tab:'chief',label:'参谋长正在处理…'} : classifyChiefWorkFx(text, quickTag)
+  let reqEpoch = Number(store.sessionEpoch || 0)
+  let activeSessionId = String(store.sessionId || '').trim()
   const runSubmit = async () => {
     let deferredVoiceSpeak = false
     if (voiceChat) {
       runtimeRefs.ttsSuppressAutoSpeakUntil = Date.now() + 30000
     }
+    const startedAt = Date.now()
+    const askReqId = 'ask-' + startedAt + '-' + Math.random().toString(36).slice(2, 6)
+    const setInFlight = (sidVal) => {
+      const cleanSid = String(sidVal || '').trim()
+      if (!cleanSid) return
+      if (!(runtimeRefs.inFlightAskBySession instanceof Map)) {
+        runtimeRefs.inFlightAskBySession = new Map()
+      }
+      runtimeRefs.inFlightAskBySession.set(cleanSid, {
+        reqId: askReqId,
+        text: rawInput || text,
+        startedAt,
+        quickAction: quickTag || '',
+      })
+    }
+    const isLatestForTarget = () => {
+      if (!activeSessionId) return reqEpoch === Number(store.sessionEpoch || 0)
+      const cur = runtimeRefs.inFlightAskBySession instanceof Map
+        ? runtimeRefs.inFlightAskBySession.get(activeSessionId)
+        : null
+      return !cur || cur.reqId === askReqId
+    }
+    const isOnTargetSession = () => activeSessionId
+      ? store.sessionId === activeSessionId
+      : reqEpoch === Number(store.sessionEpoch || 0)
+    if (activeSessionId) setInFlight(activeSessionId)
     patch({
       secBusy: true,
+      secBusyStartedAt: startedAt,
+      lastTurnDispatchedAt: startedAt,
+      secPendingPrompt: {
+        text: rawInput || text,
+        at: startedAt,
+        sessionId: activeSessionId,
+      },
       chiefQuickAction: quickTag || '',
       ...(overrideText ? {} : { secInput: '', secImages: [], secQuoteTask: null }),
       ...(voiceChat ? { voiceHandsFreeStandby: false } : {}),
       error: '',
     })
+    if (store.uiExperienceMode !== 'expert' && !activeSessionId) {
+      const wasInMainPage = Boolean(store.panel === SIDE_ID || store.convView)
+      let preferredWorkspaceId = ''
+      try {
+        const wsSvc = service('workspaces')
+        const snap = wsSvc && wsSvc.list && typeof wsSvc.list.getSnapshot === 'function' ? wsSvc.list.getSnapshot() : null
+        const activeWs = snap && (snap.activeWorkspaceId || snap.currentWorkspaceId || (Array.isArray(snap.workspaces) ? (snap.workspaces.find(w => w && w.active)?.id || snap.workspaces[0]?.id) : ''))
+        if (activeWs) preferredWorkspaceId = String(activeWs).trim()
+      } catch {}
+      const created = await call('chief/ask', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          session: '',
+          quickAction: 'create_simple_session',
+          ...(preferredWorkspaceId ? { workspaceId: preferredWorkspaceId } : {}),
+        }),
+      }).catch(err => ({ ok: false, error: String((err && err.message) || err || '') }))
+      const newSid = created && created.ok && created.sessionId ? String(created.sessionId).trim() : ''
+      if (!newSid) {
+        patch({
+          secBusy: false,
+          secBusyStartedAt: 0,
+          secPendingPrompt: null,
+          chiefQuickAction: '',
+          ...(overrideText ? {} : { secInput: rawInput, secImages: imgs, ...(quoted ? { secQuoteTask: quoted } : {}) }),
+          error: (created && created.error) || '暂时无法自动新建对话，请先点击左侧「新会话」后再发送。',
+        })
+        return
+      }
+      activeSessionId = newSid
+      setInFlight(newSid)
+      if (typeof apiBridge.adoptSession === 'function') {
+        apiBridge.adoptSession('simple-page', newSid)
+      } else {
+        if (SESSION_SOURCES && typeof SESSION_SOURCES.set === 'function') SESSION_SOURCES.set('simple-page', newSid)
+        store.sessionId = newSid
+      }
+      patch({
+        sessionId: newSid,
+        secBusy: true,
+        secBusyStartedAt: startedAt,
+        secPendingPrompt: { text: rawInput || text, at: startedAt, sessionId: newSid },
+        chiefQuickAction: quickTag || '',
+        chiefMeta: {
+          ...(store.chiefMeta || {}),
+          sessionEnabled: true,
+          permissionMode: 'strategist',
+        },
+        error: '',
+      })
+      reqEpoch = Number(store.sessionEpoch || 0)
+      try {
+        const sessionsSvc = service('sessions') || (runtimeRefs.navigation && runtimeRefs.navigation.sessions) || null
+        if (sessionsSvc && typeof sessionsSvc.refresh === 'function') {
+          void sessionsSvc.refresh()
+        }
+        if (wasInMainPage) {
+          runtimeRefs.simplePageRequest = { session: newSid, epoch: reqEpoch, at: Date.now() }
+        }
+        if (sessionsSvc && typeof sessionsSvc.open === 'function') {
+          sessionsSvc.open(newSid)
+        } else if (runtimeRefs.navigation && typeof runtimeRefs.navigation.openSession === 'function') {
+          runtimeRefs.navigation.openSession(newSid)
+        }
+        if (wasInMainPage) {
+          openChiefInMainPage()
+          setTimeout(() => {
+            if (store.uiExperienceMode !== 'expert' && store.sessionId === newSid && !store.convView && store.panel !== SIDE_ID) {
+              openChiefInMainPage()
+            }
+          }, 80)
+        }
+      } catch {}
+    }
+    if (interactive && activeSessionId) {
+      const curPerm = String((store.chiefMeta && store.chiefMeta.permissionMode) || 'advisor').trim().toLowerCase()
+      if (['advisor', 'assistant', ''].includes(curPerm)) {
+        try {
+          const elevCfg = await call('chief/config', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              session: activeSessionId,
+              permissionMode: 'strategist',
+            }),
+          })
+          if (elevCfg && elevCfg.ok !== false) {
+            patch({
+              chiefMeta: {
+                ...(store.chiefMeta || {}),
+                permissionMode: 'strategist',
+              },
+            })
+          }
+        } catch {}
+      }
+    }
     try {
       const value = await call('chief/ask', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          session: store.sessionId,
+          session: activeSessionId,
           text,
           target,
           mode,
+          ...(interactive ? {interactiveResult:true,...(resultBase?{resultBase}:previous?{previousResult:previous}:{})} : {}),
           ...(quickTag ? { quickAction: quickTag } : {}),
           ...(voiceChat ? { voiceChat: true } : {}),
           ...(voiceTranscriptId ? { voiceTranscriptId } : {}),
           images: imgs.map(({ name, mediaType, data }) => ({ name, mediaType, data })),
         }),
       })
-      if (reqEpoch !== Number(store.sessionEpoch || 0)) return
+      const nextOutputObj = (interactive && store.uiExperienceMode !== 'expert' && (value?.artifact || value?.artifactError || previous))
+        ? {
+            ...(!value.artifact && priorOutput ? priorOutput : value.resultMeta || {}),
+            sid: activeSessionId,
+            spec: value.artifact || previous,
+            error: value.artifactError || '',
+            edit: false,
+            id: !value.artifact && priorOutput ? priorOutput.id : Date.now(),
+          }
+        : null
+      if (activeSessionId && nextOutputObj && nextOutputObj.spec) {
+        rememberSessionOutput(activeSessionId, nextOutputObj)
+      }
+      if (!isLatestForTarget()) return
+      if (!isOnTargetSession()) {
+        if (value && (value.reply || nextOutputObj)) {
+          patch({
+            notice: nextOutputObj
+              ? '另一会话的清单/成品已生成，切回该对话即可查看'
+              : '另一会话的参谋长任务已处理完成，切回该对话即可查看',
+          })
+        }
+        return
+      }
       if (value) {
         const actions = []
         const seenActions = new Set()
@@ -1095,7 +1136,6 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
         for (const bp of (value.boundProposals || [])) {
           if (bp && bp.draftText) pushAction('建议改边界：' + clampTitle(bp.draftText, 12))
         }
-        if (value.view) applySecView(value.view)
         const createdSugCount = (Array.isArray(value.wallProposals) ? value.wallProposals.length : 0)
           + (Array.isArray(value.wallRemovalProposals) ? value.wallRemovalProposals.length : 0)
           + (Array.isArray(value.boundProposals) ? value.boundProposals.length : 0)
@@ -1103,15 +1143,20 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
           && !(Array.isArray(value.wallProposals) && value.wallProposals.length > 0)
           && !(Array.isArray(value.boundProposals) && value.boundProposals.length > 0)
         const isViewingChief = !store.settingsOpen && (store.tab || 'chief') === 'chief'
-        const autoDestTab = isViewingChief
+        const isSimpleUi = store.uiExperienceMode !== 'expert'
+        const autoDestTab = (!isSimpleUi && isViewingChief)
           ? (createdSugCount > 0
               ? (hasWallRemovalOnly ? 'chief' : 'boundaries')
               : ((Array.isArray(value.archiveOps) && value.archiveOps.length > 0 && fxSpec.tab === 'chief') ? 'archive' : ''))
           : ''
         patch({
           ...(autoDestTab && autoDestTab !== store.tab ? { tab: autoDestTab, ...(autoDestTab === 'boundaries' ? { boundSubTab: 'rules' } : {}) } : {}),
+          ...(interactive && store.uiExperienceMode!=='expert' && store.chiefMeta?.sessionEnabled!==false
+            ? {...(value.teamRun?{c4Team:{sid:activeSessionId,run:value.teamRun,expanded:true}}:{}),c4Shelf:null,c4Output:nextOutputObj
+              ? nextOutputObj
+              : (value.teamRun?.status==='done'&&value.teamRun.result?store.c4Output:null)} : {}),
           secLatestReply: {
-            sessionId: store.sessionId,
+            sessionId: activeSessionId,
             chatId: value.view?.chat?.at(-1)?.id,
             ...(value.nextQuestion && target === 'auto' && !voiceChat && !quoted && !imgs.length
               ? { nextQuestion: value.nextQuestion }
@@ -1124,9 +1169,11 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
           },
           ...(createdSugCount > 0
             ? {
-                notice: hasWallRemovalOnly
-                  ? `⚠️ 参谋长申请关闭 ${value.wallRemovalProposals.length} 条自定义拦截规则，请在上方建议卡片里决定`
-                  : `✨ 已生成 ${createdSugCount} 条待确认建议，点顶部「▶ 执行建议」就能生效`,
+                notice: isSimpleUi
+                  ? '有新的建议待你确认'
+                  : (hasWallRemovalOnly
+                      ? `⚠️ 参谋长申请关闭 ${value.wallRemovalProposals.length} 条自定义拦截规则，请在上方建议卡片里决定`
+                      : `✨ 已生成 ${createdSugCount} 条待确认建议，点顶部「▶ 执行建议」就能生效`),
               }
             : {}),
         })
@@ -1187,14 +1234,20 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
         }
       }
     } catch (error) {
-      if (reqEpoch === Number(store.sessionEpoch || 0)) {
+      if (isOnTargetSession() && isLatestForTarget()) {
         patch({
           ...(overrideText ? {} : { secInput: rawInput, secImages: imgs, ...(quoted ? { secQuoteTask: quoted } : {}) }),
           error: String((error && error.message) || error),
         })
       }
     } finally {
-      if (reqEpoch !== Number(store.sessionEpoch || 0)) return
+      if (activeSessionId && runtimeRefs.inFlightAskBySession instanceof Map) {
+        const cur = runtimeRefs.inFlightAskBySession.get(activeSessionId)
+        if (cur && cur.reqId === askReqId) {
+          runtimeRefs.inFlightAskBySession.delete(activeSessionId)
+        }
+      }
+      if (!isOnTargetSession() || !isLatestForTarget()) return
       if (voiceChat && !deferredVoiceSpeak) {
         runtimeRefs.ttsSuppressAutoSpeakUntil = 0
       }
@@ -1207,6 +1260,8 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
       )
       patch({
         secBusy: false,
+        secBusyStartedAt: 0,
+        secPendingPrompt: null,
         chiefQuickAction: '',
         ...(enterStandbyNow ? { voiceHandsFreeStandby: true } : {}),
       })
@@ -1217,543 +1272,6 @@ export async function submitChiefBar(overrideText = '', quickTag = '', extraOpts
     return
   }
   await withChiefWorkFx(fxSpec, runSubmit)
-}
-
-
-export async function fetchGithubStarStatus({ checkPersonal = true, force = false, syncLocalStar = null, syncSeq = 0 } = {}) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'github.star_status',
-        checkPersonal: Boolean(checkPersonal),
-        force: Boolean(force),
-        ...(typeof syncLocalStar === 'boolean' ? { syncLocalStar } : {}),
-        ...(Number(syncSeq) > 0 ? { syncSeq: Math.round(Number(syncSeq)) } : {}),
-      }),
-    })
-    if (value && value.ok) {
-      const curStar = store.githubStarState || {}
-      const prevRev = Number(curStar.persistedRevision) || 0
-      const nextRev = Number(value.persistedRevision) || 0
-      const isStaleRev = prevRev > 0 && nextRev < prevRev
-      patch({
-        githubStarState: {
-          ...curStar,
-          starCount: typeof value.starCount === 'number' ? value.starCount : curStar.starCount ?? null,
-          starred: isStaleRev ? (curStar.starred ?? null) : (typeof value.starred === 'boolean' ? value.starred : null),
-          persistedStarred: isStaleRev ? Boolean(curStar.persistedStarred) : Boolean(value.persistedStarred),
-          persistedState: isStaleRev ? (curStar.persistedState || 'unset') : (value.persistedState || 'unset'),
-          persistedRevision: isStaleRev ? prevRev : nextRev,
-          persistStatus: isStaleRev ? (curStar.persistStatus || 'unchanged') : (value.persistStatus || 'unchanged'),
-          ghAvailable: Boolean(value.ghAvailable),
-          ghAuthenticated: Boolean(value.ghAuthenticated),
-          syncedVia: value.syncedVia || 'public',
-          busy: false,
-        },
-      })
-      if (isStaleRev) {
-        return { ...value, staleIgnoredByClient: true }
-      }
-    }
-    return value
-  } catch {
-    return null
-  }
-}
-
-export async function toggleGithubStarApi({ desired = null } = {}) {
-  const prevState = store.githubStarState || {}
-  patch({ githubStarState: { ...prevState, busy: true } })
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'github.star_toggle',
-        ...(typeof desired === 'boolean' ? { desired } : {}),
-      }),
-    })
-    if (value && value.ok) {
-      const curStar = store.githubStarState || prevState
-      const prevRev = Number(curStar.persistedRevision) || 0
-      const nextRev = Number(value.persistedRevision) || 0
-      const isStaleRev = prevRev > 0 && nextRev < prevRev
-      patch({
-        githubStarState: {
-          ...curStar,
-          starCount: typeof value.starCount === 'number' ? value.starCount : curStar.starCount ?? null,
-          starred: isStaleRev ? (curStar.starred ?? null) : (typeof value.starred === 'boolean' ? value.starred : curStar.starred ?? null),
-          ...(!isStaleRev && typeof value.persistedStarred === 'boolean' ? { persistedStarred: value.persistedStarred } : {}),
-          ...(!isStaleRev && value.persistedState ? { persistedState: value.persistedState } : {}),
-          ...(!isStaleRev && nextRev > 0 ? { persistedRevision: nextRev } : {}),
-          ghAvailable: Boolean(value.ghAvailable),
-          ghAuthenticated: Boolean(value.ghAuthenticated),
-          syncedVia: value.syncedVia || 'public',
-          busy: false,
-        },
-      })
-    }
-    return value
-  } catch {
-    patch({ githubStarState: { ...prevState, busy: false } })
-    return null
-  }
-}
-
-export async function probeExternalMemoryApi({ slot = 'memory', query = '', config = null } = {}) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.probe',
-        slot,
-        query,
-        ...(config && typeof config === 'object' ? { config } : {}),
-      }),
-    })
-    if (value && value.externalMemoryStatus) {
-      patch({
-        chiefMeta: {
-          ...(store.chiefMeta || {}),
-          externalMemoryStatus: value.externalMemoryStatus,
-        },
-      })
-    }
-    return value
-  } catch (error) {
-    return {
-      ok: false,
-      error: String((error && error.message) || error || '连通测试失败'),
-    }
-  }
-}
-
-export async function retractExternalMemoryApi(ids = []) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.retract',
-        ids: Array.isArray(ids) ? ids : [ids],
-      }),
-    })
-    if (value && value.ok) {
-      patch({ notice: bi('↩️ 已从外部记忆库撤回指定条目', '↩️ Retracted item from external memory') })
-    }
-    return value
-  } catch (error) {
-    const msg = String((error && error.message) || error || '撤回失败')
-    patch({ error: msg })
-    return { ok: false, error: msg }
-  }
-}
-
-export async function discoverExternalMemoryApi() {
-  try {
-    return await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.discover',
-      }),
-    })
-  } catch (error) {
-    return { ok: false, sources: [], error: String((error && error.message) || error) }
-  }
-}
-
-export async function listExternalMemoryApi(config = null, opts = {}) {
-  try {
-    return await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.list',
-        ...(opts && Number.isFinite(Number(opts.limit)) && Number(opts.limit) > 0 ? { limit: Number(opts.limit) } : {}),
-        ...(opts && typeof opts.scope === 'string' && opts.scope ? { scope: opts.scope } : {}),
-        ...(config && typeof config === 'object' ? { config } : {}),
-      }),
-    })
-  } catch (error) {
-    return { ok: false, items: [], error: String((error && error.message) || error) }
-  }
-}
-
-export async function addExternalMemoryApi(text, opts = {}) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.add',
-        text: String(text || ''),
-        ...(typeof opts.category === 'string' && opts.category ? { category: opts.category } : {}),
-        ...(typeof opts.pinned === 'boolean' ? { pinned: opts.pinned } : {}),
-        ...(typeof opts.scope === 'string' && opts.scope ? { scope: opts.scope } : {}),
-      }),
-    })
-    if (value && value.ok) {
-      patch({ notice: bi('✨ 新记忆星辰已点亮并写入记事本', '✨ New star lit & saved to Chief memory') })
-    }
-    return value
-  } catch (error) {
-    const msg = String((error && error.message) || error || '写入失败')
-    patch({ error: msg })
-    return { ok: false, error: msg }
-  }
-}
-
-export async function updateExternalMemoryApi({ id = '', text, category, pinned, reinforce = false, status, archivedReason, origin, slot, importance, ttlCategory, scope, currentScope } = {}) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.update',
-        id: String(id || ''),
-        ...(typeof text === 'string' ? { text } : {}),
-        ...(typeof category === 'string' && category ? { category } : {}),
-        ...(typeof pinned === 'boolean' ? { pinned } : {}),
-        ...(typeof status === 'string' && status ? { status } : {}),
-        ...(typeof archivedReason === 'string' ? { archivedReason } : {}),
-        ...(typeof origin === 'string' && origin ? { origin } : {}),
-        ...(typeof slot === 'string' ? { slot } : {}),
-        ...(importance !== undefined ? { importance } : {}),
-        ...(typeof ttlCategory === 'string' && ttlCategory ? { ttlCategory } : {}),
-        ...(typeof scope === 'string' && scope ? { scope } : {}),
-        ...(typeof currentScope === 'string' && currentScope ? { currentScope } : {}),
-        ...(reinforce ? { reinforce: true } : {}),
-      }),
-    })
-    if (value && value.ok) {
-      patch({
-        notice: reinforce
-          ? bi('⚡ 记忆已强化，活力恢复 100%', '⚡ Memory reinforced to 100% vitality')
-          : typeof pinned === 'boolean'
-            ? (pinned ? bi('📌 已钉选为常驻星辰（永不衰减）', '📌 Pinned as permanent memory') : bi('已取消常驻钉选', 'Unpinned memory'))
-            : bi('✅ 记忆内容与分类已更新', '✅ Memory updated'),
-      })
-    }
-    return value
-  } catch (error) {
-    const msg = String((error && error.message) || error || '更新失败')
-    patch({ error: msg })
-    return { ok: false, error: msg }
-  }
-}
-
-export async function archiveExternalMemoryApi({ id = '', reason = '', currentScope = '' } = {}) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.archive',
-        id: String(id || ''),
-        ...(reason ? { reason } : {}),
-        ...(currentScope ? { currentScope } : {}),
-      }),
-    })
-    if (value && value.ok) {
-      patch({ notice: bi('📦 已退索引软归档（真值保留，可随时恢复）', '📦 Soft-archived (truth preserved)') })
-    }
-    return value
-  } catch (error) {
-    const msg = String((error && error.message) || error || '归档失败')
-    patch({ error: msg })
-    return { ok: false, error: msg }
-  }
-}
-
-export async function restoreExternalMemoryApi({ id = '', currentScope = '' } = {}) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.restore',
-        id: String(id || ''),
-        ...(currentScope ? { currentScope } : {}),
-      }),
-    })
-    if (value && value.ok) {
-      patch({ notice: bi('♻️ 已恢复为活跃记忆并重新加入检索索引', '♻️ Restored to active memory') })
-    }
-    return value
-  } catch (error) {
-    const msg = String((error && error.message) || error || '恢复失败')
-    patch({ error: msg })
-    return { ok: false, error: msg }
-  }
-}
-
-export async function rollbackExternalMemoryApi({ id = '', versionIndex = 0, currentScope = '' } = {}) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.rollback',
-        id: String(id || ''),
-        versionIndex: Number(versionIndex) || 0,
-        ...(currentScope ? { currentScope } : {}),
-      }),
-    })
-    if (value && value.ok) {
-      patch({ notice: bi('已回滚到历史版本', 'Rolled back to previous snapshot') })
-    }
-    return value
-  } catch (error) {
-    const msg = String((error && error.message) || error || '回滚失败')
-    patch({ error: msg })
-    return { ok: false, error: msg }
-  }
-}
-
-export async function distillSopMemoryApi({ missionId = '', title = '', notes = '', scope = 'workspace' } = {}) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.distill_sop',
-        ...(missionId ? { missionId: String(missionId) } : {}),
-        ...(title ? { title: String(title) } : {}),
-        ...(notes ? { notes: String(notes) } : {}),
-        ...(scope ? { scope: String(scope) } : {}),
-      }),
-    })
-    if (value && value.ok) {
-      patch({ notice: bi('已生成规程草案，可在记忆页一键采用', 'SOP draft saved. Review & adopt it in Memory.') })
-    }
-    return value
-  } catch (error) {
-    const msg = String((error && error.message) || error || '沉淀规程失败')
-    patch({ error: msg })
-    return { ok: false, error: msg }
-  }
-}
-
-export async function adoptSopMemoryApi({ id = '', currentScope = '', promoteTo = 'user', targetSlot = '' } = {}) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.adopt_sop',
-        id: String(id || ''),
-        ...(currentScope ? { currentScope } : {}),
-        promoteTo: promoteTo === 'shared' ? 'shared' : 'user',
-        ...(targetSlot ? { targetSlot: String(targetSlot) } : {}),
-      }),
-    })
-    if (value && value.ok) {
-      patch({ notice: bi('已采用规程并升格为确认定论（保留回滚快照）', 'SOP adopted as confirmed rule (rollback kept)') })
-    }
-    return value
-  } catch (error) {
-    const msg = String((error && error.message) || error || '采用规程失败')
-    patch({ error: msg })
-    return { ok: false, error: msg }
-  }
-}
-
-export async function removeExternalMemoryApi(id, opts = {}) {
-  try {
-    const value = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'ext_mem.remove',
-        id: String(id || ''),
-        ...(opts && typeof opts.scope === 'string' && opts.scope ? { scope: opts.scope } : {}),
-      }),
-    })
-    if (value && value.ok) {
-      patch({ notice: bi('🧹 已忘掉这条记忆', '🧹 Removed from Chief memory') })
-    }
-    return value
-  } catch (error) {
-    const msg = String((error && error.message) || error || '删除失败')
-    patch({ error: msg })
-    return { ok: false, error: msg }
-  }
-}
-
-export async function designCustomThemeApi({ prompt = '', currentTheme = null, images = [], extractedSwatches = [] } = {}) {
-  try {
-    return await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'theme.diy',
-        prompt: String(prompt || ''),
-        ...(currentTheme && typeof currentTheme === 'object' ? { currentTheme } : {}),
-        ...(Array.isArray(images) && images.length > 0 ? { images: images.slice(0, 1) } : {}),
-        ...(Array.isArray(extractedSwatches) && extractedSwatches.length > 0 ? { extractedSwatches: extractedSwatches.slice(0, 8) } : {}),
-      }),
-    })
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '自定义配色生成失败') }
-  }
-}
-
-async function callExtMemStudioOp(op, payload = {}) {
-  try {
-    return await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op,
-        ...payload,
-      }),
-    })
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '请求失败') }
-  }
-}
-
-export function probeEmbeddingApi(embedding = null) {
-  return callExtMemStudioOp('ext_mem.embedding_probe', embedding ? { embedding } : {})
-}
-
-export function listMemoryDiaryApi(limit = 40) {
-  return callExtMemStudioOp('ext_mem.diary_list', { limit })
-}
-
-export function addMemoryDiaryApi({ title = '', summary = '', highlights = [], moodTag = '日常' } = {}) {
-  return callExtMemStudioOp('ext_mem.diary_add', { title, summary, highlights, moodTag })
-}
-
-export function updateMemoryDiaryApi({ id = '', title, summary, highlights, moodTag } = {}) {
-  return callExtMemStudioOp('ext_mem.diary_update', {
-    id,
-    ...(typeof title === 'string' ? { title } : {}),
-    ...(typeof summary === 'string' ? { summary } : {}),
-    ...(Array.isArray(highlights) ? { highlights } : {}),
-    ...(typeof moodTag === 'string' ? { moodTag } : {}),
-  })
-}
-
-export function deleteMemoryDiaryApi(id) {
-  return callExtMemStudioOp('ext_mem.diary_delete', { id })
-}
-
-export function getMemoryProfileApi() {
-  return callExtMemStudioOp('ext_mem.profile_get', {})
-}
-
-export function saveMemoryProfileApi(profile) {
-  return callExtMemStudioOp('ext_mem.profile_save', { profile })
-}
-
-export function getMemoryPromptsApi() {
-  return callExtMemStudioOp('ext_mem.prompts_get', {})
-}
-
-export function saveMemoryPromptApi(key, content) {
-  return callExtMemStudioOp('ext_mem.prompts_save', { key, content })
-}
-
-export function resetMemoryPromptApi(key = 'all') {
-  return callExtMemStudioOp('ext_mem.prompts_reset', { key })
-}
-
-export function distillMemoryNowApi(turns = null) {
-  return callExtMemStudioOp('ext_mem.distill_now', Array.isArray(turns) ? { turns } : {})
-}
-
-export function importExternalMemorySourceApi(source, maxItems = 60) {
-  return callExtMemStudioOp('ext_mem.import_source', {
-    source: source && typeof source === 'object' ? source : {},
-    maxItems,
-  })
-}
-
-export async function fetchChiefTtsStatusApi() {
-  try {
-    const out = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'tts.status',
-      }),
-    })
-    if (out && out.ok) {
-      patch({ ttsStatusInfo: out })
-    }
-    return out
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '读取语音状态失败') }
-  }
-}
-
-export async function probeChiefTtsApi({ config = null, text = '' } = {}) {
-  try {
-    const out = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'tts.probe',
-        ...(config && typeof config === 'object' ? { config } : {}),
-        ...(typeof text === 'string' && text.trim() ? { text: text.trim() } : {}),
-      }),
-    })
-    if (out && out.ttsStatus) {
-      patch({ ttsStatusInfo: out.ttsStatus })
-    }
-    return out
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '试听请求失败') }
-  }
-}
-
-export async function recordBrowserVoiceTranscriptApi({
-  text = '',
-  mode = 'dictation',
-  provider = 'browser',
-  durationMs = 0,
-  chiefReply = '',
-} = {}) {
-  try {
-    return await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'tts.voice_inbox_record',
-        text,
-        mode,
-        provider,
-        durationMs,
-        ...(chiefReply ? { chiefReply } : {}),
-      }),
-    })
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error) }
-  }
 }
 
 export async function fetchVoiceInboxApi(limit = 40, scope = 'session') {
@@ -1776,106 +1294,6 @@ export async function fetchVoiceInboxApi(limit = 40, scope = 'session') {
     return out
   } catch (error) {
     return { ok: false, error: String((error && error.message) || error || '加载语音收件区失败') }
-  }
-}
-
-export async function deleteVoiceInboxApi(id = '', scope = 'session') {
-  try {
-    const out = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'tts.voice_inbox_delete',
-        id,
-      }),
-    })
-    if (out && out.ok) void fetchVoiceInboxApi(40, scope)
-    return out
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '删除失败') }
-  }
-}
-
-export async function dreamDigestVoiceInboxApi(scope = 'session') {
-  const cleanScope = scope === 'all' ? 'all' : 'session'
-  try {
-    const out = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'tts.voice_inbox_dream_now',
-        scope: cleanScope,
-      }),
-    })
-    if (out && out.ok) void fetchVoiceInboxApi(40, cleanScope)
-    return out
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '梦境整理失败') }
-  }
-}
-
-export async function fetchRemotePagerStatusApi() {
-  try {
-    const out = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'pager.status',
-      }),
-    })
-    if (out && out.ok) {
-      patch({ pagerStatusInfo: out })
-    }
-    return out
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '读取传呼状态失败') }
-  }
-}
-
-export async function testRemotePagerApi({ config = null, text = '' } = {}) {
-  try {
-    const out = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'pager.test',
-        ...(config && typeof config === 'object' ? { config } : {}),
-        ...(typeof text === 'string' && text.trim() ? { text: text.trim() } : {}),
-      }),
-    })
-    if (out && out.pagerStatus) {
-      patch({ pagerStatusInfo: out.pagerStatus })
-    }
-    return out
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '传呼测试失败') }
-  }
-}
-
-export async function sendRemotePagerDigestApi({ title = '', body = '', level = 'info', config = null } = {}) {
-  try {
-    const out = await call('chief/fact', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: store.sessionId || '',
-        op: 'pager.send',
-        ...(title ? { title } : {}),
-        ...(body ? { body } : {}),
-        level,
-        ...(config && typeof config === 'object' ? { config } : {}),
-      }),
-    })
-    if (out && out.pagerStatus) {
-      patch({ pagerStatusInfo: out.pagerStatus })
-    }
-    return out
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '发送远程传呼失败') }
   }
 }
 
@@ -1904,218 +1322,7 @@ runtimeRefs.syncThemeToServer = (themePatch = {}) => {
 
 apiBridge.loadChiefView = loadChiefView
 
-export async function cancelAdvisorConsultApi(sessionId = '') {
-  const sid = String(sessionId || store.sessionId || '').trim() || 'global'
-  try {
-    const out = await call('chief/config', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: sid,
-        cancelAdvisorConsult: true,
-        reason: 'user_cancelled',
-      }),
-    })
-    if (out && out.advisorConsults) {
-      patch({
-        chiefMeta: {
-          ...(store.chiefMeta || {}),
-          advisorConsults: out.advisorConsults,
-        },
-      })
-    }
-    return out
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '停止顾问咨询失败') }
-  }
-}
-
-export async function triggerAdvisorConsultApi({ stage = 'general', question = '', sessionId = '' } = {}) {
-  const sid = String(sessionId || store.sessionId || '').trim()
-  if (!sid || sid === 'global') {
-    patch({ notice: bi('请先绑定一个具体对话，再请顾问把关', 'Bind a conversation first before requesting advisor review') })
-    return { ok: false, error: 'no_session' }
-  }
-  const prevMeta = (store && store.chiefMeta) || {}
-  if (prevMeta.advisorEnabled === false) {
-    patch({
-      settingsOpen: true,
-      settingsSubTab: 'safety',
-      themeOpen: false,
-      notice: bi('全局顾问开关已关闭，请先开启后再试', 'Global advisor switch is off; enable it in Settings'),
-    })
-    return { ok: false, disabledBy: 'global' }
-  }
-  if (prevMeta.advisorDisabled === true) {
-    patch({
-      notice: bi('当前对话已单独停用顾问，请在顶栏重新选回模型', 'Advisor is disabled for this chat; re-enable in model picker'),
-    })
-    return { ok: false, disabledBy: 'session' }
-  }
-  const prevConsults = (prevMeta.advisorConsults && typeof prevMeta.advisorConsults === 'object')
-    ? prevMeta.advisorConsults
-    : { enabled: prevMeta.sessionEnabled !== false, history: [] }
-  const optimisticId = 'advc-ui-' + Date.now()
-  patch({
-    chiefMeta: {
-      ...prevMeta,
-      advisorConsults: {
-        ...prevConsults,
-        enabled: true,
-        active: {
-          id: optimisticId,
-          turn: 0,
-          stage,
-          stageLabel: stage === 'before_done' ? '完工前终检' : (stage === 'before_edit' ? '动手前复核' : '手动复核把关'),
-          modelRef: prevMeta.advisorModelRef || prevMeta.advisorDefaultModelRef || prevMeta.modelRef || '',
-          modelLabel: prevMeta.advisorModelRef || prevMeta.advisorDefaultModelRef || prevMeta.modelRef || '顾问模型',
-          question: String(question || '').trim(),
-          contextTier: prevMeta.advisorContextTier || 'standard',
-          imageCount: 0,
-          startedAt: Date.now(),
-          elapsedMs: 0,
-          status: 'running',
-        },
-      },
-    },
-  })
-  const reqEpochAdv = Number(store.sessionEpoch || 0)
-  try {
-    const out = await call('chief/ask', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: sid,
-        quickAction: 'advisor_consult',
-        stage,
-        text: String(question || '').trim(),
-      }),
-    })
-    if (reqEpochAdv !== Number(store.sessionEpoch || 0)) return out
-    if (out && out.view) applySecView(out.view)
-    if (out && out.advisorConsults) {
-      patch({
-        chiefMeta: {
-          ...(store.chiefMeta || {}),
-          advisorConsults: out.advisorConsults,
-        },
-      })
-    } else {
-      const curMeta = (store && store.chiefMeta) || {}
-      const curAdv = curMeta.advisorConsults || prevConsults
-      if (curAdv && curAdv.active && curAdv.active.id === optimisticId) {
-        patch({ chiefMeta: { ...curMeta, advisorConsults: { ...curAdv, active: null } } })
-      }
-    }
-    const consult = out && out.consult ? out.consult : null
-    if (consult && consult.available) {
-      patch({ notice: bi('🩺 顾问把关已完成，意见已呈现在首页上方与状态条', '🩺 Advisor review complete') })
-    } else if (consult && consult.aborted) {
-      patch({ notice: bi('已停止本次顾问把关', 'Advisor review stopped') })
-    } else {
-      patch({ notice: '⚠️ ' + String((consult && (consult.advice || consult.error)) || (out && out.error) || bi('顾问暂时未响应', 'Advisor unavailable')) })
-    }
-    return out
-  } catch (error) {
-    if (reqEpochAdv !== Number(store.sessionEpoch || 0)) return { ok: false, aborted: true }
-    const curMeta = (store && store.chiefMeta) || {}
-    const curAdv = curMeta.advisorConsults || prevConsults
-    if (curAdv && curAdv.active && curAdv.active.id === optimisticId) {
-      patch({ chiefMeta: { ...curMeta, advisorConsults: { ...curAdv, active: null } } })
-    }
-    const msg = String((error && error.message) || error || '发起顾问把关失败')
-    patch({ error: msg })
-    return { ok: false, error: msg }
-  }
-}
-
-export async function fetchDiagnosticsSnapshotApi({ sessionId = '', scopes, auditLimit = 200 } = {}) {
-  try {
-    return await call('diagnostics/snapshot', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        session: sessionId || store.sessionId || '',
-        ...(Array.isArray(scopes) ? { scopes } : {}),
-        auditLimit,
-      }),
-    })
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '获取运行态观测失败') }
-  }
-}
-
-export async function exportChiefBundleApi({ mode = 'full', scopes, sessionId = '', auditLimit = 200 } = {}) {
-  try {
-    return await call('bundle/export', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        mode,
-        ...(Array.isArray(scopes) ? { scopes } : {}),
-        session: sessionId || store.sessionId || '',
-        auditLimit,
-      }),
-    })
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '导出迁移包失败') }
-  }
-}
-
-export async function previewChiefBundleImportApi({ base64 = '', configMode = 'overwrite', vaultMode = 'merge', selectedScopes } = {}) {
-  try {
-    return await call('bundle/preview-import', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        base64,
-        configMode,
-        vaultMode,
-        ...(Array.isArray(selectedScopes) ? { selectedScopes } : {}),
-      }),
-    })
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '预览导入包失败') }
-  }
-}
-
-export async function importChiefBundleApi({
-  base64 = '',
-  configMode = 'overwrite',
-  vaultMode = 'merge',
-  selectedScopes,
-  confirmSecurityChanges = false,
-  _byUserClick = true,
-} = {}) {
-  try {
-    return await call('bundle/import', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        base64,
-        configMode,
-        vaultMode,
-        ...(Array.isArray(selectedScopes) ? { selectedScopes } : {}),
-        confirmSecurityChanges: Boolean(confirmSecurityChanges),
-        _byUserClick: Boolean(_byUserClick),
-      }),
-    })
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '执行安全导入失败') }
-  }
-}
-
-export async function rollbackChiefBundleApi({ rollbackId = '', action = 'restore' } = {}) {
-  try {
-    return await call('bundle/rollback', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ action, rollbackId }),
-    })
-  } catch (error) {
-    return { ok: false, error: String((error && error.message) || error || '执行回滚失败') }
-  }
-}
+apiBridge.fetchVoiceInboxApi = fetchVoiceInboxApi
 
 export function cuiFormatColdCompactFeedback(res) {
   if (res && res.ok) {
@@ -2334,4 +1541,184 @@ export async function controlExtensionsApi({ sessionId = '', action = '', id = '
     patch({ error: msg })
     return { ok: false, error: msg }
   }
+}
+
+export async function ensureSimpleSession({ openInHost = true } = {}) {
+  if (store.sessionId && store.sessionId !== 'global') {
+    return { ok: true, sessionId: store.sessionId, created: false }
+  }
+  const wasInMainPage = Boolean(store.panel === SIDE_ID || store.convView)
+  let preferredWorkspaceId = ''
+  try {
+    const wsSvc = service('workspaces')
+    const snap = wsSvc && wsSvc.list && typeof wsSvc.list.getSnapshot === 'function' ? wsSvc.list.getSnapshot() : null
+    const activeWs = snap && (snap.activeWorkspaceId || snap.currentWorkspaceId || (Array.isArray(snap.workspaces) ? (snap.workspaces.find(w => w && w.active)?.id || snap.workspaces[0]?.id) : ''))
+    if (activeWs) preferredWorkspaceId = String(activeWs).trim()
+  } catch {}
+  const created = await call('chief/ask', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      session: '',
+      quickAction: 'create_simple_session',
+      ...(preferredWorkspaceId ? { workspaceId: preferredWorkspaceId } : {}),
+    }),
+  }).catch(err => ({ ok: false, error: String((err && err.message) || err || '') }))
+  const newSid = created && created.ok && created.sessionId ? String(created.sessionId).trim() : ''
+  if (!newSid) {
+    return {
+      ok: false,
+      error: (created && created.error) || '暂时无法自动新建对话，请先点击左侧「新会话」。',
+    }
+  }
+  if (typeof apiBridge.adoptSession === 'function') {
+    apiBridge.adoptSession('simple-page', newSid)
+  } else {
+    if (SESSION_SOURCES && typeof SESSION_SOURCES.set === 'function') SESSION_SOURCES.set('simple-page', newSid)
+    store.sessionId = newSid
+  }
+  patch({
+    sessionId: newSid,
+    chiefMeta: {
+      ...(store.chiefMeta || {}),
+      sessionEnabled: true,
+      permissionMode: 'strategist',
+    },
+    error: '',
+  })
+  if (openInHost) {
+    const reqEpoch = Number(store.sessionEpoch || 0)
+    try {
+      const sessionsSvc = service('sessions') || (runtimeRefs.navigation && runtimeRefs.navigation.sessions) || null
+      if (sessionsSvc && typeof sessionsSvc.refresh === 'function') {
+        void sessionsSvc.refresh()
+      }
+      if (wasInMainPage) {
+        runtimeRefs.simplePageRequest = { session: newSid, epoch: reqEpoch, at: Date.now() }
+      }
+      if (sessionsSvc && typeof sessionsSvc.open === 'function') {
+        sessionsSvc.open(newSid)
+      }
+    } catch {}
+  }
+  return { ok: true, sessionId: newSid, created: true }
+}
+
+export async function resetSimpleChiefChat() {
+  const sid = store.sessionId
+  if (!sid || sid === 'global') return null
+  stopChiefSpeech()
+  const reqEpoch = Number(store.sessionEpoch || 0)
+  try {
+    const res = await callChiefAction(sid, 'reset_chat', { onlyIfBlank: false, clearBoard: true, sweepAllBlank: true })
+    if (reqEpoch !== Number(store.sessionEpoch || 0) || store.sessionId !== sid) return null
+    if (!res || res.ok === false) {
+      patch({ error: String((res && res.error) || '未能清空当前对话记录') })
+      return res
+    }
+    const sweptCount = Number(res.sweptBlankCount) || 0
+    clearSessionOutput(sid)
+    if (runtimeRefs.inFlightAskBySession instanceof Map) runtimeRefs.inFlightAskBySession.delete(sid)
+    const prevSec = (store.secView && typeof store.secView === 'object') ? store.secView : null
+    const nextSecView = (res.view && res.view.secView)
+      ? res.view.secView
+      : (prevSec ? { ...prevSec, chat: [], deliveredFiles: [], lastConclusion: null, suggestions: [] } : null)
+    const prevMeta = store.chiefMeta || {}
+    patch({
+      board: null,
+      c4Visual: null,
+      secQuoteTask: null,
+      secPendingPrompt: null,
+      lastTurnDispatchedAt: 0,
+      resolvedApprovalIds: {},
+      resolvedElevationIds: {},
+      dismissedApprovalIds: {},
+      dismissedElevationIds: {},
+      dismissedWaitIds: {},
+      dismissedReceiptWarningIds: {},
+      openApprovalModalId: '',
+      secLatestReply: null,
+      secView: nextSecView,
+      c4Output: null,
+      c4Shelf: null,
+      c4Team: null,
+      chiefMeta: {
+        ...prevMeta,
+        receipts: null,
+        waitingCenter: null,
+        conclusionSummary: null,
+        lastConclusion: null,
+        runtimeGuard: null,
+        deliveredFiles: [],
+      },
+      error: '',
+      notice: sweptCount > 0 ? `已清空当前对话并清理 ${sweptCount} 条残留草稿` : '已清空当前对话记录',
+    })
+    void refresh()
+    return res
+  } catch (error) {
+    if (reqEpoch === Number(store.sessionEpoch || 0)) {
+      patch({ error: String((error && error.message) || error || '未能清空当前对话记录') })
+    }
+    return { ok: false, error: String((error && error.message) || error) }
+  }
+}
+
+export {
+  decideApproval,
+  decideElevation,
+  togglePeerSessionLink,
+  toggleBubbleHarness,
+  toggleBubbleLock,
+  emergencyStopBubble,
+  dispatchBubbleHarness,
+  refreshBubbleDiscovery,
+  requestTogglePeerLink,
+  decideSuggestion,
+  executePendingSuggestions,
+  dismissPendingSuggestions,
+  requestConsolidateBounds,
+  prefillSuggestion,
+  probeExternalMemoryApi,
+  retractExternalMemoryApi,
+  discoverExternalMemoryApi,
+  listExternalMemoryApi,
+  addExternalMemoryApi,
+  updateExternalMemoryApi,
+  archiveExternalMemoryApi,
+  restoreExternalMemoryApi,
+  rollbackExternalMemoryApi,
+  distillSopMemoryApi,
+  adoptSopMemoryApi,
+  removeExternalMemoryApi,
+  designCustomThemeApi,
+  probeEmbeddingApi,
+  listMemoryDiaryApi,
+  addMemoryDiaryApi,
+  updateMemoryDiaryApi,
+  deleteMemoryDiaryApi,
+  getMemoryProfileApi,
+  saveMemoryProfileApi,
+  getMemoryPromptsApi,
+  saveMemoryPromptApi,
+  resetMemoryPromptApi,
+  distillMemoryNowApi,
+  importExternalMemorySourceApi,
+  fetchGithubStarStatus,
+  toggleGithubStarApi,
+  cancelAdvisorConsultApi,
+  triggerAdvisorConsultApi,
+  fetchDiagnosticsSnapshotApi,
+  exportChiefBundleApi,
+  previewChiefBundleImportApi,
+  importChiefBundleApi,
+  rollbackChiefBundleApi,
+  fetchChiefTtsStatusApi,
+  probeChiefTtsApi,
+  recordBrowserVoiceTranscriptApi,
+  deleteVoiceInboxApi,
+  dreamDigestVoiceInboxApi,
+  fetchRemotePagerStatusApi,
+  testRemotePagerApi,
+  sendRemotePagerDigestApi,
 }

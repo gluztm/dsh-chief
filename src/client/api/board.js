@@ -33,7 +33,7 @@ export async function refresh() {
     try {
       await call('snapshot' + (store.sessionId ? '?session=' + encodeURIComponent(store.sessionId) : ''))
       if (reqEpoch !== Number(store.sessionEpoch || 0)) return
-      const panelActive = Boolean(store.dock || store.panel === SIDE_ID || store.open)
+      const panelActive = Boolean(store.dock || store.panel === SIDE_ID || store.open || store.convView)
       if (panelActive && (!store.secView || store.tab === 'chief' || store.tab === 'missions' || store.tab === 'peers' || (store.chiefMeta && store.chiefMeta.pendingSuggestions > 0))) {
         if (apiBridge.loadChiefView) void apiBridge.loadChiefView(false)
       }
@@ -91,8 +91,10 @@ export async function act(action) {
 }
 
 export async function loadTargets() {
+  const reqEpoch = Number(store.sessionEpoch || 0)
   try {
     const value = await call('sessions' + (store.sessionId ? '?session=' + encodeURIComponent(store.sessionId) : ''))
+    if (reqEpoch !== Number(store.sessionEpoch || 0)) return
     patch({
       targets: (value && Array.isArray(value.sessions)) ? value.sessions : [],
       pending: (value && value.pending) || null,
@@ -106,14 +108,17 @@ export async function loadTargets() {
         : 600,
     })
   } catch (error) {
+    if (reqEpoch !== Number(store.sessionEpoch || 0)) return
     patch({ error: String((error && error.message) || error) })
   }
 }
 
 export async function loadHandoff() {
+  const reqEpoch = Number(store.sessionEpoch || 0)
   patch({ handoffBusy: true, error: '' })
   try {
     const value = await call('handoff' + (store.sessionId ? '?session=' + encodeURIComponent(store.sessionId) : ''))
+    if (reqEpoch !== Number(store.sessionEpoch || 0)) return null
     const text = value && value.text ? value.text : ''
     const nextMeta = {
       source: (value && value.source) || 'auto',
@@ -133,10 +138,11 @@ export async function loadHandoff() {
     })
     return value || { ok: true, text, ...nextMeta }
   } catch (error) {
+    if (reqEpoch !== Number(store.sessionEpoch || 0)) return null
     patch({ error: String((error && error.message) || error) })
     return null
   } finally {
-    patch({ handoffBusy: false })
+    if (reqEpoch === Number(store.sessionEpoch || 0)) patch({ handoffBusy: false })
   }
 }
 
@@ -349,9 +355,6 @@ export async function askLeadModel(promptText, subject = '步骤咨询', opts = 
         mode: requestedMode,
       }),
     })
-    if (res && res.view && typeof res.view === 'object') {
-      applySecView(res.view)
-    }
     if (!res || res.ok === false) {
       const errMsg = (res && (res.deliveryError || res.error)) || '递话未能送达主对话'
       copyText(clean, '递话未送达，已复制到剪贴板')

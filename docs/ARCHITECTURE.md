@@ -1,6 +1,10 @@
 # `dsh-chief` 模块架构说明（开发参考）
 
-当前版本 `3.4.0` 在 `3.3.0` 基础之上新增独立等待中心与四节点委派回执状态机（`src/server/board/waiting-center.js`、`src/client/v3/waiting-center.js`），严格分离作业结束、执行者交付、复核结束、采纳或退回四个证据节点并落地六项工程不变量（复合幂等去重、官方任务可空关联、取消后迟到事件只留账不复活、重启对账显式标 `unknown`、版本单调性防旧覆新与唯一唤醒方 `singleWakeupOwner`）；延续 W-0～W-8 宿主 Monitor（`ctx.jobs`）/ 官方编队（`agentTeams`）只读融合、`.dsh-chief.json` 只紧不松仓库策略、协作护栏与控制纪元急停、独立双模型（`chief` / `advisor`）路由以及工作流评审桥接与本地注意力回执账单（以及 `M-1` 至 `M-5` 可信记忆、正向命令行白名单与 `SECURITY.md` 边界声明）。
+本机开发版 `4.0.0` 从 3.4.0 分出。桌面端精简对话入口在 `src/client/simple/home.js`，作品、版本、意图继承和联动提交在 `src/server/core/result-*.js`。精简输入框优先使用浏览器内容自适应高度，在本地刷新连续输入，跨组件状态改变时再通知面板。动效遵循系统减少动态效果设置。专家工作台沿用旧版入口。
+
+当前打包包含 154 个前端模块与 120 个后端 JS 模块（38 条路由）。以下为 3.x 版本的历史记录。
+
+历史版本 `3.4.0` 在 `3.3.0` 基础之上新增独立等待中心与四节点委派回执状态机（`src/server/board/waiting-center.js`、`src/client/v3/waiting-center.js`），严格分离作业结束、执行者交付、复核结束、采纳或退回四个证据节点并落地六项工程不变量（复合幂等去重、官方任务可空关联、取消后迟到事件只留账不复活、重启对账显式标 `unknown`、版本单调性防旧覆新与唯一唤醒方 `singleWakeupOwner`）；延续 W-0～W-8 宿主 Monitor（`ctx.jobs`）/ 官方编队（`agentTeams`）只读融合、`.dsh-chief.json` 只紧不松仓库策略、协作护栏与控制纪元急停、独立双模型（`chief` / `advisor`）路由以及工作流评审桥接与本地注意力回执账单（以及 `M-1` 至 `M-5` 可信记忆、正向命令行白名单与 `SECURITY.md` 边界声明）。
 
 > 想用大白话和互动动画快速看懂全部模块，可直接用浏览器打开 [visual-guide.html](visual-guide.html)。
 
@@ -14,16 +18,15 @@
 
 ---
 
-## 一、宿主装配与后端业务层（83 个后端模块基线，`v3.4.0` 扩展至 91 个，含 9 个安全模块）
+## 一、宿主装配与后端业务层（83 个后端模块，含 9 个安全模块）
 
 ### 1. 宿主装配入口与看板 / 工具 / 路由 / 外设外延（`index.js` + 拆分模块）
 
 - **`index.js`（DI Hub，保留 6 项公开导出）**
   - 持有进程唯一 `hostState`（含 `activeAutoContinue`、`subagentRootMap`、`extensionBus`、`coldCompactInFlight` 与纯内存零写盘 `liveToolActivity` 脉搏 Map 等）与 `deps` 总线，按序装配工厂模块并对外转调：`apply`、`resolveWorkspaceIdForSession`、`getSessionCwd`、`executeHostSessionCompaction`、`deployStateToTargetChief`、`transferChief`。
   - 避免多实例各自持锁导致状态冲突。
-- **`board-schema.js` & `board-store.js` & `mission-store.js` & `waiting-center.js` & `subagent-runtime.js`**
-  - `waiting-center.js`（`v3.4.0` 新增）：独立四节点委派回执状态机（`job_settled` / `worker_delivered` / `review_settled` / `decision_recorded`），负责 `(rootSession, delegationId, attempt, eventId)` 复合去重、长日志快照压缩防回退、同委派多并发作业聚合、取消后迟到留账、重启对账 `unknown` 及精确 `childSessionId` 延迟自动恢复与唯一唤醒方解析（0 增 `E7` 字节、0 `child_process`）。
-  - `board-schema.js`：维护常量、字段长度上限（`BODY_LIMIT` 等）、任务 DAG 归一化、工作流进度推演、`normalizeCursorBlocked`、`emptyBoard` 与版本标识 `BACKEND_BUILD = '3.4.0'`。
+- **`board-schema.js` & `board-store.js` & `mission-store.js` & `subagent-runtime.js`**
+  - `board-schema.js`：维护常量、字段长度上限（`BODY_LIMIT` 等）、任务 DAG 归一化、工作流进度推演、`normalizeCursorBlocked`、`emptyBoard` 与版本标识 `BACKEND_BUILD = '4.0.0'`。
   - `board-store.js`：负责看板 JSON 文件缓存、跨进程 `O_EXCL` 文件锁与带 `threadId` 的原子重命名写盘，自动合并全局红线 `pinnedBounds`；`sessionBoardFile` 支持按 `resolveMissionId` 解析常驻任务线载体。
   - `mission-store.js`（`v3.0.0` 新增 `ADR-08`）：维护 `%DSH_HOME%/chief/mission-bindings.json` 指针绑定表，实现物理执行尺（`resolveRootSessionId`）× 逻辑资产尺（`resolveMissionId`）双寻址、单活会话锁（退役会话写拒绝与只读锁定）与「在新对话中继续 `pitStopSwapMission`」（原位零拷贝切换 `@lead` 并落盘交班卡），绝不改动 `%DSH_HOME%/sessions/*.jsonl`。
   - `subagent-runtime.js`：解析子代理树谱系、工作区 `cwd` / `workspaceId`、会话 Token 用量（精确在 `compaction/summary` / `compaction/applied` 边界截断历史 `usage` 扫描，防止压后虚高）；`executeHostSessionCompaction` 优先走原生 `commands:/compact` 并回退 `compaction.compactNow`，将宿主温和跳过提示（`could not produce a useful/smaller summary` 等）归类为 `noop` 避免误报红框。
@@ -88,12 +91,12 @@
 
 ---
 
-## 五、客户端 ES Module 结构（`src/client/` 93 模块基线，`v3.4.0` 扩展至 94 模块 → `client.js`）
+## 五、客户端 ES Module 结构（`src/client/` 154 模块 → `client.js`）
 
-由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)（`93` 模块基线 + `v3.4.0` 新增 `waiting-center.js` 共 `94` 模块），`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `3.4.0`。
+由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)（`154` 模块，含 `simple/` 双轨成品台、`v3/wave-field.js` & `wave-holiday.js` 光感物理背景、`v3/voice-quick-settings.js` 随时语音设置与 `voice-phonetics.js` 全字库模糊音唤醒），`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `4.0.0`。
 
 - **宿主入口与语音基础**：`entry.js`（注册右侧栏、主页面及 `13` 个 UI 槽，带 `sidebarRightTabs` 热重载防重注册容错）、`react-runtime.js`、`constants.js`、`i18n.js`（`zh/en` 切换）、`store.js`（唯一客户端可变状态，含 `archiveInFlightScopes` 按作用域并发刷新锁与宿主毛玻璃持久化）、`utils.js`、`notify.js`、`report.js`、`custom-theme.js`（WCAG 双模派生 + 社区配色 + JSON 导入导出 + 服务端同步）、`tts.js`（跨热重载/标签页全局音频互斥协调器）与 `voice-recorder.js`（去直流/增益归一化、600ms 自适应预录 VAD 与三层唤醒匹配）。
 - **通信与样式**：`api.js` + `api/{archives,board,chief,transport,v300}.js`（含 `setBoundScope` 规矩三态切换、L0 巡检只读明示，及 `/missions` 任务线管理/接力切换与 `/stt/probe` 在线探测调用）；`styles.js` + `styles/{archives,base,bubble,chief,extmem,modals,skins,tasks-flow,theme,tts,v180}.js` 及 `styles/skins/{cards,components,palettes,surfaces}.js`（遵循 `<head>` 单例按序注入、`hostGlass`/`Glass` 单通道静态 `::before` 毛玻璃及 `[data-status="waiting"]` 琥珀排队态配色）。
 - **组件与弹窗**：`components/{common,modals,Panel,PortabilityPanel}.js` + `components/modals/{intervention,pickers,safety,theme-diy,workflow}.js`（含模型选择器互补与隐私提示、顶栏昵称摸头/版本号/极简星星及合一主状态胶囊、三域迁移与排障导出/Dry-Run 预览/3 槽回滚面板，以及 `Alt+K` 极速搜索与命令面板）。
-- **V3 五套主题与样式层（`v3/` 29 模块）**：`v3/{advisor-turn-tail,blocker-bar,compaction-divider,extension-slots,markdown,mission-room,stt-settings,themes,shell,styles,pages-styles,theme-pickers,page-chrome,docs-view,memory-view,item-renderers,settings-section,voice-stage}.js` + `v3/styles/{class-theme,interactions,shell-base,glass,linen,prism,slate,switcher-base,pages-core,pages-vault,pages-voice-settings,tactile-themes}.js` — 新增任务线视图/认领条/「在新对话中继续」弹窗（`mission-room`）与开放 STT 5 引擎 + 唤醒分流 + 实时探测配置栏（`stt-settings`），并承接「经典纯粹置顶 + 精密蓝图 / 温润纸感 / 晨雾琉璃 / 星夜幻想」5 套主题 × 黑白模式触感统一体系、主对话默认折叠极简压缩分隔线（`compaction-divider`）、对话流 `conversation.chat.turnTail` 实时轻量顾问状态胶囊、宿主 `conversation.input.dock` 统一阻塞队列条（`blocker-bar` 含 `cold_resume` 轻挂耳）与任务 Quote-to-Steer 引用纠偏胶囊、顶部单行 `liveToolActivity` 脉搏条（`shell.js`）、零依赖纯 React 原生 `markdown` 渲染器、Phase 2 卫星插件控制卡与 `dshChiefUi` / Child Slots 扩展桥、常驻认知桌面舞台与原地调容抽屉、单段合并 5 维画像、全局不裁切 `CuiTooltipLayer` 悬停提示层与宿主原生设置集成。
-- **页签视图**：`tabs/{chief,chief-composer,chief-tactical-menu,chief-voice-controller,tasks,tasks-flow,tasks-widgets,peers,archives,archives-cards,extmem,extmem-starfield,extmem-starfield-shared,extmem-starfield-2d,extmem-starfield-3d,extmem-starfield-engine,extmem-studio,boundaries,plan,settings}.js`（`主页 / 任务 / 协同 / 资料 / 记忆` + `边界 / 设置`；其中 `tasks-flow` / `tasks` / `plan` 区分 `waiting` 待前置与真实 `blocked` 并统一计划步/任务计数，`boundaries` 将「给 AI 的规矩」对齐「自定义拦截规则」的三态卡片样式，`chief-tactical-menu` 收口为智选/定额 2 选 1 压控）。
+- **V3 五套主题与样式层（`v3/`）**：新增任务线视图/认领条/「在新对话中继续」弹窗（`mission-room`）、底层变速减速光学波动场（`wave-field.js`）、指南针装饰体系（`styles/compass.js`）、零侵入阻断队列坞（`blocker-bar`）、零依赖原生渲染（`markdown`）、Top-Layer `CuiTooltipLayer` 与开放 STT 5 引擎 + 唤醒分流 + 实时探测配置栏（`stt-settings`）；旧版独立 `theme-pickers.js` 与 `tabs/archives*.js` 已收口移除，主题切换统一归入设置页皮肤中心与 DIY 工坊。
+- **页签视图**：`tabs/{chief,chief-composer,chief-tactical-menu,chief-voice-controller,tasks,tasks-flow,tasks-widgets,peers,extmem,extmem-starfield,extmem-starfield-shared,extmem-starfield-2d,extmem-starfield-3d,extmem-starfield-engine,boundaries,plan,settings}.js` 及 `v3/docs-view.js`、`v3/docs-subviews.js`（`主页 / 任务 / 协同 / 资料 / 记忆` + `边界 / 设置`）。

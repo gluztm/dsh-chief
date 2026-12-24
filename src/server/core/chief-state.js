@@ -13,6 +13,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { createHash } from 'node:crypto'
 import { threadId } from 'node:worker_threads'
 import { emitChiefLifecycleEvent } from './state-schema.js'
 import {
@@ -740,6 +741,10 @@ export function answerChiefInquiry(sessionId = 'global', { inquiryId = '', answe
       id: nextId('chat'),
       role: 'chief',
       kind: 'receipt',
+      internalChannel: isAdvisor ? 'advisor_inquiry' : 'chief_inquiry',
+      fromRole: item.answeredBy || 'lead',
+      toRole: isAdvisor ? 'advisor' : 'chief',
+      inquiryId: item.inquiryId,
       text: `- 【${channelBadge} · 优先问询回执 #${item.inquiryId}】已收到 \`${item.answeredBy}\` 不中断原路回复：\n- 【问】${item.question}\n- 【答】${cleanAns}`,
       actions: [`问询已回执 #${item.inquiryId}`],
       at: now,
@@ -776,10 +781,24 @@ function sleepStateLockSync(ms) {
   } catch {}
 }
 
+function normalizeStateLockKey(file) {
+  const resolved = path.resolve(String(file || ''))
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
 /** Cross-process O_EXCL lock around `chief-state.json` read-modify-write cycles (fixes red-team E1). */
 function acquireStateLock(file = stateFilePath()) {
-  if (heldStateLocks.has(file)) return () => {}
+  const lockKey = normalizeStateLockKey(file)
+  if (heldStateLocks.has(lockKey)) return () => {}
   const lock = file + '.lock'
+  const lockToken = `${process.pid}:${threadId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`
+  const makeRelease = () => () => {
+    heldStateLocks.delete(lockKey)
+    try {
+      const cur = fs.readFileSync(lock, 'utf8')
+      if (cur === lockToken) fs.unlinkSync(lock)
+    } catch {}
+  }
   try {
     fs.mkdirSync(path.dirname(lock), { recursive: true })
   } catch {}
@@ -788,16 +807,11 @@ function acquireStateLock(file = stateFilePath()) {
     try {
       const fd = fs.openSync(lock, 'wx')
       try {
-        fs.writeSync(fd, `${process.pid}:${threadId}`)
+        fs.writeSync(fd, lockToken)
       } catch {}
       fs.closeSync(fd)
-      heldStateLocks.add(file)
-      return () => {
-        heldStateLocks.delete(file)
-        try {
-          fs.unlinkSync(lock)
-        } catch {}
-      }
+      heldStateLocks.add(lockKey)
+      return makeRelease()
     } catch (error) {
       const code = error && error.code
       if (code === 'ENOENT' && Date.now() < deadline) {
@@ -808,36 +822,31 @@ function acquireStateLock(file = stateFilePath()) {
         continue
       }
       if (!error || !STATE_LOCK_CONTENDED_CODES.has(code)) {
-        heldStateLocks.add(file)
-        return () => heldStateLocks.delete(file)
+        const lockErr = new Error(`ELOCKFAILED: cannot acquire chief-state lock (${code || 'unknown'})`)
+        lockErr.code = code || 'ELOCKFAILED'
+        throw lockErr
       }
       if (Date.now() >= deadline) {
         try {
-          fs.unlinkSync(lock)
+          const st = fs.statSync(lock)
+          if (Date.now() - st.mtimeMs > STATE_LOCK_STALE_MS) fs.unlinkSync(lock)
         } catch {}
         for (let retry = 0; retry < 2; retry += 1) {
           try {
             const fd = fs.openSync(lock, 'wx')
             try {
-              fs.writeSync(fd, `${process.pid}:${threadId}`)
+              fs.writeSync(fd, lockToken)
             } catch {}
             fs.closeSync(fd)
-            heldStateLocks.add(file)
-            return () => {
-              heldStateLocks.delete(file)
-              try {
-                fs.unlinkSync(lock)
-              } catch {}
-            }
+            heldStateLocks.add(lockKey)
+            return makeRelease()
           } catch {
             sleepStateLockSync(2)
           }
         }
-        try {
-          console.warn('[dsh-chief] acquireStateLock timed out after break-and-retry, falling back:', lock)
-        } catch {}
-        heldStateLocks.add(file)
-        return () => heldStateLocks.delete(file)
+        const timeoutErr = new Error(`ELOCKTIMEOUT: chief-state lock busy (${lock})`)
+        timeoutErr.code = 'ELOCKTIMEOUT'
+        throw timeoutErr
       }
       if (code === 'EEXIST') {
         try {
@@ -867,12 +876,46 @@ let cachedState = null
 
 let cachedMtime = 0
 
+export function expireStaleApprovalsInWs(ws, now = Date.now()) {
+  if (!ws || typeof ws !== 'object') return false
+  let changed = false
+  if (Array.isArray(ws.pendingApprovals)) {
+    for (const apr of ws.pendingApprovals) {
+      if (!apr || typeof apr !== 'object') continue
+      const exp = Number(apr.expiresAt) || 0
+      if (apr.status === 'pending' && exp > 0 && now > exp) {
+        apr.status = 'expired'
+        apr.resolvedAt = now
+        apr.resolvedBy = 'expired'
+        apr.resultMessage = '审批请求已过期，已自动回收'
+        changed = true
+      } else if (apr.status === 'approved' && !apr.resolvedAt && now - (Number(apr.createdAt) || 0) > 10 * 60 * 1000) {
+        apr.status = 'failed'
+        apr.resolvedAt = now
+        apr.resolvedBy = 'cold_recovery'
+        apr.resultMessage = '上次执行在进程中断时未完成，已自动归档'
+        changed = true
+      }
+    }
+  }
+  if (ws.pendingElevation && typeof ws.pendingElevation === 'object') {
+    const exp = Number(ws.pendingElevation.expiresAt) || 0
+    if (ws.pendingElevation.status === 'pending' && exp > 0 && now > exp) {
+      ws.pendingElevation = null
+      changed = true
+    }
+  }
+  return changed
+}
+
 function applyColdLoadLedgerRecovery(state) {
   if (!state || !state.workspaces || typeof state.workspaces !== 'object') return false
   let changed = false
   const now = Date.now()
   for (const ws of Object.values(state.workspaces)) {
-    if (!ws || !Array.isArray(ws.taskLedger) || ws.taskLedger.length === 0) continue
+    if (!ws) continue
+    if (expireStaleApprovalsInWs(ws, now)) changed = true
+    if (!Array.isArray(ws.taskLedger) || ws.taskLedger.length === 0) continue
     const beforeStatuses = ws.taskLedger.map(t => t && t.status)
     const recovered = recoverTaskLedgerEntriesOnDiskLoad(ws.taskLedger, now)
     ws.taskLedger = recovered
@@ -888,25 +931,30 @@ function applyColdLoadLedgerRecovery(state) {
 
 export function loadChiefState({ forceDisk = false } = {}) {
   const file = stateFilePath()
-  try {
-    const stat = fs.statSync(file)
-    if (!forceDisk && cachedState && stat.mtimeMs === cachedMtime) return cachedState
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
-    const nextState = normalizeState(parsed)
-    applyColdLoadLedgerRecovery(nextState)
-    cachedState = nextState
-    cachedMtime = stat.mtimeMs
-    return cachedState
-  } catch (err) {
-    if (!err || err.code !== 'ENOENT') {
-      try {
-        if (fs.existsSync(file)) {
-          const bak = `${file}.corrupt.${Date.now()}.bak`
-          fs.copyFileSync(file, bak)
-          console.warn('[dsh-chief] chief state file corrupted, backed up before reset:', bak, err && err.message ? err.message : err)
-        }
-      } catch {}
+  let lastErr = null
+  const maxAttempts = forceDisk ? 5 : 2
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const stat = fs.statSync(file)
+      if (!forceDisk && cachedState && stat.mtimeMs === cachedMtime) return cachedState
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+      const nextState = normalizeState(parsed)
+      applyColdLoadLedgerRecovery(nextState)
+      cachedState = nextState
+      cachedMtime = stat.mtimeMs
+      return cachedState
+    } catch (err) {
+      lastErr = err
+      if (err && err.code === 'ENOENT') break
+      const transient = err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES' || err instanceof SyntaxError)
+      if (transient && attempt < maxAttempts - 1) {
+        sleepStateLockSync(6 + attempt * 10)
+        continue
+      }
+      break
     }
+  }
+  if (lastErr && lastErr.code === 'ENOENT') {
     if (forceDisk) {
       cachedState = normalizeState({})
       cachedMtime = -1
@@ -915,6 +963,14 @@ export function loadChiefState({ forceDisk = false } = {}) {
     if (!cachedState) cachedState = normalizeState({})
     return cachedState
   }
+  if (forceDisk) {
+    try {
+      console.error('[dsh-chief] loadChiefState(forceDisk) refused empty overwrite:', lastErr && lastErr.message ? lastErr.message : lastErr)
+    } catch {}
+    throw lastErr || new Error('chief_state_read_failed')
+  }
+  if (!cachedState) cachedState = normalizeState({})
+  return cachedState
 }
 
 export function reconcileChiefStateOnBoot() {
@@ -1062,6 +1118,243 @@ export function ensureWorkspace(state, rootId) {
   const key = String(rootId || 'global').trim() || 'global'
   if (!state.workspaces[key]) state.workspaces[key] = emptyWorkspace()
   return state.workspaces[key]
+}
+
+export const CHIEF_SERVER_BOOT_AT = Date.now()
+
+function readHostSessionProjCacheMeta(sid) {
+  const clean = String(sid || '').trim()
+  if (!/^[A-Za-z0-9._-]{1,120}$/.test(clean)) return null
+  try {
+    const filePath = path.join(path.dirname(chiefDir()), 'storages', 'session_projcache', 'sessions', `${clean}.json`)
+    if (!fs.existsSync(filePath)) return null
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'))
+    const rows = parsed && parsed.record && parsed.record.rows
+    if (!rows || typeof rows !== 'object') return null
+    const meta = rows.sessionListMetadata && rows.sessionListMetadata.val
+    const stats = rows.sessionStats && rows.sessionStats.val
+    const tb = rows.turnBoundary && rows.turnBoundary.val
+    return {
+      blank: Boolean(meta && meta.blank === true),
+      turns: Number(stats && stats.turns) || 0,
+      lastTurn: Number(tb && tb.lastTurn) || 0,
+      lastPromptAt: Number(meta && meta.lastPromptAt) || 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function isHostSessionUnmaterializedBlank(runtime, sid) {
+  const clean = String(sid || '').trim()
+  if (!clean || clean === 'global') return false
+  let s = null
+  if (runtime && typeof runtime.get === 'function') {
+    try {
+      const sessSvc = runtime.get('sessions')
+      if (sessSvc && typeof sessSvc.get === 'function') {
+        s = sessSvc.get(clean) || null
+      }
+      if (!s && sessSvc && sessSvc.list && typeof sessSvc.list.getSnapshot === 'function') {
+        const snap = sessSvc.list.getSnapshot()
+        s = snap && snap.byId ? (snap.byId[clean] || null) : null
+      }
+      if (!s && sessSvc && typeof sessSvc.list === 'function') {
+        const list = sessSvc.list()
+        if (Array.isArray(list)) s = list.find(item => item && String(item.id || '').trim() === clean) || null
+      }
+    } catch {
+      s = null
+    }
+  }
+  if (s && typeof s === 'object') {
+    if (s.blank === false) return false
+    const turns = Number(s.turns ?? s.turnCount ?? s.userMessageCount ?? 0) || 0
+    const lastPromptAt = Number(s.lastPromptAt || 0) || 0
+    const msgCount = s.messageCount !== undefined ? (Number(s.messageCount) || 0) : 0
+    if (turns > 0 || lastPromptAt > 0 || msgCount > 0) return false
+    if (s.blank === true) return true
+  }
+  const proj = readHostSessionProjCacheMeta(clean)
+  return Boolean(proj && proj.blank === true && proj.turns === 0 && proj.lastTurn === 0 && proj.lastPromptAt === 0)
+}
+
+export function hasWorkspaceScratchData(ws) {
+  if (!ws || typeof ws !== 'object') return false
+  return Boolean(
+    (Array.isArray(ws.chat) && ws.chat.length > 0)
+    || (ws.narrative && typeof ws.narrative.text === 'string' && ws.narrative.text.trim())
+    || (Array.isArray(ws.suggestions) && ws.suggestions.length > 0)
+    || (Array.isArray(ws.pendingApprovals) && ws.pendingApprovals.length > 0)
+    || Boolean(ws.pendingElevation)
+    || (Array.isArray(ws.taskLedger) && ws.taskLedger.length > 0)
+    || (Array.isArray(ws.inquiries) && ws.inquiries.length > 0)
+    || (Array.isArray(ws.mailbox) && ws.mailbox.length > 0)
+    || (Array.isArray(ws.advisorHolds) && ws.advisorHolds.length > 0)
+    || (Array.isArray(ws.advisorConsults) && ws.advisorConsults.length > 0),
+  )
+}
+
+export function getWorkspaceScratchLatestAt(ws) {
+  if (!ws || typeof ws !== 'object') return 0
+  let latest = 0
+  const bump = v => {
+    const n = Number(v) || 0
+    if (n > latest) latest = n
+  }
+  if (ws.narrative) bump(ws.narrative.at)
+  if (ws.pendingElevation) {
+    bump(ws.pendingElevation.at)
+    bump(ws.pendingElevation.updatedAt)
+    bump(ws.pendingElevation.createdAt)
+  }
+  for (const list of [ws.chat, ws.suggestions, ws.pendingApprovals, ws.taskLedger, ws.inquiries, ws.mailbox, ws.advisorHolds, ws.advisorConsults, ws.facts]) {
+    if (!Array.isArray(list)) continue
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue
+      bump(item.at)
+      bump(item.addedAt)
+      bump(item.updatedAt)
+      bump(item.createdAt)
+      bump(item.answeredAt)
+      bump(item.resolvedAt)
+    }
+  }
+  return latest
+}
+
+export function clearSessionScratchState(rootId, { clearFacts = false } = {}) {
+  const clean = String(rootId || '').trim()
+  if (!clean || clean === 'global') return { ok: false, cleared: false, reason: 'invalid_session' }
+  if (resolveMissionKey(clean) !== clean) return { ok: false, cleared: false, reason: 'mission_bound' }
+  let result = { ok: true, cleared: false, reason: 'empty' }
+  mutateChiefState((state) => {
+    const ws = state.workspaces && state.workspaces[clean]
+    if (!ws) return
+    const hasFacts = Array.isArray(ws.facts) && ws.facts.length > 0
+    if (!hasWorkspaceScratchData(ws) && !(clearFacts && hasFacts)) return
+    const sharedLedger = []
+    ws.chat = []
+    ws.narrative = { hash: '', text: '', at: 0, byModel: '', clusterSig: '', formatRev: '', conciseBrief: false }
+    ws.suggestions = []
+    ws.pendingApprovals = []
+    ws.pendingElevation = null
+    ws.taskLedger = sharedLedger
+    ws.resumeTasks = sharedLedger
+    ws.inquiries = []
+    ws.mailbox = []
+    ws.advisorHolds = []
+    ws.advisorConsults = []
+    ws.runtimeGuard = {
+      ...(ws.runtimeGuard && typeof ws.runtimeGuard === 'object' ? ws.runtimeGuard : {}),
+      circuitBroken: false,
+      circuitReason: '',
+      circuitKind: '',
+      circuitDetail: '',
+      hazardAlert: null,
+    }
+    if (clearFacts) ws.facts = []
+    result = { ok: true, cleared: true, reason: 'cleared' }
+  })
+  return result
+}
+
+function hasSessionResultBooks(rootId) {
+  const clean = String(rootId || '').trim()
+  if (!clean || clean === 'global') return false
+  try {
+    const file = path.join(chiefDir(), 'results', createHash('sha256').update(clean).digest('hex') + '.json')
+    if (!fs.existsSync(file)) return false
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+    return Boolean(parsed && Array.isArray(parsed.books) && parsed.books.length > 0)
+  } catch {
+    return false
+  }
+}
+
+export function pruneStaleBlankSessionWorkspace(runtime, rootId, { maxTimestampExclusive = CHIEF_SERVER_BOOT_AT, force = false, onCleared = null } = {}) {
+  const clean = String(rootId || '').trim()
+  if (!clean || clean === 'global') return { ok: true, cleared: false, reason: 'invalid_session' }
+  if (!isHostSessionUnmaterializedBlank(runtime, clean)) return { ok: true, cleared: false, reason: 'not_blank' }
+  if (resolveMissionKey(clean) !== clean) return { ok: true, cleared: false, reason: 'mission_bound' }
+  if (getChiefActiveWork(clean)) return { ok: true, cleared: false, reason: 'active_work' }
+  if (!force && hasSessionResultBooks(clean)) return { ok: true, cleared: false, reason: 'has_results' }
+  const state = loadChiefState()
+  const ws = state.workspaces && state.workspaces[clean]
+  if (!ws) {
+    if (force && typeof onCleared === 'function') {
+      try {
+        const extra = onCleared(clean)
+        if (extra) return { ok: true, cleared: true, reason: 'cleared_board' }
+      } catch {}
+    }
+    return { ok: true, cleared: false, reason: 'empty' }
+  }
+  const hasFacts = Array.isArray(ws.facts) && ws.facts.length > 0
+  if (!hasWorkspaceScratchData(ws) && !hasFacts) {
+    if (force && typeof onCleared === 'function') {
+      try {
+        const extra = onCleared(clean)
+        if (extra) return { ok: true, cleared: true, reason: 'cleared_board' }
+      } catch {}
+    }
+    return { ok: true, cleared: false, reason: 'empty' }
+  }
+  if (!force) {
+    const userMsgCount = Array.isArray(ws.chat) ? ws.chat.filter(m => m && m.role === 'user').length : 0
+    if (userMsgCount >= 2) {
+      return { ok: true, cleared: false, reason: 'substantive_chief_discussion' }
+    }
+    const latestAt = getWorkspaceScratchLatestAt(ws)
+    if (!(latestAt > 0 && latestAt < maxTimestampExclusive)) {
+      return { ok: true, cleared: false, reason: 'fresh_session' }
+    }
+  }
+  const res = clearSessionScratchState(clean, { clearFacts: true })
+  if (res.cleared && typeof onCleared === 'function') {
+    try { onCleared(clean) } catch {}
+  }
+  return res
+}
+
+export function sweepStaleBlankWorkspaces(runtime, { excludeRootId = '', maxTimestampExclusive = CHIEF_SERVER_BOOT_AT, forceOtherBlank = false, onCleared = null } = {}) {
+  const excluded = String(excludeRootId || '').trim()
+  const state = loadChiefState()
+  const keys = Object.keys((state && state.workspaces) || {})
+  const swept = []
+  for (const rawKey of keys) {
+    const key = String(rawKey || '').trim()
+    if (!key || key === 'global' || key === excluded) continue
+    if (resolveMissionKey(key) !== key) continue
+    if (getChiefActiveWork(key)) continue
+    if (!forceOtherBlank && hasSessionResultBooks(key)) continue
+    if (!isHostSessionUnmaterializedBlank(runtime, key)) continue
+    const ws = state.workspaces[key]
+    if (!ws) continue
+    const hasFacts = Array.isArray(ws.facts) && ws.facts.length > 0
+    if (!hasWorkspaceScratchData(ws) && !hasFacts) {
+      if (forceOtherBlank && typeof onCleared === 'function') {
+        try {
+          if (onCleared(key)) swept.push(key)
+        } catch {}
+      }
+      continue
+    }
+    if (!forceOtherBlank) {
+      const userMsgCount = Array.isArray(ws.chat) ? ws.chat.filter(m => m && m.role === 'user').length : 0
+      if (userMsgCount >= 2) continue
+      const latestAt = getWorkspaceScratchLatestAt(ws)
+      if (!(latestAt > 0 && latestAt < maxTimestampExclusive)) continue
+    }
+    const res = clearSessionScratchState(key, { clearFacts: true })
+    if (res.cleared) {
+      swept.push(key)
+      if (typeof onCleared === 'function') {
+        try { onCleared(key) } catch {}
+      }
+    }
+  }
+  return { ok: true, swept, count: swept.length }
 }
 
 function filterFactsForCluster(rawFacts, clusterSet, selfOrSet) {
@@ -1281,6 +1574,8 @@ export function deployChiefWorkspaceState(deps, {
     toWs.runtimeGuard.unchangedCount = 0
     toWs.runtimeGuard.circuitBroken = false
     toWs.runtimeGuard.circuitReason = ''
+    toWs.runtimeGuard.circuitKind = ''
+    toWs.runtimeGuard.circuitDetail = ''
 
     // Strictly keep precipitated cold vault isolated at 0-token default in destination session!
     toWs.flippedPrecipitatedIds = []

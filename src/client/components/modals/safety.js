@@ -14,6 +14,7 @@ import { CHIEF_PERMISSION_LABELS } from '../../constants.js'
 import { bi } from '../../i18n.js'
 import { patch } from '../../store.js'
 import { updateSecConfig, setAllGuardWallsScopeApi, decideApproval, decideElevation } from '../../api.js'
+import { stopChiefSpeech } from '../../tts.js'
 import { Icon } from '../common.js'
 
 export function ChiefRiskConfirmModal({ view }) {
@@ -302,12 +303,34 @@ export function OperationApprovalModal({ view }) {
   if (!active) return null
   const busy = view.approvalBusyId === active.id
   const idx = list.findIndex(item => item.id === active.id)
+  const isSimpleMode = (view.uiExperienceMode || 'simple') !== 'expert' && !view.classicSimple
   const dismissCurrent = () => {
     if (busy) return
+    stopChiefSpeech()
     patch({
       dismissedApprovalIds: { ...dismissedMap, [active.id]: true },
       openApprovalModalId: '',
     })
+  }
+  const simpleOpLabel = raw => {
+    const s = String(raw || '').trim()
+    if (!s) return '需要你确认的操作'
+    if (s === '调整主对话工作流（投递指令）') return '交由主对话执行任务'
+    if (s === '调整子代理工作流（投递指令）') return '交由后台助手执行'
+    if (s === '派单外部工具（独立进程）') return '调用外部工具执行'
+    return s
+  }
+  const simpleTargetLabel = raw => {
+    const s = String(raw || '').trim()
+    if (!s) return '当前项目'
+    if (s === '主对话 (@lead)') return '当前主对话'
+    return s.replace(/\s*\(@lead\)/gi, '')
+  }
+  const simpleImpactLabel = raw => {
+    const s = String(raw || '').trim()
+    if (!s) return '只会执行这一次，之后如需继续会再问你'
+    if (s === '将向主对话注入工作流指令并触发继续推进') return '允许后会将任务交给主对话立即开始制作，并可写入项目文件'
+    return s
   }
   return h(
     'div',
@@ -324,7 +347,9 @@ export function OperationApprovalModal({ view }) {
         'div',
         { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
         h('span', { style: { fontSize: 13.5, fontWeight: 700, color: '#f59e0b' } },
-          `L2 确认：操作前逐项确认${list.length > 1 ? ` (${idx + 1}/${list.length})` : ''}`),
+          isSimpleMode
+            ? `请确认是否继续${list.length > 1 ? ` (${idx + 1}/${list.length})` : ''}`
+            : `L2 确认：操作前逐项确认${list.length > 1 ? ` (${idx + 1}/${list.length})` : ''}`),
         h('button', {
           type: 'button',
           className: 'dnb-icon-btn',
@@ -338,7 +363,7 @@ export function OperationApprovalModal({ view }) {
         'div',
         { className: 'dnb-op-box' },
         h('div', { style: { fontSize: 13, fontWeight: 700, color: '#d97706', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
-          '🛡️ 请你确认这项操作',
+          isSimpleMode ? '需要你的确认' : '🛡️ 请你确认这项操作',
           active.kind === 'archive_op'
             ? h('span', { className: 'dnb-tag', style: { fontSize: 10, color: '#fbbf24' } }, '📌 向主对话发资料')
             : (active.kind === 'model_effort'
@@ -349,11 +374,11 @@ export function OperationApprovalModal({ view }) {
         ),
         h('div', { className: 'dnb-op-kv' },
           h('span', { className: 'dnb-op-k' }, '操作：'),
-          h('span', null, active.operationLabel || '需要你批准的操作'),
+          h('span', null, isSimpleMode ? simpleOpLabel(active.operationLabel) : (active.operationLabel || '需要你批准的操作')),
         ),
         h('div', { className: 'dnb-op-kv' },
           h('span', { className: 'dnb-op-k' }, '目标：'),
-          h('span', { className: 'dnb-op-code' }, active.targetLabel || '当前项目'),
+          h('span', { className: 'dnb-op-code' }, isSimpleMode ? simpleTargetLabel(active.targetLabel) : (active.targetLabel || '当前项目')),
         ),
         h('div', { className: 'dnb-op-kv' },
           h('span', { className: 'dnb-op-k' }, '原因：'),
@@ -361,23 +386,39 @@ export function OperationApprovalModal({ view }) {
         ),
         h('div', { className: 'dnb-op-kv' },
           h('span', { className: 'dnb-op-k' }, '影响：'),
-          h('span', null, active.impact || '只会执行这一次，之后如需继续会再问你'),
+          h('span', null, isSimpleMode ? simpleImpactLabel(active.impact) : (active.impact || '只会执行这一次，之后如需继续会再问你')),
         ),
         active.preview
           ? h('pre', {
-              style: {
-                margin: '2px 0 0',
-                padding: '6px 8px',
-                borderRadius: 7,
-                background: 'var(--dnb-elevated)',
-                border: '1px solid var(--dnb-border)',
-                fontSize: 10.5,
-                maxHeight: 90,
-                overflow: 'auto',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-all',
-                color: 'var(--dnb-text-2)',
-              },
+              style: isSimpleMode
+                ? {
+                    margin: '4px 0 0',
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: 'var(--dnb-elevated)',
+                    border: '1px solid var(--dnb-border)',
+                    fontSize: 12,
+                    lineHeight: 1.55,
+                    maxHeight: 136,
+                    overflow: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    color: 'var(--dnb-text)',
+                    fontFamily: 'var(--cui-font-sans, inherit)',
+                  }
+                : {
+                    margin: '2px 0 0',
+                    padding: '6px 8px',
+                    borderRadius: 7,
+                    background: 'var(--dnb-elevated)',
+                    border: '1px solid var(--dnb-border)',
+                    fontSize: 10.5,
+                    maxHeight: 90,
+                    overflow: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-all',
+                    color: 'var(--dnb-text-2)',
+                  },
             }, String(active.preview).slice(0, 420))
           : null,
       ),

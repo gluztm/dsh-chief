@@ -96,7 +96,7 @@ try {
   }
 
   const safetyMd5Expected = {
-    'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+    'src/server/chief-executor.js': 'e33c957a72a66e8ce883cc156635d250',
     'src/server/safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
   }
   for (const [rel, expected] of Object.entries(safetyMd5Expected)) {

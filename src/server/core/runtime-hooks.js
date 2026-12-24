@@ -1,4 +1,12 @@
 /**
+ * runtime-hooks.js — 运行时钩子总控门面（1 总控 + 2 扁平渠道）
+ *
+ *   - 渠道 1：runtime-hooks-engines.js （扩展总线、看板迁移、自动续跑、后台作业监听）
+ *   - 渠道 2：runtime-hooks-events.js  （pre-step / tools/result / agent/created / session/event）
+ *   - 本文件保留 digest 缓存（disableMemoryDigest）、agent/turn-stopping（M17/D7）、forbidden_bound 与 watchdog（H11）。
+ */
+import { nativeWorkerGuard,isNativeWorker } from './native-team.js'
+/**
  * runtime-hooks.js
  *
  * Cordis plugin lifecycle initialization, board migration, idle guard, auto-continue, routes, and tool registration.
@@ -63,6 +71,7 @@ import {
 import { bootstrapArchivesFromSharedBoard, resolveProjectKey } from '../memory/archives.js'
 import { createChiefMemoryHostService, resolveWorkspaceExternalPolicy, syncChiefTurnAsync } from '../memory/external-memory.js'
 import { normalizePermissionMode, buildCapabilityScope, evaluatePreExecuteDefense, evaluateSafetyGuardHardRules, listGuardWalls } from '../chief-executor.js'
+import { isHighRiskDynamicShellCommand } from '../safety/command-analyzer.js'
 import { shouldInspectRelayAsCommand } from './command-helpers.js'
 import { abortConsultOnUserMessage, cancelActiveAdvisorConsult } from './advisor-consult.js'
 import { emitChiefLifecycleEvent } from './state-schema.js'
@@ -91,6 +100,8 @@ import {
   pushLog,
   guardLogText,
 } from '../board/board-schema.js'
+import { createRuntimeHookEngines } from './runtime-hooks-engines.js'
+import { registerRuntimeHookEvents } from './runtime-hooks-events.js'
 
 export function createRuntimeHooks(deps) {
 
@@ -146,498 +157,30 @@ export function createRuntimeHooks(deps) {
       },
     }
     deps.hostState.activeRuntime = runtime
-    const extensionBus = createChiefExtensionBus(makeChiefDeps(runtime), ctx)
-    deps.hostState.extensionBus = extensionBus
-    try {
-      if (ctx && typeof ctx.provide === 'function') {
-        ctx.provide('chiefMemoryHost', extensionBus.memoryHost || createChiefMemoryHostService())
-        ctx.provide('dshChief', extensionBus.publicApi)
-      }
-    } catch {}
-    try {
-      if (ctx && typeof ctx.effect === 'function') {
-        ctx.effect(() => () => {
-          try { extensionBus.dispose() } catch {}
-          if (deps.hostState.extensionBus === extensionBus) {
-            deps.hostState.extensionBus = null
-          }
-        }, 'dsh-chief: extension-bus lifecycle cleanup')
-      }
-    } catch {}
-
-    // 1) Not inflated, not reminded: every prompt assembly carries a small digest,
-    //    so a compacted transcript does not take the objective and the open steps
-    //    away from the next turn.
-    // Migrate a pre-split shared board into per-session boards ONCE: the first
-    // session that claims it copies it, so anchors are not lost and no session
-    // silently inherits another's tasks.
-    ;(function migrateSharedBoard() {
-      try {
-        const sharedFile = boardFile()
-        const dir = path.join(path.dirname(sharedFile), 'boards')
-        const flag = path.join(path.dirname(sharedFile), '.split-done')
-        if (fs.existsSync(flag)) return
-        let stat
-        try { stat = fs.statSync(sharedFile) } catch { return }
-        if (!stat || !stat.isFile()) return
-        const board = normalizeBoard(JSON.parse(fs.readFileSync(sharedFile, 'utf8')))
-        const touched = Object.keys(board.sessions || {})
-        const targets = new Set(touched)
-        // Every note/task that carries a session id also seeds that board; a
-        // session with only a heartbeat still gets the shared anchors.
-        for (const note of board.notes || []) if (note.session) targets.add(String(note.session))
-        for (const task of board.tasks || []) if (task.session) targets.add(String(task.session))
-        // No owner at all → keep it as the shared/anchor board only.
-        if (!targets.size) return
-        const anchors = (board.notes || []).filter(note => (note.tags || []).includes('anchor'))
-        fs.mkdirSync(dir, { recursive: true })
-        for (const sid of targets) {
-          const dst = sessionBoardFile(sid)
-          if (fs.existsSync(dst)) continue
-          // Seed only what is machine-wide: settings, the heartbeat table, the log
-          // tail and the shared anchors. NOT the objective, NOT the plan, NOT the
-          // bounds — those stay on the shared board and are inherited on every
-          // read (boardForSession), so freezing a copy into each session would
-          // recreate exactly the cross-session pollution the split removed.
-          const seed = emptyBoard()
-          seed.settings = board.settings || seed.settings
-          seed.notes = anchors
-          seed.sessions = board.sessions || {}
-          seed.log = board.log || []
-          fs.writeFileSync(dst, JSON.stringify(seed, null, 2), 'utf8')
-        }
-        fs.writeFileSync(flag, JSON.stringify({ at: nowMs(), seeded: [...targets] }, null, 2), 'utf8')
-        // Shrink the shared board to the machine-wide facts only: the objective,
-        // the plan, the bounds and the anchors are what a new session inherits,
-        // while tasks/notes/memory stay per-session.
-        withBoardLock(sharedFile, () => {
-          const slim = emptyBoard()
-          slim.settings = board.settings || slim.settings
-          slim.bounds = board.bounds || slim.bounds
-          slim.notes = anchors
-          slim.sessions = board.sessions || {}
-          slim.log = board.log || []
-          slim.objective = board.objective
-          slim.objectiveBy = board.objectiveBy
-          slim.objectiveAt = board.objectiveAt
-          slim.plan = board.plan
-          saveBoard(slim, sharedFile)
-        })
-      } catch {}
-    })()
-
-    // Precipitate legacy shared-board engineering notes into `archives.json` ONCE
-    // (after creating `board.pre-archive-backup.json`), sealing them as cold lazy-loaded dossiers.
-    bootstrapArchivesFromSharedBoard({
-      sharedFile: boardFile(),
+    const {
+      extensionBus,
+      isExplicitStopped,
+      isRootStopped,
+      isSessionActive,
+      autoContinue,
+      hostJobsMonitor,
+    } = createRuntimeHookEngines({
+      deps,
+      ctx,
+      runtime,
+      boardFile,
+      boardFileFor,
+      boardForSession,
+      getSessionCwd,
+      getSubagentRoster,
       loadBoard,
+      makeChiefDeps,
+      resolveAgentIdentity,
+      resolveRootSessionId,
       saveBoard,
-      pushLog,
+      sessionBoardFile,
+      withBoardLock,
     })
-
-    const isExplicitStopped = (rootKey, sid) => {
-      try {
-        const st = loadChiefState()
-        const rk = resolveRootSessionId(rootKey || sid) || rootKey || sid
-        const cfg = resolveWorkspaceConfig(st, rk)
-        return Boolean(cfg.stopped || cfg.paceMode === 'stopped')
-      } catch {
-        return false
-      }
-    }
-
-    const isRootStopped = (rootKey, sid) => {
-      try {
-        const st = loadChiefState()
-        const rk = resolveRootSessionId(rootKey || sid) || rootKey || sid
-        const cfg = resolveWorkspaceConfig(st, rk)
-        return Boolean(cfg.stopped || cfg.paceMode === 'stopped' || (cfg.runMode === 'off' && !(cfg.tacticalModes && cfg.tacticalModes.intervention)))
-      } catch {
-        return false
-      }
-    }
-
-    const isSessionActive = (sid, agentObj = null) => {
-      try {
-        const raw = String(sid || (agentObj && agentObj.id) || '').trim()
-        const rk = resolveRootSessionId(raw, agentObj) || raw
-        if (!rk || rk === 'global') return false
-        if (typeof deps.isRetiredSession === 'function' && deps.isRetiredSession(rk)) return false
-        return isChiefSessionEnabled(loadChiefState(), rk)
-      } catch {
-        return false
-      }
-    }
-
-    const autoContinue = createAutoContinueEngine({
-      hostResumeEnabled: () => {
-        try { return runtime.get('sessionAutoResume') ? true : undefined }
-        catch { return true } // Unknown ownership: do not resend a restored interruption.
-      },
-      createMessage: (text, sourceKind) => buildMessageEnvelope(text, sourceKind),
-      getAgent: async (sid) => {
-        try {
-          const agents = runtime && runtime.get ? runtime.get('agents') : null
-          const direct = agents && typeof agents.get === 'function' ? agents.get(sid) : null
-          if (direct) return direct
-          const ctrl = runtime && runtime.get ? runtime.get('sessionController') : null
-          if (ctrl && typeof ctrl.resolveAgent === 'function') {
-            const resolved = await ctrl.resolveAgent(sid)
-            if (resolved && resolved.agent) return resolved.agent
-          }
-          return null
-        } catch {
-          return null
-        }
-      },
-      isChiefStopped: (rootId, sid) => isRootStopped(rootId, sid),
-      canAutoContinue: ({ sessionId, rootId, trigger, detail, toolSummary, lastIncomingWorkAt }) => {
-        try {
-          const key = rootId || sessionId || 'global'
-          const state = loadChiefState()
-          const ws = state && state.workspaces && state.workspaces[key] ? state.workspaces[key] : null
-          const effCfg = resolveWorkspaceConfig(state, key)
-          const runMode = effCfg && effCfg.runMode ? effCfg.runMode : 'off'
-          const interventionOn = Boolean(effCfg && effCfg.tacticalModes && effCfg.tacticalModes.intervention)
-          if ((effCfg && effCfg.stopped) || (runMode !== 'patrol' && runMode !== 'managed' && !interventionOn)) {
-            return { allowed: false, skipped: 'run-mode-off', logMessage: '助手处于「⏸ 关停」模式，仅 patrol/managed 或强介入激活时允许 Auto continue 唤醒' }
-          }
-
-          // Check forbidden bounds and active guard walls BEFORE continuing
-          const cwdForCheck = (key && key !== 'global' && getSessionCwd(runtime, key)) || process.cwd()
-          const board = key && key !== 'global' ? boardForSession(boardFileFor(key)) : null
-
-          const isChildSession = Boolean(rootId && sessionId && rootId !== sessionId)
-          const isSilentTrigger = String(trigger || '').includes(':silent') || trigger === 'turn/end:no-visible-output' || trigger === 'idle-stall'
-          if (isChildSession) {
-            if (isSilentTrigger) {
-              return { allowed: false, skipped: 'child-subagent-silent', logMessage: '子代理静默/完工收尾，跳过自动恢复以免误唤醒' }
-            }
-            const ident = resolveAgentIdentity(runtime, sessionId, null)
-            const selfName = String((ident && ident.self) || '').toLowerCase()
-            const shortSelf = selfName.split('/').pop()
-            const hasOpenDoingTask = Boolean(board && Array.isArray(board.tasks) && board.tasks.some(t => {
-              if (!t || t.status !== 'doing') return false
-              if (t.session && String(t.session) === sessionId) return true
-              const tSub = String(t.subagent || '').toLowerCase()
-              const tOwn = String(t.owner || '').toLowerCase()
-              return Boolean(selfName && (tSub === selfName || tOwn === selfName || tSub.split('/').pop() === shortSelf || tOwn.split('/').pop() === shortSelf))
-            }))
-            if (!hasOpenDoingTask) {
-              return { allowed: false, skipped: 'child-subagent-done', logMessage: '子代理已无进行中任务（已完工），跳过断线恢复以免状态波动' }
-            }
-          }
-
-          if (!isChildSession && (String(trigger || '').includes(':silent') || trigger === 'turn/end:no-visible-output')) {
-            if (toolSummary && toolSummary.hadExternalWaitTool) {
-              return { allowed: false, skipped: 'waiting-external-tool', logMessage: '本轮已执行外部协同/等待工具，跳过静默断线恢复' }
-            }
-            const rosterNow = key && key !== 'global' ? getSubagentRoster(runtime, key, board) : []
-            const hasRunningChild = rosterNow.some(a => a && a.name !== 'lead' && a.verifiedInstance !== false && !a.stale && a.status === 'running')
-            if (hasRunningChild) {
-              return { allowed: false, skipped: 'waiting-running-subagent', logMessage: '存在运行中子代理，主对话静默等待期跳过断线恢复' }
-            }
-            const hasActiveJob = Boolean(key && key !== 'global' && deps.hostState && deps.hostState.hostJobsMonitor && deps.hostState.hostJobsMonitor.hasActiveJobs(key))
-            if (hasActiveJob) {
-              return { allowed: false, skipped: 'waiting-host-job', logMessage: '存在运行中宿主后台任务，主对话静默等待期跳过断线恢复' }
-            }
-            if (board) {
-              const open = openWork(board)
-              const hasAnyItems = (Array.isArray(board.plan) && board.plan.length > 0) || (Array.isArray(board.tasks) && board.tasks.length > 0)
-              const hasUnansweredPeer = hasUnansweredIncomingPeerMail(state, key)
-              const latestBoardDoneAt = Math.max(0, ...((Array.isArray(board.tasks) ? board.tasks : []).map(t => Number(t && t.updatedAt) || 0)))
-              const hasFreshDirective = Boolean(lastIncomingWorkAt && (Date.now() - lastIncomingWorkAt < 120_000) && (!latestBoardDoneAt || lastIncomingWorkAt > latestBoardDoneAt))
-              if (hasAnyItems && open.total === 0 && !hasUnansweredPeer && !hasFreshDirective) {
-                return { allowed: false, skipped: 'board-all-done', logMessage: '看板任务与步骤已全部完成，跳过静默断线恢复' }
-              }
-              const cursorBlocked = Boolean(board.cursor && String(board.cursor.blocked || '').trim())
-              const allTasksBlocked = open.tasks.length > 0 && open.tasks.every(t => t.status === 'blocked')
-              if (cursorBlocked || allTasksBlocked) {
-                return { allowed: false, skipped: 'waiting-external-blocker', logMessage: '当前处于已登记受阻/外部等待状态，跳过静默断线恢复' }
-              }
-            }
-          }
-          const detailSample = `${trigger || ''} ${detail || ''}`.trim()
-          const safetyGuardEnabled = !(effCfg && effCfg.tacticalModes && effCfg.tacticalModes.safetyGuardEnabled === false)
-          const safetyGuard = evaluateSafetyGuardHardRules({
-            tool: 'relay',
-            opClass: 'workflow',
-            command: shouldInspectRelayAsCommand(detailSample) ? detailSample : '',
-            content: detailSample,
-            board,
-            safetyGuardEnabled,
-          })
-          if (safetyGuard && safetyGuard.blocked) {
-            appendChiefAuditLog(key, {
-              mode: effCfg.permissionMode || 'advisor',
-              stage: 'safety_guard',
-              rule: safetyGuard.rule || 'auto_continue_blocked',
-              decision: 'blocked',
-              operation: '断线恢复边界检查',
-              target: sessionId,
-              reason: safetyGuard.reason,
-              outcome: 'blocked',
-              by: 'auto-continue',
-            })
-            return { allowed: false, skipped: 'guard-wall-blocked', logMessage: `安全防护阻断自动恢复：${safetyGuard.reason}` }
-          }
-          const activeWalls = listGuardWalls({ cwd: cwdForCheck })
-          if (detail && Array.isArray(activeWalls) && activeWalls.some(w => w && w.activeNow && ['forbid_cmd', 'deny_tool', 'forbid_path', 'require_approval_cmd'].includes(w.ruleType) && Array.isArray(w.patterns) && w.patterns.some(p => p && String(detail).includes(p)))) {
-            return { allowed: false, skipped: 'guard-wall-blocked', logMessage: '触发自定义拦截规则，已暂停自动恢复等待人工确认' }
-          }
-
-          const hasAck = hasValidChiefRiskAck(ws)
-          const mode = normalizePermissionMode(effCfg && effCfg.permissionMode, {
-            requireAck: true,
-            hasChiefRiskAck: hasAck,
-          })
-          if (mode === 'advisor') {
-            return { allowed: false, skipped: 'advisor-readonly', logMessage: 'L0 顾问模式（只读）：检测到断流仅作提示，不向主对话发送恢复请求' }
-          }
-          if (mode === 'assistant') {
-            mutateChiefState((s) => {
-              const w = ensureWorkspace(s, key)
-              const sug = normalizeSuggestion({
-                kind: 'advice',
-                fromAgent: '⚡ 断流检测提醒',
-                title: `主对话断流待手动恢复（${trigger}）`,
-                reason: detail ? String(detail).slice(0, 160) : 'L1 助手模式不接管主对话工作流，点此一键下发恢复请求。',
-                target: 'lead',
-                targetLabel: '主对话 (@lead)',
-                mode: 'followup',
-                draftText: `[EXECUTION_REQUEST] 检测到上一轮中断（${trigger}），请核查进度后继续推进。`,
-              })
-              if (sug && !w.suggestions.some(x => x && x.status === 'pending' && x.title === sug.title)) {
-                w.suggestions.push(sug)
-                if (w.suggestions.length > SUGGESTIONS_CAP) w.suggestions = w.suggestions.slice(-SUGGESTIONS_CAP)
-              }
-            })
-            return { allowed: false, skipped: 'assistant-no-workflow', logMessage: 'L1 助手模式：已记入建议卡提醒断流，跳过主对话工作流恢复' }
-          }
-          if (mode === 'strategist') {
-            let ledgerId = ''
-            mutateChiefState((s) => {
-              const w = ensureWorkspace(s, key)
-              const entry = upsertTaskLedgerOnWs(w, {
-                kind: 'auto_continue',
-                status: 'awaiting_approval',
-                originalText: `[断线恢复 · ${trigger}] ${detail ? String(detail).slice(0, 160) : '异常中断恢复'}`,
-                forcedTarget: 'lead',
-                lastReceipt: '等待 L2 逐项授权唤醒主对话',
-              })
-              if (entry) ledgerId = entry.taskId || entry.id
-            })
-            const apr = queueChiefApproval(key, {
-              category: 'main_workflow',
-              operationLabel: '断线自动恢复主对话',
-              targetLabel: '主对话 (@lead)',
-              reason: `检测到会话中断或未收口（${trigger}），已核验安全防护与拦截规则，L2 参谋模式需您允许后唤醒恢复`,
-              impact: '点击「允许本次操作」后将发出 [EXECUTION_REQUEST] 信封唤醒主对话继续推进',
-              preview: detail ? String(detail).slice(0, 220) : `触发原因：${trigger}`,
-              dedupeKey: `autocont:${sessionId}:${trigger}:${Math.floor(Date.now() / 15_000)}`,
-              kind: 'auto_continue',
-              taskId: ledgerId,
-              resumeTaskId: ledgerId,
-              payload: { sessionId, trigger, detail: detail || '', taskId: ledgerId },
-              by: 'auto-continue',
-            })
-            appendChiefAuditLog(key, {
-              mode,
-              stage: 'permission_gate',
-              decision: 'pending_approval',
-              operation: '断线自动恢复主对话',
-              target: sessionId,
-              reason: `触发源：${trigger}`,
-              outcome: 'pending',
-              by: 'auto-continue',
-            })
-            return {
-              allowed: false,
-              skipped: 'pending-approval',
-              approvalId: apr && apr.id,
-              taskId: ledgerId,
-              logMessage: `L2 参谋模式：已提交断线恢复逐项授权弹窗（${trigger}）`,
-            }
-          }
-          let l3TaskId = ''
-          mutateChiefState((s) => {
-            const w = ensureWorkspace(s, key)
-            const entry = upsertTaskLedgerOnWs(w, {
-              kind: 'auto_continue',
-              status: 'running',
-              originalText: `[L3 断线自动恢复 · ${trigger}] ${detail ? String(detail).slice(0, 160) : '异常中断自动恢复'}`,
-              forcedTarget: 'lead',
-              lastReceipt: '已过安全防护与拦截规则核验，准备下发 [EXECUTION_REQUEST]',
-            })
-            if (entry) l3TaskId = entry.taskId || entry.id
-          })
-          return { allowed: true, taskId: l3TaskId }
-        } catch {
-          return { allowed: false, skipped: 'permission-error' }
-        }
-      },
-      resolveRootSessionId: (sid) => resolveRootSessionId(sid) || sid,
-      onLog: (sid, msg) => {
-        try {
-          const rootId = resolveRootSessionId(sid) || sid
-          if (!rootId) return
-          const file = boardFileFor(rootId)
-          withBoardLock(file, () => {
-            const board = loadBoard(file)
-            pushLog(board, `🔄 断线恢复：${msg}`, 'chief', sid)
-            saveBoard(board, file)
-          })
-          if (String(msg || '').includes('断线恢复已触发')) {
-            recordWorkspaceAlertEvent(rootId, {
-              kind: 'auto_continue_rescue',
-              level: 'info',
-              title: '🔄 断流救活已触发恢复',
-              body: String(msg).slice(0, 180),
-              dedupeKey: `rescue:${rootId}:${Math.floor(Date.now() / 5_000)}`,
-            })
-          }
-        } catch {}
-      },
-      onRecoveryBlocked: ({ rootId, trigger, skipped, reason }) => {
-        try {
-          if (!rootId || rootId === 'global') return
-          syncPeerDropToWaitingSenders(makeChiefDeps(runtime), {
-            droppedRootId: rootId,
-            trigger,
-            skipped,
-            reason: reason || skipped || trigger,
-          })
-        } catch {}
-      },
-    })
-    deps.hostState.activeAutoContinue = autoContinue
-    ctx.effect(() => () => {
-      if (deps.hostState.activeAutoContinue === autoContinue) deps.hostState.activeAutoContinue = null
-      autoContinue.dispose()
-    }, 'dsh-chief: auto-continue cleanup')
-
-    const hostJobsMonitor = createHostJobsMonitor({
-      resolveRootSessionId: (sid) => resolveRootSessionId(sid) || sid,
-      getKnownOwners: (rootId) => {
-        try {
-          const rid = String(rootId || '').trim()
-          if (!rid || rid === 'global') return []
-          const board = boardForSession(boardFileFor(rid))
-          const roster = getSubagentRoster(runtime, rid, board) || []
-          const owners = [rid]
-          for (const a of roster) {
-            if (a && a.id) owners.push(String(a.id))
-            if (a && a.sessionId) owners.push(String(a.sessionId))
-          }
-          return [...new Set(owners.filter(Boolean))]
-        } catch {
-          return []
-        }
-      },
-      isSessionActive: sid => {
-        if (!isSessionActive(sid)) return false
-        const cfg = resolveWorkspaceConfig(loadChiefState(), sid)
-        return !cfg.stopped && cfg.paceMode !== 'stopped'
-      },
-      onJobSettled: (job) => {
-        try {
-          if (!job || !job.rootId) return
-          const file = boardFileFor(job.rootId)
-          withBoardLock(file, () => {
-            const board = loadBoard(file)
-            const exitStr = job.exitCode !== null ? `exit=${job.exitCode}` : (job.status || 'settled')
-            const artPart = job.artifactPath ? `, 产物: ${job.artifactPath}` : ''
-            pushLog(board, `📡 后台任务已结束：${job.label} (${exitStr}${artPart})`, 'chief', job.sessionId || job.rootId)
-            saveBoard(board, file)
-          })
-        } catch {}
-      },
-      onJobEvent: (eventType, job) => {
-        try {
-          if (!job || !job.rootId || !isSessionActive(job.rootId)) return
-          deps.waitingCenter?.recordJobEvent?.(job.rootId, { eventType, job })
-        } catch {}
-      },
-    })
-    deps.hostState.hostJobsMonitor = hostJobsMonitor
-    if (!deps.hostState.cancelFence) deps.hostState.cancelFence = createCancelFenceRegistry()
-    if (!deps.hostState.deliveryIdempotency) deps.hostState.deliveryIdempotency = createIdempotentDeliveryRegistry()
-    hostJobsMonitor.attachToContext(ctx)
-    ctx.effect(() => () => {
-      if (deps.hostState.hostJobsMonitor === hostJobsMonitor) deps.hostState.hostJobsMonitor = null
-      hostJobsMonitor.dispose()
-    }, 'dsh-chief: host jobs monitor cleanup')
-
-    ctx.inject(['llm'], llmCtx => {
-      let ownLlm = null
-      try {
-        ownLlm = (llmCtx && typeof llmCtx.get === 'function' ? llmCtx.get('llm') : null)
-          || (llmCtx && llmCtx.llm)
-          || null
-      } catch {}
-      if (ownLlm) deps.hostState.activeLlm = ownLlm
-      llmCtx.effect(() => () => {
-        if (deps.hostState.activeLlm === ownLlm) deps.hostState.activeLlm = null
-      }, 'dsh-chief: chief llm service')
-    })
-    if (typeof ctx.on === 'function') {
-      ctx.effect(() => {
-        const d1 = ctx.on('llm/adapters-updated', () => invalidateChiefModelCatalog())
-        const d2 = ctx.on('settings/document-updated', () => invalidateChiefModelCatalog())
-        const handleWorkflowEvent = (payload) => {
-          try {
-            const sid = String((payload && (payload.sessionId || payload.rootId || payload.conversationId || (payload.session && payload.session.id))) || '')
-            const rootId = sid ? (resolveRootSessionId(sid) || sid) : ''
-            if (!rootId || !isSessionActive(rootId)) return
-            if (deps.receipts && typeof deps.receipts.recordWorkflowReview === 'function') {
-              const wfCwd = getSessionCwd(runtime, rootId)
-              const repoPol = wfCwd ? loadRepoChiefPolicy(wfCwd) : null
-              const activePol = repoPol && !repoPol.blocked && repoPol.policy ? repoPol.policy : undefined
-              deps.receipts.recordWorkflowReview(rootId, payload, activePol)
-              const revSrc = (payload && payload.review && typeof payload.review === 'object') ? payload.review : payload
-              const revTaskId = String((revSrc && (revSrc.delegationId || revSrc.taskId)) || (payload && (payload.delegationId || payload.taskId)) || '').trim()
-              if (revTaskId && deps.waitingCenter && typeof deps.waitingCenter.recordReviewSettled === 'function') {
-                const rawVerdict = String((revSrc && (revSrc.verdict || revSrc.status)) || (payload && (payload.verdict || payload.status)) || 'unknown').trim()
-                deps.waitingCenter.recordReviewSettled(rootId, {
-                  delegationId: revTaskId,
-                  attempt: Number(revSrc?.attempt ?? payload?.attempt) || undefined,
-                  artifactVersion: Number((revSrc && revSrc.artifactVersion) || (payload && payload.artifactVersion)) || 0,
-                  verdict: rawVerdict,
-                  evidence: String((revSrc && (revSrc.summary || revSrc.reason || revSrc.evidence)) || '').slice(0, 220),
-                  proofRequest: String((revSrc && revSrc.proofRequest) || '').slice(0, 220),
-                  consultId: String((revSrc && (revSrc.reviewId || revSrc.runId || revSrc.executionId)) || '').slice(0, 80),
-                })
-              }
-              const wfId = String((revSrc && revSrc.workflowId) || (payload && payload.workflowId) || 'default').trim()
-              const wfRunId = String((revSrc && (revSrc.runId || revSrc.executionId)) || (payload && (payload.runId || payload.executionId)) || '').trim()
-              const wfStage = String((revSrc && revSrc.stage) || 'code').trim() || 'code'
-              const roundCheck = trackMutualReviewRound(`${rootId}:${wfId}:${wfRunId}:${wfStage}`, {
-                kind: wfStage === 'repair' ? 'repair' : 'code',
-                limits: mergeRepoPolicyLimits({}, activePol),
-              })
-              if (roundCheck && roundCheck.tripped) {
-                const bFile = boardFileFor(rootId)
-                withBoardLock(bFile, () => {
-                  const b = loadBoard(bFile)
-                  pushLog(b, `🛑 外部 Workflow 评审/返工轮次触及熔断上限 (${roundCheck.round}/${roundCheck.limit})，建议由人工拍板`, 'guard', rootId)
-                  saveBoard(b, bFile)
-                })
-              }
-            }
-          } catch {}
-        }
-        const d3 = ctx.on('workflow/review-completed', handleWorkflowEvent)
-        const d4 = ctx.on('workflow/settled', handleWorkflowEvent)
-        const d5 = ctx.on('review/verdict', handleWorkflowEvent)
-        return () => {
-          if (typeof d1 === 'function') d1()
-          if (typeof d2 === 'function') d2()
-          if (typeof d3 === 'function') d3()
-          if (typeof d4 === 'function') d4()
-          if (typeof d5 === 'function') d5()
-        }
-      }, 'dsh-chief: model catalog invalidation listeners')
-    }
 
     const DIGEST_SOURCE_KIND = 'dsh-chief-digest'
     const DIGEST_CACHE_MAX = 256
@@ -853,9 +396,11 @@ export function createRuntimeHooks(deps) {
         : []
       if (rootId) refreshSubagentTree(runtime, rootId, board).catch(() => {})
       let disableMemoryDigest = false
+      let cleanIntermediateArtifacts = false
       try {
         const stNow = loadChiefState()
         const effCfgNow = resolveWorkspaceConfig(stNow, rootId)
+        cleanIntermediateArtifacts = Boolean(effCfgNow && effCfgNow.tacticalModes && effCfgNow.tacticalModes.cleanIntermediateArtifacts)
         const extCfgNow = effCfgNow && effCfgNow.externalMemory ? effCfgNow.externalMemory : null
         if (extCfgNow) {
           const wsCwdNow = getSessionCwd(runtime, rootId) || ''
@@ -887,6 +432,7 @@ export function createRuntimeHooks(deps) {
         smartCompactActive: archCtx.smartCompactActive,
         chiefPermissionMode: archCtx.chiefPermissionMode,
         disableMemoryDigest,
+        cleanIntermediateArtifacts,
       }
       const parts = renderDigestParts(board, extras)
       if (!parts || !parts.fullText) return null
@@ -966,619 +512,51 @@ export function createRuntimeHooks(deps) {
       }
     }
 
-    ctx.effect(() => ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
-      const decision = await next()
-      try {
-        if (!decision || decision.kind === 'reject' || signal?.aborted || !Array.isArray(decision.messages)) {
-          return decision
-        }
-        const curId = String(agent && agent.id ? agent.id : '').trim()
-        if (!curId) return decision
-        const rootId = resolveRootSessionId(curId, agent) || curId
-        if (!isSessionActive(rootId, agent)) return decision
 
-        const collectPipeAEnvelope = async (genNow) => {
-          let extMsgLocal = null
-          let commitPipeA = null
-          try {
-            const curIdent = resolveAgentIdentity(runtime, curId, agent)
-            const extOut = await extensionBus.collectPipeAContext({
-              sessionId: rootId,
-              agentId: curId,
-              agentName: (curIdent && curIdent.self) || (agent && agent.name) || '',
-              isMain: rootId === curId,
-            })
-            if (readCacheGen(rootId, curId) !== genNow) {
-              return { invalidated: true, extMsg: null, commitPipeA: null }
-            }
-            if (extOut && extOut.text) {
-              const pipeKey = `${rootId}::${curId}`
-              const stableHash = createHash('sha1').update(normalizePipeAForAntiChurn(extOut.text)).digest('hex')
-              const pipeASeen = getPipeAStableMap()
-              const prevPipe = pipeASeen.get(pipeKey)
-              const nowCheck = Date.now()
-              const pipeFresh = Boolean(
-                prevPipe
-                && prevPipe.hash === stableHash
-                && (nowCheck - (Number(prevPipe.at) || 0)) < PIPE_A_REINJECT_MS
-                && ((Number(prevPipe.stepsSince) || 0) + 1) < PIPE_A_REINJECT_STEPS,
-              )
-              if (pipeFresh) {
-                commitPipeA = () => {
-                  pipeASeen.set(pipeKey, {
-                    ...prevPipe,
-                    agentId: curId,
-                    stepsSince: (Number(prevPipe.stepsSince) || 0) + 1,
-                  })
-                }
-              } else {
-                extMsgLocal = await buildMessageEnvelope(extOut.text, EXT_CONTEXT_SOURCE_KIND, {
-                  form: 'ext-context',
-                  totalTokens: extOut.totalTokens || 0,
-                  providersIncluded: extOut.providersIncluded || 0,
-                })
-                commitPipeA = () => {
-                  pipeASeen.delete(pipeKey)
-                  pipeASeen.set(pipeKey, { sessionId: rootId, agentId: curId, hash: stableHash, at: nowCheck, stepsSince: 0 })
-                  if (pipeASeen.size > DIGEST_CACHE_MAX) {
-                    for (const k of pipeASeen.keys()) {
-                      pipeASeen.delete(k)
-                      if (pipeASeen.size <= DIGEST_CACHE_TRIM) break
-                    }
-                  }
-                }
-              }
-            }
-          } catch {}
-          return { invalidated: false, extMsg: extMsgLocal, commitPipeA }
-        }
-
-        const deltaMsg = await consumePreStepDelta(makeChiefDeps(runtime), agent)
-        const MAX_GEN_RETRIES = 4
-        let attemptGen = 0
-        let digest = null
-        let pipeRes = { invalidated: false, extMsg: null, commitPipeA: null }
-        let genStable = false
-
-        for (let attempt = 0; attempt < MAX_GEN_RETRIES; attempt++) {
-          attemptGen = readCacheGen(rootId, curId)
-          const now = Date.now()
-          digest = await buildDigestMessage(agent, curId, rootId, now)
-          pipeRes = await collectPipeAEnvelope(attemptGen)
-          if (!pipeRes.invalidated && readCacheGen(rootId, curId) === attemptGen) {
-            genStable = true
-            break
-          }
-        }
-
-        const digestSeen = getDigestSeenMap()
-        const commitNow = Date.now()
-        // 代次锁同时保护“消息投递”和“缓存写回”，绝不把过期 GEN-1 看板喂给主模型
-        const genMatchedAtCommit = Boolean(genStable && readCacheGen(rootId, curId) === attemptGen)
-        const appendDigest = Boolean(
-          genMatchedAtCommit
-          && digest
-          && !isDigestFresh(digestSeen.get(curId), digest.sessionId, digest.hash, digest.hasContent, commitNow),
-        )
-        const extMsg = genMatchedAtCommit ? pipeRes.extMsg : null
-        if (genMatchedAtCommit && typeof pipeRes.commitPipeA === 'function') {
-          pipeRes.commitPipeA()
-        }
-        const injected = [appendDigest && digest.message, deltaMsg, extMsg].filter(Boolean)
-        if (!injected.length) return decision
-        const updatedDecision = { ...decision, messages: [...decision.messages, ...injected] }
-        if (appendDigest && genMatchedAtCommit) {
-          touchDigestSeen(digestSeen, curId, {
-            sessionId: digest.sessionId,
-            rootId: digest.rootId,
-            hash: digest.hash,
-            parts: digest.parts,
-            at: commitNow,
-            lastFullAt: digest.isDelta ? digest.lastFullAt : commitNow,
-            stepsSince: 0,
-            stepsSinceFull: digest.isDelta ? digest.stepsSinceFull : 0,
-          })
-          emitChiefLifecycleEvent('chief:digest-updated', {
-            sessionId: rootId,
-            agentId: curId,
-            hasContent: Boolean(digest.hasContent),
-            hash: String(digest.hash || '').slice(0, 12),
-          })
-        }
-        return updatedDecision
-      } catch {
-        return decision
-      }
-    }), 'dsh-chief: chief pre-step digest + delta')
-
-    ctx.inject(['systemPrompt'], spCtx => {
-      let systemPrompt
-      try {
-        systemPrompt = spCtx && typeof spCtx.get === 'function' ? spCtx.get('systemPrompt') : undefined
-      } catch {}
-      if (!systemPrompt || typeof systemPrompt.section !== 'function') return
-      // Always on, and always FIRST, with byte-constant text per active session
-      // so board/log/subagent updates delivered via `agent/pre-step` never break
-      // the system-prompt prefix cache.
-      const readScopedAgent = (c) => {
-        try {
-          if (c && typeof c.get === 'function') return c.get('agent') || null
-        } catch {}
-        return null
-      }
-      const fallbackAgent = readScopedAgent(spCtx)
-      const fallbackAgentId = fallbackAgent && fallbackAgent.id ? String(fallbackAgent.id) : ''
-      spCtx.effect(() => systemPrompt.section({
-        name: 'dsh-chief',
-        order: -10000,
-        interpolate: false,
-        text: (promptCtx) => {
-          const liveAgent = (promptCtx && promptCtx.agent) || readScopedAgent(spCtx) || null
-          const promptSessionId = promptCtx && promptCtx.session && promptCtx.session.id
-            ? String(promptCtx.session.id)
-            : ''
-          const curId = (liveAgent && liveAgent.id ? String(liveAgent.id) : '') || promptSessionId || fallbackAgentId
-          const rootId = resolveRootSessionId(curId, liveAgent) || curId
-          if (!isSessionActive(rootId, liveAgent)) return ''
-          return STABLE_CHIEF_PROMPT_ANCHOR
-        },
-      }), 'dsh-chief: prompt digest')
+    registerRuntimeHookEvents({
+      deps,
+      ctx,
+      runtime,
+      boardFile,
+      boardFileFor,
+      boardForSession,
+      clearPending,
+      clearPendingDeploy,
+      deployStateToTargetChief,
+      getSessionCwd,
+      injectInto,
+      loadBoard,
+      makeChiefDeps,
+      readPending,
+      readPendingDeploy,
+      resolveAgentIdentity,
+      resolveRootSessionId,
+      saveBoard,
+      syncObjective,
+      syncPlanFromTodos,
+      syncSubagentToolCall,
+      withBoardLock,
+      extensionBus,
+      isExplicitStopped,
+      isRootStopped,
+      isSessionActive,
+      autoContinue,
+      hostJobsMonitor,
+      DIGEST_CACHE_MAX,
+      DIGEST_CACHE_TRIM,
+      PIPE_A_REINJECT_MS,
+      PIPE_A_REINJECT_STEPS,
+      STABLE_CHIEF_PROMPT_ANCHOR,
+      getDigestSeenMap,
+      noteSelfBoardWrite,
+      getPipeAStableMap,
+      readCacheGen,
+      normalizePipeAForAntiChurn,
+      touchDigestSeen,
+      invalidateDigestCacheForSession,
+      isDigestFresh,
+      buildDigestMessage,
     })
-
-    // 2) Whatever plan or subagent delegation the model executed is mirrored into the board.
-    ctx.effect(() => ctx.on('tools/result', (exec, result) => {
-      try {
-        if (!exec || !result) return
-        const caller = exec.agent || null
-        const sessionId = caller && caller.id ? String(caller.id) : ''
-        const rootId = resolveRootSessionId(sessionId, caller) || sessionId
-        if (!isSessionActive(rootId, caller)) return
-        if (exec.callId && deps.receipts) {
-          deps.receipts.observe(rootId, sessionId, { type: 'tool/result',
-            data: { callId: exec.callId, isError: result.isError, result: result.value } })
-        }
-        if (result.isError) return
-        if (exec.name === 'todo_write') syncPlanFromTodos(exec.arguments, rootId)
-        else if (exec.name === 'create_goal' || exec.name === 'update_goal') syncObjective(exec.name, exec.arguments, rootId)
-        else if (exec.name === 'subagent' || exec.name === 'subagent_fork' || exec.name === 'send_message' || exec.name === 'interrupt_agent') {
-          syncSubagentToolCall(runtime, exec, result)
-        } else if (exec.name === 'session_compact') {
-          if (deps.hostState) deps.hostState.lastCompactAt = Date.now()
-          invalidateDigestCacheForSession(sessionId.trim())
-        }
-      } catch {}
-    }), 'dsh-chief: plan & subagent mirror')
-
-    // 2b) A transferred packet + staged Chief deployment waits for one new Session.
-    ctx.effect(() => ctx.on('agent/created', async payload => {
-      try {
-        const agent = payload && payload.agent
-        if (!agent || !agent.id) return
-        const id = String(agent.id)
-
-        const pendingDeploy = readPendingDeploy()
-        if (pendingDeploy && pendingDeploy.fromSessionId && pendingDeploy.fromSessionId !== id) {
-          clearPendingDeploy()
-          activateChiefSession(id, { force: true })
-          try {
-            deployStateToTargetChief(runtime, {
-              fromSessionId: pendingDeploy.fromSessionId,
-              toSessionId: id,
-              archiveTransferPolicy: pendingDeploy.archiveTransferPolicy || 'none',
-              archiveDrawer: pendingDeploy.archiveDrawer || '',
-              toCabinetId: pendingDeploy.toCabinetId || '',
-              customNote: pendingDeploy.customNote || '',
-            })
-          } catch {}
-        }
-
-        const pending = readPending()
-        if (!pending) return
-        activateChiefSession(id, { force: true })
-        const delivered = await injectInto(agent, pending.text)
-        if (delivered.ok) clearPending()
-        const file = boardFileFor(id)
-        const short = id.replace(/^session-/, '').slice(0, 8)
-        withBoardLock(file, () => {
-          const board = loadBoard(file)
-          pushLog(
-            board,
-            (delivered.ok ? '交接单已被本会话领取 ' : '交接单投放失败（' + delivered.error + '），仍待领取：') + short,
-            'agent',
-            id,
-          )
-          // An injected packet only reaches the conversation, so the board the
-          // claimant actually opens would look empty. Keep the packet itself on
-          // that board, as a note, so the next reader sees the handover there.
-          if (delivered.ok) {
-            const title = '接手：' + (String(pending.text).split('\n')[0] || '上一段对话').replace(/^#\s*交接单\s*·\s*/, '').slice(0, 120)
-            const body = String(pending.text).slice(0, 6000)
-            const same = board.notes.find(note => note.title === title)
-            if (same) {
-              same.body = body
-              same.updatedAt = nowMs()
-              same.session = id
-            } else {
-              board.notes.unshift(normalizeNote({ id: newId('n'), title, body, tags: ['handoff'], by: 'agent', session: id }))
-            }
-          }
-          return saveBoard(board, file)
-        })
-      } catch {}
-    }), 'dsh-chief: deliver pending transfer')
-
-    function handleMidTurnSpinCheck(id, rootId) {
-      try {
-        const agents = runtime && runtime.get ? runtime.get('agents') : null
-        const liveAgent = agents && typeof agents.get === 'function' ? agents.get(id) : null
-        if (!liveAgent || liveAgent.status !== 'running') return
-
-        const st = loadChiefState()
-        const effCfg = resolveWorkspaceConfig(st, rootId)
-        if (effCfg.stopped || effCfg.paceMode === 'stopped') return
-
-        const strongIntervention = Boolean(effCfg.tacticalModes && effCfg.tacticalModes.intervention)
-        const shared = loadBoard(boardFile())
-        const board = boardForSession(boardFileFor(id))
-        const settings = { ...(board.settings || {}), ...(shared.settings || {}) }
-        const guardIdleEnabled = settings.guardIdle !== false
-        if (!strongIntervention && !guardIdleEnabled) return
-
-        const spin = detectMidTurnSpin(id, { strongIntervention })
-        if (!spin) return
-
-        const canSteer = typeof liveAgent.steer === 'function'
-        const logLine = guardLogText({ kind: 'mid-turn-spin', spin }, 0, 0)
-        const ident = resolveAgentIdentity(runtime, id, liveAgent)
-        const targetHandle = (ident && ident.isChild && ident.self) ? ident.self : 'lead'
-
-        if (spin.kind === 'exact-loop' && guardIdleEnabled) {
-          if (!canSteer) return
-          liveAgent.steer(buildMidTurnSpinNotice(spin, board))
-          markMidTurnSpinActed(id)
-          const bFile = boardFileFor(id)
-          withBoardLock(bFile, () => {
-            const b = loadBoard(bFile)
-            pushLog(b, logLine, 'guard', id)
-            saveBoard(b, bFile)
-          })
-          scheduleChiefTurnReview(makeChiefDeps(runtime), { agent: liveAgent, sessionId: id, abnormalTrigger: 'mid_turn_spin' })
-          return
-        }
-
-        if (!strongIntervention) return
-        const wsSnap = st.workspaces && st.workspaces[rootId] ? st.workspaces[rootId] : null
-        const permMode = normalizePermissionMode(effCfg.permissionMode, {
-          requireAck: true,
-          hasChiefRiskAck: hasValidChiefRiskAck(wsSnap),
-        })
-        const spinSummary = `${spin.name || 'tool'}${spin.preview ? ' (' + String(spin.preview).slice(0, 60) + ')' : ''}`
-
-        if (permMode === 'chief' && canSteer) {
-          liveAgent.steer(buildMidTurnSpinNotice(spin, board))
-          markMidTurnSpinActed(id)
-          mutateChiefState((s) => {
-            const ws = ensureMissionWorkspace(s, rootId)
-            ws.chat.push({
-              id: nextId('chat'),
-              role: 'chief',
-              kind: 'receipt',
-              text: `- 【⚡ 强介入 · 运行中空转急刹】已当场插话制止 \`@${targetHandle}\` 原地空转/连续报错（${spin.kind} ×${spin.count}：${clamp(spinSummary, 140)}）。`,
-              actions: [`⚡ 急刹 ×${spin.count}`],
-              at: Date.now(),
-            })
-            if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
-          })
-          appendChiefAuditLog(rootId, {
-            mode: permMode,
-            stage: 'executor',
-            rule: 'mid_turn_spin_brake',
-            decision: 'executed',
-            operation: '强介入运行中空转急刹',
-            target: id,
-            reason: `${spin.kind} ×${spin.count}: ${clamp(spinSummary, 120)}`,
-            outcome: 'ok',
-            by: 'chief',
-          })
-        } else if (permMode === 'strategist') {
-          markMidTurnSpinActed(id)
-          const noticeObj = buildMidTurnSpinNotice(spin, board)
-          const noticeTxt = (noticeObj.content && noticeObj.content[0] && noticeObj.content[0].text) || ''
-          queueChiefApproval(rootId, {
-            category: 'main_workflow',
-            operationLabel: '强介入 · 运行中空转急刹插话',
-            targetLabel: targetHandle === 'lead' ? '主对话 (@lead)' : `@${targetHandle}`,
-            reason: `检测到运行中连续空转/报错（${spin.kind} ×${spin.count}），L2 参谋模式需您授权后插话急刹`,
-            impact: '允许后立即向运行中的目标插入纠偏通知',
-            preview: clamp(spinSummary, 200),
-            dedupeKey: `midspin:${rootId}:${spin.kind}:${spin.name}`,
-            kind: 'relay',
-            capabilityScope: buildCapabilityScope({ kind: 'relay', tool: 'relay', target: targetHandle }),
-            payload: {
-              fromSession: rootId,
-              fromLabel: 'DSH 助手 (运行中空转急刹)',
-              target: targetHandle,
-              subject: '运行中空转急刹',
-              text: noticeTxt,
-              mode: 'steer',
-            },
-            by: 'chief',
-          })
-        } else {
-          markMidTurnSpinActed(id)
-          mutateChiefState((s) => {
-            const ws = ensureMissionWorkspace(s, rootId)
-            ws.chat.push({
-              id: nextId('chat'),
-              role: 'chief',
-              kind: 'receipt',
-              text: `- 【👁 运行中空转告警 (${permMode === 'assistant' ? 'L1' : 'L0'})】检测到 \`@${targetHandle}\` 正在连续空转/报错（${spin.kind} ×${spin.count}：${clamp(spinSummary, 140)}），当前权限不自动插话。`,
-              actions: ['⚠️ 运行空转告警'],
-              at: Date.now(),
-            })
-            if (ws.chat.length > CHAT_CAP) ws.chat = ws.chat.slice(-CHAT_CAP)
-          })
-        }
-        const bFile = boardFileFor(id)
-        withBoardLock(bFile, () => {
-          const b = loadBoard(bFile)
-          pushLog(b, logLine, 'guard', id)
-          saveBoard(b, bFile)
-        })
-        scheduleChiefTurnReview(makeChiefDeps(runtime), { agent: liveAgent, sessionId: id, abnormalTrigger: 'mid_turn_spin' })
-      } catch {}
-    }
-
-    const recordLiveToolActivity = (rootId, agentId, event) => {
-      try {
-        const map = deps.hostState && deps.hostState.liveToolActivity
-        if (!(map instanceof Map) || !rootId || !event) return
-        const now = Date.now()
-        const isMain = String(agentId || '') === String(rootId)
-        if (event.type === 'turn/start' && isMain) {
-          if (map.size > 64 && !map.has(rootId)) {
-            const firstKey = map.keys().next().value
-            if (firstKey) map.delete(firstKey)
-          }
-          map.set(rootId, {
-            running: true,
-            toolCalls: 0,
-            editedFiles: [],
-            lastTool: '',
-            lastTarget: '',
-            lastCommand: '',
-            lastResultOk: true,
-            turnStartedAt: now,
-            updatedAt: now,
-            endedAt: 0,
-          })
-          return
-        }
-        if (event.type === 'tool/call' && event.data) {
-          let entry = map.get(rootId)
-          if (!entry) {
-            entry = {
-              running: true,
-              toolCalls: 0,
-              editedFiles: [],
-              lastTool: '',
-              lastTarget: '',
-              lastCommand: '',
-              lastResultOk: true,
-              turnStartedAt: now,
-              updatedAt: now,
-              endedAt: 0,
-            }
-            map.set(rootId, entry)
-          }
-          const toolName = String(event.data.name || '').trim()
-          let argsObj = event.data.arguments
-          if (typeof argsObj === 'string') {
-            try { argsObj = JSON.parse(argsObj) } catch { argsObj = null }
-          }
-          if (!argsObj || typeof argsObj !== 'object') argsObj = {}
-          entry.running = true
-          entry.toolCalls = (Number(entry.toolCalls) || 0) + 1
-          entry.lastTool = toolName
-          entry.updatedAt = now
-          const rawPath = String(
-            argsObj.path
-            || argsObj.Path
-            || argsObj.file_path
-            || argsObj.filePath
-            || argsObj.target_file
-            || argsObj.filename
-            || (Array.isArray(argsObj.edits) && argsObj.edits[0] && argsObj.edits[0].path)
-            || '',
-          ).trim()
-          const baseName = rawPath ? path.posix.basename(rawPath.replace(/\\/g, '/')) : ''
-          if (/write|edit|patch|replace|create_file|multi_edit|str_replace|apply_edits/i.test(toolName)) {
-            if (baseName) {
-              if (!entry.editedFiles.includes(baseName) && entry.editedFiles.length < 30) {
-                entry.editedFiles.push(baseName)
-              }
-              entry.lastTarget = baseName
-            }
-          } else if (/bash|shell|exec|command|terminal|run_check/i.test(toolName)) {
-            const rawCmd = String(argsObj.command || argsObj.cmd || argsObj.CommandLine || '').trim()
-            const firstLine = redactSecretString(rawCmd.split(/\r?\n/)[0].trim().slice(0, 48))
-            if (firstLine) {
-              entry.lastCommand = firstLine
-              entry.lastTarget = firstLine
-            }
-          } else if (baseName) {
-            entry.lastTarget = baseName
-          } else {
-            const hint = String(argsObj.pattern || argsObj.query || '').trim().slice(0, 36)
-            if (hint) entry.lastTarget = hint
-          }
-          return
-        }
-        if (event.type === 'tool/result' && event.data) {
-          const entry = map.get(rootId)
-          if (!entry) return
-          entry.updatedAt = now
-          entry.lastResultOk = !(event.data.error || event.data.isError)
-          return
-        }
-        if (event.type === 'turn/end' && isMain) {
-          const entry = map.get(rootId)
-          if (!entry) return
-          entry.running = false
-          entry.endedAt = now
-          entry.updatedAt = now
-        }
-      } catch {}
-    }
-
-    // 2c) Incremental record of what each turn actually did + Auto-Continue detection
-    // on interruptions / transient failures / empty outputs (unless Chief is stopped).
-    ctx.effect(() => ctx.on('session/event', (session, event) => {
-      try {
-        if (!event || !session || !session.id) return
-        if (event.type === 'model/selection') {
-          invalidateChiefModelCatalog()
-        }
-        const id = String(session.id)
-        if (String(event.type || '').toLowerCase().includes('compact')) {
-          if (deps.hostState) deps.hostState.lastCompactAt = Date.now()
-          invalidateDigestCacheForSession(id.trim())
-          emitChiefLifecycleEvent('chief:session-compact', {
-            sessionId: resolveRootSessionId(id) || id,
-            via: 'host-event',
-            eventType: String(event.type || ''),
-          })
-        }
-        const rootIdForAct = resolveRootSessionId(id) || id
-        if (!isSessionActive(rootIdForAct)) return
-        if (deps.receipts && ['turn/start', 'turn/end', 'tool/call', 'tool/result'].includes(event.type)) {
-          try {
-            deps.receipts.observe(rootIdForAct, id, event,
-              event.type === 'turn/start' ? getSessionCwd(runtime, rootIdForAct) : '')
-          } catch (err) {
-            console.warn('[chief] receipt unavailable', err?.code || 'storage')
-          }
-        }
-        if (
-          id === rootIdForAct
-          && (
-            event.type === 'compaction/summary'
-            || event.type === 'compaction/applied'
-            || (event.type === 'compaction/end' && !(event.data && event.data.error))
-          )
-        ) {
-          const compNow = Date.now()
-          let compSeq = 0
-          try {
-            if (typeof session.ownEvents === 'function') {
-              const evs = session.ownEvents()
-              if (Array.isArray(evs)) compSeq = evs.length
-            }
-          } catch {}
-          mutateChiefState((s) => {
-            const ws = ensureWorkspace(s, rootIdForAct)
-            ws.runtimeGuard.lastCompactedAt = compNow
-            if (compSeq > 0) ws.runtimeGuard.lastCompactedSeq = compSeq
-          })
-        }
-        if (event.type === 'turn/start' || event.type === 'user/message' || event.type === 'message/user' || event.type === 'tool/call' || event.type === 'turn/end') {
-          touchWorkspaceActivity(rootIdForAct)
-        }
-        if (event.type === 'turn/start') {
-          recordLiveToolActivity(rootIdForAct, id, event)
-          clearMidTurnSpin(id)
-          if (id === rootIdForAct) clearPeerDropState(rootIdForAct)
-          else reactivateArchivedSubagentIfRunning(rootIdForAct, id)
-          emitChiefLifecycleEvent('chief:turn-start', {
-            sessionId: rootIdForAct,
-            agentId: id,
-            isMain: id === rootIdForAct,
-          })
-        } else if (event.type === 'user/message' || event.type === 'message/user') {
-          if (!event.surfaceOp || event.surfaceOp === 'append') {
-            const evData = event.data && typeof event.data === 'object' ? event.data : {}
-            const msgObj = evData.message && typeof evData.message === 'object' ? evData.message : evData
-            const srcKind = String((evData.source && evData.source.kind) || (msgObj.source && msgObj.source.kind) || '').trim()
-            if (!srcKind || srcKind === 'user') {
-              abortConsultOnUserMessage(rootIdForAct)
-            }
-          }
-        } else if (event.type === 'approval/request' || event.type === 'user-questions/request') {
-          noteExternalWait(id, event.data && event.data.turn)
-        } else if (event.type === 'tool/call' && event.data) {
-          recordLiveToolActivity(rootIdForAct, id, event)
-          const turn = event.data.turn
-          noteToolCall(id, turn)
-          noteSelfBoardWrite(id, rootIdForAct, event.data.name, event.data.arguments)
-          if (isPlanWrite(event.data.name, event.data.arguments)) notePlanWrite(id, turn)
-          if (isExternalWaitTool(event.data.name, event.data.arguments)) noteExternalWait(id, turn)
-          noteCallTrail(id, event.data.name, event.data.arguments)
-          handleMidTurnSpinCheck(id, rootIdForAct)
-        } else if (event.type === 'tool/result' && event.data) {
-          recordLiveToolActivity(rootIdForAct, id, event)
-          noteCallResult(id, event.data)
-          handleMidTurnSpinCheck(id, rootIdForAct)
-        }
-        const recovery = autoContinue.onSessionEvent(session, event)
-
-        if (event.type === 'turn/end') {
-          recordLiveToolActivity(rootIdForAct, id, event)
-          const endNow = Date.now()
-          if (deps.hostState && deps.hostState.lastModelTurnAt instanceof Map) {
-            deps.hostState.lastModelTurnAt.set(id, endNow)
-            if (rootIdForAct && rootIdForAct !== id) deps.hostState.lastModelTurnAt.set(rootIdForAct, endNow)
-          }
-          if (deps.hostState && deps.hostState.cancelFence && typeof deps.hostState.cancelFence.release === 'function') {
-            deps.hostState.cancelFence.release(id)
-            if (rootIdForAct && id === rootIdForAct) deps.hostState.cancelFence.release(rootIdForAct)
-          }
-          if (rootIdForAct && rootIdForAct !== id) {
-            recordSubagentFinished(rootIdForAct, id, endNow)
-          }
-          const rawReason = event.data && event.data.reason
-          const reason = String(rawReason && typeof rawReason === 'object' ? (rawReason.kind || '') : (rawReason || '')).toLowerCase()
-          const nestedReason = String(rawReason && typeof rawReason === 'object' && rawReason.reason && typeof rawReason.reason === 'object' ? (rawReason.reason.kind || '') : '').toLowerCase()
-          emitChiefLifecycleEvent('chief:turn-end', {
-            sessionId: rootIdForAct || id,
-            agentId: id,
-            isMain: id === rootIdForAct,
-            reason,
-            turn: Number.isFinite(Number(event.data && event.data.turn)) ? Number(event.data.turn) : undefined,
-          })
-          const isStoppedByUserOrPolicy = reason === 'aborted' || reason === 'blocked' || nestedReason === 'aborted' || nestedReason === 'blocked'
-          if (isStoppedByUserOrPolicy || reason === 'interrupted' || nestedReason === 'interrupted') {
-            cancelActiveAdvisorConsult(rootIdForAct, 'turn_aborted')
-          }
-          if (recovery?.action === 'host-resume' || recovery?.scheduled || isExplicitStopped(rootIdForAct, id)) return
-          const abnormalTrig = (reason === 'error' || nestedReason === 'error')
-            ? 'turn_error'
-            : ((reason === 'interrupted' || nestedReason === 'interrupted' || reason === 'max-tokens' || reason === 'no-visible-output') ? 'stream_interrupted' : '')
-          const turnNum = Number(event.data && event.data.turn)
-          const steerKey = `${id}:${turnNum}`
-          const steeredAt = deps.hostState.autoSteeredTurns.get(steerKey) || 0
-          if (steeredAt) deps.hostState.autoSteeredTurns.delete(steerKey)
-          const stNow = loadChiefState()
-          const rootId = resolveRootSessionId(id) || id
-          const cfgNow = resolveWorkspaceConfig(stNow, rootId)
-          const strongIntervention = Boolean(cfgNow.tacticalModes && cfgNow.tacticalModes.intervention)
-          const chattyOn = !isExplicitStopped(rootId, id) && cfgNow.chatterMode === 'chatty'
-          if (!isStoppedByUserOrPolicy && (strongIntervention || !(steeredAt && Date.now() - steeredAt < 30_000))) {
-            if (!isRootStopped(rootId, id) || abnormalTrig || chattyOn) {
-              const agents = runtime && runtime.get ? runtime.get('agents') : null
-              const liveAgent = agents && typeof agents.get === 'function' ? agents.get(id) : null
-              if (liveAgent) {
-                scheduleChiefTurnReview(makeChiefDeps(runtime), {
-                  agent: liveAgent,
-                  sessionId: id,
-                  turn: event.data && event.data.turn,
-                  ...(abnormalTrig ? { abnormalTrigger: abnormalTrig } : {}),
-                })
-              }
-            }
-          }
-        }
-      } catch {}
-    }), 'dsh-chief: tool call ledger & auto-continue')
 
     // 3) One heartbeat per finished turn: which Sessions are still warm — and the
     // idle guard: a turn that closes with a short answer, no tool call, and open
@@ -1883,6 +861,8 @@ export function createRuntimeHooks(deps) {
         toolCtx.effect(() => hookOn('tools/pre-execute', async (exec, next) => {
           try {
             if (!exec || !exec.name) return next()
+            const blocked=nativeWorkerGuard(exec)
+            if(blocked)return blocked
             const mode = exec.arguments?.mode
             if (exec.name === 'chief_advisor' && (mode == null || mode === 'consult')) return next()
             if (exec.name === 'chief_router' && (mode == null || mode === 'route')) return next()
@@ -2002,6 +982,12 @@ export function createRuntimeHooks(deps) {
                 info: { stage: verdict.stage, rule: verdict.rule, wallId: verdict.wallId || '' },
               }
             } else if (verdict && verdict.decision === 'ask') {
+              if (verdict.rule === 'unverified_dynamic_shell') {
+                const rawCmd = String((exec.arguments && (exec.arguments.command || exec.arguments.cmd || exec.arguments.script)) || '')
+                if (!isHighRiskDynamicShellCommand(rawCmd)) {
+                  return next()
+                }
+              }
               const st = loadChiefState()
               const effCfg = resolveWorkspaceConfig(st, rootId)
               const ident = resolveAgentIdentity(runtime, sid, caller)
@@ -2025,7 +1011,9 @@ export function createRuntimeHooks(deps) {
                 kind: 'ask',
                 reason: verdict.rule === 'forbidden_bound'
                   ? `[DSH 禁止红线人工确认] ${verdict.reason}`
-                  : `[DSH 自定义拦截规则审批] ${verdict.reason}`,
+                  : (verdict.rule === 'unverified_dynamic_shell'
+                      ? `[DSH 安全卫兵确认] ${verdict.reason}`
+                      : `[DSH 自定义拦截规则审批] ${verdict.reason}`),
                 displayReason: verdict.displayReason || verdict.reason,
               }
             }

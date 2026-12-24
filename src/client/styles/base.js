@@ -1067,7 +1067,7 @@ export const CSS_BASE = `
     color: var(--dnb-text);
     pointer-events: none;
     white-space: nowrap;
-    max-width: calc(100% - 32px - var(--dnb-safe-right, 0px));
+    max-width: min(460px, calc(100% - 32px - var(--dnb-safe-right, 0px)));
     overflow: hidden;
     text-overflow: ellipsis;
   }

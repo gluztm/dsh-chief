@@ -49,9 +49,9 @@ fs.mkdirSync(process.env.DSH_HOME, { recursive: true })
 fs.mkdirSync(process.env.DSH_CHIEF_DATA_DIR, { recursive: true })
 
 const SAFETY_MD5 = {
-  'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+  'src/server/chief-executor.js': 'e33c957a72a66e8ce883cc156635d250',
   'src/server/safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
-  'src/server/safety/command-analyzer.js': '9660261e4a8cc5c0d8ddaa9b1206966e',
+  'src/server/safety/command-analyzer.js': '6fd73963445005c3da7d1e22061bf368',
   'src/server/safety/guard-walls.js': 'e4f9df1e0c77da099263e037bdbbcab8',
   'src/server/safety/index.js': '3c9661bd7e281b911413493982a71cce',
   'src/server/safety/invariant-guards.js': '77b40d11322c0c72630a022e0206f1dc',

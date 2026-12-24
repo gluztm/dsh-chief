@@ -665,6 +665,7 @@ export function AutoPilotConfirmModal({ view }) {
 
 export function AwayPresetConfirmModal({ view }) {
   if (!view.awayPresetModalOpen) return null
+  const isSimple = view?.uiExperienceMode !== 'expert' && !view?.classicSimple
   const idleMs = Number(view.chiefMeta?.managedIdleTimeoutMs) || 900000
   const idleTime = idleMs < 60000
     ? bi(Math.ceil(idleMs / 1000) + ' 秒', Math.ceil(idleMs / 1000) + ' s')
@@ -681,12 +682,17 @@ export function AwayPresetConfirmModal({ view }) {
     },
     h(
       'div',
-      { className: 'dnb-modal-card' },
+      {
+        className: 'dnb-modal-card',
+        style: isSimple ? { boxSizing: 'border-box', maxWidth: 520, width: 'min(520px, calc(100vw - 32px))' } : undefined,
+      },
       h(
         'div',
         { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
-        h('span', { style: { fontSize: 13.5, fontWeight: 700, color: '#f59e0b' } },
-          bi('🚀 开启「离桌托管」预设', '🚀 Enable "Away Mode" Preset')),
+        h('span', { style: isSimple ? { fontSize: 14, fontWeight: 500, color: 'var(--c4-warn, var(--dnb-amber))' } : { fontSize: 13.5, fontWeight: 700, color: '#f59e0b' } },
+          isSimple
+            ? bi('开启「离桌托管」模式', 'Enable "Away Mode"')
+            : bi('🚀 开启「离桌托管」预设', '🚀 Enable "Away Mode" Preset')),
         h('button', {
           type: 'button',
           className: 'dnb-icon-btn',
@@ -698,15 +704,25 @@ export function AwayPresetConfirmModal({ view }) {
       h(
         'div',
         { className: 'dnb-risk-box' },
-        h('div', { style: { fontSize: 12.5, fontWeight: 700, color: '#f59e0b' } },
-          bi('⚠️ 开启后会同时打开以下设置（仍受安全拦截与规矩限制）：', '⚠️ Turns on these settings (still bound by Safety Block and your rules):')),
+        h('div', { style: isSimple ? { fontSize: 12.5, fontWeight: 500, color: 'var(--c4-warn, var(--dnb-amber))' } : { fontSize: 12.5, fontWeight: 700, color: '#f59e0b' } },
+          isSimple
+            ? bi('开启后会自动推进，无需每步弹窗确认（仍受安全保护）：', 'Runs automatically without step-by-step confirmation (safety remains on):')
+            : bi('⚠️ 开启后会同时打开以下设置（仍受安全拦截与规矩限制）：', '⚠️ Turns on these settings (still bound by Safety Block and your rules):')),
         h(
           'ul',
           { style: { margin: '0 0 0 18px', padding: 0, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--dnb-text)' } },
-          h('li', null, bi('参谋长可自主改文件、分派任务和断线恢复', 'Chief can edit files, assign tasks and resume work')),
-          h('li', null, bi(`空闲 ${idleTime} 后检查是否停止，持续工作可超过此时长`, `Checks for shutdown after ${idleTime} idle. Active work may run longer.`)),
-          h('li', null, bi('对话满 80% 自动压缩，并保持 🛡️ 安全拦截生效', 'Auto-compacts at 80% context with 🛡️ Safety Block active')),
-          h('li', null, bi('托管上限为 30 次调用或 30 万 Token，另计外部工具用量', 'Stops at budget limit (30 calls or 300K tokens) and sends desktop alerts')),
+          h('li', null, isSimple
+            ? bi('自动分派任务、写入文件并完成多步交付', 'Automatically dispatches tasks, writes files, and delivers results')
+            : bi('参谋长可自主改文件、分派任务和断线恢复', 'Chief can edit files, assign tasks and resume work')),
+          h('li', null, isSimple
+            ? bi(`空闲 ${idleTime} 后自动检查并休眠，随时可一键切回「人机协作」`, `Checks idle sleep after ${idleTime}; switch back to Collab anytime`)
+            : bi(`空闲 ${idleTime} 后检查是否停止，持续工作可超过此时长`, `Checks for shutdown after ${idleTime} idle. Active work may run longer.`)),
+          h('li', null, isSimple
+            ? bi('对话满 80% 自动精简整理，安全拦截始终生效', 'Auto-compacts at 80% context with Safety Guard always active')
+            : bi('对话满 80% 自动压缩，并保持 🛡️ 安全拦截生效', 'Auto-compacts at 80% context with 🛡️ Safety Block active')),
+          h('li', null, isSimple
+            ? bi('默认不限调用次数、额度与督导轮次，仅遇死循环、硬阻塞或空闲超时时自动停下等你', 'Unlimited calls, tokens, and turns by default; pauses only on loops, blockers, or idle timeout')
+            : bi('默认不限调用次数、额度与督导轮次（可在专家设置按需设上限），另计外部工具用量', 'Unlimited calls, tokens, and turns by default (configurable in Expert settings)')),
         ),
       ),
       h(
@@ -719,10 +735,9 @@ export function AwayPresetConfirmModal({ view }) {
           style: { marginTop: 3 },
           onChange: e => patch({ awayPresetAgreed: Boolean(e.target.checked) }),
         }),
-        h('span', null, bi(
-          '我已了解 L3 高权限与自动托管的风险，确认开启「离桌托管」。',
-          'I understand the L3 and auto-managed risks, and confirm enabling Away Mode.',
-        )),
+        h('span', null, isSimple
+          ? bi('我已了解自动推进的风险与安全护栏，确认开启「离桌托管」。', 'I understand the risks and guardrails, and confirm enabling Away Mode.')
+          : bi('我已了解 L3 高权限与自动托管的风险，确认开启「离桌托管」。', 'I understand the L3 and auto-managed risks, and confirm enabling Away Mode.')),
       ),
       h(
         'div',

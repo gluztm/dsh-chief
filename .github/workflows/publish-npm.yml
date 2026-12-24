@@ -22,6 +22,11 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Install transient TypeScript for check:types (zero repo deps)
+        run: |
+          npm install --no-save --prefix /tmp/ts-ci typescript@5.9.3
+          echo "TSC_BIN=/tmp/ts-ci/node_modules/typescript/lib/tsc.js" >> "$GITHUB_ENV"
+
       - name: Run CI verification gates and check tarball
         run: |
           node --version

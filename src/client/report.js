@@ -148,8 +148,8 @@ export function buildSessionReportMarkdown({
   lines.push(`## ${L('六、模型用量与托管上限', '6. Model Usage & Budget')}`)
   lines.push(`- **${L('累计用量', 'Total used')}**: ${ledger.totalCalls || 0} ${L('次', 'calls')} · ${fmtTokenCount(ledger.totalTokens || 0)} tokens (${L('输入', 'in')} ${fmtTokenCount(ledger.totalInputTokens || 0)} / ${L('输出', 'out')} ${fmtTokenCount(ledger.totalOutputTokens || 0)})`)
   lines.push(`- **${L('分类明细', 'Breakdown')}**: ${L('问答', 'Q&A')} ${byCat.chat?.calls || 0} (${fmtTokenCount(byCat.chat?.tokens || 0)}) · ${L('巡检', 'Patrol')} ${byCat.review?.calls || 0} (${fmtTokenCount(byCat.review?.tokens || 0)}) · ${L('梦境漫游', 'Dream Roam')} ${byCat.dream?.calls || 0} (${fmtTokenCount(byCat.dream?.tokens || 0)})`)
-  const maxCalls = ledger.budget?.maxCalls ?? meta.managedBudgetMaxCalls ?? 30
-  const maxTokens = ledger.budget?.maxTokens ?? meta.managedBudgetMaxTokens ?? 300_000
+  const maxCalls = ledger.budget?.maxCalls ?? meta.managedBudgetMaxCalls ?? 0
+  const maxTokens = ledger.budget?.maxTokens ?? meta.managedBudgetMaxTokens ?? 0
   lines.push(`- **${L('本次托管用量', 'This Managed Run')}**: ${mr.calls || 0}/${maxCalls || '∞'} ${L('次', 'calls')} · ${fmtTokenCount(mr.tokens || 0)}/${maxTokens ? fmtTokenCount(maxTokens) : '∞'} tokens${mr.tripped ? ` (**🛑 ${L('已达上限并自动停下', 'Budget limit reached')}: ${mr.trippedReason || ''}**)` : ''}`)
   lines.push('')
 

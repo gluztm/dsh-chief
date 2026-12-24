@@ -22,6 +22,7 @@ import { AdvisorTurnTail } from './v3/advisor-turn-tail.js'
 import { HostBlockerDock } from './v3/blocker-bar.js'
 import { CHIEF_SIDEBAR_CHILD_SLOTS, CHIEF_CONV_CHILD_SLOTS, CHIEF_SETTINGS_CHILD_SLOTS, createChiefUiBus } from './v3/extension-slots.js'
 import { registerChiefCompactionDividers } from './v3/compaction-divider.js'
+import { mountHostUiSessionBridge } from './simple/host-interactions.js'
 
 /* ---------------------------------------------------------- Plugin Init */
 
@@ -49,6 +50,7 @@ export function createClientPlugin() {
         const trySeedOnce = () => {
           try {
             if (!store.placementPref || store.placementPref.autoOpenRightbar !== true) return
+            if ((store.placementPref?.placement || 'both') === 'both' && (store.uiExperienceMode || 'simple') !== 'expert') return
             if (runtimeRefs.initialRightbarSeeded || runtimeRefs.userDismissedChief) return
             seedRightbarIfEmpty()
           } catch {}
@@ -251,6 +253,7 @@ export function createClientPlugin() {
       )
 
       registerChiefCompactionDividers(ctx)
+      mountHostUiSessionBridge(ctx)
     },
   }
 }

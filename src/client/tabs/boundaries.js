@@ -783,7 +783,7 @@ export function BoundariesTab({ store: view, themeId = '' }) {
                 'data-cui-tip': bi('恢复系统内置的高危删改防误操作保护', 'Re-enable built-in safety protection'),
                 onClick: () => void updateSecConfig(
                   !globalSafetyOn
-                    ? { globalSafetyGuardEnabled: true, ...(!sessionSafetyOn ? { tacticalModes: { safetyGuardEnabled: true } } : {}) }
+                    ? { globalSafetyGuardEnabled: true, ...((!sessionSafetyOn || meta?.tacticalModes?.safetyGuardEnabled === false) ? { tacticalModes: { safetyGuardEnabled: true } } : {}) }
                     : { tacticalModes: { safetyGuardEnabled: true } },
                 ),
               }, bi('一键开启', 'Enable')),

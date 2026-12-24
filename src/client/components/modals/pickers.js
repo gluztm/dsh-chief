@@ -21,27 +21,43 @@ import {
 } from '../../api.js'
 import { Icon, EffortFanGauge, renderStructuredText } from '../common.js'
 
-export function ModelPickerPopover({ view }) {
-  const [modelSlot, setModelSlot] = React.useState(view && view.secModelMenuSlot === 'advisor' ? 'advisor' : 'chief')
+export function ModelPickerPopover({ view, simple = false }) {
+  const normSlot = s => (s === 'lead' || s === 'advisor' ? s : 'chief')
+  const [modelSlot, setModelSlot] = React.useState(normSlot(view && view.secModelMenuSlot))
   React.useEffect(() => {
     if (view && view.secModelMenuOpen) {
-      setModelSlot(view.secModelMenuSlot === 'advisor' ? 'advisor' : 'chief')
+      setModelSlot(normSlot(view.secModelMenuSlot))
     }
   }, [Boolean(view && view.secModelMenuOpen), view && view.secModelMenuSlot])
+  const closeMenu = () => patch({ secModelMenuOpen: false, secModelMenuPos: null })
+  React.useEffect(() => {
+    if (!view || !view.secModelMenuOpen || typeof document === 'undefined') return undefined
+    const onKeyDown = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        closeMenu()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [Boolean(view && view.secModelMenuOpen)])
   if (!view.secModelMenuOpen) return null
   const catalog = view.secModelsCatalog || (view.secView && view.secView.models) || null
   const advisorMeta = view.chiefMeta || {}
+  const isLeadSlot = modelSlot === 'lead'
   const isExamSlot = modelSlot === 'advisor'
-  const currentRef = isExamSlot ? (advisorMeta.advisorModelRef || '') : (advisorMeta.modelRef || '')
+  const followRef = (catalog && (catalog.followRef || catalog.defaultRef))
+    || advisorMeta.followModelRef
+    || ''
+  const currentRef = isLeadSlot ? followRef : (isExamSlot ? (advisorMeta.advisorModelRef || '') : (advisorMeta.modelRef || ''))
   const advisorGlobalEnabled = advisorMeta.advisorEnabled !== false
   const advisorDisabled = Boolean(advisorMeta.advisorDisabled) || (advisorMeta.modelRef || '') === '__none__'
+  const advisorReviewOn = !(advisorMeta.tacticalModes && advisorMeta.tacticalModes.advisorReviewEnabled === false)
   const advisorContextTier = ['compact', 'standard', 'wide'].includes(advisorMeta.advisorContextTier)
     ? advisorMeta.advisorContextTier
     : 'standard'
   const advisorVisionOn = advisorMeta.advisorVision !== false
-  const followRef = (catalog && (catalog.followRef || catalog.defaultRef))
-    || advisorMeta.followModelRef
-    || ''
   const followProvider = followRef.includes('/') ? followRef.split('/')[0] : ''
   const followSubtitle = (catalog && catalog.followLabel) || fullModelWithChannel(followRef, catalog)
 
@@ -78,27 +94,57 @@ export function ModelPickerPopover({ view }) {
     })
   }
 
+  const menuPos = simple && view && view.secModelMenuPos && typeof view.secModelMenuPos === 'object'
+    ? view.secModelMenuPos
+    : null
+  const isComposerAnchor = Boolean(simple && menuPos && menuPos.anchor === 'composer')
+
   return h(
     React.Fragment,
     null,
     h('div', {
       style: { position: 'fixed', inset: 0, zIndex: 9998 },
-      onClick: () => patch({ secModelMenuOpen: false }),
+      onClick: closeMenu,
     }),
     h(
       'div',
       {
         className: 'dnb-menu',
-        style: {
-          position: 'absolute',
-          top: 'calc(100% + 4px)',
-          right: 12,
-          minWidth: 262,
-          maxWidth: 316,
-          maxHeight: 'min(76vh, 480px)',
-          overflowY: 'auto',
-          zIndex: 9999,
-        },
+        ...(simple ? { 'data-c4-model-menu': '1', 'data-c4-anchor': isComposerAnchor ? 'composer' : 'header' } : {}),
+        style: isComposerAnchor
+          ? {
+              position: 'absolute',
+              left: menuPos.left,
+              right: 'auto',
+              ...(menuPos.bottom !== undefined ? { bottom: menuPos.bottom, top: 'auto' } : { top: menuPos.top, bottom: 'auto' }),
+              minWidth: 262,
+              maxWidth: 316,
+              maxHeight: menuPos.maxHeight || 420,
+              overflowY: 'auto',
+              zIndex: 9999,
+            }
+          : simple
+            ? {
+                position: 'fixed',
+                top: 56,
+                right: 16,
+                bottom: 'auto',
+                minWidth: 262,
+                maxWidth: 316,
+                maxHeight: 'min(76vh, 480px)',
+                overflowY: 'auto',
+                zIndex: 9999,
+              }
+            : {
+                position: 'absolute',
+                top: 'calc(100% + 4px)',
+                right: 12,
+                minWidth: 262,
+                maxWidth: 316,
+                maxHeight: 'min(76vh, 480px)',
+                overflowY: 'auto',
+                zIndex: 9999,
+              },
       },
       h('div', { style: { padding: '6px 10px 6px', borderBottom: '1px solid var(--dnb-border)', marginBottom: 4 } },
         h('div', {
@@ -106,8 +152,9 @@ export function ModelPickerPopover({ view }) {
           style: { display: 'flex', gap: 4, marginBottom: 6 },
         },
           [
-            { id: 'chief', zh: '参谋 · 日常', en: 'Chief · Daily' },
-            { id: 'advisor', zh: '复核 · 只读', en: 'Reviewer · Read-Only' },
+            { id: 'lead', zh: '主对话', en: 'Main' },
+            simple ? { id: 'chief', zh: '路由', en: 'Router' } : { id: 'chief', zh: '参谋 · 日常', en: 'Chief · Daily' },
+            simple ? { id: 'advisor', zh: '顾问', en: 'Advisor' } : { id: 'advisor', zh: '复核 · 只读', en: 'Reviewer · Read-Only' },
           ].map(tab => {
             const activeTab = modelSlot === tab.id
             return h('button', {
@@ -117,12 +164,12 @@ export function ModelPickerPopover({ view }) {
               'data-cui-model-tier-tab': tab.id,
               style: {
                 flex: 1,
-                fontSize: 10,
-                padding: '3px 6px',
-                fontWeight: activeTab ? 700 : 500,
+                fontSize: simple ? 12 : 10,
+                padding: simple ? '4px 8px' : '3px 6px',
+                fontWeight: activeTab ? (simple ? 600 : 700) : 500,
                 borderColor: activeTab ? 'var(--dnb-accent)' : undefined,
-                color: activeTab ? 'var(--dnb-accent)' : undefined,
-                background: activeTab ? 'rgba(10, 132, 255, 0.10)' : undefined,
+                color: activeTab ? (simple ? 'var(--c4-text, var(--dnb-text))' : 'var(--dnb-accent)') : undefined,
+                background: activeTab ? (simple ? 'var(--c4-soft, var(--dnb-fill))' : 'rgba(10, 132, 255, 0.10)') : undefined,
               },
               onClick: () => {
                 setModelSlot(tab.id)
@@ -131,27 +178,77 @@ export function ModelPickerPopover({ view }) {
             }, bi(tab.zh, tab.en))
           }),
         ),
-        h('div', { style: { fontSize: 10.5, fontWeight: 700, color: 'var(--dnb-text-3)', marginBottom: 4 } },
-          isExamSlot
-            ? bi('复核思考深度（点中间恢复跟随日常模型）', 'Review Effort (tap center to follow daily model)')
-            : bi('思考深度（拖弧线调整 · 点中间自动）', 'Thinking Depth (drag arc · tap center for Auto)')),
+        h('div', { style: { fontSize: simple ? 11 : 10.5, fontWeight: simple ? 500 : 700, color: 'var(--dnb-text-3)', marginBottom: 4 } },
+          isLeadSlot
+            ? bi('主对话思考深度（调整当前主模型）', 'Main chat effort')
+            : (simple
+                ? (isExamSlot
+                    ? bi('顾问思考深度（点中间跟随路由）', 'Advisor effort (tap center to follow router)')
+                    : bi('思考深度（拖弧线调整 · 点中间自动）', 'Thinking depth (drag arc · tap center for Auto)'))
+                : (isExamSlot
+                    ? bi('复核思考深度（点中间恢复跟随日常模型）', 'Review Effort (tap center to follow daily model)')
+                    : bi('思考深度（拖弧线调整 · 点中间自动）', 'Thinking Depth (drag arc · tap center for Auto)')))),
         h(EffortFanGauge, {
           compact: true,
           skin: view.uiSkin,
-          value: isExamSlot
-            ? (advisorMeta.advisorThinkingEffort || advisorMeta.thinkingEffort || 'auto')
-            : (advisorMeta.thinkingEffort || 'auto'),
+          value: isLeadSlot
+            ? (advisorMeta.leadThinkingEffort || 'auto')
+            : (isExamSlot
+                ? (advisorMeta.advisorThinkingEffort || advisorMeta.thinkingEffort || 'auto')
+                : (advisorMeta.thinkingEffort || 'auto')),
           onChange: nextKey => void updateSecConfig(
-            isExamSlot
-              ? { advisorThinkingEffort: nextKey === 'auto' ? '' : nextKey }
-              : { thinkingEffort: nextKey },
+            isLeadSlot
+              ? { directSetAgentEffort: { target: 'lead', effort: nextKey } }
+              : (isExamSlot
+                  ? { advisorThinkingEffort: nextKey === 'auto' ? '' : nextKey }
+                  : { thinkingEffort: nextKey }),
           ),
         }),
       ),
-      h('div', { style: { padding: '5px 10px 4px', fontSize: 10.5, fontWeight: 600, color: 'var(--dnb-text-3)' } },
-        isExamSlot
-          ? bi('选择复核模型（只读查风险、完工终检与红牌仲裁）', 'Choose Review Model (read-only gate, stuck & red-card)')
-          : bi('选择参谋模型（平时问答、看进度和总结用）', 'Choose Chief Model (daily Q&A, progress & summary)')),
+      h('div', { style: { padding: '5px 10px 4px', fontSize: simple ? 11 : 10.5, fontWeight: 600, color: 'var(--dnb-text-3)' } },
+        isLeadSlot
+          ? bi('选择主对话模型（负责实际思考与执行）', 'Choose main chat model')
+          : (simple
+              ? (isExamSlot
+                  ? bi('选择顾问模型（复核风险与质量把关）', 'Choose advisor model (risk & quality review)')
+                  : bi('选择路由模型（日常对话、任务派发与交付）', 'Choose router model (chat, dispatch & delivery)'))
+              : (isExamSlot
+                  ? bi('选择复核模型（只读查风险、完工终检与红牌仲裁）', 'Choose Review Model (read-only gate, stuck & red-card)')
+                  : bi('选择参谋模型（平时问答、看进度和总结用）', 'Choose Chief Model (daily Q&A, progress & summary)')))),
+      isExamSlot
+        ? h(
+            'div',
+            {
+              'data-cui-advisor-review-toggle': '1',
+              style: {
+                margin: '2px 8px 6px',
+                padding: '6px 8px',
+                borderRadius: 8,
+                background: 'var(--c4-wash, var(--dnb-fill))',
+                border: '1px solid var(--c4-edge, var(--dnb-border))',
+                fontSize: simple ? 11.5 : 10.5,
+                color: 'var(--dnb-text-2)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              },
+            },
+            h('span', null,
+              advisorReviewOn
+                ? bi('独立顾问复核：开启', 'Advisor review: On')
+                : bi('独立顾问复核：已关（保留模型）', 'Advisor review: Off (model kept)')),
+            h('button', {
+              type: 'button',
+              className: 'dnb-mini-btn',
+              'data-cui-advisor-review-btn': '1',
+              onClick: () => void updateSecConfig({
+                tacticalModes: { advisorReviewEnabled: !advisorReviewOn },
+                ...(advisorReviewOn ? {} : { advisorDisabled: false }),
+              }),
+            }, advisorReviewOn ? bi('关闭', 'Turn off') : bi('开启', 'Turn on')),
+          )
+        : null,
       !advisorGlobalEnabled
         ? h(
             'div',
@@ -179,7 +276,7 @@ export function ModelPickerPopover({ view }) {
             }, bi('开启', 'Resume')),
           )
         : null,
-      h(
+      !isLeadSlot ? h(
         'div',
         {
           className: 'dnb-menu-item',
@@ -190,7 +287,7 @@ export function ModelPickerPopover({ view }) {
             color: (!currentRef && (isExamSlot || !advisorDisabled)) ? 'var(--dnb-accent)' : undefined,
           },
           onClick: () => {
-            patch({ secModelMenuOpen: false })
+            closeMenu()
             void updateSecConfig(
               isExamSlot
                 ? { advisorModelRef: '' }
@@ -199,30 +296,34 @@ export function ModelPickerPopover({ view }) {
           },
         },
         h('div', { style: { minWidth: 0, flex: 1 } },
-          h('div', null, isExamSlot ? bi('✦ 同日常模型', '✦ Same as daily model') : bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
+          h('div', { style: simple ? { fontSize: 12.5 } : undefined },
+            simple
+              ? (isExamSlot ? bi('同路由模型', 'Same as router') : bi('跟随主对话模型', 'Follow main chat model'))
+              : (isExamSlot ? bi('✦ 同日常模型', '✦ Same as daily model') : bi('✦ 跟随主对话模型', '✦ Follow main chat model'))),
           (isExamSlot ? (advisorMeta.modelRef ? fullModelWithChannel(advisorMeta.modelRef, catalog) : followSubtitle) : followSubtitle)
             ? h('div', {
-                style: { fontSize: 10.5, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+                style: { fontSize: simple ? 11 : 10.5, color: 'var(--dnb-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
                 title: isExamSlot ? (advisorMeta.modelRef || followRef) : followRef,
               }, isExamSlot ? (advisorMeta.modelRef ? fullModelWithChannel(advisorMeta.modelRef, catalog) : followSubtitle) : followSubtitle)
             : null,
         ),
         (!currentRef && (isExamSlot || !advisorDisabled)) ? h(Icon, { name: 'check', size: 13 }) : null,
-      ),
-      !isExamSlot ? h(
+      ) : null,
+      (!isExamSlot && !isLeadSlot) ? h(
         'div',
         {
           className: 'dnb-menu-item',
           'data-cui-model-none': '1',
           style: { justifyContent: 'space-between', gap: 8, fontWeight: advisorDisabled ? 600 : 400, color: advisorDisabled ? 'var(--dnb-accent)' : undefined },
           onClick: () => {
-            patch({ secModelMenuOpen: false })
+            closeMenu()
             void updateSecConfig({ modelRef: '__none__' })
           },
         },
         h('div', { style: { minWidth: 0, flex: 1 } },
-          h('div', null, bi('🚫 无（仅本对话停用顾问）', '🚫 None (Disable advisor in this chat only)')),
-          h('div', { style: { fontSize: 10, color: 'var(--dnb-text-3)' } },
+          h('div', { style: simple ? { fontSize: 12.5 } : undefined },
+            simple ? bi('关闭（仅本对话停用）', 'Off (this chat only)') : bi('🚫 无（仅本对话停用顾问）', '🚫 None (Disable advisor in this chat only)')),
+          h('div', { style: { fontSize: simple ? 11 : 10, color: 'var(--dnb-text-3)' } },
             bi('保留之前所选模型，不影响其他对话', 'Keeps saved model config; does not affect other chats')),
         ),
         advisorDisabled ? h(Icon, { name: 'check', size: 13 }) : null,
@@ -233,23 +334,27 @@ export function ModelPickerPopover({ view }) {
           { key: prov.id, style: { marginTop: 4, paddingTop: 4, borderTop: '1px solid var(--dnb-border)', opacity: prov.needsKey ? 0.6 : 1 } },
           h(
             'div',
-            { style: { padding: '3px 10px', fontSize: 10.5, color: 'var(--dnb-text-3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
+            { style: { padding: '3px 10px', fontSize: simple ? 11 : 10.5, color: 'var(--dnb-text-3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
             h('span', null, prov.label || prov.id),
             prov.id === followProvider
-              ? h('span', { style: { fontSize: 9.5, color: 'var(--dnb-accent)', fontWeight: 600 } }, '主对话渠道')
-              : (prov.needsKey ? h('span', { style: { fontSize: 9.5 } }, '未配密钥') : null),
+              ? h('span', { style: { fontSize: simple ? 11 : 9.5, color: 'var(--dnb-accent)', fontWeight: 600 } }, '主对话渠道')
+              : (prov.needsKey ? h('span', { style: { fontSize: simple ? 11 : 9.5 } }, '未配密钥') : null),
           ),
           (prov.models || []).map(mod => {
-            const active = (isExamSlot || !advisorDisabled) && currentRef === mod.ref
+            const active = (isLeadSlot || isExamSlot || !advisorDisabled) && currentRef === mod.ref
             return h(
               'div',
               {
                 key: mod.ref,
                 className: 'dnb-menu-item',
                 title: mod.ref,
-                style: { justifyContent: 'space-between', gap: 6, fontWeight: active ? 600 : 400, color: active ? 'var(--dnb-accent)' : undefined },
+                style: { justifyContent: 'space-between', gap: 6, fontSize: simple ? 12.5 : undefined, fontWeight: active ? 600 : 400, color: active ? 'var(--dnb-accent)' : undefined },
                 onClick: () => {
-                  patch({ secModelMenuOpen: false })
+                  closeMenu()
+                  if (isLeadSlot) {
+                    void updateSecConfig({ directSwitchMainModel: { modelRef: mod.ref } })
+                    return
+                  }
                   void updateSecConfig(
                     isExamSlot
                       ? { advisorModelRef: mod.ref, advisorDisabled: false }
@@ -261,10 +366,10 @@ export function ModelPickerPopover({ view }) {
               mod.isCurrentLead
                 ? h('span', {
                     style: {
-                      fontSize: 9.5,
-                      padding: '1px 5px',
+                      fontSize: simple ? 11 : 9.5,
+                      padding: '1px 6px',
                       borderRadius: 99,
-                      background: 'rgba(10,132,255,0.14)',
+                      background: simple ? 'var(--c4-soft, var(--dnb-fill))' : 'rgba(10,132,255,0.14)',
                       color: 'var(--dnb-accent)',
                       flexShrink: 0,
                     },
@@ -288,7 +393,7 @@ export function ModelPickerPopover({ view }) {
             marginTop: 4,
             padding: '6px 10px',
             borderTop: '1px solid var(--dnb-border)',
-            fontSize: 10.5,
+            fontSize: simple ? 11 : 10.5,
             lineHeight: 1.45,
             color: 'var(--dnb-text-3)',
           },
@@ -312,7 +417,7 @@ export function ModelPickerPopover({ view }) {
         h(
           'div',
           { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
-          h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)' } }, bi('上下文档位', 'Context Window')),
+          h('span', { style: { fontSize: simple ? 11 : 10.5, color: 'var(--dnb-text-3)' } }, bi('上下文档位', 'Context Window')),
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', gap: 4 } },
@@ -336,7 +441,7 @@ export function ModelPickerPopover({ view }) {
         ),
         h(
           'label',
-          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: 'pointer', fontSize: 10.5, color: 'var(--dnb-text-2)' } },
+          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: 'pointer', fontSize: simple ? 11 : 10.5, color: 'var(--dnb-text-2)' } },
           h('span', null, bi('会诊透传对话截图（多模态）', 'Pass chat screenshots (Vision)')),
           h('input', {
             type: 'checkbox',

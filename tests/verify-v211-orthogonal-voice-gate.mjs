@@ -111,7 +111,7 @@ try {
       sessionId: 'sess-doc-1',
       archiveItems: [{ id: 's1', title: '本局坐标', takenOut: true }],
       globalVaultItems: [{ id: 'g1', title: '全局 Wiki', dossierKind: 'wiki' }],
-      precipitatedItems: [{ id: 'c1', title: '封存旧档' }],
+      archivePrecipitated: [{ id: 'c1', title: '封存旧档' }],
       archiveDetails: {},
     },
   })
@@ -141,20 +141,16 @@ try {
       ],
     },
   }
-  const themeMarkers = {
-    slate: 'cui-vs-slate-bar',
-    linen: 'cui-vs-ed-head',
-    glass: 'cui-vs-glass-dock',
-    prism: 'cui-vs-prism-head',
-  }
-  for (const [themeId, expectedClass] of Object.entries(themeMarkers)) {
+  for (const themeId of ['prism', 'slate', 'linen', 'glass', 'class']) {
     const tree = voiceStageMod.ChiefVoiceModeStage({ view: baseVoiceView, themeId })
     const nodes = collectNodes(tree)
     const root = nodes[0]
     assert.equal(root.props['data-cui-theme'], themeId, `T3 ${themeId}: root carries data-cui-theme`)
     assert.ok(root.props.className.includes('dnb-voice-stage'), `T3 ${themeId}: keeps dnb-voice-stage`)
-    assert.ok(nodes.some(n => String(n.props?.className || '').includes(expectedClass)), `T3 ${themeId}: renders theme-specific structure ${expectedClass}`)
-    assert.ok(nodeText(tree).includes('手记箱'), `T3 ${themeId}: renders embedded Voice Inbox toggle`)
+    assert.ok(root.props.className.includes('cui-ios-voice'), `T3 ${themeId}: renders classic iOS wave overlay`)
+    assert.ok(nodes.some(n => String(n.props?.className || '').includes('cui-ios-wave-canvas')), `T3 ${themeId}: renders wave canvas`)
+    assert.equal(nodes.some(n => String(n.props?.className || '').includes('dnb-voice-orb')), false, `T3 ${themeId}: old orb room removed`)
+    assert.equal(nodes.some(n => String(n.props?.className || '').includes('dnb-voice-inbox-card')), false, `T3 ${themeId}: old inbox room removed`)
 
     const standbyTree = voiceStageMod.ChiefVoiceModeStage({
       view: {
@@ -168,9 +164,8 @@ try {
     assert.equal(standbyRoot.props['data-standby'], '1', `T3 ${themeId}: standby stage carries data-standby=1`)
     const standbyTxt = nodeText(standbyTree)
     assert.ok(standbyTxt.includes('静默待命中'), `T3 ${themeId}: standby stage renders 静默待命中`)
-    assert.ok(standbyTxt.includes('免提连续：待命'), `T3 ${themeId}: standby stage renders 免提连续：待命`)
   }
-  console.log('[T3 PASS] 4-theme V3 Voice Stage, standby indicators & Voice Inbox markers verified')
+  console.log('[T3 PASS] 5-theme classic iOS frosted wave overlay & standby indicators verified (old room removed)')
 
   // =========================================================================
   // T4: CSS hygiene & client bundle markers
@@ -190,9 +185,11 @@ try {
   for (const marker of [
     'ChiefVoiceModeStage',
     'dnb-voice-stage',
-    'dnb-voice-orb',
-    'dnb-voice-inbox-card',
-    'dnb-voice-inbox-row',
+    'cui-ios-voice',
+    'cui-ios-wave-canvas',
+    'data-cui-voice-dictate',
+    'data-cui-voice-mode',
+    'data-c4-wake-word',
     'cuiMemBucket',
     'cui-voice-stage',
   ]) {
@@ -204,9 +201,9 @@ try {
   // T5: 10-file Safety Kernel MD5 lock verification
   // =========================================================================
   const EXPECTED_SAFETY_MD5_MAP = {
-    'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+    'src/server/chief-executor.js': 'e33c957a72a66e8ce883cc156635d250',
     'src/server/safety/audit-log.js': '4676b02c29dcf1d1ab8058555f487e2d',
-    'src/server/safety/command-analyzer.js': '9660261e4a8cc5c0d8ddaa9b1206966e',
+    'src/server/safety/command-analyzer.js': '6fd73963445005c3da7d1e22061bf368',
     'src/server/safety/guard-walls.js': 'e4f9df1e0c77da099263e037bdbbcab8',
     'src/server/safety/index.js': '3c9661bd7e281b911413493982a71cce',
     'src/server/safety/invariant-guards.js': '77b40d11322c0c72630a022e0206f1dc',

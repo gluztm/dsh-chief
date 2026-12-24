@@ -216,9 +216,10 @@ export function createBoardHandoffHelpers(deps, shared) {
 
   function composeHandoffFromNarrative({ board, narrativeText = '', cluster = [] } = {}) {
     const b = board || emptyBoard()
+    const ownObjective = (b.inherited && b.inherited.objective) ? '' : (b.objective || '')
     const lines = ['# 交接单（助手提炼同步版）', '']
-    if (b.objective) {
-      lines.push('## 总目标', `- ${b.objective}`, '')
+    if (ownObjective) {
+      lines.push('## 总目标', `- ${ownObjective}`, '')
     }
     if (b.cursor && (b.cursor.step || b.cursor.next || b.cursor.blocked)) {
       lines.push('## 当前断点', `- 当前步骤：${b.cursor.step || '无'}`, b.cursor.next ? `- 下一步：${b.cursor.next}` : '', b.cursor.blocked ? `- 阻塞点：${b.cursor.blocked}` : '', '')
@@ -492,8 +493,9 @@ export function createBoardHandoffHelpers(deps, shared) {
 
     withBoardLock(destFile, () => {
       const dest = loadBoard(destFile)
-      if (srcBoard.objective) {
-        dest.objective = srcBoard.objective
+      const srcOwnObj = (srcBoard.inherited && srcBoard.inherited.objective) ? '' : (srcBoard.objective || '')
+      if (srcOwnObj) {
+        dest.objective = srcOwnObj
         dest.objectiveBy = srcBoard.objectiveBy || fromRoot
         dest.objectiveAt = srcBoard.objectiveAt || nowMs()
         dest.objectiveUpdatedAt = nowMs()

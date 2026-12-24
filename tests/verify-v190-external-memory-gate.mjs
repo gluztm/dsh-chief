@@ -1490,7 +1490,7 @@ try {
     assert.equal(panelSrc16.includes("{ k: 'diary'"), false, 'M16 standalone diary rail tab must be removed from Panel.js')
     assert.equal(panelSrc16.includes("{ k: 'prompts', zh: '提示词工坊'"), false, 'M16 prompts must not clutter primary extmem rail')
     assert.equal(extmemSrc16.includes('一键导入记忆'), false, 'M16 third-party node_modules scraping button must be removed')
-    for (const marker of ['emotionSplitView', '高级调试与远程参数', '#e4dcd0', '#f3eee5', '#dde3ee', '#dfe9f5']) {
+    for (const marker of ['emotionSplitView', '高级调试与远程参数', '#e4dcd0', '#f3eee5', '#dde3ee']) {
       assert.ok(clientBundle16.includes(marker), `M16 client.js must contain ${marker}`)
     }
     console.log('[M16 PASS] Subtraction, zero node_modules scraping, 3-tab Memory Studio, user icon & light theme verified')

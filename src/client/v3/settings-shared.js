@@ -71,7 +71,7 @@ export function renderCuiSessionSetup({ view, simple, save, saving, refresh, con
         h('legend', { className: 'cui-setup-title' }, bi('允许参谋长做什么？', 'What can Chief do?')),
         roles.map(([key, name, detail]) => h('label', { key, className: 'cui-setup-option', 'data-chosen': perm === key ? '1' : '0' },
           h('input', { type: 'radio', name: native ? 'native-chief-permission' : 'panel-chief-permission', value: key, checked: perm === key, disabled: saving,
-            onChange: () => key === 'chief' ? confirmAutonomy() : save({ permissionMode: key }) }),
+            onChange: () => (key === 'chief' && typeof confirmAutonomy === 'function') ? confirmAutonomy() : save({ permissionMode: key }) }),
           h('span', null, h('span', { className: 'cui-setup-title' }, name),
             h('span', { className: 'cui-setup-hint' }, detail)))),
         h('span', { className: 'cui-setup-hint' }, bi('主对话权限由 DSH 单独管理。', 'DSH manages main chat permissions separately.')))))
@@ -90,8 +90,8 @@ export const CUI_SETTINGS_PLACEMENT_OPTIONS = [
     panelEn: 'Sidebar + Main Tab',
     nativeZh: '右侧栏 + 主页面',
     nativeEn: 'Sidebar + Main',
-    hintZh: '默认。边聊边看或大屏整理随时切',
-    hintEn: 'Best of both worlds',
+    hintZh: '默认：精简模式自动大屏，专家模式自动右侧栏，随时可手动切换',
+    hintEn: 'Default: Full page in Simple mode, sidebar in Expert mode; toggle anytime',
   },
   {
     key: 'topTab',
@@ -437,6 +437,9 @@ export function renderCuiAdvisorSettingsBlock({
           ),
         },
         h('option', { value: '' }, bi('✦ 跟随主对话模型', '✦ Follow main chat model')),
+        meta.advisorDefaultModelRef && !modelsList.some(m => m.ref === meta.advisorDefaultModelRef)
+          ? h('option', { key: String(meta.advisorDefaultModelRef), value: String(meta.advisorDefaultModelRef) }, String(meta.advisorDefaultModelRef))
+          : null,
         ...modelsList.map(m =>
           h('option', { key: m.ref, value: m.ref }, m.name || m.label || m.ref),
         ),

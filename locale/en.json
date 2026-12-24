@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DSH Chief",
-    "description": "Your AI helper: sits outside the chat, quietly looking after the AI doing the work."
+    "description": "Dual-track Simple & Expert AI co-pilot: tracks progress, guards actions, collects deliverables, and carries context across chats."
   },
   "ui": {
     "brandName": "DSH Chief",
@@ -39,7 +39,7 @@
       "away": {
         "title": "🚀 Away Managed",
         "tag": "L3 · 🤖 Managed",
-        "desc": "Keeps watching progress, auto-compacts at 80%, stops after 30 calls or 300K tokens, and sends alerts at key points."
+        "desc": "Keeps watching progress, auto-compacts before context fills up, and sends alerts with configurable budget guards."
       }
     },
     "notify": {

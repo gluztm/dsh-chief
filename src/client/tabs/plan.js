@@ -26,6 +26,7 @@ export function PlanTab({
   board,
   topSlot = null,
   bentoMeta = null,
+  compactGoal = false,
   taskTopologySlot = null,
   renderUnifiedBoard = null,
   onTriggerPlanGraph = null,
@@ -664,6 +665,7 @@ export function PlanTab({
         {
           'data-dnb-section': 'tasks-plan',
           className: 'dnb-obj-card dnb-bento-hero',
+          'data-compact-goal': compactGoal ? '1' : '0',
           'data-locked': (isInterventionLocked || isGoalMode) ? '1' : '0',
           'data-collapsed': objCollapsed ? '1' : '0',
         },
@@ -693,6 +695,16 @@ export function PlanTab({
                 },
               }),
               h('span', { className: 'dnb-bento-title' }, bi('核心目标', 'Core Objective')),
+              compactGoal && (totalSteps > 0 || totalTasks > 0)
+                ? h('span', {
+                    className: 'dnb-acc-badge',
+                    'data-tone': blockedTasks > 0 ? 'coral' : (pct >= 100 ? 'sage' : undefined),
+                    style: { flexShrink: 0 },
+                  }, [
+                    totalSteps > 0 ? bi(`${doneSteps}/${totalSteps} 步`, `${doneSteps}/${totalSteps} steps`) : '',
+                    totalTasks > 0 ? bi(`${doneTasks}/${totalTasks} 任务`, `${doneTasks}/${totalTasks} tasks`) : '',
+                  ].filter(Boolean).join(' · '))
+                : null,
               !objCollapsed && board && board.objectiveAt && objective === null
                 ? h('span', { style: { fontSize: 10.5, color: 'var(--dnb-text-3)', flexShrink: 0 } }, timeLabel(board.objectiveAt))
                 : null,
@@ -877,8 +889,8 @@ export function PlanTab({
             : h('div', { className: 'dnb-bento-collapsed-preview' }, hasGoalText ? clampTitle(String(current).trim(), 48) : bi('还没填目标', 'No goal yet')),
         ),
 
-        // Right Tile: Animated Progress Ring + Active Focus Pill + Quick Mode Switch
-        !objCollapsed && bentoMeta
+        // Right Tile: Animated Progress Ring (omitted in compactGoal mode to avoid duplicating the Dashboard ring)
+        !compactGoal && !objCollapsed && bentoMeta
           ? h(
               'div',
               { className: 'dnb-bento-ring-tile' },

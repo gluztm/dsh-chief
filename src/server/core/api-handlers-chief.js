@@ -1,6 +1,15 @@
 /**
  * HTTP API route handlers (chief) extracted from api-routes.js.
  */
+import path from 'node:path'
+import { routeSimpleChiefAsk, attachDeliveredMetaToLatestChat } from './simple-router.js'
+import {auditChecks} from './team-constraints.js'
+import {confirmedDecisions} from './result-intent.js'
+import { localAllocation,teamRules,verifyTeam,scheduleBrief,infeasibleBrief,applyLocalPresentation } from './team-checks.js'
+import { nativeExecutor } from './native-team.js'
+import { controlTeam } from './team-run.js'
+import { resultEdit } from './result-edit.js'
+import { resultLibrary } from './result-library.js'
 import {
   loadChiefState,
   resolveWorkspaceConfig,
@@ -10,6 +19,7 @@ import {
   getChiefView,
   recommendAndSetCompactThreshold,
   askOrCommandChief,
+  callChiefLlm,
   consolidateBoundsWithChief,
   handleSuggestionDecision,
   executeBatchSuggestions,
@@ -36,7 +46,17 @@ import {
   SUGGESTIONS_CAP,
   CHAT_CAP,
   nextId,
+  clearSessionScratchState,
+  isHostSessionUnmaterializedBlank,
+  pruneStaleBlankSessionWorkspace,
+  sweepStaleBlankWorkspaces,
+  beginChiefActiveWork,
+  endChiefActiveWork,
+  getChiefActiveWork,
+  resolveMissionKey,
+  resolveSessionWorkspaceCwd,
 } from './chief-state.js'
+import { readDeliverableFile, saveExportedDocumentToDownloads, listAvailableOpenWithApps, openDeliverableFile } from './delivered-files.js'
 import { consultChiefAdvisor, getAdvisorConsultState, cancelActiveAdvisorConsult } from './advisor-consult.js'
 import {
   listPeerDirectory,
@@ -50,6 +70,25 @@ import {
   permissionRank,
   buildCapabilityScope,
 } from '../chief-executor.js'
+
+const FAST_VIEW_TIMEOUT_MS = 4000
+
+async function getChiefViewWithTimeout(chiefDeps, sid, opts = { autoSummarize: false }, timeoutMs = FAST_VIEW_TIMEOUT_MS) {
+  const viewPromise = getChiefView(chiefDeps, sid, opts)
+  viewPromise.catch(() => {})
+  let timer = null
+  try {
+    return await Promise.race([
+      viewPromise,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs)
+        if (timer && typeof timer.unref === 'function') timer.unref()
+      }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
 
 export async function handleChiefView(ctx, req, res) {
   const { runtime, boardFileFor, boardForSession, makeChiefDeps, sendJson, readBody, markSessionActivated } = ctx
@@ -112,6 +151,277 @@ export async function handleChiefAsk(ctx, req, res) {
     const sessionId = typeof body.session === 'string' ? body.session : ''
     const rawText = typeof body.text === 'string' ? body.text.trim() : ''
     const quickAction = typeof body.quickAction === 'string' ? body.quickAction.trim().slice(0, 40) : ''
+    const clearBoardAndPending = (sid) => {
+      let cleared = false
+      try {
+        const b = typeof ctx.resetSessionBoardScratch === 'function'
+          ? ctx.resetSessionBoardScratch(sid, { clearObjective: true, preserveBounds: true })
+          : null
+        if (b && b.cleared) cleared = true
+      } catch {}
+      try {
+        if (typeof ctx.clearPendingForSession === 'function' && ctx.clearPendingForSession(sid)) {
+          cleared = true
+        }
+      } catch {}
+      return cleared
+    }
+    const resetBlankHostTitle = async (rt, sid) => {
+      try {
+        if (!rt || typeof rt.get !== 'function' || !isHostSessionUnmaterializedBlank(rt, sid)) return false
+        const titleSvc = rt.get('sessionTitle')
+        if (!titleSvc || typeof titleSvc.rename !== 'function') return false
+        let sessionObj = null
+        const agents = rt.get('agents')
+        const directAgent = agents && typeof agents.get === 'function' ? agents.get(sid) : null
+        if (directAgent && directAgent.session) {
+          sessionObj = directAgent.session
+        } else {
+          const sc = rt.get('sessionController')
+          if (sc && typeof sc.resolveAgent === 'function') {
+            const resolved = await sc.resolveAgent(sid).catch(() => null)
+            if (resolved && resolved.session) sessionObj = resolved.session
+          }
+        }
+        if (!sessionObj) return false
+        const curSnap = typeof titleSvc.get === 'function' ? titleSvc.get(sessionObj) : null
+        const curTitle = String((curSnap && curSnap.title) || '').trim()
+        if (!curTitle) return false
+        await Promise.resolve(titleSvc.rename(sessionObj, ''))
+        return true
+      } catch {
+        return false
+      }
+    }
+    if (quickAction !== 'reset_chat' && sessionId && sessionId !== 'global') {
+      const preRootSid = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(sessionId) : '') || sessionId
+      pruneStaleBlankSessionWorkspace(runtime, preRootSid, { onCleared: clearBoardAndPending })
+    }
+    const canRun=()=>{
+      const state=loadChiefState()
+      const cfg=resolveWorkspaceConfig(state,sessionId)
+      return isChiefSessionEnabled(state,sessionId)&&!cfg.stopped&&cfg.paceMode!=='stopped'&&!cfg.advisorDisabled&&cfg.advisorEnabled!==false
+    }
+    if (quickAction === 'create_simple_session') {
+      const controller = runtime && typeof runtime.get === 'function' ? runtime.get('sessionController') : null
+      if (!controller || typeof controller.create !== 'function') {
+        return sendJson(res, 503, {
+          ok: false,
+          code: 'NO_SESSION_CONTROLLER',
+          error: '当前宿主暂不支持自动新建对话，请先点击左侧「新会话」后再发送。',
+        })
+      }
+      const isInternalProfile = (p) => /[\\/]\.dsh[\\/]+profiles(?:$|[\\/])/i.test(String(p || '').trim())
+      let preferredWsId = typeof body.workspaceId === 'string' ? body.workspaceId.trim() : ''
+      let preferredCwd = typeof body.cwd === 'string' ? body.cwd.trim() : ''
+      if (isInternalProfile(preferredCwd)) preferredCwd = ''
+      let wsRows = []
+      try {
+        const reg = runtime.get('workspaceRegistry')
+        const rawList = reg && typeof reg.list === 'function' ? reg.list() : []
+        wsRows = Array.isArray(rawList)
+          ? rawList
+          : (Array.isArray(rawList && rawList.workspaces) ? rawList.workspaces : (Array.isArray(rawList && rawList.items) ? rawList.items : []))
+      } catch {}
+      const validRows = wsRows.filter(w => w && !isInternalProfile(w.path || w.cwd))
+      if (!preferredWsId && !preferredCwd && validRows.length > 0) {
+        const picked = validRows.find(w => w.active === true || w.isDefault === true || w.current === true) || validRows[0]
+        preferredWsId = String(picked.workspaceId || picked.id || '').trim()
+        preferredCwd = String(picked.path || picked.cwd || '').trim()
+        if (isInternalProfile(preferredCwd)) preferredCwd = ''
+      } else if (preferredWsId && !preferredCwd && validRows.length > 0) {
+        const matched = validRows.find(w => String(w.workspaceId || w.id || '').trim() === preferredWsId)
+        if (matched) {
+          preferredCwd = String(matched.path || matched.cwd || '').trim()
+          if (isInternalProfile(preferredCwd)) preferredCwd = ''
+        }
+      }
+      const candidates = []
+      const seenKeys = new Set()
+      const pushCandidate = (opts) => {
+        const k = JSON.stringify(opts)
+        if (seenKeys.has(k)) return
+        seenKeys.add(k)
+        candidates.push(opts)
+      }
+      if (preferredWsId) pushCandidate({ workspaceId: preferredWsId })
+      if (preferredCwd) pushCandidate({ cwd: preferredCwd })
+      pushCandidate({})
+      let newSid = ''
+      let usedOpts = null
+      let lastErr = ''
+      for (const opts of candidates) {
+        try {
+          const created = await controller.create(opts)
+          const cand = created && (created.sessionId || created.id) ? String(created.sessionId || created.id).trim() : ''
+          if (cand) {
+            newSid = cand
+            usedOpts = opts
+            break
+          }
+        } catch (err) {
+          lastErr = String((err && err.message) || err || '')
+        }
+      }
+      if (!newSid) {
+        return sendJson(res, 500, {
+          ok: false,
+          error: lastErr || '自动新建对话失败，请稍后重试或点击左侧「新会话」。',
+        })
+      }
+      if (typeof markSessionActivated === 'function') {
+        try { markSessionActivated(newSid) } catch {}
+      }
+      try {
+        updateChiefConfig({
+          sessionId: newSid,
+          sessionEnabled: true,
+          permissionMode: 'strategist',
+          _fromUiPanel: true,
+          byUser: true,
+          by: 'operator',
+        })
+      } catch {}
+      const resolvedWsId = String((usedOpts && usedOpts.workspaceId) || preferredWsId || '').trim()
+      const resolvedCwd = String((usedOpts && usedOpts.cwd) || preferredCwd || '').trim()
+      return sendJson(res, 200, {
+        ok: true,
+        sessionId: newSid,
+        ...(resolvedWsId ? { workspaceId: resolvedWsId } : {}),
+        ...(resolvedCwd ? { cwd: resolvedCwd } : {}),
+      })
+    }
+    if (quickAction === 'team_run') {
+      if (!sessionId || sessionId==='global' || (ctx.resolveRootSessionId(sessionId)||sessionId)!==sessionId ||
+          !isChiefSessionEnabled(loadChiefState(),sessionId)) return sendJson(res,403,{ok:false,error:'请先启用主会话'})
+      const deps=makeChiefDeps(runtime)
+      const cfgForTeam=resolveWorkspaceConfig(loadChiefState(),sessionId)
+      const advisorReviewEnabled=!(cfgForTeam.tacticalModes&&cfgForTeam.tacticalModes.advisorReviewEnabled===false)
+      const native=['start','answer','resume'].includes(body.team?.action)?nativeExecutor(deps,sessionId):null
+      const out=controlTeam(sessionId,body.team,opts=>callChiefLlm(deps,opts),canRun,undefined,native,null,Date.now(),res=>attachDeliveredMetaToLatestChat(sessionId,res),{advisorReviewEnabled})
+      if(out?.run?.status==='done'&&out.run.result?.id){
+        attachDeliveredMetaToLatestChat(sessionId,out.run.result)
+        const view=await getChiefView(deps,sessionId,{autoSummarize:false,chatTriggered:false}).catch(()=>null)
+        return sendJson(res,200,view?{...out,view}:out)
+      }
+      return sendJson(res,200,out)
+    }
+    if (quickAction === 'deliver_file') {
+      const rootSid = (ctx.resolveRootSessionId(sessionId) || sessionId)
+      if (!sessionId || sessionId === 'global' || rootSid !== sessionId || !isChiefSessionEnabled(loadChiefState(), rootSid)) {
+        return sendJson(res, 403, { ok: false, error: '请在已启用的主会话中下载成品' })
+      }
+      const deps = makeChiefDeps(runtime)
+      const wsCwd = resolveSessionWorkspaceCwd(deps, rootSid)
+      const delivered = readDeliverableFile(wsCwd, body.relPath, { saveToDownloads: body.saveToDownloads === true })
+      if (!delivered.ok) return sendJson(res, delivered.status || 400, { ok: false, error: delivered.error || '无法读取成品文件' })
+      return sendJson(res, 200, delivered)
+    }
+    if (quickAction === 'deliver_file_apps') {
+      const rootSid = (ctx.resolveRootSessionId(sessionId) || sessionId)
+      if (!sessionId || sessionId === 'global' || rootSid !== sessionId || !isChiefSessionEnabled(loadChiefState(), rootSid)) {
+        return sendJson(res, 403, { ok: false, error: '请在已启用的主会话中查看打开方式' })
+      }
+      const ext = path.extname(String(body.relPath || ''))
+      return sendJson(res, 200, { ok: true, apps: listAvailableOpenWithApps(ext) })
+    }
+    if (quickAction === 'deliver_file_open') {
+      const rootSid = (ctx.resolveRootSessionId(sessionId) || sessionId)
+      if (!sessionId || sessionId === 'global' || rootSid !== sessionId || !isChiefSessionEnabled(loadChiefState(), rootSid)) {
+        return sendJson(res, 403, { ok: false, error: '请在已启用的主会话中打开成品' })
+      }
+      const deps = makeChiefDeps(runtime)
+      const wsCwd = resolveSessionWorkspaceCwd(deps, rootSid)
+      const out = openDeliverableFile(wsCwd, body.relPath, {
+        action: body.action === 'reveal' ? 'reveal' : 'open',
+        appId: String(body.appId || 'default'),
+      })
+      return sendJson(res, out.ok ? 200 : (out.status || 400), out)
+    }
+    if (quickAction === 'export_result_file') {
+      const rootSid = (ctx.resolveRootSessionId(sessionId) || sessionId)
+      if (!sessionId || sessionId === 'global' || rootSid !== sessionId || !isChiefSessionEnabled(loadChiefState(), rootSid)) {
+        return sendJson(res, 403, { ok: false, error: '请在已启用的主会话中导出成品' })
+      }
+      const out = saveExportedDocumentToDownloads(body.filename, body.content)
+      return sendJson(res, out.ok ? 200 : (out.status || 400), out)
+    }
+    if (quickAction === 'result_library') {
+      if (!sessionId || sessionId === 'global' || (ctx.resolveRootSessionId(sessionId)||sessionId)!==sessionId ||
+          !isChiefSessionEnabled(loadChiefState(),sessionId)) return sendJson(res,403,{ok:false,error:'请在已启用的主会话中打开作品'})
+      if (!['open','list','snapshot','restore','rename','delete'].includes(body.library?.action)) return sendJson(res,400,{ok:false,error:'不支持的作品操作'})
+      return sendJson(res,200,{ok:true,...resultLibrary(sessionId,body.library)})
+    }
+    if (quickAction === 'reset_chat') {
+      const rootSid = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(sessionId) : '') || sessionId
+      if (!rootSid || rootSid === 'global' || rootSid !== sessionId) {
+        return sendJson(res, 400, { ok: false, error: '无效会话' })
+      }
+      const onlyIfBlank = body.onlyIfBlank === true
+      let teamBusy = false
+      let activeTeamRunId = ''
+      try {
+        const tr = controlTeam(rootSid, { action: 'read' }, async () => ({ ok: false }), () => false)
+        teamBusy = Boolean(tr && tr.run && tr.run.status === 'running')
+        activeTeamRunId = (tr && tr.run && tr.run.id) ? String(tr.run.id) : ''
+      } catch {}
+      if (onlyIfBlank) {
+        if (teamBusy) return sendJson(res, 200, { ok: true, cleared: false, reason: 'team_running' })
+        const resReset = pruneStaleBlankSessionWorkspace(runtime, rootSid, { force: false, onCleared: clearBoardAndPending })
+        if (resReset.cleared && isHostSessionUnmaterializedBlank(runtime, rootSid)) {
+          await resetBlankHostTitle(runtime, rootSid)
+        }
+        return sendJson(res, 200, { ok: true, ...resReset })
+      }
+      if (!isChiefSessionEnabled(loadChiefState(), rootSid)) {
+        return sendJson(res, 403, { ok: false, error: '请先启用当前对话中的参谋长。' })
+      }
+      if (teamBusy && activeTeamRunId) {
+        try {
+          controlTeam(rootSid, { action: 'stop', id: activeTeamRunId }, async () => ({ ok: false }), () => false)
+        } catch {}
+      }
+      const isBlankNow = isHostSessionUnmaterializedBlank(runtime, rootSid)
+      const resReset = clearSessionScratchState(rootSid, { clearFacts: isBlankNow })
+      let boardCleared = false
+      if ((body.clearBoard === true || isBlankNow) && resolveMissionKey(rootSid) === rootSid) {
+        boardCleared = clearBoardAndPending(rootSid)
+      }
+      if (isBlankNow) {
+        await resetBlankHostTitle(runtime, rootSid)
+      }
+      let sweptBlankCount = 0
+      if (body.sweepAllBlank === true) {
+        const swept = sweepStaleBlankWorkspaces(runtime, {
+          excludeRootId: rootSid,
+          forceOtherBlank: true,
+          onCleared: clearBoardAndPending,
+        })
+        sweptBlankCount = Number(swept && swept.count) || 0
+      }
+      const view = await getChiefView(makeChiefDeps(runtime), rootSid, { autoSummarize: false, chatTriggered: false }).catch(() => null)
+      return sendJson(res, 200, {
+        ok: true,
+        ...resReset,
+        cleared: Boolean(resReset.cleared || boardCleared),
+        boardCleared,
+        sweptBlankCount,
+        ...(view ? { view } : {}),
+      })
+    }
+    if (quickAction === 'result_edit') {
+      const root = ctx.resolveRootSessionId(sessionId) || sessionId
+      const state = loadChiefState()
+      if (!sessionId || sessionId === 'global' || root !== sessionId || !isChiefSessionEnabled(state, root)) {
+        return sendJson(res, 403, { ok:false, error:'请先启用主会话中的参谋长。' })
+      }
+      const config = resolveWorkspaceConfig(state, root)
+      if (config.stopped || config.paceMode === 'stopped' || config.advisorDisabled || config.advisorEnabled === false) {
+        return sendJson(res, 403, { ok:false, error:'模型已暂停，请先检查设置。' })
+      }
+      const edited = await resultEdit(root, body.edit, opts => callChiefLlm(makeChiefDeps(runtime), opts))
+      return sendJson(res, 200, edited)
+    }
     const advMatch = /^\/advisor(?:\s+(.*))?$/i.exec(rawText)
     const runManualConsult = async ({ targetSid, questionText = '', slashHandled = false }) => {
       const rootSid = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(targetSid) : '') || targetSid || 'global'
@@ -237,17 +547,107 @@ export async function handleChiefAsk(ctx, req, res) {
       })
       return
     }
+    if (body.interactiveResult === true) {
+      const root = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(sessionId) : '') || sessionId
+      if (!sessionId || sessionId === 'global' || root !== sessionId || !isChiefSessionEnabled(loadChiefState(), sessionId)) {
+        return sendJson(res, 403, { ok: false, speaker: 'chief_router', error: '请先启用当前对话中的参谋长。' })
+      }
+      markSessionActivated(sessionId)
+      const chiefDeps = makeChiefDeps(runtime)
+      const askWorkId = beginChiefActiveWork(root, { kind: 'ask', tone: 'neon', tab: 'chief', label: '参谋长正在处理你的请求…' })
+      let routed
+      try {
+        routed = await routeSimpleChiefAsk({
+          ctx,
+          chiefDeps,
+          sessionId,
+          rawText,
+          body,
+          quickAction,
+          canRun,
+          askOrCommandChief,
+          callChiefLlm,
+          getChiefView,
+        })
+      } finally {
+        endChiefActiveWork(root, askWorkId)
+      }
+      const payload = routed.payload || { ok: false, error: '未能完成处理' }
+      const board = payload.ok && sessionId ? boardForSession(boardFileFor(sessionId)) : undefined
+      return sendJson(res, routed.httpStatus || (payload.ok ? 200 : 400), board ? { ...payload, board } : payload)
+    }
     markSessionActivated(sessionId)
-    const out = await askOrCommandChief(makeChiefDeps(runtime), {
-      sessionId,
-      text: typeof body.text === 'string' ? body.text : '',
-      forcedTarget: typeof body.target === 'string' ? body.target : '',
-      forcedMode: typeof body.mode === 'string' ? body.mode : 'steer',
-      quickAction: typeof body.quickAction === 'string' ? body.quickAction.trim().slice(0, 40) : '',
-      images: Array.isArray(body.images) ? body.images : [],
-      voiceChat: Boolean(body.voiceChat),
-      voiceTranscriptId: typeof body.voiceTranscriptId === 'string' ? body.voiceTranscriptId.trim() : '',
-    })
+    const interactiveResult = false
+    const chiefDeps = makeChiefDeps(runtime)
+    const base = interactiveResult && body.resultBase ? resultLibrary(sessionId,{...body.resultBase,action:'open'}) : null
+    if (base && base.book.revision!==body.resultBase.revision) return sendJson(res,400,{ok:false,error:'作品已更新，请重新打开'})
+    const native=interactiveResult&&!base&&!body.previousResult&&rawText.length<=1800&&canRun()&&nativeExecutor(chiefDeps,sessionId)
+    const started=Date.now()
+    const fresh=interactiveResult&&!base&&!body.previousResult&&!quickAction&&!body.voiceChat&&!body.images?.length&&
+      (!body.target||body.target==='auto')&&rawText.length<=1800
+    const automatic=fresh&&native&&scheduleBrief(rawText)
+    const conflict=automatic&&infeasibleBrief(teamRules(rawText))
+    const askRoot = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(sessionId) : '') || sessionId || 'global'
+    const classicAskWorkId = getChiefActiveWork(askRoot)
+      ? ''
+      : beginChiefActiveWork(askRoot, { kind: 'ask', tone: 'neon', tab: 'chief', label: '参谋长正在处理你的请求…' })
+    let out
+    try {
+      out = conflict ? {ok:true,reply:conflict,actionBadges:['本机核验 · 0 次模型调用']}
+        : automatic ? {ok:true,reply:'已收到，正在处理，完成后会直接交付给你。',teamRun:controlTeam(sessionId,
+        {action:'start',text:rawText},opts=>callChiefLlm(chiefDeps,opts),canRun,undefined,native).run}
+        : (fresh&&canRun()&&localAllocation(rawText)) || await askOrCommandChief(chiefDeps, {
+        autoTeam:!!native,
+        interactiveResult,
+        previousResult: base?.spec || body.previousResult,
+        sessionId,
+        text: typeof body.text === 'string' ? body.text : '',
+        forcedTarget: typeof body.target === 'string' ? body.target : '',
+        forcedMode: typeof body.mode === 'string' ? body.mode : 'steer',
+        quickAction: typeof body.quickAction === 'string' ? body.quickAction.trim().slice(0, 40) : '',
+        images: Array.isArray(body.images) ? body.images : [],
+        voiceChat: Boolean(body.voiceChat),
+        voiceTranscriptId: typeof body.voiceTranscriptId === 'string' ? body.voiceTranscriptId.trim() : '',
+      })
+    } finally {
+      if (classicAskWorkId) endChiefActiveWork(askRoot, classicAskWorkId)
+    }
+    if(native&&out.ok&&out.delegation){
+      out.teamRun=controlTeam(sessionId,{action:'start',text:rawText},opts=>callChiefLlm(chiefDeps,opts),canRun,undefined,native,out.delegation,started).run
+      delete out.delegation
+    }
+    let resultIntent
+    if(fresh&&out.ok&&out.artifact){
+      const rules=teamRules(rawText)
+      applyLocalPresentation(out.artifact,rules)
+      const {errors,passed}=verifyTeam(out.artifact,rules)
+      const extra=auditChecks(out.artifact,out.checks)
+      errors.push(...extra.errors)
+      passed.push(...extra.passed)
+      const constraints=out.checks||[]
+      resultIntent={rules,decisions:confirmedDecisions(rawText),checks:constraints,locks:[]}
+      delete out.checks
+      if(errors.length&&native&&extra.targets.length){
+        out.teamRun=controlTeam(sessionId,{action:'start',text:rawText},opts=>callChiefLlm(chiefDeps,opts),canRun,undefined,native,{candidate:out.artifact,constraints},started).run
+        delete out.artifact
+        out.reply='已保留候选结果，正在修正细节问题。'
+      }else if(errors.length){
+        delete out.artifact
+        out.reply=out.artifactError='未能交付，内容核对未通过：'+errors.join('；')
+      }else if(passed.length)out.actionBadges=[...(out.actionBadges||[]),'本机核验 '+passed.length+' 项']
+    }
+    if (interactiveResult && out.ok && out.artifact) {
+      try {
+        if (!isChiefSessionEnabled(loadChiefState(),sessionId)) throw Error('会话已停用')
+        const saved=resultLibrary(sessionId,base?{id:base.book.id,version:base.version,revision:base.book.revision,action:'save'}:{action:'save',intent:resultIntent},out.artifact)
+        out.resultMeta={book:saved.book,version:saved.version,focus:saved.intent?.focus}
+      } catch (error) {
+        if(base&&/^(与保留条件冲突|已锁定|行结构已变化)/.test(error.message)){
+          delete out.artifact
+          out.reply=out.artifactError=error.message
+        }else out.artifactError='未写入作品库，可能存在版本冲突或存储不足。请先导出本次结果，再重新打开作品。'
+      }
+    }
     const board = out.ok && sessionId ? boardForSession(boardFileFor(sessionId)) : undefined
     sendJson(res, out.ok ? 200 : 400, board ? { ...out, board } : out)
   } catch (error) {
@@ -323,6 +723,8 @@ export async function handleChiefConfig(ctx, req, res) {
     const rootSid = resolveRootSessionId(sessionId) || sessionId || 'global'
     const cleanBody = (body && typeof body === 'object') ? { ...body } : {}
     delete cleanBody._fromUiPanel
+    delete cleanBody.directSwitchMainModel
+    delete cleanBody.directSetAgentEffort
     if (cleanBody.cancelAdvisorConsult === true) {
       const cancelled = cancelActiveAdvisorConsult(rootSid, String(cleanBody.reason || 'user_cancelled'))
       sendJson(res, 200, {
@@ -381,6 +783,32 @@ export async function handleChiefConfig(ctx, req, res) {
           reason: '用户从助手面板手动调节模型思考强度',
           byUser: true,
         }).catch(err => ({ ok: false, error: String(err && err.message || err) }))
+      }
+    }
+    let switchModelRes = null
+    if (updated && updated.ok !== false && body && body.directSwitchMainModel && typeof body.directSwitchMainModel === 'object') {
+      const targetSidForModel = sessionId || (rootSid !== 'global' ? rootSid : '')
+      const reqRef = String(body.directSwitchMainModel.modelRef || '').trim()
+      if (!targetSidForModel) {
+        switchModelRes = { ok: false, error: '请先打开或新建一个对话后再切换主对话模型' }
+      } else if (!reqRef) {
+        switchModelRes = { ok: false, error: '请选择要切换的主对话模型' }
+      } else {
+        const chiefDeps = makeChiefDeps(runtime)
+        if (typeof chiefDeps.controlMainAgent === 'function') {
+          switchModelRes = await chiefDeps.controlMainAgent({
+            rootId: rootSid,
+            sessionId: targetSidForModel,
+            op: 'switch_model',
+            target: 'lead',
+            modelRef: reqRef,
+            ...(body.directSwitchMainModel.reasoningEffort ? { reasoningEffort: String(body.directSwitchMainModel.reasoningEffort).trim() } : {}),
+            reason: '用户从参谋模型列表手动切换主对话模型',
+            byUser: true,
+          }).catch(err => ({ ok: false, error: String(err && err.message || err) }))
+        } else {
+          switchModelRes = { ok: false, error: '当前宿主暂不支持直接切换主对话模型' }
+        }
       }
     }
     const wantsInterventionOn = Boolean(body && body.tacticalModes && body.tacticalModes.intervention === true)
@@ -535,7 +963,14 @@ export async function handleChiefConfig(ctx, req, res) {
         })
       }
     }
-    const view = await getChiefView(makeChiefDeps(runtime), sessionId, { autoSummarize: false })
+    const needsFullSyncView = Boolean(
+      (body && body.directSwitchMainModel)
+      || (body && body.directSetAgentEffort)
+      || (immediateKickoff && (immediateKickoff.triggered || immediateKickoff.queuedApproval || immediateKickoff.queuedSuggestion)),
+    )
+    const view = needsFullSyncView
+      ? await getChiefView(makeChiefDeps(runtime), sessionId, { autoSummarize: false })
+      : await getChiefViewWithTimeout(makeChiefDeps(runtime), sessionId, { autoSummarize: false })
     const latestBoard = targetSessionForBoard ? boardForSession(boardFileFor(targetSessionForBoard)) : null
     const curChiefName = (updated && updated.config && typeof updated.config.chiefName === 'string')
       ? updated.config.chiefName
@@ -547,9 +982,10 @@ export async function handleChiefConfig(ctx, req, res) {
         ? { config: { ...updated.config, chiefName: curChiefName } }
         : {}),
       ...(effortRes ? { effortRes } : {}),
+      ...(switchModelRes ? { switchModelRes } : {}),
       ...(immediateKickoff ? { immediateKickoff } : {}),
       ...(latestBoard ? { board: latestBoard } : {}),
-      view,
+      ...(view ? { view } : { viewDeferred: true }),
     })
   } catch (error) {
     sendJson(res, 400, { ok: false, error: String(error && error.message ? error.message : error) })
@@ -642,20 +1078,21 @@ export async function handleChiefLink(ctx, req, res) {
     const chiefDeps = makeChiefDeps(runtime)
 
     if (op === 'bubble_refresh') {
-      refreshBubbleDiscovery(runtime, deps.hostState)
-      const view = await getChiefView(chiefDeps, rootA, { autoSummarize: false })
-      const bNow = (view && view.bubble) || {}
+      const scanInfo = refreshBubbleDiscovery(runtime, deps.hostState)
+      const view = await getChiefViewWithTimeout(chiefDeps, rootA, { autoSummarize: false })
+      const bNow = (view && view.bubble) || computeBubbleState(chiefDeps, rootA, loadChiefState(), null)
       const totalHarnesses = ((bNow.enrolledHarnesses || []).filter(h => h && h.installed !== false).length)
         + ((bNow.availableHarnesses || []).length)
       const otherList = Array.isArray(view && view.otherSessions) ? view.otherSessions : []
       sendJson(res, 200, {
         ok: true,
         refreshed: {
-          harnesses: totalHarnesses,
+          harnesses: totalHarnesses || Number(scanInfo && scanInfo.localHarnesses) || 0,
           otherSessions: otherList.length,
           dormantSessions: otherList.filter(s => s && s.dormant).length,
         },
-        view,
+        bubble: bNow,
+        ...(view ? { view } : { viewDeferred: true }),
       })
       return
     }
@@ -788,8 +1225,9 @@ export async function handleChiefLink(ctx, req, res) {
         sendJson(res, 400, lockRes)
         return
       }
-      const view = await getChiefView(chiefDeps, rootA, { autoSummarize: false })
-      sendJson(res, 200, { ...lockRes, view })
+      const view = await getChiefViewWithTimeout(chiefDeps, rootA, { autoSummarize: false })
+      const bNext = (view && view.bubble) || computeBubbleState(chiefDeps, rootA, loadChiefState(), dirNow)
+      sendJson(res, 200, { ...lockRes, bubble: bNext, ...(view ? { view } : { viewDeferred: true }) })
       return
     }
 
@@ -808,8 +1246,9 @@ export async function handleChiefLink(ctx, req, res) {
         sendJson(res, 400, hRes)
         return
       }
-      const view = await getChiefView(chiefDeps, rootA, { autoSummarize: false })
-      sendJson(res, 200, { ...hRes, view })
+      const view = await getChiefViewWithTimeout(chiefDeps, rootA, { autoSummarize: false })
+      const bNext = (view && view.bubble) || computeBubbleState(chiefDeps, rootA, loadChiefState(), dirNow)
+      sendJson(res, 200, { ...hRes, bubble: bNext, ...(view ? { view } : { viewDeferred: true }) })
       return
     }
 

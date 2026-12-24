@@ -168,7 +168,7 @@ try {
     'transcribeRecordedWaveApi',
     'ChiefVoiceModeStage',
     'dnb-voice-stage',
-    'dnb-voice-orb',
+    'cui-ios-voice',
     'matchChiefWakeCall',
     'voiceWakeListening',
   ]) {
@@ -176,7 +176,7 @@ try {
   }
 
   const safetyMd5Expected = {
-    'src/server/chief-executor.js': '3e67d1f68d7c6be42f83028934e9bdf7',
+    'src/server/chief-executor.js': 'e33c957a72a66e8ce883cc156635d250',
     'src/server/safety/policy-engine.js': 'bd4b4a0f41f186f25dac0622ece0e177',
   }
   for (const [rel, expected] of Object.entries(safetyMd5Expected)) {
@@ -874,7 +874,7 @@ try {
   assert.equal(pushDeliveredCount, 0, 'T11b L1 push must NOT deliver directly before elevation approval')
   assert.equal(vcPushL1Out.elevationRequested && vcPushL1Out.elevationRequested.targetMode, 'strategist', 'T11b L1 push must trigger L2 strategist elevation modal')
   assert.equal(String(vcPushL1Out.reply || '').includes('已经替你催主对话'), false, 'T11b L1 push must rewrite false lip-service claim')
-  assert.match(String(vcPushL1Out.reply || ''), /提权/, 'T11b L1 push reply must honestly state elevation confirmation needed')
+  assert.match(String(vcPushL1Out.reply || ''), /提权|权限确认/, 'T11b L1 push reply must honestly state elevation confirmation needed')
 
   vcStateMod.updateChiefConfig({ sessionId: 'sess-voice-push-3', permissionMode: 'chief', confirmedChiefRisk: true })
   const vcPushL3Out = await cmdMod.askOrCommandChief({

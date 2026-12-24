@@ -46,6 +46,13 @@ const RAW_LOG_KEY_RE = /^(?:stdout|stderr|rawoutput|rawlog|logs?|console|transcr
 const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
 const TERMINAL_STATES = new Set(['accepted', 'cancelled', 'stopped'])
 const JOB_RUNNING_STATUSES = new Set(['pending', 'running', 'stopping'])
+const EPHEMERAL_SHELL_DELEGATION_RE = /^job:(?:pwsh|powershell|bash|sh|cmd)-[a-f0-9]{8,}$/i
+
+function isEphemeralShellDelegation(item) {
+  if (!item || typeof item !== 'object') return false
+  if (item.nodes?.worker_delivered?.status === 'delivered') return false
+  return EPHEMERAL_SHELL_DELEGATION_RE.test(String(item.delegationId || ''))
+}
 
 function safeFileKey(raw) {
   const s = String(raw || 'global').trim()
@@ -1243,6 +1250,7 @@ export function createWaitingCenter(deps = {}) {
     const state = reduceWaitingTimeline(rows, { rootSession: b.sid, now })
     const markedUnknown = []
     const confirmed = []
+    const autoArchived = []
 
     for (const item of state.items) {
       if (TERMINAL_STATES.has(item.overallStatus)) continue
@@ -1250,6 +1258,16 @@ export function createWaitingCenter(deps = {}) {
         (item.jobsById && Object.values(item.jobsById).some(j => j && j.jobId && activeJobIds.has(String(j.jobId))))
         || (item.nodes.job_settled.jobId && activeJobIds.has(String(item.nodes.job_settled.jobId)))
       )
+      if (isEphemeralShellDelegation(item) && !jobLive) {
+        autoArchived.push(item.delegationId)
+        recordDelegationCancelled(b.sid, {
+          delegationId: item.delegationId,
+          attempt: item.latestAttempt,
+          reason: '瞬态命令作业已结束，自动归档',
+          at: now,
+        })
+        continue
+      }
       // 严禁同名不同 ID 误恢复 unknown；无 childSessionId 时亦不得凭名字猜测恢复 unknown
       const subLive = item.childSessionId
         ? activeSubExactIds.has(String(item.childSessionId))
@@ -1301,7 +1319,37 @@ export function createWaitingCenter(deps = {}) {
       }
     }
 
-    return { ok: true, markedUnknown, confirmed, reconciledAt: now }
+    return { ok: true, markedUnknown, confirmed, autoArchived, reconciledAt: now }
+  }
+
+  function dismissItems(rootSession, { scope = 'unknown', delegationId = '', reason = '用户手动清理' } = {}) {
+    const b = resolveBinding(rootSession)
+    if (!b) return { ok: false, ignored: true, reason: 'session_inactive', dismissed: 0, ids: [] }
+    const rows = readEvents(b.mid)
+    const state = reduceWaitingTimeline(rows, { rootSession: b.sid })
+    const now = Date.now()
+    const cleanScope = String(scope || '').trim().toLowerCase()
+    const cleanId = String(delegationId || '').trim()
+    const ids = []
+    for (const item of state.items) {
+      if (TERMINAL_STATES.has(item.overallStatus)) continue
+      const match = cleanId
+        ? item.delegationId === cleanId
+        : (cleanScope === 'all'
+            ? true
+            : (cleanScope === 'ephemeral'
+                ? isEphemeralShellDelegation(item)
+                : item.overallStatus === 'unknown'))
+      if (!match) continue
+      recordDelegationCancelled(b.sid, {
+        delegationId: item.delegationId,
+        attempt: item.latestAttempt,
+        reason: sanitizeField(reason || '用户手动清理', 140),
+        at: now,
+      })
+      ids.push(item.delegationId)
+    }
+    return { ok: true, dismissed: ids.length, ids }
   }
 
   function evaluateReminders(rootSession, opts = {}) {
@@ -1397,9 +1445,13 @@ export function createWaitingCenter(deps = {}) {
     const needRestartReconcile = reduced.items.some(it => !it.terminalState &&
       !it.unknownFlag && it.processEpoch !== processEpoch &&
       (it.nodes.worker_delivered.status === 'pending' || JOB_RUNNING_STATUSES.has(it.nodes.job_settled.status)))
+    const hasStaleEphemeralShell = reduced.items.some(it => !it.terminalState &&
+      isEphemeralShellDelegation(it) &&
+      !hasExactLiveEvidence(it, activeJobIds, activeSubExactIds) &&
+      (!JOB_RUNNING_STATUSES.has(it.nodes?.job_settled?.status) || it.unknownFlag || it.processEpoch !== processEpoch))
     const canRecoverUnknown = reduced.items.some(it => !it.terminalState &&
       it.unknownFlag && hasExactLiveEvidence(it, activeJobIds, activeSubExactIds))
-    if (opts.autoReconcile !== false && (needRestartReconcile || canRecoverUnknown)) {
+    if (opts.autoReconcile !== false && (needRestartReconcile || hasStaleEphemeralShell || canRecoverUnknown)) {
       reconcile(b.sid, {
         now,
         hostJobs: liveJobs,
@@ -1445,6 +1497,7 @@ export function createWaitingCenter(deps = {}) {
     recordDelegationCancelled,
     recordSessionStopped,
     reconcile,
+    dismissItems,
     evaluateReminders,
     hasActiveExternalWait,
     getViewSummary,

@@ -890,7 +890,7 @@ async function run() {
     assert.ok(shellSrc.includes('}, [view.sessionId])') && shellSrc.includes('sessionPendingCount'), 'H11 shell.js refreshes inbox on sessionId change and binds sessionPendingCount')
     assert.ok(apiFacadeSrc.includes('voiceInboxData: null'), 'H11 api.js clears stale voiceInboxData on session switch')
     assert.ok(apiChiefSrc.includes('const reqSid =') && apiChiefSrc.includes('=== reqSid'), 'H11 fetchVoiceInboxApi prevents cross-session race')
-    assert.ok(voiceStageSrc.includes('data-cui-voice-inbox-scope') && voiceStageSrc.includes("setInboxScope('all')"), 'H11 voice-stage supports Here / All scope switcher')
+    assert.ok(voiceStageSrc.includes('cui-ios-voice') && !voiceStageSrc.includes('dnb-voice-orb'), 'H11 voice-stage uses classic iOS wave overlay without legacy orb room')
 
     const blockerMod = await import(modUrl('src/client/v3/blocker-bar.js'))
     assert.equal(blockerMod.cuiFormatIdleDuration(45), '45 分钟')
@@ -1417,7 +1417,7 @@ async function run() {
     console.log('[H12 PASS] Waiting-vs-Blocked flow separation, liveToolActivity heartbeat & L0 quiet elevation verified')
 
     // H13: Menu trigger propagation guards, deferred outside-click listeners & cold-compact summary receipt propagation
-    const clientMenuFiles = ['tabs/tasks-flow.js', 'tabs/plan.js', 'tabs/chief.js', 'tabs/tasks.js', 'tabs/archives.js', 'tabs/boundaries.js', 'tabs/chief-composer.js', 'v3/docs-view.js', 'v3/shell.js']
+    const clientMenuFiles = ['tabs/tasks-flow.js', 'tabs/plan.js', 'tabs/chief.js', 'tabs/tasks.js', 'tabs/boundaries.js', 'tabs/chief-composer.js', 'v3/docs-view.js', 'v3/shell.js']
     for (const rel of clientMenuFiles) {
       const txt = readClient(rel)
       const syncClickCloses = [...txt.matchAll(/^\s*document\.addEventListener\(['"]click['"],\s*close\)/gm)]

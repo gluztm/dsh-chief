@@ -29,6 +29,7 @@ import {
   buildRecentChiefChatWindow,
 } from './command-helpers.js'
 import { prefetchForChief } from '../memory/external-memory.js'
+import { isWorkspaceBuildOrCodeRequest } from './simple-router.js'
 
 export async function buildChiefAskPromptContext({
   deps,
@@ -58,6 +59,7 @@ export async function buildChiefAskPromptContext({
   flippedVaultLines,
   watchLines,
   onDemandArchiveLines,
+  interactiveResult = false,
 }) {
   // Gather real-time conversation stream + cursor + dual-tier bounds + task breakdown
   const liveDigest = collectLiveConversationsDigest(deps, rootId, directory)
@@ -81,9 +83,19 @@ export async function buildChiefAskPromptContext({
     t => t.kind === 'lead' || t.status === 'running' || !/^mnemon-review/i.test(String(t.name || t.handle || '')),
   )
   const hiddenIdleProbes = Math.max(0, directory.targets.length - meaningfulPeers.length)
+  const tm = (effCfg && effCfg.tacticalModes && typeof effCfg.tacticalModes === 'object') ? effCfg.tacticalModes : {}
+  const autoExternalHarnessOn = Boolean(tm.autoExternalHarness)
   const bubbleCtx = computeBubbleState(deps, rootId, loadChiefState(), directory)
   const bubbleLines = []
-  if (bubbleCtx.enrolledHarnesses.length > 0 || bubbleCtx.availableHarnesses.length > 0) {
+  if (!autoExternalHarnessOn && bubbleCtx.activeExternalRuns.length === 0) {
+    if (bubbleCtx.enrolledHarnesses.length > 0 || bubbleCtx.availableHarnesses.length > 0) {
+      bubbleLines.push(
+        '',
+        '## 6.6 外部 Harness 协同状态（已关闭）',
+        '- 自主外部 Harness 协同当前已关闭：除非用户在对话中明确点名外部工具（如 @codex），严禁通过 relays 派单给任何外部工具。',
+      )
+    }
+  } else if (bubbleCtx.enrolledHarnesses.length > 0 || bubbleCtx.availableHarnesses.length > 0) {
     bubbleLines.push(
       '',
       '## 6.6 当前协同水泡编队与可用外部工具（可用 relays 的 target="claude-code"|"codex" 派单）',
@@ -102,12 +114,20 @@ export async function buildChiefAskPromptContext({
   }
 
   const runtime = deps && deps.runtime
+  const ownObjective = (board.inherited && board.inherited.objective) ? '' : (board.objective || '')
+  const clusterSet = new Set(Array.isArray(directory.cluster) ? directory.cluster : [rootId])
   const currentMissionMeta = (deps && typeof deps.buildMissionMetaForSnapshot === 'function')
     ? deps.buildMissionMetaForSnapshot(runtime, rootId)
     : null
+  const currentMissionId = currentMissionMeta && currentMissionMeta.missionId ? String(currentMissionMeta.missionId) : ''
   const activeMissionsSummary = (deps && typeof deps.listMissions === 'function')
     ? (deps.listMissions(runtime) || [])
-        .filter(m => m && (m.status === 'active' || (m.liveState && m.liveState.running)))
+        .filter(m => {
+          if (!m || !(m.status === 'active' || (m.liveState && m.liveState.running))) return false
+          if (currentMissionId && String(m.id || '') === currentMissionId) return true
+          const activeSid = String(m.activeSessionId || '')
+          return Boolean(activeSid && clusterSet.has(activeSid))
+        })
         .slice(0, 6)
     : []
 
@@ -126,7 +146,7 @@ export async function buildChiefAskPromptContext({
             const runStatus = s.status === 'running'
               ? `🟢运行中${s.liveTool ? '(' + s.liveTool + (s.liveTarget ? ':' + s.liveTarget : '') + ')' : ''}`
               : '空闲'
-            return `- sessionId="${s.id}" | 名称="${s.name}" | 状态=${runStatus} | 已互联=${s.linked ? '是' : '否'}${s.missionTitle ? ' | 任务线=' + clamp(s.missionTitle, 32) : ''}${s.objective ? ' | 目标=' + clamp(s.objective, 48) : ''}${s.progressSummary ? ' | 进度=' + clamp(s.progressSummary, 48) : ''}`
+            return `- sessionId="${s.id}" | 名称="${s.name}" | 状态=${runStatus} | 已互联=${s.linked ? '是' : '否'}${s.linked && s.missionTitle ? ' | 任务线=' + clamp(s.missionTitle, 32) : ''}${s.linked && s.objective ? ' | 目标=' + clamp(s.objective, 48) : ''}${s.linked && s.progressSummary ? ' | 进度=' + clamp(s.progressSummary, 48) : ''}`
           }),
         ]
       : []),
@@ -158,7 +178,7 @@ export async function buildChiefAskPromptContext({
       ? [`- 所属任务线: 「${clamp(currentMissionMeta.title || currentMissionMeta.missionId, 48)}」· 第 ${currentMissionMeta.generation || 1} 段`]
       : []),
     field.text,
-    `- 总目标: ${board.objective || '（未设）'}`,
+    `- 总目标: ${ownObjective || '（未设）'}`,
     `- 实时断点游标 (Cursor): 当前步骤="${cursor.step || '无'}" | 下一步="${cursor.next || '无'}" | 阻塞点="${cursor.blocked || '无'}"`,
     `- 计划步骤 (Plan): ${((board.plan || []).slice(0, 8).map(s => `${s.done ? '[✓]' : '[ ]'} ${clamp(s.text, 60)}`).join('；')) || '（无）'}`,
     `- 🔴 受阻任务 (${blockedTasks.length} 项): ${blockedTasks.slice(0, 6).map(t => `#${t.id} ${t.title}${t.owner ? '(@' + shortAgentBriefName(t.owner) + ')' : ''}${t.note ? ' [原因:' + clamp(t.note, 80) + ']' : ''}`).join('；') || '（无）'}`,
@@ -240,7 +260,7 @@ export async function buildChiefAskPromptContext({
   const hasLiveSessionHistory = Boolean(liveSessObj && liveSessObj.blank !== true && Number(liveSessObj.seq || 0) > 0)
   const isBlankContext = Boolean(
     liveDigest.summaryLines.length === 0
-    && !board.objective
+    && !ownObjective
     && !(board.plan || []).length
     && !(board.tasks || []).length
     && !(board.memory || []).length
@@ -260,8 +280,19 @@ export async function buildChiefAskPromptContext({
       ...activeDynamicWalls.slice(0, 8).map(w => `- [${w.id}] (${w.scope}/${w.ruleType}) ${w.title} :: ${Array.isArray(w.patterns) ? w.patterns.join(', ') : ''}`),
     )
   }
+  if (effCfg && effCfg.tacticalModes && effCfg.tacticalModes.cleanIntermediateArtifacts) {
+    promptLines.push(
+      '',
+      '## 6.9 交付清场规则（已开启）',
+      '- 每次交付最终成品前，务必提醒并确保清理本次任务自行产生的临时/中间产物（临时验证脚本、临时截图、无头浏览器目录、草稿与缓存等），仅保留最终成品与用户原有文件。',
+    )
+  }
   const explicitCompactReq = !imageBlocks.length && isExplicitCompactCommand(input)
-  const statusOnlyInquiry = !imageBlocks.length && !explicitCompactReq && !_fromLeadRequest && quickAction !== 'consult_chief' && !_wallBlockerEscalation && isPureStatusInquiry(input)
+  const isSimpleCreationRequest = interactiveResult && (
+    /(?:做|制作|生成|设计|整理|输出|导出|画|编|搭|写).{0,20}(?:表|清单|看板|计划|方案|网页|网站|页面|报告|图表|分析|归类|分类|总结|手册)/.test(input)
+    || isWorkspaceBuildOrCodeRequest(input)
+  )
+  const statusOnlyInquiry = !imageBlocks.length && !explicitCompactReq && !_fromLeadRequest && quickAction !== 'consult_chief' && !_wallBlockerEscalation && !isSimpleCreationRequest && isPureStatusInquiry(input)
   const userExplicitDirect = /(?:(?:助手|参谋长).*?(?:亲自|自己|直接|别找主)|你自己(?:动手|改|跑|查|写)|别派发|勿转主对话)/.test(input)
   const hasLiveLead = Boolean(
     deps
@@ -275,8 +306,19 @@ export async function buildChiefAskPromptContext({
     !isResumeTurn
     && !_fromLeadRequest
     && !userExplicitDirect
-    && hasLiveLead
-    && permissionMode === 'chief',
+    && (
+      (interactiveResult && permissionMode !== 'advisor')
+      || (hasLiveLead && permissionMode === 'chief')
+      || (hasLiveLead && interactiveResult && permissionMode === 'strategist')
+    ),
+  )
+  const lazyDeferWorkspaceAnalysisToLead = Boolean(
+    interactiveResult
+    && !isResumeTurn
+    && !_fromLeadRequest
+    && !userExplicitDirect
+    && !statusOnlyInquiry
+    && !isVoiceChat,
   )
 
   const isLeadFinalGate = Boolean(_fromLeadRequest && _trustedFinalGate === true)
@@ -319,6 +361,8 @@ export async function buildChiefAskPromptContext({
     }
   }
 
+  const multiSessionCollabOn = Boolean(tm.multiSessionCollab)
+  const advisorReviewOff = tm.advisorReviewEnabled === false
   const effectiveSystem = [
     ASK_CHIEF_SYSTEM,
     ...(chiefIdentityLine ? [chiefIdentityLine] : []),
@@ -327,6 +371,24 @@ export async function buildChiefAskPromptContext({
     ...(effCfg.chatterMode === 'chatty' ? [CHATTY_CHATTER_ASK_EXTRA] : []),
     ...(isConciseBrief && !isVoiceChat ? [CONCISE_BRIEF_ASK_EXTRA] : []),
     ...(quickAction === 'consult_chief' ? [CONSULT_CHIEF_EXTRA] : []),
+    ...(advisorReviewOff
+      ? [
+          '',
+          '【独立顾问复核 · 已由用户关闭】：当前对话已关闭独立顾问复核，由主路由与本机核验直接把关交付；请保持结果简洁准确、直接给出可执行建议。',
+        ]
+      : []),
+    ...(autoExternalHarnessOn && !bubbleCtx.locked && (bubbleCtx.enrolledHarnesses.length > 0 || bubbleCtx.availableHarnesses.length > 0)
+      ? [
+          '',
+          '【自主外部 Harness 协同 · 已开启】：当任务适合由本机外部工具（如 Codex / Claude Code 等已入泡或本机待命工具）并行分工、专项代码实现或交叉验证时，可自主在 `"relays"` 中填写 `target: "<provider>"` 派单协同；若当前为 L0/L1 权限不足，请同时填写 `"elevationRequest"` 请求用户授权，严格遵守 L2/L3 审批门禁。',
+        ]
+      : []),
+    ...(multiSessionCollabOn && directory.otherSessions && directory.otherSessions.length > 0
+      ? [
+          '',
+          '【多会话联合推进 · 已开启】：当任务可拆分为独立模块并行推进，或需要复用本机其他会话窗口上下文时，可主动通过 `"networkOps"`（`link`）互联相关窗口，再通过 `"relays"` 协同推进并汇总进度。',
+        ]
+      : []),
     ...(isVoiceChat
       ? [
           '',
@@ -357,16 +419,25 @@ export async function buildChiefAskPromptContext({
           '- 只有确认确被某条规则彻底卡死无法推进时，才可在 `"wallRemovalProposals"` 中提出针对该精确 `wallId` 的暂停/删除申请单供人类逐项批示！',
         ]
       : []),
-    ...(isBlankContext && !isVoiceChat
-      ? [
-          '',
-          '🌱 【当前处于空白新上下文（主对话尚未开聊 · 首轮勘探与计划立项策略）】：',
-          resolvedCwd ? `- 当前已解析工作区根目录：${resolvedCwd}` : '',
-          !userExplicitDirect
-            ? '- 默认开场铁律：首轮优先通过 `"relays"`（`target: "lead"`, `mode: "followup"`）向主对话 @lead 下发开场执行请求，要求主对话：① 先只读勘探代码库与目录结构；② 调用 `chief_board({ action: "graph.plan" })` / 计划工具进入计划模式立项拆解；③ 得出明确结论后调用 `chief_board({ action: "chief.request", subject: "勘探与计划回报", text: "..." })` 回报给助手。若当前为 L0/L1 权限不足以投递工作流指令，请同时填写 `"elevationRequest": { "targetMode": "strategist", "reason": "空白新对话首轮需授权向主对话下发勘探与计划立项指令" }`，并将完整勘探请求放进 `"relays"` 或建议备妥（绝对禁止向用户输出 `<｜DSML｜calls>` 等原始工具标签）。'
-            : '- 用户已明确点名由你亲自排查/处理工作区，请依据当前 `permissionMode` 调用真实 JSON `toolCalls` 工具（`list_dir` / `search_files` / `read_file` / `edit_file` / `run_command`）处理并如实汇报；绝对禁止向用户输出 `<｜DSML｜calls>` 等原始工具调用标签！',
-          '- 若尚无主对话历史，除非用户明确命令且会话已存在，不要无故调用 `session_compact`。',
-        ].filter(Boolean)
+    ...(isBlankContext && !isVoiceChat && (!interactiveResult || (isWorkspaceBuildOrCodeRequest(input) && !userExplicitDirect))
+      ? (interactiveResult
+          ? [
+              '',
+              '【精简版空白上下文 · 懒介入主会话发包铁律】：',
+              resolvedCwd ? `- 当前已解析工作区根目录：${resolvedCwd}` : '',
+              '- 凡涉及本机工作区目录/文件的勘探、分析、盘点、清理、修改、写代码、SVG/Canvas、动画、定制网页/小游戏或跑命令，无论分析阶段还是执行阶段，都必须通过 `"relays"`（`target: "lead"`, `mode: "followup"`）发包给主会话完成！严禁参谋亲自调用工作区工具扫盘或手搓大段 HTML/SVG/源码冒充成品！',
+              '- 若当前为 L0/L1 权限不足，仍必须填写 `"relays"` 并同步填写 `"elevationRequest": { "targetMode": "strategist", "reason": "需要将工作区分析/制作任务发包给主会话执行" }`。',
+              '- 完成后向用户给出简洁中文说明与已写入文件名即可，大屏右侧交付台会自动提供一键下载。',
+            ].filter(Boolean)
+          : [
+              '',
+              '🌱 【当前处于空白新上下文（主对话尚未开聊 · 首轮勘探与计划立项策略）】：',
+              resolvedCwd ? `- 当前已解析工作区根目录：${resolvedCwd}` : '',
+              !userExplicitDirect
+                ? '- 默认开场铁律：首轮优先通过 `"relays"`（`target: "lead"`, `mode: "followup"`）向主对话 @lead 下发开场执行请求，要求主对话：① 先只读勘探代码库与目录结构；② 调用 `chief_board({ action: "graph.plan" })` / 计划工具进入计划模式立项拆解；③ 得出明确结论后调用 `chief_board({ action: "chief.request", subject: "勘探与计划回报", text: "..." })` 回报给助手。若当前为 L0/L1 权限不足以投递工作流指令，请同时填写 `"elevationRequest": { "targetMode": "strategist", "reason": "空白新对话首轮需授权向主对话下发勘探与计划立项指令" }`，并将完整勘探请求放进 `"relays"` 或建议备妥（绝对禁止向用户输出 `<｜DSML｜calls>` 等原始工具标签）。'
+                : '- 用户已明确点名由你亲自排查/处理工作区，请依据当前 `permissionMode` 调用真实 JSON `toolCalls` 工具（`list_dir` / `search_files` / `read_file` / `edit_file` / `run_command`）处理并如实汇报；绝对禁止向用户输出 `<｜DSML｜calls>` 等原始工具调用标签！',
+              '- 若尚无主对话历史，除非用户明确命令且会话已存在，不要无故调用 `session_compact`。',
+            ].filter(Boolean))
       : []),
     ...(statusOnlyInquiry && !isVoiceChat
       ? [
@@ -394,7 +465,9 @@ export async function buildChiefAskPromptContext({
     cwdForPromptWalls,
     explicitCompactReq,
     statusOnlyInquiry,
+    userExplicitDirect,
     lazyDeferWorkspaceWritesToLead,
+    lazyDeferWorkspaceAnalysisToLead,
     askReasonKind,
     extProjectKey,
     extMem,

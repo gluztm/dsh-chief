@@ -31,6 +31,9 @@ import {
   getChiefActiveWork,
   summarizeLlmLedger,
   stripModelControlMarkup,
+  isHostSessionUnmaterializedBlank,
+  pruneStaleBlankSessionWorkspace,
+  sweepStaleBlankWorkspaces,
 } from './chief-state.js'
 import { redactExternalMemoryConfigForUi, redactTtsConfigForUi, redactSttConfigForUi, redactPagerConfigForUi } from './state-schema.js'
 import { resolveProjectKey } from '../memory/archives.js'
@@ -44,6 +47,7 @@ import { loadRepoChiefPolicy } from '../extensions/repo-policy-loader.js'
 import { readHostTeamTasks, readHostTeamTasksAsync, evaluateSubagentTeamHealth } from '../extensions/host-teams-bridge.js'
 import { redactSecretString } from '../extensions/portability-redactor.js'
 import { collectLiveConversationsDigest } from './turn-digest.js'
+import { collectDeliveredWorkspaceFiles } from './delivered-files.js'
 
 let idleAutoPilotHook = null
 
@@ -108,7 +112,7 @@ export function sanitizeConciseBriefText(text) {
     .replace(/[A-Za-z]:\\[^\s"'`）)】]+/g, '本地相关目录')
     .replace(/(?:^|\s)\/(?:[\w.-]+\/)+[\w.-]*/g, ' 相关路径')
     .replace(/`([^`\n]{1,96})`/g, '$1')
-    .replace(/\bL\d+(?:\s*[-~–]\s*L?\d+)?\b/g, '相关位置')
+    .replace(/\bL(?:[4-9]|\d{2,})(?:\s*[-~–]\s*L?\d+)?\b|\bL[0-3]\s*[-~–]\s*L?\d+\b/g, '相关位置')
     .replace(/(?:端口|port)\s*\d{2,5}/gi, '对应端口')
     .replace(/\b\d+(?:\.\d+)?\s*(?:ms|毫秒|KB|MB|GB|bytes?)(?![a-z0-9_])/gi, '相应规模')
     .replace(/[ \t]{2,}/g, ' ')
@@ -117,6 +121,212 @@ export function sanitizeConciseBriefText(text) {
 }
 
 /** Synthesize structured, plain-language bullet brief when Concise Brief Mode (`极简战报模式`) falls back offline. */
+const INTERNAL_CONCLUSION_TEXT_RE = /(?:已通过\s*Chief\+Router\s*原路回传问询|看板侧提示该问询已结案|优先问询回执|Advisor\s*只读通道|Chief\+Router\s*通道|收到主对话直传请求|水泡派单|链式接力|L0\s*顾问只读督导巡检|L1\s*助手督导建议|强介入督导|主动取档上桌|梦境漫游)/i
+
+export function isInternalChannelConclusionText(raw) {
+  const s = String(raw || '').trim()
+  if (!s) return false
+  return INTERNAL_CONCLUSION_TEXT_RE.test(s)
+}
+
+export function sanitizeRuntimeGuardForView(rawGuard, tasks = []) {
+  const rgView = (rawGuard && typeof rawGuard === 'object') ? { ...rawGuard } : {}
+  const pTasks = Array.isArray(tasks) ? tasks.filter(Boolean) : []
+  const pAllDone = pTasks.length > 0 && pTasks.every(t => t.status === 'done')
+  if (pAllDone && rgView.circuitBroken && rgView.circuitKind !== 'hazard') {
+    rgView.circuitBroken = false
+    rgView.circuitReason = ''
+    rgView.circuitKind = ''
+    rgView.circuitDetail = ''
+  }
+  return rgView
+}
+
+export function resolveEffectiveRunMode(cfg = {}) {
+  const explicit = typeof cfg.runMode === 'string' ? cfg.runMode.trim().toLowerCase() : ''
+  if (explicit === 'off' || explicit === 'patrol' || explicit === 'managed') return explicit
+  if (cfg.stopped || cfg.paceMode === 'stopped') return 'off'
+  if (cfg.paceMode === 'auto') return 'managed'
+  if (cfg.paceMode === 'smart') return 'patrol'
+  return 'off'
+}
+
+/**
+ * Build a concise 1-2 sentence conclusion summary when a task finishes without deliverable files.
+ * Adapts verbosity based on Chief internal memory preferences and concise-brief setting.
+ */
+export function buildConclusionSummary({
+  liveConversations = [],
+  board = null,
+  narrativeText = '',
+  facts = [],
+  conciseBrief = true,
+  deliveredFiles = [],
+  liveToolActivity = null,
+  savedConclusion = null,
+  chat = [],
+} = {}) {
+  if (Array.isArray(deliveredFiles) && deliveredFiles.length > 0) return null
+  const lead = (Array.isArray(liveConversations) ? liveConversations : []).find(c => c && c.kind === 'lead') || null
+  const tasks = Array.isArray(board?.tasks) ? board.tasks.filter(Boolean) : []
+  const allTasksDone = tasks.length > 0 && tasks.every(t => t.status === 'done')
+  const hasDoingTask = tasks.some(t => t.status === 'doing')
+  const isRunning = Boolean(liveToolActivity?.running || lead?.status === 'running')
+  const rawLeadCandidate = String(lead?.lastAssistant || '').trim()
+  const rawLeadText = isInternalChannelConclusionText(rawLeadCandidate) ? '' : rawLeadCandidate
+  if ((isRunning || hasDoingTask) && !allTasksDone) return null
+
+  const cleanTextForConclusion = (raw) => {
+    const scrubbed = redactSecretString(String(raw || '').trim())
+    if (!scrubbed) return { scrubbed: '', normalized: '' }
+    const cleanLines = scrubbed
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(l => l && !/^#+\s+/.test(l) && !/^---+$/.test(l))
+      .map(l => l
+        .replace(/^[-*•]\s+/, '')
+        .replace(/^【[^】]{1,14}】\s*/, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\*([^*]+)\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .trim())
+      .filter(Boolean)
+    return { scrubbed, normalized: cleanLines.join(' ') }
+  }
+
+  const NOISE_SENTENCE_RE = /^(?:按你的当前指令推进任务|核对无误后即可批准结项|保持当前节奏推进|待命中|暂无需您额外提供|暂无受阻|当前会话刚启动|尚无沉淀摘要)/
+  const pickSubstantiveChiefChat = (list) => {
+    const arr = Array.isArray(list) ? list : []
+    for (let i = arr.length - 1; i >= 0; i -= 1) {
+      const m = arr[i]
+      if (!m || m.role !== 'chief') continue
+      if (m.kind === 'consult' || m.kind === 'chatter' || m.internalChannel) continue
+      if (m.receiptEvent && m.receiptEvent.kind === 'compaction') continue
+      const t = String(m.text || '').trim()
+      if (!t || t.length < 8) continue
+      if (isInternalChannelConclusionText(t)) continue
+      if (/^(?:收到[，,]?\s*我来安排主对话处理|已确认并交由后台开始执行|这项任务需要交由主对话|请在弹出的确认窗口)/.test(t)) continue
+      if (/^\s*(?:-\s*)?【(?:✅|⛔|⚠️|🛡️|🔐|📋|⚡|已允许|已拒绝|已批准|已执行|智选压缩|逐项授权)/.test(t)) continue
+      return t
+    }
+    return ''
+  }
+
+  let sourceText = rawLeadText
+  if (
+    !sourceText
+    && savedConclusion
+    && typeof savedConclusion === 'object'
+    && String(savedConclusion.summary || '').trim()
+    && !isInternalChannelConclusionText(savedConclusion.summary)
+    && !isInternalChannelConclusionText(savedConclusion.headline)
+  ) {
+    return { ...savedConclusion, ready: true }
+  }
+  if (!sourceText && allTasksDone) {
+    const nar = String(narrativeText || '').trim()
+    const narClean = cleanTextForConclusion(nar).normalized
+    const narHasSignal = narClean
+      .split(/(?<=[。！？!?])\s*|(?=\s+-\s+)/)
+      .map(s => s.replace(/^[-•\s]+/, '').trim())
+      .some(s => s.length >= 4 && !NOISE_SENTENCE_RE.test(s))
+    sourceText = narHasSignal ? nar : pickSubstantiveChiefChat(chat)
+  }
+  if (!sourceText || sourceText.length < 6) {
+    if (!allTasksDone) return null
+    const firstTitle = clamp(String(tasks[0].title || '本轮任务').trim(), tasks.length === 1 ? 48 : 36)
+    const fallbackSummary = tasks.length === 1
+      ? `已完成「${firstTitle}」。`
+      : `已完成「${firstTitle}」等 ${tasks.length} 项任务，本轮已收口。`
+    return {
+      ready: true,
+      headline: clamp(firstTitle || '本轮任务已完成', 28),
+      summary: fallbackSummary,
+      detail: '',
+      detailLevel: 'plain',
+      preferenceNote: '',
+      at: Number(liveToolActivity?.endedAt || Date.now()) || Date.now(),
+    }
+  }
+
+  const factList = Array.isArray(facts) ? facts.filter(Boolean) : []
+  const sortedFacts = [
+    ...factList.filter(f => f.category === 'preference'),
+    ...factList.filter(f => f.category !== 'preference'),
+  ]
+  const ENG_RE = /工程细节|保留.*(?:路径|命令|指标|参数|版本号|报错|日志|验证)|技术细节|详细一点|详细说明|完整细节/
+  const PLAIN_RE = /大白话|通俗|少.*(?:黑话|术语|细节)|只看结论|简洁|一两句|精简|不要.*(?:长篇|流水账)/
+  let detailLevel = conciseBrief !== false ? 'plain' : 'balanced'
+  let preferenceNote = ''
+  for (const f of sortedFacts) {
+    const fTxt = String(f.text || '').trim()
+    if (!fTxt) continue
+    if (ENG_RE.test(fTxt)) {
+      detailLevel = 'engineering'
+      preferenceNote = '已按偏好保留关键工程要点'
+      break
+    }
+    if (PLAIN_RE.test(fTxt)) {
+      detailLevel = 'plain'
+      preferenceNote = '已按记忆偏好精简转达'
+      break
+    }
+  }
+
+  const { scrubbed, normalized: rawNormalized } = cleanTextForConclusion(sourceText)
+  let normalized = rawNormalized
+  if (detailLevel === 'plain') {
+    normalized = sanitizeConciseBriefText(normalized)
+  }
+  normalized = normalized.replace(/\s+/g, ' ').trim()
+  if (!normalized) return null
+
+  const rawSentences = normalized
+    .split(/(?<=[。！？!?])\s*|(?=\s+-\s+)/)
+    .map(s => s.replace(/^[-•\s]+/, '').trim())
+    .filter(s => s.length >= 4 && !NOISE_SENTENCE_RE.test(s))
+  const maxLen = detailLevel === 'plain' ? 115 : 155
+  let picked = []
+  let lenSum = 0
+  for (const sen of rawSentences.slice(0, 4)) {
+    if (picked.length >= 2) break
+    if (picked.length > 0 && lenSum + sen.length > maxLen) break
+    picked.push(sen)
+    lenSum += sen.length
+  }
+  if (!picked.length && allTasksDone) {
+    const firstTitle = clamp(String(tasks[0].title || '本轮任务').trim(), tasks.length === 1 ? 48 : 36)
+    const fallbackSummary = tasks.length === 1
+      ? `已完成「${firstTitle}」。`
+      : `已完成「${firstTitle}」等 ${tasks.length} 项任务，本轮已收口。`
+    return {
+      ready: true,
+      headline: clamp(firstTitle || '本轮任务已完成', 28),
+      summary: fallbackSummary,
+      detail: '',
+      detailLevel: 'plain',
+      preferenceNote: '',
+      at: Number(liveToolActivity?.endedAt || Date.now()) || Date.now(),
+    }
+  }
+  let summary = picked.join('') || normalized
+  if (summary.length > maxLen) summary = summary.slice(0, maxLen).replace(/[，,、；;\s]+$/, '') + '…'
+  if (!/[。！？!?…]$/.test(summary)) summary += '。'
+  if (isInternalChannelConclusionText(summary)) return null
+
+  const firstClause = summary.split(/[。！？!?；;：:]/)[0].trim()
+  const headline = clamp(firstClause || '本轮任务已完成', 28)
+  return {
+    ready: true,
+    headline,
+    summary,
+    detail: clamp(scrubbed, 2000),
+    detailLevel,
+    preferenceNote,
+    at: Number(liveToolActivity?.endedAt || Date.now()) || Date.now(),
+  }
+}
+
 export function buildConciseSixLineReport({ board, blocked = [], doing = [], todo = [], done = [], workers = [], suggestions = [], needFromUserHint = '', liveDigest = null }) {
   const clean = (s, max = 56) => sanitizeConciseBriefText(clamp(String(s || '').replace(/\s+/g, ' ').trim(), max))
   const planSteps = Array.isArray(board && board.plan) ? board.plan.filter(Boolean) : []
@@ -450,7 +660,7 @@ function cleanProgressTitleCandidate(raw) {
 }
 
 /** Derive a concise, up-to-date conversation title from the latest refreshed progress summary. */
-export function deriveSessionTitleFromProgress({ narrativeText = '', board = null, liveDigest = null } = {}) {
+export function deriveSessionTitleFromProgress({ narrativeText = '', board = null, liveDigest = null, chat = [] } = {}) {
   const lines = String(narrativeText || '').replace(/\r\n/g, '\n').split('\n')
   const preferredBullets = []
   const otherBullets = []
@@ -485,20 +695,41 @@ export function deriveSessionTitleFromProgress({ narrativeText = '', board = nul
     : null
   const liveTitle = cleanProgressTitleCandidate(leadLive && (leadLive.lastUser || leadLive.openingUser))
   if (liveTitle) return liveTitle
+  const firstUserMsg = (Array.isArray(chat) ? chat : []).find(m => m && m.role === 'user' && String(m.text || '').trim())
+  const chatTitle = cleanProgressTitleCandidate(firstUserMsg && firstUserMsg.text)
+  if (chatTitle) return chatTitle
   return ''
 }
 
+let lastBlankSweepAt = 0
+const BLANK_SWEEP_INTERVAL_MS = 30_000
+const lastAutoTitleTryAt = new Map()
+const AUTO_TITLE_TRY_COOLDOWN_MS = 15_000
+const UNNAMED_SESSION_TITLE_RE = /^(?:未命名|新对话|新会话|untitled|new chat|session-[a-z0-9-]+)$/i
+
 /** Rename the live DSH host session on every progress refresh so the left sidebar title stays fresh. */
-async function syncHostSessionTitleFromProgress(deps, rootId, { narrativeText = '', board = null, liveDigest = null } = {}) {
+export async function syncHostSessionTitleFromProgress(deps, rootId, { narrativeText = '', board = null, liveDigest = null, chat = [], onlyIfUnnamed = false } = {}) {
   try {
     const sid = String(rootId || '').trim()
     if (!sid || sid === 'global') return false
     const runtime = deps && deps.runtime
     if (!runtime || typeof runtime.get !== 'function') return false
+    if (isHostSessionUnmaterializedBlank(runtime, sid)) return false
+    const curState = loadChiefState()
+    const ws = curState && curState.workspaces && curState.workspaces[sid]
+    const hasPendingGate = Boolean(
+      ws
+      && (
+        (Array.isArray(ws.pendingApprovals) && ws.pendingApprovals.some(a => a && a.status === 'pending'))
+        || (ws.pendingElevation && ws.pendingElevation.status === 'pending')
+      ),
+    )
+    const hasRealHistory = Boolean(liveDigest && Array.isArray(liveDigest.summaryLines) && liveDigest.summaryLines.length > 0)
+    if (hasPendingGate && !hasRealHistory) return false
     const titleSvc = runtime.get('sessionTitle')
     if (!titleSvc || typeof titleSvc.rename !== 'function') return false
 
-    const nextTitle = deriveSessionTitleFromProgress({ narrativeText, board, liveDigest })
+    const nextTitle = deriveSessionTitleFromProgress({ narrativeText, board, liveDigest, chat })
     if (!nextTitle) return false
 
     let sessionObj = null
@@ -517,6 +748,7 @@ async function syncHostSessionTitleFromProgress(deps, rootId, { narrativeText = 
 
     const curSnap = typeof titleSvc.get === 'function' ? titleSvc.get(sessionObj) : null
     const curTitle = String((curSnap && curSnap.title) || '').trim()
+    if (onlyIfUnnamed && curTitle && !UNNAMED_SESSION_TITLE_RE.test(curTitle)) return false
     if (curTitle === nextTitle) return false
 
     await Promise.resolve(titleSvc.rename(sessionObj, nextTitle))
@@ -528,6 +760,31 @@ async function syncHostSessionTitleFromProgress(deps, rootId, { narrativeText = 
 
 export async function getChiefView(deps, sessionId, { regenerate = false, autoSummarize = false, chatTriggered = false, syncHandoff = undefined, _skipAutoPilotCheck = false } = {}) {
   const rootId = deps.resolveRootSessionId(sessionId) || String(sessionId || 'global')
+  const clearBoardAndPending = (sid) => {
+    let cleared = false
+    try {
+      const b = typeof deps.resetSessionBoardScratch === 'function'
+        ? deps.resetSessionBoardScratch(sid, { clearObjective: true, preserveBounds: true })
+        : null
+      if (b && b.cleared) cleared = true
+    } catch {}
+    try {
+      if (typeof deps.clearPendingForSession === 'function' && deps.clearPendingForSession(sid)) {
+        cleared = true
+      }
+    } catch {}
+    return cleared
+  }
+  pruneStaleBlankSessionWorkspace(deps && deps.runtime, rootId, { onCleared: clearBoardAndPending })
+  const nowSweep = Date.now()
+  if (nowSweep - lastBlankSweepAt >= BLANK_SWEEP_INTERVAL_MS) {
+    lastBlankSweepAt = nowSweep
+    sweepStaleBlankWorkspaces(deps && deps.runtime, {
+      excludeRootId: rootId,
+      forceOtherBlank: false,
+      onCleared: clearBoardAndPending,
+    })
+  }
   const directory = await listPeerDirectory(deps, rootId)
   const board = deps.boardForSession(deps.boardFileFor(rootId))
   const state = loadChiefState()
@@ -790,6 +1047,119 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
         presenceDnd: Boolean(effectiveConfig.extensions && effectiveConfig.extensions.presenceDnd),
         extContextMaxTokens: (effectiveConfig.extensions && effectiveConfig.extensions.extContextMaxTokens) || 1500,
       }
+  const rawLiveAct = (deps && deps.hostState && deps.hostState.liveToolActivity instanceof Map && rootId && rootId !== 'global')
+    ? deps.hostState.liveToolActivity.get(rootId)
+    : null
+  const nowLiveCheck = Date.now()
+  const rawLiveStale = Boolean(
+    rawLiveAct
+    && rawLiveAct.running
+    && (nowLiveCheck - (Number(rawLiveAct.updatedAt) || 0) > 120_000)
+    && !rawLiveAct.leadRunning
+    && !((Array.isArray(liveDigest && liveDigest.entries) ? liveDigest.entries : []).some(e => e && e.status === 'running'))
+    && !((Array.isArray(directory && directory.targets) ? directory.targets : []).some(a => a && a.status === 'running'))
+    && !((Array.isArray(subagentsForWait) ? subagentsForWait : []).some(a => a && a.status === 'running')),
+  )
+  const liveToolActivity = rawLiveAct
+    ? {
+        running: Boolean(rawLiveAct.running) && !rawLiveStale,
+        toolCalls: Number(rawLiveAct.toolCalls) || 0,
+        editedFilesCount: Array.isArray(rawLiveAct.editedFiles) ? rawLiveAct.editedFiles.length : 0,
+        recentFiles: Array.isArray(rawLiveAct.editedFiles) ? rawLiveAct.editedFiles.slice(-3) : [],
+        leadRunning: Boolean(rawLiveAct.leadRunning),
+        leadDispatchAt: Number(rawLiveAct.leadDispatchAt) || 0,
+        lastTool: String(rawLiveAct.lastTool || ''),
+        lastTarget: String(rawLiveAct.lastTarget || ''),
+        lastCommand: String(rawLiveAct.lastCommand || ''),
+        lastResultOk: rawLiveAct.lastResultOk !== false,
+        startedAt: Number(rawLiveAct.turnStartedAt) || 0,
+        updatedAt: Number(rawLiveAct.updatedAt) || 0,
+        endedAt: Number(rawLiveAct.endedAt) || 0,
+        phases: Array.isArray(rawLiveAct.phases)
+          ? rawLiveAct.phases.slice(-6).map(p => ({
+              key: String(p?.key || ''),
+              startedAt: Number(p?.startedAt) || 0,
+              updatedAt: Number(p?.updatedAt) || 0,
+              endedAt: Number(p?.endedAt) || 0,
+              segStart: Number(p?.segStart) || 0,
+              ms: Number(p?.ms) || 0,
+              count: Number(p?.count) || 0,
+              lastTarget: String(p?.lastTarget || '').slice(0, 36),
+            }))
+          : [],
+      }
+    : null
+  const liveConversations = Array.isArray(liveDigest && liveDigest.entries)
+    ? liveDigest.entries.slice(0, 6).map(e => ({
+        key: String(e.key || ''),
+        handle: String(e.handle || e.key || ''),
+        kind: String(e.kind || 'subagent'),
+        status: String(e.status || 'idle'),
+        taskTitle: redactSecretString(clamp(String(e.taskTitle || ''), 120)),
+        lastUser: redactSecretString(clamp(String(e.lastUser || e.openingUser || ''), 240)),
+        lastAssistant: redactSecretString(clamp(String(e.lastAssistant || ''), 900)),
+        recentAssistants: Array.isArray(e.recentAssistants)
+          ? e.recentAssistants.slice(-2).map(t => redactSecretString(clamp(String(t || ''), 900)))
+          : [],
+        recentTools: Array.isArray(e.recentTools)
+          ? e.recentTools.slice(-6).map(t => redactSecretString(clamp(String(t || ''), 88)))
+          : [],
+      }))
+    : []
+  const deliveredFilesList = effectiveConfig.sessionEnabled ? collectDeliveredWorkspaceFiles(deps, rootId, wsCwd, progressBoard, finalView.chat, liveConversations) : []
+  const conclusionSummary = effectiveConfig.sessionEnabled
+    ? buildConclusionSummary({
+        liveConversations,
+        board: progressBoard,
+        narrativeText: finalNarrativeText,
+        facts: finalView.facts,
+        conciseBrief: isConciseBrief,
+        deliveredFiles: deliveredFilesList,
+        liveToolActivity,
+        savedConclusion: ownWs.lastConclusion || null,
+        chat: finalView.chat,
+      })
+    : null
+  if (
+    conclusionSummary
+    && rootId
+    && rootId !== 'global'
+    && !isHostSessionUnmaterializedBlank(deps && deps.runtime, rootId)
+    && (!ownWs.lastConclusion || ownWs.lastConclusion.summary !== conclusionSummary.summary)
+  ) {
+    try {
+      mutateChiefState((s) => {
+        const ws = ensureWorkspace(s, rootId)
+        ws.lastConclusion = conclusionSummary
+      })
+    } catch {}
+  }
+  if (
+    effectiveConfig.sessionEnabled
+    && rootId
+    && rootId !== 'global'
+    && !regenerate
+    && ((progressBoard && Array.isArray(progressBoard.tasks) && progressBoard.tasks.length > 0)
+      || (Array.isArray(finalView.chat) && finalView.chat.some(m => m && m.role === 'user'))
+      || (Array.isArray(liveDigest && liveDigest.entries) && liveDigest.entries.length > 0))
+  ) {
+    const nowTitle = Date.now()
+    const prevTry = lastAutoTitleTryAt.get(rootId) || 0
+    if (nowTitle - prevTry >= AUTO_TITLE_TRY_COOLDOWN_MS) {
+      if (lastAutoTitleTryAt.size > 64) {
+        const firstKey = lastAutoTitleTryAt.keys().next().value
+        if (firstKey) lastAutoTitleTryAt.delete(firstKey)
+      }
+      lastAutoTitleTryAt.set(rootId, nowTitle)
+      void syncHostSessionTitleFromProgress(deps, rootId, {
+        narrativeText: finalNarrativeText,
+        board: progressBoard,
+        liveDigest,
+        chat: finalView.chat,
+        onlyIfUnnamed: true,
+      }).catch(() => {})
+    }
+  }
   return {
     ok: true,
     rootId,
@@ -837,10 +1207,18 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     cluster: directory.cluster,
     peerProgress,
     flippedPrecipitatedIds: (riverWs.flippedPrecipitatedIds || []).slice(),
-    runtimeGuard: { ...ownWs.runtimeGuard },
+    runtimeGuard: sanitizeRuntimeGuardForView(ownWs.runtimeGuard, progressBoard && progressBoard.tasks),
+    receipts: effectiveConfig.sessionEnabled && rootId && rootId !== 'global' && deps && deps.receipts && typeof deps.receipts.summary === 'function'
+      ? deps.receipts.summary(rootId)
+      : null,
+    missionMeta: (deps && typeof deps.buildMissionMetaForSnapshot === 'function')
+      ? deps.buildMissionMetaForSnapshot(deps.runtime, rootId)
+      : null,
     chiefRiskAck: ownWs.chiefRiskAck ? { ...ownWs.chiefRiskAck } : null,
     controlEpoch: Math.max(1, Number(ownWs.controlEpoch) || 1),
-    pendingApprovals: (Array.isArray(ownWs.pendingApprovals) ? ownWs.pendingApprovals : []).slice(-15).reverse().map((apr) => {
+    pendingApprovals: (Array.isArray(ownWs.pendingApprovals) ? ownWs.pendingApprovals : [])
+      .filter(apr => !(apr && apr.status === 'pending' && Number(apr.expiresAt) > 0 && nowLiveCheck > Number(apr.expiresAt)))
+      .slice(-15).reverse().map((apr) => {
       if (!apr || typeof apr !== 'object') return apr
       const { payload: _omitPayload, ...safeApr } = apr
       if (typeof safeApr.title === 'string') safeApr.title = redactSecretString(safeApr.title)
@@ -850,7 +1228,9 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
       if (typeof safeApr.resultMessage === 'string') safeApr.resultMessage = redactSecretString(safeApr.resultMessage)
       return safeApr
     }),
-    pendingElevation: ownWs.pendingElevation ? { ...ownWs.pendingElevation } : null,
+    pendingElevation: (ownWs.pendingElevation && !(ownWs.pendingElevation.status === 'pending' && Number(ownWs.pendingElevation.expiresAt) > 0 && nowLiveCheck > Number(ownWs.pendingElevation.expiresAt)))
+      ? { ...ownWs.pendingElevation }
+      : null,
     taskLedger: (Array.isArray(ownWs.taskLedger) ? ownWs.taskLedger : []).slice(-15).reverse(),
     inquiries: (Array.isArray(ownWs.inquiries) ? ownWs.inquiries : []).slice(-12).reverse(),
     guardWalls: listGuardWalls({ cwd: wsCwd }),
@@ -879,6 +1259,10 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
       : null,
     alertEvents: (Array.isArray(ownWs.alertEvents) ? ownWs.alertEvents : []).slice(-12),
     bubble: computeBubbleState(deps, rootId, finalState, directory),
+    deliveredFiles: deliveredFilesList,
+    conclusionSummary,
+    liveToolActivity,
+    liveConversations,
     auditLog: (Array.isArray(ownWs.auditLog) ? ownWs.auditLog : []).slice(-50).reverse(),
   }
 }

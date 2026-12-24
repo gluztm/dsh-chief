@@ -126,6 +126,88 @@ const DSML_OPEN_RE = new RegExp(`<${DSML_PREFIX}(?:calls|invoke)\\b`, 'i')
  * `< | | DSML | | ...>`, `<function_calls>`, `<invoke>`, `<tool_call>`, or unclosed tails)
  * so raw internal tool syntax NEVER leaks into Chief UI or user replies.
  */
+function stripEmbeddedToolCallsJson(raw) {
+  let s = String(raw || '')
+  if (!/"toolCalls"\s*:\s*\[/i.test(s)) return s
+  // 1) Fenced JSON blocks carrying "toolCalls": [...]
+  s = s.replace(/```(?:json|js|javascript)?\s*(\{[\s\S]*?"toolCalls"\s*:\s*\[[\s\S]*?\})\s*```/gi, (_, jsonBody) => {
+    try {
+      const obj = JSON.parse(jsonBody)
+      if (obj && typeof obj === 'object' && Array.isArray(obj.toolCalls)) {
+        const rep = typeof obj.reply === 'string' ? obj.reply.trim() : ''
+        return rep && !rep.startsWith('{') ? `\n${rep}\n` : '\n'
+      }
+    } catch {}
+    return '\n'
+  })
+  // 2) Top-level balanced { ... "toolCalls": [...] ... } objects embedded inline
+  let out = ''
+  let i = 0
+  while (i < s.length) {
+    const start = s.indexOf('{', i)
+    if (start === -1) {
+      out += s.slice(i)
+      break
+    }
+    let depth = 0
+    let inStr = false
+    let esc = false
+    let end = -1
+    for (let j = start; j < s.length; j += 1) {
+      const ch = s[j]
+      if (inStr) {
+        if (esc) esc = false
+        else if (ch === '\\') esc = true
+        else if (ch === '"') inStr = false
+      } else {
+        if (ch === '"') inStr = true
+        else if (ch === '{') depth += 1
+        else if (ch === '}') {
+          depth -= 1
+          if (depth === 0) {
+            end = j
+            break
+          }
+        }
+      }
+    }
+    if (end === -1) {
+      const tail = s.slice(start)
+      if (/"toolCalls"\s*:\s*\[/i.test(tail)) {
+        out += s.slice(i, start)
+        break
+      }
+      out += s.slice(i)
+      break
+    }
+    const candidate = s.slice(start, end + 1)
+    if (/"toolCalls"\s*:\s*\[/i.test(candidate)) {
+      let handled = false
+      try {
+        const obj = JSON.parse(candidate)
+        if (obj && typeof obj === 'object' && Array.isArray(obj.toolCalls)) {
+          const rep = typeof obj.reply === 'string' ? obj.reply.trim() : ''
+          out += s.slice(i, start) + (rep && !rep.startsWith('{') ? `\n${rep}\n` : '')
+          handled = true
+        }
+      } catch {
+        // Broken / truncated-like JSON containing toolCalls + tool args
+        if (/"tool"\s*:\s*"[A-Za-z0-9_.-]+"/.test(candidate)) {
+          out += s.slice(i, start)
+          handled = true
+        }
+      }
+      if (handled) {
+        i = end + 1
+        continue
+      }
+    }
+    out += s.slice(i, start + 1)
+    i = start + 1
+  }
+  return out
+}
+
 export function stripToolCallMarkup(rawText) {
   let s = String(rawText || '')
   if (!s) return ''
@@ -141,20 +223,28 @@ export function stripToolCallMarkup(rawText) {
   s = s.replace(/<(?:function_calls|tool_call|invoke)\b[\s\S]*$/gi, '')
   // 4) Leftover single DSML tags
   s = s.replace(new RegExp(`</?${DSML_PREFIX}[a-z_-]*\\b[^>]*>`, 'gi'), '')
-  // 5) Stray standalone "toolCalls" JSON object envelope if the entire text is just raw tool scheduling
+  // 4.5) Internal execution-receipt headings & embedded "toolCalls" JSON payloads
+  s = stripEmbeddedToolCallsJson(s)
+  s = s.replace(/^\s*#{1,4}\s*工具\s*#\d+[^\n]*执行回执[^\n]*$/gim, '')
+  s = s.replace(/^\s*工具\s*#\d+\s+[A-Za-z0-9_.-]+\s+执行回执[^\n]*$/gim, '')
+  s = s.replace(/^\s*##\s*第\s*\d+\s*步实权工具真实执行结果[^\n]*$/gim, '')
+  // 5) Stray standalone protocol JSON envelope (toolCalls / relays / boardOps / advisorReview)
   const trimmed = s.trim()
-  if (/^\s*\{[\s\S]*"toolCalls"\s*:\s*\[[\s\S]*\}\s*$/i.test(trimmed)) {
+  if (/^\s*\{[\s\S]*"(?:toolCalls|relays|boardOps|advisorReview)"\s*:\s*[\[{][\s\S]*\}\s*$/i.test(trimmed)) {
     try {
       const obj = JSON.parse(trimmed)
-      if (obj && typeof obj === 'object' && Array.isArray(obj.toolCalls) && typeof obj.reply === 'string') {
-        s = obj.reply
-      } else {
-        s = ''
+      if (obj && typeof obj === 'object' && (Array.isArray(obj.toolCalls) || Array.isArray(obj.relays) || Array.isArray(obj.boardOps) || obj.advisorReview !== undefined)) {
+        if (typeof obj.reply === 'string' && obj.reply.trim() && !obj.reply.trim().startsWith('{')) {
+          s = obj.reply
+        } else {
+          s = ''
+        }
       }
     } catch {
       if (!/[\u4e00-\u9fa5]{4,}/.test(trimmed)) s = ''
     }
   }
+  s = s.replace(/^\s*#{1,6}\s*$/gm, '').replace(/^\s*-{3,}\s*$/gm, '')
   return s.replace(/\n{3,}/g, '\n\n').trim()
 }
 
@@ -1186,6 +1276,7 @@ export async function runChiefAgenticLoop(deps, {
   safetyGuardEnabled = true,
   disableTools = false,
   lazyDeferWorkspaceWritesToLead = false,
+  lazyDeferWorkspaceAnalysisToLead = false,
   callLlmFn,
   extractJsonFn,
   upsertArchiveFn,
@@ -1264,28 +1355,35 @@ export async function runChiefAgenticLoop(deps, {
     const stepOutputs = []
     for (const c of calls) {
       const cToolName = String(c && (c.tool || c.name) || '').trim()
+      const isWriteOrExecTool = cToolName === 'write_file' || cToolName === 'edit_file' || cToolName === 'run_command'
+      const isWorkspaceExploreTool = cToolName === 'list_dir' || cToolName === 'search_files' || cToolName === 'read_file'
       if (
-        lazyDeferWorkspaceWritesToLead
-        && (cToolName === 'write_file' || cToolName === 'edit_file' || cToolName === 'run_command')
+        (lazyDeferWorkspaceWritesToLead && isWriteOrExecTool)
+        || (lazyDeferWorkspaceAnalysisToLead && isWorkspaceExploreTool)
       ) {
-        const preDef = evaluatePreExecuteDefense({
-          tool: cToolName,
-          args: (c && c.args && typeof c.args === 'object') ? c.args : {},
-          cwd,
-          board,
-          safetyGuardEnabled,
-        })
+        const isWriteCheck = lazyDeferWorkspaceWritesToLead && isWriteOrExecTool
+        const preDef = isWriteCheck
+          ? evaluatePreExecuteDefense({
+              tool: cToolName,
+              args: (c && c.args && typeof c.args === 'object') ? c.args : {},
+              cwd,
+              board,
+              safetyGuardEnabled,
+            })
+          : null
         if (!preDef || preDef.decision !== 'deny') {
           if (typeof recordAuditFn === 'function') {
             try {
               recordAuditFn({
                 mode: perm,
                 stage: 'lazy_intervention',
-                rule: 'lead_first_defer',
+                rule: isWriteCheck ? 'lead_first_defer' : 'lead_first_analysis_defer',
                 decision: 'deferred_to_lead',
                 operation: cToolName,
                 target: clamp(String((c.args && (c.args.path || c.args.command || c.args.cmd)) || cToolName), 80),
-                reason: '懒介入机制生效：主对话在线且用户未指定参谋长亲自操作，改为派发 @lead 执行请求',
+                reason: isWriteCheck
+                  ? '懒介入机制生效：主对话在线且用户未指定参谋长亲自操作，改为派发 @lead 执行请求'
+                  : '精简模式懒介入生效：本机工作区勘探/分析/盘点交由主对话 @lead 完成，改为派发 @lead 请求',
                 outcome: 'deferred',
                 by: 'chief',
               })
@@ -1297,7 +1395,9 @@ export async function runChiefAgenticLoop(deps, {
             denied: true,
             deferredByLazyIntervention: true,
             badge: '🤝 懒介入转主对话',
-            error: '懒介入机制生效：当前主对话 (@lead) 在线可用且用户未指定参谋长亲自操刀，已遏制直接改动工作区或跑终端命令。请去掉工作区 toolCalls，改为在最终 JSON 的 relays 中向 target="lead" 下发结构化执行请求！',
+            error: isWriteCheck
+              ? '懒介入机制生效：当前主对话 (@lead) 在线可用且用户未指定参谋长亲自操刀，已遏制直接改动工作区或跑终端命令。请去掉工作区 toolCalls，改为在最终 JSON 的 relays 中向 target="lead" 下发结构化执行请求！'
+              : '精简模式懒介入生效：本机工作区勘探、分析、盘点与清理同样交由主对话 (@lead) 完成，请去掉工作区 toolCalls，改为在最终 JSON 的 relays 中向 target="lead" 下发请求！',
           }
           toolRecords.push({ step: step + 1, call: c, result: deferRes })
           if (!toolBadges.includes(deferRes.badge)) toolBadges.push(deferRes.badge)

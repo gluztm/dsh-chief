@@ -26,6 +26,11 @@ export const CSS_SKINS_FLOW_BENTO = `
     grid-template-columns: 1fr;
     padding: 9px 12px;
   }
+  .dnb-bento-hero[data-compact-goal="1"] {
+    grid-template-columns: 1fr;
+    padding: 9px 12px;
+    gap: 6px;
+  }
   @media (max-width: 520px) {
     .dnb-bento-hero {
       grid-template-columns: 1fr;

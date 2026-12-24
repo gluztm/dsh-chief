@@ -20,6 +20,23 @@ export const CUSTOM_WALLPAPER_IDB_STORE = 'wallpapers'
 export const CUSTOM_WALLPAPER_IDB_KEY = 'custom-bg'
 export const MAX_WALLPAPER_BYTES = 150 * 1024 * 1024
 
+export const CUSTOM_STAGE_BASE_LAYOUTS = ['auto', 'class', 'slate', 'linen', 'glass', 'prism']
+export const CUSTOM_STAGE_ATMOSPHERES = ['auto', 'none', 'blueprint', 'aurora', 'starfield', 'paper-grain', 'cyber-grid', 'mist']
+export const CUSTOM_STAGE_MOTION_STYLES = ['standard', 'still', 'calm', 'lively', 'pulse']
+export const CUSTOM_STAGE_TOPO_EDGES = ['solid', 'dashed', 'dotted', 'glow']
+export const CUSTOM_STAGE_TOPO_ACCENTS = ['accent', 'secondary', 'warm', 'spectrum']
+
+export const DEFAULT_CUSTOM_STAGE = {
+  baseLayout: 'auto',
+  atmosphere: 'auto',
+  motionStyle: 'standard',
+  tempoSec: 2.4,
+  surfaceOpacity: 0.86,
+  cardBlur: 12,
+  topoEdgeStyle: 'solid',
+  topologyAccent: 'accent',
+}
+
 export const DEFAULT_CUSTOM_SKIN = {
   name: '流光定制',
   accentHex: '#8b7cf6',
@@ -43,13 +60,14 @@ export const DEFAULT_CUSTOM_SKIN = {
   serifTitle: false,
   moodNote: '',
   source: 'manual',
+  stage: { ...DEFAULT_CUSTOM_STAGE },
   updatedAt: 0,
 }
 
 const DIY_HEX6_RE = /^#([0-9a-fA-F]{6})$/
 const DIY_HEX3_RE = /^#([0-9a-fA-F]{3})$/
 const DIY_DATA_IMG_RE = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/
-const DIY_BLOB_IMG_RE = /^blob:(?:[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^"'()\s<>\\]+|null)\/[0-9a-fA-F-]{8,64}$/
+const DIY_BLOB_IMG_RE = /^blob:(?:[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^"'()\s<>\\]*|null)\/[0-9a-fA-F-]{8,64}$/
 const DIY_HUB_HTTPS_MEDIA_RE = /^https:\/\/(?:raw\.githubusercontent\.com\/gluztm\/dsh-chief-hub\/[A-Za-z0-9._/-]+\.(?:png|jpe?g|webp|gif|mp4|webm)|github\.com\/user-attachments\/assets\/[A-Za-z0-9-]+|user-images\.githubusercontent\.com\/[A-Za-z0-9._/-]+\.(?:png|jpe?g|webp|gif|mp4|webm))$/i
 const DIY_SAFE_GRADIENT_RE = /^(?:(?:radial|linear|conic)-gradient\([0-9a-zA-Z#(),.%\s-]+\)(?:\s*,\s*)?){1,4}$/
 
@@ -198,6 +216,38 @@ export function sanitizeCustomHex(raw, fallback = '#8b7cf6') {
   return DIY_HEX6_RE.test(fb) ? fb.toLowerCase() : '#8b7cf6'
 }
 
+export function normalizeCustomStageConfig(rawStage) {
+  const s = rawStage && typeof rawStage === 'object' ? rawStage : {}
+  const baseLayout = CUSTOM_STAGE_BASE_LAYOUTS.includes(String(s.baseLayout || ''))
+    ? String(s.baseLayout)
+    : DEFAULT_CUSTOM_STAGE.baseLayout
+  const atmosphere = CUSTOM_STAGE_ATMOSPHERES.includes(String(s.atmosphere || ''))
+    ? String(s.atmosphere)
+    : DEFAULT_CUSTOM_STAGE.atmosphere
+  const motionStyle = CUSTOM_STAGE_MOTION_STYLES.includes(String(s.motionStyle || ''))
+    ? String(s.motionStyle)
+    : DEFAULT_CUSTOM_STAGE.motionStyle
+  const topoEdgeStyle = CUSTOM_STAGE_TOPO_EDGES.includes(String(s.topoEdgeStyle || ''))
+    ? String(s.topoEdgeStyle)
+    : DEFAULT_CUSTOM_STAGE.topoEdgeStyle
+  const topologyAccent = CUSTOM_STAGE_TOPO_ACCENTS.includes(String(s.topologyAccent || ''))
+    ? String(s.topologyAccent)
+    : DEFAULT_CUSTOM_STAGE.topologyAccent
+  const tempoSec = Math.round(diyClamp(s.tempoSec ?? DEFAULT_CUSTOM_STAGE.tempoSec, 0.8, 8.0) * 10) / 10
+  const surfaceOpacity = Math.round(diyClamp(s.surfaceOpacity ?? DEFAULT_CUSTOM_STAGE.surfaceOpacity, 0.42, 0.98) * 100) / 100
+  const cardBlur = Math.round(diyClamp(s.cardBlur ?? DEFAULT_CUSTOM_STAGE.cardBlur, 0, 24))
+  return {
+    baseLayout,
+    atmosphere,
+    motionStyle,
+    tempoSec,
+    surfaceOpacity,
+    cardBlur,
+    topoEdgeStyle,
+    topologyAccent,
+  }
+}
+
 export function normalizeCustomSkinConfig(raw) {
   const src = raw && typeof raw === 'object' ? raw : {}
   const nameClean = String(src.name || '').replace(/[\r\n<>"{}]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -264,6 +314,7 @@ export function normalizeCustomSkinConfig(raw) {
     serifTitle: Boolean(src.serifTitle),
     moodNote: noteClean.slice(0, 120),
     source,
+    stage: normalizeCustomStageConfig(src.stage),
     updatedAt: Math.max(0, Number(src.updatedAt) || 0),
     swatches: [accentHex, secondaryHex, warmHex],
   }
@@ -495,6 +546,25 @@ export function deriveCustomSkinTokens(rawConfig) {
   const lightCoralSoft = 'rgba(190, 77, 77, 0.105)'
   const lightSwitchOff = diyHslToHex(bgHue, lightSat, 77)
 
+  const stageCfg = normalizeCustomStageConfig(cfg.stage)
+  const c4RadiusCard = cfg.radius === 'sharp' ? '6px' : (cfg.radius === 'medium' ? '10px' : '14px')
+  const c4RadiusBtn = cfg.radius === 'sharp' ? '5px' : (cfg.radius === 'medium' ? '8px' : '10px')
+  const c4ComposerRadius = cfg.radius === 'sharp' ? '8px' : (cfg.radius === 'medium' ? '14px' : '18px')
+  const c4Tempo = `${stageCfg.tempoSec}s`
+  const c4Arrival = stageCfg.motionStyle === 'still'
+    ? '0ms'
+    : (stageCfg.motionStyle === 'calm' ? '520ms' : (stageCfg.motionStyle === 'lively' ? '260ms' : '380ms'))
+  const darkSurfaceAlpha = hasWallpaper ? Math.min(0.74, stageCfg.surfaceOpacity) : Math.min(0.98, Math.max(0.82, stageCfg.surfaceOpacity))
+  const lightSurfaceAlpha = hasWallpaper ? Math.min(0.82, stageCfg.surfaceOpacity + 0.04) : Math.min(0.98, Math.max(0.86, stageCfg.surfaceOpacity))
+  const c4DarkStagePaneBg = hasWallpaper ? diyHslToRgba(bgHue, darkSat, darkPanelL + 2, Math.min(0.46, Math.max(0.24, darkSurfaceAlpha * 0.48))) : 'transparent'
+  const c4LightStagePaneBg = hasWallpaper ? diyHslToRgba(bgHue, lightSat, 96, Math.min(0.56, Math.max(0.32, lightSurfaceAlpha * 0.58))) : 'transparent'
+  const c4DarkSurface = diyHslToRgba(bgHue, darkSat, darkPanelL + 5, darkSurfaceAlpha)
+  const c4DarkSurfaceHover = diyHslToRgba(bgHue, darkSat, darkPanelL + 9, Math.min(0.98, darkSurfaceAlpha + 0.06))
+  const c4DarkWell = diyHslToRgba(bgHue, darkSat, Math.max(9, darkPanelL - 2), Math.max(0.38, darkSurfaceAlpha - 0.10))
+  const c4LightSurface = diyHslToRgba(bgHue, lightSat, 96, lightSurfaceAlpha)
+  const c4LightSurfaceHover = diyHslToRgba(bgHue, lightSat, 93, Math.min(0.98, lightSurfaceAlpha + 0.05))
+  const c4LightWell = diyHslToRgba(bgHue, lightSat, 92, Math.max(0.45, lightSurfaceAlpha - 0.08))
+
   const dark = {
     '--dnb-skin-bg': darkPanelBg,
     '--cui-custom-panel-bg': darkPanelBg,
@@ -570,6 +640,39 @@ export function deriveCustomSkinTokens(rawConfig) {
     '--dnb-custom-canvas-float-bg': diyHslToRgba(bgHue, darkSat, darkPanelL + 4, 0.88),
     '--dnb-custom-canvas-float-border': diyHexToRgba(darkAccent, 0.30),
     '--dnb-custom-canvas-3d-bg': custom3dBg,
+    '--c4-bg': hasWallpaper ? 'transparent' : darkPanelBg,
+    '--c4-stage-pane-bg': c4DarkStagePaneBg,
+    '--c4-header-bg': hasWallpaper ? diyHslToRgba(bgHue, darkSat, Math.max(8, darkPanelL - 2), Math.max(0.50, darkSurfaceAlpha - 0.08)) : darkRailBg,
+    '--c4-surface': c4DarkSurface,
+    '--c4-surface-hover': c4DarkSurfaceHover,
+    '--c4-surface-elev': darkElevated,
+    '--c4-well': c4DarkWell,
+    '--c4-text': darkText,
+    '--c4-muted': darkText2,
+    '--c4-faint': darkText3,
+    '--c4-edge': darkBorder,
+    '--c4-edge-strong': darkBorderStrong,
+    '--c4-accent': darkAccent,
+    '--c4-accent-hi': darkAccentHi,
+    '--c4-accent-edge': darkAccentBorder,
+    '--c4-primary-bg': darkPrimary,
+    '--c4-primary-fg': darkPrimaryFg,
+    '--c4-soft': darkAccentSoft,
+    '--c4-warn': darkAmber,
+    '--c4-warn-soft': darkAmberSoft,
+    '--c4-ok': darkSage,
+    '--c4-ok-soft': darkSageSoft,
+    '--c4-danger': darkCoral,
+    '--c4-danger-soft': darkCoralSoft,
+    '--c4-font-title': displayFont,
+    '--c4-radius-card': c4RadiusCard,
+    '--c4-radius-btn': c4RadiusBtn,
+    '--c4-composer-radius': c4ComposerRadius,
+    '--c4-tempo': c4Tempo,
+    '--c4-arrival': c4Arrival,
+    '--c4-depth': diyHexToRgba(darkPanelBg, 0.36),
+    '--c4-glint': diyHexToRgba(darkAccentHi, 0.16),
+    '--c4-haze': diyHexToRgba(darkSage, 0.10),
   }
 
   const light = {
@@ -643,6 +746,39 @@ export function deriveCustomSkinTokens(rawConfig) {
     '--dnb-custom-canvas-float-bg': diyHslToRgba(bgHue, lightSat, 96, 0.90),
     '--dnb-custom-canvas-float-border': diyHexToRgba(lightAccent, 0.25),
     '--dnb-custom-canvas-3d-bg': custom3dBg,
+    '--c4-bg': hasWallpaper ? 'transparent' : lightPanelBg,
+    '--c4-stage-pane-bg': c4LightStagePaneBg,
+    '--c4-header-bg': hasWallpaper ? diyHslToRgba(bgHue, lightSat, 92, Math.max(0.55, lightSurfaceAlpha - 0.08)) : lightRailBg,
+    '--c4-surface': c4LightSurface,
+    '--c4-surface-hover': c4LightSurfaceHover,
+    '--c4-surface-elev': lightElevated,
+    '--c4-well': c4LightWell,
+    '--c4-text': lightText,
+    '--c4-muted': lightText2,
+    '--c4-faint': lightText3,
+    '--c4-edge': lightBorder,
+    '--c4-edge-strong': lightBorderStrong,
+    '--c4-accent': lightAccent,
+    '--c4-accent-hi': lightAccentHi,
+    '--c4-accent-edge': lightAccentBorder,
+    '--c4-primary-bg': lightPrimary,
+    '--c4-primary-fg': lightPrimaryFg,
+    '--c4-soft': lightAccentSoft,
+    '--c4-warn': lightAmber,
+    '--c4-warn-soft': lightAmberSoft,
+    '--c4-ok': lightSage,
+    '--c4-ok-soft': lightSageSoft,
+    '--c4-danger': lightCoral,
+    '--c4-danger-soft': lightCoralSoft,
+    '--c4-font-title': displayFont,
+    '--c4-radius-card': c4RadiusCard,
+    '--c4-radius-btn': c4RadiusBtn,
+    '--c4-composer-radius': c4ComposerRadius,
+    '--c4-tempo': c4Tempo,
+    '--c4-arrival': c4Arrival,
+    '--c4-depth': diyHexToRgba(lightAccent, 0.14),
+    '--c4-glint': diyHexToRgba(lightAccentHi, 0.12),
+    '--c4-haze': diyHexToRgba(lightSage, 0.08),
   }
 
   return { dark, light, swatches: cfg.swatches, config: cfg }
@@ -685,7 +821,8 @@ export function buildCustomSkinCss(rawConfig) {
     content: none;
     display: none;
   }
-  .dnb-panel > .dnb-bg-video {
+  .dnb-panel[data-dnb-skin="custom"] > .dnb-bg-video {
+    display: block;
     position: absolute;
     inset: ${panelInset};
     width: ${sharpMode ? '100%' : 'calc(100% + 48px)'};
@@ -699,7 +836,8 @@ export function buildCustomSkinCss(rawConfig) {
     transform: ${transformRule};
     transition: opacity 0.2s ease, filter 0.2s ease;
   }
-  .dnb-panel .dnb-diy-preview > .dnb-bg-video {
+  .dnb-panel[data-dnb-skin="custom"] .dnb-diy-preview > .dnb-bg-video {
+    display: block;
     position: absolute;
     inset: ${previewInset};
     width: ${sharpMode ? '100%' : 'calc(100% + 32px)'};
@@ -727,6 +865,7 @@ export function buildCustomSkinCss(rawConfig) {
     transform: ${transformRule};
     transition: opacity 0.2s ease, filter 0.2s ease;
   }`}
+  .dnb-panel[data-dnb-skin="custom"] > .cui-root,
   .dnb-panel[data-dnb-skin="custom"] > .cui-shell,
   .dnb-panel[data-dnb-skin="custom"] > .dnb-body,
   .dnb-panel[data-dnb-skin="custom"] > .dnb-seg-wrap,
@@ -792,6 +931,87 @@ export function buildCustomSkinCss(rawConfig) {
     display: none;
   }
 `
+  const stageCfg = normalizeCustomStageConfig(config.stage)
+  const stageBlurRule = stageCfg.cardBlur > 0
+    ? `blur(${stageCfg.cardBlur}px) saturate(1.16)`
+    : 'none'
+  const effectiveAtmos = stageCfg.atmosphere === 'auto'
+    ? (hasWallpaper ? 'none' : (config.ambientGlow ? 'aurora' : 'none'))
+    : stageCfg.atmosphere
+  let stageSky = 'none'
+  let stageScale = 'auto'
+  if (effectiveAtmos === 'blueprint') {
+    stageSky = 'radial-gradient(var(--c4-depth) 1px, transparent 1.2px), linear-gradient(var(--c4-haze) 1px, transparent 1px), linear-gradient(90deg, var(--c4-haze) 1px, transparent 1px), radial-gradient(ellipse at 75% 28%, var(--c4-soft), transparent 70%)'
+    stageScale = '16px 16px, 96px 96px, 96px 96px, auto'
+  } else if (effectiveAtmos === 'aurora') {
+    stageSky = 'radial-gradient(ellipse at 10% 14%, var(--c4-glint), transparent 52%), radial-gradient(ellipse at 90% 84%, var(--c4-ok-soft), transparent 54%), linear-gradient(135deg, transparent 30%, var(--c4-soft) 52%, transparent 72%)'
+  } else if (effectiveAtmos === 'starfield') {
+    stageSky = 'radial-gradient(circle at 15px 23px, var(--c4-glint) 0.9px, transparent 1.3px), radial-gradient(circle at 38px 9px, var(--c4-faint) 0.6px, transparent 1.1px), radial-gradient(ellipse at 82% 10%, var(--c4-soft), transparent 55%)'
+    stageScale = '67px 83px, 107px 91px, auto'
+  } else if (effectiveAtmos === 'paper-grain') {
+    stageSky = 'repeating-linear-gradient(112deg, transparent 0 3px, var(--c4-haze) 3px 4px), radial-gradient(ellipse at 14% 18%, var(--c4-warn-soft), transparent 64%)'
+  } else if (effectiveAtmos === 'cyber-grid') {
+    stageSky = 'linear-gradient(var(--c4-haze) 1px, transparent 1px), linear-gradient(90deg, var(--c4-haze) 1px, transparent 1px), radial-gradient(ellipse at 50% 0%, var(--c4-glint), transparent 60%)'
+    stageScale = '28px 28px, 28px 28px, auto'
+  } else if (effectiveAtmos === 'mist') {
+    stageSky = 'radial-gradient(ellipse at 20% 20%, var(--c4-soft), transparent 62%), radial-gradient(ellipse at 82% 80%, var(--c4-ok-soft), transparent 58%)'
+  }
+  const topoEdgeCss = stageCfg.topoEdgeStyle === 'dashed'
+    ? `.dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root .c4-topo-edge { stroke-dasharray: 5 4; }`
+    : (stageCfg.topoEdgeStyle === 'dotted'
+      ? `.dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root .c4-topo-edge { stroke-dasharray: 2 3; }`
+      : (stageCfg.topoEdgeStyle === 'glow'
+        ? `.dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root .c4-topo-edge.is-active { stroke-width: 2.6; }`
+        : ''))
+  const topoAccentCss = stageCfg.topologyAccent === 'secondary'
+    ? `.dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root .c4-link .c4-transit { stroke: var(--c4-ok); }`
+    : (stageCfg.topologyAccent === 'warm'
+      ? `.dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root .c4-link .c4-transit { stroke: var(--c4-warn); }`
+      : (stageCfg.topologyAccent === 'spectrum'
+        ? `.dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root .c4-stage-card { position: relative; }
+  .dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root .c4-stage-card::before { content: ""; position: absolute; inset: 0 4px auto; height: 2px; background: linear-gradient(105deg, var(--c4-accent), var(--c4-warn), var(--c4-ok), var(--c4-accent)); }`
+        : ''))
+  const stageMotionCss = stageCfg.motionStyle === 'still'
+    ? `.dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root *, .dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root *::before, .dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root *::after { animation: none !important; }`
+    : (stageCfg.motionStyle === 'pulse'
+      ? `.dnb-panel[data-dnb-skin="custom"] .cui-root.c4-root .c4-topo-hub.is-busy .c4-topo-pulse { animation: c4-wave ${Math.max(1.2, stageCfg.tempoSec)}s ease-out infinite; }`
+      : '')
+  const c4StageVarsCss = `
+  .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-root.c4-root[data-cui-theme] {
+${formatCssVarsBlock(dark)}
+    --c4-sky: ${stageSky};
+    --c4-scale: ${stageScale};
+  }
+  html[data-ds-theme-source="light"] .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-root.c4-root[data-cui-theme] {
+${formatCssVarsBlock(light)}
+    --c4-sky: ${stageSky};
+    --c4-scale: ${stageScale};
+  }
+  .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-root.c4-root[data-c4-page="1"] {
+    background-image: var(--c4-sky, none);
+    background-size: var(--c4-scale, auto);
+  }
+  ${hasWallpaper ? `
+  .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-root.c4-root,
+  .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-root.c4-root[data-c4-page="1"] :is(.cui-stage, .c4-flow-page) {
+    position: relative;
+    z-index: 2;
+    background-color: transparent !important;
+  }
+  .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-root.c4-root[data-c4-page="1"] :is(.c4-page-chat, .c4-page-stage) {
+    background: var(--c4-stage-pane-bg) !important;
+    backdrop-filter: ${stageBlurRule};
+    -webkit-backdrop-filter: ${stageBlurRule};
+  }
+  .dnb-panel.cui-v3-host[data-dnb-skin="custom"] .cui-root.c4-root :is(.c4-stage-card, .dnb-sec-bar, .c4-menu, .c4-inspector-modal) {
+    background: var(--c4-surface);
+    backdrop-filter: ${stageBlurRule};
+    -webkit-backdrop-filter: ${stageBlurRule};
+  }` : ''}
+  ${topoEdgeCss}
+  ${topoAccentCss}
+  ${stageMotionCss}
+`
   const rawCss = `
   html[data-dnb-skin="custom"],
   html[data-dnb-skin="custom"] .dnb-menu,
@@ -810,6 +1030,7 @@ ${formatCssVarsBlock(dark)}
 ${formatCssVarsBlock(light)}
   }
 ${wallpaperCss}
+${c4StageVarsCss}
 `
   return expandLightThemeSelectors(rawCss)
 }
@@ -828,6 +1049,8 @@ export function applyCustomSkinStyle(rawConfig) {
       styleEl = document.createElement('style')
       styleEl.id = 'dnb-custom-skin-style'
       styleEl.setAttribute('data-dnb-custom-skin', '1')
+      head.appendChild(styleEl)
+    } else if (head.lastElementChild && head.lastElementChild !== styleEl) {
       head.appendChild(styleEl)
     }
     if (styleEl.textContent !== cssText) styleEl.textContent = cssText
@@ -1039,7 +1262,7 @@ export function extractPaletteFromImageFile(file) {
       return reject(new Error('当前环境不支持本地图片解析'))
     }
     if (file.size && file.size > MAX_WALLPAPER_BYTES) {
-      return reject(new Error('图片体积超过 25MB 上限，请换一张轻一点的图片'))
+      return reject(new Error(`图片体积超过 ${Math.round(MAX_WALLPAPER_BYTES / (1024 * 1024))}MB 上限，请换一张轻一点的图片`))
     }
     const useObjectUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
     const finishWithSrc = (imgSrc, isBlobUrl) => {
@@ -1146,23 +1369,37 @@ export function extractVideoWallpaperFromFile(file) {
       return resolve(baseResult)
     }
     let settled = false
+    let metaTimer = null
+    let metaW = 0
+    let metaH = 0
     const video = document.createElement('video')
     video.muted = true
     video.playsInline = true
-    video.preload = 'metadata'
+    video.crossOrigin = 'anonymous'
+    video.preload = 'auto'
     const finish = extra => {
       if (settled) return
       settled = true
       clearTimeout(timer)
+      if (metaTimer) clearTimeout(metaTimer)
       try { video.pause(); video.removeAttribute('src'); video.load() } catch {}
-      resolve({ ...baseResult, ...(extra || {}) })
+      resolve({ ...baseResult, naturalWidth: metaW, naturalHeight: metaH, ...(extra || {}) })
     }
-    const timer = setTimeout(() => finish(null), 3500)
+    const timer = setTimeout(() => finish(null), 2500)
     video.onerror = () => finish(null)
+    video.onloadedmetadata = () => {
+      metaW = video.videoWidth || metaW
+      metaH = video.videoHeight || metaH
+      if (!settled && !metaTimer) {
+        metaTimer = setTimeout(() => finish({ naturalWidth: metaW, naturalHeight: metaH }), 800)
+      }
+    }
     video.onloadeddata = () => {
       try {
-        const w = video.videoWidth || 0
-        const h = video.videoHeight || 0
+        const w = video.videoWidth || metaW || 0
+        const h = video.videoHeight || metaH || 0
+        metaW = w
+        metaH = h
         let palette = null
         if (w > 0 && h > 0) {
           const tw = Math.min(96, w)
@@ -1179,9 +1416,10 @@ export function extractVideoWallpaperFromFile(file) {
         }
         finish({ naturalWidth: w, naturalHeight: h, ...(palette || {}) })
       } catch {
-        finish({ naturalWidth: video.videoWidth || 0, naturalHeight: video.videoHeight || 0 })
+        finish({ naturalWidth: video.videoWidth || metaW || 0, naturalHeight: video.videoHeight || metaH || 0 })
       }
     }
     video.src = cleanUrl
+    try { video.load() } catch {}
   })
 }

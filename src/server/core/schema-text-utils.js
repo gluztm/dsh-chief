@@ -267,6 +267,7 @@ export function beginChiefActiveWork(rootSessionId, spec = {}) {
   const id = 'cwork-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
   activeChiefWorkMap.set(key, {
     id,
+    kind: String(spec.kind || ''),
     tone: String(spec.tone || 'neon'),
     tab: String(spec.tab || ''),
     boundSubTab: String(spec.boundSubTab || ''),
@@ -282,6 +283,7 @@ export function updateChiefActiveWork(rootSessionId, workId, patchSpec = {}) {
   if (!cur || (workId && cur.id !== workId)) return false
   activeChiefWorkMap.set(key, {
     ...cur,
+    ...(patchSpec.kind !== undefined ? { kind: String(patchSpec.kind || '') } : {}),
     ...(patchSpec.tone ? { tone: String(patchSpec.tone) } : {}),
     ...(patchSpec.tab !== undefined ? { tab: String(patchSpec.tab || '') } : {}),
     ...(patchSpec.boundSubTab !== undefined ? { boundSubTab: String(patchSpec.boundSubTab || '') } : {}),

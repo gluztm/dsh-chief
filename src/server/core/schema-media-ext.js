@@ -4,9 +4,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const DEFAULT_MANAGED_BUDGET_MAX_CALLS = 30
+export const DEFAULT_MANAGED_BUDGET_MAX_CALLS = 0
 
-export const DEFAULT_MANAGED_BUDGET_MAX_TOKENS = 300_000
+export const DEFAULT_MANAGED_BUDGET_MAX_TOKENS = 0
 
 
 export const DEFAULT_EXTERNAL_MEMORY_CONFIG = {
@@ -838,6 +838,7 @@ export const CHIEF_SCENARIO_PRESETS = {
       compactThresholdMode: 'pct',
       compactThresholdPct: 80,
       redlineSentinel: true,
+      maxInterventionTurns: 0,
     },
     notifyEnabled: true,
     managedBudgetMaxCalls: DEFAULT_MANAGED_BUDGET_MAX_CALLS,
@@ -872,8 +873,36 @@ export function normalizeServerCustomSkin(raw) {
   const cleanName = String(raw.name || '').replace(/[\r\n<>"{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24)
   const cleanMood = String(raw.moodNote || '').replace(/[\r\n<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
   const rawImg = String(raw.bgImageUrl || '').trim()
-  const bgImageUrl = (rawImg.length <= 480000 && SERVER_DATA_IMG_RE.test(rawImg)) ? rawImg : ''
-  const bgImageStorage = bgImageUrl ? 'inline' : ''
+  const isSafeDataImg = rawImg.length <= 480000 && SERVER_DATA_IMG_RE.test(rawImg)
+  const isSafeHttpsUrl = rawImg.length <= 2048 && /^https:\/\/[^\s<>"'\x00-\x1f]+$/i.test(rawImg)
+  const bgImageUrl = (isSafeDataImg || isSafeHttpsUrl) ? rawImg : ''
+  const rawStorage = String(raw.bgImageStorage || '').trim().toLowerCase()
+  const bgImageStorage = ['inline', 'url', 'idb'].includes(rawStorage)
+    ? rawStorage
+    : (isSafeDataImg ? 'inline' : (isSafeHttpsUrl ? 'url' : ''))
+  const rawMediaType = String(raw.bgMediaType || '').trim().toLowerCase()
+  const bgMediaType = (rawMediaType === 'video' || rawMediaType === 'image') ? rawMediaType : 'image'
+  const rawVol = Number(raw.bgVideoVolume)
+  const bgVideoVolume = Number.isFinite(rawVol) ? Math.round(Math.min(1, Math.max(0, rawVol)) * 100) / 100 : 0
+  const rawDim = Number(raw.bgImageDim)
+  const bgImageDim = Number.isFinite(rawDim) ? Math.round(Math.min(0.9, Math.max(0, rawDim)) * 100) / 100 : 0.35
+  const rawFit = String(raw.bgImageFit || '').trim().toLowerCase()
+  const bgImageFit = ['cover', 'contain', 'fill'].includes(rawFit) ? rawFit : 'cover'
+  const rawGrad = String(raw.bgGradient || '').trim()
+  const bgGradient = (rawGrad.length <= 240 && !/[;{}<>]|url\(/i.test(rawGrad)) ? rawGrad : ''
+  let stage = null
+  if (raw.stage && typeof raw.stage === 'object' && !Array.isArray(raw.stage)) {
+    const cleanStage = {}
+    let stageKeys = 0
+    for (const [k, v] of Object.entries(raw.stage)) {
+      if (stageKeys >= 24) break
+      if (!/^[a-zA-Z0-9_]{1,32}$/.test(k)) continue
+      if (typeof v === 'boolean') { cleanStage[k] = v; stageKeys++ }
+      else if (typeof v === 'number' && Number.isFinite(v)) { cleanStage[k] = v; stageKeys++ }
+      else if (typeof v === 'string' && v.length <= 64 && !/[;{}<>]|url\(/i.test(v)) { cleanStage[k] = v; stageKeys++ }
+    }
+    if (stageKeys > 0) stage = cleanStage
+  }
   const rawOpacity = Number(raw.bgImageOpacity)
   const rawBlur = Number(raw.bgImageBlur)
   return {
@@ -884,6 +913,13 @@ export function normalizeServerCustomSkin(raw) {
     bgTintHex: pickHex(raw.bgTintHex, '#171928'),
     bgImageUrl,
     bgImageStorage,
+    bgMediaType,
+    bgVideoMuted: raw.bgVideoMuted !== false,
+    bgVideoVolume,
+    bgImageDim,
+    bgImageFit,
+    bgGradient,
+    ...(stage ? { stage } : {}),
     bgImageEnabled: raw.bgImageEnabled !== false,
     bgImageOpacity: Number.isFinite(rawOpacity) ? Math.round(Math.min(0.80, Math.max(0.06, rawOpacity)) * 100) / 100 : 0.28,
     bgImageBlur: Number.isFinite(rawBlur) ? Math.round(Math.min(32, Math.max(0, rawBlur))) : 10,

@@ -24,6 +24,16 @@ import { buildSessionReportMarkdown } from '../report.js'
 import { CUI_THEMES, CUI_THEME_ORDER, cuiSkinFromTheme, cuiSaveTheme } from '../v3/themes.js'
 import { CuiMarkdownBody, cuiMdRenderInline, cuiMdHasBlockRichSyntax } from '../v3/markdown.js'
 
+/**
+ * Holiday window: Dec 20 through Jan 4 inclusive (auto-retires Jan 5 onward).
+ * @param {Date} [now]
+ */
+export function isChristmasHoliday(now = new Date()) {
+  const m = now.getMonth() + 1
+  const d = now.getDate()
+  return (m === 12 && d >= 20) || (m === 1 && d <= 4)
+}
+
 export function isWallPack(wall) {
   return /^(?:preset-|hub-wall-)[a-z0-9._-]+$/i.test(wall?.id || '')
 }
@@ -322,11 +332,145 @@ export function Icon({ name, size = 14, style, className = '', filled = false })
         h('circle', { cx: 12, cy: 12, r: 9 }),
         h('path', { d: 'M12 7v5l3 2' }),
       )
-    case 'compass':
-      return h('svg', props,
-        h('circle', { cx: 12, cy: 12, r: 9 }),
-        h('polygon', { points: '15.8 8.2 13.7 13.7 8.2 15.8 10.3 10.3 15.8 8.2' }),
-      )
+    case 'compass': {
+      const large = size >= 40
+      const micro = size < 20
+      const ring = (r, width, opacity, extra = {}) =>
+        h('circle', { cx: 32, cy: 32, r, strokeWidth: width, opacity, ...extra })
+      const onCompassClick = (ev) => {
+        const el = ev && ev.currentTarget
+        if (el && el.closest && el.closest('[data-cui-just-dragged="1"]')) return
+        if (typeof props.onClick === 'function') props.onClick(ev)
+        if (!el || typeof el.setAttribute !== 'function') return
+        if (el._cuiHopTimer) clearTimeout(el._cuiHopTimer)
+        el.removeAttribute('data-cui-hop')
+        void el.getBoundingClientRect()
+        el.setAttribute('data-cui-hop', '1')
+        el._cuiHopTimer = setTimeout(() => {
+          el.removeAttribute('data-cui-hop')
+          el._cuiHopTimer = 0
+        }, 580)
+      }
+      const xmas = size >= 24 && isChristmasHoliday()
+      return h('svg', { ...props, onClick: onCompassClick, viewBox: '0 0 64 64', className: 'cui-compass ' + className },
+        !micro && h('defs', null,
+          h('radialGradient', { id: 'cui-gem-r', cx: '45%', cy: '8%', r: '48%' },
+            h('stop', { offset: '0%', stopColor: '#FF4B3E', stopOpacity: 1 }),
+            h('stop', { offset: '38%', stopColor: '#EA4335', stopOpacity: .88 }),
+            h('stop', { offset: '72%', stopColor: '#EA4335', stopOpacity: .16 }),
+            h('stop', { offset: '100%', stopColor: '#EA4335', stopOpacity: 0 })),
+          h('radialGradient', { id: 'cui-gem-y', cx: '8%', cy: '50%', r: '44%' },
+            h('stop', { offset: '0%', stopColor: '#FFC800', stopOpacity: 1 }),
+            h('stop', { offset: '32%', stopColor: '#FBBC05', stopOpacity: .9 }),
+            h('stop', { offset: '62%', stopColor: '#FBBC05', stopOpacity: .14 }),
+            h('stop', { offset: '100%', stopColor: '#FBBC05', stopOpacity: 0 })),
+          h('radialGradient', { id: 'cui-gem-g', cx: '45%', cy: '92%', r: '48%' },
+            h('stop', { offset: '0%', stopColor: '#22C55E', stopOpacity: 1 }),
+            h('stop', { offset: '38%', stopColor: '#34A853', stopOpacity: .88 }),
+            h('stop', { offset: '72%', stopColor: '#34A853', stopOpacity: .16 }),
+            h('stop', { offset: '100%', stopColor: '#34A853', stopOpacity: 0 })),
+          h('radialGradient', { id: 'cui-gem-b', cx: '76%', cy: '50%', r: '54%' },
+            h('stop', { offset: '0%', stopColor: '#4C96FF', stopOpacity: .95 }),
+            h('stop', { offset: '48%', stopColor: '#3186FF', stopOpacity: .55 }),
+            h('stop', { offset: '100%', stopColor: '#3186FF', stopOpacity: 0 })),
+          h('linearGradient', { id: 'cui-gem-nn', x1: '18%', y1: '0%', x2: '82%', y2: '100%' },
+            h('stop', { offset: '0%', stopColor: '#FF4E42' }),
+            h('stop', { offset: '26%', stopColor: '#5E9BFF' }),
+            h('stop', { offset: '64%', stopColor: '#3186FF' }),
+            h('stop', { offset: '100%', stopColor: '#2563EB' })),
+          h('linearGradient', { id: 'cui-gem-ns', x1: '22%', y1: '0%', x2: '78%', y2: '100%' },
+            h('stop', { offset: '0%', stopColor: '#3B82F6' }),
+            h('stop', { offset: '52%', stopColor: '#22C55E' }),
+            h('stop', { offset: '100%', stopColor: '#2DD4BF' })),
+          h('linearGradient', { id: 'cui-slt-nn', x1: '20%', y1: '0%', x2: '80%', y2: '100%' },
+            h('stop', { offset: '0%', stopColor: '#4BB8F0' }),
+            h('stop', { offset: '50%', stopColor: '#2F7CF6' }),
+            h('stop', { offset: '100%', stopColor: '#1D4ED8' })),
+          h('linearGradient', { id: 'cui-slt-ns', x1: '20%', y1: '0%', x2: '80%', y2: '100%' },
+            h('stop', { offset: '0%', stopColor: '#38BDF8' }),
+            h('stop', { offset: '100%', stopColor: '#64748B' })),
+          h('linearGradient', { id: 'cui-lin-nn', x1: '20%', y1: '0%', x2: '80%', y2: '100%' },
+            h('stop', { offset: '0%', stopColor: '#F59E0B' }),
+            h('stop', { offset: '52%', stopColor: '#D97757' }),
+            h('stop', { offset: '100%', stopColor: '#B45309' })),
+          h('linearGradient', { id: 'cui-lin-ns', x1: '20%', y1: '0%', x2: '80%', y2: '100%' },
+            h('stop', { offset: '0%', stopColor: '#D4B06D' }),
+            h('stop', { offset: '100%', stopColor: '#8C7853' })),
+          h('linearGradient', { id: 'cui-gls-nn', x1: '20%', y1: '0%', x2: '80%', y2: '100%' },
+            h('stop', { offset: '0%', stopColor: '#FFFFFF' }),
+            h('stop', { offset: '46%', stopColor: '#7CCCE6' }),
+            h('stop', { offset: '100%', stopColor: '#38BDF8' })),
+          h('linearGradient', { id: 'cui-gls-ns', x1: '20%', y1: '0%', x2: '80%', y2: '100%' },
+            h('stop', { offset: '0%', stopColor: '#56B4D3' }),
+            h('stop', { offset: '100%', stopColor: '#34D399' })),
+          h('linearGradient', { id: 'cui-cls-nn', x1: '20%', y1: '0%', x2: '80%', y2: '100%' },
+            h('stop', { offset: '0%', stopColor: '#60A5FA' }),
+            h('stop', { offset: '100%', stopColor: '#2563EB' })),
+          h('linearGradient', { id: 'cui-cls-ns', x1: '20%', y1: '0%', x2: '80%', y2: '100%' },
+            h('stop', { offset: '0%', stopColor: '#E2E8F0' }),
+            h('stop', { offset: '100%', stopColor: '#94A3B8' }))),
+        h('g', { className: 'cui-compass-body' },
+          ring(large ? 27 : 28, micro ? 4 : large ? 1 : 2.4, micro ? .92 : .68),
+          large && ring(23, 3, .55, { className: 'cui-dial-ring', pathLength: 60, strokeDasharray: '.28 .72', strokeLinecap: 'butt' }),
+          large && ring(19, .65, .45),
+          h('path', { d: 'M32 2V10M32 54V62M2 32H10M54 32H62', strokeWidth: micro ? 4 : 2 }),
+          large && h('g', { className: 'cui-rose', strokeWidth: .8 },
+            h('path', { d: 'M8 32 28 28 32 8 36 28 56 32 36 36 32 56 28 36Z', fill: 'currentColor', fillOpacity: .12 }),
+            h('path', { d: 'M15 15 32 28 49 15 36 32 49 49 32 36 15 49 28 32Z M8 32H56 M32 8V56' })),
+          large && h('path', { className: 'cui-sight', strokeWidth: .8, d: 'M1 32H63M32 1V63M10 16V10H16M48 10H54V16M10 48V54H16M48 54H54V48' }),
+          !micro && h('g', { className: 'cui-orbit' },
+            ring(30, large ? 2 : 3, .9, { pathLength: 100, strokeDasharray: '19 6', transform: 'rotate(10 32 32)' }),
+            large && h('ellipse', { cx: 32, cy: 32, rx: 31, ry: 14, transform: 'rotate(-32 32 32)', opacity: .42, strokeWidth: 1 })),
+          !micro && h('g', { className: 'cui-spectrum' },
+            ['accent', 'red', 'amber', 'green'].map((tone, i) => ring(29, large ? 2 : 4, .9, {
+              key: tone, stroke: 'var(--cui-' + tone + ')', pathLength: 100, strokeDasharray: '21 79',
+              transform: 'rotate(' + (i * 90 + 7) + ' 32 32)',
+            }))),
+          h('g', { className: 'cui-needle', stroke: 'none' },
+            h('path', { className: 'cui-needle-n', d: 'M32 9 41 32H23Z', fill: 'currentColor' }),
+            h('path', { className: 'cui-needle-s', d: 'M23 32H41L32 55Z', fill: 'var(--cui-muted,currentColor)', opacity: .86 }),
+            !micro && h('path', { className: 'cui-needle-shade', d: 'M32 9 41 32 32 55Z', fill: 'var(--cui-panel)', opacity: .36 })),
+          ring(micro ? 5 : 4, 2, 1, { className: 'cui-pivot', fill: 'currentColor', stroke: 'var(--cui-panel,Canvas)' }),
+          !micro && h('g', { className: 'cui-prism-sparkle', stroke: 'none' },
+            h('circle', { cx: 32, cy: 32, r: 7.8, fill: 'var(--cui-panel, #14171d)', stroke: 'var(--cui-border, rgba(255,255,255,0.22))', strokeWidth: .85 }),
+            h('g', { className: 'cui-prism-sparkle-star' },
+              h('path', { d: 'M32 24.8 C32.35 29.05 34.95 31.65 39.2 32 C34.95 32.35 32.35 34.95 32 39.2 C31.65 34.95 29.05 32.35 24.8 32 C29.05 31.65 31.65 29.05 32 24.8 Z', fill: '#3186FF' }),
+              h('path', { d: 'M32 24.8 C32.35 29.05 34.95 31.65 39.2 32 C34.95 32.35 32.35 34.95 32 39.2 C31.65 34.95 29.05 32.35 24.8 32 C29.05 31.65 31.65 29.05 32 24.8 Z', fill: 'url(#cui-gem-r)' }),
+              h('path', { d: 'M32 24.8 C32.35 29.05 34.95 31.65 39.2 32 C34.95 32.35 32.35 34.95 32 39.2 C31.65 34.95 29.05 32.35 24.8 32 C29.05 31.65 31.65 29.05 32 24.8 Z', fill: 'url(#cui-gem-y)' }),
+              h('path', { d: 'M32 24.8 C32.35 29.05 34.95 31.65 39.2 32 C34.95 32.35 32.35 34.95 32 39.2 C31.65 34.95 29.05 32.35 24.8 32 C29.05 31.65 31.65 29.05 32 24.8 Z', fill: 'url(#cui-gem-g)' }),
+              h('path', { d: 'M32 24.8 C32.35 29.05 34.95 31.65 39.2 32 C34.95 32.35 32.35 34.95 32 39.2 C31.65 34.95 29.05 32.35 24.8 32 C29.05 31.65 31.65 29.05 32 24.8 Z', fill: 'url(#cui-gem-b)' }))),
+          !micro && h('g', { className: 'cui-slate-core', stroke: 'none' },
+            h('circle', { cx: 32, cy: 32, r: 6.8, fill: 'var(--cui-panel, #12161f)', stroke: '#4BB8F0', strokeWidth: .95 }),
+            h('path', { d: 'M32 26.8V29.6M32 34.4V37.2M26.8 32H29.6M34.4 32H37.2', stroke: '#4BB8F0', strokeWidth: 1.15, strokeLinecap: 'round' }),
+            h('circle', { cx: 32, cy: 32, r: 2.1, fill: '#4BB8F0' })),
+          !micro && h('g', { className: 'cui-linen-core', stroke: 'none' },
+            h('circle', { cx: 32, cy: 32, r: 6.8, fill: 'var(--cui-panel, #262624)', stroke: '#D97757', strokeWidth: .9 }),
+            h('g', { className: 'cui-linen-star', fill: '#D97757' },
+              h('path', { d: 'M32 26.6 L33.1 30.2 L36.6 28.4 L34.2 31.2 L37.6 32 L34.2 32.8 L36.6 35.6 L33.1 33.8 L32 37.4 L30.9 33.8 L27.4 35.6 L29.8 32.8 L26.4 32 L29.8 31.2 L27.4 28.4 L30.9 30.2 Z' }),
+              h('circle', { cx: 32, cy: 32, r: 1.6, fill: '#FDE68A' }))),
+          !micro && h('g', { className: 'cui-glass-core', stroke: 'none' },
+            h('circle', { cx: 32, cy: 32, r: 6.8, fill: 'rgba(14, 24, 38, 0.72)', stroke: 'rgba(206, 238, 255, 0.72)', strokeWidth: .9 }),
+            h('path', { className: 'cui-glass-gem', d: 'M32 26.4 L37.2 32 L32 37.6 L26.8 32 Z', fill: 'url(#cui-gls-nn)', opacity: .94 }),
+            h('path', { d: 'M32 26.4 L34.6 32 L32 37.6 L29.4 32 Z', fill: '#FFFFFF', opacity: .34 })),
+          xmas && h('g', { className: 'cui-santa-scarf', stroke: 'none' },
+            h('path', { d: 'M11 50 C18 58 46 58 53 50 L54 57 C46 65 18 65 10 57 Z', fill: '#dc2626' }),
+            h('path', { d: 'M11 50 C18 57 46 57 53 50 L53.5 53 C46 60 18 60 10.5 53 Z', fill: '#ef4444', opacity: .85 }),
+            h('path', { d: 'M10 56 C18 63 46 63 54 56 L54 58 C46 65 18 65 10 58 Z', fill: '#991b1b', opacity: .55 }),
+            h('path', { d: 'M18 55 L20 62 M31 57 L32 63 M43 56 L41 62', stroke: '#fde68a', strokeWidth: 1.5, strokeLinecap: 'round', opacity: .92 }),
+            h('g', { className: 'cui-scarf-tails' },
+              h('path', { d: 'M19 58 L14 70 L20 71 L24 59 Z', fill: '#b91c1c' }),
+              h('path', { d: 'M22 58 L25 71 L31 69 L26 57 Z', fill: '#dc2626' }),
+              h('path', { d: 'M15.8 66.5 L21.2 67.5 M24.2 67.5 L29.6 66.1', stroke: '#fde68a', strokeWidth: 1.3 }),
+              h('path', { d: 'M14.6 70.5 L14 73 M17 71 L16.5 73.5 M19.4 71.2 L19.1 73.5 M25.4 71.2 L25.8 73.5 M28 70.4 L28.7 72.8 M30.4 69.6 L31.2 72', stroke: '#fef3c7', strokeWidth: 1.0, strokeLinecap: 'round' })),
+            h('circle', { cx: 22, cy: 57.5, r: 4.1, fill: '#ef4444', stroke: '#991b1b', strokeWidth: .7 }),
+            h('path', { d: 'M19.2 57.2 C21 55.6 23.2 55.6 24.8 57.2', fill: 'none', stroke: '#fde68a', strokeWidth: 1.0, opacity: .85 })),
+          xmas && h('g', { className: 'cui-santa-hat', transform: 'translate(29 -0.5) rotate(26)', stroke: 'none' },
+            h('path', { d: 'M2 16 C4 3 16 -2 27 8 C23 11 19 14 19 17 Z', fill: '#dc2626' }),
+            h('path', { d: 'M4 15 C6 6 14 2 22 7 C17 7 11 10 8 15 Z', fill: '#ef4444', opacity: .75 }),
+            h('path', { d: 'M18 10 C22 10 25 9 27 8 C24 12 20 14 19 17 Z', fill: '#991b1b', opacity: .55 }),
+            h('path', { d: 'M-1 16 C2 12 7 13 10 13 C13 12 18 12 21 16 C22 19 19 21 16 20 C12 21 7 21 3 20 C0 21 -2 19 -1 16 Z', fill: '#f8fafc', stroke: '#cbd5e1', strokeWidth: .7 }),
+            h('circle', { cx: 28.5, cy: 9.5, r: 3.6, fill: '#ffffff', stroke: '#cbd5e1', strokeWidth: .6 }))))
+    }
     case 'heartPulse':
       return h('svg', props,
         h('path', { d: 'M19.5 12.6C21 10.9 21 8.1 19.2 6.5a4.2 4.2 0 0 0-5.8.2L12 8.1l-1.4-1.4a4.2 4.2 0 0 0-5.8-.2C3 8.1 3 10.9 4.5 12.6L12 20l7.5-7.4z' }),
@@ -589,16 +733,16 @@ export function SearchDrawer({ view }) {
   const cmdFilter = isCmdPrefix ? trimmedQuery.slice(1).trim().toLowerCase() : ''
 
   const allCommands = [
-    { cmdId: 'nav-chief', badge: bi('导航', 'Nav'), title: bi('切到 主页 (汇报与建议)', 'Go to Home (Brief & Q&A)'), hint: 'Alt+1', keywords: 'zhuye huibao home chief 1', run: () => patch({ tab: 'chief', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-tasks', badge: bi('导航', 'Nav'), title: bi('切到 任务 (目标与流光图)', 'Go to Tasks (Goal & Flow)'), hint: 'Alt+2', keywords: 'renwu tasks flow plan 2', run: () => patch({ tab: 'tasks', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-missions', badge: bi('导航', 'Nav'), title: bi('打开任务线', 'Open Task Lines'), hint: 'Alt+3', keywords: '线程 续跑 xiancheng renwuxian missions threads carryover 3', run: () => patch({ tab: 'missions', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-peers', badge: bi('导航', 'Nav'), title: bi('切到 协同 (子代理与编队)', 'Go to Peers (Squad & Windows)'), hint: 'Alt+4', keywords: 'xietong peers squad subagent 4', run: () => patch({ tab: 'peers', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-archive', badge: bi('导航', 'Nav'), title: bi('切到 资料 (档案柜与桌面)', 'Go to Docs (Archives & Desk)'), hint: 'Alt+5', keywords: 'ziliao docs archives desk 5', run: () => patch({ tab: 'archive', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-extmem', badge: bi('导航', 'Nav'), title: bi('切到 记忆 (私密记忆与星图)', 'Go to Memory (Private Vault)'), hint: 'Alt+6', keywords: 'jiyi memory starfield 6', run: () => patch({ tab: 'extmem', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-boundaries', badge: bi('安全', 'Guard'), title: bi('打开 安全边界与物理拦截墙', 'Open Safety Guards & Walls'), hint: '', keywords: 'anquan guard walls boundaries', run: () => patch({ tab: 'boundaries', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-settings', badge: bi('设置', 'Pref'), title: bi('打开 偏好设置', 'Open Preferences'), hint: '', keywords: 'shezhi settings pref', run: () => patch({ settingsOpen: true, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-extensions', badge: bi('工坊', 'DIY'), title: bi('打开 DIY 工坊', 'Open DIY workshop'), hint: '', keywords: 'kuozhan chajian banlv pet extensions addons diy theme palette skin gongfang 壁纸 自由调色 预设包 提示词 拦截墙 插件', run: () => patch({ tab: 'extensions', settingsOpen: false, themeOpen: false, searchOpen: false }) },
-    { cmdId: 'nav-portability', badge: bi('迁移', 'Backup'), title: bi('打开 导入导出与体检快照', 'Open Export / Import & Snapshot'), hint: '', keywords: 'qianyi daoru daochu export import backup transfer', run: () => patch({ tab: 'portability', settingsOpen: false, themeOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-chief', badge: bi('导航', 'Nav'), title: bi('切到 主页 (汇报与建议)', 'Go to Home (Brief & Q&A)'), hint: 'Alt+1', keywords: 'zhuye huibao home chief 1', run: () => patch({ tab: 'chief', settingsOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-tasks', badge: bi('导航', 'Nav'), title: bi('切到 任务 (目标与流光图)', 'Go to Tasks (Goal & Flow)'), hint: 'Alt+2', keywords: 'renwu tasks flow plan 2', run: () => patch({ tab: 'tasks', settingsOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-missions', badge: bi('导航', 'Nav'), title: bi('打开任务线', 'Open Task Lines'), hint: 'Alt+3', keywords: '线程 续跑 xiancheng renwuxian missions threads carryover 3', run: () => patch({ tab: 'missions', settingsOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-peers', badge: bi('导航', 'Nav'), title: bi('切到 协同 (子代理与编队)', 'Go to Peers (Squad & Windows)'), hint: 'Alt+4', keywords: 'xietong peers squad subagent 4', run: () => patch({ tab: 'peers', settingsOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-archive', badge: bi('导航', 'Nav'), title: bi('切到 资料 (档案柜与桌面)', 'Go to Docs (Archives & Desk)'), hint: 'Alt+5', keywords: 'ziliao docs archives desk 5', run: () => patch({ tab: 'archive', settingsOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-extmem', badge: bi('导航', 'Nav'), title: bi('切到 记忆 (私密记忆与星图)', 'Go to Memory (Private Vault)'), hint: 'Alt+6', keywords: 'jiyi memory starfield 6', run: () => patch({ tab: 'extmem', settingsOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-boundaries', badge: bi('安全', 'Guard'), title: bi('打开 安全边界与物理拦截墙', 'Open Safety Guards & Walls'), hint: '', keywords: 'anquan guard walls boundaries', run: () => patch({ tab: 'boundaries', settingsOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-settings', badge: bi('设置', 'Pref'), title: bi('打开 偏好设置', 'Open Preferences'), hint: '', keywords: 'shezhi settings pref', run: () => patch({ settingsOpen: true, searchOpen: false }) },
+    { cmdId: 'nav-extensions', badge: bi('工坊', 'DIY'), title: bi('打开 DIY 工坊', 'Open DIY workshop'), hint: '', keywords: 'kuozhan chajian banlv pet extensions addons diy theme palette skin gongfang 壁纸 自由调色 预设包 提示词 拦截墙 插件', run: () => patch({ tab: 'extensions', settingsOpen: false, searchOpen: false }) },
+    { cmdId: 'nav-portability', badge: bi('迁移', 'Backup'), title: bi('打开 导入导出与体检快照', 'Open Export / Import & Snapshot'), hint: '', keywords: 'qianyi daoru daochu export import backup transfer', run: () => patch({ tab: 'portability', settingsOpen: false, searchOpen: false }) },
     { cmdId: 'act-inspect', badge: bi('进度', 'Inspect'), title: bi('立即看看最新进展并更新摘要', 'Inspect & Refresh Live Summary'), hint: '', keywords: 'xunjian jindu zhaiyao inspect refresh digest', run: () => { patch({ searchOpen: false }); void loadChiefView(true) } },
     {
       cmdId: 'act-copy-report',
@@ -672,7 +816,7 @@ export function SearchDrawer({ view }) {
 
   const openHit = (item) => {
     if (!item) return
-    const nextPatch = { tab: item.tab || 'chief', searchOpen: false, settingsOpen: false, themeOpen: false }
+    const nextPatch = { tab: item.tab || 'chief', searchOpen: false, settingsOpen: false }
     if (item.tab === 'tasks') nextPatch.selectedTaskId = item.id
     if (item.tab === 'archive' && item.archiveId) {
       nextPatch.archiveOpenFolders = { ...(store.archiveOpenFolders || {}), ...(item.folderId ? { [item.folderId]: true } : {}) }
@@ -967,7 +1111,8 @@ export function parseNarrativeBlocks(raw) {
     const line = rawLine.trim()
     if (!line) continue
     if (/^\[dsh-mnemon:/i.test(line)) continue
-    const headingMatch = line.match(/^#{1,3}\s+(.+)$/)
+    if (/^#{1,6}\s*$/.test(line) || /^-{3,}$/.test(line) || /^_{3,}$/.test(line) || /^\*{3,}$/.test(line)) continue
+    const headingMatch = line.match(/^#{1,6}\s+(.+)$/)
     if (headingMatch) {
       if (current && (current.heading || current.items.length)) blocks.push(current)
       current = { heading: headingMatch[1].trim(), items: [] }
@@ -1053,9 +1198,10 @@ export function renderStructuredText(rawText) {
       className: 'dnb-structured-md',
     })
   }
-  const blocks = parseNarrativeBlocks(rawText)
+  const blocks = parseNarrativeBlocks(cleanedRaw)
   if (!blocks.length) {
-    return h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, rawStr)
+    if (!cleanedRaw) return null
+    return h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, cleanedRaw)
   }
   return h(
     'div',
@@ -1193,10 +1339,14 @@ export function groupChatHistoryTurnsNewestFirst(rawList) {
 export function findChiefHistoryReply(view) {
   const latest = view.secLatestReply
   const chat = view.secView?.chat
-  if (!latest?.text || !Array.isArray(chat) || view.settingsOpen || view.themeOpen ||
+  if (!latest?.text || !Array.isArray(chat) || view.settingsOpen ||
       (view.tab && view.tab !== 'chief') || (latest.sessionId && latest.sessionId !== view.sessionId)) return null
   const simple = (view.uiExperienceMode || store.uiExperienceMode || 'simple') !== 'expert'
-  const turns = groupChatHistoryTurnsNewestFirst(chat.slice(simple ? -24 : -32))
+  const internalRe = /(?:^\s*(?:-\s*)?【[^】]*(?:优先问询回执|Advisor\s*只读通道|Chief\+Router\s*通道|收到主对话直传请求|水泡派单|链式接力|L0\s*顾问只读督导巡检|L1\s*助手督导建议|强介入督导|主动取档上桌|梦境漫游|@\S+\s*(?:交卷|异常中断))[^】]*】|^\s*(?:已通过\s*Chief\+Router\s*原路回传问询|看板侧提示该问询已结案))/i
+  const cleanChat = simple
+    ? chat.filter(m => m && (m.role === 'user' || (m.role === 'chief' && m.kind !== 'consult' && m.kind !== 'chatter' && !m.internalChannel && !internalRe.test(String(m.text || '')))))
+    : chat
+  const turns = groupChatHistoryTurnsNewestFirst(cleanChat.slice(simple ? -40 : -32))
   const recent = simple ? turns.filter(t => t.kind === 'turn').slice(0, 2) : turns
   for (const turn of recent) {
     for (const item of turn.replies) {

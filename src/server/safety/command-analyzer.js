@@ -226,12 +226,95 @@ const FILE_VIEW_FLAGS = new Set([
   '-raw', '-totalcount', '-first', '-last', '-tail', '-head', '-path', '-literalpath', '-encoding',
   '--lines', '--bytes', '--number', '--chars', '--words',
 ])
-const DIR_INFO_COMMANDS = new Set(['get-childitem', 'gci', 'ls', 'dir', 'tree', 'stat', 'file', 'pwd', 'whoami', 'date', 'which', 'where'])
+const DIR_INFO_COMMANDS = new Set([
+  'get-childitem', 'gci', 'ls', 'dir', 'tree', 'stat', 'file', 'pwd', 'whoami', 'date', 'which', 'where',
+  'get-item', 'gi', 'test-path', 'get-filehash',
+])
 const DIR_INFO_FLAGS = new Set([
   '-l', '-a', '-la', '-al', '-lh', '-1', '-r',
-  '-force', '-name', '-file', '-directory', '-depth', '-path', '-literalpath',
-  '/a', '/b', '/s', '--all', '--long', '--human-readable',
+  '-force', '-name', '-file', '-directory', '-depth', '-path', '-literalpath', '-recurse',
+  '-algorithm', '-pathtype', '-erroraction', '-ea',
+  '/a', '/b', '/s', '/w', '/o', '/od', '/o-d', '--all', '--long', '--human-readable',
 ])
+const DIR_ENUM_OPTION_VALUES = new Set([
+  'sha256', 'sha1', 'sha384', 'sha512', 'md5',
+  'leaf', 'container', 'any',
+  'silentlycontinue', 'continue', 'ignore', 'stop', 'inquire',
+])
+const PS_DISPLAY_PIPE_COMMANDS = new Set([
+  'select-object', 'select', 'sort-object', 'sort', 'format-table', 'ft', 'format-list', 'fl',
+  'measure-object', 'measure', 'out-string',
+])
+const PS_DISPLAY_PIPE_FLAGS = new Set([
+  '-first', '-last', '-skip', '-unique', '-property', '-descending', '-ascending',
+  '-autosize', '-wrap', '-hidetableheaders', '-count', '-sum', '-average', '-maximum', '-minimum',
+  '-width', '-stream', '-expandproperty', '-line', '-word', '-character', '-ignorewhitespace', '-casesensitive',
+])
+const PS_SAFE_PROP_LIST_RE = /^[A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*$/
+const PS_SAFE_DISPLAY_HEAD_RE = /^(?:select-object|select|sort-object|sort|format-table|ft|format-list|fl|measure-object|measure|out-string)(?:\s|$)/i
+
+function validateSafePsDisplayPipeStage(stage) {
+  const trimmed = String(stage || '').trim()
+  if (!trimmed || !PS_SAFE_DISPLAY_HEAD_RE.test(trimmed)) return false
+  if (/[{}()[\]`$&<>:=;]|-replace|-split|-match|-like|-join|\s-f\s/i.test(trimmed)) return false
+  const spIdx = trimmed.search(/\s/)
+  const rest = spIdx < 0 ? '' : trimmed.slice(spIdx).trim()
+  if (!rest) return true
+  let i = 0
+  while (i < rest.length) {
+    while (i < rest.length && /\s/.test(rest[i])) i += 1
+    if (i >= rest.length) break
+    let j = i
+    while (j < rest.length && !/\s/.test(rest[j])) j += 1
+    const tok = rest.slice(i, j)
+    if (tok.startsWith('-')) {
+      if (!PS_DISPLAY_PIPE_FLAGS.has(tok.toLowerCase())) return false
+      i = j
+      continue
+    }
+    if (/^\d{1,6}$/.test(tok)) {
+      i = j
+      continue
+    }
+    // Allow comma-separated plain property names (including optional spaces around commas, e.g. `Mode, Length, Name`)
+    let propEnd = j
+    while (tok.endsWith(',') && propEnd < rest.length) {
+      while (propEnd < rest.length && /\s/.test(rest[propEnd])) propEnd += 1
+      let nextEnd = propEnd
+      while (nextEnd < rest.length && !/\s/.test(rest[nextEnd])) nextEnd += 1
+      const nextTok = rest.slice(propEnd, nextEnd)
+      if (!nextTok || !/^[A-Za-z_][A-Za-z0-9_]*,?$/.test(nextTok)) return false
+      if (!nextTok.endsWith(',')) { propEnd = nextEnd; break }
+      propEnd = nextEnd
+    }
+    const combined = rest.slice(i, propEnd).replace(/\s+/g, '')
+    if (!PS_SAFE_PROP_LIST_RE.test(combined)) return false
+    i = propEnd
+  }
+  return true
+}
+
+function unwrapSafeStaticShellWrapper(raw) {
+  const s = String(raw || '').trim()
+  if (!s) return null
+  // 1) cmd /c <inner>
+  const cmdM = s.match(/^cmd(?:\.exe)?\s+\/c\s+([\s\S]+)$/i)
+  if (cmdM && cmdM[1]) {
+    const inner = cmdM[1].trim()
+    if (inner && inner !== s) return inner
+  }
+  // 2) powershell/pwsh -NoProfile [-NonInteractive] [-NoLogo] -Command "<inner>"
+  const psWrapM = s.match(/^(?:powershell|pwsh)(?:\.exe)?((?:\s+-(?:noprofile|noninteractive|nologo|executionpolicy\s+bypass))*)\s+-(?:c|command)\s+(['"])([\s\S]+)\2\s*$/i)
+  if (psWrapM && psWrapM[3]) {
+    const quote = psWrapM[2]
+    const inner = psWrapM[3].trim()
+    // Disallow unescaped nested quotes of the same type or trailing shell chaining
+    if (inner && inner !== s && !inner.includes(quote) && !/-(?:e|ec|en|enc|encodedcommand)\b/i.test(psWrapM[1] || '')) {
+      return inner
+    }
+  }
+  return null
+}
 function splitTopLevelStatements(text) {
   const stmts = []
   let cur = ''
@@ -415,14 +498,18 @@ function validatePositiveSafeCommand(base, tokens, { hasPipe = false } = {}) {
   }
 
   if (DIR_INFO_COMMANDS.has(base)) {
+    let prevFlag = ''
     for (const t of tokens) {
       if (t.kind === 'flag' && !DIR_INFO_FLAGS.has(t.optName)) {
         return { ok: false, verb: base, reason: 'disallowed_dir_info_flag' }
       }
       const value = t.kind === 'flag' ? (t.hasValue ? t.optValue : '') : t.value
-      if (value && !isPlainFilesystemLiteral(value)) {
+      const isAllowedEnum = (prevFlag === '-algorithm' || prevFlag === '-pathtype' || prevFlag === '-erroraction' || prevFlag === '-ea')
+        && DIR_ENUM_OPTION_VALUES.has(String(value || '').toLowerCase())
+      if (value && !isAllowedEnum && !isPlainFilesystemLiteral(value)) {
         return { ok: false, verb: base, reason: 'non_filesystem_argument' }
       }
+      prevFlag = t.kind === 'flag' ? (t.hasValue ? '' : t.optName) : ''
     }
     return { ok: true, verb: base }
   }
@@ -559,18 +646,26 @@ export function inspectUnverifiableDynamicCommand(command) {
     return { nonLiteral: true, verb: 'shell_subexpr', reason: 'command_substitution' }
   }
 
+  // Unwrap strictly static read-only `cmd /c ...` or `powershell/pwsh -NoProfile -Command "..."` wrappers
+  const unwrapped = unwrapSafeStaticShellWrapper(raw)
+  if (unwrapped) {
+    return inspectUnverifiableDynamicCommand(unwrapped)
+  }
+
   const stmts = splitTopLevelStatements(raw)
   for (const stmt of stmts) {
     const stages = splitTopLevelPipesOnly(stmt)
     const hasPipe = stages.length > 1
     if (hasPipe) {
       for (let idx = 1; idx < stages.length; idx += 1) {
-        if (PIPE_ENUM_OR_EXPR_RE.test(stages[idx - 1])) {
+        if (PIPE_ENUM_OR_EXPR_RE.test(stages[idx - 1]) && !validateSafePsDisplayPipeStage(stages[idx])) {
           return { nonLiteral: true, verb: 'pipeline', reason: 'dynamic_or_enumerated_pipeline' }
         }
       }
     }
-    for (const stage of stages) {
+    for (let idx = 0; idx < stages.length; idx += 1) {
+      const stage = stages[idx]
+      if (hasPipe && idx >= 1 && validateSafePsDisplayPipeStage(stage)) continue
       const verdict = isProvablyStaticSafeStage(stage, { hasPipe })
       if (!verdict.ok) {
         return { nonLiteral: true, verb: verdict.verb, reason: verdict.reason }
@@ -942,6 +1037,33 @@ export function extractInlineScriptPayloads(command) {
     hasInlineExec,
     hasInlineSubprocess,
   }
+}
+
+export function isHighRiskDynamicShellCommand(command) {
+  const raw = String(command || '').normalize('NFKC').trim()
+  if (!raw) return false
+  // 1) PowerShell encoded / obfuscated dynamic execution
+  if (decodeEncodedPowerShell(raw)) return true
+  if (/(?:^|\s)[-/](?:e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)(?:\s+|:\s*)[A-Za-z0-9+/=]{8,}/i.test(raw)) return true
+  if (/\b(?:Invoke-Expression|iex)\b/i.test(raw)) return true
+  if (/FromBase64String/i.test(raw)) return true
+  if (/\[char\]\s*(?:0x[0-9a-f]+|\d+)/i.test(raw)) return true
+  if (/(?:['"][^'"]{0,20}['"]\s*,\s*){2,}['"][^'"]{0,20}['"]\s*-join\b/i.test(raw)) return true
+  if (/-join\s*\(/i.test(raw)) return true
+  // 2) Remote download piped straight into interpreter / shell execution
+  if (/\b(?:curl|wget|irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[\s\S]*\|[\s\S]*\b(?:sh|bash|zsh|pwsh|powershell|iex|Invoke-Expression|python3?|node)\b/i.test(raw)) return true
+  // 3) Sensitive env var probing or full environment dump
+  if (/\$env:[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS|PWD|CRED|AUTH|COOKIE|OPENAI|ANTHROPIC|DEEPSEEK|GEMINI|AWS|GITHUB)/i.test(raw)) return true
+  if (/\b(?:Get-ChildItem|gci|ls|dir)\s+env:/i.test(raw)) return true
+  if (/(?:^|[;|&]\s*)(?:printenv|env|set)\s*(?:[;|&]|$)/i.test(raw)) return true
+  // 4) Enumerate-then-bulk-read pipelines
+  if (/\b(?:Get-ChildItem|gci|find)\b[\s\S]*\|[\s\S]*\b(?:Get-Content|gc|cat|type|xargs\s+(?:cat|head|tail))\b/i.test(raw)) return true
+  if (/\bfind\b[\s\S]*-exec\s+(?:cat|head|tail)\b/i.test(raw)) return true
+  // 5) Irreversible external package / release publishing
+  if (/\b(?:npm|pnpm|yarn|cargo)\s+publish\b/i.test(raw)) return true
+  if (/\btwine\s+upload\b/i.test(raw)) return true
+  if (/\bgh\s+release\s+create\b/i.test(raw)) return true
+  return false
 }
 
 export function analyzeCommand(command) {

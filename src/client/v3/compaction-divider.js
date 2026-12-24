@@ -12,7 +12,7 @@
 import { React, h } from '../react-runtime.js'
 import { API } from '../constants.js'
 import { bi } from '../i18n.js'
-import { useStore, isSubagentSessionId } from '../store.js'
+import { useStoreSelector, isSubagentSessionId } from '../store.js'
 import { expandLightThemeSelectors, ensureHeadStyleTag } from '../styles/theme.js'
 import { CuiMarkdownBody } from './markdown.js'
 
@@ -1221,7 +1221,10 @@ function renderCompactionProgressDivider({ status, error, chiefActive }) {
 }
 
 export function ChiefCompactionNodeView(props = {}) {
-  const storeView = useStore()
+  const storeView = useStoreSelector(s => ({
+    sessionId: s.sessionId,
+    chiefMeta: s.chiefMeta,
+  }))
   const sessionKey = cuiCmpResolveEffectiveSessionId(props, storeView)
   const chiefActive = useCuiCmpChiefActive(props, storeView)
   const compaction = (props && props.node && props.node.data && typeof props.node.data === 'object')
@@ -1246,7 +1249,10 @@ export function ChiefCompactionNodeView(props = {}) {
 }
 
 export function ChiefManualCompactionNodeView(props = {}) {
-  const storeView = useStore()
+  const storeView = useStoreSelector(s => ({
+    sessionId: s.sessionId,
+    chiefMeta: s.chiefMeta,
+  }))
   const sessionKey = cuiCmpResolveEffectiveSessionId(props, storeView)
   const chiefActive = useCuiCmpChiefActive(props, storeView)
   const data = (props && props.node && props.node.data && typeof props.node.data === 'object')

@@ -404,6 +404,7 @@ export async function executeChiefArchiveInjectionOp(deps, rootId, opItem = {}, 
       mode: 'steer',
       envelopeKind: 'execution_request',
       recordBoardLog: true,
+      enforceExternalHarnessSetting: true,
     })
     mutateArchive({ op: 'markDeliveredToLead', vaultScope: scope, rootSessionId: logicalSid, id: hitId }, targetOpt)
     return {
@@ -1123,6 +1124,9 @@ export async function handleLeadDirectRequestToChief(deps, {
         id: nextId('chat'),
         role: 'chief',
         kind: 'receipt',
+        internalChannel: 'lead_chief',
+        fromRole: fromLabel || 'lead',
+        toRole: 'chief',
         text: [
           `- 【📨 收到主对话直传请求（当前 ${CHIEF_PERMISSION_META[permissionMode]?.level || permissionMode}）】来自 ${fromLabel}${subject ? ` · ${subject}` : ''}`,
           `- 【请求摘要】${clamp(cleanBody, 220)}`,
@@ -1199,6 +1203,9 @@ export async function handleLeadDirectRequestToChief(deps, {
         id: nextId('chat'),
         role: 'chief',
         kind: 'receipt',
+        internalChannel: 'lead_chief',
+        fromRole: fromLabel || 'lead',
+        toRole: 'chief',
         text: [
           `- 【📨 收到主对话直传请求（L2 · 参谋逐项授权）】来自 ${fromLabel}${subject ? ` · ${subject}` : ''}`,
           `- 【请求摘要】${clamp(cleanBody, 220)}`,
@@ -1251,17 +1258,34 @@ export async function handleLeadDirectRequestToChief(deps, {
         }
         pausedIntervention = true
       }
+      const cleanEscReply = stripModelControlMarkup(stripToolCallMarkup(replyTxt || '')).trim()
+      const cleanEscFallback = stripModelControlMarkup(stripToolCallMarkup(cleanBody || '')).trim()
+      const blockerDetail = clamp(cleanEscReply || cleanEscFallback || '', 320)
       ws.runtimeGuard.circuitBroken = true
-      ws.runtimeGuard.circuitReason = '主对话已上报外部硬阻塞并转呈用户拍板，强介入已自动暂停'
+      ws.runtimeGuard.circuitKind = 'blocker'
+      ws.runtimeGuard.circuitReason = '需要你确认或补充条件后再继续推进'
+      ws.runtimeGuard.circuitDetail = blockerDetail
       ws.runtimeGuard.interventionTurns = 0
       ws.runtimeGuard.unchangedCount = 0
+      if (!cleanEscReply && blockerDetail) {
+        const rws = ensureMissionWorkspace(s, rootId)
+        rws.chat.push({
+          id: nextId('chat'),
+          role: 'chief',
+          kind: 'qa',
+          text: `已先停下，等待你确认后再继续：\n${blockerDetail}`,
+          actions: [],
+          at: Date.now(),
+        })
+        if (rws.chat.length > CHAT_CAP) rws.chat = rws.chat.slice(-CHAT_CAP)
+      }
       pushAuditToWs(ws, {
         mode: permissionMode,
         stage: 'safety_guard',
         decision: 'escalated_to_user',
         operation: '硬阻塞升级用户拍板（停止回弹主对话）',
         target: 'user',
-        reason: clamp(replyTxt || cleanBody, 160),
+        reason: clamp(cleanEscReply || cleanEscFallback, 160),
         outcome: 'paused',
         by: 'chief',
       })
@@ -1269,7 +1293,7 @@ export async function handleLeadDirectRequestToChief(deps, {
         kind: 'blocker_halt',
         level: 'warn',
         title: '主对话上报硬阻塞 · 请您拍板',
-        body: clamp(replyTxt || cleanBody, 240),
+        body: clamp(cleanEscReply || cleanEscFallback, 240),
         dedupeKey: `esc:${rootId}:${Math.floor(Date.now() / 15_000)}`,
         at: Date.now(),
       })

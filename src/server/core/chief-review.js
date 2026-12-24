@@ -7,7 +7,7 @@
 
 import crypto from 'node:crypto'
 import { loadArchiveStore } from '../memory/archives.js'
-import { normalizePermissionMode, permissionRank } from '../chief-executor.js'
+import { normalizePermissionMode, permissionRank, stripToolCallMarkup } from '../chief-executor.js'
 import { detectPrematurePromiseText, isWaitingExternalInputText } from '../board/idle-guard.js'
 import { normalizeChatterMode } from './state-schema.js'
 import {
@@ -37,6 +37,7 @@ import {
   updateChiefActiveWork,
   endChiefActiveWork,
   pushAlertEventToWs,
+  stripModelControlMarkup,
 } from './chief-state.js'
 import { collectFieldSnapshot } from '../extensions/host-teams-bridge.js'
 import { scrubExternalMemoryText } from './state-schema.js'
@@ -160,7 +161,10 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     ? deps.boardForSession(deps.boardFileFor(rootId))
     : null
   const isGoalMode = Boolean(board && board.mode === 'goal')
-  const smartCoManaged = Boolean(tactical.smartCompact)
+  const hasAckBefore = hasValidChiefRiskAck(wsBefore)
+  const permModeBefore = normalizePermissionMode(effCfgBefore.permissionMode, { requireAck: true, hasChiefRiskAck: hasAckBefore })
+  const canExecuteSmartCompact = permModeBefore === 'strategist' || permModeBefore === 'chief'
+  const smartCoManaged = Boolean(tactical.smartCompact && canExecuteSmartCompact)
   const hasHighPriority = hasAbnormal || isGoalMode || interventionChannel || tactical.redlineSentinel || tactical.strictVerify || compactChannel
 
   // Always check pre-compaction pipeline first when autoCompact/smartCompact/pendingSmartCompact is active
@@ -684,7 +688,7 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     }
 
     if (chatterModeNow === 'chatty' && !(hazardInfo && hazardInfo.triggered) && !(tactical.intervention && isExternalHardBlocker)) {
-      const cleanChatter = cleanMultiline(String(parsed.chatterReply || ''), 360)
+      const cleanChatter = cleanMultiline(stripModelControlMarkup(stripToolCallMarkup(String(parsed.chatterReply || ''))), 360)
       const lastChatter = [...rws.chat].reverse().find(c => c && c.kind === 'chatter')
       if (cleanChatter && (!lastChatter || lastChatter.text !== cleanChatter)) {
         rws.chat.push({
@@ -726,9 +730,13 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
         objective: clamp((board && board.objective) || '', 300),
         at: Date.now(),
       }
+      const cleanHazReason = cleanMultiline(stripModelControlMarkup(stripToolCallMarkup(hazardAlertCreated.reason || '')), 360) || hazardAlertCreated.reason
+      hazardAlertCreated.reason = cleanHazReason
       ws.runtimeGuard.hazardAlert = hazardAlertCreated
       ws.runtimeGuard.circuitBroken = true
-      ws.runtimeGuard.circuitReason = hazardAlertCreated.reason
+      ws.runtimeGuard.circuitKind = 'hazard'
+      ws.runtimeGuard.circuitReason = cleanHazReason
+      ws.runtimeGuard.circuitDetail = cleanHazReason
       ws.runtimeGuard.interventionTurns = 0
       ws.runtimeGuard.unchangedCount = 0
       interventionMessage = ''
@@ -752,10 +760,12 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
     } else if (tactical.intervention && isExternalHardBlocker) {
       blockerPaused = true
       blockerPauseReason = cleanMultiline(
-        parsed.goalMissing
-        || cursorBlockedText
-        || (unmetMustDo.length ? '外部硬阻塞待用户拍板：' + unmetMustDo.join('；') : '')
-        || '任务处于外部硬阻塞状态，需用户提供凭证、权限或拍板后再继续。',
+        stripModelControlMarkup(stripToolCallMarkup(
+          parsed.goalMissing
+          || cursorBlockedText
+          || (unmetMustDo.length ? '外部硬阻塞待用户拍板：' + unmetMustDo.join('；') : '')
+          || '任务处于外部硬阻塞状态，需用户提供凭证、权限或拍板后再继续。',
+        )),
         420,
       )
       if (!ws.config || typeof ws.config !== 'object') ws.config = resolveWorkspaceConfig(s, rootId)
@@ -770,7 +780,9 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
         }
       }
       ws.runtimeGuard.circuitBroken = true
-      ws.runtimeGuard.circuitReason = blockerPauseReason
+      ws.runtimeGuard.circuitKind = 'blocker'
+      ws.runtimeGuard.circuitReason = '需要你确认或补充条件后再继续推进'
+      ws.runtimeGuard.circuitDetail = clamp(blockerPauseReason || '', 360)
       ws.runtimeGuard.interventionTurns = 0
       ws.runtimeGuard.unchangedCount = 0
       interventionMessage = ''
@@ -860,7 +872,9 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
             }
           }
           ws.runtimeGuard.circuitBroken = true
+          ws.runtimeGuard.circuitKind = 'circuit'
           ws.runtimeGuard.circuitReason = circuitReason
+          ws.runtimeGuard.circuitDetail = clamp(circuitReason || '', 360)
           ws.runtimeGuard.interventionTurns = 0
           ws.runtimeGuard.unchangedCount = 0
           rws.chat.push({
@@ -877,6 +891,8 @@ export async function runTurnReview(deps, { agent, sessionId, turn, force = fals
           ws.runtimeGuard.interventionTurns = nextTurns
           ws.runtimeGuard.circuitBroken = false
           ws.runtimeGuard.circuitReason = ''
+          ws.runtimeGuard.circuitKind = ''
+          ws.runtimeGuard.circuitDetail = ''
           const cleanBody = cleanMultiline(candidateIntervention, tactical.conciseBrief ? 420 : 1200)
 
           if (permRankNow === 0) {
@@ -1074,9 +1090,11 @@ export async function checkAndStopIdleAutoPilot(deps, sessionId, opts = {}) {
   if (reviewTimers.has(rootId)) {
     return { ok: true, stopped: false, reason: 'review-pending' }
   }
-  // Condition 3: 0 pending approvals / elevations
-  const hasPendingApr = Array.isArray(wsBefore.pendingApprovals) && wsBefore.pendingApprovals.some(a => a && a.status === 'pending')
-  if (hasPendingApr || wsBefore.pendingElevation) {
+  // Condition 3: 0 pending approvals / elevations (after expiring stale entries)
+  const nowAprCheck = Date.now()
+  const hasPendingApr = Array.isArray(wsBefore.pendingApprovals) && wsBefore.pendingApprovals.some(a => a && a.status === 'pending' && !(Number(a.expiresAt) > 0 && nowAprCheck > Number(a.expiresAt)))
+  const hasPendingElev = Boolean(wsBefore.pendingElevation && wsBefore.pendingElevation.status === 'pending' && !(Number(wsBefore.pendingElevation.expiresAt) > 0 && nowAprCheck > Number(wsBefore.pendingElevation.expiresAt)))
+  if (hasPendingApr || hasPendingElev) {
     return { ok: true, stopped: false, reason: 'pending-approvals' }
   }
   // Condition 4: 0 non-expired pending / delivered inquiries

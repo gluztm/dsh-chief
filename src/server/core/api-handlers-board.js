@@ -17,6 +17,7 @@ import { resolveProjectKey, getArchiveMeta, getThreeTierArchiveCounts } from '..
 import { evaluateColdResumeStateSync } from '../extensions/hygiene-cold-compact.js'
 import { computeSubagentRetirementStatus } from '../extensions/hygiene-subagent-retire.js'
 import { DEFAULT_CHIEF_PERMISSION_MODE, HUMAN_BOUNDS_CONFIRM_TOKEN, listGuardWalls } from '../chief-executor.js'
+import { isInternalChannelConclusionText, sanitizeRuntimeGuardForView, resolveEffectiveRunMode } from './chief-view.js'
 import {
   BACKEND_BUILD,
   emptyBoard,
@@ -127,26 +128,68 @@ export async function handleSnapshot(ctx, req, res) {
     const rawLiveAct = (ctx.deps && ctx.deps.hostState && ctx.deps.hostState.liveToolActivity instanceof Map && rootSid)
       ? ctx.deps.hostState.liveToolActivity.get(rootSid)
       : null
+    const liveActStale = Boolean(
+      rawLiveAct
+      && rawLiveAct.running
+      && !rawLiveAct.leadRunning
+      && !(Array.isArray(subagents) && subagents.some(a => a && a.status === 'running'))
+      && (Date.now() - (Number(rawLiveAct.updatedAt) || 0) > 120_000),
+    )
     const liveToolActivity = rawLiveAct
       ? {
-          running: Boolean(rawLiveAct.running),
+          running: Boolean(rawLiveAct.running) && !liveActStale,
           toolCalls: Number(rawLiveAct.toolCalls) || 0,
           editedFilesCount: Array.isArray(rawLiveAct.editedFiles) ? rawLiveAct.editedFiles.length : 0,
           recentFiles: Array.isArray(rawLiveAct.editedFiles) ? rawLiveAct.editedFiles.slice(-3) : [],
+          leadRunning: Boolean(rawLiveAct.leadRunning),
+          leadDispatchAt: Number(rawLiveAct.leadDispatchAt) || 0,
           lastTool: String(rawLiveAct.lastTool || ''),
           lastTarget: String(rawLiveAct.lastTarget || ''),
           lastCommand: String(rawLiveAct.lastCommand || ''),
           lastResultOk: rawLiveAct.lastResultOk !== false,
+          startedAt: Number(rawLiveAct.turnStartedAt) || 0,
           updatedAt: Number(rawLiveAct.updatedAt) || 0,
           endedAt: Number(rawLiveAct.endedAt) || 0,
+          phases: Array.isArray(rawLiveAct.phases)
+            ? rawLiveAct.phases.slice(-6).map(p => ({
+                key: String(p?.key || ''),
+                startedAt: Number(p?.startedAt) || 0,
+                updatedAt: Number(p?.updatedAt) || 0,
+                endedAt: Number(p?.endedAt) || 0,
+                segStart: Number(p?.segStart) || 0,
+                ms: Number(p?.ms) || 0,
+                count: Number(p?.count) || 0,
+                lastTarget: String(p?.lastTarget || '').slice(0, 36),
+              }))
+            : [],
         }
+      : null
+    const nowSnap = Date.now()
+    const snapTeamTasks = sessionId ? fetchTeamTasks(runtime, { id: sessionId }) : undefined
+    const snapPendingApprovalsCount = ((rootWs && Array.isArray(rootWs.pendingApprovals)) ? rootWs.pendingApprovals : [])
+      .filter(a => a && a.status === 'pending' && !(Number(a.expiresAt) > 0 && nowSnap > Number(a.expiresAt))).length
+    const snapHasPendingElevation = Boolean(
+      rootWs
+      && rootWs.pendingElevation
+      && rootWs.pendingElevation.status === 'pending'
+      && !(Number(rootWs.pendingElevation.expiresAt) > 0 && nowSnap > Number(rootWs.pendingElevation.expiresAt)),
+    )
+    const snapActiveWork = getChiefActiveWork(rootSid)
+    const snapTasks = Array.isArray(board && board.tasks) ? board.tasks.filter(Boolean) : []
+    const snapAllDone = snapTasks.length > 0 && snapTasks.every(t => t.status === 'done')
+    const snapHasDoing = snapTasks.some(t => t.status === 'doing')
+    const snapBusy = Boolean((liveToolActivity && liveToolActivity.running) || (snapActiveWork && snapActiveWork.id) || snapHasDoing)
+    const rawSavedConc = (rootWs && rootWs.lastConclusion && rootWs.lastConclusion.summary
+      && !isInternalChannelConclusionText(rootWs.lastConclusion.summary)
+      && !isInternalChannelConclusionText(rootWs.lastConclusion.headline))
+      ? rootWs.lastConclusion
       : null
     sendJson(res, 200, {
       ok: true,
       board,
       subagents,
       agentIdentity,
-      teamTasks: sessionId ? fetchTeamTasks(runtime, { id: sessionId }) : undefined,
+      teamTasks: snapTeamTasks,
       boundaries: boundaries(runtime, sessionId),
       hostCompat,
       chiefMeta: {
@@ -162,6 +205,7 @@ export async function handleSnapshot(ctx, req, res) {
               board,
               hostJobs: (ctx.deps?.hostState?.hostJobsMonitor?.listJobs?.(rootSid)) || [],
               subagents: Array.isArray(subagents) ? subagents : [],
+              hostTeamSummary: { teamTasks: Array.isArray(snapTeamTasks) ? snapTeamTasks : [] },
               config: effCfg,
               stopped: Boolean(effCfg.stopped || effCfg.paceMode === 'stopped'),
               presenceDnd: Boolean(effCfg.extensions && effCfg.extensions.presenceDnd),
@@ -173,17 +217,17 @@ export async function handleSnapshot(ctx, req, res) {
         externalMemory: extMemoryRedacted,
         externalMemoryStatus: extMemoryStatus,
         paceMode: effCfg.paceMode || 'manual',
-        runMode: effCfg.runMode || 'off',
-        managedIdleTimeoutMs: effCfg.managedIdleTimeoutMs || 15 * 60 * 1000,
+        runMode: resolveEffectiveRunMode(effCfg),
+        managedIdleTimeoutMs: effCfg.managedIdleTimeoutMs || (60 * 60 * 1000),
         notifyEnabled: effCfg.notifyEnabled !== false,
         notifySound: Boolean(effCfg.notifySound),
         tts: redactTtsConfigForUi(effCfg.tts),
         stt: redactSttConfigForUi(effCfg.stt),
         uiLang: effCfg.uiLang || 'auto',
-        managedBudgetMaxCalls: effCfg.managedBudgetMaxCalls ?? 30,
-        managedBudgetMaxTokens: effCfg.managedBudgetMaxTokens ?? 300000,
+        managedBudgetMaxCalls: effCfg.managedBudgetMaxCalls ?? 0,
+        managedBudgetMaxTokens: effCfg.managedBudgetMaxTokens ?? 0,
         llmLedgerSummary: summarizeLlmLedger(rootWs && rootWs.llmLedger, effCfg),
-        alertEvents: ((rootWs && Array.isArray(rootWs.alertEvents)) ? rootWs.alertEvents : []).slice(-10),
+        alertEvents: ((rootWs && Array.isArray(rootWs.alertEvents)) ? rootWs.alertEvents : []).slice(-12),
         thinkingEffort: effCfg.thinkingEffort || 'auto',
         teamEffortMode: effCfg.teamEffortMode || 'auto',
         lockedModelEfforts: effCfg.lockedModelEfforts || {},
@@ -192,12 +236,13 @@ export async function handleSnapshot(ctx, req, res) {
         capabilities: effCfg.capabilities || {},
         policyPluginsCount: Array.isArray(effCfg.policyPlugins) ? effCfg.policyPlugins.length : 0,
         chiefRiskAcknowledged: Boolean(effCfg.chiefRiskVerified),
-        pendingApprovalsCount: ((rootWs && Array.isArray(rootWs.pendingApprovals)) ? rootWs.pendingApprovals : []).filter(a => a && a.status === 'pending').length,
-        hasPendingElevation: Boolean(rootWs && rootWs.pendingElevation && rootWs.pendingElevation.status === 'pending'),
+        chiefRiskVerified: Boolean(effCfg.chiefRiskVerified),
+        pendingApprovalsCount: snapPendingApprovalsCount,
+        hasPendingElevation: snapHasPendingElevation,
         auditLog: ((rootWs && Array.isArray(rootWs.auditLog)) ? rootWs.auditLog : []).slice(-50).reverse(),
         autoPilot: Boolean(effCfg.autoPilot),
         tacticalModes,
-        runtimeGuard: (rootWs && rootWs.runtimeGuard) || {},
+        runtimeGuard: sanitizeRuntimeGuardForView(rootWs && rootWs.runtimeGuard, snapTasks),
         flippedCount: flippedIds.length,
         modelRef: pinnedModelRef,
         followModelRef,
@@ -206,8 +251,9 @@ export async function handleSnapshot(ctx, req, res) {
         factsCount,
         mailboxCount,
         linkedPeersCount: Math.max(0, cluster.length - 1),
-        activeWork: getChiefActiveWork(rootSid),
+        activeWork: snapActiveWork,
         liveToolActivity,
+        conclusionSummary: (snapBusy && !snapAllDone) ? null : rawSavedConc,
         contextUsage,
         coldResume,
         archivedSubagents: retireInfo.archivedSubagents,
@@ -258,8 +304,21 @@ export async function handleDigest(ctx, req, res) {
           lastTarget: String(rawLiveAct.lastTarget || ''),
           lastCommand: String(rawLiveAct.lastCommand || ''),
           lastResultOk: rawLiveAct.lastResultOk !== false,
+          startedAt: Number(rawLiveAct.turnStartedAt) || 0,
           updatedAt: Number(rawLiveAct.updatedAt) || 0,
           endedAt: Number(rawLiveAct.endedAt) || 0,
+          phases: Array.isArray(rawLiveAct.phases)
+            ? rawLiveAct.phases.slice(-6).map(p => ({
+                key: String(p?.key || ''),
+                startedAt: Number(p?.startedAt) || 0,
+                updatedAt: Number(p?.updatedAt) || 0,
+                endedAt: Number(p?.endedAt) || 0,
+                segStart: Number(p?.segStart) || 0,
+                ms: Number(p?.ms) || 0,
+                count: Number(p?.count) || 0,
+                lastTarget: String(p?.lastTarget || '').slice(0, 36),
+              }))
+            : [],
         }
       : null
     sendJson(res, 200, {

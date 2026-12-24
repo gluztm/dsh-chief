@@ -18,9 +18,16 @@ const shellTool = /^(?:bash|shell|exec|command|terminal|run_command|run_check|po
 const verifyFileRe = /(?:^|\/)(?:verify[^/]*|[^/]*\.(?:test|spec)|[^/]*-gate)\.(?:m?js|cjs|ts|tsx|jsx|py|sh|ps1)$/i
 const verifyDirRe = /(?:^|\/)(?:tests?|__tests__|specs?)\/(?:.+\/)?[^/]+\.(?:m?js|cjs|ts|tsx|jsx|py|sh|ps1)$/i
 
+const TEMP_SCRATCH_FILE_RE = /(?:^|\/)(?:\.tmp|\.work|\.cache|tmp|temp)\//i
+
+function isTempScratchFile(relPath) {
+  const norm = String(relPath || '').replaceAll('\\', '/').trim()
+  return Boolean(norm && TEMP_SCRATCH_FILE_RE.test(norm))
+}
+
 function isVerifyOrTestFile(relPath) {
   const norm = String(relPath || '').replaceAll('\\', '/').trim()
-  if (!norm) return false
+  if (!norm || isTempScratchFile(norm)) return false
   return verifyFileRe.test(norm) || verifyDirRe.test(norm)
 }
 
@@ -893,7 +900,15 @@ export function createTurnReceipts(deps) {
     const rows = read(ref.mid)
     const genTurns = rows.filter(r => r.type === 'turn' && r.ref.sid === sid && r.ref.generation === ref.generation)
     const latest = genTurns[genTurns.length - 1]
-    const recentTestMutations = genTurns.slice(-5).flatMap(r => Array.isArray(r.testMutations) ? r.testMutations : []).slice(-40)
+    const revisedReceiptIds = new Set(rows.filter(r => r && r.type === 'revision' && r.receiptId).map(r => r.receiptId))
+    const recentTestMutations = genTurns.slice(-5)
+      .filter(r => !revisedReceiptIds.has(r.id))
+      .flatMap(r => Array.isArray(r.testMutations) ? r.testMutations : [])
+      .filter(m => m && !isTempScratchFile(m.file))
+      .slice(-40)
+    const latestFilteredMutations = (latest && !revisedReceiptIds.has(latest.id) && Array.isArray(latest.testMutations))
+      ? latest.testMutations.filter(m => m && !isTempScratchFile(m.file))
+      : []
     const { workflowReviews, workflowGate } = reviewSnapshot(rows, ref)
     const pendingList = pending(rows).filter(r => valid(r.owner))
     const q = pendingList[0]
@@ -918,9 +933,16 @@ export function createTurnReceipts(deps) {
       peerStatus: ['failed', 'stale', 'unknown', 'passed'].find(s => peers.some(r => r.status === s)),
       latest: latest && { id: latest.id, at: latest.at, status: status(latest), touched: latest.touched,
         written: latest.written, checks: latest.checks, reason: latest.reason, truncated: latest.truncated,
-        testMutated: Boolean(latest.testMutated),
-        testMutations: Array.isArray(latest.testMutations) ? latest.testMutations : [],
+        revisionSent: revisedReceiptIds.has(latest.id),
+        testMutated: Boolean(latest.testMutated) && !revisedReceiptIds.has(latest.id) && latestFilteredMutations.length > 0,
+        testMutations: latestFilteredMutations,
         recentTestMutations },
+      recent: genTurns.slice(-8).reverse().map(t => ({
+        id: t.id,
+        at: t.at,
+        written: Array.isArray(t.written) ? t.written : [],
+        touched: Array.isArray(t.touched) ? t.touched : [],
+      })),
       ...(workflowReviews.length > 0 ? { workflowReviews, workflowGate } : {}),
       attentionBill,
       pendingCount: pendingList.length,

@@ -1040,19 +1040,18 @@ export const CSS_CHIEF = `
     gap: 6px;
     font-size: 11px;
     font-weight: 600;
-    color: #34d399;
+    --status-color: var(--cui-green);
+    color: color-mix(in srgb, var(--status-color) 58%, var(--cui-text));
     padding: 3px 9px;
     border-radius: 999px;
     corner-shape: round;
-    background: rgba(16, 185, 129, 0.11);
-    border: 1px solid rgba(16, 185, 129, 0.30);
+    background: color-mix(in srgb, var(--status-color) 11%, transparent);
+    border: 1px solid color-mix(in srgb, var(--status-color) 30%, transparent);
     max-width: 100%;
     min-width: 0;
   }
   .dnb-bubble-status[data-locked="1"] {
-    color: #fcd34d;
-    background: rgba(245, 158, 11, 0.14);
-    border-color: rgba(245, 158, 11, 0.44);
+    --status-color: var(--cui-amber);
   }
   .dnb-bubble-status-dot {
     width: 6.5px;
@@ -1063,15 +1062,15 @@ export const CSS_CHIEF = `
     flex-shrink: 0;
   }
   .dnb-bubble-estop-btn {
-    border-color: rgba(239, 68, 68, 0.52) !important;
-    background: rgba(239, 68, 68, 0.14) !important;
-    color: #fca5a5 !important;
-    font-weight: 700 !important;
+    border-color: color-mix(in srgb, var(--cui-red) 52%, transparent) !important;
+    background: color-mix(in srgb, var(--cui-red) 14%, transparent) !important;
+    color: color-mix(in srgb, var(--cui-red) 66%, var(--cui-text)) !important;
+    font-weight: 500 !important;
   }
   .dnb-bubble-estop-btn[data-confirm="1"] {
-    background: rgba(239, 68, 68, 0.28) !important;
-    border-color: #ef4444 !important;
-    color: #fee2e2 !important;
+    background: color-mix(in srgb, var(--cui-red) 28%, transparent) !important;
+    border-color: var(--cui-red) !important;
+    color: color-mix(in srgb, var(--cui-red) 66%, var(--cui-text)) !important;
   }
 
 `

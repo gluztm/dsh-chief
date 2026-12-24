@@ -13,7 +13,7 @@ import { bi } from '../i18n.js'
 import {
   store,
   patch,
-  useStore,
+  useStoreSelector,
   isSubagentSessionId,
   focusObjectiveInPyramid,
   quoteTaskForSteer,
@@ -184,7 +184,7 @@ const CUI_BLOCKER_DOCK_CSS = `
   top: 0;
   height: 1.5px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #4C8DF6, #9B72CB, #D96570, #F2B84B);
+  background: linear-gradient(90deg, #4285F4, #EA4335, #FBBC05, #34A853);
   opacity: 0.68;
   pointer-events: none;
 }
@@ -696,7 +696,7 @@ function cuiBlockerRunPrimary(item, opts = {}) {
     ensureChiefVisibleForAction()
   }
   if (item.kind === 'circuit_broken') {
-    patch({ settingsOpen: false, themeOpen: false, tab: 'chief', tacticalMenuOpen: true })
+    patch({ settingsOpen: false, tab: 'chief', tacticalMenuOpen: true })
     return
   }
   if (item.kind === 'approval') {
@@ -705,7 +705,6 @@ function cuiBlockerRunPrimary(item, opts = {}) {
     if (first && first.id) delete nextDismissed[first.id]
     patch({
       settingsOpen: false,
-      themeOpen: false,
       dismissedApprovalIds: nextDismissed,
       openApprovalModalId: (first && first.id) || '',
     })
@@ -717,7 +716,6 @@ function cuiBlockerRunPrimary(item, opts = {}) {
     if (elev && elev.id) delete nextDismissed[elev.id]
     patch({
       settingsOpen: false,
-      themeOpen: false,
       dismissedElevationIds: nextDismissed,
       elevationAgreed: false,
       elevationChosenMode: (elev && elev.targetMode) || 'strategist',
@@ -726,9 +724,9 @@ function cuiBlockerRunPrimary(item, opts = {}) {
   }
   if (item.kind === 'goal_approval') {
     if (item.goalApproval && !item.suggestion) {
-      patch({ settingsOpen: false, themeOpen: false, tab: 'tasks' })
+      patch({ settingsOpen: false, tab: 'tasks' })
     } else {
-      patch({ settingsOpen: false, themeOpen: false })
+      patch({ settingsOpen: false })
       cuiBlockerScrollTop()
     }
     return
@@ -737,12 +735,12 @@ function cuiBlockerRunPrimary(item, opts = {}) {
     if (item.task && item.task.id) {
       focusObjectiveInPyramid(item.task.id, { openInspector: true })
     } else {
-      patch({ settingsOpen: false, themeOpen: false, tab: 'tasks' })
+      patch({ settingsOpen: false, tab: 'tasks' })
     }
     return
   }
   if (item.kind === 'suggestion') {
-    patch({ settingsOpen: false, themeOpen: false })
+    patch({ settingsOpen: false })
     cuiBlockerScrollTop()
     return
   }
@@ -762,7 +760,18 @@ function cuiBlockerRunQuote(item, opts = {}) {
  * Host composer dock (`conversation.input.dock`) — zero intrusion when muted/idle/subagent.
  */
 export function HostBlockerDock(props) {
-  const view = useStore()
+  const view = useStoreSelector(s => ({
+    sessionId: s.sessionId,
+    board: s.board,
+    chiefMeta: s.chiefMeta,
+    blockerDockDismissKey: s.blockerDockDismissKey,
+    dismissedApprovalIds: s.dismissedApprovalIds,
+    dismissedElevationIds: s.dismissedElevationIds,
+    openApprovalModalId: s.openApprovalModalId,
+    uiSkin: s.uiSkin,
+    hostGlass: s.hostGlass,
+    customSkin: s.customSkin,
+  }))
   const [expanded, setExpanded] = React.useState(false)
   const [coldBusy, setColdBusy] = React.useState(false)
   const [coldCfgOpen, setColdCfgOpen] = React.useState(false)

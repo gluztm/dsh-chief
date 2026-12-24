@@ -43,7 +43,7 @@ export const CSS_CUI_INTERACTIONS = `
   }
   .dnb-panel.cui-v3-host[data-cui-scale="standard"] .cui-wish-ghost,
   .dnb-panel.cui-v3-host[data-cui-scale="standard"] .dnb-sec-input {
-    font-size: 13px !important;
+    font-size: 13px;
   }
 
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .dnb-view {
@@ -51,25 +51,25 @@ export const CSS_CUI_INTERACTIONS = `
     line-height: 1.64;
   }
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-card-title {
-    font-size: 15px !important;
+    font-size: 15px;
     line-height: 1.44;
   }
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-card-preview {
-    font-size: 13.5px !important;
+    font-size: 13.5px;
     line-height: 1.54;
   }
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-well-body {
-    font-size: 14.25px !important;
+    font-size: 14.25px;
     line-height: 1.74;
   }
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-ed-entry-title {
-    font-size: 16.5px !important;
+    font-size: 16.5px;
   }
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-ed-entry-preview {
-    font-size: 13.5px !important;
+    font-size: 13.5px;
   }
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-ed-quote-body {
-    font-size: 14.5px !important;
+    font-size: 14.5px;
     line-height: 1.82;
   }
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-ed-tab {
@@ -88,7 +88,7 @@ export const CSS_CUI_INTERACTIONS = `
   }
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-wish-ghost,
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .dnb-sec-input {
-    font-size: 14.5px !important;
+    font-size: 14.5px;
   }
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-slim-trigger,
   .dnb-panel.cui-v3-host[data-cui-scale="large"] .cui-cls-composer-prompt,
@@ -186,7 +186,7 @@ export const CSS_CUI_INTERACTIONS = `
   }
   .cui-chatter-pip svg {
     display: block;
-    vertical-align: 0 !important;
+    vertical-align: 0;
   }
   .cui-chatter-pip[data-chatter="silent"] {
     color: var(--cui-faint);

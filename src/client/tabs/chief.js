@@ -1,6 +1,11 @@
 /**
- * Main Panel Tab components — Chief / Assistant Tab facade.
+ * Main Panel Tab components — Chief / Assistant Tab 总控门面（1 总控 + 2 渠道）
+ *
+ *   - 渠道 1：./chief/desk-and-header.js   （认知桌面条、提醒条、编辑元信息）
+ *   - 渠道 2：./chief/overview-sections.js （进展摘要卡）
  */
+import { SimpleConversation } from '../simple/home.js'
+import { accessResults } from '../simple/result-library.js'
 import { React, h } from '../react-runtime.js'
 import { THINKING_EFFORT_OPTIONS } from '../constants.js'
 import { bi } from '../i18n.js'
@@ -47,11 +52,119 @@ import { CuiPageLeadBand } from '../v3/page-chrome.js'
 import { AdvisorTurnTail } from '../v3/advisor-turn-tail.js'
 import { ChiefVoiceController } from './chief-voice-controller.js'
 import { ChiefComposerBar } from './chief-composer.js'
+import {
+  computeChiefTabViewData,
+  renderChiefHostTeamAlertStrip,
+  renderChiefEditorialMeta,
+  renderChiefDeskChips,
+  renderChiefDeskHeadSummary,
+  renderChiefDeskTuneBtn,
+} from './chief/desk-and-header.js'
+import { renderChiefDigestSection } from './chief/overview-sections.js'
+import { CuiExpertPulseHero } from './chief/expert-visuals.js'
+
+const INTERNAL_CHANNEL_TEXT_RE = /(?:^\s*(?:-\s*)?【[^】]*(?:优先问询回执|Advisor\s*只读通道|Chief\+Router\s*通道|收到主对话直传请求|水泡派单|链式接力|L0\s*顾问只读督导巡检|L1\s*助手督导建议|强介入督导|主动取档上桌|梦境漫游|@\S+\s*(?:交卷|异常中断))[^】]*】|^\s*(?:已通过\s*Chief\+Router\s*原路回传问询|看板侧提示该问询已结案))/i
+const LEAKED_TOOL_RECEIPT_RE = /(?:工具\s*#\d+[^\n]*执行回执|"toolCalls"\s*:\s*\[)/i
+
+function stripEmbeddedToolCallsSimple(input) {
+  const s = String(input || '')
+  let out = ''
+  let i = 0
+  while (i < s.length) {
+    const idx = s.indexOf('{', i)
+    if (idx === -1) {
+      out += s.slice(i)
+      break
+    }
+    let depth = 0
+    let inStr = false
+    let esc = false
+    let end = -1
+    for (let j = idx; j < s.length; j += 1) {
+      const ch = s[j]
+      if (inStr) {
+        if (esc) esc = false
+        else if (ch === '\\') esc = true
+        else if (ch === '"') inStr = false
+        continue
+      }
+      if (ch === '"') { inStr = true; continue }
+      if (ch === '{') depth += 1
+      else if (ch === '}') {
+        depth -= 1
+        if (depth === 0) { end = j; break }
+      }
+    }
+    if (end !== -1) {
+      const candidate = s.slice(idx, end + 1)
+      if (/"toolCalls"\s*:\s*\[/i.test(candidate)) {
+        out += s.slice(i, idx)
+        try {
+          const obj = JSON.parse(candidate)
+          const rep = obj && typeof obj.reply === 'string' ? obj.reply.trim() : ''
+          if (rep && !rep.startsWith('{')) out += `\n${rep}\n`
+        } catch {}
+        i = end + 1
+        continue
+      }
+    }
+    out += s.slice(i, idx + 1)
+    i = idx + 1
+  }
+  return out
+}
+
+function stripLeakedToolCallsText(raw) {
+  let s = String(raw || '')
+  if (!LEAKED_TOOL_RECEIPT_RE.test(s)) return s
+  s = s.replace(/```(?:json|js|javascript)?\s*(\{[\s\S]*?"toolCalls"\s*:\s*\[[\s\S]*?\})\s*```/gi, (_, jsonBody) => {
+    try {
+      const obj = JSON.parse(jsonBody)
+      if (obj && typeof obj === 'object' && Array.isArray(obj.toolCalls)) {
+        const rep = typeof obj.reply === 'string' ? obj.reply.trim() : ''
+        return rep && !rep.startsWith('{') ? `\n${rep}\n` : '\n'
+      }
+    } catch {}
+    return '\n'
+  })
+  s = s.replace(/^\s*#{1,4}\s*工具\s*#\d+[^\n]*执行回执[^\n]*$/gim, '')
+  s = s.replace(/^\s*工具\s*#\d+\s+[A-Za-z0-9_.-]+\s+执行回执[^\n]*$/gim, '')
+  s = s.replace(/^\s*##\s*第\s*\d+\s*步实权工具真实执行结果[^\n]*$/gim, '')
+  s = stripEmbeddedToolCallsSimple(s)
+  const trimmed = s.trim()
+  if (/^\s*\{[\s\S]*"toolCalls"\s*:\s*\[[\s\S]*\}\s*$/i.test(trimmed)) {
+    try {
+      const obj = JSON.parse(trimmed)
+      if (obj && typeof obj === 'object' && Array.isArray(obj.toolCalls)) {
+        s = (typeof obj.reply === 'string' && !obj.reply.trim().startsWith('{')) ? obj.reply : ''
+      }
+    } catch {
+      s = ''
+    }
+  }
+  return s.replace(/^\s*#{1,6}\s*$/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+export function isInternalChannelChatItem(item) {
+  if (!item || typeof item !== 'object') return false
+  if (item.role === 'user') return false
+  if (item.kind === 'consult' || item.kind === 'chatter') return true
+  if (item.internalChannel) return true
+  const acts = Array.isArray(item.actions) ? item.actions : []
+  if (acts.some(a => /问询已回执|主对话直传求助|转交\s*@|编队工作中已锁死|解开对应执行锁|L0\s*只读巡检|L1\s*内务自治/.test(String(a || '')))) {
+    return true
+  }
+  const rawTxt = String(item.text || '')
+  if (item.role === 'chief' && LEAKED_TOOL_RECEIPT_RE.test(rawTxt)) {
+    if (!stripLeakedToolCallsText(rawTxt).trim()) return true
+  }
+  return INTERNAL_CHANNEL_TEXT_RE.test(rawTxt)
+}
 
 export function isReceiptChatItem(item) {
   if (!item || typeof item !== 'object') return false
   if (item.kind === 'chatter' || item.kind === 'consult') return false
-  if (item.kind === 'receipt') return true
+  if (item.kind === 'receipt' || item.kind === 'completion') return true
   if (item.kind === 'qa') return false
   if (item.role !== 'chief') return false
   const acts = Array.isArray(item.actions) ? item.actions : []
@@ -59,7 +172,131 @@ export function isReceiptChatItem(item) {
   return /^\s*-?\s*【(?:✅|⛔|⚠️|🛡️|🔐|📋|⚡|已允许|已拒绝|已批准|已执行|统一执行)/.test(String(item.text || ''))
 }
 
-export function ChiefTab({ board, view, themeId = '' }) {
+export function formatSimpleChatText(rawText, receiptEvent = null) {
+  const kind = receiptEvent && typeof receiptEvent === 'object' ? String(receiptEvent.kind || '') : ''
+  if (kind === 'compaction') return bi('已自动整理上下文并保存阶段记录，继续推进更流畅。', 'Context auto-compacted and stage notes saved.')
+  if (kind === 'approval_exec') return bi('已确认并交由后台开始执行。', 'Confirmed — background execution started.')
+  if (kind === 'approval_failed') return bi('该步骤暂未完成，可重试或调整方案。', 'Step did not finish — ready to retry.')
+  if (kind === 'approval_rejected') return bi('已拒绝本次操作。', 'Action declined.')
+  if (kind === 'away_sleep') return bi('离桌托管已按保护规则自动暂停，随时可继续。', 'Away mode paused automatically by safety limits.')
+  const s = String(rawText || '').trim()
+  if (!s) return ''
+  if (/^(?:-\s*)?(?:【[^】]*(?:智选压缩|隔夜冷压)[^】]*】|✦?\s*(?:智选压缩|隔夜冷压)\b)/.test(s)) {
+    return bi('已自动整理上下文并保存阶段记录，继续推进更流畅。', 'Context auto-compacted and stage notes saved.')
+  }
+  if (/^(?:-\s*)?【[^】]*已允许并执行[^】]*】/.test(s)) {
+    return bi('已确认并交由后台开始执行。', 'Confirmed — background execution started.')
+  }
+  if (/^(?:-\s*)?【[^】]*已拒绝本次操作[^】]*】/.test(s)) {
+    return bi('已拒绝本次操作。', 'Action declined.')
+  }
+  if (/^(?:-\s*)?【[^】]*托管自动休眠[^】]*】/.test(s)) {
+    return bi('离桌托管已按保护规则自动暂停，随时可继续。', 'Away mode paused automatically by safety limits.')
+  }
+  if (/^(?:-\s*)?【[^】]*已批准提权[^】]*】/.test(s)) {
+    return bi('已确认执行权限，正在继续推进。', 'Execution permission confirmed — continuing.')
+  }
+  if (/^(?:-\s*)?【[^】]*(?:已申请提权|已发起提权请示)[^】]*】/.test(s)) {
+    return bi('需要你的授权确认，同意后会立即继续。', 'Needs your approval to proceed.')
+  }
+  if (/^(?:-\s*)?【[^】]*(?:主动取档上桌|梦境漫游|强介入督导|一站式战报回执|逐项授权|已完成抢救与上下文压缩|压缩未完成|托管硬预算熔断)[^】]*】/.test(s)) {
+    return bi('已完成一次后台协同整理。', 'Completed a background sync step.')
+  }
+  const cleanedLines = stripLeakedToolCallsText(s)
+    .split(/\r?\n/)
+    .filter(line => !/^\s*(?:-\s*)?【(?:派单未发出\s*·\s*拦截回执|🔐?\s*(?:已申请提权|已发起提权请示)|🔒?\s*权限受限[^】]*|⚠️?\s*主对话通道受阻|🛑?\s*托管硬预算熔断)】/.test(line))
+    .map(line => line
+      .replace(/（relay）/gi, '')
+      .replace(/\(relay\)/gi, '')
+      .replace(/【(?:⚠️?\s*主对话通道受阻|🔒?\s*权限受限[^】]*)】\s*/g, '')
+      .replace(/「(?:L[0-3]|相关位置)\s*·\s*[^」]+」/g, '当前模式'))
+    .join('\n')
+    .replace(/^\s*#{1,6}\s*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return cleanedLines || (LEAKED_TOOL_RECEIPT_RE.test(s) ? '' : s)
+}
+
+const STALE_CONFIRM_FULL_LINE_RE = /^\s*(?:这项任务需要交由主对话动手制作并写入文件[，,]?)?\s*请在弹出的(?:确认窗口中点击「允许本次操作」|权限确认中同意升级)[^\n]*$/
+const STALE_CONFIRM_TAIL_RE = /[，,。；;\s]*请在弹出的(?:确认窗口中点击「允许本次操作」|权限确认中同意升级)[^\n]*$/
+
+export function prepareSimpleTurnReplies({ rawReplies = [], latestInFeed = null, hasLatestHighlight = false } = {}) {
+  const src = Array.isArray(rawReplies) ? rawReplies : []
+  const quietTexts = new Set([
+    bi('已确认并交由后台开始执行。', 'Confirmed — background execution started.'),
+    bi('已确认执行权限，正在继续推进。', 'Execution permission confirmed — continuing.'),
+    bi('已完成一次后台协同整理。', 'Completed a background sync step.'),
+    bi('已自动整理上下文并保存阶段记录，继续推进更流畅。', 'Context auto-compacted and stage notes saved.'),
+  ])
+
+  const filtered = []
+  for (let idx = 0; idx < src.length; idx += 1) {
+    const it = src[idx]
+    if (!it) continue
+    const body = formatSimpleChatText(it.text, it.receiptEvent)
+    if (!/请在弹出的(?:确认窗口中点击|权限确认中同意)/.test(body)) {
+      filtered.push({ reply: it, displayText: body })
+      continue
+    }
+    const hasLaterConfirmed = src.slice(idx + 1).some(later => {
+      const lb = formatSimpleChatText(later?.text, later?.receiptEvent)
+      return /已确认|开始执行|已交由|已交付|已完成/.test(lb)
+    })
+    if (!hasLaterConfirmed) {
+      filtered.push({ reply: it, displayText: body })
+      continue
+    }
+    const stripped = body
+      .split(/\r?\n/)
+      .filter(line => !STALE_CONFIRM_FULL_LINE_RE.test(line))
+      .map(line => line.replace(STALE_CONFIRM_TAIL_RE, '').trim())
+      .filter(Boolean)
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+    if (stripped) {
+      filtered.push({ reply: { ...it, _simpleDisplayText: stripped }, displayText: stripped })
+    }
+  }
+
+  const isQuietEntry = (entry) => Boolean(
+    entry.reply?.role === 'chief'
+    && !entry.reply.delivered
+    && !entry.reply.suggestions?.length
+    && entry.displayText
+    && quietTexts.has(entry.displayText),
+  )
+  const hasSubstantiveChiefReply = filtered.some(entry => entry.reply?.role === 'chief' && entry.displayText && !isQuietEntry(entry))
+  let promoteIndex = -1
+  if (!hasSubstantiveChiefReply) {
+    for (let i = filtered.length - 1; i >= 0; i -= 1) {
+      if (isQuietEntry(filtered[i])) {
+        promoteIndex = i
+        break
+      }
+    }
+  }
+
+  const repliesToShow = []
+  const quietLines = []
+  let firstQuietId = ''
+  for (let i = 0; i < filtered.length; i += 1) {
+    const { reply } = filtered[i]
+    const quiet = isQuietEntry(filtered[i])
+    if (!quiet || i === promoteIndex || (reply === latestInFeed && hasLatestHighlight)) {
+      repliesToShow.push(reply)
+      continue
+    }
+    if (!firstQuietId) firstQuietId = reply.id
+    quietLines.push(filtered[i].displayText)
+  }
+  if (quietLines.length > 0) {
+    repliesToShow.push({ id: firstQuietId || 'quiet-merged', quietLog: quietLines })
+  }
+  return repliesToShow
+}
+
+export function ChiefTab({ board, view, themeId = '', conversation = null }) {
   const resolvedTheme = themeId || cuiThemeFromSkin((view && view.uiSkin) || 'glass')
   const [showHistory, setShowHistory] = React.useState(true)
   const [chatFilter, setChatFilter] = React.useState('all')
@@ -91,263 +328,41 @@ export function ChiefTab({ board, view, themeId = '' }) {
   const hostTeamSummary = sec.hostTeamSummary || null
   const hostTeamAlerts = Array.isArray(hostTeamSummary && hostTeamSummary.alerts) ? hostTeamSummary.alerts : []
   const hostTeamWarnAlerts = hostTeamAlerts.filter(a => a && (a.severity === 'warn' || a.severity === 'error'))
-  const renderHostTeamAlertStrip = () => {
-    if (hostTeamWarnAlerts.length === 0) return null
-    const topAlert = hostTeamWarnAlerts[0]
-    return h(
-      'div',
-      {
-        className: 'cui-host-team-alert',
-        'data-cui-host-team-alert': '1',
-      },
-      h(
-        'div',
-        { className: 'cui-host-team-alert-text' },
-        h('span', null, bi(`需检查 ${hostTeamWarnAlerts.length} 项 · `, `Review ${hostTeamWarnAlerts.length} · `)),
-        h('span', null, topAlert.title || topAlert.detail || ''),
-      ),
-      h(
-        'div',
-        { className: 'cui-host-team-alert-actions' },
-        h('button', {
-          type: 'button',
-          className: 'cui-mini-chip-btn',
-          onClick: () => patch({ tab: 'peers', settingsOpen: false, themeOpen: false }),
-        }, bi('查看协同', 'View activity')),
-      ),
-    )
-  }
 
-  const narrative = sec.narrative || {}
-  const chat = Array.isArray(sec.chat) ? sec.chat : []
-  const notes = (board && Array.isArray(board.notes)) ? board.notes : []
-  const isConciseMode = Boolean(view.chiefMeta && view.chiefMeta.tacticalModes && view.chiefMeta.tacticalModes.conciseBrief)
-  const hasRealBoardProgress = Boolean(
-    (board && String(board.objective || '').trim())
-    || (board && Array.isArray(board.tasks) && board.tasks.length > 0)
-    || (board && Array.isArray(board.plan) && board.plan.length > 0)
-    || (Array.isArray(view.subagents) && view.subagents.some(a => (
-      a
-      && !a.isLead
-      && a.name
-      && a.name !== 'lead'
-      && (view.showInternalProbes || a.status === 'running' || !isInternalProbeName(a.name))
-    )))
-    || (Array.isArray(sec.suggestions) && sec.suggestions.some(s => s && s.status === 'pending')),
-  )
-  const isZeroTokenEmptyPlaceholder = Boolean(
-    narrative.isLiveZeroToken
-    && !narrative.byModel
-    && !narrative.summarizing
-    && !hasRealBoardProgress
-    && chat.length === 0,
-  )
-  const sixGoalRows = isZeroTokenEmptyPlaceholder ? null : parseSixGoalBrief(narrative.text || '')
-  const useSixBriefCards = Boolean(!isZeroTokenEmptyPlaceholder && sixGoalRows && (isConciseMode || sixGoalRows.length >= 4))
-  const blocks = isZeroTokenEmptyPlaceholder ? [] : parseNarrativeBlocks(narrative.text || '')
-
-  const hState = (board && board.handoff) || {}
-  const hMeta = view.handoffMeta || {}
-  const isHandoffPinned = Boolean(hState.pinned || hMeta.pinned)
-  const syncOnDigest = Boolean(hState.syncOnDigest ?? hMeta.syncOnDigest)
-  const exportReport = (copyOnly = false) => {
-    const md = buildSessionReportMarkdown({
-      board,
-      secView: sec,
-      chiefMeta: view.chiefMeta,
-      subagents: view.subagents,
-      guardWalls: view.guardWalls,
-      sessionId: view.sessionId,
-    })
-    if (copyOnly) {
-      copyText(md, bi('📋 复盘报告已复制到剪贴板', '📋 Report copied to clipboard'))
-      return
-    }
-    const dl = downloadSessionReportMarkdown(md, view.sessionId)
-    if (dl && dl.ok) {
-      patch({ notice: bi('📄 已导出复盘报告：', '📄 Exported report: ') + dl.filename })
-    } else {
-      copyText(md, bi('📄 复盘报告已复制到剪贴板', '📋 Report copied to clipboard'))
-    }
-  }
-  const digestStatusText = (narrative.summarizing || view.secRegenerating)
-    ? bi('正在整理最新进展…', 'Updating summary…')
-    : narrative.isLiveZeroToken
-      ? bi('实时状态（不额外耗 Token）', 'Live overview (no extra tokens)')
-      : ((narrative.at ? bi('更新于 ', 'Updated ') + relativeTimeLabel(narrative.at) : (narrative.text?.trim() ? bi('已更新', 'Updated') : bi('暂无进展摘要', 'No progress summary yet.')))
-          + (narrative.hasUnsummarizedChanges ? bi(' · 有新进展', ' · New updates') : ''))
-  const digestPreview = sixGoalRows && sixGoalRows[0]
-    ? clampTitle(sixGoalRows[0].body, 28)
-    : digestStatusText
-  const chiefLedger = sec.llmLedger || (view.chiefMeta && view.chiefMeta.llmLedgerSummary) || null
-  const managedRun = chiefLedger && chiefLedger.managedRun ? chiefLedger.managedRun : null
-  const finalGateReserve = Math.max(1, Number((managedRun && managedRun.finalGateReserve) || (chiefLedger && chiefLedger.budget && chiefLedger.budget.finalGateReserve) || 5))
-  const finalGateRemain = managedRun ? Math.max(0, finalGateReserve - (Number(managedRun.finalGateCalls) || 0)) : finalGateReserve
-  const ledgerTotalCalls = chiefLedger ? (Number(chiefLedger.totalCalls) || 0) : 0
-  const ledgerTotalTok = chiefLedger ? (Number(chiefLedger.totalTokens) || 0) : 0
-  const ledgerChipLabel = ledgerTotalTok >= 1000
-    ? `${ledgerTotalCalls}${bi('次', 'x')} · ${(ledgerTotalTok / 1000).toFixed(1).replace(/\.0$/, '')}K`
-    : `${ledgerTotalCalls}${bi('次', 'x')} · ${ledgerTotalTok}`
-  const modelLabel = narrative.byModel
-    ? shortModelName(narrative.byModel, view.secModelsCatalog || (sec && sec.models), true)
-    : ''
-  const isSimpleMode = (view.uiExperienceMode || store.uiExperienceMode || 'simple') !== 'expert'
-
-  // Partition 6-row goal brief into Goal / Real Alert / Core Prose / Quiet Empty Status
-  const goalRow = useSixBriefCards ? (sixGoalRows.find(r => r.role === 'goal') || null) : null
-  const blockedRow = useSixBriefCards ? (sixGoalRows.find(r => r.role === 'blocked') || null) : null
-  const userNeedRow = useSixBriefCards ? (sixGoalRows.find(r => r.role === 'userNeed') || null) : null
-  const alertRows = []
-  const quietEmptyRows = []
-  if (blockedRow) {
-    if (isBenignQuietStatusText(blockedRow.body)) {
-      quietEmptyRows.push({
-        key: blockedRow.key,
-        label: bi('受阻目标', 'Blockers'),
-        shortPhrase: bi('暂无明确受阻', 'No active blockers'),
-        body: blockedRow.body,
-      })
-    } else {
-      alertRows.push({
-        ...blockedRow,
-        alertTone: 'coral',
-        alertLabel: bi('当前受阻', 'Blocked'),
-      })
-    }
-  }
-  if (userNeedRow) {
-    if (isBenignQuietStatusText(userNeedRow.body)) {
-      quietEmptyRows.push({
-        key: userNeedRow.key,
-        label: bi('需你提供', 'Your input'),
-        shortPhrase: bi('暂无需你额外提供', 'No input needed'),
-        body: userNeedRow.body,
-      })
-    } else {
-      alertRows.push({
-        ...userNeedRow,
-        alertTone: 'amber',
-        alertLabel: bi('需你确认', 'Needs you'),
-      })
-    }
-  }
-  const mainBriefRows = useSixBriefCards
-    ? sixGoalRows.filter(r => r.role !== 'goal' && r.role !== 'blocked' && r.role !== 'userNeed')
-    : []
-
-  const renderEditorialMeta = () => (
-    h(
-      'div',
-      { className: 'dnb-editorial-meta' },
-      modelLabel
-        ? h('span', { title: narrative.byModel }, modelLabel)
-        : null,
-      ledgerTotalCalls > 0
-        ? h('button', {
-            type: 'button',
-            className: 'dnb-editorial-meta-btn',
-            title: bi('查看用量统计与自动托管上限', 'View usage stats and Managed mode limits'),
-            onClick: e => {
-              e.stopPropagation()
-              patch({ settingsOpen: true })
-            },
-          }, ledgerChipLabel)
-        : null,
-      h('span', null, digestStatusText),
-    )
-  )
-
-  const deskItemsData = (() => {
-    const desktopObj = (view.archiveDesktop && typeof view.archiveDesktop === 'object') ? view.archiveDesktop : null
-    const rawItems = view.archiveDeskLoaded && Array.isArray(view.archiveDeskItems)
-      ? view.archiveDeskItems
-      : (Array.isArray(view.archiveDeskItems) && view.archiveDeskItems.length > 0
-        ? view.archiveDeskItems
-        : (desktopObj && Array.isArray(desktopObj.pinnedDocuments) ? desktopObj.pinnedDocuments : []))
-    if (!rawItems.length) return null
-    const maxSlots = Math.max(1, Number((desktopObj && desktopObj.maxItems) || 6))
-    const pinnedDocs = desktopObj && Array.isArray(desktopObj.pinnedDocuments) ? desktopObj.pinnedDocuments : []
-    const estItemTok = d => {
-      if (Number(d.tokens) > 0) return Number(d.tokens)
-      if (Number(d.estimatedTokens) > 0) return Number(d.estimatedTokens)
-      const raw = String(d.title || '').length + String(d.summary || '').length
-      return Math.max(24, Math.round(raw / 2.6))
-    }
-    const totalTokens = (pinnedDocs.length === rawItems.length && Number(desktopObj && desktopObj.usedTokens) > 0)
-      ? Number(desktopObj.usedTokens)
-      : rawItems.reduce((acc, d) => acc + estItemTok(d), 0)
-    return { rawItems, maxSlots, totalTokens }
-  })()
-
-  const renderDeskChips = () => {
-    if (!deskItemsData) return null
-    const { rawItems, maxSlots } = deskItemsData
-    return h(
-      'div',
-      { className: 'cui-chief-desk-chips' },
-      rawItems.slice(0, maxSlots).map(d => {
-        const scope = d.vaultScope || d.scope || 'session'
-        const canUnpin = scope === 'session' || scope === 'global'
-        return h(
-          'span',
-          { key: `${scope}:${d.id}`, className: 'cui-chief-desk-chip' },
-          h('button', {
-            type: 'button',
-            className: 'cui-chief-desk-chip-btn',
-            'data-cui-tip-title': d.title || d.id,
-            'data-cui-tip-meta': scope === 'global' ? bi('全局桌面 · 主对话自动可读', 'Global Desk') : bi('本局桌面 · 主对话自动可读', 'Session Desk'),
-            'data-cui-tip': d.summary || bi('点击跳往「资料」页展开查看全文，或点右侧 × 撤出桌面。', 'Click to jump and view in Playbooks, or × to unpin.'),
-            onClick: () => patch({ tab: 'archive', archiveFocusKey: `${scope}:${d.id}` }),
-          }, clampTitle(d.title || d.id, 18)),
-          canUnpin
-            ? h('button', {
-                type: 'button',
-                className: 'cui-chief-desk-chip-x',
-                'aria-label': bi('撤出认知桌面', 'Remove from Desk'),
-                'data-cui-tip': bi('直接从桌面撤回，立即省回上下文', 'Unpin directly from Desk'),
-                onClick: e => {
-                  e.stopPropagation()
-                  void mutateArchiveApi(
-                    { op: 'putBack', archiveId: d.id, vaultScope: scope },
-                    bi('已撤出认知桌面', 'Removed from Desk'),
-                  )
-                },
-              }, h(Icon, { name: 'x', size: 10 }))
-            : null,
-        )
-      }),
-    )
-  }
-
-  const renderDeskHeadSummary = () => {
-    if (!deskItemsData) return null
-    const { rawItems, maxSlots, totalTokens } = deskItemsData
-    return h(
-      'button',
-      {
-        type: 'button',
-        className: 'cui-chief-desk-head',
-        'data-cui-tip-title': bi('认知桌面（主对话热存）', 'Cognitive Desk (Hot Context)'),
-        'data-cui-tip': bi(`${rawItems.length} 份资料已在桌面置顶生效，点此去「资料」页管理。`, `${rawItems.length} pinned dossier(s) currently active in @lead prompt. Click to manage in Playbooks.`),
-        onClick: () => patch({ tab: 'archive' }),
-      },
-      h(Icon, { name: 'pinStamp', size: 12 }),
-      h('span', null, bi('认知桌面', 'Desk')),
-      h('span', { className: 'cui-chief-desk-count' }, `${rawItems.length}/${maxSlots}`),
-      totalTokens > 0 ? h('span', { className: 'cui-chief-desk-sep', 'aria-hidden': 'true' }, '·') : null,
-      totalTokens > 0 ? h('span', { className: 'cui-chief-desk-tok' }, `${totalTokens}T`) : null,
-    )
-  }
-
-  const renderDeskTuneBtn = () => h('button', {
-    type: 'button',
-    className: 'cui-chief-desk-tune',
-    'data-cui-chief-desk-tune': '1',
-    'aria-label': bi('调整认知桌面设置', 'Tune Cognitive Desk'),
-    'data-cui-tip-title': bi('认知桌面设置', 'Cognitive Desk Settings'),
-    'data-cui-tip': bi('跳转并展开容量预设、槽位上限、Token 预算与批量清空操作。', 'Jump to Desk presets, slot/token caps & batch actions.'),
-    onClick: () => patch({ tab: 'archive', archiveOpenDeskSettings: true }),
-  }, h(Icon, { name: 'sliders', size: 11 }))
+  const {
+    narrative,
+    chat,
+    notes,
+    isConciseMode,
+    hasRealBoardProgress,
+    isZeroTokenEmptyPlaceholder,
+    sixGoalRows,
+    useSixBriefCards,
+    blocks,
+    hState,
+    hMeta,
+    isHandoffPinned,
+    syncOnDigest,
+    exportReport,
+    digestStatusText,
+    digestPreview,
+    chiefLedger,
+    managedRun,
+    finalGateReserve,
+    finalGateRemain,
+    ledgerTotalCalls,
+    ledgerTotalTok,
+    ledgerChipLabel,
+    modelLabel,
+    isSimpleMode,
+    goalRow,
+    blockedRow,
+    userNeedRow,
+    alertRows,
+    quietEmptyRows,
+    mainBriefRows,
+    deskItemsData,
+  } = computeChiefTabViewData({ board, view, conversation, sec })
 
   const chiefDeskBarNode = !deskItemsData
     ? null
@@ -357,10 +372,10 @@ export function ChiefTab({ board, view, themeId = '' }) {
         h(
           'div',
           { className: 'cui-chief-desk-head-row' },
-          renderDeskHeadSummary(),
-          renderDeskTuneBtn(),
+          renderChiefDeskHeadSummary({ deskItemsData }),
+          renderChiefDeskTuneBtn(),
         ),
-        renderDeskChips(),
+        renderChiefDeskChips({ view, deskItemsData }),
       )
 
   const simpleDeskBarNode = !deskItemsData
@@ -375,7 +390,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
         h(
           'div',
           { className: 'cui-simple-desk-head-row' },
-          renderDeskHeadSummary(),
+          renderChiefDeskHeadSummary({ deskItemsData }),
           h(
             'div',
             { className: 'cui-simple-desk-ops' },
@@ -384,11 +399,23 @@ export function ChiefTab({ board, view, themeId = '' }) {
               className: 'cui-simple-fold-btn cui-simple-desk-toggle',
               onClick: () => setSimpleDeskExpanded(v => !v),
             }, simpleDeskExpanded ? bi('收起', 'Hide') : bi('展开', 'Show')),
-            renderDeskTuneBtn(),
+            renderChiefDeskTuneBtn(),
           ),
         ),
-        simpleDeskExpanded ? renderDeskChips() : null,
+        simpleDeskExpanded ? renderChiefDeskChips({ view, deskItemsData }) : null,
       )
+
+  const openModelSlot = (slotKey, e) => {
+    if (e && e.stopPropagation) e.stopPropagation()
+    patch({
+      secModelMenuOpen: true,
+      secModelMenuSlot: slotKey,
+      secPermMenuOpen: false,
+      tacticalMenuOpen: false,
+      secPaceMenuOpen: false,
+    })
+    void loadChiefModels()
+  }
 
   const homeModelBarNode = (() => {
     const mMeta = view.chiefMeta || {}
@@ -397,7 +424,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
     const followRef = (catalog && (catalog.followRef || catalog.defaultRef)) || mMeta.followModelRef || ''
     const chiefRawRef = mMeta.modelRef || followRef || ''
     const chiefOff = chiefRawRef === '__none__'
-    const chiefDisp = chiefOff ? null : compactModelDisplay(chiefRawRef, catalog, 22)
+    const chiefDisp = chiefOff ? null : compactModelDisplay(chiefRawRef, catalog, 42)
     const chiefName = chiefOff
       ? bi('已关闭', 'Off')
       : (chiefRawRef ? chiefDisp.label : bi('跟随主对话', 'Follow Lead'))
@@ -408,7 +435,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
     const hasExplicitAdvisor = Boolean(mMeta.advisorModelRef && String(mMeta.advisorModelRef).trim())
     const advisorOff = chiefOff || mMeta.advisorEnabled === false || mMeta.advisorDisabled === true
     const advisorRefEff = hasExplicitAdvisor ? mMeta.advisorModelRef : chiefRawRef
-    const advDisp = advisorOff ? null : compactModelDisplay(advisorRefEff, catalog, 22)
+    const advDisp = advisorOff ? null : compactModelDisplay(advisorRefEff, catalog, 42)
     const advisorName = advisorOff
       ? bi('已暂停', 'Paused')
       : (advisorRefEff ? advDisp.label : chiefName)
@@ -427,17 +454,6 @@ export function ChiefTab({ board, view, themeId = '' }) {
     const openRouterInq = openInquiries.filter(q => (q.channel || 'chief_router') === 'chief_router')
     const openAdvisorInq = openInquiries.filter(q => q.channel === 'advisor')
     const advBusyNow = Boolean(advConsults && advConsults.active)
-    const openModelSlot = (slotKey, e) => {
-      if (e && e.stopPropagation) e.stopPropagation()
-      patch({
-        secModelMenuOpen: true,
-        secModelMenuSlot: slotKey,
-        secPermMenuOpen: false,
-        tacticalMenuOpen: false,
-        secPaceMenuOpen: false,
-      })
-      void loadChiefModels()
-    }
     const advisorSlotBadge = advBusyNow
       ? { text: bi('把关中', 'Reviewing'), alert: '' }
       : (advisorHolds.length > 0
@@ -461,6 +477,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
       {
         className: 'cui-home-model-grid',
         'data-cui-home-model-bar': '1',
+        'data-compact': '1',
       },
       h(
         'button',
@@ -470,29 +487,25 @@ export function ChiefTab({ board, view, themeId = '' }) {
           'data-cui-home-model-slot': 'chief',
           'data-role': 'chief',
           'data-off': chiefOff ? '1' : '0',
-          'data-cui-tip-title': bi('⚡ 参谋 · 日常（日常问答与统筹）', '⚡ Chief · Daily (Q&A & Routing)'),
-          'data-cui-tip-meta': chiefRawRef || bi('默认跟随主对话', 'Follows @lead'),
+          'data-cui-tip-title': bi('参谋 · 日常（日常问答与统筹）', 'Chief · Daily (Q&A & Routing)'),
+          'data-cui-tip-meta': chiefSub,
           'data-cui-tip': bi(
             '负责日常问答、统筹路由、子代理协同、进度摘要与无感优先问询（chief_router）。点击直接切换日常模型与思考深度。',
             'Handles daily Q&A, routing, coordination, summaries & silent inquiries (chief_router). Click to pick daily model & effort.',
           ),
+          title: `${(chiefDisp && chiefDisp.full) || chiefRawRef || chiefName} · ${chiefSub}`,
           onClick: e => openModelSlot('chief', e),
         },
-        h(
-          'div',
-          { className: 'cui-home-model-hd' },
-          h('span', { className: 'cui-home-model-role' },
-            h('span', { className: 'cui-home-model-dot', 'aria-hidden': 'true' }),
-            bi('参谋 · 日常', 'Chief · Daily')),
-          chiefSlotBadge
-            ? h('span', {
-                className: 'cui-home-model-badge',
-                ...(chiefSlotBadge.alert ? { 'data-alert': chiefSlotBadge.alert } : {}),
-              }, chiefSlotBadge.text)
-            : null,
-        ),
-        h('div', { className: 'cui-home-model-name', title: (chiefDisp && chiefDisp.full) || chiefRawRef || chiefName }, chiefName),
-        h('div', { className: 'cui-home-model-sub', title: (chiefDisp && chiefDisp.full) || chiefRawRef || '' }, chiefSub),
+        h('span', { className: 'cui-home-model-role' },
+          h('span', { className: 'cui-home-model-dot', 'aria-hidden': 'true' }),
+          bi('参谋', 'Chief')),
+        h('span', { className: 'cui-home-model-name' }, chiefName),
+        chiefSlotBadge
+          ? h('span', {
+              className: 'cui-home-model-badge',
+              ...(chiefSlotBadge.alert ? { 'data-alert': chiefSlotBadge.alert } : {}),
+            }, chiefSlotBadge.text)
+          : null,
       ),
       h(
         'button',
@@ -504,33 +517,29 @@ export function ChiefTab({ board, view, themeId = '' }) {
           'data-explicit': hasExplicitAdvisor && !advisorOff ? '1' : '0',
           'data-off': advisorOff ? '1' : '0',
           ...(advisorHolds.length > 0 ? { 'data-blocked': '1' } : {}),
-          'data-cui-tip-title': bi('🩺 复核 · 只读（查风险与终检）', '🩺 Reviewer · Read-Only'),
+          'data-cui-tip-title': bi('复核 · 只读（查风险与终检）', 'Reviewer · Read-Only'),
           'data-cui-tip-meta': advisorOff
             ? bi('当前已暂停', 'Paused')
             : (hasExplicitAdvisor
                 ? `${bi('独立复核 · ', 'Dedicated · ')}${mMeta.advisorModelRef}`
-                : bi('未单设 · 同日常模型', 'Fallback · Same as daily')),
+                : advisorSub),
           'data-cui-tip': bi(
             '专责完工前终检、计划前复核、连续卡死与改卷红牌等关键节点（chief_advisor，只读复核、绝不改代码），必要时发只读无感核查或阻断结案。点击即可配置。',
             'Read-only second-opinion reviewer for before_done, before_plan, stuck loops & red cards (chief_advisor, never edits code). Click to assign a stronger model.',
           ),
+          title: `${(advDisp && advDisp.full) || advisorRefEff || advisorName} · ${advisorSub}`,
           onClick: e => openModelSlot('advisor', e),
         },
-        h(
-          'div',
-          { className: 'cui-home-model-hd' },
-          h('span', { className: 'cui-home-model-role' },
-            h('span', { className: 'cui-home-model-dot', 'aria-hidden': 'true' }),
-            bi('复核 · 只读', 'Review · RO')),
-          advisorSlotBadge
-            ? h('span', {
-                className: 'cui-home-model-badge',
-                ...(advisorSlotBadge.alert ? { 'data-alert': advisorSlotBadge.alert } : {}),
-              }, advisorSlotBadge.text)
-            : null,
-        ),
-        h('div', { className: 'cui-home-model-name', title: (advDisp && advDisp.full) || advisorRefEff || advisorName }, advisorName),
-        h('div', { className: 'cui-home-model-sub', title: (advDisp && advDisp.full) || advisorRefEff || '' }, advisorSub),
+        h('span', { className: 'cui-home-model-role' },
+          h('span', { className: 'cui-home-model-dot', 'aria-hidden': 'true' }),
+          bi('复核', 'Review')),
+        h('span', { className: 'cui-home-model-name' }, advisorName),
+        advisorSlotBadge
+          ? h('span', {
+              className: 'cui-home-model-badge',
+              ...(advisorSlotBadge.alert ? { 'data-alert': advisorSlotBadge.alert } : {}),
+            }, advisorSlotBadge.text)
+          : null,
       ),
     )
   })()
@@ -657,13 +666,15 @@ export function ChiefTab({ board, view, themeId = '' }) {
   const history = Array.isArray(advConsults?.history) ? advConsults.history : []
   const hasAdvisorTail = Boolean(advConsults?.active || history.length)
   const latestReview = !advConsults?.active && history[history.length - 1]
-  const visibleChat = latestReview ? chat.filter(item => {
-    if (item?.kind !== 'consult') return true
-    if (item.consultId) return item.consultId !== latestReview.id
-    const advice = String(latestReview.advice || '').trim()
-    return !advice || !item.at || item.at !== latestReview.finishedAt ||
-      !String(item.text || '').trim().endsWith(advice)
-  }) : chat
+  const visibleChat = conversation
+    ? chat.filter(item => item && (item.role === 'user' || (item.role === 'chief' && !isInternalChannelChatItem(item))))
+    : (latestReview ? chat.filter(item => {
+        if (item?.kind !== 'consult') return true
+        if (item.consultId) return item.consultId !== latestReview.id
+        const advice = String(latestReview.advice || '').trim()
+        return !advice || !item.at || item.at !== latestReview.finishedAt ||
+          !String(item.text || '').trim().endsWith(advice)
+      }) : chat)
   const boardTasks = (board && Array.isArray(board.tasks)) ? board.tasks : []
   const focusTask = ['blocked', 'doing', 'todo'].map(status => boardTasks.find(t => t?.title && t.status === status)).find(Boolean)
   if (isSimpleMode) {
@@ -675,10 +686,206 @@ export function ChiefTab({ board, view, themeId = '' }) {
     const sPerm = sMeta.permissionMode || 'advisor'
     const advBusyNow = Boolean(advConsults && advConsults.active)
     const latestInFeed = findChiefHistoryReply(view)
-    const simpleTurns = groupChatHistoryTurnsNewestFirst(visibleChat.slice(-24)).filter(t => t.kind === 'turn')
+    const pendingPrompt = view.secBusy && view.secPendingPrompt && typeof view.secPendingPrompt === 'object'
+      && (!view.secPendingPrompt.sessionId || view.secPendingPrompt.sessionId === view.sessionId)
+      ? String(view.secPendingPrompt.text || '').trim()
+      : ''
+    const simpleBaseChat = pendingPrompt
+      ? (() => {
+          const lastUser = [...visibleChat].reverse().find(m => m && m.role === 'user')
+          const alreadyPersisted = Boolean(
+            lastUser
+            && String(lastUser.text || '').trim() === pendingPrompt
+            && Number(lastUser.at || 0) >= Number(view.secPendingPrompt.at || 0) - 5000,
+          )
+          if (alreadyPersisted) return visibleChat
+          return [
+            ...visibleChat,
+            {
+              id: 'pending-user-' + (view.secPendingPrompt.at || Date.now()),
+              role: 'user',
+              text: pendingPrompt,
+              at: Number(view.secPendingPrompt.at) || Date.now(),
+              _optimistic: true,
+            },
+          ]
+        })()
+      : visibleChat
+    const allSimpleTurnsNewest = groupChatHistoryTurnsNewestFirst(simpleBaseChat).filter(t => t.kind === 'turn')
+    const simpleTurns = allSimpleTurnsNewest.slice(0, 30)
     const isEmptyFirstRun = Boolean(isZeroTokenEmptyPlaceholder && simpleTasks.length === 0 && simpleTurns.length === 0)
     const simpleVisibleBriefRows = simpleProgressExpanded ? mainBriefRows : mainBriefRows.slice(0, 4)
     const simpleExtraBriefCount = Math.max(0, mainBriefRows.length - 4)
+    const allTurns = conversation ? simpleTurns.slice().reverse() : simpleTurns
+    const displayedTurns = simpleShowAllQa ? simpleTurns.slice() : simpleTurns.slice(0, 3)
+    if (conversation) displayedTurns.reverse()
+    const chatFeed = simpleTurns.length > 0
+        ? h(
+            'section',
+            { className: 'cui-home-zone', 'data-cui-home-zone': 'chat' },
+            h(
+              'div',
+              { className: 'cui-home-zone-hd' },
+              !conversation && h('span', { className: 'cui-home-zone-title' },
+                bi(`近期对话 (${simpleTurns.length})`, `Recent Chat (${simpleTurns.length})`)),
+              simpleTurns.length > 3
+                ? h('button', {
+                    type: 'button',
+                    className: 'cui-simple-fold-btn cui-home-zone-fold',
+                    onClick: () => setSimpleShowAllQa(v => !v),
+                  }, simpleShowAllQa
+                    ? bi('只看最近 3 轮', 'Show recent 3')
+                    : bi(`展开更早 ${simpleTurns.length - 3} 轮`, `Earlier (${simpleTurns.length - 3})`))
+                : null,
+            ),
+            h(
+              'div',
+              { className: 'dnb-qa-stream' },
+              displayedTurns.map(turn => {
+                const isLatestTurn = turn === simpleTurns[0]
+                const q = turn.question
+                const ttsState = view.ttsPlayer || {}
+                const rawRepliesToShow = Array.isArray(turn.replies) ? turn.replies : []
+                const hasLatestHighlight = Boolean(view.c4Output?.book || view.c4Team?.run?.result || sec.suggestions?.some(s => s.status === 'pending'))
+                const repliesToShow = conversation
+                  ? prepareSimpleTurnReplies({ rawReplies: rawRepliesToShow, latestInFeed, hasLatestHighlight })
+                  : rawRepliesToShow
+                return h(
+                  'div',
+                  { key: turn.id, className: 'cui-simple-qa-card', 'data-latest': isLatestTurn ? '1' : '0' },
+                  q && q.text
+                    ? h('div', { className: 'cui-simple-qa-q', 'data-turn-id': turn.id, tabIndex: conversation ? -1 : undefined },
+                        h('span', { className: 'dnb-qa-who', 'data-role': 'user' }, bi('我', 'Me')),
+                        h('span', null, q.text))
+                    : null,
+                  repliesToShow.map(item => {
+                    if (item.quietLog) return h('details', { key: item.id, className: 'c4-quiet-log' },
+                      h('summary', null, bi('后台记录 · ', 'Background log · ') + item.quietLog.length),
+                      item.quietLog.map((line, index) => h('div', { key: index }, line)))
+                    const txt = conversation
+                      ? (typeof item._simpleDisplayText === 'string' ? item._simpleDisplayText : formatSimpleChatText(item.text, item.receiptEvent))
+                      : String(item.text || '').trim()
+                    if (!txt) return null
+                    const meta = item === latestInFeed ? view.secLatestReply : item
+                    const details = conversation ? [] : [
+                      ...(Array.isArray(meta.actions) ? meta.actions : []),
+                      meta.memoryRecall?.count && bi(`参考了 ${meta.memoryRecall.count} 条记忆`, `Used ${meta.memoryRecall.count} memories`),
+                      meta.moodBadge?.text,
+                    ].filter(Boolean)
+                    const deliveredResult = conversation
+                      ? (item.delivered?.id
+                          ? item.delivered
+                          : (isLatestTurn && item === latestInFeed
+                              ? (view.c4Output?.sid === view.sessionId && view.c4Output?.book
+                                  ? { id: view.c4Output.book.id, version: view.c4Output.version, title: view.c4Output.spec?.title }
+                                  : (view.c4Team?.sid === view.sessionId && view.c4Team?.run?.status === 'done' && view.c4Team.run.result
+                                      ? view.c4Team.run.result
+                                      : null))
+                              : null))
+                      : null
+                    const hasPendingSug = conversation && isLatestTurn && item === latestInFeed &&
+                      Array.isArray(sec.suggestions) && sec.suggestions.some(s => s && s.status === 'pending')
+                    const outputAlreadyOpen = Boolean(deliveredResult && view.c4Output?.sid === view.sessionId && view.c4Output?.book?.id === deliveredResult.id)
+                    const replyBadge = conversation && item.role === 'chief'
+                      ? (deliveredResult ? (outputAlreadyOpen ? '' : bi('已交付', 'Delivered')) : (hasPendingSug ? bi('建议', 'Suggestion') : ''))
+                      : ''
+                    const lineCount = (txt.match(/\n/g) || []).length
+                    const isLongReply = isLatestTurn
+                      ? txt.length > 1200
+                      : (txt.length >= 420 || lineCount >= 9)
+                    const replyExpanded = Boolean(expandedReplyIds[item.id])
+                    const clamped = Boolean(isLongReply && !replyExpanded)
+                    const ttsId = 'chat:' + item.id
+                    const speaking = ttsState.itemId === ttsId && (ttsState.status === 'playing' || ttsState.status === 'loading')
+                    const chiefLabel = String(view.chiefMeta?.chiefName || bi('参谋', 'Chief')).trim() || bi('参谋', 'Chief')
+                    const replyTimeText = Number(item.at) > 0 ? timeLabel(item.at) : ''
+                    const showDeliverAnchor = Boolean(conversation && deliveredResult && !outputAlreadyOpen)
+                    return h(
+                      'div',
+                      { key: item.id, className: 'cui-simple-qa-a' },
+                      conversation && item.role === 'chief'
+                        ? h('div', { className: 'cui-simple-qa-a-head' },
+                            h('span', { className: 'cui-simple-qa-dot', 'aria-hidden': 'true' }),
+                            h('span', { className: 'cui-simple-qa-who' }, chiefLabel),
+                            replyTimeText ? h('span', { className: 'cui-simple-qa-time' }, replyTimeText) : null)
+                        : null,
+                      h('div', {
+                        className: 'cui-simple-qa-a-body',
+                        ...(clamped ? { 'data-clamped': '1' } : {}),
+                      }, renderStructuredText(txt)),
+                      showDeliverAnchor
+                        ? h('button', {
+                            type: 'button',
+                            className: 'cui-simple-qa-deliver-chip',
+                            'data-c4-deliver-anchor': '1',
+                            onClick: () => void accessResults('open', deliveredResult, deliveredResult.version),
+                          },
+                            h(Icon, { name: 'layers', size: 13 }),
+                            h('span', { className: 'cui-simple-qa-deliver-title' },
+                              String(deliveredResult.title || bi('本次成品', 'Deliverable'))),
+                            h('span', { className: 'cui-simple-qa-deliver-ver' },
+                              bi('已交付', 'Delivered') + (deliveredResult.version ? ' · V' + deliveredResult.version : '')),
+                            h('span', { className: 'cui-simple-qa-deliver-go' },
+                              bi('打开作品', 'Open result'),
+                              h(Icon, { name: 'chevron', size: 11 })))
+                        : null,
+                      !conversation && details.length > 0 && h('details', { className: 'cui-home-more' },
+                        h('summary', null, bi('处理详情', 'Details')),
+                        h('div', null, details.join(' · '))),
+                      h(
+                        'div',
+                        { className: 'cui-simple-qa-a-ops' },
+                        replyBadge && !showDeliverAnchor
+                          ? h('span', {
+                              className: 'c4-tag',
+                              'data-tone': deliveredResult ? 'ok' : 'info',
+                            }, replyBadge)
+                          : null,
+                        deliveredResult && !outputAlreadyOpen && !showDeliverAnchor
+                          ? h('button', {
+                              type: 'button',
+                              className: 'dnb-mini-btn',
+                              onClick: () => void accessResults('open', deliveredResult, deliveredResult.version),
+                            }, bi('打开作品', 'Open result'))
+                          : null,
+                        isLongReply
+                          ? h('button', {
+                              type: 'button',
+                              className: 'dnb-mini-btn',
+                              'data-cui-expand-reply': '1',
+                              style: { marginRight: 'auto' },
+                              onClick: () => setExpandedReplyIds(prev => ({ ...prev, [item.id]: !prev[item.id] })),
+                            }, replyExpanded ? bi('收起全文', 'Collapse') : bi('展开全文', 'Expand'))
+                          : null,
+                        h('button', {
+                          type: 'button',
+                          className: 'dnb-mini-btn',
+                          'data-cui-copy-reply': '1',
+                          onClick: () => copyText(txt, conversation ? bi('已复制', 'Copied') : bi('📋 已复制回复', '📋 Copied')),
+                        }, h(Icon, { name: 'copy', size: 11 }), bi('复制', 'Copy')),
+                        item.role === 'chief'
+                          ? h('button', {
+                              type: 'button',
+                              className: 'dnb-mini-btn',
+                              onClick: () => {
+                                if (speaking) stopChiefSpeech()
+                                else void speakChiefText(txt, { itemId: ttsId, label: bi('助手回复', 'Reply'), style: 'full' })
+                              },
+                            }, h(Icon, { name: speaking ? 'stop' : 'volume', size: 11 }), speaking ? bi('停止', 'Stop') : bi('朗读', 'Speak'))
+                          : null,
+                      ),
+                    )
+                  }),
+                )
+              }),
+            ),
+          )
+        : null
+    if (conversation) {
+      return h(SimpleConversation, {
+        ...conversation, view, board, feed: chatFeed, displayedTurns, allTurns, onExpandAllTurns: () => setSimpleShowAllQa(true),
+      })
+    }
     const simpleActionFootNode = sMeta.sessionEnabled !== false
       ? h(
           'div',
@@ -738,7 +945,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                       'data-cui-tip': bi('当前对话变长时，打包目标、进展与边界到清爽新会话无缝续接', 'Package goals, progress & bounds cleanly into a fresh chat'),
                       onClick: () => {
                         if (view.sessionId) patch({ missionSwapModalOpen: true })
-                        else patch({ tab: 'missions', settingsOpen: false, themeOpen: false })
+                        else patch({ tab: 'missions', settingsOpen: false })
                       },
                     },
                     h('span', { className: 'cui-simple-big-ico', 'aria-hidden': 'true' }, h(Icon, { name: 'link', size: 13 })),
@@ -971,7 +1178,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
                   ),
               simpleActionFootNode,
             ),
-        renderHostTeamAlertStrip(),
+        renderChiefHostTeamAlertStrip({ hostTeamWarnAlerts }),
       ),
 
       // Zone 2 · Advisor Review Tail (only when an active or recent advisor record exists)
@@ -989,104 +1196,7 @@ export function ChiefTab({ board, view, themeId = '' }) {
           )
         : null,
 
-      // Zone 3 · Recent Q&A Feed (deduped against Advisor zone, full latest turn, real card separation)
-      simpleTurns.length > 0
-        ? h(
-            'section',
-            { className: 'cui-home-zone', 'data-cui-home-zone': 'chat' },
-            h(
-              'div',
-              { className: 'cui-home-zone-hd' },
-              h('span', { className: 'cui-home-zone-title' },
-                bi(`近期对话 (${simpleTurns.length})`, `Recent Chat (${simpleTurns.length})`)),
-              simpleTurns.length > 3
-                ? h('button', {
-                    type: 'button',
-                    className: 'cui-simple-fold-btn cui-home-zone-fold',
-                    onClick: () => setSimpleShowAllQa(v => !v),
-                  }, simpleShowAllQa
-                    ? bi('只看最近 3 轮', 'Show recent 3')
-                    : bi(`展开更早 ${Math.min(simpleTurns.length, 10) - 3} 轮`, `Earlier (${Math.min(simpleTurns.length, 10) - 3})`))
-                : null,
-            ),
-            h(
-              'div',
-              { className: 'dnb-qa-stream' },
-              (simpleShowAllQa ? simpleTurns.slice(0, 10) : simpleTurns.slice(0, 3)).map((turn, turnIdx) => {
-                const isLatestTurn = turnIdx === 0
-                const q = turn.question
-                const ttsState = view.ttsPlayer || {}
-                const repliesToShow = Array.isArray(turn.replies) ? turn.replies : []
-                return h(
-                  'div',
-                  { key: turn.id, className: 'cui-simple-qa-card', 'data-latest': isLatestTurn ? '1' : '0' },
-                  q && q.text
-                    ? h('div', { className: 'cui-simple-qa-q' },
-                        h('span', { className: 'dnb-qa-who', 'data-role': 'user' }, bi('我', 'Me')),
-                        h('span', null, q.text))
-                    : null,
-                  repliesToShow.map(item => {
-                    const txt = String(item.text || '').trim()
-                    if (!txt) return null
-                    const meta = item === latestInFeed ? view.secLatestReply : item
-                    const details = [
-                      ...(Array.isArray(meta.actions) ? meta.actions : []),
-                      meta.memoryRecall?.count && bi(`参考了 ${meta.memoryRecall.count} 条记忆`, `Used ${meta.memoryRecall.count} memories`),
-                      meta.moodBadge?.text,
-                    ].filter(Boolean)
-                    const lineCount = (txt.match(/\n/g) || []).length
-                    const isLongReply = isLatestTurn
-                      ? txt.length > 1200
-                      : (txt.length > 280 || lineCount >= 6)
-                    const replyExpanded = Boolean(expandedReplyIds[item.id])
-                    const clamped = Boolean(isLongReply && !replyExpanded)
-                    const ttsId = 'chat:' + item.id
-                    const speaking = ttsState.itemId === ttsId && (ttsState.status === 'playing' || ttsState.status === 'loading')
-                    return h(
-                      'div',
-                      { key: item.id, className: 'cui-simple-qa-a' },
-                      h('div', {
-                        className: 'cui-simple-qa-a-body',
-                        ...(clamped ? { 'data-clamped': '1' } : {}),
-                      }, renderStructuredText(txt)),
-                      details.length > 0 && h('details', { className: 'cui-home-more' },
-                        h('summary', null, bi('处理详情', 'Details')),
-                        h('div', null, details.join(' · '))),
-                      h(
-                        'div',
-                        { className: 'cui-simple-qa-a-ops' },
-                        isLongReply
-                          ? h('button', {
-                              type: 'button',
-                              className: 'dnb-mini-btn',
-                              style: { marginRight: 'auto' },
-                              onClick: () => setExpandedReplyIds(prev => ({ ...prev, [item.id]: !prev[item.id] })),
-                            }, replyExpanded ? bi('收起全文 ▴', 'Collapse ▴') : bi('展开全文 ▾', 'Expand ▾'))
-                          : null,
-                        h('button', {
-                          type: 'button',
-                          className: 'dnb-mini-btn',
-                          'data-cui-copy-reply': '1',
-                          onClick: () => copyText(txt, bi('📋 已复制回复', '📋 Copied')),
-                        }, h(Icon, { name: 'copy', size: 11 }), bi('复制', 'Copy')),
-                        item.role === 'chief'
-                          ? h('button', {
-                              type: 'button',
-                              className: 'dnb-mini-btn',
-                              onClick: () => {
-                                if (speaking) stopChiefSpeech()
-                                else void speakChiefText(txt, { itemId: ttsId, label: bi('助手回复', 'Reply'), style: 'full' })
-                              },
-                            }, h(Icon, { name: speaking ? 'stop' : 'volume', size: 11 }), speaking ? bi('停止', 'Stop') : bi('朗读', 'Speak'))
-                          : null,
-                      ),
-                    )
-                  }),
-                )
-              }),
-            ),
-          )
-        : null,
+      chatFeed,
     )
   }
 
@@ -1095,317 +1205,56 @@ export function ChiefTab({ board, view, themeId = '' }) {
     {
       className: 'dnb-view cui-page-wrap',
       'data-cui-page': 'chief',
+      'data-cui-expert-home': '1',
       'data-cui-theme': resolvedTheme,
     },
-    chiefDeskBarNode,
-    homeModelBarNode,
     dualChannelStripNode,
+    renderChiefHostTeamAlertStrip({ hostTeamWarnAlerts }),
+    h(CuiExpertPulseHero, {
+      key: view.sessionId,
+      view,
+      board,
+      sec,
+      ledger: chiefLedger,
+      focusTask,
+      onOpenModelSlot: openModelSlot,
+    }),
+    homeModelBarNode,
+    chiefDeskBarNode,
     h('section', { className: 'cui-home-zone cui-advisor-zone', 'data-cui-home-zone': 'advisor' },
       h(AdvisorTurnTail, { sessionId: view.sessionId, variant: 'panel', consults: advConsults })),
     // Editorial Goal Brief or Standard Structured Digest
-    h('div', { className: 'cui-home-zone', 'data-cui-home-zone': 'digest', 'data-dnb-section': 'chief-digest' },
-      h(
-        AccCard,
-      {
-        open: !view.chiefDigestCollapsed,
-        onToggle: () => patch({ chiefDigestCollapsed: !view.chiefDigestCollapsed }),
-        tone: 'slate',
-        title: useSixBriefCards ? bi('当前目标进展', 'Current Goal Brief') : bi('当前进展摘要', 'Current Summary'),
-        headTitle: view.chiefDigestCollapsed ? bi('点击展开摘要', 'Click to expand summary') : bi('点击收起摘要', 'Click to collapse summary'),
-        preview: digestPreview,
-        headerExtra: null,
-        badges: null,
-        actions: h(
-          'div',
-          {
-            style: { display: 'inline-flex', alignItems: 'center', gap: 2 },
-            onClick: e => e.stopPropagation(),
-          },
-          (() => {
-            const digestText = String((narrative && narrative.text) || '').trim()
-            const digestTtsId = 'digest:' + (view.sessionId || 'global')
-            const ttsP = view.ttsPlayer || {}
-            const isDigestSpeaking = digestText && ttsP.itemId === digestTtsId && (ttsP.status === 'playing' || ttsP.status === 'loading')
-            return isDigestSpeaking
-              ? h('button', {
-                  type: 'button',
-                  className: 'dnb-tts-btn',
-                  'data-active': '1',
-                  title: bi('停止朗读摘要', 'Stop reading summary'),
-                  onClick: () => stopChiefSpeech(),
-                }, h(Icon, { name: 'stop', size: 11.5 }), bi('停止', 'Stop'))
-              : null
-          })(),
-          (() => {
-            const advMeta = view.chiefMeta || {}
-            const advConsults = advMeta.advisorConsults || (sec && sec.advisorConsults) || {}
-            const advBusy = Boolean(advConsults && advConsults.active)
-            const advOff = advMeta.advisorEnabled === false || advMeta.advisorDisabled === true
-            return h('button', {
-              type: 'button',
-              className: 'dnb-ghost-btn',
-              'data-cui-advisor-manual': '1',
-              disabled: advBusy,
-              'data-cui-tip-title': bi('🩺 复核风险（复核 · 只读）', '🩺 Risk Review (Read-Only)'),
-              'data-cui-tip': advOff
-                ? bi('当前复核模型尚未开启，点此查看或恢复开启', 'Reviewer is currently off; click to review or re-enable')
-                : bi('立即由「复核 · 只读」模型结合目标、计划、红线与近期进展给你第二意见（不改代码）。', 'Ask the read-only reviewer model for an immediate second opinion on progress, risks & checks.'),
-              onClick: () => void triggerAdvisorConsultApi({ stage: 'general' }),
-            }, advBusy ? bi('复核中…', 'Reviewing…') : bi('复核风险', 'Risk review'))
-          })(),
-          h('button', {
-            type: 'button',
-            className: 'dnb-ghost-btn',
-            style: {
-              color: (!view.secRegenerating && !narrative.summarizing && narrative.hasUnsummarizedChanges)
-                ? 'var(--dnb-accent)'
-                : undefined,
-            },
-            disabled: view.secRegenerating || narrative.summarizing,
-            title: narrative.hasUnsummarizedChanges
-              ? bi('对话有了新内容，点这里更新摘要（平时不后台自动跑，省 Token）', 'New chat updates found. Click to update the summary without extra background cost.')
-              : bi('让参谋长更新当前进展摘要', 'Update the summary now'),
-            onClick: () => void loadChiefView(true, { syncHandoff: !isHandoffPinned && syncOnDigest }),
-          },
-            (view.secRegenerating || narrative.summarizing)
-              ? h(Icon, { name: 'refresh', size: 10.5, style: { animation: 'dnb-spin 0.9s linear infinite' } })
-              : null,
-            (view.secRegenerating || narrative.summarizing) ? bi('整理中…', 'Updating…') : bi('更新摘要', 'Update'),
-            (!view.secRegenerating && !narrative.summarizing && narrative.hasUnsummarizedChanges)
-              ? h('span', {
-                  style: {
-                    width: 5,
-                    height: 5,
-                    borderRadius: '50%',
-                    background: 'var(--dnb-accent)',
-                    flexShrink: 0,
-                  },
-                })
-              : null,
-          ),
-          h(
-            'div',
-            { className: 'dnb-more-wrap', onClick: e => e.stopPropagation() },
-            h('button', {
-              type: 'button',
-              className: 'dnb-ghost-btn',
-              style: { padding: '0 6px' },
-              'data-active': view.chiefMoreMenuOpen ? '1' : '0',
-              title: bi('朗读、咨询或导出报告', 'Speak, consult, or export report'),
-              onClick: e => {
-                e.stopPropagation()
-                patch({ chiefMoreMenuOpen: !view.chiefMoreMenuOpen })
-              },
-            }, '⋯'),
-            view.chiefMoreMenuOpen
-              ? h(
-                  'div',
-                  { className: 'dnb-more-menu', style: { minWidth: 212 } },
-                  h('button', {
-                    type: 'button',
-                    className: 'dnb-more-item',
-                    disabled: Boolean(view.secBusy),
-                    onClick: () => {
-                      patch({ chiefMoreMenuOpen: false })
-                      void submitChiefBar(
-                        '请结合当前任务进展、对话上下文、边界红线与团队状态，给我坦诚、接地气的助手建议：当前有什么需要关注的卡点或更好的推进方向？若一切顺利暂无建议，或涉及非助手与会话能处理的事项，直接实话告诉我即可，不要强行凑执行项。',
-                        'consult_chief',
-                      )
-                    },
-                  }, h('span', null, bi('💬 向参谋长要建议', '💬 Consult Chief for advice'))),
-                  String((narrative && narrative.text) || '').trim()
-                    ? h('button', {
-                        type: 'button',
-                        className: 'dnb-more-item',
-                        onClick: () => {
-                          patch({ chiefMoreMenuOpen: false })
-                          const digestText = String((narrative && narrative.text) || '').trim()
-                          void speakChiefText(digestText, { itemId: 'digest:' + (view.sessionId || 'global'), label: bi('当前进展摘要', 'Current Summary'), style: 'brief' })
-                        },
-                      }, h('span', null, bi('🔊 朗读当前进展摘要', '🔊 Speak Current Summary')))
-                    : null,
-                  h('div', { className: 'dnb-more-sep' }),
-                  h('button', {
-                    type: 'button',
-                    className: 'dnb-more-item',
-                    onClick: () => {
-                      patch({ chiefMoreMenuOpen: false })
-                      exportReport(false)
-                    },
-                  }, h('span', null, bi('📄 导出复盘报告 (.md)', '📄 Export Report (.md)'))),
-                  h('button', {
-                    type: 'button',
-                    className: 'dnb-more-item',
-                    onClick: () => {
-                      patch({ chiefMoreMenuOpen: false })
-                      exportReport(true)
-                    },
-                  }, h('span', null, bi('📋 复制复盘报告 (Markdown)', '📋 Copy Report (Markdown)'))),
-                )
-              : null,
-          ),
-        ),
-        bodyStyle: { padding: '6px 14px 12px' },
+    renderChiefDigestSection({
+      view,
+      sec,
+      narrative,
+      chat,
+      brief: {
+        useSixBriefCards,
+        blocks,
+        isHandoffPinned,
+        syncOnDigest,
+        exportReport,
+        digestPreview,
+        goalRow,
+        alertRows,
+        quietEmptyRows,
+        mainBriefRows,
       },
-      useSixBriefCards
-        ? h(
-            'div',
-            { className: 'dnb-editorial-body' },
-            h(
-              'div',
-              {
-                style: (chat.length > 0 && !digestExpanded)
-                  ? { maxHeight: 210, overflowY: 'auto', paddingRight: 4 }
-                  : undefined,
-              },
-              goalRow
-                ? h(
-                    'div',
-                    { className: 'dnb-editorial-goal' },
-                    h('div', { className: 'dnb-editorial-goal-kicker' }, bi('总目标', 'Main Goal')),
-                    h('div', { className: 'dnb-editorial-goal-text' }, goalRow.body),
-                  )
-                : null,
-              alertRows.length > 0
-                ? h(
-                    'div',
-                    { className: 'dnb-editorial-alert' },
-                    alertRows.map(ar =>
-                      h(
-                        'div',
-                        { key: ar.key, className: 'dnb-editorial-alert-row', 'data-tone': ar.alertTone },
-                        h('span', { className: 'dnb-editorial-alert-key' }, ar.alertLabel),
-                        h('span', { className: 'dnb-editorial-alert-val' }, ar.body),
-                      ),
-                    ),
-                  )
-                : null,
-              mainBriefRows.length > 0
-                ? h(
-                    'div',
-                    { className: 'dnb-six-brief' },
-                    mainBriefRows.map(row =>
-                      h(
-                        'div',
-                        { key: row.key, className: 'dnb-six-row', 'data-role': row.role || 'plain' },
-                        h('span', { className: 'dnb-six-tag' }, row.shortKey || row.key),
-                        h('span', { className: 'dnb-six-body' }, row.body),
-                      ),
-                    ),
-                  )
-                : null,
-            ),
-            chat.length > 0
-              ? h('button', {
-                  type: 'button',
-                  className: 'cui-simple-fold-btn',
-                  'data-cui-digest-expand': '1',
-                  style: { marginTop: 4 },
-                  onClick: () => setDigestExpanded(v => !v),
-                }, digestExpanded ? bi('收起摘要', 'Collapse brief') : bi('展开摘要全文', 'Expand full brief'))
-              : null,
-            h(
-              'div',
-              { className: 'dnb-editorial-foot' },
-              quietEmptyRows.length > 0
-                ? h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'dnb-editorial-quiet-btn',
-                      onClick: () => setEmptyStatusExpanded(v => !v),
-                    },
-                    h('span', { className: 'dnb-editorial-quiet-check' }, '✓'),
-                    h('span', null, quietEmptyRows.map(q => q.shortPhrase).join(' · ')),
-                    h('span', { className: 'dnb-editorial-quiet-more' },
-                      emptyStatusExpanded ? bi('收起原文', 'Hide') : bi('查看原文', 'Details')),
-                  )
-                : (alertRows.length > 0
-                    ? h('span', { className: 'dnb-editorial-alert-badge' },
-                        bi(`● 存在 ${alertRows.length} 项待确认阻塞`, `● ${alertRows.length} item(s) need attention`))
-                    : h('span', null)),
-              renderEditorialMeta(),
-            ),
-            emptyStatusExpanded && quietEmptyRows.length > 0
-              ? h(
-                  'div',
-                  { className: 'dnb-editorial-quiet-orig' },
-                  quietEmptyRows.map(q =>
-                    h(
-                      'div',
-                      { key: q.key, className: 'dnb-editorial-quiet-orig-row' },
-                      h('span', { className: 'dnb-editorial-quiet-orig-key' }, q.label + '：'),
-                      h('span', null, q.body),
-                    ),
-                  ),
-                )
-              : null,
-          )
-        : blocks.length
-          ? h(
-              'div',
-              { className: 'dnb-editorial-body' },
-              blocks.map((blk, i) =>
-                h(
-                  'div',
-                  { key: i, style: { marginTop: i === 0 ? 0 : 10 } },
-                  blk.heading ? renderStructuredHeading(blk.heading, false) : null,
-                  (blk.items || []).map((it, j) => renderStructuredItem(it, `${i}-${j}`)),
-                ),
-              ),
-              h(
-                'div',
-                { className: 'dnb-editorial-foot' },
-                h('span', null),
-                renderEditorialMeta(),
-              ),
-            )
-          : h(
-              'div',
-              { className: 'cui-chief-onboarding' },
-              h('div', { className: 'cui-chief-onb-title' },
-                focusTask?.title || bi('点「更新摘要」查看进展，或在下方直接提问。', 'Refresh the summary or ask a question below.')),
-              (() => {
-                const onbMeta = view.chiefMeta || {}
-                const permKey = onbMeta.permissionMode || 'advisor'
-                const permBadge = permKey === 'chief'
-                  ? bi('L3 自主', 'L3 Autonomous')
-                  : (permKey === 'strategist'
-                      ? bi('L2 确认', 'L2 Ask First')
-                      : (permKey === 'assistant' ? bi('L1 记事', 'L1 Board & Notes') : bi('L0 默认只读', 'L0 Read-Only')))
-                const modeKey = onbMeta.stopped
-                  ? 'off'
-                  : (onbMeta.runMode || (onbMeta.paceMode === 'auto' ? 'managed' : (onbMeta.paceMode === 'smart' ? 'patrol' : 'off')))
-                const modeBadge = modeKey === 'managed'
-                  ? bi('自动托管', 'Managed')
-                  : (modeKey === 'patrol' ? bi('自动巡检', 'Patrol') : bi('手动响应', 'Manual'))
-                return h(
-                  'div',
-                  { className: 'cui-chief-onb-meta', 'data-cui-onb-meta': '1' },
-                  h('button', {
-                    type: 'button',
-                    className: 'cui-chief-onb-badge',
-                    style: { cursor: 'pointer', border: 'none' },
-                    'data-cui-tip-title': bi('当前参谋长权限档位', 'Current Permission Tier'),
-                    'data-cui-tip': bi('点击切换权限档位（L0 只读仅做分析汇报，与独立复核的顾问模型互不冲突）。', 'Click to switch permission tier (L0 is read-only analysis, distinct from advisor review).'),
-                    onClick: () => patch({ secPermMenuOpen: !view.secPermMenuOpen, tacticalMenuOpen: false }),
-                  }, permBadge),
-                  h('button', {
-                    type: 'button',
-                    className: 'cui-chief-onb-badge',
-                    style: { cursor: 'pointer', border: 'none' },
-                    'data-cui-tip-title': bi('当前运行模式', 'Current Run Mode'),
-                    'data-cui-tip': bi('点击切换参谋长的运行模式（手动响应 / 自动巡检 / 自动托管），也可在顶栏状态胶囊中切换。', 'Open Settings or use the topbar mode pill to switch Manual / Patrol / Managed.'),
-                    onClick: () => patch({ settingsOpen: true, themeOpen: false }),
-                  }, modeBadge),
-                  h('span', { className: 'cui-chief-onb-kbd' }, bi('Alt+K 命令面板 · Alt+V 语音', 'Alt+K Palette · Alt+V Voice')),
-                )
-              })(),
-            ),
-      ),
-    ),
-
-    renderHostTeamAlertStrip(),
+      meta: {
+        digestStatusText,
+        ledgerTotalCalls,
+        ledgerChipLabel,
+        modelLabel,
+      },
+      ui: {
+        emptyStatusExpanded,
+        setEmptyStatusExpanded,
+        digestExpanded,
+        setDigestExpanded,
+      },
+      focusTask,
+    }),
 
     // Partitioned Chief Q&A Turn Collections vs System / Execution Receipts
     visibleChat.length > 0

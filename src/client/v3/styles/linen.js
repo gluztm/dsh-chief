@@ -105,7 +105,7 @@ export const CSS_CUI_LINEN = `
     letter-spacing: 0.004em;
     font-feature-settings: "kern" 1, "liga" 1;
     caret-color: var(--cui-accent);
-    box-shadow: ${CUI_CLAUDE_DARK.shadow} !important;
+    box-shadow: ${CUI_CLAUDE_DARK.shadow};
   }
   .dnb-panel.cui-v3-host[data-cui-theme="linen"][data-cui-claude-font="system"] {
     --cui-font-title: var(--cui-font-sans);
@@ -188,7 +188,7 @@ export const CSS_CUI_LINEN = `
     --dnb-canvas-float-border: rgba(31, 30, 29, 0.16);
     --dnb-canvas-float-text: #141413;
     --dnb-canvas-3d-bg: radial-gradient(circle at 50% 48%, #070b14 0%, #03050a 64%, #010205 100%);
-    box-shadow: ${CUI_CLAUDE_LIGHT.shadow} !important;
+    box-shadow: ${CUI_CLAUDE_LIGHT.shadow};
   }
   [data-cui-theme="linen"] ::selection {
     background: rgba(217, 119, 87, 0.40);
@@ -197,7 +197,7 @@ export const CSS_CUI_LINEN = `
 
   /* Shell B: Editorial Book Page (Vertical stack, ZERO left icon rail) */
   .cui-ed-shell {
-    flex-direction: column !important;
+    flex-direction: column;
     background: var(--cui-panel);
   }
   .dnb-panel.cui-v3-host[data-cui-theme="linen"]:not([data-dnb-skin="custom"]):not([data-cui-host-glass="1"]) .cui-ed-shell {
@@ -735,15 +735,18 @@ export const CSS_CUI_LINEN = `
   }
   .cui-ed-composer-shell .dnb-composer,
   .cui-ed-composer-shell .dnb-sec-bar {
-    margin: 6px 14px 12px !important;
-    border-radius: 20px !important;
-    border: 1px solid var(--cui-border-strong) !important;
-    background: var(--cui-card) !important;
-    box-shadow: var(--cui-ed-shadow) !important;
+    margin: 6px 14px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--cui-border-strong);
+    background: var(--cui-card);
+    box-shadow: var(--cui-ed-shadow);
   }
-  [data-cui-theme="linen"] .dnb-sec-input,
-  [data-cui-theme="linen"] .dnb-sec-shell {
-    font-family: var(--cui-font-sans) !important;
+  .dnb-panel.cui-v3-host[data-cui-theme="linen"] .dnb-sec-input,
+  .dnb-panel.cui-v3-host[data-cui-theme="linen"] .dnb-sec-shell {
+    font-family: var(--cui-font-sans);
+  }
+  .dnb-panel.cui-v3-host[data-cui-theme="linen"]:not([data-cui-claude-font="system"]) .cui-root.c4-root .dnb-sec-input {
+    font-family: var(--cui-font-title);
   }
 
   /* Warm-Tone Overrides across Shared Controls in Warm Paper */
@@ -766,11 +769,11 @@ export const CSS_CUI_LINEN = `
   }
   [data-cui-theme="linen"] .cui-btn[data-tone="primary"],
   [data-cui-theme="linen"] .dnb-primary-btn {
-    background: var(--cui-accent) !important;
-    border-color: var(--cui-accent) !important;
-    color: #FAF9F5 !important;
-    border-radius: 999px !important;
-    box-shadow: none !important;
+    background: var(--cui-accent);
+    border-color: var(--cui-accent);
+    color: #FAF9F5;
+    border-radius: 999px;
+    box-shadow: none;
   }
   [data-cui-theme="linen"] .cui-btn[data-tone="cyan"],
   [data-cui-theme="linen"] .cui-btn[data-tone="accent"] {
@@ -794,39 +797,48 @@ export const CSS_CUI_LINEN = `
     line-height: 1.55;
   }
   [data-cui-theme="linen"] .dnb-seg {
-    background: var(--cui-well) !important;
-    border: 0.5px solid var(--cui-border) !important;
-    border-radius: 999px !important;
+    background: var(--cui-well);
+    border: 0.5px solid var(--cui-border);
+    border-radius: 999px;
   }
   [data-cui-theme="linen"] .dnb-seg-btn[data-active="1"] {
-    background: var(--cui-card) !important;
-    color: var(--cui-accent-hi) !important;
-    border-color: var(--cui-accent-border) !important;
-    box-shadow: none !important;
+    background: var(--cui-card);
+    color: var(--cui-accent-hi);
+    border-color: var(--cui-accent-border);
+    box-shadow: none;
   }
   [data-cui-theme="linen"] .dnb-acc-badge[data-tone="accent"],
   [data-cui-theme="linen"] .dnb-mini-btn[data-tone="accent"] {
-    background: var(--cui-accent-soft) !important;
-    border-color: var(--cui-accent-border) !important;
-    color: var(--cui-accent-hi) !important;
+    background: var(--cui-accent-soft);
+    border-color: var(--cui-accent-border);
+    color: var(--cui-accent-hi);
   }
   [data-cui-theme="linen"] .dnb-switch[data-on="1"] {
-    background: var(--cui-accent) !important;
+    background: var(--cui-accent);
   }
   [data-cui-theme="linen"] .dnb-skin-card,
   [data-cui-theme="linen"] .dnb-diy-preview,
   [data-cui-theme="linen"] .dnb-theme-diy-embedded {
-    border-radius: 12px !important;
-    box-shadow: none !important;
+    border-radius: 12px;
+    box-shadow: none;
   }
   [data-cui-theme="linen"] .dnb-skin-card[data-active="1"] {
-    border-color: var(--cui-accent-border) !important;
-    box-shadow: 0 0 0 1px var(--cui-accent-border) !important;
+    border-color: var(--cui-accent-border);
+    box-shadow: 0 0 0 1px var(--cui-accent-border);
   }
   [data-cui-theme="linen"] .dnb-pill,
   [data-cui-theme="linen"] .dnb-mini-btn {
-    border-radius: 999px !important;
-    border-color: var(--cui-border) !important;
+    border-radius: 999px;
+    border-color: var(--cui-border);
+  }
+  .dnb-panel.cui-v3-host[data-cui-theme="linen"] :is(
+    .dnb-editorial-goal-text,
+    .dnb-six-body,
+    .dnb-turn-q-text,
+    .dnb-reply-detail,
+    .cui-exp-pulse-state
+  ) {
+    font-family: var(--cui-font-title);
   }
 
 `
