@@ -1001,7 +1001,18 @@ export function SimpleConversation({
   }
 
   const live = consoleState.live
-  const blocked = consoleState.tasks.find(t => t.status === 'blocked')
+  const doneTaskIds = new Set(consoleState.tasks.filter(t => t && t.status === 'done' && t.id).map(t => t.id))
+  const blocked = consoleState.tasks.find(t => (
+    t
+    && t.status === 'blocked'
+    && !(
+      Array.isArray(t.blockedBy)
+      && t.blockedBy.length > 0
+      && t.blockedBy.some(id => !doneTaskIds.has(id))
+      && !t.error
+      && !t.blockerReason
+    )
+  ))
   const headline = blocked ? bi('受阻 · ', 'Blocked · ') + c4StagePlain(blocked.title, bi('需要处理', 'Needs attention'))
     : consoleState.waitingUser ? bi('等待你的确认', 'Waiting for your approval')
     : consoleState.advActive ? bi('顾问复核中', 'Advisor reviewing')

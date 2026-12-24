@@ -111,7 +111,7 @@ export function C4AutonomySwitch({ view, compact = false, variant = '', onStopMa
     disabled: !enabled || busy,
     title: bi('人机协作：关键写操作与派单先请你确认', 'Human-in-the-loop: confirms key actions'),
     onClick: () => void pickCollab(),
-  }, bi('人机协作', 'Collab')),
+  }, busy && isAway ? bi('切换中…', 'Switching…') : bi('人机协作', 'Collab')),
   h('button', {
     type: 'button',
     role: 'radio',

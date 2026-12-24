@@ -99,6 +99,11 @@ function extractMessageBlocks(msg) {
         }
       } catch {}
       toolHints.push(argHint ? `${tName}(${argHint})` : tName)
+    } else if (b.type === 'tool_result' && Array.isArray(b.content)) {
+      for (const sub of b.content) {
+        const img = normalizeDigestImageBlock(sub)
+        if (img) imageItems.push(img)
+      }
     } else {
       const img = normalizeDigestImageBlock(b)
       if (img) imageItems.push(img)
@@ -271,6 +276,16 @@ export function extractLatestTurnDigest(agent, turn, opts = {}) {
             collected.push('Assistant: ' + clamp(cleanTxt, maxAssistantChars) + (toolHints.length ? ` [Tools: ${toolHints.slice(0, 4).join(' -> ')}]` : ''))
           } else {
             collected.push('Assistant Tools: ' + toolHints.slice(0, 6).join(' -> '))
+          }
+        } else if (m.role === 'tool' || m.role === 'tool_result') {
+          if (includeImages) {
+            const blocks = extractMessageBlocks(m)
+            for (const img of blocks.imageItems) {
+              if (!seenImageKeys.has(img.key) && collectedImages.length < maxImages) {
+                seenImageKeys.add(img.key)
+                collectedImages.push(img.block)
+              }
+            }
           }
         }
       }

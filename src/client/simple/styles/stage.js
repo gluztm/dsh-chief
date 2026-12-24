@@ -358,7 +358,7 @@ export const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
 }
 .c4-root .c4-deliver-head-btn:hover:not(:disabled) {
   border-color: var(--c4-accent-edge);
-  color: var(--c4-ink);
+  color: var(--c4-text);
   background: var(--c4-soft);
 }
 .c4-root .c4-deliver-head-btn:disabled {

@@ -74,6 +74,12 @@ export function C4DeliveredFilesCard({ view, files, showActions = false }) {
 
   const list = Array.isArray(files) ? files.filter(f => f && f.relPath && f.name) : []
 
+  React.useEffect(() => {
+    if (!okMsg) return undefined
+    const timer = setTimeout(() => setOkMsg(''), 4000)
+    return () => clearTimeout(timer)
+  }, [okMsg])
+
   React.useLayoutEffect(() => {
     if (!openMenuPath) return
     const menu = cardRef.current?.querySelector('.c4-deliver-menu')
@@ -204,13 +210,22 @@ export function C4DeliveredFilesCard({ view, files, showActions = false }) {
     }
     if (e && e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function') {
       const rect = e.currentTarget.getBoundingClientRect()
+      const rootEl = cardRef.current && typeof cardRef.current.closest === 'function'
+        ? cardRef.current.closest('.c4-root')
+        : null
+      const rawRootRect = rootEl && typeof rootEl.getBoundingClientRect === 'function'
+        ? rootEl.getBoundingClientRect()
+        : null
+      const rootRect = rawRootRect && rawRootRect.width > 0 && rawRootRect.height > 0 ? rawRootRect : null
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
       const vh = typeof window !== 'undefined' ? window.innerHeight : 720
-      const right = Math.max(8, Math.round(vw - rect.right))
-      const openUp = (vh - rect.bottom) < 250 && rect.top > 250
+      const right = Math.max(8, Math.round((rootRect ? rootRect.right : vw) - rect.right))
+      const spaceBelow = (rootRect ? rootRect.bottom : vh) - rect.bottom
+      const spaceAbove = rect.top - (rootRect ? rootRect.top : 0)
+      const openUp = spaceBelow < 250 && spaceAbove > 250
       setOpenMenuPos(openUp
-        ? { right, bottom: Math.max(8, Math.round(vh - rect.top + 6)), top: 'auto' }
-        : { right, top: Math.max(8, Math.round(rect.bottom + 6)), bottom: 'auto' })
+        ? { right, bottom: Math.max(8, Math.round((rootRect ? rootRect.bottom : vh) - rect.top + 6)), top: 'auto' }
+        : { right, top: Math.max(8, Math.round(rect.bottom - (rootRect ? rootRect.top : 0) + 6)), bottom: 'auto' })
     } else {
       setOpenMenuPos(null)
     }

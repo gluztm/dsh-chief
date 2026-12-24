@@ -14,6 +14,21 @@ import { Icon } from '../components/common.js'
 import { CuiVoiceQuickSettings } from './voice-quick-settings.js'
 import { CUI_DEFAULT_THEME, cuiNormalizeThemeId } from './themes.js'
 
+export function formatVoiceCaption(raw, maxLen = 220) {
+  let s = String(raw || '')
+  if (!s.trim()) return ''
+  s = s.replace(/```[\s\S]*?```/g, ' ')
+  s = s.replace(/^\s*[-•*]\s*【[^】]+】\s*/gm, '')
+  s = s.replace(/^\s{0,3}#{1,6}\s+/gm, '')
+  s = s.replace(/^\s*>\s?/gm, '')
+  s = s.replace(/\[([^\]]+)\]\((?:<[^>]+>|[^)]+)\)/g, '$1')
+  s = s.replace(/(\*\*|__|~~|`)(.*?)\1/g, '$2')
+  s = s.replace(/[`*_~]/g, '')
+  s = s.replace(/\r?\n{2,}/g, '\n').replace(/[ \t]{2,}/g, ' ').trim()
+  if (s.length > maxLen) return s.slice(0, maxLen).trimEnd() + '…'
+  return s
+}
+
 const IOS_WAVE_PALETTES = {
   prism: {
     dark: [
@@ -327,9 +342,7 @@ export function ChiefVoiceModeStage({ view, themeId = CUI_DEFAULT_THEME }) {
   const secElapsed = Math.max(0, Math.round((Number(view.voiceRecElapsedMs) || 0) / 1000))
   const rawCaption = view.voiceInterimText
     || (view.secLatestReply && view.secLatestReply.text ? view.secLatestReply.text : '')
-  const captionText = String(rawCaption || '')
-    .replace(/^\s*[-•]\s*【[^】]+】\s*/gm, '')
-    .trim()
+  const captionText = formatVoiceCaption(rawCaption, 220)
   const vadHeard = Boolean(view.voiceVadHeardSpeech)
   const handoffDraft = typeof view.voiceHandoffDraft === 'string' ? view.voiceHandoffDraft.trim() : ''
   const wakeHint = (() => {

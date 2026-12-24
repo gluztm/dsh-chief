@@ -47,7 +47,10 @@ import { createHash } from 'node:crypto'
 import { resolveEffectiveTierModel, resolveModelTierRole, claimAdvisorEscalation, resetAdvisorEscalationGuard } from './model-tier-router.js'
 import { formatWorkflowEvidenceForAdvisor } from '../board/workflow-review-bridge.js'
 import { collectFieldSnapshot, formatHostTeamsEvidenceForAdvisor } from '../extensions/host-teams-bridge.js'
+import fs from 'node:fs'
+import path from 'node:path'
 import { extractLatestTurnDigest, stripUndefinedDeep } from './turn-digest.js'
+import { resolveSafeWorkspaceFile } from './delivered-files.js'
 
 export const ADVISOR_CONSULT_STAGES = Object.freeze({
   before_plan: '计划前复核',
@@ -285,6 +288,7 @@ export async function consultChiefAdvisor(deps, {
   fieldSnapshot = null,
   taskId = '',
   evidence = '',
+  imagePaths = [],
 } = {}) {
   const rawSid = String(sessionId || (callerAgent && callerAgent.id) || '').trim()
   const rootId = (deps && typeof deps.resolveRootSessionId === 'function' ? deps.resolveRootSessionId(rawSid, callerAgent) : '') || rawSid
@@ -454,7 +458,42 @@ export async function consultChiefAdvisor(deps, {
   const safeInitial = digest && digest.initialUserPrompt ? scrubExternalMemoryText(digest.initialUserPrompt) : ''
   const safeLatest = digest && digest.latestUserPrompt ? scrubExternalMemoryText(digest.latestUserPrompt) : ''
   const safeDigestText = digest && digest.text ? clamp(scrubExternalMemoryText(digest.text), tierSpec.maxChars) : ''
-  const sendImages = (allowVision && digest && Array.isArray(digest.imageBlocks)) ? digest.imageBlocks : []
+  const digestImages = (allowVision && digest && Array.isArray(digest.imageBlocks)) ? digest.imageBlocks : []
+  const sendImages = [...digestImages]
+  if (allowVision && Array.isArray(imagePaths) && imagePaths.length > 0 && sendImages.length < tierSpec.maxImages) {
+    const imgMimeByExt = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
+    const wsCwd = String(
+      (deps && deps.directory)
+      || resolveSessionWorkspaceCwd(deps, rootId)
+      || (ws && ws.directory)
+      || (board && board.directory)
+      || '',
+    ).trim()
+    if (wsCwd) {
+      const seenKeys = new Set(sendImages.map(b => String(b?.data || b?.source?.data || b?.image_url?.url || b?.attachment?.path || '').slice(0, 64)))
+      for (const rawPath of imagePaths) {
+        if (sendImages.length >= tierSpec.maxImages) break
+        const pStr = String(rawPath || '').trim()
+        if (!pStr) continue
+        const absOrRel = path.isAbsolute(pStr) ? path.relative(wsCwd, pStr) : pStr
+        if (!absOrRel || absOrRel.startsWith('..') || path.isAbsolute(absOrRel)) continue
+        const checked = resolveSafeWorkspaceFile(wsCwd, absOrRel)
+        if (!checked.ok || !checked.targetReal) continue
+        const ext = path.extname(checked.targetReal).toLowerCase()
+        const mediaType = imgMimeByExt[ext]
+        if (!mediaType) continue
+        try {
+          const stat = fs.statSync(checked.targetReal)
+          if (!stat.isFile() || stat.size <= 0 || stat.size > 8 * 1024 * 1024) continue
+          const b64 = fs.readFileSync(checked.targetReal).toString('base64')
+          const key = b64.slice(0, 64)
+          if (seenKeys.has(key)) continue
+          seenKeys.add(key)
+          sendImages.push({ type: 'image', data: b64, mediaType })
+        } catch {}
+      }
+    }
+  }
 
   let testMutationAuditBlock = ''
   let workflowReviewEvidenceBlock = ''

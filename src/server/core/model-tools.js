@@ -1321,6 +1321,11 @@ export function createModelTools(deps) {
           },
           taskId: { type: 'string', description: 'decision/report_task: EXECUTION_REQUEST task id.' },
           evidence: { type: 'string', description: 'New verification evidence for before_done review.' },
+          imagePaths: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Optional workspace image paths (png/jpg/webp/gif) to attach directly for visual review.',
+          },
           outcome: { type: 'string', enum: ['completed', 'cancelled'], description: 'report_task: close delegation & withdraw questions. Never use for progress.' },
           decisionKey: { type: 'string', description: 'Shared design question only: stable key+version (e.g. compat.api.v1). Never for access/approvals.' },
           title: {
@@ -1411,6 +1416,7 @@ export function createModelTools(deps) {
           stage: str(passed.stage, 'general'),
           taskId: str(passed.taskId, ''),
           evidence: str(passed.evidence, ''),
+          imagePaths: Array.isArray(passed.imagePaths) ? passed.imagePaths.filter(x => typeof x === 'string' && x.trim()).slice(0, 8) : [],
           question: str(passed.question || passed.detail, ''),
           by: byDefault,
           signal: exec && exec.signal ? exec.signal : null,

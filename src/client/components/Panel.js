@@ -910,12 +910,13 @@ function PanelInner(props) {
   React.useEffect(() => {
     if (!isDock && !isPage && !view.open) return undefined
     const onShortcut = e => {
-      if (!e) return
+      if (!e || e.__dnbShortcutHandled) return
       const key = String(e.key || '')
       const low = key.toLowerCase()
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         if (low === 'v') {
           e.preventDefault()
+          e.__dnbShortcutHandled = true
           if (typeof runtimeRefs.toggleVoiceMode === 'function') {
             void runtimeRefs.toggleVoiceMode()
           } else {
@@ -926,6 +927,7 @@ function PanelInner(props) {
         if (low === 'k') {
           if (store.uiExperienceMode !== 'expert') return
           e.preventDefault()
+          e.__dnbShortcutHandled = true
           patch({
             searchOpen: !store.searchOpen,
             askHits: null,
@@ -939,6 +941,7 @@ function PanelInner(props) {
         }
         if (key === '/' || e.code === 'Slash') {
           e.preventDefault()
+          e.__dnbShortcutHandled = true
           setComposerExpanded(true)
           patch({ settingsOpen: false, searchOpen: false })
           focusSecInput()
@@ -950,10 +953,21 @@ function PanelInner(props) {
           const targetTab = tabByDigit[Number(key) - 1]
           if (targetTab) {
             e.preventDefault()
+            e.__dnbShortcutHandled = true
             patch({ tab: targetTab, settingsOpen: false })
           }
           return
         }
+      }
+      if (key === 'Escape' && store.voiceModeActive && !store.voiceStageMinimized) {
+        e.preventDefault()
+        e.__dnbShortcutHandled = true
+        if (typeof runtimeRefs.exitVoiceMode === 'function') {
+          runtimeRefs.exitVoiceMode()
+        } else {
+          patch({ voiceModeActive: false, voiceStageMinimized: false })
+        }
+        return
       }
       if (
         key === 'Escape'

@@ -89,7 +89,7 @@ function normalizeCandidateToRel(raw, wsReal) {
   return norm
 }
 
-function resolveSafeWorkspaceFile(wsCwd, rawRelPath) {
+export function resolveSafeWorkspaceFile(wsCwd, rawRelPath) {
   if (!wsCwd) return { ok: false, status: 400, error: '当前会话尚未绑定有效工作区' }
   let wsReal = ''
   try {
@@ -823,7 +823,8 @@ export function openDeliverableFile(wsCwd, rawRelPath, { action = 'open', appId 
     if (cleanAction === 'reveal') {
       if (platform === 'win32') {
         cmd = 'explorer.exe'
-        args = ['/select,' + checked.targetReal]
+        const cleanTarget = String(checked.targetReal || '').replace(/"/g, '')
+        args = cleanTarget.includes(' ') ? ['/select,"' + cleanTarget + '"'] : ['/select,' + cleanTarget]
       } else if (platform === 'darwin') {
         cmd = 'open'
         args = ['-R', checked.targetReal]
@@ -857,6 +858,7 @@ export function openDeliverableFile(wsCwd, rawRelPath, { action = 'open', appId 
       detached: true,
       stdio: 'ignore',
       windowsHide: false,
+      ...(platform === 'win32' && cleanAction === 'reveal' ? { windowsVerbatimArguments: true } : {}),
       env: buildCleanDesktopLaunchEnv(process.env),
     })
     if (child && typeof child.on === 'function') child.on('error', () => {})

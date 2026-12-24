@@ -262,6 +262,7 @@ export function deriveSimpleConsoleState({
   let stepStates = ['idle', 'idle', 'idle', 'idle']
   let caption = bi('准备就绪，随时接收你的需求', 'Ready for your request')
 
+  const hasOpenWork = tasks.length > 0 && (!allTasksDone || doingTasks > 0 || blockedTasks > 0)
   if (!sid) {
     phase = 'unbound'
   } else if (!sessionEnabled) {
@@ -270,7 +271,7 @@ export function deriveSimpleConsoleState({
     phase = 'failed'
     stepStates = ['done', 'failed', 'idle', 'idle']
     caption = c4StagePlain(run?.error, bi('推进遇到异常，可重试或调整方案', 'Encountered an issue — ready to retry'))
-  } else if ((hasDelivered || hasConclusion) && !busy && !waitingUser) {
+  } else if ((hasDelivered || hasConclusion) && !busy && !waitingUser && !hasOpenWork) {
     phase = 'delivered'
     stepStates = ['done', 'done', 'done', 'done']
     caption = fileCount > 0
@@ -376,11 +377,24 @@ export function deriveSimpleConsoleState({
   const currentStart = value => value > 0 && value <= now && (!busyStartedAt || value >= busyStartedAt - 2000) ? value : 0
   const freshProgressStart = busy ? currentStart(Number(progress?.elapsedFrom)) : Number(progress?.elapsedFrom || 0)
   const validBusyUserAt = lastUserAt > lastChiefAt && !tasks.length ? lastUserAt : 0
+  const activeTaskStarts = tasks
+    .filter(t => t && t.status === 'doing' && Number(t.startedAt) > 0)
+    .map(t => Number(t.startedAt))
+  const startedTasks = tasks
+    .filter(t => t && (t.status === 'doing' || t.status === 'done') && Number(t.startedAt || t.createdAt) > 0)
+  const batchWindowMs = 6 * 3600 * 1000
+  const recentAnchor = maxTaskEnd || now
+  const recentTaskStarts = startedTasks
+    .map(t => Number(t.startedAt || t.createdAt || 0))
+    .filter(ts => ts > 0 && ts <= recentAnchor && (recentAnchor - ts) <= batchWindowMs)
+  const fallbackTaskStart = activeTaskStarts.length
+    ? Math.min(...activeTaskStarts)
+    : (recentTaskStarts.length ? Math.min(...recentTaskStarts) : (taskStarts.length ? Math.min(...taskStarts) : 0))
   const baseIdleStart = Number(
     freshProgressStart
     || run?.started
     || live?.startedAt
-    || (taskStarts.length ? Math.min(...taskStarts) : 0)
+    || fallbackTaskStart
     || 0,
   )
   const usedPureChiefFallback = !busy && !baseIdleStart && pureChiefTurnValid
@@ -445,7 +459,8 @@ export function deriveSimpleConsoleState({
     if (durationRows.length === 0 && tasks.length > 0) {
       const candidateRows = []
       for (const t of tasks.slice(-4)) {
-        const startAt = Number(t?.startedAt || t?.createdAt || 0)
+        if (!t || t.status === 'todo' || t.status === 'blocked') continue
+        const startAt = Number(t?.startedAt || (t?.status === 'done' ? t?.createdAt : 0) || 0)
         const end = Number(t?.completedAt || (t?.status === 'doing' ? now : t?.updatedAt) || 0)
         if (startAt > 0 && end > startAt && (!busy || currentStart(startAt))) {
           candidateRows.push({
