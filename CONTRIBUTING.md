@@ -5,7 +5,7 @@
 ## 投稿渠道分流
 
 - **皮肤主题 / 动态壁纸 / 提示词 / 拦截墙预设包**：请直接前往静态社区资产仓 **[gluztm/dsh-chief-hub](https://github.com/gluztm/dsh-chief-hub)** 提交，无需修改主插件代码。
-- **卫星插件 / 开放语音适配器**：请先阅读 [docs/contracts/README.md](docs/contracts/README.md) 中的 `v3.0.0` 冻结契约。
+- **卫星插件 / 开放语音适配器**：请先阅读 [docs/contracts/README.md](docs/contracts/README.md) 中的 `v3.0.0` 冻结契约（`v4.0.0` 继续向后兼容）。
 - **核心功能修复与改进**：欢迎在本仓库提 Issue 或 Pull Request。
 
 ## 本地开发与校验
@@ -16,11 +16,12 @@
 # 1. 修改 src/client/ 后重新拼装 client.js
 npm run build:client
 
-# 2. 校验前端拼装产物与全量语法
+# 2. 校验前端拼装产物、全量语法与类型检查
 npm run check:client
 npm run check:syntax
+npm run check:types
 
-# 3. 运行全量 CI 门禁（26 项版本门禁）
+# 3. 运行全量 CI 门禁（51 项 verify-*.mjs 版本门禁）
 npm run test:ci
 ```
 

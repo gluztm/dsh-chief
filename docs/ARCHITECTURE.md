@@ -1,8 +1,22 @@
 # `dsh-chief` 模块架构说明（开发参考）
 
-`4.0.0` 正式版（2026-12-24 发布）从 3.4.0 分出。桌面端精简对话入口在 `src/client/simple/home.js`，作品、版本、意图继承和联动提交在 `src/server/core/result-*.js`。精简输入框优先使用浏览器内容自适应高度，在本地刷新连续输入，跨组件状态改变时再通知面板。动效遵循系统减少动态效果设置。专家工作台沿用旧版入口。
+`4.0.0` 正式版（2026-12-24 发布，基于 `3.4.0` 全面重构）将前台收口为「精简模式默认全屏大屏 × 专家模式默认侧栏」双轨工作台，并完成全仓模块化拆解（当前包含 **154 个前端 JS 模块** 与 **120 个后端 JS 模块**，**38 条** `/api/dsh-chief/*` 同源环回路由，**6 个**模型工具，**0** 外部运行时依赖）：
 
-当前打包包含 154 个前端模块与 120 个后端 JS 模块（38 条路由）。以下为 3.x 版本的历史记录。
+- **精简模式前端层（`src/client/simple/`，20 个 JS 模块 + `types.d.ts`）**：入口在 `home.js`，由单一权威 ViewModel `deriveSimpleConsoleState`（`console-state.js`）驱动状态展示、进度与协作控件；所有动作统一走 `callChiefAction`（`src/client/api/transport.js`，零裸 `/api/` 调用）。主要模块包括 `deliverables.js`、`direct-edit.js`、`result-card.js`、`result-library.js`、`result-output.js`、`stage-inspector.js`、`stage-visuals.js`、`team.js`、`collab-controls.js`、`composer-minimal.js`、`download-fallback.js`、`host-interactions.js`、`progress.js`、`style.js` 及 `styles/{base,cards,stage,stage-extras}.js`。精简输入框优先使用浏览器内容自适应高度，本地刷新连续输入，跨组件状态变化时再通知面板；动效遵循系统减少动态效果设置。
+- **作品库与多轮转换后端（`src/server/core/result-*.js`，6 模块）**：`result-spec.js`（结构化作品规范与封装）、`result-library.js`（持久化作品库）、`result-edit.js`（局部点选修订）、`result-transform.js`（跨作品类型转换）、`result-intent.js`（约束继承与锁校验）、`result-links.js`（联动草稿与回退）。
+- **语音与视觉精修（`src/client/v3/`、`src/client/`）**：经典 iOS 5 层发光丝绸声波浮层（`v3/voice-stage.js`）、可复用随时语音设置（`v3/voice-quick-settings.js`）、零依赖全字库拼音模糊音唤醒引擎（`voice-phonetics.js`）；五套主题厂牌罗盘（`v3/styles/compass.js`）、鼠标驱动光感波动场（`v3/wave-field.js`，DPR 上限 `1.25x`、闲时降帧与安静态 `0fps` 休眠）及圣诞限定装饰层（`v3/wave-holiday.js`，2027-01-04 后自动退场）；三角色模型配置收口于 `MinimalModelSelector` 弹窗，`CuiTooltipLayer` 升级至浏览器 `popover="manual"` Top Layer。
+- **Poteto Gates 1–8 架构门禁（`tests/verify-v400-poteto-gate.mjs`）**：
+  1. 单一请求契约（`callChiefAction`，精简层零裸 `/api/` 调用）；
+  2. `simple/` 物理隔离（零退役垂类残留、零可变导出、禁止直引 `v3/styles/` 或 `v3/shell.js`）；
+  3. CSS `@layer` 四层级联与 `!important` 硬预算（`simpleStyle <= 20`、`v3/styles <= 80`）；
+  4. 单一权威 ViewModel `deriveSimpleConsoleState`；
+  5. 结构化 `receiptEvent` 优先于旧正则回退；
+  6. 单文件 `< 2,000` 行上限与拆分目录无可变导出约束；
+  7. `ctx` 配置包 `<= 35` 键、`useStoreSelector` 精细订阅与 `build-client.mjs` 模块级 ESM 作用域检查；
+  8. 零依赖 JSDoc/tsc 类型检查（`tsconfig.check.json`、`scripts/check-types.mjs`）。
+- **目录分布核验（`4.0.0`）**：`src/server/` 共 **120** 个 JS 模块（`board`: 17、`core`: 56、`extensions`: 15、`memory`: 22、`safety`: 9、根级 `chief-executor.js`: 1）；`src/client/` 共 **154** 个 JS 模块（`api`: 9、`components`: 9、`simple`: 20、`styles`: 14、`tabs`: 31、`v3`: 57、根级: 14）另加 `simple/types.d.ts`。专家工作台沿用既有入口。
+
+以下为 3.x 版本的模块分层与演进记录。
 
 历史版本 `3.4.0` 在 `3.3.0` 基础之上新增独立等待中心与四节点委派回执状态机（`src/server/board/waiting-center.js`、`src/client/v3/waiting-center.js`），严格分离作业结束、执行者交付、复核结束、采纳或退回四个证据节点并落地六项工程不变量（复合幂等去重、官方任务可空关联、取消后迟到事件只留账不复活、重启对账显式标 `unknown`、版本单调性防旧覆新与唯一唤醒方 `singleWakeupOwner`）；延续 W-0～W-8 宿主 Monitor（`ctx.jobs`）/ 官方编队（`agentTeams`）只读融合、`.dsh-chief.json` 只紧不松仓库策略、协作护栏与控制纪元急停、独立双模型（`chief` / `advisor`）路由以及工作流评审桥接与本地注意力回执账单（以及 `M-1` 至 `M-5` 可信记忆、正向命令行白名单与 `SECURITY.md` 边界声明）。
 
@@ -19,6 +33,8 @@
 ---
 
 ## 一、宿主装配与后端业务层（83 个后端模块，含 9 个安全模块）
+
+> 注：本标题保留 `v3.2.0` 架构盘点口径；经 `v3.3.0`–`v4.0.0` 拆分（含 `result-*.js`、`waiting-center.js`、`host-jobs-monitor.js`、`host-teams-bridge.js` 等），当前 `src/server/` 实际共 **120 个后端 JS 模块**。
 
 ### 1. 宿主装配入口与看板 / 工具 / 路由 / 外设外延（`index.js` + 拆分模块）
 
