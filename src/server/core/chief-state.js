@@ -142,11 +142,30 @@ import {
   formatCompactionReceiptText,
 } from './state-schema.js'
 import {
-  archiveTargetForRoot,
   resolveSessionWorkspaceCwd,
+  archiveTargetForRoot,
   persistChiefImagesToWorkspace,
   admitChiefImages,
 } from './state-media.js'
+import {
+  chiefDir,
+  stateFilePath,
+  stateArchiveDir,
+  getHotWorkspacesCap,
+  writeFileAtomicSync,
+  buildDiskStatePayload,
+  readArchivedWorkspace,
+  hydrateArchivedWorkspace,
+  archiveStaleWorkspacesInState,
+  cleanupStaleArchivedCopies,
+  removeArchivedWorkspaceFile,
+} from './state-archive.js'
+export {
+  stateArchiveDir,
+  readArchivedWorkspace,
+  hydrateArchivedWorkspace,
+  archiveStaleWorkspacesInState,
+}
 import { registerPagerConfigGetter } from '../extensions/remote-pager.js'
 import {
   applyUpdateChiefConfig,
@@ -435,11 +454,6 @@ export function collectChiefVisibleArchives(deps, rootId, stateSnapshot = null) 
 
 /** Persist raw uploaded images onto local workspace `.dsh-chief/uploads/` so any agent can inspect raw files even when LLM vision is unavailable. */
 
-function chiefDir() {
-  const home = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
-  return path.join(home, 'chief')
-}
-
 registerPagerConfigGetter(() => {
   try {
     return loadChiefState().config.remotePager
@@ -448,8 +462,13 @@ registerPagerConfigGetter(() => {
   }
 })
 
-function stateFilePath() {
-  return path.join(chiefDir(), 'chief-state.json')
+export function archiveStaleChiefWorkspaces(opts = {}) {
+  let result = { archived: [], count: 0 }
+  mutateChiefState((state) => {
+    result = archiveStaleWorkspacesInState(state, opts)
+    return result
+  })
+  return result
 }
 
 export function auditJsonlPath() {
@@ -974,33 +993,23 @@ export function loadChiefState({ forceDisk = false } = {}) {
 }
 
 export function reconcileChiefStateOnBoot() {
-  return mutateChiefState((state) => applyColdLoadLedgerRecovery(state))
+  return mutateChiefState((state) => {
+    const recovered = applyColdLoadLedgerRecovery(state)
+    const arch = archiveStaleWorkspacesInState(state)
+    return recovered || arch.count > 0
+  })
 }
 
 export function saveChiefState(state) {
   const normalized = normalizeState(state)
   const file = stateFilePath()
   try {
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    const tmp = `${file}.${process.pid}.${threadId}.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 6)}.tmp`
-    fs.writeFileSync(tmp, JSON.stringify(normalized, null, 2), 'utf8')
-    let renameErr = null
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      try {
-        fs.renameSync(tmp, file)
-        renameErr = null
-        break
-      } catch (err) {
-        renameErr = err
-        const code = err && err.code
-        if (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY') break
-        sleepStateLockSync(2 + attempt * 2)
-      }
+    if (Object.keys(normalized.workspaces).length > getHotWorkspacesCap()) {
+      archiveStaleWorkspacesInState(normalized)
     }
-    if (renameErr) {
-      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp) } catch {}
-      throw renameErr
-    }
+    const diskPayload = buildDiskStatePayload(normalized)
+    writeFileAtomicSync(file, JSON.stringify(diskPayload))
+    cleanupStaleArchivedCopies(Object.keys(normalized.workspaces))
     try {
       cachedMtime = fs.statSync(file).mtimeMs
     } catch {
@@ -1111,12 +1120,15 @@ export function ensureMissionWorkspace(state, rootId) {
 
 export function getMissionWorkspace(state, rootId) {
   const key = resolveMissionKey(rootId)
-  return (state && state.workspaces && state.workspaces[key]) || null
+  if (!state || !state.workspaces) return null
+  return state.workspaces[key] || hydrateArchivedWorkspace(state, key) || null
 }
 
 export function ensureWorkspace(state, rootId) {
   const key = String(rootId || 'global').trim() || 'global'
-  if (!state.workspaces[key]) state.workspaces[key] = emptyWorkspace()
+  if (!state.workspaces[key]) {
+    state.workspaces[key] = readArchivedWorkspace(key) || emptyWorkspace()
+  }
   return state.workspaces[key]
 }
 
@@ -1253,7 +1265,10 @@ export function clearSessionScratchState(rootId, { clearFacts = false } = {}) {
       circuitDetail: '',
       hazardAlert: null,
     }
-    if (clearFacts) ws.facts = []
+    if (clearFacts) {
+      ws.facts = []
+      removeArchivedWorkspaceFile(clean)
+    }
     result = { ok: true, cleared: true, reason: 'cleared' }
   })
   return result

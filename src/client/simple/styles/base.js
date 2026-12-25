@@ -1519,7 +1519,7 @@ export const C4_STYLE_BASE = `
   margin-left: auto;
 }
 .dnb-panel.cui-v3-host .cui-root.c4-root .c4-flow .c4-composer-models + .dnb-sec-send {
-  margin-left: 0;
+  margin-left: 10px;
 }
 .dnb-panel.cui-v3-host .cui-root.c4-root .c4-flow .c4-model-trigger {
   display: inline-flex;

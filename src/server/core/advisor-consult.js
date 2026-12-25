@@ -61,6 +61,31 @@ export const ADVISOR_CONSULT_STAGES = Object.freeze({
   general: '通用复核',
 })
 
+export function mergeAdvisorImages({ explicitImages = [], digestImages = [], maxImages = 4 } = {}) {
+  const limit = Math.max(0, Number(maxImages) || 0)
+  if (limit <= 0) return []
+  const out = []
+  const seenKeys = new Set()
+  const add = blk => {
+    if (!blk || out.length >= limit) return
+    const rawKey = blk?.data || blk?.source?.data || blk?.image_url?.url || blk?.attachment?.path || ''
+    if (!rawKey) return
+    const key = createHash('sha256').update(String(rawKey)).digest('hex')
+    if (seenKeys.has(key)) return
+    seenKeys.add(key)
+    out.push(blk)
+  }
+  for (const blk of Array.isArray(explicitImages) ? explicitImages : []) {
+    if (out.length >= limit) break
+    add(blk)
+  }
+  for (const blk of Array.isArray(digestImages) ? digestImages : []) {
+    if (out.length >= limit) break
+    add(blk)
+  }
+  return out
+}
+
 const CONSULT_SAME_STAGE_COOLDOWN_MS = 25_000
 const CONSULT_WINDOW_MS = 300_000
 const CONSULT_WINDOW_MAX = 4
@@ -82,6 +107,32 @@ function checkConsultThrottle(rootId, stage, now = Date.now()) {
     return { throttled: true, reason: `window_limit_${entry.timestamps.length}/${CONSULT_WINDOW_MAX}` }
   }
   return { throttled: false }
+}
+
+export function findRecentMatchingApprove(ws, {
+  stage = 'before_done',
+  taskId = '',
+  now = Date.now(),
+  maxAgeMs = CONSULT_WINDOW_MS,
+} = {}) {
+  const holds = Array.isArray(ws?.advisorHolds) ? ws.advisorHolds : []
+  const cleanTask = String(taskId || '').trim()
+  const hasMatchingHold = holds.some(h => h && (
+    cleanTask ? h.taskId === cleanTask : (stage === 'before_done' && !h.taskId)
+  ))
+  if (hasMatchingHold) return null
+  const list = Array.isArray(ws?.advisorConsults) ? ws.advisorConsults : []
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const c = list[i]
+    if (!c || c.status !== 'done') continue
+    if (c.stage !== stage) continue
+    if (cleanTask && String(c.taskId || '').trim() !== cleanTask) continue
+    const doneAt = Number(c.finishedAt || c.startedAt) || 0
+    if (doneAt <= 0 || (now - doneAt) > maxAgeMs) break
+    if (c.verdict === 'block' || c.blocked === true) return null
+    if (c.verdict === 'approve' && !c.blocked) return c
+  }
+  return null
 }
 
 function recordConsultThrottle(rootId, stage, now = Date.now()) {
@@ -403,6 +454,42 @@ export async function consultChiefAdvisor(deps, {
   if (!bypassThrottle) {
     const throttleCheck = checkConsultThrottle(rootId, throttleStageKey, consultNow)
     if (throttleCheck.throttled) {
+      const riverWsThrottle = getMissionWorkspace(state, rootId) || ws
+      const priorApprove = !priorHold
+        ? findRecentMatchingApprove(riverWsThrottle, { stage: cleanStage, taskId: reviewTask, now: consultNow })
+        : null
+      if (priorApprove) {
+        mutateChiefState((s) => {
+          const w = ensureWorkspace(s, rootId)
+          pushAuditToWs(w, {
+            mode: permMode,
+            stage: 'advisor_consult',
+            decision: 'throttled_reused_approve',
+            operation: 'advisor.consult_throttled_reused',
+            target: cleanStage,
+            reason: `${throttleCheck.reason}; reused=${priorApprove.id}`,
+            outcome: 'ok',
+            by: clamp(by, 32) || 'lead',
+          }, rootId)
+        })
+        return stripUndefinedDeep({
+          ok: true,
+          available: true,
+          throttled: true,
+          reusedPriorApprove: true,
+          priorConsultId: priorApprove.id,
+          consultId: priorApprove.id,
+          review: { verdict: 'approve', taskId: reviewTask, blocked: false, consultId: priorApprove.id, reused: true },
+          modelRef: priorApprove.modelRef,
+          modelLabel: priorApprove.modelLabel,
+          imageCount: Number(priorApprove.imageCount) || 0,
+          stage: cleanStage,
+          stageLabel,
+          sameAsLeadModel,
+          reason: throttleCheck.reason,
+          advice: `本次触发防刷屏节流阀（${throttleCheck.reason}），但同阶段近期已有有效通过记录（${priorApprove.id}），直接复用该通过结论放行，请勿重复发起复核。`,
+        })
+      }
       mutateChiefState((s) => {
         const w = ensureWorkspace(s, rootId)
         pushAuditToWs(w, {
@@ -424,7 +511,7 @@ export async function consultChiefAdvisor(deps, {
         stageLabel,
         sameAsLeadModel,
         reason: throttleCheck.reason,
-        advice: '近期刚完成过顾问把关（触发防刷屏节制阀），请先基于已有建议与实证直接推进，稍后再在真正需要的关键关口复核。',
+        advice: `近期已触发顾问把关防刷屏节流阀（${throttleCheck.reason}），此为频控提示而非验收失败，请勿连续重试；请先按已有建议与本机实证继续推进。`,
       })
     }
   }
@@ -459,8 +546,8 @@ export async function consultChiefAdvisor(deps, {
   const safeLatest = digest && digest.latestUserPrompt ? scrubExternalMemoryText(digest.latestUserPrompt) : ''
   const safeDigestText = digest && digest.text ? clamp(scrubExternalMemoryText(digest.text), tierSpec.maxChars) : ''
   const digestImages = (allowVision && digest && Array.isArray(digest.imageBlocks)) ? digest.imageBlocks : []
-  const sendImages = [...digestImages]
-  if (allowVision && Array.isArray(imagePaths) && imagePaths.length > 0 && sendImages.length < tierSpec.maxImages) {
+  const explicitImages = []
+  if (allowVision && Array.isArray(imagePaths) && imagePaths.length > 0) {
     const imgMimeByExt = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
     const wsCwd = String(
       (deps && deps.directory)
@@ -470,9 +557,8 @@ export async function consultChiefAdvisor(deps, {
       || '',
     ).trim()
     if (wsCwd) {
-      const seenKeys = new Set(sendImages.map(b => String(b?.data || b?.source?.data || b?.image_url?.url || b?.attachment?.path || '').slice(0, 64)))
       for (const rawPath of imagePaths) {
-        if (sendImages.length >= tierSpec.maxImages) break
+        if (explicitImages.length >= tierSpec.maxImages) break
         const pStr = String(rawPath || '').trim()
         if (!pStr) continue
         const absOrRel = path.isAbsolute(pStr) ? path.relative(wsCwd, pStr) : pStr
@@ -486,14 +572,14 @@ export async function consultChiefAdvisor(deps, {
           const stat = fs.statSync(checked.targetReal)
           if (!stat.isFile() || stat.size <= 0 || stat.size > 8 * 1024 * 1024) continue
           const b64 = fs.readFileSync(checked.targetReal).toString('base64')
-          const key = b64.slice(0, 64)
-          if (seenKeys.has(key)) continue
-          seenKeys.add(key)
-          sendImages.push({ type: 'image', data: b64, mediaType })
+          explicitImages.push({ type: 'image', data: b64, mediaType })
         } catch {}
       }
     }
   }
+  const sendImages = allowVision
+    ? mergeAdvisorImages({ explicitImages, digestImages, maxImages: tierSpec.maxImages })
+    : []
 
   let testMutationAuditBlock = ''
   let workflowReviewEvidenceBlock = ''
@@ -1188,7 +1274,7 @@ export async function consultChiefRouter(deps, {
       signal, timeoutMs: Math.max(1000, deadline - now),
     }).then(out => out.available ? {
       status: 'reviewed', ...out.review, modelRef: out.modelRef, advice: out.advice, inquiryId: out.inquiry?.inquiryId,
-    } : { status: out.aborted ? 'aborted' : out.throttled ? 'throttled' : 'unavailable' })
+    } : { status: out.aborted ? 'aborted' : out.throttled ? 'throttled' : 'unavailable', ...(out.throttled ? { throttled: true, advice: out.advice } : {}) })
       .catch(() => ({ status: 'unavailable' }))
     routedReviews.set(key, { until: now + 120000, promise })
     if (routedReviews.size > 128) routedReviews.delete(routedReviews.keys().next().value)
@@ -1249,7 +1335,11 @@ export async function consultChiefRouter(deps, {
   const guidance = blocked
     ? '复核阻断，暂不可结案。请修复后提交证据复核。' + (advisorReview?.advice || pending?.reason || '')
     : [advisorReview?.verdict === 'unverified' ? '未获得明确复核判定，不可视为验收通过。' : '',
-      advisorReview && advisorReview.status !== 'reviewed' ? '顾问未完成复核（' + advisorReview.status + '），不可视为通过。' : '',
+      advisorReview && advisorReview.status !== 'reviewed'
+        ? (advisorReview.status === 'throttled'
+            ? '顾问触发防刷屏节流（throttled），此为频控提示而非验收失败，请勿连续重试；请按已有建议与实证推进或等待冷却后再复核。'
+            : '顾问未完成复核（' + advisorReview.status + '），不可视为通过。')
+        : '',
       llmText || fallbackLines.join(' ')].filter(Boolean).join('\n')
 
   mutateChiefState((s) => {

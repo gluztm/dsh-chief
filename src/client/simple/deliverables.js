@@ -63,7 +63,50 @@ function c4DefaultAppOption() {
   return { id: 'default', label: bi('用默认应用打开', 'Open with default app'), icon: 'globe', isDefault: true }
 }
 
-export function C4DeliveredFilesCard({ view, files, showActions = false }) {
+export function computeDeliverMenuPosition(triggerRect, rootRect = null, viewport = { width: 1280, height: 720 }, estHeight = 320) {
+  const bounds = (rootRect && rootRect.width > 0 && rootRect.height > 0)
+    ? rootRect
+    : { top: 0, left: 0, right: Number(viewport?.width) || 1280, bottom: Number(viewport?.height) || 720 }
+  const right = Math.max(8, Math.round(bounds.right - triggerRect.right))
+  const spaceBelow = bounds.bottom - triggerRect.bottom - 12
+  const spaceAbove = triggerRect.top - bounds.top - 12
+  const openUp = spaceBelow < estHeight && spaceAbove > spaceBelow
+  if (openUp) {
+    return {
+      right,
+      bottom: Math.max(8, Math.round(bounds.bottom - triggerRect.top + 6)),
+      top: 'auto',
+      maxHeight: Math.max(160, Math.min(360, Math.floor(spaceAbove))),
+    }
+  }
+  return {
+    right,
+    top: Math.max(8, Math.round(triggerRect.bottom - bounds.top + 6)),
+    bottom: 'auto',
+    maxHeight: Math.max(160, Math.min(360, Math.floor(spaceBelow))),
+  }
+}
+
+export function findFixedContainingRect(el) {
+  if (!el || typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return null
+  let cur = el.parentElement
+  while (cur && cur !== document.documentElement) {
+    const cs = window.getComputedStyle(cur)
+    const hasTransform = Boolean(cs && cs.transform && cs.transform !== 'none')
+    const webkitBackdrop = cs && typeof cs.getPropertyValue === 'function' ? cs.getPropertyValue('-webkit-backdrop-filter') : ''
+    const hasBackdrop = Boolean(cs && ((cs.backdropFilter && cs.backdropFilter !== 'none') || (webkitBackdrop && webkitBackdrop !== 'none')))
+    const hasFilter = Boolean(cs && cs.filter && cs.filter !== 'none')
+    const hasPerspective = Boolean(cs && cs.perspective && cs.perspective !== 'none')
+    if (hasTransform || hasBackdrop || hasFilter || hasPerspective) {
+      const rect = typeof cur.getBoundingClientRect === 'function' ? cur.getBoundingClientRect() : null
+      if (rect && rect.width > 0 && rect.height > 0) return rect
+    }
+    cur = cur.parentElement
+  }
+  return null
+}
+
+export function C4DeliveredFilesCard({ view, files, showActions = false, isFinal = true }) {
   const [busyPath, setBusyPath] = React.useState('')
   const [errMsg, setErrMsg] = React.useState('')
   const [okMsg, setOkMsg] = React.useState('')
@@ -84,7 +127,6 @@ export function C4DeliveredFilesCard({ view, files, showActions = false }) {
     if (!openMenuPath) return
     const menu = cardRef.current?.querySelector('.c4-deliver-menu')
     menu?.querySelector('button')?.focus({ preventScroll: true })
-    menu?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   }, [openMenuPath])
   React.useEffect(() => {
     if (!openMenuPath) return undefined
@@ -100,11 +142,29 @@ export function C4DeliveredFilesCard({ view, files, showActions = false }) {
         setOpenMenuPath('')
       }
     }
+    const onScrollOrResize = e => {
+      if (e?.type === 'resize') {
+        setOpenMenuPath('')
+        return
+      }
+      const menuEl = cardRef.current?.querySelector('.c4-deliver-menu')
+      if (menuEl && menuEl.contains(e?.target)) return
+      const target = e?.target
+      const affectsCard = !target
+        || target === document
+        || target === window
+        || (cardRef.current && typeof target.contains === 'function' && target.contains(cardRef.current))
+      if (affectsCard) setOpenMenuPath('')
+    }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', onScrollOrResize, true)
+    window.addEventListener('resize', onScrollOrResize)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onScrollOrResize, true)
+      window.removeEventListener('resize', onScrollOrResize)
     }
   }, [openMenuPath])
 
@@ -210,22 +270,10 @@ export function C4DeliveredFilesCard({ view, files, showActions = false }) {
     }
     if (e && e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function') {
       const rect = e.currentTarget.getBoundingClientRect()
-      const rootEl = cardRef.current && typeof cardRef.current.closest === 'function'
-        ? cardRef.current.closest('.c4-root')
-        : null
-      const rawRootRect = rootEl && typeof rootEl.getBoundingClientRect === 'function'
-        ? rootEl.getBoundingClientRect()
-        : null
-      const rootRect = rawRootRect && rawRootRect.width > 0 && rawRootRect.height > 0 ? rawRootRect : null
+      const containerRect = findFixedContainingRect(e.currentTarget)
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
       const vh = typeof window !== 'undefined' ? window.innerHeight : 720
-      const right = Math.max(8, Math.round((rootRect ? rootRect.right : vw) - rect.right))
-      const spaceBelow = (rootRect ? rootRect.bottom : vh) - rect.bottom
-      const spaceAbove = rect.top - (rootRect ? rootRect.top : 0)
-      const openUp = spaceBelow < 250 && spaceAbove > 250
-      setOpenMenuPos(openUp
-        ? { right, bottom: Math.max(8, Math.round((rootRect ? rootRect.bottom : vh) - rect.top + 6)), top: 'auto' }
-        : { right, top: Math.max(8, Math.round(rect.bottom - (rootRect ? rootRect.top : 0) + 6)), bottom: 'auto' })
+      setOpenMenuPos(computeDeliverMenuPosition(rect, containerRect, { width: vw, height: vh }))
     } else {
       setOpenMenuPos(null)
     }
@@ -241,16 +289,22 @@ export function C4DeliveredFilesCard({ view, files, showActions = false }) {
     } catch {}
   }
 
+  const openFile = openMenuPath ? list.find(f => f.relPath === openMenuPath) || null : null
+  const openAppList = openFile && Array.isArray(appsByPath[openFile.relPath]) && appsByPath[openFile.relPath].length
+    ? appsByPath[openFile.relPath]
+    : [c4DefaultAppOption()]
+
   return h('section', {
     ref: cardRef,
     className: 'c4-deliver-card',
     'data-c4-delivered-files': '1',
-    'aria-label': bi('已交付成品文件', 'Delivered files'),
+    'data-final': isFinal ? '1' : '0',
+    'aria-label': isFinal ? bi('已交付成品文件', 'Delivered files') : bi('阶段产出（制作中）', 'Work-in-progress files'),
   },
   h('div', { className: 'c4-deliver-head' },
     h('span', { className: 'c4-deliver-head-main' },
       h(Icon, { name: 'fileText', size: 14 }),
-      h('strong', null, bi('已交付成品文件', 'Delivered files'))),
+      h('strong', null, isFinal ? bi('已交付成品文件', 'Delivered files') : bi('阶段产出（制作中）', 'Work-in-progress files'))),
     h('div', { className: 'c4-deliver-head-actions' },
       h('button', {
         type: 'button',
@@ -260,7 +314,7 @@ export function C4DeliveredFilesCard({ view, files, showActions = false }) {
         title: bi('打开成品所在文件夹', 'Open output folder'),
         onClick: () => void revealFile(list[0]),
       }, h(Icon, { name: 'folderOpen', size: 13 }), h('span', null, bi('打开目录', 'Open folder'))),
-      h('span', { className: 'c4-tag', 'data-tone': 'ok' }, bi(`${list.length} 份`, `${list.length}`)))),
+      h('span', { className: 'c4-tag', 'data-tone': isFinal ? 'ok' : 'active' }, bi(`${list.length} 份`, `${list.length}`)))),
   errMsg && h('div', { className: 'c4-deliver-err', role: 'alert' }, errMsg),
   okMsg && h('div', { className: 'c4-deliver-ok', role: 'status' }, okMsg),
   h('div', { className: 'c4-deliver-list' },
@@ -278,6 +332,7 @@ export function C4DeliveredFilesCard({ view, files, showActions = false }) {
         className: 'c4-deliver-row',
         'data-kind': file.kind || 'file',
         'data-primary': idx === 0 ? '1' : '0',
+        'data-menu-open': menuOpen ? '1' : '0',
       },
         h('a', {
           href: '#',
@@ -316,58 +371,66 @@ export function C4DeliveredFilesCard({ view, files, showActions = false }) {
             'aria-haspopup': 'menu',
             'aria-label': bi('选择打开方式与文件操作', 'Open with & file actions'),
             onClick: e => void toggleMenu(file, e),
-          }, h('span', { className: 'c4-deliver-caret-glyph', 'aria-hidden': 'true' }, h(Icon, { name: 'chevron', size: 12 })))),
-        menuOpen && h('div', {
-          className: 'c4-deliver-menu',
-          role: 'menu',
-          'data-c4-deliver-menu': '1',
-          'aria-label': file.name,
-          style: openMenuPos
-            ? { position: 'fixed', right: openMenuPos.right, top: openMenuPos.top, bottom: openMenuPos.bottom, zIndex: 9999 }
-            : { position: 'fixed', right: 16, top: 80, zIndex: 9999 },
-          onKeyDown: e => {
-            const options = Array.from(e.currentTarget.querySelectorAll('button'))
-            const index = options.indexOf(e.target)
-            const next = { Home: 0, End: options.length - 1, ArrowDown: index + 1, ArrowUp: index - 1 }[e.key]
-            if (next == null) return
-            e.preventDefault()
-            e.stopPropagation()
-            options[(next + options.length) % options.length]?.focus()
-          },
-        },
-        h('button', {
-          type: 'button',
-          role: 'menuitem',
-          'data-c4-deliver-action': 'reveal',
-          onClick: () => void revealFile(file),
-        }, h(Icon, { name: 'folderOpen', size: 14 }), h('span', null, bi('显示文件位置', 'Show in folder'))),
-        h('button', {
-          type: 'button',
-          role: 'menuitem',
-          'data-c4-deliver-action': 'download',
-          onClick: () => void downloadFile(file),
-        }, h(Icon, { name: 'download', size: 14 }), h('span', null, bi('保存到下载文件夹', 'Save to Downloads'))),
-        h('button', {
-          type: 'button',
-          role: 'menuitem',
-          'data-c4-deliver-action': 'copy',
-          onClick: () => { setOpenMenuPath(''); copyText(file.relPath, bi('已复制路径', 'Path copied')) },
-        }, h(Icon, { name: 'copy', size: 14 }), h('span', null, bi('复制路径', 'Copy path'))),
-        h('button', {
-          type: 'button',
-          role: 'menuitem',
-          'data-c4-deliver-action': 'revise',
-          onClick: () => reviseFile(file),
-        }, h(Icon, { name: 'edit', size: 14 }), h('span', null, bi('继续修改', 'Revise'))),
-        h('hr'),
-        appList.map(app => h('button', {
-          key: app.id,
-          type: 'button',
-          role: 'menuitem',
-          'data-c4-open-app': app.id,
-          onClick: () => void openWithApp(file, app.id),
-        }, h(Icon, { name: app.icon === 'open' ? 'globe' : (app.icon || 'fileText'), size: 14 }), h('span', null, app.label)))))
+          }, h('span', { className: 'c4-deliver-caret-glyph', 'aria-hidden': 'true' }, h(Icon, { name: 'chevron', size: 12 }))))
+      )
     })),
+  openFile && h('div', {
+    className: 'c4-deliver-menu',
+    role: 'menu',
+    'data-c4-deliver-menu': '1',
+    'aria-label': openFile.name,
+    style: openMenuPos
+      ? {
+          position: 'fixed',
+          right: openMenuPos.right,
+          top: openMenuPos.top,
+          bottom: openMenuPos.bottom,
+          ...(openMenuPos.maxHeight ? { maxHeight: openMenuPos.maxHeight } : {}),
+          zIndex: 9999,
+        }
+      : { position: 'fixed', right: 16, top: 80, zIndex: 9999 },
+    onKeyDown: e => {
+      const options = Array.from(e.currentTarget.querySelectorAll('button'))
+      const index = options.indexOf(e.target)
+      const next = { Home: 0, End: options.length - 1, ArrowDown: index + 1, ArrowUp: index - 1 }[e.key]
+      if (next == null) return
+      e.preventDefault()
+      e.stopPropagation()
+      options[(next + options.length) % options.length]?.focus()
+    },
+  },
+  h('button', {
+    type: 'button',
+    role: 'menuitem',
+    'data-c4-deliver-action': 'reveal',
+    onClick: () => void revealFile(openFile),
+  }, h(Icon, { name: 'folderOpen', size: 14 }), h('span', null, bi('显示文件位置', 'Show in folder'))),
+  h('button', {
+    type: 'button',
+    role: 'menuitem',
+    'data-c4-deliver-action': 'download',
+    onClick: () => void downloadFile(openFile),
+  }, h(Icon, { name: 'download', size: 14 }), h('span', null, bi('保存到下载文件夹', 'Save to Downloads'))),
+  h('button', {
+    type: 'button',
+    role: 'menuitem',
+    'data-c4-deliver-action': 'copy',
+    onClick: () => { setOpenMenuPath(''); copyText(openFile.relPath, bi('已复制路径', 'Path copied')) },
+  }, h(Icon, { name: 'copy', size: 14 }), h('span', null, bi('复制路径', 'Copy path'))),
+  h('button', {
+    type: 'button',
+    role: 'menuitem',
+    'data-c4-deliver-action': 'revise',
+    onClick: () => reviseFile(openFile),
+  }, h(Icon, { name: 'edit', size: 14 }), h('span', null, bi('继续修改', 'Revise'))),
+  h('hr'),
+  openAppList.map(app => h('button', {
+    key: app.id,
+    type: 'button',
+    role: 'menuitem',
+    'data-c4-open-app': app.id,
+    onClick: () => void openWithApp(openFile, app.id),
+  }, h(Icon, { name: app.icon === 'open' ? 'globe' : (app.icon || 'fileText'), size: 14 }), h('span', null, app.label)))),
   showActions && list.length >= 1 && h('div', { className: 'c4-file-actions', role: 'group', 'aria-label': list.length === 1 ? list[0].name : bi('成品快捷操作', 'Deliverable actions') },
     (list.length === 1
       ? [

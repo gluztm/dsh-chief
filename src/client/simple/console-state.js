@@ -62,6 +62,19 @@ export function c4StageFormatElapsed(ms) {
   return min + 'm ' + String(sec).padStart(2, '0') + 's'
 }
 
+export function c4StageFormatFreshness(ts, now = Date.now()) {
+  const at = Number(ts) || 0
+  if (at <= 0 || at > now + 5000) return ''
+  const diffSec = Math.max(0, Math.floor((now - at) / 1000))
+  if (diffSec < 15) return bi('刚刚更新', 'Just updated')
+  if (diffSec < 60) return bi(`${diffSec}秒前更新`, `Updated ${diffSec}s ago`)
+  if (diffSec < 3600) {
+    const mins = Math.floor(diffSec / 60)
+    return bi(`${mins}分钟前更新`, `Updated ${mins}m ago`)
+  }
+  return ''
+}
+
 export function isPassiveUnboundJobWait(item) {
   if (!item || typeof item !== 'object') return false
   const did = String(item.delegationId || '')
@@ -190,6 +203,26 @@ export function deriveSimpleConsoleState({
   const chatList = Array.isArray(sec.chat) ? sec.chat : []
   const chatCount = chatList.length
   const consult = meta.advisorConsults || sec.advisorConsults
+  const consultHist = Array.isArray(consult?.history)
+    ? consult.history.filter(h => h && (h.status === 'done' || h.verdict))
+    : []
+  const lastConsult = consultHist.at(-1) || null
+  const verdictText = v => (
+    v === 'approve' ? bi('通过', 'Approved')
+      : v === 'block' ? bi('拦截', 'Blocked')
+        : v === 'advise' ? bi('建议', 'Advised')
+          : ''
+  )
+  const advisorSummary = {
+    count: consultHist.length,
+    verdict: String(lastConsult?.verdict || ''),
+    verdictLabel: verdictText(String(lastConsult?.verdict || '')),
+    label: consultHist.length > 0
+      ? (verdictText(String(lastConsult?.verdict || ''))
+          ? bi(`已审 ${consultHist.length} 次 · ${verdictText(String(lastConsult?.verdict || ''))}`, `${consultHist.length}x · ${verdictText(String(lastConsult?.verdict || ''))}`)
+          : bi(`已审 ${consultHist.length} 次`, `${consultHist.length} reviewed`))
+      : '',
+  }
   const active = consult?.active
   const advActive = Boolean(sid && ((active && (!active.status || active.status === 'running') && !isPrevious(active.startedAt))
     || (run?.status === 'running' && run.events?.some(e => e?.kind === 'review' && e.status === 'running' && !isPrevious(e.start)))))
@@ -197,9 +230,18 @@ export function deriveSimpleConsoleState({
   const hostPrompt = sid && view?.hostPendingInteractions && typeof view.hostPendingInteractions === 'object'
     ? view.hostPendingInteractions[sid] || null
     : null
+  const pendingApprovalsActive = Array.isArray(meta.pendingApprovals)
+    ? meta.pendingApprovals.filter(a => (
+      a
+      && a.status === 'pending'
+      && a.id !== view?.approvalBusyId
+      && !(Number(a.expiresAt) > 0 && Number(a.expiresAt) < now)
+    ))
+    : []
+  const hasBlockingApproval = pendingApprovalsActive.some(a => !(allTasksDone && hasDelivered && a.kind === 'compact'))
   const waitingUser = Boolean(hostPrompt)
     || waitingItems.some(it => isSimpleUserWait(it, view?.dismissedWaitIds))
-    || Boolean(Array.isArray(meta.pendingApprovals) && meta.pendingApprovals.some(a => a && a.status === 'pending' && a.id !== view?.approvalBusyId))
+    || hasBlockingApproval
     || Boolean(meta.pendingElevation && meta.pendingElevation.status === 'pending' && !view?.elevationBusy)
     || run?.status === 'decision'
   const failed = Boolean(run?.status === 'failed' || run?.status === 'interrupted')
@@ -399,7 +441,7 @@ export function deriveSimpleConsoleState({
   )
   const usedPureChiefFallback = !busy && !baseIdleStart && pureChiefTurnValid
   const elapsedAnchor = busy
-    ? Number(busyStartedAt || activeRunStart || liveToolStart || freshProgressStart || validBusyUserAt || 0)
+    ? Number(busyStartedAt || activeRunStart || liveToolStart || freshProgressStart || validBusyUserAt || baseIdleStart || 0)
     : (baseIdleStart || (usedPureChiefFallback ? pairedUserAt : 0))
   const rawElapsedEnd = busy
     ? now
@@ -483,6 +525,16 @@ export function deriveSimpleConsoleState({
     }
   }
 
+  const deliverablesFinal = Boolean(hasDelivered && !busy && !waitingUser && !hasOpenWork)
+  const latestFileMtime = files.reduce((m, f) => Math.max(m, Number(f?.mtimeMs) || 0), 0)
+  const lastActivityAt = Math.max(
+    Number(live?.updatedAt || 0),
+    Number(live?.startedAt || 0),
+    maxTaskEnd,
+    latestFileMtime,
+    Number(lastChiefAt || 0),
+  )
+
   return {
     sid,
     sessionEnabled,
@@ -493,6 +545,8 @@ export function deriveSimpleConsoleState({
     isStopped,
     phase,
     advisorOn,
+    advisorSummary,
+    lastActivityAt,
     autoHarnessOn,
     multiSessionOn,
     live,
@@ -519,6 +573,7 @@ export function deriveSimpleConsoleState({
     fileCount,
     hasOutput,
     hasDelivered,
+    deliverablesFinal,
     allTasksDone,
     conclusion,
     hasConclusion,

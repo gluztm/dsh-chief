@@ -91,6 +91,19 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t)
 }
 
+/**
+ * Full-height vertical attenuation mask for the wave field.
+ * Welcome keeps 1.0 everywhere; workspace softens the top softly without clipping pointer waves.
+ * @param {number} yFrac
+ * @param {boolean} welcome
+ * @param {boolean} [isRest]
+ */
+export function computeWaveVerticalMask(yFrac, welcome, isRest = false) {
+  if (welcome) return 1.0
+  const ramp = smoothstep(0.08, 0.82, yFrac)
+  return isRest ? (0.42 + 0.58 * ramp) : (0.72 + 0.28 * ramp)
+}
+
 /** @param {number} t */
 function easeOutCubic(t) {
   const u = 1 - clamp01(t)
@@ -803,7 +816,7 @@ export function CuiWaveField({ theme }) {
 
       for (let y = y0; y <= y1; y++) {
         const yFrac = y / Math.max(1, rows - 1)
-        const yMask = welcome ? 1.0 : smoothstep(0.45, 0.76, yFrac)
+        const yMask = computeWaveVerticalMask(yFrac, welcome, false)
         if (yMask <= 0.004) continue
         const rowOff = y * cols
         for (let x = x0; x <= x1; x++) {
@@ -975,7 +988,7 @@ export function CuiWaveField({ theme }) {
         restCtx.textBaseline = 'middle'
         for (let i = 0; i < nCount; i++) {
           const d = nodes[i]
-          const yMask = welcome ? 1.0 : smoothstep(0.45, 0.76, d.y / Math.max(1, height))
+          const yMask = computeWaveVerticalMask(d.y / Math.max(1, height), welcome, true)
           if (yMask <= 0.02) continue
           const alpha = clamp01(restBase * 0.85 * yMask)
           if (alpha < 0.015) continue
@@ -990,7 +1003,7 @@ export function CuiWaveField({ theme }) {
         for (let i = 0; i < nCount; i++) {
           const d = nodes[i]
           if (d.hero || d.jitter <= 0.86) continue
-          const yMask = welcome ? 1.0 : smoothstep(0.45, 0.76, d.sy / Math.max(1, height))
+          const yMask = computeWaveVerticalMask(d.sy / Math.max(1, height), welcome, true)
           if (yMask <= 0.02) continue
           const alpha = clamp01(restBase * (0.75 + (d.jitter - 0.86) * 4.5) * yMask)
           if (alpha < 0.015) continue
@@ -1006,7 +1019,7 @@ export function CuiWaveField({ theme }) {
         const p = light ? PALETTES.slate.light : PALETTES.slate.dark
         for (let i = 0; i < nCount; i++) {
           const d = nodes[i]
-          const yMask = welcome ? 1.0 : smoothstep(0.45, 0.76, d.y / Math.max(1, height))
+          const yMask = computeWaveVerticalMask(d.y / Math.max(1, height), welcome, true)
           if (yMask <= 0.02) continue
           const alpha = clamp01(restBase * 0.85 * yMask)
           if (alpha < 0.014) continue
@@ -1026,7 +1039,7 @@ export function CuiWaveField({ theme }) {
       const p = light ? PALETTES.class.light : PALETTES.class.dark
       for (let i = 0; i < nCount; i++) {
         const d = nodes[i]
-        const yMask = welcome ? 1.0 : smoothstep(0.45, 0.76, d.y / Math.max(1, height))
+        const yMask = computeWaveVerticalMask(d.y / Math.max(1, height), welcome, true)
         if (yMask <= 0.02) continue
         const alpha = clamp01(restBase * 0.85 * yMask)
         if (alpha < 0.014) continue
@@ -1102,7 +1115,7 @@ export function CuiWaveField({ theme }) {
         const heroes = lattice.heroNodes
         for (let i = 0; i < heroes.length; i++) {
           const d = heroes[i]
-          const yMask = welcome ? 1.0 : smoothstep(0.45, 0.76, d.sy / Math.max(1, height))
+          const yMask = computeWaveVerticalMask(d.sy / Math.max(1, height), welcome, true)
           if (yMask <= 0.02) continue
           const s = activeField ? sampleWave(d.sx, d.sy) : { h: 0, g: 0, gx: 0, gy: 0, slope: 0 }
           const e = clamp01(Math.abs(s.h) * 1.45 + s.g * 0.65 + s.slope * 1.15)
@@ -1145,7 +1158,7 @@ export function CuiWaveField({ theme }) {
           for (let c = slice.c0; c <= slice.c1; c++) {
             const d = nodes[rowOff + c]
             if (!d.hero && d.jitter < 0.84) continue
-            const yMask = welcome ? 1.0 : smoothstep(0.45, 0.76, d.sy / Math.max(1, height))
+            const yMask = computeWaveVerticalMask(d.sy / Math.max(1, height), welcome, false)
             if (yMask <= 0.02) continue
             const s = sampleWave(d.sx, d.sy)
             const e = clamp01(Math.abs(s.h) * 1.45 + s.g * 0.65 + s.slope * 1.15)
@@ -1201,7 +1214,7 @@ export function CuiWaveField({ theme }) {
           const rowOff = r * lCols
           for (let c = cStart; c <= slice.c1; c += 4) {
             const d = nodes[rowOff + c]
-            const yMask = welcome ? 1.0 : smoothstep(0.45, 0.76, d.y / Math.max(1, height))
+            const yMask = computeWaveVerticalMask(d.y / Math.max(1, height), welcome, false)
             if (yMask <= 0.02) continue
             const s = sampleWave(d.x, d.y)
             const e = clamp01(Math.abs(s.h) * 1.45 + s.g * 0.65 + s.slope * 1.15)
@@ -1254,7 +1267,7 @@ export function CuiWaveField({ theme }) {
         const rowOff = r * lCols
         for (let c = slice.c0; c <= slice.c1; c++) {
           const d = nodes[rowOff + c]
-          const yMask = welcome ? 1.0 : smoothstep(0.45, 0.76, d.y / Math.max(1, height))
+          const yMask = computeWaveVerticalMask(d.y / Math.max(1, height), welcome, false)
           if (yMask <= 0.02) continue
           const s = sampleWave(d.x, d.y)
           const e = clamp01(Math.abs(s.h) * 1.48 + s.g * 0.65 + s.slope * 1.15)
@@ -1631,11 +1644,6 @@ export function CuiWaveField({ theme }) {
       const pt = toLocalCoords(event)
       if (!pt) return
       const welcome = isWelcomePage()
-      if (!welcome && pt.y < height * 0.54) {
-        lastPtrX = NaN
-        lastPtrY = NaN
-        return
-      }
       const now = performance.now()
       if (!Number.isFinite(lastPtrX)) {
         lastPtrX = pt.x
@@ -1648,7 +1656,7 @@ export function CuiWaveField({ theme }) {
       const dist = Math.hypot(dx, dy)
       if (dist >= 9) {
         const gain = 1 / (1 + wakeLoad * 2.8)
-        const sceneAmp = welcome ? 1.0 : 0.72
+        const sceneAmp = welcome ? 1.0 : 0.82
         const lightNow = isLightMode()
         const baseAmp = Math.min(lightNow ? 0.145 : 0.11, (lightNow ? 0.072 : 0.055) + dist * 0.0014) * gain * sceneAmp
         const wakeMaxAmp = lightNow ? 0.44 : 0.34
@@ -1681,10 +1689,9 @@ export function CuiWaveField({ theme }) {
       const pt = toLocalCoords(event)
       if (!pt) return
       const welcome = isWelcomePage()
-      if (!welcome && pt.y < height * 0.54) return
       const now = performance.now()
       const gain = 1 / (1 + clickLoad * 1.15)
-      const sceneAmp = welcome ? 1.0 : 0.72
+      const sceneAmp = welcome ? 1.0 : 0.82
       const amp = 0.96 * gain * sceneAmp
       injectWavePacket(pt.x, pt.y, amp, 3.4, 1.35, 1.0)
       clickLoad = Math.min(2.8, clickLoad + 0.55)

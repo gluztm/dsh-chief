@@ -122,7 +122,7 @@ test('v4.0.1: client hygiene checks (dropdown anchor, okMsg auto-dismiss, Alt+V 
   const stageCssSrc = fs.readFileSync(path.join(PKG, 'src/client/simple/styles/stage.js'), 'utf8')
   const collabSrc = fs.readFileSync(path.join(PKG, 'src/client/simple/collab-controls.js'), 'utf8')
 
-  assert.ok(deliverablesSrc.includes("closest('.c4-root')"), 'deliver menu must position relative to .c4-root containing block')
+  assert.ok(deliverablesSrc.includes('findFixedContainingRect'), 'deliver menu must detect real fixed containing block')
   assert.ok(deliverablesSrc.includes('setTimeout(() => setOkMsg'), 'okMsg banner must auto-dismiss')
   assert.ok(panelSrc.includes('__dnbShortcutHandled'), 'Panel shortcut listener must dedupe across dual mounts')
   assert.ok(panelSrc.includes("key === 'Escape' && store.voiceModeActive"), 'Escape must exit voice mode')

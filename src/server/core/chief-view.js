@@ -22,6 +22,7 @@ import {
   ensureWorkspace,
   ensureMissionWorkspace,
   getMissionWorkspace,
+  hydrateArchivedWorkspace,
   clusterView,
   shortAgentBriefName,
   stripCheckpointNoise,
@@ -109,7 +110,10 @@ export function sanitizeConciseBriefText(text) {
   const src = String(text || '')
   if (!src.trim()) return ''
   return src
-    .replace(/[A-Za-z]:\\[^\s"'`）)】]+/g, '本地相关目录')
+    .replace(/!?\[([^\]\n]{1,120})\]\(\s*<?(?:[A-Za-z]:[\\/][^)\r\n>]+|\/(?:[\w.-]+\/)+[^)\r\n>]+)>?\s*\)/g, '$1')
+    .replace(/!?\[([^\]\n]{1,120})\]\(\s*<?(?:[A-Za-z]:[\\/][^\r\n]+|\/(?:[\w.-]+\/)+[^\r\n]+)(?:…|\.\.\.)\s*$/gm, '$1')
+    .replace(/<[A-Za-z]:[\\/][^>\r\n]+>/g, '本地相关目录')
+    .replace(/[A-Za-z]:[\\/](?:(?:[^\s"'`<>()\[\]（）【】，,。;；：:\\/]| (?![A-Za-z]:[\\/])(?=[A-Za-z0-9._-]+(?:[\\/]|(?:\.[A-Za-z0-9]{1,8}\b))))+[\\/])*(?:[^\s"'`<>()\[\]（）【】，,。;；：:\\/]| (?=[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}\b))+/g, '本地相关目录')
     .replace(/(?:^|\s)\/(?:[\w.-]+\/)+[\w.-]*/g, ' 相关路径')
     .replace(/`([^`\n]{1,96})`/g, '$1')
     .replace(/\bL(?:[4-9]|\d{2,})(?:\s*[-~–]\s*L?\d+)?\b|\bL[0-3]\s*[-~–]\s*L?\d+\b/g, '相关位置')
@@ -788,6 +792,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
   const directory = await listPeerDirectory(deps, rootId)
   const board = deps.boardForSession(deps.boardFileFor(rootId))
   const state = loadChiefState()
+  hydrateArchivedWorkspace(state, rootId)
   const view = clusterView(state, rootId)
   const modelsInfo = await listChiefModels(deps, false, rootId)
   const effCfgBefore = resolveWorkspaceConfig(state, rootId)

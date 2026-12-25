@@ -1,6 +1,6 @@
 # `dsh-chief` 模块架构说明（开发参考）
 
-`4.0.0` 正式版（2026-12-24 发布，基于 `3.4.0` 全面重构）将前台收口为「精简模式默认全屏大屏 × 专家模式默认侧栏」双轨工作台，并完成全仓模块化拆解（当前包含 **154 个前端 JS 模块** 与 **120 个后端 JS 模块**，**38 条** `/api/dsh-chief/*` 同源环回路由，**6 个**模型工具，**0** 外部运行时依赖）：
+`4.0.0` 正式版（2026-12-24 发布，基于 `3.4.0` 全面重构）将前台收口为「精简模式默认全屏大屏 × 专家模式默认侧栏」双轨工作台，并完成全仓模块化拆解（当前包含 **154 个前端 JS 模块** 与 **121 个后端 JS 模块**，**38 条** `/api/dsh-chief/*` 同源环回路由，**6 个**模型工具，**0** 外部运行时依赖）：
 
 - **精简模式前端层（`src/client/simple/`，20 个 JS 模块 + `types.d.ts`）**：入口在 `home.js`，由单一权威 ViewModel `deriveSimpleConsoleState`（`console-state.js`）驱动状态展示、进度与协作控件；所有动作统一走 `callChiefAction`（`src/client/api/transport.js`，零裸 `/api/` 调用）。主要模块包括 `deliverables.js`、`direct-edit.js`、`result-card.js`、`result-library.js`、`result-output.js`、`stage-inspector.js`、`stage-visuals.js`、`team.js`、`collab-controls.js`、`composer-minimal.js`、`download-fallback.js`、`host-interactions.js`、`progress.js`、`style.js` 及 `styles/{base,cards,stage,stage-extras}.js`。精简输入框优先使用浏览器内容自适应高度，本地刷新连续输入，跨组件状态变化时再通知面板；动效遵循系统减少动态效果设置。
 - **作品库与多轮转换后端（`src/server/core/result-*.js`，6 模块）**：`result-spec.js`（结构化作品规范与封装）、`result-library.js`（持久化作品库）、`result-edit.js`（局部点选修订）、`result-transform.js`（跨作品类型转换）、`result-intent.js`（约束继承与锁校验）、`result-links.js`（联动草稿与回退）。
@@ -14,7 +14,7 @@
   6. 单文件 `< 2,000` 行上限与拆分目录无可变导出约束；
   7. `ctx` 配置包 `<= 35` 键、`useStoreSelector` 精细订阅与 `build-client.mjs` 模块级 ESM 作用域检查；
   8. 零依赖 JSDoc/tsc 类型检查（`tsconfig.check.json`、`scripts/check-types.mjs`）。
-- **目录分布核验（`4.0.0`）**：`src/server/` 共 **120** 个 JS 模块（`board`: 17、`core`: 56、`extensions`: 15、`memory`: 22、`safety`: 9、根级 `chief-executor.js`: 1）；`src/client/` 共 **154** 个 JS 模块（`api`: 9、`components`: 9、`simple`: 20、`styles`: 14、`tabs`: 31、`v3`: 57、根级: 14）另加 `simple/types.d.ts`。专家工作台沿用既有入口。
+- **目录分布核验（`4.0.2`）**：`src/server/` 共 **121** 个 JS 模块（`board`: 17、`core`: 57（含 `v4.0.2` 新增 `state-archive.js` 状态瘦身与冷归档模块）、`extensions`: 15、`memory`: 22、`safety`: 9、根级 `chief-executor.js`: 1）；`src/client/` 共 **154** 个 JS 模块（`api`: 9、`components`: 9、`simple`: 20、`styles`: 14、`tabs`: 31、`v3`: 57、根级: 14）另加 `simple/types.d.ts`。专家工作台沿用既有入口。
 
 以下为 3.x 版本的模块分层与演进记录。
 
@@ -34,7 +34,7 @@
 
 ## 一、宿主装配与后端业务层（83 个后端模块，含 9 个安全模块）
 
-> 注：本标题保留 `v3.2.0` 架构盘点口径；经 `v3.3.0`–`v4.0.0` 拆分（含 `result-*.js`、`waiting-center.js`、`host-jobs-monitor.js`、`host-teams-bridge.js` 等），当前 `src/server/` 实际共 **120 个后端 JS 模块**。
+> 注：本标题保留 `v3.2.0` 架构盘点口径；经 `v3.3.0`–`v4.0.2` 拆分（含 `state-archive.js`、`result-*.js`、`waiting-center.js`、`host-jobs-monitor.js`、`host-teams-bridge.js` 等），当前 `src/server/` 实际共 **121 个后端 JS 模块**。
 
 ### 1. 宿主装配入口与看板 / 工具 / 路由 / 外设外延（`index.js` + 拆分模块）
 
@@ -42,7 +42,7 @@
   - 持有进程唯一 `hostState`（含 `activeAutoContinue`、`subagentRootMap`、`extensionBus`、`coldCompactInFlight` 与纯内存零写盘 `liveToolActivity` 脉搏 Map 等）与 `deps` 总线，按序装配工厂模块并对外转调：`apply`、`resolveWorkspaceIdForSession`、`getSessionCwd`、`executeHostSessionCompaction`、`deployStateToTargetChief`、`transferChief`。
   - 避免多实例各自持锁导致状态冲突。
 - **`board-schema.js` & `board-store.js` & `mission-store.js` & `subagent-runtime.js`**
-  - `board-schema.js`：维护常量、字段长度上限（`BODY_LIMIT` 等）、任务 DAG 归一化、工作流进度推演、`normalizeCursorBlocked`、`emptyBoard` 与版本标识 `BACKEND_BUILD = '4.0.1'`。
+  - `board-schema.js`：维护常量、字段长度上限（`BODY_LIMIT` 等）、任务 DAG 归一化、工作流进度推演、`normalizeCursorBlocked`、`emptyBoard` 与版本标识 `BACKEND_BUILD = '4.0.2'`。
   - `board-store.js`：负责看板 JSON 文件缓存、跨进程 `O_EXCL` 文件锁与带 `threadId` 的原子重命名写盘，自动合并全局红线 `pinnedBounds`；`sessionBoardFile` 支持按 `resolveMissionId` 解析常驻任务线载体。
   - `mission-store.js`（`v3.0.0` 新增 `ADR-08`）：维护 `%DSH_HOME%/chief/mission-bindings.json` 指针绑定表，实现物理执行尺（`resolveRootSessionId`）× 逻辑资产尺（`resolveMissionId`）双寻址、单活会话锁（退役会话写拒绝与只读锁定）与「在新对话中继续 `pitStopSwapMission`」（原位零拷贝切换 `@lead` 并落盘交班卡），绝不改动 `%DSH_HOME%/sessions/*.jsonl`。
   - `subagent-runtime.js`：解析子代理树谱系、工作区 `cwd` / `workspaceId`、会话 Token 用量（精确在 `compaction/summary` / `compaction/applied` 边界截断历史 `usage` 扫描，防止压后虚高）；`executeHostSessionCompaction` 优先走原生 `commands:/compact` 并回退 `compaction.compactNow`，将宿主温和跳过提示（`could not produce a useful/smaller summary` 等）归类为 `noop` 避免误报红框。
@@ -109,7 +109,7 @@
 
 ## 五、客户端 ES Module 结构（`src/client/` 154 模块 → `client.js`）
 
-由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)（`154` 模块，含 `simple/` 双轨成品台、`v3/wave-field.js` & `wave-holiday.js` 光感物理背景、`v3/voice-quick-settings.js` 随时语音设置与 `voice-phonetics.js` 全字库模糊音唤醒），`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `4.0.1`（基于 `4.0.0` 实战热修）。
+由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)（`154` 模块，含 `simple/` 双轨成品台、`v3/wave-field.js` & `wave-holiday.js` 光感物理背景、`v3/voice-quick-settings.js` 随时语音设置与 `voice-phonetics.js` 全字库模糊音唤醒），`package.json`、`board-schema.js`（`BACKEND_BUILD`）与 `src/client/constants.js`（`EXPECTED_BACKEND_BUILD`）版本统一对齐 `4.0.2`（基于 `4.0.1` 实机回测热修）。
 
 - **宿主入口与语音基础**：`entry.js`（注册右侧栏、主页面及 `13` 个 UI 槽，带 `sidebarRightTabs` 热重载防重注册容错）、`react-runtime.js`、`constants.js`、`i18n.js`（`zh/en` 切换）、`store.js`（唯一客户端可变状态，含 `archiveInFlightScopes` 按作用域并发刷新锁与宿主毛玻璃持久化）、`utils.js`、`notify.js`、`report.js`、`custom-theme.js`（WCAG 双模派生 + 社区配色 + JSON 导入导出 + 服务端同步）、`tts.js`（跨热重载/标签页全局音频互斥协调器）与 `voice-recorder.js`（去直流/增益归一化、600ms 自适应预录 VAD 与三层唤醒匹配）。
 - **通信与样式**：`api.js` + `api/{archives,board,chief,transport,v300}.js`（含 `setBoundScope` 规矩三态切换、L0 巡检只读明示，及 `/missions` 任务线管理/接力切换与 `/stt/probe` 在线探测调用）；`styles.js` + `styles/{archives,base,bubble,chief,extmem,modals,skins,tasks-flow,theme,tts,v180}.js` 及 `styles/skins/{cards,components,palettes,surfaces}.js`（遵循 `<head>` 单例按序注入、`hostGlass`/`Glass` 单通道静态 `::before` 毛玻璃及 `[data-status="waiting"]` 琥珀排队态配色）。

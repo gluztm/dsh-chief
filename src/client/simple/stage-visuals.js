@@ -2,7 +2,7 @@
 import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
 import { Icon } from '../components/common.js'
-import { c4StageHumanLiveAction, deriveSimpleConsoleState, c4StagePlain, c4StageFormatElapsed } from './console-state.js'
+import { c4StageHumanLiveAction, deriveSimpleConsoleState, c4StagePlain, c4StageFormatElapsed, c4StageFormatFreshness } from './console-state.js'
 import { stagePhaseLabel } from './stage-inspector.js'
 
 export function C4StagePipeline({ view, board, team, output, deliveredFiles, consoleState = null, compact = false, showCaption = true, phaseIndex = null, onPhase = null, onInspect = null, onJumpRequest = null }) {
@@ -153,16 +153,17 @@ export function useCollaborationRoutes(snap) {
       building ? 'worker' : '', snap.failed ? 'danger' : 'normal', bi('分工','Assign'))
   }
   const asking = l.inquiry && (!l.inquiry.expiresAt || l.inquiry.expiresAt > now)
+  const advIdleLabel = snap.advisorSummary?.label || bi('已开启', 'On')
   add('advisor','mode',bi('顾问把关','Advisor'),
-    snap.advActive ? bi('复核中','Reviewing') : asking ? bi('问询中','Asking') : l.holds ? bi('待补证','On hold') : snap.advisorOn ? bi('已开启','On') : bi('已关闭','Off'),
+    snap.advActive ? bi('复核中','Reviewing') : asking ? bi('问询中','Asking') : l.holds ? bi('待补证','On hold') : snap.advisorOn ? advIdleLabel : bi('已关闭','Off'),
     l.reviewSource === 'chief' ? 'review' : '', snap.advActive || asking ? 'active' : l.holds ? 'warn' : snap.advisorOn ? 'ready' : 'muted', bi('送审','Review'), l.review)
   if (l.reviewSource === 'lead' || asking) {
     add('directReview','lead',bi('顾问把关','Advisor'), asking ? bi('等待答复','Await reply') : bi('复核中','Reviewing'),
       asking ? 'inquiry' : 'review','active', bi('核查','Check'), asking ? '' : l.review)
   }
   add('deliver','mode',bi('成品交付','Delivery'),
-    delivering ? bi('交付中','Saving') : snap.fileCount ? bi(snap.fileCount + ' 份文件',snap.fileCount + ' files') : snap.hasOutput ? bi('已交付','Delivered') : snap.hasConclusion ? bi('结论已出','Summarized') : bi('等待中','Pending'),
-    delivering ? 'deliver' : '', (snap.hasDelivered || snap.hasConclusion) ? 'ok' : 'normal', bi('交付','Save'))
+    delivering ? bi('交付中','Saving') : snap.fileCount ? (snap.deliverablesFinal ? bi(snap.fileCount + ' 份文件', snap.fileCount + ' files') : bi('阶段文件 ' + snap.fileCount + ' 份', snap.fileCount + ' draft files')) : snap.hasOutput ? bi('已交付','Delivered') : snap.hasConclusion ? bi('结论已出','Summarized') : bi('等待中','Pending'),
+    delivering ? 'deliver' : '', (snap.deliverablesFinal || snap.hasConclusion) ? 'ok' : 'normal', bi('交付','Save'))
   if (tools) add('harness','mode',bi('外部工具','Harness'),
     bi(tools + ' 项运行中',tools + ' active'), 'harness', 'active', bi('调用','Run'),
     l.tools.map(t => t.label || t.provider).join(' · '))
@@ -178,6 +179,18 @@ export function C4LiveTopology({ view, board, team, output, deliveredFiles, cons
   const dialog = React.useRef(null)
   const [expanded, setExpanded] = React.useState(false)
   const [focus, setFocus] = React.useState('')
+  const [compactTopo, setCompactTopo] = React.useState(() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem('dsh_chief_topo_compact') === '1'
+    } catch { return false }
+  })
+  const toggleCompactTopo = () => {
+    setCompactTopo(prev => {
+      const next = !prev
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('dsh_chief_topo_compact', next ? '1' : '0') } catch {}
+      return next
+    })
+  }
   const routes = useCollaborationRoutes(snap)
   const hasWorkers = routes.some(r => r.id === 'workers')
   const nodeRx = (v3Theme === 'slate' || v3Theme === 'prism') ? 4 : (v3Theme === 'linen' ? 14 : 9)
@@ -187,11 +200,16 @@ export function C4LiveTopology({ view, board, team, output, deliveredFiles, cons
     if (dialog.current?.open) dialog.current.close()
     if (typeof onSelectNode === 'function') onSelectNode(nodeId)
   }
+  const roundedRectPath = (x, y, w, h, r) => {
+    const rr = Math.max(0, Math.min(Number(r) || 0, w / 2, h / 2))
+    return `M${x + rr},${y} H${x + w - rr} A${rr},${rr} 0 0 1 ${x + w},${y + rr} V${y + h - rr} A${rr},${rr} 0 0 1 ${x + w - rr},${y + h} H${x + rr} A${rr},${rr} 0 0 1 ${x},${y + h - rr} V${y + rr} A${rr},${rr} 0 0 1 ${x + rr},${y} Z`
+  }
   const bindNodeClick = nodeId => (typeof onSelectNode === 'function'
     ? {
         role: 'button',
         tabIndex: 0,
         'aria-label': nodeId === 'deliver' ? bi('跳转到已交付成品区', 'Jump to deliverables') : bi('打开对应协同设置', 'Open collaboration setting'),
+        onMouseDown: e => { if (e.detail > 1) e.preventDefault() },
         onClick: () => triggerNode(nodeId),
         onKeyDown: e => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -340,6 +358,7 @@ export function C4LiveTopology({ view, board, team, output, deliveredFiles, cons
     },
       hubBusy && h('circle', { cx, cy, r: 35, className: 'c4-topo-pulse' }),
       hubBusy && h('circle', { cx, cy, r: 35, className: 'c4-topo-pulse is-echo' }),
+      h('circle', { cx, cy, r: 37.5, className: 'c4-topo-hub-focus', 'aria-hidden': 'true' }),
       h('circle', { cx, cy, r: 33, className: 'c4-topo-hub-opaque' }),
       h('circle', { cx, cy, r: 33, className: 'c4-topo-hub-bg' }),
       v3Theme === 'prism'
@@ -367,6 +386,11 @@ export function C4LiveTopology({ view, board, team, output, deliveredFiles, cons
             : node.id === 'workers' ? bi('展开或收起分工', 'Toggle task details')
             : node.id === 'deliver' ? bi('查看成品', 'View results') : bi('打开协同设置', 'Open settings')),
       },
+      h('path', {
+        d: roundedRectPath(node.x - 52.5, node.y - 21.5, 105, 43, nodeRx + 2.5),
+        className: 'c4-topo-node-focus',
+        'aria-hidden': 'true',
+      }),
       h('rect', { x: node.x - 50, y: node.y - 19, width: 100, height: 38, rx: nodeRx }),
       nodeLive && h('circle', { cx: node.x + 41, cy: node.y - 11, r: 4.5, className: 'c4-node-live-halo' }),
       nodeLive && h('circle', { cx: node.x + 41, cy: node.y - 11, r: 2.1, className: 'c4-node-live-dot' }),
@@ -376,14 +400,31 @@ export function C4LiveTopology({ view, board, team, output, deliveredFiles, cons
     routeTags.length > 0 && h('g', { className: 'c4-route-tags-layer' }, routeTags),
     ripple && h('circle', { key: pulse.key, className: 'c4-ripple', cx: ripple.x, cy: ripple.y, r: 20, onAnimationEnd: () => setPulse(null) }))
   const title = bi('当前协作实时关系图', 'Live collaboration topology')
-  return h('div', { className: 'c4-topo', 'data-c4-topo': '1', role: 'group', 'aria-label': title },
+  const strip = h('div', { className: 'c4-topo-strip', 'data-c4-topo-strip': '1' },
+    routes.map(r => h('button', {
+      key: r.id,
+      type: 'button',
+      className: 'c4-topo-chip',
+      'data-tone': r.tone,
+      onClick: () => triggerNode(r.id),
+    },
+      h('span', { className: 'c4-topo-chip-k' }, r.label),
+      h('span', { className: 'c4-topo-chip-v' }, r.sub))))
+  return h('div', { className: 'c4-topo' + (compactTopo ? ' is-compact' : ''), 'data-c4-topo': '1', 'data-compact': compactTopo ? '1' : '0', role: 'group', 'aria-label': title },
     h('div', { className: 'c4-map-caption' }, bi('协作关系', 'Collaboration')),
-    h('button', {
-      type: 'button', className: 'c4-map-size', 'aria-haspopup': 'dialog',
-      title: bi('放大协作图', 'Expand diagram'), 'aria-label': bi('放大协作图', 'Expand diagram'),
-      onClick: () => { setExpanded(true); dialog.current?.showModal() },
-    }, h(Icon, { name: 'maximize', size: 14 })),
-    map, !expanded && preview,
+    h('div', { className: 'c4-map-tools' },
+      h('button', {
+        type: 'button', className: 'c4-topo-toggle',
+        'aria-pressed': compactTopo,
+        title: compactTopo ? bi('展开协作图', 'Show diagram') : bi('收起为精简条', 'Compact view'),
+        onClick: toggleCompactTopo,
+      }, compactTopo ? bi('展开图', 'Graph') : bi('精简', 'Compact')),
+      h('button', {
+        type: 'button', className: 'c4-map-size', 'aria-haspopup': 'dialog',
+        title: bi('放大协作图', 'Expand diagram'), 'aria-label': bi('放大协作图', 'Expand diagram'),
+        onClick: () => { setExpanded(true); dialog.current?.showModal() },
+      }, h(Icon, { name: 'maximize', size: 14 }))),
+    compactTopo ? strip : map, !compactTopo && !expanded && preview,
     h('dialog', {
       className: 'c4-map-dialog', ref: dialog, 'aria-label': title,
       onClose: () => { setExpanded(false); setFocus('') },
@@ -424,11 +465,14 @@ export function C4ProgressMetrics({ view, board, team, output, progress, deliver
   const effEnd = snap.busy ? Math.max(nowTick, elapsedEnd) : elapsedEnd
   const sidKey = String(view?.sessionId || '')
   let elapsedMs = (elapsedAnchor > 0 && effEnd >= elapsedAnchor) ? (effEnd - elapsedAnchor) : 0
+  if (elapsedMs <= 0 && durationRows.length > 0) {
+    elapsedMs = durationRows.reduce((s, r) => s + (Number(r.ms) || 0), 0)
+  }
   if (lastElapsedRef.current.sid !== sidKey) {
     lastElapsedRef.current = { sid: sidKey, ms: elapsedMs }
   } else if (elapsedMs > 0) {
     lastElapsedRef.current.ms = elapsedMs
-  } else if (!snap.busy && lastElapsedRef.current.ms > 0) {
+  } else if (lastElapsedRef.current.ms > 0) {
     elapsedMs = lastElapsedRef.current.ms
   }
   const runElapsed = elapsedMs > 0
@@ -463,15 +507,17 @@ export function C4ProgressMetrics({ view, board, team, output, progress, deliver
       h('span', { className: 'c4-metrics-ring-val' }, ringDisplay)),
     h('div', { className: 'c4-metrics-stats' },
       h('div', { className: 'c4-stat-chip' },
-        h('span', { className: 'c4-stat-k' }, bi('用时', 'Elapsed')),
+        h('span', { className: 'c4-stat-k' }, bi('总用时', 'Total')),
         h('strong', { className: 'c4-stat-v' }, runElapsed)),
       h('div', { className: 'c4-stat-chip' },
-        h('span', { className: 'c4-stat-k' }, bi('成品', 'Files')),
+        h('span', { className: 'c4-stat-k' }, (!snap.deliverablesFinal && snap.fileCount > 0 && !snap.hasOutput) ? bi('阶段文件', 'Drafts') : bi('成品', 'Files')),
         h('strong', { className: 'c4-stat-v' }, String(snap.fileCount + (snap.hasOutput ? 1 : 0)))),
       ((snap.autoHarnessOn ? snap.enrolledHarnesses.length : snap.activeExternalRuns.length) + snap.linkedPeersCount > 0) && h('div', { className: 'c4-stat-chip' },
         h('span', { className: 'c4-stat-k' }, bi('协同', 'Peers')),
         h('strong', { className: 'c4-stat-v' }, String((snap.autoHarnessOn ? snap.enrolledHarnesses.length : snap.activeExternalRuns.length) + snap.linkedPeersCount)))),
-    durationRows.length > 0 && h('div', { className: 'c4-dur-bars' },
+    durationRows.length > 0 && h('details', { className: 'c4-dur-fold', 'data-c4-dur-fold': '1' },
+      h('summary', { className: 'c4-dur-fold-sum' }, bi(`耗时明细（${durationRows.length} 项）`, `Timing breakdown (${durationRows.length})`)),
+      h('div', { className: 'c4-dur-bars' },
       durationRows.map(row => {
         const task = snap.tasks.find(t => t.id === row.key)
         const running = row.active ?? snap.events.some(event => event?.kind === row.key && event.status === 'running' && !event.end)
@@ -501,7 +547,7 @@ export function C4ProgressMetrics({ view, board, team, output, progress, deliver
         h('div', { className: 'c4-dur-track' },
           h('span', { className: 'c4-dur-fill', style: { width: (row.ms / maxMs) * 100 + '%' } })),
         h('span', { className: 'c4-dur-time' }, c4StageFormatElapsed(row.ms)))
-      })))
+      }))))
 }
 
 function c4VisibleTarget(value) {
@@ -598,7 +644,7 @@ export function C4LiveActivityFeed({ view, board, team, progress, consoleState =
   const tickerContent = [
     h('span', { className: 'c4-live-pulse-dot', 'aria-hidden': 'true' }),
     h('span', { key: pulseText, className: 'c4-live-pulse-text' }, pulseText),
-    liveAnchor > 0 && h('span', { className: 'c4-live-pulse-time' }, c4StageFormatElapsed(Math.max(0, Math.max(tickNow, Date.now()) - liveAnchor))),
+    liveAnchor > 0 && h('span', { className: 'c4-live-pulse-time' }, bi('本轮 ', 'Turn ') + c4StageFormatElapsed(Math.max(0, Math.max(tickNow, Date.now()) - liveAnchor))),
     onInspect && h(Icon, { name: 'chevron', size: 11 }),
   ]
   const showActionRow = Boolean(

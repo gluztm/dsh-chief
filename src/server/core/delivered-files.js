@@ -823,7 +823,7 @@ export function openDeliverableFile(wsCwd, rawRelPath, { action = 'open', appId 
     if (cleanAction === 'reveal') {
       if (platform === 'win32') {
         cmd = 'explorer.exe'
-        const cleanTarget = String(checked.targetReal || '').replace(/"/g, '')
+        const cleanTarget = path.win32.normalize(String(checked.targetReal || '').replace(/"/g, ''))
         args = cleanTarget.includes(' ') ? ['/select,"' + cleanTarget + '"'] : ['/select,' + cleanTarget]
       } else if (platform === 'darwin') {
         cmd = 'open'

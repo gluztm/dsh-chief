@@ -1,10 +1,10 @@
 // @ts-check
 import { syncTeam } from './team.js'
-import { aggregateSimpleProgress, aggregateSimpleDecisions, SimpleProgressBar, SimpleDecisionStrip } from './progress.js'
+import { aggregateSimpleProgress, aggregateSimpleDecisions, SimpleProgressBar, SimpleDecisionStrip, isDuplicateSimpleStatusText } from './progress.js'
 import { C4StagePipeline, C4LiveTopology, C4ProgressMetrics, C4LiveActivityFeed } from './stage-visuals.js'
 import { C4StageInspector, C4ConclusionCard } from './stage-inspector.js'
 import { C4CollabRibbon, C4AutonomySwitch, c4CollabIsAwayManaged } from './collab-controls.js'
-import { c4StageHumanLiveAction, deriveSimpleConsoleState, c4StagePlain, isPassiveUnboundJobWait } from './console-state.js'
+import { c4StageHumanLiveAction, deriveSimpleConsoleState, c4StagePlain, c4StageFormatFreshness, isPassiveUnboundJobWait } from './console-state.js'
 import { C4DeliveredFilesCard } from './deliverables.js'
 import { DirectStatus } from './direct-edit.js'
 import { accessResults, ResultShelf } from './result-library.js'
@@ -1033,7 +1033,7 @@ export function SimpleConversation({
   const deliverableNodes = h(React.Fragment, null,
     shelf && h(StableShelf, { shelf }),
     !shelf && output && h(StableResult, { key: output.id, output, onApplySelection: handleApplySelection, busy: Boolean(view.secBusy) }),
-    deliveredFiles.length > 0 && h(C4DeliveredFilesCard, { key: 'files-' + sid, view, files: deliveredFiles, showActions: isPage && !consoleState.busy && sessionEnabled }))
+    deliveredFiles.length > 0 && h(C4DeliveredFilesCard, { key: 'files-' + sid, view, files: deliveredFiles, showActions: isPage && !consoleState.busy && sessionEnabled, isFinal: consoleState.deliverablesFinal }))
 
   const hasAnyDeliverable = Boolean(shelf || output || deliveredFiles.length > 0)
   deliverHintRef.current = (!hasAnyDeliverable && !consoleState.hasConclusion && (consoleState.busy || consoleState.doingTasks > 0))
@@ -1131,6 +1131,7 @@ export function SimpleConversation({
   const progressNode = progress && SimpleProgressBar({
     progress: { ...progress, elapsedFrom: consoleState.timing.elapsedAnchor },
     showTimer: !isPage,
+    hideStatusText: Boolean(isPage && progress && isDuplicateSimpleStatusText(progress.statusText, headline)),
     onStop: handleStop,
     onResume: handleResume,
     onOpenResult: handleOpenResult,
@@ -1157,17 +1158,29 @@ export function SimpleConversation({
     const sourceTurns = Array.isArray(allTurns) && allTurns.length ? allTurns : displayedTurns
     const requests = sourceTurns.filter(turn => turn.question?.text)
     const recall = requests.length > 1 && h('nav', { className: 'c4-recall', 'aria-label': bi('需求回看', 'Requests') },
-      h('h3', null, bi('需求回看', 'Requests')),
-      requests.map(({ id, question }, index) => {
-        const time = new Date(Number(question.at))
-        const label = Number(question.at) > 0 && Number.isFinite(time.valueOf())
-          ? time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-          : String(index + 1).padStart(2, '0')
-        return h('button', {
-          key: id, type: 'button', title: bi('定位到原文', 'Jump to request'),
-          onClick: () => jumpToTurnId(id, index),
-        }, h('span', null, label), h('span', null, question.text), h(Icon, { name: 'chevron', size: 12 }))
-      }))
+      h('details', { className: 'c4-recall-fold', 'data-c4-recall-fold': '1' },
+        h('summary', { className: 'c4-recall-sum' }, bi(`历史需求（${requests.length}）`, `Requests (${requests.length})`)),
+        requests.map(({ id, question }, index) => {
+          const time = new Date(Number(question.at))
+          const label = Number(question.at) > 0 && Number.isFinite(time.valueOf())
+            ? time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+            : String(index + 1).padStart(2, '0')
+          return h('button', {
+            key: id, type: 'button', title: bi('定位到原文', 'Jump to request'),
+            onClick: () => jumpToTurnId(id, index),
+          }, h('span', null, label), h('span', null, question.text), h(Icon, { name: 'chevron', size: 12 }))
+        })))
+
+    const ctaMeta = (blocked || consoleState.waitingUser)
+      ? { tone: 'warn', text: bi('等你决定', 'Action needed') }
+      : consoleState.busy
+        ? { tone: 'active', text: consoleState.isAwayManaged ? bi('离桌托管中', 'Away running') : bi('自动推进中', 'Running') }
+        : consoleState.phase === 'delivered'
+          ? { tone: 'ok', text: bi('已完成', 'Done') }
+          : null
+    const freshnessText = (consoleState.busy || consoleState.doingTasks > 0)
+      ? c4StageFormatFreshness(consoleState.lastActivityAt)
+      : ''
 
     return h('div', {
       className: 'c4-flow c4-flow-page',
@@ -1214,8 +1227,11 @@ export function SimpleConversation({
         h('div', { className: 'c4-page-stage-scroll' },
           h('div', { className: 'c4-stage-head' },
           h('div', { className: 'c4-stage-head-copy' },
-            h('h2', null, prismBar, bi('任务进展', 'Progress')),
-            h('p', { role: 'status', 'data-alert': Boolean(blocked || consoleState.waitingUser) }, headline)),
+            h('h2', null, prismBar, bi('任务进展', 'Progress'),
+              ctaMeta && h('span', { className: 'c4-cta-pill', 'data-c4-cta-pill': '1', 'data-tone': ctaMeta.tone }, ctaMeta.text)),
+            h('p', { role: 'status', 'data-alert': Boolean(blocked || consoleState.waitingUser) },
+              headline,
+              freshnessText && !String(headline || '').includes(freshnessText) && h('span', { className: 'c4-freshness', 'data-c4-freshness': '1' }, ' · ' + freshnessText))),
           decisionNode && (blocked || consoleState.waitingUser) && decisions[0].kind !== 'suggestions' && h('button', {
             type: 'button', className: 'c4-jump is-decision',
             onClick: () => reveal(decisionRef.current),

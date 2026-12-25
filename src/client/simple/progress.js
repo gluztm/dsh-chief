@@ -422,8 +422,17 @@ export function aggregateSimpleDecisions({ view, board, team } = {}) {
 
   const dismissedApr = view.dismissedApprovalIds || {}
   const resolvedApr = view.resolvedApprovalIds || {}
+  const nowMs = Date.now()
   const pendingApprovals = (Array.isArray(meta.pendingApprovals) ? meta.pendingApprovals : [])
-    .filter(a => a && a.status === 'pending' && a.id && dismissedApr[a.id] && !resolvedApr[a.id] && a.id !== view.approvalBusyId)
+    .filter(a => (
+      a
+      && a.status === 'pending'
+      && a.id
+      && !(Number(a.expiresAt) > 0 && Number(a.expiresAt) < nowMs)
+      && dismissedApr[a.id]
+      && !resolvedApr[a.id]
+      && a.id !== view.approvalBusyId
+    ))
   for (const apr of pendingApprovals) {
     push({
       id: 'approval:' + apr.id,
@@ -580,7 +589,22 @@ function c4ElapsedTimer({ startAt }) {
   return elapsed > 0 ? h('span', { className: 'c4-status-time' }, elapsed + 's') : null
 }
 
-export function SimpleProgressBar({ progress, showTimer = true, onStop, onResume, onOpenResult, onRestoreDraft }) {
+export function isDuplicateSimpleStatusText(statusText, headline) {
+  const norm = raw => c4PlainText(raw, '', 160)
+    .replace(/^(?:正在推进|Working on)[：:]\s*/i, '')
+    .replace(/[（(](?:已完成\s*)?\d+\s*\/\s*\d+[）)]\s*$/i, '')
+    .replace(/(?:…|\.{3})\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const a = norm(statusText)
+  const b = norm(headline)
+  if (!a || !b) return false
+  if (a === b) return true
+  if (a.length >= 6 && b.length >= 6 && (a.startsWith(b) || b.startsWith(a))) return true
+  return false
+}
+
+export function SimpleProgressBar({ progress, showTimer = true, hideStatusText = false, onStop, onResume, onOpenResult, onRestoreDraft }) {
   if (!progress) return null
   const isRunning = progress.kind === 'running'
   const max = Math.max(1, Number(progress.max) || 1)
@@ -588,6 +612,17 @@ export function SimpleProgressBar({ progress, showTimer = true, onStop, onResume
   const ratio = val / max
   const showBar = Boolean(progress.showBar)
   const backlog = Array.isArray(progress.backlog) ? progress.backlog : []
+  const showText = !hideStatusText && Boolean(progress.statusText)
+  const showTimerEl = isRunning && showTimer
+  const showRow = Boolean(
+    progress.badge
+    || showText
+    || showTimerEl
+    || (progress.canStop && onStop)
+    || (progress.canResume && onResume)
+    || (progress.resultAction && onOpenResult)
+    || (progress.canRestoreDraft && onRestoreDraft),
+  )
 
   return h('section', {
     className: 'c4-status',
@@ -596,10 +631,10 @@ export function SimpleProgressBar({ progress, showTimer = true, onStop, onResume
     role: 'status',
     'aria-live': 'polite',
   },
-    h('div', { className: 'c4-status-row' },
+    showRow && h('div', { className: 'c4-status-row' },
       progress.badge && h('span', { className: 'c4-tag', 'data-tone': progress.tone || 'ok' }, progress.badge),
-      h('span', { className: 'c4-status-text' }, progress.statusText),
-      isRunning && showTimer && h(c4ElapsedTimer, { key: 'elapsed-' + String(progress.elapsedFrom || progress.kind || 'run'), startAt: Number(progress.elapsedFrom) || 0 }),
+      showText && h('span', { className: 'c4-status-text' }, progress.statusText),
+      showTimerEl && h(c4ElapsedTimer, { key: 'elapsed-' + String(progress.elapsedFrom || progress.kind || 'run'), startAt: Number(progress.elapsedFrom) || 0 }),
       progress.canStop && onStop && h('button', {
         type: 'button',
         className: 'c4-btn',
@@ -1184,7 +1219,10 @@ export function SimpleDecisionStrip({ items, view, onEnableSession, onResumeStop
           type: 'button',
           className: (item.kind === 'error' || item.kind === 'waiting_user') ? 'c4-btn-ghost' : 'c4-btn',
           'data-tone': item.tone === 'danger' ? 'danger' : ((item.kind === 'error' || item.kind === 'waiting_user') ? undefined : 'accent'),
-          onClick: onAction,
+          onClick: e => {
+            if (item.kind === 'approval' || item.kind === 'elevation') e.stopPropagation()
+            onAction()
+          },
         }, item.actionLabel === bi('关闭', 'Dismiss') ? h(Icon, { name: 'x', size: 14 }) : item.actionLabel)),
       item.detail && h('div', { className: 'c4-decision-detail' }, item.detail))
   }

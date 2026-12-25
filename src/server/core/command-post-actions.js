@@ -64,6 +64,23 @@ import {
   applyNetworkOps,
 } from './command-ops.js'
 
+const REPLY_CLAIMED_SENT_RE = /(?:已(?:经)?(?:替你|帮你|为您)?(?:给|向|对)?主对话|已(?:经)?(?:把.{0,24})?(?:派发|派|发|交|转|投递|分派)(?:给|到|至)?主(?:对话|会话)|并派给主(?:对话|会话)|已(?:经)?(?:替你|帮你|为您)?(?:催|推|通知|推送|转达|发(?:出|送)?|派发|安排)|已(?:经)?(?:整包)?(?:下令|下达|下发|交办|发下去|放行|下单|标为完成|同步并下达)|稍等(?:片刻)?即可验收|马上(?:催|推|去催|通知|(?:让|交由)?执行端(?:开始|执行))|这就(?:去|替你|帮你)?(?:催|推|通知)|让(?:他|它|主对话)(?:接着|继续))/i
+
+export function rewritePrematurePendingReply(reply, { queuedCount = 0, hasDeliveredRelay = false } = {}) {
+  const text = String(reply || '')
+  if (!queuedCount || hasDeliveredRelay || !text.trim()) return text
+  const hasPrematureTag = /【(?:已执行|已下发|已下达|执行|派发|已下单|已放行)】/.test(text)
+  if (!REPLY_CLAIMED_SENT_RE.test(text) && !hasPrematureTag) return text
+  let rewritten = text
+    .replace(/【(?:已执行|已下发|已下达|执行|派发|已下单|已放行)】/g, '【待确认】')
+    .replace(/已(?:经)?(?:整包)?(?:下令|下达|下发|交办|发下去|放行|下单)/g, '待你确认后将执行：')
+    .replace(/已(?:经)?标为完成/g, '待你确认后标为完成')
+  if (!/允许本次操作|人机协作/.test(rewritten.slice(0, 120))) {
+    rewritten = `> 🛡️ **当前处于「人机协作」模式**：以下 ${queuedCount} 项派发操作尚未实际发出，请在确认弹窗点击「允许本次操作」后才会执行。\n\n${rewritten}`
+  }
+  return rewritten
+}
+
 const FACT_TO_EXTMEM_CATEGORY = {
   discipline: 'boundary',
   architecture: 'decision',
@@ -250,7 +267,6 @@ export async function applyChiefAskPostActions({
   // Anti-lip-service guard in Voice Mode: ensure push/relay voice commands actually route through L0-L3 relays & elevation gates
   const VOICE_PUSH_INTENT_RE = /(?:push|催|推一下|推动|推他|推它|叫主对话|叫他|让主对话|让他|给主对话|发给主对话|通知主对话|主会话.{0,12}(?:暂停|停了|继续|推进|干活|执行)|派给主对话)/i
   const VOICE_PURE_QUESTION_RE = /^(?:能|可以|要|需要|该不该|是不是要|能不能).*(?:吗|呢|\?|？)$/i
-  const REPLY_CLAIMED_SENT_RE = /(?:已(?:经)?(?:替你|帮你|为您)?(?:给|向|对)?主对话|已(?:经)?(?:把.{0,24})?(?:派发|派|发|交|转|投递|分派)(?:给|到|至)?主(?:对话|会话)|已(?:经)?(?:替你|帮你|为您)?(?:催|推|通知|推送|转达|发(?:出|送)?|派发|安排)|稍等(?:片刻)?即可验收|马上(?:催|推|去催|通知)|这就(?:去|替你|帮你)?(?:催|推|通知)|让(?:他|它|主对话)(?:接着|继续))/i
   const DEFERRED_BOARD_OPS = new Set(['task.add', 'task.update', 'task.upsert_graph', 'graph.plan', 'task.batch', 'cursor.set'])
   const rawParsedBoardOps = Array.isArray(parsed.boardOps) ? parsed.boardOps : []
   const hasCandidateRelay = Array.isArray(parsed.relays) && parsed.relays.some(r => r && r.text)
@@ -870,9 +886,12 @@ export async function applyChiefAskPostActions({
       }
     }
   }
+  const pendingSafeReply = (!replaceWithHonestDispatchReply && !voiceBlockedLipService && queuedApprovals.length > 0 && !hasDeliveredRelay)
+    ? rewritePrematurePendingReply(honestVoiceReply, { queuedCount: queuedApprovals.length, hasDeliveredRelay })
+    : honestVoiceReply
   const baseParsedReply = replaceWithHonestDispatchReply
     ? lazyLeadReply
-    : (honestVoiceReply || buildSmartFallbackReply({ input, board, liveDigest, directory, facts: numberedFacts, mailbox: view.mailbox, conciseBrief: isConciseBrief }) || '- 【已执行】已按你的吩咐安排妥当。')
+    : (pendingSafeReply || buildSmartFallbackReply({ input, board, liveDigest, directory, facts: numberedFacts, mailbox: view.mailbox, conciseBrief: isConciseBrief }) || (queuedApprovals.length > 0 && !hasDeliveredRelay ? '已提交待确认操作，请在确认窗口点击「允许本次操作」后执行。' : '- 【已执行】已按你的吩咐安排妥当。'))
   const combinedParsedReply = [
     compactOutcomeNote,
     baseParsedReply,

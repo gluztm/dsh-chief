@@ -102,6 +102,13 @@ export const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
   display: block;
   width: 100%;
   height: auto;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.c4-root .c4-topo-svg text {
+  user-select: none;
+  -webkit-user-select: none;
 }
 .c4-root .c4-topo-edge {
   stroke: var(--c4-edge-strong);
@@ -492,7 +499,7 @@ export const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
   right: 0;
   bottom: calc(100% + 6px);
   width: min(236px, calc(100vw - 48px));
-  max-height: 260px;
+  max-height: min(360px, calc(100vh - 32px));
   overflow-y: auto;
   padding: 5px;
   border-radius: 10px;
@@ -918,9 +925,9 @@ export const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
   background: var(--c4-warn-soft);
 }
 .c4-root .c4-autonomy .c4-autonomy-btn {
-  min-width: auto;
+  min-width: 68px;
   min-height: 24px;
-  padding: 2px 9px;
+  padding: 2px 10px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -930,9 +937,9 @@ export const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
   white-space: nowrap;
 }
 .c4-root .c4-autonomy .c4-autonomy-btn[aria-checked="true"][data-autonomy="collab"] {
-  background: var(--c4-soft);
+  background: color-mix(in srgb, var(--c4-accent) 24%, var(--c4-surface-elev));
   color: var(--c4-accent);
-  font-weight: 500;
+  font-weight: 600;
 }
 .c4-root .c4-autonomy .c4-autonomy-btn[aria-checked="true"][data-autonomy="away"] {
   background: var(--c4-warn);
@@ -969,6 +976,48 @@ export const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
   color: var(--c4-warn);
 }
 /* Interactive topology & Away hub */
+.c4-root .c4-topo-hub,
+.c4-root .c4-topo-node,
+.c4-root .c4-route-tag {
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.c4-root .c4-topo-hub:is(:focus, :focus-visible),
+.c4-root .c4-topo-node:is(:focus, :focus-visible),
+.c4-root .c4-route-tag:is(:focus, :focus-visible) {
+  outline: none;
+}
+.c4-root .c4-topo-hub-focus,
+.c4-root .c4-topo-node-focus {
+  fill: none;
+  stroke: var(--c4-accent);
+  stroke-width: 1.8;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease, stroke-width 150ms ease, stroke 150ms ease;
+}
+.c4-root .c4-topo-hub.is-away .c4-topo-hub-focus {
+  stroke: var(--c4-warn);
+}
+.c4-root .c4-topo-hub:is(:focus, :focus-visible, [data-selected="1"]) .c4-topo-hub-focus,
+.c4-root .c4-topo-node:is(:focus, :focus-visible, [data-selected="1"]) .c4-topo-node-focus {
+  opacity: 0.88;
+}
+.c4-root .c4-topo-hub:is(:focus-visible, [data-selected="1"]) .c4-topo-hub-focus,
+.c4-root .c4-topo-node:is(:focus-visible, [data-selected="1"]) .c4-topo-node-focus {
+  stroke-width: 2;
+  opacity: 0.96;
+}
+.c4-root:not([data-cui-theme="class"]):not([data-cui-theme="linen"]) .c4-topo-hub:is(:focus, :focus-visible, [data-selected="1"]) .c4-topo-hub-focus,
+.c4-root:not([data-cui-theme="class"]):not([data-cui-theme="linen"]) .c4-topo-node:is(:focus, :focus-visible, [data-selected="1"]) .c4-topo-node-focus {
+  filter: drop-shadow(0 0 4px var(--c4-glint));
+}
+.c4-root .c4-route-tag.is-clickable:is(:hover, :focus, :focus-visible) .c4-route-pill {
+  stroke: var(--c4-accent);
+  stroke-width: 1.4;
+}
 .c4-root .c4-topo-node.is-clickable,
 .c4-root .c4-topo-hub.is-clickable {
   cursor: pointer;
@@ -1228,7 +1277,7 @@ export const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
 .c4-root .c4-stage-card { container: stage / inline-size; }
 .c4-root .c4-topo { box-sizing: border-box; padding: 4px; }
 
-.c4-root .c4-topo-svg { max-height: 296px; }
+.c4-root .c4-topo-svg { max-height: 188px; }
 .c4-root .c4-route-pill { fill: var(--c4-surface-elev); stroke: var(--c4-edge-strong); stroke-width: 0.9; pointer-events: none; }
 .c4-root :is(.c4-link,.c4-route-tag):not([data-flow=""]) .c4-route-pill { stroke: color-mix(in srgb,var(--route) 46%,var(--c4-edge-strong)); }
 .c4-root .c4-route-tag.is-clickable { pointer-events: auto; cursor: pointer; }

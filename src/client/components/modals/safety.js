@@ -293,8 +293,15 @@ export function SafetyGuardConfirmModal({ view }) {
 
 export function OperationApprovalModal({ view }) {
   const meta = view.chiefMeta || {}
+  const nowMs = Date.now()
   const list = (Array.isArray(meta.pendingApprovals) ? meta.pendingApprovals : [])
-    .filter(item => item && item.status === 'pending')
+    .filter(item => item && item.status === 'pending' && !(Number(item.expiresAt) > 0 && Number(item.expiresAt) < nowMs))
+    .sort((a, b) => {
+      const aMaint = a.kind === 'compact' ? 1 : 0
+      const bMaint = b.kind === 'compact' ? 1 : 0
+      if (aMaint !== bMaint) return aMaint - bMaint
+      return (Number(a.at || a.createdAt || 0) - Number(b.at || b.createdAt || 0))
+    })
   if (!list.length) return null
   const dismissedMap = view.dismissedApprovalIds || {}
   const active = (view.openApprovalModalId && list.find(item => item.id === view.openApprovalModalId))
@@ -336,6 +343,7 @@ export function OperationApprovalModal({ view }) {
     'div',
     {
       className: 'dnb-modal-backdrop',
+      style: isSimpleMode ? { backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)' } : undefined,
       onClick: e => {
         if (e.target === e.currentTarget && !busy) dismissCurrent()
       },
@@ -372,19 +380,26 @@ export function OperationApprovalModal({ view }) {
                     ? h('span', { className: 'dnb-tag', style: { fontSize: 10, color: '#38bdf8' } }, '⚡ 断线后继续跑')
                     : null)),
         ),
-        h('div', { className: 'dnb-op-kv' },
-          h('span', { className: 'dnb-op-k' }, '操作：'),
-          h('span', null, isSimpleMode ? simpleOpLabel(active.operationLabel) : (active.operationLabel || '需要你批准的操作')),
-        ),
-        h('div', { className: 'dnb-op-kv' },
-          h('span', { className: 'dnb-op-k' }, '目标：'),
-          h('span', { className: 'dnb-op-code' }, isSimpleMode ? simpleTargetLabel(active.targetLabel) : (active.targetLabel || '当前项目')),
-        ),
+        isSimpleMode
+          ? h('div', { className: 'dnb-op-kv' },
+              h('span', { className: 'dnb-op-k' }, '动作：'),
+              h('span', null, `${simpleOpLabel(active.operationLabel)} · ${simpleTargetLabel(active.targetLabel)}`),
+            )
+          : h(React.Fragment, null,
+              h('div', { className: 'dnb-op-kv' },
+                h('span', { className: 'dnb-op-k' }, '操作：'),
+                h('span', null, active.operationLabel || '需要你批准的操作'),
+              ),
+              h('div', { className: 'dnb-op-kv' },
+                h('span', { className: 'dnb-op-k' }, '目标：'),
+                h('span', { className: 'dnb-op-code' }, active.targetLabel || '当前项目'),
+              ),
+            ),
         h('div', { className: 'dnb-op-kv' },
           h('span', { className: 'dnb-op-k' }, '原因：'),
           h('span', null, active.reason || '为了推进当前任务'),
         ),
-        h('div', { className: 'dnb-op-kv' },
+        (!isSimpleMode || (active.impact && active.impact !== '将向主对话注入工作流指令并触发继续推进')) && h('div', { className: 'dnb-op-kv' },
           h('span', { className: 'dnb-op-k' }, '影响：'),
           h('span', null, isSimpleMode ? simpleImpactLabel(active.impact) : (active.impact || '只会执行这一次，之后如需继续会再问你')),
         ),
