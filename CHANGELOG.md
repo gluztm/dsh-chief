@@ -5,6 +5,27 @@ All notable changes to **`dsh-chief`** (**DSH 参谋长**) will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.3] - 2026-12-25
+
+> 工程与文档收口精修版：彻底根治文档口径漂移（新增零依赖自动化指标门禁）、零风险压缩 `client.js` 加载体积、补齐漏挂测试与双语 README 新版 4K60 演示链接。
+
+### 📐 一、自动化文档指标门禁（告别手工同步）
+- **新增 `scripts/sync-doc-metrics.mjs`（`npm run sync:docs` / `npm run check:docs`）**：直接从源码计算版本号、前后端模块数、目录分布、同源 API 路由数、模型工具数与 `verify-*.mjs` 测试总量，通过显式锚点自动同步 `README.md`、`README.en.md`、`docs/ARCHITECTURE.md`、`docs/EVOLUTION.md`、`docs/EVOLUTION.en.md`、`CONTRIBUTING.md` 与 `docs/visual-guide.html`。
+- **补齐断链、旧数字与漏挂测试校验**：CI 自动检测文档相对路径断链、拦截残留在现行章节里的旧模块数（如 `83 个后端模块` / `120`），并强制要求 `tests/verify-*.mjs` 全部纳入 `package.json` 门禁脚本。
+- **修复 `ARCHITECTURE.md` 与演进文档漂移**：同步更新一级章节标题至真实 **121 个后端模块**、补全 `EVOLUTION` 阶段 22（`v4.0.1`–`v4.0.3`）并统一当前版本口径。
+
+### ⚡ 二、`client.js` 零依赖瘦身
+- **`scripts/build-client.mjs` 新增词法安全压缩**：在静态校验完成后，仅对字符串、模板字面量与正则字面量之外剥离注释、前导缩进与多余空行，100% 保持模板字面量与 CSS 原样不变，零外部依赖显著降低浏览器解析体积与冷启动开销。
+
+### 🧹 三、仓库查漏精装修与老版资产深度翻新
+- **接入两套遗漏测试并新增 `v4.0.3` 专项门禁**：将 `verify-v400-calendar.mjs`、`verify-v400-routes.mjs` 与 `verify-v403-doc-and-repo-gate.mjs` 纳入 `test:ci` 与 `test`。
+- **完善无依赖本地运行体验**：调整 `Poteto Gate 8` 在未安装全局 `typescript` 的本机环境允许与 `check-types.mjs` 一致的 `SKIPPED`，在 `CI=true` 或指定 `TSC_BIN` 时仍强制要求 `TYPE_CHECK OK`。
+- **重制 5 大时代精炼版 `v1.0 → v4.0` 中英演进动图**：将 `tools/make-evolution-gif.mjs` 重构为 Obsidian Prism 深空美学 5 幕宽屏动图（`960×540`，聚焦 `v1.0` 起步副驾、`v1.4` 执行物理墙、`v2.0` 声图传呼、`v3.0` 任务线复核与 `v4.0` 交付成品），修复旧路径 `pkg/safety/` 为 `src/server/safety/`。
+- **刷新商店与 README 全套 `v4.0.3` 截图并清理 23 个过期旧资产**：基于真实 `v4.0.3` 客户端重拍 `screenshots.json` 全部 8 张商店 PNG（修复旧图漏字、计数矛盾与底边截断）以及 `assets/readme/v4-*.webp`（统一「星海书店」演示场景、同步 `v4.0.3` 与 `154 Client + 121 Server`），并移除废弃的 `v2.0.0` 对比图脚本/产物、`2.5 MB` 重复 `hero-banner.png` 与 11 张 `v3.0.0` 孤儿截图。
+- **全面同步文档章节、入口注释与社区模板**：修复 `docs/ARCHITECTURE.md` 内部旧子目录模块数与旧路径，补全 `docs/EVOLUTION.md` / `EVOLUTION.en.md` 第 18 节与 `42 天 / 22 阶段` 口径，扩充 `docs/visual-guide.html` 功能目录至 20 项并接入 `BV1q3Suz8EGg` 演示链接，同步更新 `index.js`、`chief.js`、`archives.js` 头部注释、`.github/` 模板与契约示例；扩展 `sync-doc-metrics.mjs` 自动拦截旧口径、旧截图与遗留废弃资产。
+- **修复安全边界页顶部汇总文案歧义**：将 `src/client/tabs/boundaries.js` 顶部汇总由易误读的 `N 条拦截规则 · M 全局` 改为清晰的 `N 条拦截规则 · M 条全局规矩`。
+- **更新双语门面与新版演示视频**：`README.md` 与 `README.en.md` 同步切换为新版 `93.65s` 真无损 4K60 B 站演示（`BV1q3Suz8EGg`），英文版顶栏补齐 `Visual Guide` 入口，截图与契约文档改为通配 `v4.0` / `4.0.x` 口径。
+
 ## [4.0.2] - 2026-12-25
 
 > 实机回测热修版：修好成品下拉菜单脱节与底部裁切、顾问节流复用近期通过记录防死循环、人机协作待审批防提前报喜，并进一步打磨完工状态与路径显示细节。

@@ -1,5 +1,5 @@
 /**
- * DSH Chief Engine Facade (DSH 助手核心引擎门面 · 详契见 ./ARCHITECTURE.md)
+ * DSH Chief Engine Facade (DSH 助手核心引擎门面 · 详契见 ../../../docs/ARCHITECTURE.md)
  *
  * 模块：chief.js
  * 职责：助手引擎唯一对外门面，保持 67 个对外导出；内部按 L1→L9 无环分拆至 `chief-*.js`。

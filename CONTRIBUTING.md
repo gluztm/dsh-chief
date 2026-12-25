@@ -24,7 +24,7 @@ npm run check:syntax
 npm run check:types
 npm run check:docs   # 文档版本/模块数漂移时运行 npm run sync:docs 自动回填
 
-# 3. 运行全量 CI 门禁（53 项 verify-*.mjs 版本门禁）
+# 3. 运行全量 CI 门禁（54 项 verify-*.mjs 版本门禁）
 npm run test:ci
 ```
 

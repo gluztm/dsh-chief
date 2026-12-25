@@ -18,7 +18,7 @@
 
 ## One Entry, Finished Results
 
-DSH Chief (<!-- auto:metrics:readme-en-ver -->`v4.0.2`<!-- /auto:metrics:readme-en-ver -->) brings everything into one focused entry: **open Chief and you see one input box.** Say what you want, and Chief coordinates the main chat, an advisor and subagents behind the scenes, then hands you a result you can preview, revise and export.
+DSH Chief (<!-- auto:metrics:readme-en-ver -->`v4.0.3`<!-- /auto:metrics:readme-en-ver -->) brings everything into one focused entry: **open Chief and you see one input box.** Say what you want, and Chief coordinates the main chat, an advisor and subagents behind the scenes, then hands you a result you can preview, revise and export.
 
 ### You only do three things
 
@@ -52,7 +52,7 @@ Take a pagination bug. All you say is "The last page is missing. Fix it and add 
 
 <!-- auto:metrics:readme-en-release-top -->
 
-[v4.0.2 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.2) · [Changelog](CHANGELOG.md) · [Security Policy (SECURITY.md)](SECURITY.md)
+[v4.0.3 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.3) · [Changelog](CHANGELOG.md) · [Security Policy (SECURITY.md)](SECURITY.md)
 
 <!-- /auto:metrics:readme-en-release-top -->
 
@@ -77,8 +77,8 @@ Take a pagination bug. All you say is "The last page is missing. Fix it and add 
 # Install directly from GitHub main
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# Install v4.0.2 prebuilt Release tarball
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.0.2/dsh-chief-4.0.2.tgz
+# Install v4.0.3 prebuilt Release tarball
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.0.3/dsh-chief-4.0.3.tgz
 ```
 
 <!-- /auto:metrics:readme-en-tarball -->
@@ -129,12 +129,12 @@ Rendered in headless Chrome with **`dsh-chief v4.0`** using isolated demo data. 
 <table>
 <tr>
 <td width="50%" align="center">
-<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Simple Mode welcome page (Dark Prism, draggable compass, Collab/Away cards, 2 direct voice buttons)" /></a><br />
+<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.3" width="100%" alt="v4.0 Simple Mode welcome page (Dark Prism, draggable compass, Collab/Away cards, 2 direct voice buttons)" /></a><br />
 <b>Simple Full-Page Welcome (Dark Prism)</b><br />
 <sub>Draggable compass · Collab/Away cards · Direct dictate & voice buttons · 3-role models</sub>
 </td>
 <td width="50%" align="center">
-<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Simple Mode active stage & deliverables (Dark Glass)" /></a><br />
+<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.3" width="100%" alt="v4.0 Simple Mode active stage & deliverables (Dark Glass)" /></a><br />
 <b>Active Stage & Deliverables (Dark Glass)</b><br />
 <sub>4-stage pipeline · Live 4-node topology · One-click native open</sub>
 </td>
@@ -146,7 +146,7 @@ Rendered in headless Chrome with **`dsh-chief v4.0`** using isolated demo data. 
 <sub>5-layer silk wave overlay · Switch DeepSeek / Local OS / Cloud TTS & STT anytime</sub>
 </td>
 <td width="50%" align="center">
-<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Five themes daylight optical wave comparison" /></a><br />
+<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.3" width="100%" alt="v4.0 Five themes daylight optical wave comparison" /></a><br />
 <b>Five Themes · Daylight Optical Waves</b><br />
 <sub>Prism / Slate / Glass / Linen / Class</sub>
 </td>
@@ -159,24 +159,24 @@ Rendered in headless Chrome with **`dsh-chief v4.0`** using isolated demo data. 
 <table>
 <tr>
 <td width="50%" align="center">
-<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode task flow, board and collaboration tab" /></a><br />
+<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.3" width="100%" alt="v4.0 Expert Mode task flow, board and collaboration tab" /></a><br />
 <b>Task Flow & Collaboration (Expert Mode)</b><br />
 <sub>Board · Official Teams link · Waiting center & jobs</sub>
 </td>
 <td width="50%" align="center">
-<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode project archives and Cognitive Desktop" /></a><br />
+<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.3" width="100%" alt="v4.0 Expert Mode project archives and Cognitive Desktop" /></a><br />
 <b>Project Vaults & 2,400T Cognitive Desktop</b><br />
 <sub>Pinned essentials in context · Zero-byte drawer pull on demand</sub>
 </td>
 </tr>
 <tr>
 <td width="50%" align="center">
-<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode memory store and user profile" /></a><br />
+<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.3" width="100%" alt="v4.0 Expert Mode memory store and user profile" /></a><br />
 <b>Memory & Profile (Expert Mode)</b><br />
 <sub>Global and project memory · Snapshots & map curation</sub>
 </td>
 <td width="50%" align="center">
-<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode guard walls and permission tiers" /></a><br />
+<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.3" width="100%" alt="v4.0 Expert Mode guard walls and permission tiers" /></a><br />
 <b>Guard Walls & Permission Tiers</b><br />
 <sub>Pre-execute hard blocks · Locked rules & tiered approval</sub>
 </td>
@@ -196,7 +196,7 @@ Simple Mode opens full page and is built for asking and receiving results. Exper
 ### Evolution at a Glance (`v1.0` → `v4.0`)
 
 <div align="center">
-  <!-- auto:metrics:readme-en-evo-gif --><img src="assets/evolution-roadmap-en.gif?v=4.0.2" alt="dsh-chief v1.0 to v4.0 five-era architecture evolution animation" width="92%" /><!-- /auto:metrics:readme-en-evo-gif -->
+  <!-- auto:metrics:readme-en-evo-gif --><img src="assets/evolution-roadmap-en.gif?v=4.0.3" alt="dsh-chief v1.0 to v4.0 five-era architecture evolution animation" width="92%" /><!-- /auto:metrics:readme-en-evo-gif -->
 </div>
 
 See [Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md) and the [Interactive Visual Guide (Live)](https://gluztm.github.io/dsh-chief/visual-guide.html) for the full timeline and engineering trade-offs.
@@ -233,7 +233,7 @@ Restoring a host session makes its mission visible again. Execution stays disabl
 
 <!-- auto:metrics:readme-en-arch-summary -->
 
-`v4.0.2` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`121` server modules + `index.js`, `154` client modules, `38` loopback routes, `6` model tools). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
+`v4.0.3` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`121` server modules + `index.js`, `154` client modules, `38` loopback routes, `6` model tools). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
 
 <!-- /auto:metrics:readme-en-arch-summary -->
 
@@ -264,7 +264,7 @@ The composer starts on one line in all five themes. Buttons move closer together
 
 <!-- auto:metrics:readme-en-release-bottom -->
 
-[v4.0.2 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.2) · [Changelog (`CHANGELOG.md`)](CHANGELOG.md) · [Security Policy (`SECURITY.md`)](SECURITY.md)
+[v4.0.3 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.3) · [Changelog (`CHANGELOG.md`)](CHANGELOG.md) · [Security Policy (`SECURITY.md`)](SECURITY.md)
 
 <!-- /auto:metrics:readme-en-release-bottom -->
 

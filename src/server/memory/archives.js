@@ -1,5 +1,5 @@
 /**
- * 三层工程档案系统对外门面 (Three-Tier Archive Store Facade · 详契见 ./ARCHITECTURE.md)
+ * 三层工程档案系统对外门面 (Three-Tier Archive Store Facade · 详契见 ../../../docs/ARCHITECTURE.md)
  *
  * 模块：archives.js
  * 职责：聚合三层档案系统（Session 档案柜 / Project Global 档案库 / 沉淀冷库），完整保留 42 个历史公共导出。

@@ -404,19 +404,244 @@ if (hasReactRuntime) {
   parts.push('')
 }
 
+/**
+ * Zero-dependency lexical compactor for emitted `client.js` bundle lines.
+ * - Strips `//` and `/* ... *\/` comments OUTSIDE strings, template literals, and regex literals
+ *   (preserving line breaks inside comments so ASI and line-based stack traces remain safe).
+ * - Leaves strings, template literals (including nested `${...}`), and regex literals untouched byte-for-byte.
+ * - Strips leading indentation whitespace only on lines outside open template literals and collapses blank runs.
+ */
+function compactModuleBody(code) {
+  let out = ''
+  let i = 0
+  const len = code.length
+  const tplStack = [] // stack of open brace depths inside `${...}`
+  let inTplText = false
+  let lastSigType = '' // 'id' | 'punc' | 'str' | 'num' | 're' | ''
+  let lastSigVal = ''
+
+  const recordTokenChar = (type, val) => {
+    lastSigType = type
+    lastSigVal = val
+  }
+
+  const updateSigFromChar = (ch) => {
+    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') return
+    if (/[A-Za-z0-9_$]/.test(ch)) return
+    recordTokenChar('punc', ch)
+  }
+
+  while (i < len) {
+    const ch = code[i]
+    const next = code[i + 1]
+
+    if (inTplText) {
+      if (ch === '\\' && i + 1 < len) {
+        out += ch + next
+        i += 2
+        continue
+      }
+      if (ch === '$' && next === '{') {
+        out += '${'
+        tplStack.push(0)
+        inTplText = false
+        recordTokenChar('punc', '${')
+        i += 2
+        continue
+      }
+      if (ch === '`') {
+        out += '`'
+        inTplText = false
+        recordTokenChar('str', '`')
+        i += 1
+        continue
+      }
+      out += ch
+      i += 1
+      continue
+    }
+
+    // Outside template text: comments, strings, templates, regexes
+    if (ch === '/' && next === '/') {
+      i += 2
+      while (i < len && code[i] !== '\n') i += 1
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      i += 2
+      let sawNewline = false
+      while (i < len && !(code[i] === '*' && code[i + 1] === '/')) {
+        if (code[i] === '\n') sawNewline = true
+        i += 1
+      }
+      i += 2
+      out += sawNewline ? '\n' : ' '
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      const q = ch
+      out += ch
+      i += 1
+      while (i < len && code[i] !== q) {
+        if (code[i] === '\\' && i + 1 < len) {
+          out += code[i] + code[i + 1]
+          i += 2
+          continue
+        }
+        out += code[i]
+        i += 1
+      }
+      if (i < len) { out += code[i]; i += 1 }
+      recordTokenChar('str', q)
+      continue
+    }
+    if (ch === '`') {
+      out += '`'
+      inTplText = true
+      i += 1
+      continue
+    }
+    if (tplStack.length > 0) {
+      if (ch === '{') {
+        tplStack[tplStack.length - 1] += 1
+        out += '{'
+        recordTokenChar('punc', '{')
+        i += 1
+        continue
+      }
+      if (ch === '}') {
+        if (tplStack[tplStack.length - 1] === 0) {
+          tplStack.pop()
+          out += '}'
+          inTplText = true
+          i += 1
+          continue
+        }
+        tplStack[tplStack.length - 1] -= 1
+        out += '}'
+        recordTokenChar('punc', '}')
+        i += 1
+        continue
+      }
+    }
+    if (ch === '/') {
+      const canBeRegex = !lastSigType
+        || (lastSigType === 'punc' && !')]}'.includes(lastSigVal))
+        || (lastSigType === 'id' && /^(return|case|throw|in|of|typeof|void|delete|new|else|do|yield|await)$/.test(lastSigVal))
+      if (canBeRegex) {
+        out += '/'
+        i += 1
+        let inClass = false
+        while (i < len && code[i] !== '\n') {
+          if (code[i] === '\\' && i + 1 < len) {
+            out += code[i] + code[i + 1]
+            i += 2
+            continue
+          }
+          if (code[i] === '[') inClass = true
+          else if (code[i] === ']') inClass = false
+          else if (code[i] === '/' && !inClass) {
+            out += '/'
+            i += 1
+            while (i < len && /[a-z]/i.test(code[i])) {
+              out += code[i]
+              i += 1
+            }
+            break
+          }
+          out += code[i]
+          i += 1
+        }
+        recordTokenChar('re', '/')
+        continue
+      }
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      const s = i
+      i += 1
+      while (i < len && /[A-Za-z0-9_$]/.test(code[i])) i += 1
+      const word = code.slice(s, i)
+      out += word
+      recordTokenChar('id', word)
+      continue
+    }
+    if (/[0-9]/.test(ch)) {
+      const s = i
+      i += 1
+      while (i < len && /[0-9a-fA-FxXoObBn._]/.test(code[i])) i += 1
+      out += code.slice(s, i)
+      recordTokenChar('num', '')
+      continue
+    }
+    out += ch
+    updateSigFromChar(ch)
+    i += 1
+  }
+
+  // Second pass: strip leading whitespace ONLY on lines not inside an open template literal,
+  // and collapse consecutive blank lines outside template literals.
+  const lines = out.split('\n')
+  const trimmed = []
+  let openTpl = false
+  let stack = []
+  let prevBlank = false
+  for (const rawLine of lines) {
+    const insideAtStart = openTpl
+    const line = insideAtStart ? rawLine : rawLine.replace(/^[ \t]+/, '').replace(/[ \t]+$/, '')
+    // Advance template state across this line (comments already stripped outside templates)
+    let j = 0
+    while (j < line.length) {
+      const c = line[j]
+      const nx = line[j + 1]
+      if (openTpl) {
+        if (c === '\\') { j += 2; continue }
+        if (c === '$' && nx === '{') { stack.push(0); openTpl = false; j += 2; continue }
+        if (c === '`') { openTpl = false; j += 1; continue }
+        j += 1
+        continue
+      }
+      if (c === "'" || c === '"') {
+        const q = c
+        j += 1
+        while (j < line.length && line[j] !== q) {
+          if (line[j] === '\\') j += 1
+          j += 1
+        }
+        j += 1
+        continue
+      }
+      if (c === '`') { openTpl = true; j += 1; continue }
+      if (stack.length > 0) {
+        if (c === '{') { stack[stack.length - 1] += 1; j += 1; continue }
+        if (c === '}') {
+          if (stack[stack.length - 1] === 0) { stack.pop(); openTpl = true; j += 1; continue }
+          stack[stack.length - 1] -= 1
+          j += 1
+          continue
+        }
+      }
+      j += 1
+    }
+    if (!insideAtStart && !openTpl && line === '') {
+      if (prevBlank) continue
+      prevBlank = true
+      continue
+    }
+    prevBlank = false
+    trimmed.push(line)
+  }
+  return trimmed.join('\n')
+}
+
 for (const modPath of topoOrder) {
   const mod = modules.get(modPath)
   if (mod.relName === 'react-runtime.js') continue
-  parts.push(`    // === [module: src/client/${mod.relName}] ===`)
-  for (const line of mod.body.split('\n')) {
-    parts.push(line === '' ? '' : `    ${line}`)
-  }
-  parts.push('')
+  parts.push(`// === [module: src/client/${mod.relName}] ===`)
+  const compacted = compactModuleBody(mod.body)
+  if (compacted) parts.push(compacted)
 }
 
-parts.push('    return createClientPlugin()')
-parts.push('  },')
-parts.push('})')
+parts.push('return createClientPlugin()', '},', '})')
 
 const built = parts.join('\n') + '\n'
 

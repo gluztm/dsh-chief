@@ -711,7 +711,7 @@ export function BoundariesTab({ store: view, themeId = '' }) {
       titleEn: 'Safety & Boundaries',
       subZh: safetyDisabled ? '自动防误操作已临时放行' : '工具执行前强制校验 + 对话规矩',
       subEn: safetyDisabled ? 'Built-in guardrails paused' : 'Pre-tool blocks & AI guidelines',
-      metaText: `${activeWallCount} ${bi('条拦截规则', 'rules')} · ${totalPinnedCount} ${bi('全局', 'pinned')}`,
+      metaText: `${activeWallCount} ${bi('条拦截规则', 'block rules')} · ${totalPinnedCount} ${bi('条全局规矩', 'global notes')}`,
       tone: safetyDisabled ? 'warn' : 'ok',
     }),
     // Section 1: Safety Block (hard pre-tool blocking)

@@ -14,7 +14,7 @@
   6. 单文件 `< 2,000` 行上限与拆分目录无可变导出约束；
   7. `ctx` 配置包 `<= 35` 键、`useStoreSelector` 精细订阅与 `build-client.mjs` 模块级 ESM 作用域检查；
   8. 零依赖 JSDoc/tsc 类型检查（`tsconfig.check.json`、`scripts/check-types.mjs`）。
-- <!-- auto:metrics:arch-dir-dist -->**目录分布核验（`4.0.2`）：`src/server/` 共 **121** 个 JS 模块（`board`: 17、`core`: 57、`extensions`: 15、`memory`: 22、`safety`: 9、根级 `chief-executor.js`: 1）；`src/client/` 共 **154** 个 JS 模块（`api`: 9、`components`: 9、`simple`: 20、`styles`: 14、`tabs`: 31、`v3`: 57、根级: 14）**<!-- /auto:metrics:arch-dir-dist -->，另加 `simple/types.d.ts`（含 `v4.0.2` 新增 `state-archive.js` 状态瘦身与冷归档模块）。专家工作台沿用既有入口。
+- <!-- auto:metrics:arch-dir-dist -->**目录分布核验（`4.0.3`）：`src/server/` 共 **121** 个 JS 模块（`board`: 17、`core`: 57、`extensions`: 15、`memory`: 22、`safety`: 9、根级 `chief-executor.js`: 1）；`src/client/` 共 **154** 个 JS 模块（`api`: 9、`components`: 9、`simple`: 20、`styles`: 14、`tabs`: 31、`v3`: 57、根级: 14）**<!-- /auto:metrics:arch-dir-dist -->，另加 `simple/types.d.ts`（含 `v4.0.2` 新增 `state-archive.js` 状态瘦身与冷归档模块）。专家工作台沿用既有入口。
 
 以下为 3.x 版本的模块分层与演进记录。
 
@@ -54,7 +54,7 @@
   - `board-actions.js` 处理任务、计划、边界、档案、记忆写操作及单条边界「暂挂」；`board-handoff.js` 生成长程交接单并支持跨会话部署。
 - **`api-routes.js` & `api-handlers-{board,chief,ext,portability,v260,v300}.js`**
   - `api-routes.js` 注册全部 38 条 `/api/dsh-chief/*` 同源 HTTP 路由（含 `v3.0.0` `/missions` 与 `/stt/probe`；统一声明 `kind: 'exact'` 与 `auth: 'required'`），入口首行执行 `if (!guard(req, res)) return` 并实现跨代 fail-closed 三级鉴权（`WebServer` 3rd-arg `peer` → `connection.requestRejection` → `connection.admit` + `webCtx.root` 兜底探测，异常一律 `401/403`）；`api-handlers-board.js` 通过 `/snapshot` 只读附带 `chiefMeta.liveToolActivity`、`missionMeta`、`stt`（脱敏只进不出）、压缩状态与待审队列；`api-handlers-v300.js` 承担任务线管理/接力切换与开放 STT 在线连通探测（含端点切换密钥隔离）。
-- **目录结构补充（`v3.1`–`v4.0.2`）**：`src/server/board/` 另含 `waiting-center.js`（四节点委派回执与六项工程不变量）、`turn-receipts.js`（回合回执状态机）、`attention-ledger.js`（本地注意力账单）与 `workflow-review-bridge.js`（工作流评审桥接）；`src/server/extensions/` 另含 `host-jobs-monitor.js`（`ctx.jobs` 只读融合）、`host-teams-bridge.js`（官方 `agentTeams` 只读融合）与 `repo-policy-loader.js`（`.dsh-chief.json` 只紧不松仓库策略）；根目录 [scripts/sync-doc-metrics.mjs](../scripts/sync-doc-metrics.mjs) 负责全仓文档指标自动同步与 CI 校验。
+- **目录结构补充（`v3.1`–`v4.0.3`）**：`src/server/board/` 另含 `waiting-center.js`（四节点委派回执与六项工程不变量）、`turn-receipts.js`（回合回执状态机）、`attention-ledger.js`（本地注意力账单）与 `workflow-review-bridge.js`（工作流评审桥接）；`src/server/extensions/` 另含 `host-jobs-monitor.js`（`ctx.jobs` 只读融合）、`host-teams-bridge.js`（官方 `agentTeams` 只读融合）与 `repo-policy-loader.js`（`.dsh-chief.json` 只紧不松仓库策略）；根目录 [scripts/sync-doc-metrics.mjs](../scripts/sync-doc-metrics.mjs) 负责全仓文档指标自动同步与 CI 校验。
 - **`model-tools.js` & `runtime-hooks.js`**
   - `collectFieldSnapshot` 按根会话汇总看板、`agentTeams.listTasks`、子代理与 Monitor。每类最多 8 条明细，另附统计、可用性和风险告警。快照不包含作业原始日志。普通 Chief 对话、自动巡检、Router 与 Advisor 共用这一采集函数。同次内部送审复用同一份快照。
   - Router 命中硬规则时先送审，再由 Chief 综合。主动送审时 Chief 可以先返回 `REQUEST_ADVISOR`，普通对话用单字段 `advisorReview` 请求。每次只允许一次内部送审，复核只返回文字，不能派发工具。相同现场和请求短时复用结果。顾问停用、超时、节流或输出无法解析时不推定通过。
@@ -128,7 +128,7 @@
 
 <!-- /auto:metrics:arch-sec5-heading -->
 
-由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)<!-- auto:metrics:arch-sec5-ver -->（`154` 模块，`package.json`、`board-schema.js` 与 `src/client/constants.js` 统一对齐 `4.0.2`）<!-- /auto:metrics:arch-sec5-ver -->，含 `simple/` 双轨成品台、`v3/wave-field.js` & `wave-holiday.js` 光感物理背景、`v3/voice-quick-settings.js` 随时语音设置与 `voice-phonetics.js` 全字库模糊音唤醒。
+由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)<!-- auto:metrics:arch-sec5-ver -->（`154` 模块，`package.json`、`board-schema.js` 与 `src/client/constants.js` 统一对齐 `4.0.3`）<!-- /auto:metrics:arch-sec5-ver -->，含 `simple/` 双轨成品台、`v3/wave-field.js` & `wave-holiday.js` 光感物理背景、`v3/voice-quick-settings.js` 随时语音设置与 `voice-phonetics.js` 全字库模糊音唤醒。
 
 - **宿主入口与语音基础**：`entry.js`（注册右侧栏、主页面及 `13` 个 UI 槽，带 `sidebarRightTabs` 热重载防重注册容错）、`react-runtime.js`、`constants.js`、`i18n.js`（`zh/en` 切换）、`store.js`（唯一客户端可变状态，含 `archiveInFlightScopes` 按作用域并发刷新锁与宿主毛玻璃持久化）、`utils.js`、`notify.js`、`report.js`、`custom-theme.js`（WCAG 双模派生 + 社区配色 + JSON 导入导出 + 服务端同步）、`tts.js`（跨热重载/标签页全局音频互斥协调器）与 `voice-recorder.js`（去直流/增益归一化、600ms 自适应预录 VAD 与三层唤醒匹配）。
 - **通信与样式**：`api.js` + `api/{archives,board,chief,transport,v300}.js`（含 `api/chief/{advisor-portability,approvals-team,extmem,voice-pager}.js` 拆分、`setBoundScope` 规矩三态切换、L0 巡检只读明示，及 `/missions` 任务线管理/接力切换与 `/stt/probe` 在线探测调用）；`styles.js` + `styles/{archives,base,bubble,chief,extmem,modals,skins,tasks-flow,theme,tts,v180}.js` 及 `styles/skins/{flow-bento,palettes,surfaces}.js`（遵循 `<head>` 单例按序注入、`hostGlass`/`Glass` 单通道静态 `::before` 毛玻璃及 `[data-status="waiting"]` 琥珀排队态配色）。

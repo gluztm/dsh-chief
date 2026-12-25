@@ -18,7 +18,7 @@
 
 ## 一个入口，交付成品
 
-DSH 参谋长（<!-- auto:metrics:readme-zh-ver -->`v4.0.2`<!-- /auto:metrics:readme-zh-ver -->）把前台收成极简入口：**打开后只看到参谋长和一个输入框。** 你说想要什么，它在后台调度主对话、顾问和子代理，把结果做成能预览、能修改、能导出的成品交给你。
+DSH 参谋长（<!-- auto:metrics:readme-zh-ver -->`v4.0.3`<!-- /auto:metrics:readme-zh-ver -->）把前台收成极简入口：**打开后只看到参谋长和一个输入框。** 你说想要什么，它在后台调度主对话、顾问和子代理，把结果做成能预览、能修改、能导出的成品交给你。
 
 ### 你只做三件事
 
@@ -52,7 +52,7 @@ DSH 参谋长（<!-- auto:metrics:readme-zh-ver -->`v4.0.2`<!-- /auto:metrics:re
 
 <!-- auto:metrics:readme-zh-release-top -->
 
-[v4.0.2 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.2) · [更新日志](CHANGELOG.md) · [安全边界 (SECURITY.md)](SECURITY.md)
+[v4.0.3 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.3) · [更新日志](CHANGELOG.md) · [安全边界 (SECURITY.md)](SECURITY.md)
 
 <!-- /auto:metrics:readme-zh-release-top -->
 
@@ -77,8 +77,8 @@ DSH 参谋长（<!-- auto:metrics:readme-zh-ver -->`v4.0.2`<!-- /auto:metrics:re
 # 从 GitHub main 最新代码安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v4.0.2 预构建离线包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.0.2/dsh-chief-4.0.2.tgz
+# 安装 v4.0.3 预构建离线包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.0.3/dsh-chief-4.0.3.tgz
 ```
 
 <!-- /auto:metrics:readme-zh-tarball -->
@@ -143,12 +143,12 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 <table>
 <tr>
 <td width="50%" align="center">
-<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式大屏欢迎页（暗色星夜幻想 + 可拖动罗盘 + 双模式卡片 + 双直达语音键）" /></a><br />
+<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.3" width="100%" alt="v4.0 精简模式大屏欢迎页（暗色星夜幻想 + 可拖动罗盘 + 双模式卡片 + 双直达语音键）" /></a><br />
 <b>精简大屏欢迎页（星夜幻想 · 暗色）</b><br />
 <sub>可拖动指南针 · 人机协作/离桌托管 · 双直达语音键 · 三角色模型</sub>
 </td>
 <td width="50%" align="center">
-<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式工作舞台与成品交付卡（晨雾琉璃）" /></a><br />
+<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.3" width="100%" alt="v4.0 精简模式工作舞台与成品交付卡（晨雾琉璃）" /></a><br />
 <b>精简工作台与成品交付（晨雾琉璃 · 暗色）</b><br />
 <sub>四阶段流水线 · 四节点协同拓扑 · 成品一键直开</sub>
 </td>
@@ -160,7 +160,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 <sub>五层发光丝绸声波 · DeepSeek / 本机 / 云端 TTS 与 STT 随时切换</sub>
 </td>
 <td width="50%" align="center">
-<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 五套主题日间模式光学波纹对照" /></a><br />
+<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.3" width="100%" alt="v4.0 五套主题日间模式光学波纹对照" /></a><br />
 <b>五套主题日间模式光学波纹对照</b><br />
 <sub>星夜幻想 / 精密蓝图 / 晨雾琉璃 / 温润纸感 / 经典纯粹</sub>
 </td>
@@ -173,24 +173,24 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 <table>
 <tr>
 <td width="50%" align="center">
-<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式任务流、看板与协同页" /></a><br />
+<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.3" width="100%" alt="v4.0 专家模式任务流、看板与协同页" /></a><br />
 <b>任务流与协同页（专家模式）</b><br />
 <sub>任务看板 · 编队联动 · 等待中心与后台作业</sub>
 </td>
 <td width="50%" align="center">
-<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式工程档案柜与认知桌面" /></a><br />
+<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.3" width="100%" alt="v4.0 专家模式工程档案柜与认知桌面" /></a><br />
 <b>工程档案柜与 2,400T 认知桌面</b><br />
 <sub>桌面常驻核心 · 抽屉零字节按需拉取</sub>
 </td>
 </tr>
 <tr>
 <td width="50%" align="center">
-<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式记忆库与用户画像" /></a><br />
+<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.3" width="100%" alt="v4.0 专家模式记忆库与用户画像" /></a><br />
 <b>记忆库与画像（专家模式）</b><br />
 <sub>全局与项目记忆 · 历史快照与星图整理</sub>
 </td>
 <td width="50%" align="center">
-<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式安全拦截墙与权限分级" /></a><br />
+<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.3" width="100%" alt="v4.0 专家模式安全拦截墙与权限分级" /></a><br />
 <b>安全拦截墙与权限分级</b><br />
 <sub>工具执行前硬拦截 · 规则锁定与分级授权</sub>
 </td>
@@ -210,7 +210,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 ### 演进一览（`v1.0` → `v4.0`）
 
 <div align="center">
-  <!-- auto:metrics:readme-zh-evo-gif --><img src="assets/evolution-roadmap.gif?v=4.0.2" alt="dsh-chief v1.0 到 v4.0 五大时代架构演进动图" width="92%" /><!-- /auto:metrics:readme-zh-evo-gif -->
+  <!-- auto:metrics:readme-zh-evo-gif --><img src="assets/evolution-roadmap.gif?v=4.0.3" alt="dsh-chief v1.0 到 v4.0 五大时代架构演进动图" width="92%" /><!-- /auto:metrics:readme-zh-evo-gif -->
 </div>
 
 完整演进细节与每一阶段的工程取舍见 [演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md) 与 [互动全景图解（在线预览）](https://gluztm.github.io/dsh-chief/visual-guide.html)。
@@ -247,7 +247,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 <!-- auto:metrics:readme-zh-arch-summary -->
 
-`v4.0.2` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 121 模块 + `index.js` 与 `src/client/` 154 模块、38 条同源环回路由、6 个模型工具），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
+`v4.0.3` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 121 模块 + `index.js` 与 `src/client/` 154 模块、38 条同源环回路由、6 个模型工具），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
 
 <!-- /auto:metrics:readme-zh-arch-summary -->
 
@@ -278,7 +278,7 @@ Chief 和 Router 可以直接请 Advisor 复核，再把综合结论交给主对
 
 <!-- auto:metrics:readme-zh-release-bottom -->
 
-[v4.0.2 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.2) · [更新日志 (`CHANGELOG.md`)](CHANGELOG.md) · [安全边界 (`SECURITY.md`)](SECURITY.md)
+[v4.0.3 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.3) · [更新日志 (`CHANGELOG.md`)](CHANGELOG.md) · [安全边界 (`SECURITY.md`)](SECURITY.md)
 
 <!-- /auto:metrics:readme-zh-release-bottom -->
 

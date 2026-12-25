@@ -1,14 +1,14 @@
 /**
- * DSH Chief 宿主装配中枢与公共入口 (详契见 ./ARCHITECTURE.md)
+ * DSH Chief 宿主装配中枢与公共入口 (详契见 ./docs/ARCHITECTURE.md)
  *
  * 模块：index.js (DI Hub)
- * 职责：唯一持有全局 `hostState` 与 `deps` 注入总线；按固定拓扑装配 7 个后端模块并注册 Cordis 插件生命周期。
- * 允许依赖：./board-store.js、./subagent-runtime.js、./board-actions.js、./model-tools.js、./api-routes.js、./runtime-hooks.js
+ * 职责：唯一持有全局 `hostState` 与 `deps` 注入总线；按固定拓扑装配后端核心/看板/记忆/扩展模块并注册 Cordis 插件生命周期。
+ * 允许依赖：./src/server/board/*、./src/server/core/*
  * 禁止依赖：禁止任何 `board-*` / `subagent-*` / `api-routes` / `model-tools` / `runtime-hooks` 反向导入 `./index.js`；
  *           各工厂间严禁直接静态互导（统一通过 `deps` 延迟解析 peer 辅助函数），严禁产生第二个 `caches`/`heldLocks`。
  * 公开 API：apply, resolveWorkspaceIdForSession, getSessionCwd, executeHostSessionCompaction, deployStateToTargetChief, transferChief (6 个)
  * 持有状态：唯一进程级 `hostState` (activeRuntime, activeLlm, activeAutoContinue, autoSteeredTurns, subagentRootMap, subagentTreeCache, handoffSeq) 与 `deps`
- * 副作用：挂载 Cordis hooks (`apply(ctx)`)、注册 27 条 HTTP 路由、注册 4 个模型工具、驱动 AutoContinue。
+ * 副作用：挂载 Cordis hooks (`apply(ctx)`)、注册 38 条 HTTP 路由、注册 6 个模型工具、驱动 AutoContinue。
  * 安全边界：HTTP 入口强制走 api-routes `guard()` (`requestRejection` 401/403) + `BODY_LIMIT`；保留 `subagent-runtime` 的 `opendesign` 防崩补丁。
  */
 
