@@ -277,6 +277,7 @@ test('v4.0.2 (round 2): autonomy pill contrast, safety modal FIFO ordering, and 
 
 test('v4.0.2 (round 3): console-state exposes advisorSummary and c4StageFormatFreshness', async () => {
   const { deriveSimpleConsoleState, c4StageFormatFreshness } = await import('../src/client/simple/console-state.js')
+  setRuntimeUiLang('zh')
   const now = Date.parse('2026-12-25T00:00:00Z')
   assert.equal(c4StageFormatFreshness(now - 5_000, now), '刚刚更新')
   assert.equal(c4StageFormatFreshness(now - 32_000, now), '32秒前更新')
