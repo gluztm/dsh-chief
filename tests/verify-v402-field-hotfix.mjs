@@ -4,6 +4,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { setRuntimeUiLang } from '../src/client/i18n.js'
+
+setRuntimeUiLang('zh')
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PKG = path.resolve(__dirname, '..')
