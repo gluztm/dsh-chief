@@ -245,5 +245,7 @@ test('Poteto Gate 8: zero-dep JSDoc/tsc type check gate across core modules', ()
     encoding: 'utf8',
     stdio: 'pipe',
   })
-  assert.match(out, /TYPE_CHECK OK/, `check-types.mjs must pass: ${out}`)
+  const requireTypeOk = process.env.CI === 'true' || Boolean(process.env.TSC_BIN)
+  const re = requireTypeOk ? /TYPE_CHECK OK/ : /TYPE_CHECK (?:OK|SKIPPED)/
+  assert.match(out, re, `check-types.mjs must pass (requireTypeOk=${requireTypeOk}): ${out}`)
 })

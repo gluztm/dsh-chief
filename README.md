@@ -8,7 +8,7 @@
 
 <img src="assets/hero-banner.webp?v=4.0.0-xmas" alt="DSH Chief 4.0 · 说出想要的结果，拿到能用的成品。戴圣诞帽和红围巾的琉璃虎鲸从输入框跃出，带出网页、图表和清单三张成品卡。" width="100%" />
 
-<sub>普通对话零介入 · 关键写操作先问你 · 0 外部依赖 · <a href="https://www.bilibili.com/video/BV1Fksq6iEw8">B 站实机演示 (BV1Fksq6iEw8)</a></sub>
+<sub>普通对话零介入 · 关键写操作先问你 · 0 外部依赖 · <a href="https://www.bilibili.com/video/BV1q3Suz8EGg/">B 站 4K60 实机演示 (BV1q3Suz8EGg)</a></sub>
 
 **简体中文** · [English](README.en.md) · [互动全景图解](docs/visual-guide.html) · [一个入口](#一个入口交付成品) · [核心亮点](#核心亮点) · [30 秒上手](#30-秒上手) · [工作方式](#选择工作方式) · [界面一览](#核心界面一览) · [深入了解](#深入了解) · [更新日志](CHANGELOG.md)
 
@@ -18,7 +18,7 @@
 
 ## 一个入口，交付成品
 
-DSH 参谋长（`v4.0.0`）把前台收成极简入口：**打开后只看到参谋长和一个输入框。** 你说想要什么，它在后台调度主对话、顾问和子代理，把结果做成能预览、能修改、能导出的成品交给你。
+DSH 参谋长（<!-- auto:metrics:readme-zh-ver -->`v4.0.2`<!-- /auto:metrics:readme-zh-ver -->）把前台收成极简入口：**打开后只看到参谋长和一个输入框。** 你说想要什么，它在后台调度主对话、顾问和子代理，把结果做成能预览、能修改、能导出的成品交给你。
 
 ### 你只做三件事
 
@@ -50,7 +50,11 @@ DSH 参谋长（`v4.0.0`）把前台收成极简入口：**打开后只看到参
 - **三角色模型配置**：在输入框底部的一个弹窗里设置「主对话 · 路由 · 顾问」三个模型和思考深度。
 - **省心默认值**：档案与记忆开箱全开；离桌托管默认不限次数与额度，专家模式可以设硬上限。
 
-[v4.0.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.0) · [更新日志](CHANGELOG.md) · [安全边界 (SECURITY.md)](SECURITY.md)
+<!-- auto:metrics:readme-zh-release-top -->
+
+[v4.0.2 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.2) · [更新日志](CHANGELOG.md) · [安全边界 (SECURITY.md)](SECURITY.md)
+
+<!-- /auto:metrics:readme-zh-release-top -->
 
 ---
 
@@ -67,13 +71,17 @@ DSH 参谋长（`v4.0.0`）把前台收成极简入口：**打开后只看到参
 <details>
 <summary>更多安装方式（GitHub / 离线包）、拦截预设与外部派单说明</summary>
 
+<!-- auto:metrics:readme-zh-tarball -->
+
 ```bash
 # 从 GitHub main 最新代码安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v4.0.0 预构建离线包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.0.0/dsh-chief-4.0.0.tgz
+# 安装 v4.0.2 预构建离线包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.0.2/dsh-chief-4.0.2.tgz
 ```
+
+<!-- /auto:metrics:readme-zh-tarball -->
 
 - **按需安装拦截墙预设包**：前往 **「DIY 工坊 → 社区 → 拦截墙」** 挑选安装；安装后在工坊或安全边界页的「已安装预设包」即可切换 `全局 / 仅本工程 / 已暂停` 或移除（删除仅移除本地规则，不会关闭内置防误操作检查）。
 - **协同直连 Codex 派单**：面板直接给 Codex 派单默认采用**本机只读模式**，旧后台未声明只读能力时会直接拒发；确需改文件时需手动勾选「允许修改文件」。结果不明时请先查运行记录，避免重复派发。
@@ -130,34 +138,66 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 ## 核心界面一览
 
-以下是 **`dsh-chief v4.0.0`** 的无头 Chrome 实机渲染预览（使用隔离演示数据）。点击图片可查看原图。
+以下是 **`dsh-chief v4.0`** 的无头 Chrome 实机渲染预览（使用隔离演示数据）。点击图片可查看原图。
 
 <table>
 <tr>
 <td width="50%" align="center">
-<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp" width="100%" alt="v4.0.0 精简模式大屏欢迎页（暗色星夜幻想 + 可拖动罗盘 + 双直达语音键 + 冬日限定雪景）" /></a><br />
+<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式大屏欢迎页（暗色星夜幻想 + 可拖动罗盘 + 双模式卡片 + 双直达语音键）" /></a><br />
 <b>精简大屏欢迎页（星夜幻想 · 暗色）</b><br />
-<sub>可拖动指南针 · 双直达语音键 · 冬日限定雪景（1 月 4 日自动收起）</sub>
+<sub>可拖动指南针 · 人机协作/离桌托管 · 双直达语音键 · 三角色模型</sub>
 </td>
 <td width="50%" align="center">
-<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp" width="100%" alt="v4.0.0 精简模式工作舞台与成品交付卡（晨雾琉璃）" /></a><br />
+<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式工作舞台与成品交付卡（晨雾琉璃）" /></a><br />
 <b>精简工作台与成品交付（晨雾琉璃 · 暗色）</b><br />
 <sub>四阶段流水线 · 四节点协同拓扑 · 成品一键直开</sub>
 </td>
 </tr>
 <tr>
 <td width="50%" align="center">
-<a href="assets/readme/v4-ios-voice-mode.webp"><img src="assets/readme/v4-ios-voice-mode.webp" width="100%" alt="v4.0.0 经典 iOS 模糊声波语音浮层与随时语音设置" /></a><br />
+<a href="assets/readme/v4-ios-voice-mode.webp"><img src="assets/readme/v4-ios-voice-mode.webp" width="100%" alt="v4.0 经典 iOS 模糊声波语音浮层与随时语音设置" /></a><br />
 <b>经典 iOS 模糊声波浮层 & 随时语音设置</b><br />
 <sub>五层发光丝绸声波 · DeepSeek / 本机 / 云端 TTS 与 STT 随时切换</sub>
 </td>
 <td width="50%" align="center">
-<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp" width="100%" alt="v4.0.0 五套主题日间模式光学波纹对照" /></a><br />
+<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 五套主题日间模式光学波纹对照" /></a><br />
 <b>五套主题日间模式光学波纹对照</b><br />
 <sub>星夜幻想 / 精密蓝图 / 晨雾琉璃 / 温润纸感 / 经典纯粹</sub>
 </td>
 </tr>
 </table>
+
+<details>
+<summary>展开查看专家模式完整工作台（任务流、档案柜、记忆、安全边界）</summary>
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式任务流、看板与协同页" /></a><br />
+<b>任务流与协同页（专家模式）</b><br />
+<sub>任务看板 · 编队联动 · 等待中心与后台作业</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式工程档案柜与认知桌面" /></a><br />
+<b>工程档案柜与 2,400T 认知桌面</b><br />
+<sub>桌面常驻核心 · 抽屉零字节按需拉取</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式记忆库与用户画像" /></a><br />
+<b>记忆库与画像（专家模式）</b><br />
+<sub>全局与项目记忆 · 历史快照与星图整理</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式安全拦截墙与权限分级" /></a><br />
+<b>安全拦截墙与权限分级</b><br />
+<sub>工具执行前硬拦截 · 规则锁定与分级授权</sub>
+</td>
+</tr>
+</table>
+
+</details>
 
 ---
 
@@ -166,6 +206,14 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 ### 精简与专家双轨
 
 精简模式默认大屏，用来说需求、拿成品。专家模式默认侧栏，内置完整工程工作台：任务线接力、看板与任务流、工程档案与 `2,400T` 认知桌面、全局与项目记忆（含星图与梦境整理）、协同页与等待中心、安全拦截墙、DIY 工坊和 6 通道手机通知。两种模式读写同一份数据，可以随时来回切换。
+
+### 演进一览（`v1.0` → `v4.0`）
+
+<div align="center">
+  <!-- auto:metrics:readme-zh-evo-gif --><img src="assets/evolution-roadmap.gif?v=4.0.2" alt="dsh-chief v1.0 到 v4.0 五大时代架构演进动图" width="92%" /><!-- /auto:metrics:readme-zh-evo-gif -->
+</div>
+
+完整演进细节与每一阶段的工程取舍见 [演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md) 与 [互动全景图解 (`visual-guide.html`)](docs/visual-guide.html)。
 
 ### 协同页 · 官方编队联动（DSH 0.3.x）
 
@@ -195,13 +243,17 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 </details>
 
 <details>
-<summary>模块架构、6 个模型工具与本地安全边界（v4.0.0）</summary>
+<summary>模块架构、6 个模型工具与本地安全边界（v4.0）</summary>
 
-`v4.0.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 120 模块 + `index.js` 与 `src/client/` 154 模块），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
+<!-- auto:metrics:readme-zh-arch-summary -->
+
+`v4.0.2` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 121 模块 + `index.js` 与 `src/client/` 154 模块、38 条同源环回路由、6 个模型工具），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
+
+<!-- /auto:metrics:readme-zh-arch-summary -->
 
 | 分层 | 模块范围 | 关键边界与机制 |
 | :--- | :--- | :--- |
-| **前端视图 (`src/client/`)** | `154` 模块（含 `simple/` 精简双轨成品台、`v3/` 五套主题与 `wave-field`/`wave-holiday` 光感背景、`voice-phonetics` 全字库模糊音唤醒、`voice-quick-settings` 随时语音设置、`compass` 指南针体系、iOS 声波语音浮层等） | 精简大屏与专家侧栏双形态；38 条同源环回 API（三代 fail-closed 鉴权 `401/403`） |
+| **前端视图 (`src/client/`)** | <!-- auto:metrics:readme-zh-client-count -->`154` 模块<!-- /auto:metrics:readme-zh-client-count -->（含 `simple/` 精简双轨成品台、`v3/` 五套主题与 `wave-field`/`wave-holiday` 光感背景、`voice-phonetics` 全字库模糊音唤醒、`voice-quick-settings` 随时语音设置、`compass` 指南针体系、iOS 声波语音浮层等） | 精简大屏与专家侧栏双形态；38 条同源环回 API（三代 fail-closed 鉴权 `401/403`） |
 | **安全与存储内核 (`src/server/safety/` 等)** | `src/server/safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
 | **扩展总线与长程防膨胀 (`src/server/extensions/` 等)** | `extension-bus.js`、`mission-store.js`、`chief-stt.js`、`hygiene-cold-compact.js`、`hygiene-subagent-retire.js` | Pipe A 工程槽 / Pipe B 0 字节隔离、任务线指针解耦、开放 STT 路由与冷对话三阶段瘦身 |
 
@@ -224,7 +276,11 @@ Chief 和 Router 可以直接请 Advisor 复核，再把综合结论交给主对
 
 ---
 
-[v4.0.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.0) · [更新日志 (`CHANGELOG.md`)](CHANGELOG.md) · [安全边界 (`SECURITY.md`)](SECURITY.md)
+<!-- auto:metrics:readme-zh-release-bottom -->
+
+[v4.0.2 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.2) · [更新日志 (`CHANGELOG.md`)](CHANGELOG.md) · [安全边界 (`SECURITY.md`)](SECURITY.md)
+
+<!-- /auto:metrics:readme-zh-release-bottom -->
 
 ---
 

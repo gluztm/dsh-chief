@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DSH 参谋长 v4.0.0 · 互动全景图解</title>
+<!-- auto:metrics:vg-title-tag --><title>DSH 参谋长 v4.0.2 · 互动全景图解</title><!-- /auto:metrics:vg-title-tag -->
 <style>
   :root {
     --bg: #0b0e14;
@@ -1656,7 +1656,7 @@
         <circle cx="48" cy="48" r="5" fill="var(--bg)"/>
       </svg>
       <span class="brand-name">DSH 参谋长</span>
-      <span class="brand-ver">v4.0.0</span>
+      <span class="brand-ver"><!-- auto:metrics:vg-brand-ver -->v4.0.2<!-- /auto:metrics:vg-brand-ver --></span>
     </div>
 
     <nav class="top-nav" aria-label="章节导航">
@@ -1683,7 +1683,7 @@
       <div>
         <div class="hero-pill">
           <span class="hero-pill-dot" aria-hidden="true"></span>
-          <span>v4.0.0 · 零外网依赖离线全景图解</span>
+          <span><!-- auto:metrics:vg-hero-ver -->v4.0.2<!-- /auto:metrics:vg-hero-ver --> · 零外网依赖离线全景图解</span>
         </div>
         <h1>说出想要的结果，<br>拿到能用的成品。</h1>
         <p class="hero-lead">
@@ -1693,6 +1693,7 @@
         <div class="hero-cta-row">
           <a href="#flow" class="btn btn-primary" style="text-decoration:none">看互动流程图</a>
           <a href="#catalog" class="btn" style="text-decoration:none">搜全部功能</a>
+          <a href="https://www.bilibili.com/video/BV1q3Suz8EGg/" target="_blank" rel="noopener noreferrer" class="btn" style="text-decoration:none">B 站 4K60 演示</a>
           <span class="hero-cmd">dsh plugin --profile desktop add dsh-chief</span>
         </div>
       </div>
@@ -1723,19 +1724,19 @@
       </div>
     </div>
 
-    <div class="metrics-grid" aria-label="v4.0.0 核心工程指标">
+    <!-- auto:metrics:vg-metrics-open --><div class="metrics-grid" aria-label="v4.0.2 核心工程指标"><!-- /auto:metrics:vg-metrics-open -->
       <div class="metric">
-        <div class="metric-val is-accent">154</div>
+        <div class="metric-val is-accent"><!-- auto:metrics:vg-client-count -->154<!-- /auto:metrics:vg-client-count --></div>
         <div class="metric-label">前端模块</div>
         <div class="metric-note">src/client/ JS</div>
       </div>
       <div class="metric">
-        <div class="metric-val is-accent">120</div>
+        <div class="metric-val is-accent"><!-- auto:metrics:vg-server-count -->121<!-- /auto:metrics:vg-server-count --></div>
         <div class="metric-label">后端模块</div>
         <div class="metric-note">src/server/ JS</div>
       </div>
       <div class="metric">
-        <div class="metric-val">38</div>
+        <div class="metric-val"><!-- auto:metrics:vg-route-count -->38<!-- /auto:metrics:vg-route-count --></div>
         <div class="metric-label">本地 API 路由</div>
         <div class="metric-note">fail-closed 鉴权</div>
       </div>
@@ -1745,12 +1746,12 @@
         <div class="metric-note">零外部 npm · 零遥测</div>
       </div>
       <div class="metric">
-        <div class="metric-val">10</div>
+        <div class="metric-val"><!-- auto:metrics:vg-safety-count -->10<!-- /auto:metrics:vg-safety-count --></div>
         <div class="metric-label">安全核锁定</div>
         <div class="metric-note">MD5 校验未改字节</div>
       </div>
       <div class="metric">
-        <div class="metric-val">6</div>
+        <div class="metric-val"><!-- auto:metrics:vg-tool-count -->6<!-- /auto:metrics:vg-tool-count --></div>
         <div class="metric-label">模型工具</div>
         <div class="metric-note">含 Router / Advisor</div>
       </div>
@@ -2044,7 +2045,7 @@
       </div>
     </div>
 
-    <div class="catalog-count" id="catalog-count">共 18 项功能</div>
+    <div class="catalog-count" id="catalog-count">共 20 项功能</div>
     <div class="catalog-grid" id="catalog-grid"></div>
   </section>
 
@@ -2121,7 +2122,7 @@
   </section>
 
   <footer class="site-footer">
-    <span>DSH 参谋长（<code>dsh-chief</code>）· <code>v4.0.0</code> · AGPL-3.0-only</span>
+    <span>DSH 参谋长（<code>dsh-chief</code>）· <code><!-- auto:metrics:vg-footer-ver -->v4.0.2<!-- /auto:metrics:vg-footer-ver --></code> · AGPL-3.0-only</span>
     <span>本文件为单文件自包含离线图解 · 数据基于 <code>README.md</code>、<code>CHANGELOG.md</code>、<code>ARCHITECTURE.md</code>、<code>SECURITY.md</code> 与源码核对</span>
   </footer>
 
@@ -2456,7 +2457,9 @@
   const CATALOG = [
     { cat: 'v4', badge: '精简', v4: true, kw: '欢迎 起始页 新建 对话', name: '精简大屏欢迎页与自动建对话', plain: '打开只看到指南针与输入框，说出目标自动新建独立对话开工。', eg: '清空对话后会乐观重置并可靠回到起始页，同时保留输入框上方安全提醒条。', files: ['src/client/simple/home.js', 'src/client/simple/console-state.js'] },
     { cat: 'v4', badge: '精简', v4: true, kw: '作品 版本 导出 下载 html csv md 成品', name: '作品库与多轮转换', plain: '集中存放每次交付的成品，支持版本历史、重命名、导出、删除与跨格式转换。', eg: '可把执行方案、检查清单、简报转为离线 HTML 汇报网页并保留约束继承。', files: ['src/client/simple/result-library.js', 'src/server/core/result-library.js', 'src/server/core/result-transform.js'] },
-    { cat: 'v4', badge: '精简', v4: true, kw: '成品 预览 对比 版本 下载 本机 打开', name: '成品卡与本机应用直开', plain: '成品完成后原地变成可操作卡片：预览、对比版本、下载或用本机默认应用打开。', eg: '点选结果某部分继续修改，仅重算受影响内容，核验通过后生成新版本。', files: ['src/client/simple/result-card.js', 'src/client/simple/deliverables.js'] },
+    { cat: 'v4', badge: '精简', v4: true, kw: '成品 预览 对比 版本 下载 本机 打开', name: '成品卡与本机应用直开', plain: '成品完成后原地变成可操作卡片：预览、对比版本、下载或用本机默认应用打开；智能锚定菜单不漂移裁切。', eg: '明确区分「制作中阶段产出」与「已交付成品文件」，点选结果某部分继续修改仅重算受影响内容。', files: ['src/client/simple/result-card.js', 'src/client/simple/deliverables.js'] },
+    { cat: 'collab', badge: 'v4.0.2', v4: true, kw: '顾问 看图 截图 视觉 节流 死循环 复核', name: '顾问看图复核与防死循环节流', plain: '显式关键帧截图优先透传并以 SHA-256 去重；防刷屏频控命中近期有效通过记录时直接复用放行。', eg: '避免历史旧图挤掉验收关键帧，也避免频控被误判为验收失败引发反复重试。', files: ['src/server/core/advisor-consult.js', 'src/server/core/model-tools.js'] },
+    { cat: 'ops', badge: 'v4.0.2', v4: true, kw: '状态 归档 瘦身 膨胀 文档 指标 门禁 ci sync', name: '状态冷归档与自动化文档门禁', plain: '超期历史会话自动冷归档防止 chief-state.json 膨胀；CI 自动校验文档版本号、模块数、断链与漏挂测试。', eg: '访问已归档历史会话时透明按需读回；发版运行 npm run sync:docs 一键对齐全部文档指标。', files: ['src/server/core/state-archive.js', 'scripts/sync-doc-metrics.mjs'] },
     { cat: 'v4', badge: '精简', v4: true, kw: '模型 思考 深度 路由 顾问 主对话', name: '三角色统一模型弹窗', plain: '一个弹窗收口「主对话 · 路由模型 · 顾问模型」三槽模型与思考深度。', eg: '完整展示模型名不截断，悬停提示通过浏览器 Top Layer 确保不被遮挡。', files: ['src/client/simple/composer-minimal.js'] },
     { cat: 'v4', badge: '精简', v4: true, kw: '离桌 托管 协作 挂机 自动', name: '人机协作 / 离桌托管切换', plain: '欢迎页两张卡片直选工作方式；离桌托管默认不限次数与额度，专家模式可设硬上限。', eg: '离桌托管仍保留安全红线，遇死循环或硬阻塞会自动暂停。', files: ['src/client/simple/collab-controls.js'] },
     { cat: 'v4', badge: '精简', v4: true, kw: '流程 阶段 拓扑 分隔条 双栏', name: '右舞台四阶段流水线与拓扑', plain: '「收到目标 → 协同推进 → 核验把关 → 交付成品」实时展示主对话、顾问与子代理连线。', eg: '双栏分隔条支持拖动调节（32%–68%）与键盘微调，双击恢复默认宽度。', files: ['src/client/simple/stage-visuals.js', 'src/client/simple/stage-inspector.js'] },

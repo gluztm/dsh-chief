@@ -33,7 +33,7 @@ app = FastAPI()
 async def transcribe(file: UploadFile = File(...), language: str = "zh-CN"):
     audio_bytes = await file.read()
     # TODO: 调用本地 Whisper / FunASR 模型推理
-    return {"text": "收到，继续推进 v3.0.0", "meta": {"bytes": len(audio_bytes)}}
+    return {"text": "收到，继续推进 v4.0", "meta": {"bytes": len(audio_bytes)}}
 
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=8787)

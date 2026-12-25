@@ -657,7 +657,19 @@ try {
 
   const archDoc = fs.readFileSync(path.join(PKG, 'docs/ARCHITECTURE.md'), 'utf8')
   const pkgVerNow = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8')).version
-  for (const expectedText of ['83 个后端模块', '38 条', '154 模块', pkgVerNow, 'blocker-bar', 'markdown']) {
+  const countJs = (dir) => {
+    let n = 0
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name)
+      if (ent.isDirectory()) n += countJs(p)
+      else if (ent.isFile() && ent.name.endsWith('.js')) n += 1
+    }
+    return n
+  }
+  const liveServerCount = countJs(path.join(PKG, 'src/server'))
+  const liveClientCount = countJs(path.join(PKG, 'src/client'))
+  const liveRouteCount = (fs.readFileSync(path.join(PKG, 'src/server/core/api-routes.js'), 'utf8').match(/path:\s*API\s*\+/g) || []).length
+  for (const expectedText of [`${liveServerCount} 个后端模块`, `${liveRouteCount} 条`, `${liveClientCount} 模块`, pkgVerNow, 'blocker-bar', 'markdown']) {
     assert.ok(archDoc.includes(expectedText), `Q5 docs/ARCHITECTURE.md missing synced fact: ${expectedText}`)
   }
 

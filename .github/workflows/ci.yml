@@ -29,7 +29,7 @@ jobs:
           npm install --no-save --prefix /tmp/ts-ci typescript@5.9.3
           echo "TSC_BIN=/tmp/ts-ci/node_modules/typescript/lib/tsc.js" >> "$GITHUB_ENV"
 
-      - name: Run CI verification gates (v1.3.0 ~ v4.0.0)
+      - name: Run CI verification gates (v1.3.0 ~ v4.0.x + docs sync)
         run: npm run test:ci
 
       - name: Dry-run npm package tarball

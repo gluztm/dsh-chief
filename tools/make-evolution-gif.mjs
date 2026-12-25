@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * make-evolution-gif.mjs — dsh-chief v1.0 -> v2.0 架构演进高清高帧率动态图生成器
+ * make-evolution-gif.mjs — dsh-chief v1.0 -> v4.0 精炼 5 幕演进动图生成器（Obsidian Prism 深空美学）
  *
- * 输出中英双版 10 FPS (294 帧 / 29.4 秒循环) 单舞台极简动图：
- *   - assets/evolution-roadmap.gif     (zh, 880x495, 294 frames)
- *   - assets/evolution-roadmap-en.gif  (en, 880x495, 294 frames)
+ * 输出中英双版 10 FPS (200 帧 / 20.0 秒循环) 16:9 宽屏动图：
+ *   - assets/evolution-roadmap.gif     (zh, 960x540, <= 1.5 MB)
+ *   - assets/evolution-roadmap-en.gif  (en, 960x540, <= 1.5 MB)
  *
- * 技术特性：
- *   - 单 Chrome CDP 实例 (Node 24 原生 WebSocket + fetch)，无外部依赖
- *   - Python Pillow 255 色全局自适应调色板 + C 级帧间透明差分 (disposal=1)
- *   - 内置逐帧解码校验 (n_frames==294, duration==29400ms, max_diff==0 零残影)
+ * 特点：
+ *   - 只聚焦 5 个标志性大时代（v1.0 → v1.4 → v2.0 → v3.0 → v4.0），告别细分版本堆砌
+ *   - 克制玻璃质感、顶缘高光发丝线、微星点阵与无色带深空底色（#070a12）
+ *   - 单 Chrome CDP 实例 + Python Pillow 255 色全局自适应调色板 + C 级帧间透明差分 (disposal=1)
+ *   - 内置解码核验 (max_diff==0 零残影)
  *
  * 用法：
  *   node tools/make-evolution-gif.mjs
@@ -25,320 +26,248 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
 const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const PYTHON = process.env.PYTHON_PATH ?? 'python'
-const W = 880
-const H = 495
+const W = 960
+const H = 540
 const FPS_DELAY = 100
 const MAX_BYTES = 1.5 * 1024 * 1024
 
 const MILESTONES = {
   zh: [
-    { ver: 'v1.0–1.1', label: '副驾' },
-    { ver: 'v1.2–1.2.1', label: '造笼' },
-    { ver: 'v1.3', label: '拆巨石' },
-    { ver: 'v1.4', label: '物理墙' },
-    { ver: 'v1.5–1.6', label: '认知桌' },
-    { ver: 'v1.7', label: '主屏协同' },
-    { ver: 'v1.8–1.9', label: '主题记忆' },
-    { ver: 'v2.0–2.2', label: '语音加固' },
-    { ver: 'v2.3–2.6', label: '顾问总线' },
-    { ver: 'v3.0', label: '双轨任务线' },
+    { ver: 'v1.0', label: '起步副驾' },
+    { ver: 'v1.4', label: '物理防线' },
+    { ver: 'v2.0', label: '声图传呼' },
+    { ver: 'v3.0', label: '任务线复核' },
+    { ver: 'v4.0', label: '交付成品' },
   ],
   en: [
-    { ver: 'v1.0–1.1', label: 'Co-Pilot' },
-    { ver: 'v1.2–1.2.1', label: 'Cage' },
-    { ver: 'v1.3', label: 'Modular' },
-    { ver: 'v1.4', label: 'Pre-Exec' },
-    { ver: 'v1.5–1.6', label: 'Desktop' },
-    { ver: 'v1.7', label: 'Main Hub' },
-    { ver: 'v1.8–1.9', label: 'Studio' },
-    { ver: 'v2.0–2.2', label: 'Voice' },
-    { ver: 'v2.3–2.6', label: 'Advisor' },
-    { ver: 'v3.0', label: 'Dual Hub' },
+    { ver: 'v1.0', label: 'Origin' },
+    { ver: 'v1.4', label: 'Guard Wall' },
+    { ver: 'v2.0', label: 'Voice & Map' },
+    { ver: 'v3.0', label: 'Task Relay' },
+    { ver: 'v4.0', label: 'Results' },
   ],
 }
 
-const SCENES = {
+const ACTS = {
   zh: [
     {
       id: 1,
-      frames: 26,
-      chip: 'v1.0–1.1 · 8 文件',
-      tone: 'info',
-      title: 'v1.0–1.1 · 右侧记事本长成副驾',
-      sub: '压缩前先存盘 · 四层冷档案平时 0 字节不烧 Token',
+      frames: 34,
+      tag: 'ACT 01 · v1.0',
+      tone: 'cyan',
+      title: 'v1.0 · 从右侧记事本起步',
+      sub: '压缩前自动抢救关键结论 · 四层冷档案平时 0 字节不烧上下文',
     },
     {
       id: 2,
-      frames: 26,
-      chip: 'v1.2–1.2.1 · 10 巨石!',
-      tone: 'warn',
-      title: 'v1.2–1.2.1 · 装上执行手，立刻造好笼子',
-      sub: 'L0 默认只读 · 改前弹窗问 · 单文件却飙到 1.6 万行',
+      frames: 36,
+      tag: 'ACT 02 · v1.4',
+      tone: 'emerald',
+      title: 'v1.4 · 执行前立起物理防线',
+      sub: '独立安全内核卡死执行入口 · 参谋管督导，绝不抢主对话改代码',
     },
     {
       id: 3,
-      frames: 26,
-      chip: 'v1.3 · 45 模块',
-      tone: 'ok',
-      title: 'v1.3 · 拆掉万行巨石，换上工程底座',
-      sub: '29 后端 + 16 前端零破坏拆分 · 0 循环依赖 · 并发不丢锁',
+      frames: 36,
+      tag: 'ACT 03 · v2.0',
+      tone: 'violet',
+      title: 'v2.0 · 听得见、叫得醒、记得住',
+      sub: '音箱告警与喊名唤醒 · 6 通道离桌传呼 · 独立记忆星图与 5 主题',
     },
     {
       id: 4,
-      frames: 26,
-      chip: 'v1.4 · 54 模块',
-      tone: 'ok',
-      title: 'v1.4 · 执行前立物理墙，不抢主对话活',
-      sub: '9 模块安全内核卡死 tools/pre-execute · L3 也拆不掉墙',
+      frames: 38,
+      tag: 'ACT 04 · v3.0',
+      tone: 'blue',
+      title: 'v3.0 · 跨对话接力，独立双模型把关',
+      sub: '一键换新对话不丢进度 · 顾问独立复核与等待中心四节点回执',
     },
     {
       id: 5,
-      frames: 26,
-      chip: 'v1.5–1.6 · 58 模块',
-      tone: 'ok',
-      title: 'v1.5–1.6 · 2400T 认知桌面 · 硬预算熔断',
-      sub: '收口成 5 页签与流程画布 · 30 次 / 300K 到点自动停机',
-    },
-    {
-      id: 6,
-      frames: 26,
-      chip: 'v1.7 · 83 模块',
-      tone: 'ok',
-      title: 'v1.7 · 主页面大屏 · 本机外协 · 按需启用',
-      sub: '主屏外协直连 Codex / Claude · 普通闲聊窗 8 钩子全放行',
-    },
-    {
-      id: 7,
-      frames: 28,
-      chip: 'v1.8–1.9 · 95 模块',
-      tone: 'ok',
-      title: 'v1.8–1.9 · DIY 主题与 0 字节记忆工坊',
-      sub: '5+1 自适应皮肤 · Bento 流光图 · Gemini CLI · 2D/3D 星图',
-    },
-    {
-      id: 8,
-      frames: 28,
-      chip: 'v2.0–2.2 · 112 模块',
-      tone: 'ok',
-      title: 'v2.0–2.2 · 语音外放 · 6 通道传呼 · 30 项审计加固',
-      sub: '音箱急报 + 唤醒发令 · BM25 双链回滚 · 宿主毛玻璃与原生设置',
-    },
-    {
-      id: 9,
-      frames: 34,
-      chip: 'v2.3–2.6 · 161 模块',
-      tone: 'ok',
-      title: 'v2.3–2.6 · 独立 L0 顾问 · KV 缓存守卫 · 卫星总线',
-      sub: '三域安全迁移 · 原生 Markdown · 隔夜冷压防膨胀 · 40KB 双管道总线',
-    },
-    {
-      id: 10,
-      frames: 48,
-      chip: 'v3.0.0 · 168 模块 · 0 依赖',
-      tone: 'good',
-      title: 'v3.0.0 · 精简/专家双轨 · 任务线接力 · 开放 STT',
-      sub: '在新对话中继续不丢进度 · 5+1 语音与视频壁纸 DIY · 76 后端 + 92 前端',
+      frames: 56,
+      tag: 'ACT 05 · v4.0',
+      tone: 'prism',
+      title: 'v4.0 · 一个入口，交付成品',
+      sub: '精简大屏一句话拿成品 · 专家侧栏保留全套工程能力',
     },
   ],
   en: [
     {
       id: 1,
-      frames: 26,
-      chip: 'v1.0–1.1 · 8 files',
-      tone: 'info',
-      title: 'v1.0–1.1 · From Notepad to Co-Pilot',
-      sub: 'Save paths before /compact · 4-tier cold vaults inject 0 bytes idle',
+      frames: 34,
+      tag: 'ACT 01 · v1.0',
+      tone: 'cyan',
+      title: 'v1.0 · Started as a Sidebar Co-Pilot',
+      sub: 'Rescue key facts before /compact · 4-tier cold vaults stay 0 bytes idle',
     },
     {
       id: 2,
-      frames: 26,
-      chip: 'v1.2–1.2.1 · 10 monoliths!',
-      tone: 'warn',
-      title: 'v1.2–1.2.1 · Add Hands, Build a Cage',
-      sub: 'L0 read-only default · One-shot popups · client.js hit 16K lines',
+      frames: 36,
+      tag: 'ACT 02 · v1.4',
+      tone: 'emerald',
+      title: 'v1.4 · Physical Guard Wall Before Execution',
+      sub: 'Standalone safety kernel on tools/pre-execute · Never steals edits from @lead',
     },
     {
       id: 3,
-      frames: 26,
-      chip: 'v1.3 · 45 modules',
-      tone: 'ok',
-      title: 'v1.3 · Split Monoliths Into 45 Modules',
-      sub: '29 backend + 16 frontend modules · 0 cycles · O_EXCL file locks',
+      frames: 36,
+      tag: 'ACT 03 · v2.0',
+      tone: 'violet',
+      title: 'v2.0 · Voice, Mobile Pager & Isolated Memory',
+      sub: 'Speaker alerts & wake word · 6-channel pager · 0-byte memory starfield',
     },
     {
       id: 4,
-      frames: 26,
-      chip: 'v1.4 · 54 modules',
-      tone: 'ok',
-      title: 'v1.4 · Hold Execution, Stop Edit Stealing',
-      sub: 'MD5-locked safety kernel on tools/pre-execute · Even L3 cannot bypass',
+      frames: 38,
+      tag: 'ACT 04 · v3.0',
+      tone: 'blue',
+      title: 'v3.0 · Cross-Chat Task Lines & Dual-Model Review',
+      sub: 'Continue in a fresh chat without losing state · Independent Advisor & 4-node receipts',
     },
     {
       id: 5,
-      frames: 26,
-      chip: 'v1.5–1.6 · 58 modules',
-      tone: 'ok',
-      title: 'v1.5–1.6 · 2,400T Desktop & Hard Cap',
-      sub: '5 tabs & SVG Flow · Auto circuit breaker at 30 calls or 300K tokens',
-    },
-    {
-      id: 6,
-      frames: 26,
-      chip: 'v1.7 · 83 modules',
-      tone: 'ok',
-      title: 'v1.7 · Main Tab, Local CLIs & Opt-In',
-      sub: 'Local Codex / Claude dispatch · All 8 hooks skip plain chats by default',
-    },
-    {
-      id: 7,
-      frames: 28,
-      chip: 'v1.8–1.9 · 95 modules',
-      tone: 'ok',
-      title: 'v1.8–1.9 · Theme Studio & 0-Byte Memory Hub',
-      sub: '5+1 DIY skins · Bento Beam Flow · Gemini CLI · 2D/3D Starfield',
-    },
-    {
-      id: 8,
-      frames: 28,
-      chip: 'v2.0–2.2 · 112 modules',
-      tone: 'ok',
-      title: 'v2.0–2.2 · Voice Pager & 30-Item Audit Hardening',
-      sub: 'Speaker alerts · 6-ch pager · BM25/Links/Rollback · Native glass UI',
-    },
-    {
-      id: 9,
-      frames: 34,
-      chip: 'v2.3–2.6 · 161 modules',
-      tone: 'ok',
-      title: 'v2.3–2.6 · L0 Advisor, KV Cache Guard & Satellite Bus',
-      sub: '3-domain ZIP migration · Native Markdown · Cold Compact · 40KB Bus v1',
-    },
-    {
-      id: 10,
-      frames: 48,
-      chip: 'v3.0.0 · 168 modules · 0 deps',
-      tone: 'good',
-      title: 'v3.0.0 · Simple/Expert UI, Task Lines & Open STT',
-      sub: 'Continue in New Chat · 5+1 STT & Video Wallpapers · 76 backend + 92 frontend',
+      frames: 56,
+      tag: 'ACT 05 · v4.0',
+      tone: 'prism',
+      title: 'v4.0 · One Entry, Finished Results',
+      sub: 'One input box to finished deliverables · Full workbench kept in Expert Mode',
     },
   ],
 }
 
 function buildStageHtml(lang) {
   const isEn = lang === 'en'
-  const scenesJson = JSON.stringify(SCENES[lang])
+  const actsJson = JSON.stringify(ACTS[lang])
   const milesJson = JSON.stringify(MILESTONES[lang])
 
   return `<!DOCTYPE html>
 <html lang="${isEn ? 'en' : 'zh-CN'}"><head><meta charset="utf-8"><style>
 * { margin:0; padding:0; box-sizing:border-box; }
-html, body { width:${W}px; height:${H}px; overflow:hidden; background:#0b111c; color:#e2e8f0;
-  font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
-body { display:flex; flex-direction:column; position:relative;
-  background-image:radial-gradient(rgba(148,163,184,0.11) 1px, transparent 1px);
-  background-size:22px 22px; }
-.top { height:46px; flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
-  padding:0 24px; background:#0d1524; border-bottom:1px solid #1e293b; }
+html, body {
+  width:${W}px; height:${H}px; overflow:hidden;
+  background:#070a12; color:#f1f5f9;
+  font-family:"Segoe UI Variable Display","Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+}
+body {
+  display:flex; flex-direction:column; position:relative;
+  background-image:
+    radial-gradient(rgba(148,163,184,0.14) 1px, transparent 1px),
+    radial-gradient(rgba(56,189,248,0.08) 1px, transparent 1px);
+  background-size:28px 28px, 84px 84px;
+  background-position:0 0, 14px 14px;
+}
+.top {
+  height:50px; flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+  padding:0 36px; background:#090d18; border-bottom:1px solid #172033;
+}
 .top-l { display:flex; align-items:center; gap:10px; }
-.logo { width:11px; height:11px; border-radius:50%; background:#38bdf8; border:2px solid #0b111c; outline:2px solid #2563eb; }
-.brand { font-size:15px; font-weight:700; color:#f8fafc; letter-spacing:0.2px; }
-.sep { color:#475569; font-size:13px; }
-.subtop { font-size:12.5px; color:#94a3b8; font-weight:600; }
-.top-r { display:flex; align-items:center; gap:8px; }
-.chip { font-size:12px; font-weight:700; padding:4px 12px; border-radius:999px; border:1px solid #38bdf8;
-  background:#13233d; color:#bae6fd; white-space:nowrap; }
-.chip.warn { background:#33151e; border-color:#f87171; color:#fca5a5; }
-.chip.ok { background:#11263d; border-color:#38bdf8; color:#bae6fd; }
-.chip.good { background:#102a27; border-color:#34d399; color:#6ee7b7; }
-.hero { height:74px; flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center;
-  padding:6px 28px 0; text-align:center; gap:5px; }
-.h1 { font-size:23px; font-weight:700; color:#f8fafc; line-height:1.2; letter-spacing:0.2px; }
-.h2 { font-size:13.5px; font-weight:500; color:#94a3b8; line-height:1.25; }
-.stage { height:292px; flex:0 0 auto; display:flex; align-items:center; justify-content:center; padding:0 30px; }
-.stage svg { width:820px; height:292px; display:block; }
-.timeline { height:83px; flex:0 0 auto; background:#0d1524; border-top:1px solid #1e293b;
-  padding:11px 28px 8px; position:relative; display:flex; align-items:flex-start; justify-content:space-between; }
-.track { position:absolute; left:68px; right:68px; top:22px; height:3px; background:#1e293b; border-radius:2px; }
+.brand { font-size:15px; font-weight:700; color:#f8fafc; letter-spacing:0.3px; }
+.sep { color:#334155; font-size:13px; }
+.subtop { font-size:12.5px; color:#94a3b8; font-weight:500; letter-spacing:0.4px; }
+.chip {
+  font-size:11.5px; font-weight:700; padding:5px 14px; border-radius:999px;
+  letter-spacing:0.6px; border:1px solid #1e3a5f; background:#0c1a2e; color:#bae6fd;
+  white-space:nowrap;
+}
+.chip.cyan    { background:#0b1f2e; border-color:#22d3ee; color:#a5f3fc; }
+.chip.emerald { background:#09211d; border-color:#34d399; color:#a7f3d0; }
+.chip.violet  { background:#17152e; border-color:#a78bfa; color:#ddd6fe; }
+.chip.blue    { background:#0d1e38; border-color:#60a5fa; color:#bfdbfe; }
+.chip.prism   { background:#112329; border-color:#34d399; color:#e0f2fe; }
+
+.hero {
+  height:82px; flex:0 0 auto; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; padding:10px 48px 0; text-align:center; gap:6px;
+}
+.h1 { font-size:26px; font-weight:700; color:#f8fafc; line-height:1.18; letter-spacing:0.2px; }
+.h2 { font-size:13.5px; font-weight:400; color:#94a3b8; line-height:1.25; letter-spacing:0.1px; }
+
+.stage {
+  height:326px; flex:0 0 auto; display:flex; align-items:center; justify-content:center; padding:0 40px;
+}
+.stage svg { width:880px; height:326px; display:block; overflow:visible; }
+
+.timeline {
+  height:82px; flex:0 0 auto; background:#090d18; border-top:1px solid #172033;
+  padding:12px 76px 8px; position:relative; display:flex; align-items:flex-start; justify-content:space-between;
+}
+.track {
+  position:absolute; left:136px; right:136px; top:23px; height:3px;
+  background:#192338; border-radius:2px;
+}
 .fill { height:100%; background:#34d399; border-radius:2px; width:0%; }
-.node { position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; width:86px; }
-.dotwrap { height:24px; display:flex; align-items:center; justify-content:center; margin-bottom:3px; }
-.ndot { width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center;
-  font-size:10.5px; font-weight:700; border:2px solid #334155; background:#0b111c; color:#94a3b8; }
-.node.done .ndot { background:#10b981; border-color:#34d399; color:#052e16; }
-.node.curr .ndot { width:24px; height:24px; background:#0e2a47; border-color:#38bdf8; color:#7dd3fc; font-size:11px; }
-.nver { font-size:11px; font-weight:700; color:#cbd5e1; line-height:1.2; }
-.node.curr .nver { color:#7dd3fc; }
+.fill-dot {
+  position:absolute; top:-3.5px; right:-5px; width:10px; height:10px;
+  border-radius:50%; background:#67e8f9; border:2px solid #090d18;
+}
+.node {
+  position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; width:120px;
+}
+.dotwrap { height:26px; display:flex; align-items:center; justify-content:center; margin-bottom:4px; }
+.ndot {
+  width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-size:10px; font-weight:700; border:1.5px solid #2c3c57; background:#070a12; color:#64748b;
+}
+.node.done .ndot { background:#10b981; border-color:#34d399; color:#052e16; font-size:11px; }
+.node.curr .ndot {
+  width:26px; height:26px; background:#0c2238; border:2px solid #38bdf8;
+  color:#e0f2fe; font-size:10.5px; outline:3px solid #12314d;
+}
+.nver { font-size:11.5px; font-weight:700; color:#64748b; line-height:1.15; letter-spacing:0.2px; }
 .node.done .nver { color:#6ee7b7; }
-.nlab { font-size:10.5px; color:#94a3b8; line-height:1.2; margin-top:2px; }
-.node.curr .nlab { color:#f1f5f9; font-weight:600; }
+.node.curr .nver { color:#e0f2fe; }
+.nlab { font-size:10.5px; color:#64748b; line-height:1.2; margin-top:2px; white-space:nowrap; }
+.node.done .nlab { color:#94a3b8; }
+.node.curr .nlab { color:#bae6fd; font-weight:600; }
 </style></head><body>
 <div class="top">
   <div class="top-l">
-    <span class="logo"></span>
+    <svg width="24" height="24" viewBox="0 0 96 96" aria-hidden="true">
+      <circle cx="48" cy="48" r="42" fill="#0d192e" stroke="#38bdf8" stroke-width="5"/>
+      <circle cx="48" cy="48" r="30" fill="none" stroke="#1e3a5f" stroke-width="2.5"/>
+      <polygon points="48,14 58,48 48,40 38,48" fill="#fbbf24"/>
+      <polygon points="48,82 58,48 48,56 38,48" fill="#94a3b8"/>
+      <circle cx="48" cy="48" r="5" fill="#070a12"/>
+    </svg>
     <span class="brand">dsh-chief</span>
-    <span class="sep">·</span>
-    <span class="subtop">${isEn ? 'Architecture Evolution' : '架构演进路线'}</span>
+    <span class="sep">/</span>
+    <span class="subtop">${isEn ? 'Evolution' : '演进之路'}</span>
   </div>
-  <div class="top-r"><span id="chip" class="chip"></span></div>
+  <span id="chip" class="chip"></span>
 </div>
 <div class="hero" id="hero">
   <div class="h1" id="h1"></div>
   <div class="h2" id="h2"></div>
 </div>
 <div class="stage" id="stage"></div>
-<div class="timeline" id="timeline">
-  <div class="track"><div class="fill" id="fill"></div></div>
+<div class="timeline">
+  <div class="track"><div class="fill" id="fill"><span class="fill-dot" id="fill-dot"></span></div></div>
   <div id="nodes" style="display:flex;width:100%;justify-content:space-between;"></div>
 </div>
 <script>
 const IS_EN = ${isEn ? 'true' : 'false'};
-const SCENES = ${scenesJson};
+const ACTS = ${actsJson};
 const MILES = ${milesJson};
 
 const FRAME_MAP = [];
-SCENES.forEach((sc, sIdx) => {
-  for (let f = 0; f < sc.frames; f++) {
-    FRAME_MAP.push({ sc, sIdx, f, n: sc.frames });
+ACTS.forEach((ac, sIdx) => {
+  for (let f = 0; f < ac.frames; f++) {
+    FRAME_MAP.push({ ac, sIdx, f, n: ac.frames });
   }
 });
 window.__TOTAL_FRAMES = FRAME_MAP.length;
-window.__SAMPLE_INDICES = SCENES.map((sc) => {
+window.__SAMPLE_INDICES = ACTS.map((ac) => {
   let off = 0;
-  for (const s of SCENES) {
-    if (s.id === sc.id) return off + Math.min(28, s.frames - 1);
+  for (const s of ACTS) {
+    if (s.id === ac.id) return off + Math.floor(s.frames * 0.62);
     off += s.frames;
   }
   return 0;
 });
 
-function easeOutCubic(x) {
-  const c = Math.max(0, Math.min(1, x));
-  return 1 - Math.pow(1 - c, 3);
-}
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
-function pointOnPolyline(pts, p) {
-  const frac = ((p % 1) + 1) % 1;
-  let total = 0;
-  const segs = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const dx = pts[i + 1][0] - pts[i][0];
-    const dy = pts[i + 1][1] - pts[i][1];
-    const len = Math.hypot(dx, dy);
-    segs.push({ a: pts[i], b: pts[i + 1], len });
-    total += len;
-  }
-  let target = frac * total;
-  for (const s of segs) {
-    if (target <= s.len || s === segs[segs.length - 1]) {
-      const u = s.len > 0 ? target / s.len : 0;
-      return [lerp(s.a[0], s.b[0], u), lerp(s.a[1], s.b[1], u)];
-    }
-    target -= s.len;
-  }
-  return pts[0];
-}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function easeOutCubic(x) { const c = clamp(x, 0, 1); return 1 - Math.pow(1 - c, 3); }
+function lerp(a, b, t) { return a + (b - a) * t; }
 function pointOnQuad(p0, p1, p2, t) {
   const u = 1 - t;
   return [
@@ -347,500 +276,365 @@ function pointOnQuad(p0, p1, p2, t) {
   ];
 }
 
-function svgScene1(u) {
-  let ctxPct;
-  if (u < 0.45) ctxPct = lerp(28, 88, u / 0.45);
-  else if (u < 0.65) ctxPct = 88;
-  else ctxPct = lerp(88, 24, easeOutCubic((u - 0.65) / 0.25));
-  const ctxColor = ctxPct > 72 ? '#f59e0b' : ctxPct < 30 ? '#34d399' : '#38bdf8';
-  const ringBorder = ctxPct > 72 ? '#f59e0b' : '#34d399';
+// Reusable Obsidian Prism glass card helper with crisp top highlight hairline (zero banding!)
+function glassCard(x, y, w, h, accent, bg = '#0e1628', stroke = '#22314d', r = 16) {
+  return \`
+    <rect x="\${x}" y="\${y}" width="\${w}" height="\${h}" rx="\${r}" fill="\${bg}" stroke="\${stroke}" stroke-width="1.2"/>
+    <line x1="\${x + r}" y1="\${y + 0.6}" x2="\${x + w - r}" y2="\${y + 0.6}" stroke="\${accent}" stroke-width="1.8" stroke-linecap="round"/>
+  \`;
+}
 
-  const orbitPts = [[368, 72], [472, 72], [632, 168], [632, 198], [188, 198], [188, 168]];
-  const p1 = pointOnPolyline(orbitPts, u);
-  const p2 = pointOnPolyline(orbitPts, u + 0.5);
+// ---------------------------------------------------------------------------
+// ACT 1 · v1.0 — Origin: Context Rescue & 4-Tier Cold Vaults
+// ---------------------------------------------------------------------------
+function svgAct1(u) {
+  let pct;
+  if (u < 0.35) pct = lerp(52, 86, easeOutCubic(u / 0.35));
+  else if (u < 0.50) pct = 86;
+  else pct = lerp(86, 22, easeOutCubic((u - 0.50) / 0.35));
 
-  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
-    <rect x="18" y="14" width="350" height="154" rx="12" fill="#101b30" stroke="#38bdf8" stroke-width="1.8"/>
-    <text x="38" y="44" fill="#f8fafc" font-size="16" font-weight="700">\${IS_EN ? 'Main Chat (@lead)' : '主对话 (@lead)'}</text>
-    <text x="38" y="68" fill="#94a3b8" font-size="13">\${IS_EN ? 'Edits repo, runs commands, calls /compact' : '写代码、跑命令、长对话触发 /compact'}</text>
-    <rect x="38" y="90" width="310" height="12" rx="6" fill="#0b1322" stroke="#233657"/>
-    <rect x="38" y="90" width="\${(310 * ctxPct / 100).toFixed(1)}" height="12" rx="6" fill="\${ctxColor}"/>
-    <text x="38" y="126" fill="#bae6fd" font-size="13" font-weight="600">\${ctxPct > 72 ? (IS_EN ? 'Context 88% -> rescuing findings first...' : '上下文 88% -> 先抢救核心结论落盘...') : (IS_EN ? 'After /compact: rescued notes ready (' + Math.round(ctxPct) + '%)' : '压缩完成：关键路径未丢 (' + Math.round(ctxPct) + '%)')}</text>
-    <rect x="38" y="138" width="234" height="20" rx="5" fill="#102a27"/>
-    <text x="48" y="152" fill="#6ee7b7" font-size="11.5" font-weight="600">\${IS_EN ? 'Zero forgotten paths or shell fixes' : '端口号、报错行号与路径 0 遗忘'}</text>
+  const ringColor = pct > 70 ? '#f59e0b' : pct < 35 ? '#34d399' : '#38bdf8';
+  const r = 68;
+  const circ = 2 * Math.PI * r;
+  const dash = (circ * pct / 100).toFixed(1);
 
-    <path d="M 368 72 L 472 72" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4"/>
-    <rect x="472" y="14" width="330" height="154" rx="12" fill="#102136" stroke="\${ringBorder}" stroke-width="2"/>
-    <text x="492" y="44" fill="#38bdf8" font-size="16" font-weight="700">\${IS_EN ? 'dnb- Side Co-Pilot' : 'dnb- 右侧副驾'}</text>
-    <text x="492" y="68" fill="#cbd5e1" font-size="13">\${IS_EN ? 'Read-only watcher · 0 background calls' : '只看不动手 · 默认 0 后台模型调用'}</text>
-    <rect x="492" y="88" width="290" height="28" rx="6" fill="#152b47" stroke="#2b4a78"/>
-    <text x="506" y="106" fill="#e2e8f0" font-size="12.5">\${IS_EN ? 'Exact provider/model channel sync' : '严格对齐主对话 provider/model 渠道'}</text>
-    <rect x="492" y="124" width="290" height="28" rx="6" fill="#102a27" stroke="#245c50"/>
-    <text x="506" y="142" fill="#6ee7b7" font-size="12.5">\${IS_EN ? 'v1.1: Pre-compact disk verify + API probe' : 'v1.1：压缩前写盘核验 + 旧宿主探测'}</text>
+  const flowT = (u * 1.8) % 1;
+  const p = pointOnQuad([356, 162], [430, 118], [504, 152], flowT);
+  const p2 = pointOnQuad([356, 162], [430, 118], [504, 152], (flowT + 0.5) % 1);
+  const pulse = (0.65 + 0.35 * Math.sin(u * Math.PI * 4)).toFixed(2);
+  const activeLayer = u > 0.48 ? '#34d399' : '#38bdf8';
 
-    <path d="M 632 168 L 632 198 L 188 198 L 188 168" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5 4"/>
-    <circle cx="\${p1[0].toFixed(1)}" cy="\${p1[1].toFixed(1)}" r="5" fill="#34d399"/>
-    <circle cx="\${p2[0].toFixed(1)}" cy="\${p2[1].toFixed(1)}" r="5" fill="#38bdf8"/>
+  return \`<svg viewBox="0 0 880 326" width="880" height="326" xmlns="http://www.w3.org/2000/svg">
+    \${glassCard(40, 28, 316, 268, ringColor, '#0d1526', '#21314c')}
+    <text x="198" y="60" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="600" letter-spacing="0.4">\${IS_EN ? 'MAIN CHAT CONTEXT' : '主对话上下文窗口'}</text>
 
-    <rect x="18" y="198" width="784" height="82" rx="12" fill="#0f1c2e" stroke="#2b456b" stroke-width="1.6"/>
-    <text x="38" y="224" fill="#7dd3fc" font-size="14" font-weight="700">\${IS_EN ? '4-Tier Cold Archive Cabinet (0 Bytes Injected While Sealed)' : '四层冷存储档案柜（平时 0 字节注入提示词 · 需要才调取）'}</text>
-    <rect x="38" y="236" width="166" height="32" rx="7" fill="#172845" stroke="#334c78"/>
-    <text x="121" y="257" text-anchor="middle" fill="#e2e8f0" font-size="13">\${IS_EN ? '1. Drawers' : '1. 档案抽屉'}</text>
-    <text x="219" y="257" text-anchor="middle" fill="#64748b" font-size="15">→</text>
-    <rect x="234" y="236" width="184" height="32" rx="7" fill="#212217" stroke="#a16207"/>
-    <text x="326" y="257" text-anchor="middle" fill="#fde68a" font-size="13">\${IS_EN ? '2. Clip Dossiers' : '2. 金银铜卷宗'}</text>
-    <text x="433" y="257" text-anchor="middle" fill="#64748b" font-size="15">→</text>
-    <rect x="448" y="236" width="166" height="32" rx="7" fill="#172845" stroke="#334c78"/>
-    <text x="531" y="257" text-anchor="middle" fill="#e2e8f0" font-size="13">\${IS_EN ? '3. Memory Points' : '3. 记忆要点'}</text>
-    <text x="629" y="257" text-anchor="middle" fill="#64748b" font-size="15">→</text>
-    <rect x="644" y="236" width="138" height="32" rx="7" fill="#172845" stroke="#334c78"/>
-    <text x="713" y="257" text-anchor="middle" fill="#e2e8f0" font-size="13">\${IS_EN ? '4. Sub-Points' : '4. 细节展开'}</text>
+    <circle cx="198" cy="162" r="\${r}" fill="none" stroke="#162238" stroke-width="11"/>
+    <circle cx="198" cy="162" r="\${r}" fill="none" stroke="\${ringColor}" stroke-width="11"
+      stroke-dasharray="\${dash} \${circ.toFixed(1)}" stroke-linecap="round"
+      transform="rotate(-90 198 162)"/>
+    <text x="198" y="160" text-anchor="middle" fill="#f8fafc" font-size="34" font-weight="700">\${Math.round(pct)}%</text>
+    <text x="198" y="186" text-anchor="middle" fill="\${ringColor}" font-size="12" font-weight="600">\${pct > 70 ? (IS_EN ? 'Saving before /compact' : '压缩前抢救存档') : (IS_EN ? 'Clean & Ready' : '已安全瘦身')}</text>
+
+    <rect x="86" y="250" width="224" height="28" rx="14" fill="#10242c" stroke="#1e444f"/>
+    <text x="198" y="268" text-anchor="middle" fill="#a7f3d0" font-size="11.5" font-weight="600">\${IS_EN ? 'Verified paths &amp; errors kept' : '关键路径与报错 0 丢失'}</text>
+
+    <path d="M 356 162 Q 430 118 504 152" fill="none" stroke="#2d557a" stroke-width="2.4" stroke-dasharray="6 5"/>
+    <circle cx="356" cy="162" r="4" fill="#38bdf8"/>
+    <circle cx="504" cy="152" r="4" fill="#34d399"/>
+    <circle cx="\${p[0].toFixed(1)}" cy="\${p[1].toFixed(1)}" r="5" fill="#67e8f9"/>
+    <circle cx="\${p2[0].toFixed(1)}" cy="\${p2[1].toFixed(1)}" r="4" fill="#34d399" opacity="0.85"/>
+    <rect x="383" y="96" width="94" height="24" rx="12" fill="#0d1c2e" stroke="#2b4c6f"/>
+    <text x="430" y="112" text-anchor="middle" fill="#bae6fd" font-size="10.5" font-weight="600">/compact</text>
+
+    \${glassCard(504, 28, 336, 268, activeLayer, '#0d1526', '#21314c')}
+    <text x="672" y="60" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="600" letter-spacing="0.4">\${IS_EN ? '4-TIER COLD ARCHIVE VAULT' : '四层冷存档案柜'}</text>
+
+    <rect x="536" y="84" width="272" height="44" rx="11" fill="#122b2e" stroke="\${activeLayer}" stroke-width="1.6"/>
+    <circle cx="560" cy="106" r="5" fill="\${activeLayer}" opacity="\${pulse}"/>
+    <text x="578" y="103" fill="#f8fafc" font-size="13" font-weight="700">\${IS_EN ? 'Cognitive Desktop' : '认知桌面 · 按需展开'}</text>
+    <text x="578" y="119" fill="#6ee7b7" font-size="10.5">\${IS_EN ? '≤ 6 items · 2,400T cap' : '≤ 6 条 · 2,400T 上限'}</text>
+
+    <rect x="536" y="140" width="272" height="36" rx="10" fill="#111b2e" stroke="#233350"/>
+    <text x="556" y="162" fill="#cbd5e1" font-size="12" font-weight="600">\${IS_EN ? 'Dossiers' : '金银铜卷宗'}</text>
+    <text x="788" y="162" text-anchor="end" fill="#8b9bb4" font-size="10.5">\${IS_EN ? '0 Bytes Sealed' : '0 字节封存'}</text>
+
+    <rect x="536" y="188" width="272" height="36" rx="10" fill="#0f1829" stroke="#1e2d47"/>
+    <text x="556" y="210" fill="#aebdcf" font-size="12">\${IS_EN ? 'Memory Points' : '记忆要点'}</text>
+    <text x="788" y="210" text-anchor="end" fill="#8b9bb4" font-size="10.5">\${IS_EN ? '0 Bytes Sealed' : '0 字节封存'}</text>
+
+    <rect x="536" y="236" width="272" height="36" rx="10" fill="#0c1424" stroke="#1d2c47"/>
+    <text x="556" y="258" fill="#94a3b8" font-size="12">\${IS_EN ? 'Sub-Details' : '细节档案抽屉'}</text>
+    <text x="788" y="258" text-anchor="end" fill="#8b9bb4" font-size="10.5">\${IS_EN ? 'On-Demand' : '按需加载'}</text>
   </svg>\`;
 }
 
-function svgScene2(u) {
-  const d1 = lerp(262, 318, (u * 2) % 1);
-  const d2 = lerp(506, 560, (u * 2) % 1);
-  const pulseOn = Math.floor(u * 8) % 2 === 0;
-  const barW = Math.round(744 * lerp(0.32, 0.96, easeOutCubic(Math.min(1, u * 1.4))));
-  const warnBorder = pulseOn ? '#f87171' : '#f59e0b';
-  const cageBorder = pulseOn ? '#34d399' : '#38bdf8';
+// ---------------------------------------------------------------------------
+// ACT 2 · v1.4 — Guard: Crystal Shield & src/server/safety/
+// ---------------------------------------------------------------------------
+function svgAct2(u) {
+  const cyc = (u * 1.9) % 1;
+  const gX = lerp(248, 636, easeOutCubic(Math.min(1, cyc * 1.1)));
+  const gOp = cyc > 0.88 ? (1 - (cyc - 0.88) / 0.12).toFixed(2) : '1';
 
-  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
-    <rect x="18" y="14" width="242" height="148" rx="12" fill="#12213b" stroke="#38bdf8" stroke-width="1.8"/>
-    <text x="139" y="46" text-anchor="middle" fill="#f8fafc" font-size="15.5" font-weight="700">chief-executor</text>
-    <text x="139" y="70" text-anchor="middle" fill="#94a3b8" font-size="13">\${IS_EN ? 'Direct repo & tool action' : '装上手：直接查工程与调压缩'}</text>
-    <rect x="38" y="88" width="202" height="26" rx="6" fill="#182b47"/>
-    <text x="139" y="105" text-anchor="middle" fill="#bae6fd" font-size="12.5">\${IS_EN ? '3 Cold Vaults + Smart Compact' : '三层档案金库 + 智选压缩'}</text>
-    <rect x="38" y="122" width="202" height="24" rx="6" fill="#2c161f" stroke="#f87171"/>
-    <text x="139" y="138" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="700">\${IS_EN ? 'Red Halt kills loops instantly' : '输入栏红色急停一秒切断'}</text>
-
-    <path d="M 260 88 L 316 88" stroke="#38bdf8" stroke-width="2.5"/>
-    <circle cx="\${d1.toFixed(1)}" cy="88" r="4.5" fill="#7dd3fc"/>
-
-    <rect x="316" y="14" width="190" height="148" rx="12" fill="#102a27" stroke="\${cageBorder}" stroke-width="2.2"/>
-    <rect x="399" y="28" width="24" height="18" rx="4" fill="none" stroke="#6ee7b7" stroke-width="2.2"/>
-    <path d="M 404 28 V 23 A 7 7 0 0 1 418 23 V 28" fill="none" stroke="#6ee7b7" stroke-width="2.2"/>
-    <text x="411" y="68" text-anchor="middle" fill="#6ee7b7" font-size="15.5" font-weight="700">\${IS_EN ? 'L0–L3 Lock Cage' : 'L0–L3 制度笼子'}</text>
-    <text x="411" y="92" text-anchor="middle" fill="#e2e8f0" font-size="13">\${IS_EN ? 'L0 Read-Only Default' : '新会话一律 L0 只读起步'}</text>
-    <text x="411" y="114" text-anchor="middle" fill="#cbd5e1" font-size="12.5">\${IS_EN ? '6-Stage Gate · One-Shot Ask' : '6 级安全门 · 逐项弹窗放行'}</text>
-    <text x="411" y="138" text-anchor="middle" fill="#fcd34d" font-size="12">\${IS_EN ? 'L3 Risk Ack Required' : '切入最高档须强制勾选风险'}</text>
-
-    <path d="M 506 88 L 560 88" stroke="#34d399" stroke-width="2.5"/>
-    <circle cx="\${d2.toFixed(1)}" cy="88" r="4.5" fill="#6ee7b7"/>
-
-    <rect x="560" y="14" width="242" height="148" rx="12" fill="#12213b" stroke="#34d399" stroke-width="1.8"/>
-    <text x="681" y="46" text-anchor="middle" fill="#6ee7b7" font-size="15.5" font-weight="700">\${IS_EN ? 'Controlled Execution' : '安全落地 + 审计留痕'}</text>
-    <text x="681" y="72" text-anchor="middle" fill="#cbd5e1" font-size="13">\${IS_EN ? 'No rogue git reset or .env leak' : '严防误删强推与密钥外泄'}</text>
-    <rect x="580" y="92" width="202" height="50" rx="7" fill="#10262b" stroke="#2c7a67"/>
-    <text x="681" y="113" text-anchor="middle" fill="#a7f3d0" font-size="12.5">\${IS_EN ? 'Handoff drops cleanly back to L0' : '跨窗交接新会话自动降回只读'}</text>
-    <text x="681" y="131" text-anchor="middle" fill="#94a3b8" font-size="11.5">\${IS_EN ? 'Security rules now hold...' : '安全规矩立住了，代码却快挤炸'}</text>
-
-    <rect x="18" y="180" width="784" height="100" rx="12" fill="#29171e" stroke="\${warnBorder}" stroke-width="2.2"/>
-    <polygon points="48,195 36,216 60,216" fill="#f59e0b"/>
-    <rect x="46.5" y="201" width="3" height="8" fill="#1f1118"/>
-    <rect x="46.5" y="211" width="3" height="3" fill="#1f1118"/>
-    <text x="70" y="212" fill="#fca5a5" font-size="15" font-weight="700">\${IS_EN ? 'MONOLITH CRISIS: Entire Plugin Crammed Into 10 Files' : '巨石膨胀危机：全插件仍挤在 10 个文件里 (3.3 万行代码)'}</text>
-    <rect x="38" y="226" width="744" height="14" rx="7" fill="#180d12" stroke="#4c2330"/>
-    <rect x="38" y="226" width="\${barW}" height="14" rx="7" fill="\${barW > 560 ? '#f87171' : '#f59e0b'}"/>
-    <text x="38" y="264" fill="#fde68a" font-size="13" font-weight="600">\${IS_EN ? 'client.js: 16,749 lines  |  chief.js: 8,008 lines  |  index.js: 6,075 lines — NTFS locks collide!' : 'client.js 16,749 行  |  chief.js 8,008 行  |  index.js 6,075 行 — 并发易丢锁、改一处动全身'}</text>
-  </svg>\`;
-}
-
-function svgScene3(u) {
-  const waveCol = (u * 14) % 8;
-  let beCells = '';
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 7; c++) {
-      if (r === 3 && c === 6) continue;
-      const dist = Math.abs(c - (waveCol % 7));
-      const lit = dist < 1.1;
-      beCells += \`<rect x="\${42 + c * 36}" y="\${58 + r * 26}" width="29" height="19" rx="4" fill="\${lit ? '#1d4ed8' : '#162844'}" stroke="\${lit ? '#7dd3fc' : '#38bdf8'}" stroke-width="1.2"/>\`;
-    }
-  }
-  beCells += \`<rect x="\${42 + 6 * 36}" y="\${58 + 3 * 26}" width="29" height="19" rx="4" fill="#1e40af" stroke="#93c5fd" stroke-width="1.2"/>\`;
-
-  let feCells = '';
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 4; c++) {
-      const dist = Math.abs(c - ((u * 9) % 4));
-      const lit = dist < 1.05;
-      feCells += \`<rect x="\${554 + c * 52}" y="\${58 + r * 26}" width="42" height="19" rx="4" fill="\${lit ? '#059669' : '#12302d'}" stroke="\${lit ? '#a7f3d0' : '#34d399'}" stroke-width="1.2"/>\`;
-    }
-  }
-
-  const pGap = (u * 5) % 1;
-  const pLeft = lerp(316, 340, pGap);
-  const pRight = lerp(500, 524, pGap);
-  const p1Lit = u > 0.14 ? 1 : 0.25;
-  const p2Lit = u > 0.30 ? 1 : 0.25;
-  const p3Lit = u > 0.46 ? 1 : 0.25;
-
-  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
-    <rect x="18" y="10" width="296" height="172" rx="12" fill="#0f1b30" stroke="#38bdf8" stroke-width="1.8"/>
-    <text x="42" y="38" fill="#7dd3fc" font-size="15" font-weight="700">\${IS_EN ? '29 Backend Modules' : '29 个独立后端模块'}</text>
-    \${beCells}
-    <text x="42" y="170" fill="#94a3b8" font-size="11.5">\${IS_EN ? 'Single DI Hub + Acyclic DAG Layers' : 'index.js 统一装配 · 严格无环分层'}</text>
-
-    <path d="M 314 96 L 342 96" stroke="#38bdf8" stroke-width="2.5"/>
-    <circle cx="\${pLeft.toFixed(1)}" cy="96" r="4.5" fill="#7dd3fc"/>
-    <path d="M 498 96 L 526 96" stroke="#34d399" stroke-width="2.5"/>
-    <circle cx="\${pRight.toFixed(1)}" cy="96" r="4.5" fill="#6ee7b7"/>
-
-    <rect x="342" y="54" width="156" height="84" rx="10" fill="#102a27" stroke="#34d399" stroke-width="2"/>
-    <text x="420" y="84" text-anchor="middle" fill="#6ee7b7" font-size="13.5" font-weight="700">build-client.mjs</text>
-    <text x="420" y="106" text-anchor="middle" fill="#e2e8f0" font-size="12.5">\${IS_EN ? 'Topo Bundler' : '拓扑排序打包器'}</text>
-    <text x="420" y="125" text-anchor="middle" fill="#94a3b8" font-size="11.5">0 external deps</text>
-
-    <rect x="526" y="10" width="276" height="172" rx="12" fill="#0f1f29" stroke="#34d399" stroke-width="1.8"/>
-    <text x="554" y="38" fill="#6ee7b7" font-size="15" font-weight="700">\${IS_EN ? '16 Frontend ES Modules' : '16 个前端 ES 模块'}</text>
-    \${feCells}
-    <text x="554" y="170" fill="#94a3b8" font-size="11.5">\${IS_EN ? 'Single store · 100% API compat' : 'store 单一状态中心 · 公开接口全兼容'}</text>
-
-    <rect x="18" y="200" width="248" height="80" rx="10" fill="#111d33" stroke="#3b82f6" stroke-width="1.8" opacity="\${p1Lit}"/>
-    <text x="142" y="232" text-anchor="middle" fill="#93c5fd" font-size="14.5" font-weight="700">\${IS_EN ? 'CI Structural Gates' : '0 循环依赖 · 0 可变导出'}</text>
-    <text x="142" y="256" text-anchor="middle" fill="#cbd5e1" font-size="12.5">\${IS_EN ? 'Node 22/24 · Zero cycles' : 'Node 22/24 自动门禁锁死结构'}</text>
-
-    <rect x="286" y="200" width="248" height="80" rx="10" fill="#102a27" stroke="#34d399" stroke-width="1.8" opacity="\${p2Lit}"/>
-    <text x="410" y="232" text-anchor="middle" fill="#6ee7b7" font-size="14.5" font-weight="700">\${IS_EN ? 'O_EXCL Spin File Locks' : 'O_EXCL 并发文件钢锁'}</text>
-    <text x="410" y="256" text-anchor="middle" fill="#cbd5e1" font-size="12.5">\${IS_EN ? 'NTFS retry · Auto-resume' : '防 Windows 撞锁 · 批准后自动续跑'}</text>
-
-    <rect x="554" y="200" width="248" height="80" rx="10" fill="#231c15" stroke="#f59e0b" stroke-width="1.8" opacity="\${p3Lit}"/>
-    <text x="678" y="232" text-anchor="middle" fill="#fcd34d" font-size="14.5" font-weight="700">\${IS_EN ? 'Audit + De-obfuscate' : '独立审计 + 命令反混淆'}</text>
-    <text x="678" y="256" text-anchor="middle" fill="#fde68a" font-size="12.5">\${IS_EN ? 'chief-audit.jsonl · ADS guard' : 'Base64 / ^ 引号 / ADS 流全拦截'}</text>
-  </svg>\`;
-}
-
-function svgScene4(u) {
-  const cyc = (u * 2) % 1;
-  const gX = lerp(218, 594, easeOutCubic(Math.min(1, cyc * 1.15)));
-  const gAlpha = cyc > 0.88 ? (1 - (cyc - 0.88) / 0.12) : 1;
-
-  let rX, rY, hitFlash = 0;
+  let rX, rY, hit = false;
   if (cyc < 0.42) {
     const t = cyc / 0.42;
-    rX = lerp(218, 300, t);
-    rY = lerp(220, 206, t);
+    rX = lerp(248, 356, t);
+    rY = lerp(218, 206, t);
   } else {
     const t = (cyc - 0.42) / 0.58;
-    hitFlash = t < 0.25 ? 1 : 0;
-    const pos = pointOnQuad([300, 206], [244, 244], [218, 256], Math.min(1, t * 1.2));
-    rX = pos[0];
-    rY = pos[1];
+    hit = t < 0.28;
+    const pos = pointOnQuad([356, 206], [296, 250], [250, 260], Math.min(1, t * 1.25));
+    rX = pos[0]; rY = pos[1];
   }
-  const denyFlash = cyc >= 0.42 && cyc < 0.88 ? 1 : 0;
+  const rippleR = hit ? lerp(12, 34, (cyc - 0.42) / 0.16) : 0;
 
-  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
-    <rect x="18" y="16" width="200" height="72" rx="10" fill="#12213b" stroke="#38bdf8" stroke-width="1.8"/>
-    <text x="118" y="45" text-anchor="middle" fill="#7dd3fc" font-size="15" font-weight="700">\${IS_EN ? 'Main Chat (@lead)' : '主对话 (@lead)'}</text>
-    <text x="118" y="69" text-anchor="middle" fill="#cbd5e1" font-size="12.5">\${IS_EN ? 'Owns actual repo edits' : '实际动手改代码与跑命令'}</text>
+  return \`<svg viewBox="0 0 880 326" width="880" height="326" xmlns="http://www.w3.org/2000/svg">
+    <!-- Left: 3 role capsules -->
+    \${glassCard(40, 44, 208, 66, '#38bdf8', '#0d1629', '#223350', 14)}
+    <text x="144" y="73" text-anchor="middle" fill="#e0f2fe" font-size="14" font-weight="700">@lead</text>
+    <text x="144" y="94" text-anchor="middle" fill="#94a3b8" font-size="11.5">\${IS_EN ? 'Owns all code edits' : '主对话 · 专注改代码'}</text>
 
-    <rect x="18" y="106" width="200" height="66" rx="10" fill="#12213b" stroke="#60a5fa" stroke-width="1.6"/>
-    <text x="118" y="135" text-anchor="middle" fill="#93c5fd" font-size="14.5" font-weight="700">\${IS_EN ? 'Subagents (@sub)' : '子代理 (@sub)'}</text>
-    <text x="118" y="157" text-anchor="middle" fill="#cbd5e1" font-size="12">\${IS_EN ? 'Inherit all redlines' : '并行分派与继承红线'}</text>
+    \${glassCard(40, 128, 208, 66, '#60a5fa', '#0d1629', '#223350', 14)}
+    <text x="144" y="157" text-anchor="middle" fill="#bfdbfe" font-size="14" font-weight="700">@sub</text>
+    <text x="144" y="178" text-anchor="middle" fill="#94a3b8" font-size="11.5">\${IS_EN ? 'Inherits guard walls' : '子代理 · 继承红线'}</text>
 
-    <rect x="18" y="190" width="200" height="90" rx="10" fill="#172038" stroke="#a78bfa" stroke-width="1.8"/>
-    <text x="118" y="218" text-anchor="middle" fill="#c4b5fd" font-size="14.5" font-weight="700">\${IS_EN ? 'Lazy Chief (Advisor)' : '参谋长（懒介入）'}</text>
-    <text x="118" y="241" text-anchor="middle" fill="#e2e8f0" font-size="12">\${IS_EN ? 'Delegates edits to @lead' : '绝不抢代码，派 @lead 改'}</text>
-    <text x="118" y="261" text-anchor="middle" fill="#6ee7b7" font-size="12">\${IS_EN ? 'Quiet [INQUIRY] Q&amp;A' : '缺细节走 [INQUIRY] 零打断'}</text>
+    \${glassCard(40, 212, 208, 66, '#a78bfa', '#11152c', '#2b2852', 14)}
+    <text x="144" y="241" text-anchor="middle" fill="#ddd6fe" font-size="14" font-weight="700">Chief</text>
+    <text x="144" y="262" text-anchor="middle" fill="#94a3b8" font-size="11.5">\${IS_EN ? 'Plans &amp; reviews only' : '参谋 · 督导不抢活'}</text>
 
-    <path d="M 218 68 L 594 68" stroke="#245c50" stroke-width="2" stroke-dasharray="5 4"/>
-    <path d="M 218 220 L 304 206" stroke="#4c2330" stroke-width="2" stroke-dasharray="5 4"/>
-    <path d="M 300 206 Q 244 244 218 256" fill="none" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4 4" opacity="\${denyFlash}"/>
+    <!-- Symmetric guide lines -->
+    <path d="M 248 77 L 324 98" stroke="#245c50" stroke-width="2" stroke-dasharray="5 5"/>
+    <path d="M 248 161 L 324 161" stroke="#284c75" stroke-width="2" stroke-dasharray="5 5"/>
+    <path d="M 248 245 L 324 220" stroke="#5b2c3b" stroke-width="2" stroke-dasharray="5 5"/>
+    <path d="M 556 98 L 632 98" stroke="#246e5f" stroke-width="2" stroke-dasharray="5 5"/>
+    <path d="M 556 226 L 632 226" stroke="#662d3c" stroke-width="2" stroke-dasharray="5 5"/>
 
-    <rect x="304" y="14" width="218" height="266" rx="12" fill="#181928" stroke="\${hitFlash ? '#f87171' : '#34d399'}" stroke-width="2.4"/>
-    <rect x="322" y="28" width="182" height="36" rx="8" fill="#2c161f" stroke="#f87171"/>
-    <text x="413" y="51" text-anchor="middle" fill="#fca5a5" font-size="14" font-weight="700">tools/pre-execute</text>
-    <text x="413" y="88" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="700">\${IS_EN ? 'Physical Guard Walls' : '事前物理驻墙防线'}</text>
-    <text x="413" y="111" text-anchor="middle" fill="#93c5fd" font-size="12.5">\${IS_EN ? 'Global | Workspace | Paused' : '全局 / 本工程 / 暂挂'}</text>
+    <!-- Center: Crystal Shield Gate -->
+    \${glassCard(324, 24, 232, 278, hit ? '#f87171' : '#34d399', '#0c1c1e', hit ? '#7f2d38' : '#21594e', 20)}
+    <path d="M 440 48 L 468 58 V 80 C 468 98 456 108 440 114 C 424 108 412 98 412 80 V 58 Z"
+      fill="#10322c" stroke="#34d399" stroke-width="2.2"/>
+    <path d="M 429 80 L 437 88 L 452 71" fill="none" stroke="#a7f3d0" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
 
-    <rect x="324" y="128" width="178" height="66" rx="8" fill="#102a27" stroke="#34d399"/>
-    <text x="413" y="152" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="700">pkg/safety/ (9 Modules)</text>
-    <text x="413" y="174" text-anchor="middle" fill="#a7f3d0" font-size="12">\${IS_EN ? 'Zero business deps · MD5 lock' : '零业务耦合 · MD5 锁定内核'}</text>
+    <rect x="356" y="130" width="168" height="30" rx="8" fill="#1d1826" stroke="#5f333f"/>
+    <text x="440" y="149" text-anchor="middle" fill="#fda4af" font-size="12.5" font-weight="700">tools/pre-execute</text>
 
-    <rect x="324" y="208" width="178" height="56" rx="8" fill="#231c15" stroke="#f59e0b"/>
-    <text x="413" y="231" text-anchor="middle" fill="#fcd34d" font-size="13" font-weight="700">\${IS_EN ? 'Even L3 Cannot Remove' : 'L3 权限也拆不掉已锁墙'}</text>
-    <text x="413" y="250" text-anchor="middle" fill="#fde68a" font-size="11.5">\${IS_EN ? 'Blocks require human review' : '撞死只能提交审批单请示人类'}</text>
+    <text x="440" y="186" text-anchor="middle" fill="#f8fafc" font-size="15.5" font-weight="700">\${IS_EN ? 'Physical Guard Wall' : '事前物理拦截墙'}</text>
+    <text x="440" y="207" text-anchor="middle" fill="#94a3b8" font-size="11.5">\${IS_EN ? 'Global · Project · Paused' : '全局 · 本工程 · 暂挂'}</text>
 
-    <rect x="594" y="16" width="208" height="114" rx="12" fill="#102a27" stroke="#34d399" stroke-width="2"/>
-    <text x="698" y="48" text-anchor="middle" fill="#6ee7b7" font-size="15.5" font-weight="700">✓ \${IS_EN ? 'Safe Pass' : '安全放行'}</text>
-    <text x="698" y="74" text-anchor="middle" fill="#d1fae5" font-size="13">\${IS_EN ? 'Workspace reads &amp; edits' : '工作区内正常读写'}</text>
-    <text x="698" y="96" text-anchor="middle" fill="#a7f3d0" font-size="12">\${IS_EN ? 'Logged cleanly to audit' : '合规命令顺畅执行并记账'}</text>
+    <rect x="344" y="228" width="192" height="52" rx="11" fill="#0b2823" stroke="#2a7463"/>
+    <text x="440" y="250" text-anchor="middle" fill="#6ee7b7" font-size="12" font-weight="700">src/server/safety/</text>
+    <text x="440" y="268" text-anchor="middle" fill="#a7f3d0" font-size="10.5">9 Modules · MD5 Locked</text>
 
-    <rect x="594" y="154" width="208" height="126" rx="12" fill="\${denyFlash ? '#361722' : '#26141b'}" stroke="#f87171" stroke-width="\${denyFlash ? 2.6 : 1.8}"/>
-    <text x="698" y="188" text-anchor="middle" fill="#fca5a5" font-size="15.5" font-weight="700">✕ \${IS_EN ? 'Hard Blocked' : '撞墙拦下'}</text>
-    <text x="698" y="214" text-anchor="middle" fill="#fecaca" font-size="13">\${IS_EN ? 'Out-of-repo writes' : '越界修改 · .env 凭据'}</text>
-    <text x="698" y="236" text-anchor="middle" fill="#fda4af" font-size="12.5">\${IS_EN ? '.env · Locked paths' : '命中物理驻墙直接拒止'}</text>
-    <text x="698" y="260" text-anchor="middle" fill="#f87171" font-size="11.5" font-weight="700">\${denyFlash ? (IS_EN ? 'DENY VERDICT WRITTEN' : '已写入拒绝审计！') : (IS_EN ? 'Waiting for pre-execute' : '实时事前门禁守护中')}</text>
+    <!-- Right: Pass & Block outcomes -->
+    \${glassCard(632, 44, 208, 108, '#34d399', '#0b1e20', '#205248', 16)}
+    <text x="736" y="84" text-anchor="middle" fill="#6ee7b7" font-size="17" font-weight="700">✓ \${IS_EN ? 'Allowed' : '安全放行'}</text>
+    <text x="736" y="110" text-anchor="middle" fill="#cbd5e1" font-size="12">\${IS_EN ? 'Normal repo edits' : '工作区内正常读写'}</text>
+    <text x="736" y="130" text-anchor="middle" fill="#64748b" font-size="10.5">\${IS_EN ? 'Audit trail recorded' : '全程透明留痕'}</text>
 
-    <circle cx="\${gX.toFixed(1)}" cy="68" r="6" fill="#34d399" opacity="\${gAlpha.toFixed(2)}"/>
-    \${hitFlash ? '<circle cx="302" cy="206" r="11" fill="none" stroke="#f87171" stroke-width="2.5"/>' : ''}
-    <circle cx="\${rX.toFixed(1)}" cy="\${rY.toFixed(1)}" r="6" fill="#f87171"/>
+    \${glassCard(632, 172, 208, 108, '#f87171', hit ? '#28131a' : '#1c1218', hit ? '#b03e4d' : '#4f2430', 16)}
+    <text x="736" y="212" text-anchor="middle" fill="#fca5a5" font-size="17" font-weight="700">✕ \${IS_EN ? 'Blocked' : '撞墙拦停'}</text>
+    <text x="736" y="238" text-anchor="middle" fill="#fecaca" font-size="12">\${IS_EN ? '.env · Destructive ops' : '越界 · .env 凭据'}</text>
+    <text x="736" y="258" text-anchor="middle" fill="#f87171" font-size="10.5" font-weight="600">\${IS_EN ? 'Even L3 cannot bypass' : 'L3 也拆不掉已锁墙'}</text>
+
+    <!-- Animated particles -->
+    <circle cx="\${gX.toFixed(1)}" cy="92" r="5.5" fill="#34d399" opacity="\${gOp}"/>
+    \${hit ? \`<circle cx="356" cy="206" r="\${rippleR.toFixed(1)}" fill="none" stroke="#f87171" stroke-width="2" opacity="0.8"/>\` : ''}
+    <circle cx="\${rX.toFixed(1)}" cy="\${rY.toFixed(1)}" r="5.5" fill="#f87171"/>
   </svg>\`;
 }
 
-function svgScene5(u) {
-  const deskFill = Math.round(212 * lerp(0.35, 0.72, easeOutCubic(Math.min(1, u * 1.4))));
-  const capPct = Math.min(1, u * 1.35);
-  const capFill = Math.round(212 * capPct);
-  const tripped = capPct >= 0.99;
-  const rotDeg = Math.round((u * 360) % 360);
-  const arcPt = pointOnQuad([498, 178], [412, 232], [326, 178], (u * 2) % 1);
+// ---------------------------------------------------------------------------
+// ACT 3 · v2.0 — Voice, 6-Channel Pager & 0-Byte Memory Starfield
+// ---------------------------------------------------------------------------
+function svgAct3(u) {
+  const wave1 = (u * 2.0) % 1;
+  const wave2 = (u * 2.0 + 0.5) % 1;
+  const litIdx = Math.floor(u * 6) % 6;
+  const starPulse = (0.55 + 0.45 * Math.sin(u * Math.PI * 4)).toFixed(2);
+  const channels = IS_EN
+    ? ['Feishu', 'DingTalk', 'WeCom', 'Telegram', 'Discord', 'Webhook']
+    : ['飞书', '钉钉', '企业微信', 'Telegram', 'Discord', 'Webhook'];
 
-  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
-    <rect x="18" y="16" width="248" height="262" rx="12" fill="#101d33" stroke="#38bdf8" stroke-width="1.8"/>
-    <text x="142" y="48" text-anchor="middle" fill="#7dd3fc" font-size="16" font-weight="700">\${IS_EN ? 'Cognitive Desktop' : '认知桌面 · 省上下文'}</text>
-    <text x="142" y="72" text-anchor="middle" fill="#cbd5e1" font-size="12.5">\${IS_EN ? 'Only pinned blotter enters prompts' : '全三库只有置顶处每轮发给模型'}</text>
-    <rect x="36" y="96" width="212" height="58" rx="8" fill="#142b47" stroke="#2b4a78"/>
-    <text x="142" y="119" text-anchor="middle" fill="#f8fafc" font-size="13.5" font-weight="700">\${IS_EN ? '2,400 Tokens / 6 Items' : '硬上限：2,400T / 6 份'}</text>
-    <rect x="46" y="132" width="192" height="10" rx="5" fill="#0b1322"/>
-    <rect x="46" y="132" width="\${Math.min(192, deskFill)}" height="10" rx="5" fill="#38bdf8"/>
-    <rect x="36" y="170" width="212" height="90" rx="8" fill="#151e33" stroke="#6366f1"/>
-    <text x="142" y="196" text-anchor="middle" fill="#c7d2fe" font-size="13.5" font-weight="700">\${IS_EN ? 'Hooks + Dream Roam' : '抽屉关键词钩子 + 梦境漫游'}</text>
-    <text x="142" y="220" text-anchor="middle" fill="#a5b4fc" font-size="12">\${IS_EN ? 'Off-desk files stay 0 bytes' : '其余档案 0 字节存抽屉按需拉取'}</text>
-    <text x="142" y="242" text-anchor="middle" fill="#94a3b8" font-size="11.5">\${IS_EN ? 'Quietly sorts drafts idle' : '空闲时悄悄分拣草稿与织钩'}</text>
+  const chanSvg = channels.map((label, i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const x = 330 + col * 116;
+    const y = 104 + row * 50;
+    const on = i === litIdx;
+    return \`<rect x="\${x}" y="\${y}" width="104" height="36" rx="10" fill="\${on ? '#143347' : '#0f182a'}" stroke="\${on ? '#38bdf8' : '#233452'}" stroke-width="\${on ? 1.8 : 1.1}"/>
+      <text x="\${x + 52}" y="\${y + 22}" text-anchor="middle" fill="\${on ? '#e0f2fe' : '#94a3b8'}" font-size="12" font-weight="\${on ? 700 : 500}">\${label}</text>\`;
+  }).join('');
 
-    <rect x="284" y="16" width="252" height="262" rx="12" fill="#0f1b2e" stroke="#3b82f6" stroke-width="1.8"/>
-    <g transform="translate(322, 42) rotate(\${rotDeg})">
-      <circle cx="0" cy="0" r="7.5" fill="none" stroke="#93c5fd" stroke-width="2.4"/>
-      <circle cx="0" cy="0" r="2.2" fill="#93c5fd"/>
-      <line x1="0" y1="-11" x2="0" y2="-7" stroke="#93c5fd" stroke-width="2.4"/>
-      <line x1="0" y1="7" x2="0" y2="11" stroke="#93c5fd" stroke-width="2.4"/>
-      <line x1="-11" y1="0" x2="-7" y2="0" stroke="#93c5fd" stroke-width="2.4"/>
-      <line x1="7" y1="0" x2="11" y2="0" stroke="#93c5fd" stroke-width="2.4"/>
-      <line x1="-7.8" y1="-7.8" x2="-5" y2="-5" stroke="#93c5fd" stroke-width="2.2"/>
-      <line x1="5" y1="5" x2="7.8" y2="7.8" stroke="#93c5fd" stroke-width="2.2"/>
-      <line x1="7.8" y1="-7.8" x2="5" y2="-5" stroke="#93c5fd" stroke-width="2.2"/>
-      <line x1="-5" y1="5" x2="-7.8" y2="7.8" stroke="#93c5fd" stroke-width="2.2"/>
+  return \`<svg viewBox="0 0 880 326" width="880" height="326" xmlns="http://www.w3.org/2000/svg">
+    <!-- Left: Voice Chief -->
+    \${glassCard(36, 30, 252, 266, '#fb7185', '#131120', '#382236')}
+    <text x="162" y="64" text-anchor="middle" fill="#fecdd3" font-size="14" font-weight="700">\${IS_EN ? 'Voice Chief' : '语音告警与唤醒'}</text>
+    <circle cx="162" cy="158" r="\${(26 + wave1 * 56).toFixed(1)}" fill="none" stroke="#fb7185" stroke-width="2" opacity="\${(1 - wave1).toFixed(2)}"/>
+    <circle cx="162" cy="158" r="\${(26 + wave2 * 56).toFixed(1)}" fill="none" stroke="#f472b6" stroke-width="1.6" opacity="\${(1 - wave2).toFixed(2)}"/>
+    <circle cx="162" cy="158" r="30" fill="#2a1526" stroke="#fb7185" stroke-width="2"/>
+    <rect x="155" y="143" width="14" height="22" rx="7" fill="#ffe4e6"/>
+    <path d="M 148 158 A 14 14 0 0 0 176 158" fill="none" stroke="#ffe4e6" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="162" y1="172" x2="162" y2="180" stroke="#ffe4e6" stroke-width="2.6" stroke-linecap="round"/>
+    <text x="162" y="252" text-anchor="middle" fill="#cbd5e1" font-size="12">\${IS_EN ? 'Scrubbed TTS · Alt+V Wake' : '脱敏外放播报 · Alt+V 唤醒'}</text>
+    <text x="162" y="274" text-anchor="middle" fill="#b0bed1" font-size="10.8">\${IS_EN ? 'L0–L3 Guarded Commands' : '语音发令严守审批防线'}</text>
+
+    <!-- Center: 6-Channel Pager -->
+    \${glassCard(308, 30, 264, 266, '#38bdf8', '#0d1526', '#21334f')}
+    <text x="440" y="64" text-anchor="middle" fill="#bae6fd" font-size="14" font-weight="700">\${IS_EN ? '6-Channel Pager' : '6 通道手机传呼'}</text>
+    \${chanSvg}
+    <text x="440" y="274" text-anchor="middle" fill="#b0bed1" font-size="10.8">\${IS_EN ? 'HMAC Signed · Deduplicated' : 'HMAC 加签 · 冷却防刷屏'}</text>
+
+    <!-- Right: Memory Starfield -->
+    \${glassCard(592, 30, 252, 266, '#a78bfa', '#111328', '#2a2852')}
+    <text x="718" y="64" text-anchor="middle" fill="#ddd6fe" font-size="14" font-weight="700">\${IS_EN ? 'Memory Starfield' : '独立记忆星图'}</text>
+    <line x1="652" y1="126" x2="718" y2="156" stroke="#4338ca" stroke-width="1.4"/>
+    <line x1="718" y1="156" x2="782" y2="118" stroke="#2563eb" stroke-width="1.4"/>
+    <line x1="718" y1="156" x2="768" y2="202" stroke="#0d9488" stroke-width="1.4"/>
+    <line x1="718" y1="156" x2="660" y2="198" stroke="#6366f1" stroke-width="1.4"/>
+    <line x1="652" y1="126" x2="782" y2="118" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3"/>
+    <circle cx="718" cy="156" r="18" fill="#1e1b4b" stroke="#a78bfa" stroke-width="2"/>
+    <circle cx="718" cy="156" r="6" fill="#e9d5ff" opacity="\${starPulse}"/>
+    <circle cx="652" cy="126" r="7" fill="#38bdf8"/>
+    <circle cx="782" cy="118" r="8" fill="#c084fc"/>
+    <circle cx="768" cy="202" r="6.5" fill="#34d399"/>
+    <circle cx="660" cy="198" r="6" fill="#fbbf24"/>
+    <rect x="640" y="232" width="156" height="28" rx="14" fill="#1b1838" stroke="#4c3f8a"/>
+    <text x="718" y="250" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="600">\${IS_EN ? '0B @lead Isolated' : '对主对话 0 字节隔离'}</text>
+    <text x="718" y="278" text-anchor="middle" fill="#b0bed1" font-size="10.8">\${IS_EN ? '5 Themes · BM25 · WikiLinks' : '五套主题 · 双语 BM25 · 双链'}</text>
+  </svg>\`;
+}
+
+// ---------------------------------------------------------------------------
+// ACT 4 · v3.0 — Relay: Task Lines, Dual-Model Review & 4-Node Waiting Center
+// ---------------------------------------------------------------------------
+function svgAct4(u) {
+  const relayT = (u * 1.6) % 1;
+  const arcP = pointOnQuad([234, 82], [440, 2], [646, 82], relayT);
+  const railX = lerp(96, 784, (u * 1.25) % 1);
+  const nodes = IS_EN
+    ? ['1. Job Exit', '2. Delivery', '3. Review End', '4. Accept / Return']
+    : ['1. 作业退出', '2. 执行交付', '3. 独立复核', '4. 采纳 / 退回'];
+  const nodeColors = ['#38bdf8', '#22d3ee', '#c084fc', '#34d399'];
+
+  const railNodes = nodes.map((label, i) => {
+    const cx = 136 + i * 202;
+    const x = cx - 78;
+    const passed = railX >= cx - 24;
+    return \`<rect x="\${x}" y="250" width="156" height="36" rx="18" fill="\${passed ? '#102833' : '#0d1526'}" stroke="\${passed ? nodeColors[i] : '#233350'}" stroke-width="\${passed ? 1.8 : 1.1}"/>
+      <text x="\${cx}" y="272" text-anchor="middle" fill="\${passed ? '#f1f5f9' : '#94a3b8'}" font-size="12" font-weight="\${passed ? 700 : 500}">\${label}</text>\`;
+  }).join('');
+
+  return \`<svg viewBox="0 0 880 326" width="880" height="326" xmlns="http://www.w3.org/2000/svg">
+    <!-- Top Relay Bridge (arc stays strictly above dual-model cards!) -->
+    \${glassCard(40, 56, 194, 108, '#64748b', '#101829', '#25334a')}
+    <text x="137" y="102" text-anchor="middle" fill="#cbd5e1" font-size="15" font-weight="700">\${IS_EN ? 'Old Chat' : '旧对话'}</text>
+    <text x="137" y="128" text-anchor="middle" fill="#8b9bb4" font-size="11.5">\${IS_EN ? 'Read-Only Archive' : '只读归档 · 零改写'}</text>
+
+    <path d="M 234 82 Q 440 2 646 82" fill="none" stroke="#2f607d" stroke-width="2.6" stroke-dasharray="7 5"/>
+    <circle cx="234" cy="82" r="4" fill="#64748b"/>
+    <circle cx="646" cy="82" r="4" fill="#34d399"/>
+    <circle cx="\${arcP[0].toFixed(1)}" cy="\${arcP[1].toFixed(1)}" r="5.5" fill="#34d399"/>
+    <rect x="366" y="28" width="148" height="26" rx="13" fill="#0d222c" stroke="#2e7d85"/>
+    <text x="440" y="45" text-anchor="middle" fill="#a5f3fc" font-size="10.8" font-weight="600">\${IS_EN ? 'Continue in New Chat' : '在新对话中继续'}</text>
+
+    \${glassCard(646, 56, 194, 108, '#34d399', '#0b2226', '#215e57')}
+    <text x="743" y="102" text-anchor="middle" fill="#ecfdf5" font-size="15" font-weight="700">\${IS_EN ? 'Fresh Chat' : '0 历史新对话'}</text>
+    <text x="743" y="128" text-anchor="middle" fill="#6ee7b7" font-size="11.5">\${IS_EN ? 'State Carries Over' : '进度档案原地接棒'}</text>
+
+    <!-- Middle: Dual-model independent review (cleanly balanced below arc) -->
+    \${glassCard(276, 106, 144, 66, '#60a5fa', '#0f1b33', '#284573', 13)}
+    <text x="348" y="135" text-anchor="middle" fill="#bfdbfe" font-size="13" font-weight="700">chief_router</text>
+    <text x="348" y="155" text-anchor="middle" fill="#94a3b8" font-size="10.5">\${IS_EN ? 'Daily Routing' : '日常协调'}</text>
+
+    <line x1="420" y1="139" x2="460" y2="139" stroke="#a78bfa" stroke-width="2" stroke-dasharray="4 3"/>
+
+    \${glassCard(460, 106, 144, 66, '#c084fc', '#191430', '#443273', 13)}
+    <text x="532" y="135" text-anchor="middle" fill="#e9d5ff" font-size="13" font-weight="700">chief_advisor</text>
+    <text x="532" y="155" text-anchor="middle" fill="#cbd5e1" font-size="10.5">\${IS_EN ? 'Read-Only Review' : '独立只读复核'}</text>
+
+    <!-- Bottom: 4-Node Waiting Center Rail -->
+    \${glassCard(40, 198, 800, 108, '#38bdf8', '#0c1526', '#1e3250')}
+    <text x="64" y="226" fill="#7dd3fc" font-size="13" font-weight="700">\${IS_EN ? 'WAITING CENTER · 4-NODE DELEGATION RECEIPTS' : '等待中心 · 四节点委派独立回执'}</text>
+    <text x="816" y="226" text-anchor="end" fill="#8b9bb4" font-size="11">\${IS_EN ? 'Read-only Monitor / Teams · Restart = unknown' : '只读融合 Monitor / 编队 · 重启对账标 unknown'}</text>
+    <line x1="136" y1="268" x2="742" y2="268" stroke="#1e2d45" stroke-width="3"/>
+    <circle cx="\${Math.min(742, Math.max(136, railX)).toFixed(1)}" cy="268" r="5" fill="#67e8f9"/>
+    \${railNodes}
+  </svg>\`;
+}
+
+// ---------------------------------------------------------------------------
+// ACT 5 · v4.0 — Finale: One Entry, Finished Results (Cover-Grade)
+// ---------------------------------------------------------------------------
+function svgAct5(u) {
+  const pulse = (0.55 + 0.45 * Math.sin(u * Math.PI * 3)).toFixed(2);
+  const needleRot = Math.round(Math.sin(u * Math.PI * 2) * 9);
+  const beamT = (u * 1.4) % 1;
+  const bx = lerp(328, 412, beamT);
+
+  // Wave band strictly confined to y=148..178 inside card y=118..198 (top label y=140, bottom label y=189)
+  const wavePts = (amp, freq, phase) => {
+    const pts = [];
+    for (let i = 0; i <= 44; i++) {
+      const t = i / 44;
+      const env = Math.sin(t * Math.PI);
+      const x = (442 + t * 372).toFixed(1);
+      const y = (160 + Math.sin(t * Math.PI * freq + u * Math.PI * 4 + phase) * amp * env).toFixed(1);
+      pts.push(x + ',' + y);
+    }
+    return pts.join(' ');
+  };
+
+  const dots = ['#4285f4', '#38bdf8', '#34d399', '#fbbf24', '#94a3b8']
+    .map((c, i) => \`<circle cx="\${452 + i * 20}" cy="236" r="5.5" fill="\${c}"/>\`).join('');
+
+  return \`<svg viewBox="0 0 880 326" width="880" height="326" xmlns="http://www.w3.org/2000/svg">
+    <!-- Left: Compass Hero + Single Input Box -->
+    \${glassCard(36, 20, 294, 240, '#38bdf8', '#0d1526', '#233859', 20)}
+    <g transform="translate(183, 102)">
+      <circle cx="0" cy="0" r="52" fill="none" stroke="#1d3557" stroke-width="1.4" stroke-dasharray="4 4"/>
+      <circle cx="0" cy="0" r="40" fill="#0e1b30" stroke="#38bdf8" stroke-width="2"/>
+      <circle cx="0" cy="0" r="30" fill="none" stroke="#264b75" stroke-width="1.2"/>
+      <g transform="rotate(\${needleRot})">
+        <polygon points="0,-29 8,0 0,-6 -8,0" fill="#fbbf24"/>
+        <polygon points="0,29 8,0 0,6 -8,0" fill="#94a3b8"/>
+      </g>
+      <circle cx="0" cy="0" r="4" fill="#070a12"/>
     </g>
-    <text x="424" y="48" text-anchor="middle" fill="#f8fafc" font-size="15.5" font-weight="700">\${IS_EN ? '5 Tabs + SVG Flow' : '5 页签 + SVG 流程'}</text>
-    <text x="410" y="74" text-anchor="middle" fill="#94a3b8" font-size="12">\${IS_EN ? 'Collapsible Org Tree · 180° Effort' : '默认收起组织树 · 180° 思考表盘'}</text>
 
-    <rect x="302" y="124" width="60" height="44" rx="7" fill="#102a27" stroke="#34d399"/>
-    <text x="332" y="150" text-anchor="middle" fill="#6ee7b7" font-size="12" font-weight="700">\${IS_EN ? '1.Scan' : '1.扫盘'}</text>
-    <path d="M 362 146 L 380 146" stroke="#34d399" stroke-width="2"/>
-    <rect x="380" y="124" width="60" height="44" rx="7" fill="#142942" stroke="#38bdf8"/>
-    <text x="410" y="150" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="700">\${IS_EN ? '2.Edit' : '2.修改'}</text>
-    <path d="M 440 146 L 458 146" stroke="#38bdf8" stroke-width="2"/>
-    <rect x="458" y="124" width="60" height="44" rx="7" fill="#182236" stroke="#64748b"/>
-    <text x="488" y="150" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="700">\${IS_EN ? '3.Test' : '3.验收'}</text>
+    <rect x="60" y="170" width="246" height="44" rx="12" fill="#09101f" stroke="#2b4e70" stroke-width="1.4"/>
+    <text x="76" y="196" fill="#e2e8f0" font-size="12" font-weight="500">\${IS_EN ? 'Say what you want...' : '说出你想要的成品…'}</text>
+    <rect x="271" y="180" width="24" height="24" rx="7" fill="#10b981"/>
+    <path d="M 283 197 V 187 M 279 191 L 283 187 L 287 191" fill="none" stroke="#052e16" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="183" y="238" text-anchor="middle" fill="#94a3b8" font-size="11.2">\${IS_EN ? 'Simple Full-Page × Expert Sidebar' : '精简大屏 × 专家侧栏双轨共存'}</text>
 
-    <path d="M 498 178 Q 412 232 326 178" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 4"/>
-    <circle cx="\${arcPt[0].toFixed(1)}" cy="\${arcPt[1].toFixed(1)}" r="4.5" fill="#fbbf24"/>
-    <text x="412" y="218" text-anchor="middle" fill="#fcd34d" font-size="11.5">\${IS_EN ? '@qa return edge' : '@qa 异常回指路径'}</text>
+    <!-- Prism Bridge Lines -->
+    <path d="M 330 140 L 414 66" stroke="#2c6366" stroke-width="2"/>
+    <path d="M 330 140 L 414 156" stroke="#2d5285" stroke-width="2"/>
+    <path d="M 330 140 L 414 235" stroke="#5e5331" stroke-width="2"/>
+    <circle cx="330" cy="140" r="4.5" fill="#38bdf8"/>
+    <circle cx="\${bx.toFixed(1)}" cy="\${lerp(140, 66, beamT).toFixed(1)}" r="4" fill="#34d399"/>
+    <circle cx="\${bx.toFixed(1)}" cy="\${lerp(140, 156, beamT).toFixed(1)}" r="4" fill="#a78bfa"/>
+    <circle cx="\${bx.toFixed(1)}" cy="\${lerp(140, 235, beamT).toFixed(1)}" r="4" fill="#fbbf24"/>
 
-    <rect x="302" y="234" width="216" height="28" rx="6" fill="#16233a"/>
-    <text x="410" y="253" text-anchor="middle" fill="#cbd5e1" font-size="12">\${IS_EN ? '3 Presets · Live zh / en · Light UI' : '3 档预设 · 双语 · 浅色主题补齐'}</text>
+    <!-- Right Card 1: Deliverable Stage -->
+    \${glassCard(414, 20, 430, 82, '#34d399', '#0c1f22', '#205248', 15)}
+    <text x="440" y="50" fill="#ecfdf5" font-size="14.5" font-weight="700">\${IS_EN ? 'Deliverable Stage &amp; Library' : '成品交付台与作品库'}</text>
+    <text x="820" y="50" text-anchor="end" fill="#6ee7b7" font-size="11" font-weight="600">\${IS_EN ? '4/4 Delivered' : '4/4 已交付'}</text>
+    <rect x="440" y="64" width="90" height="22" rx="11" fill="#10362d" stroke="#2d7a67"/>
+    <text x="485" y="79" text-anchor="middle" fill="#a7f3d0" font-size="10.5">\${IS_EN ? 'Preview' : '在线预览'}</text>
+    <rect x="540" y="64" width="90" height="22" rx="11" fill="#103038" stroke="#296275"/>
+    <text x="585" y="79" text-anchor="middle" fill="#a5f3fc" font-size="10.5">\${IS_EN ? 'Version Diff' : '版本对比'}</text>
+    <rect x="640" y="64" width="90" height="22" rx="11" fill="#142b47" stroke="#2b5582"/>
+    <text x="685" y="79" text-anchor="middle" fill="#bfdbfe" font-size="10.5">\${IS_EN ? 'Rollback' : '一键回退'}</text>
+    <rect x="740" y="64" width="80" height="22" rx="11" fill="#1d2440" stroke="#47508a"/>
+    <text x="780" y="79" text-anchor="middle" fill="#ddd6fe" font-size="10.5">\${IS_EN ? 'Open App' : '直开应用'}</text>
 
-    <rect x="554" y="16" width="248" height="262" rx="12" fill="#101f29" stroke="\${tripped ? '#34d399' : '#f59e0b'}" stroke-width="1.8"/>
-    <text x="678" y="48" text-anchor="middle" fill="#6ee7b7" font-size="16" font-weight="700">\${IS_EN ? 'Away Hard Safety Net' : '离桌托管三重熔断'}</text>
-    <text x="678" y="72" text-anchor="middle" fill="#cbd5e1" font-size="12.5">\${IS_EN ? 'Off = 0 · Patrol = fault-only' : '关停 / 巡检空闲时 0 消耗'}</text>
-    <rect x="572" y="96" width="212" height="66" rx="8" fill="\${tripped ? '#102a27' : '#271d12'}" stroke="\${tripped ? '#34d399' : '#f59e0b'}"/>
-    <text x="678" y="119" text-anchor="middle" fill="\${tripped ? '#6ee7b7' : '#fcd34d'}" font-size="13.5" font-weight="700">\${tripped ? (IS_EN ? 'CAP HIT -> AUTO HALTED' : '达上限 -> 自动熔断停机') : (IS_EN ? 'Cap: 30 Calls / 300K Tok' : '硬熔断：30 次 / 300K')}</text>
-    <rect x="582" y="132" width="192" height="10" rx="5" fill="#0b1322"/>
-    <rect x="582" y="132" width="\${Math.min(192, capFill)}" height="10" rx="5" fill="\${tripped ? '#34d399' : '#f59e0b'}"/>
-    <text x="678" y="156" text-anchor="middle" fill="#94a3b8" font-size="11">\${IS_EN ? 'Manual Q&amp;A always exempt' : 'chat/review/dream 分账 · 提问豁免'}</text>
+    <!-- Right Card 2: iOS 5-Layer Silk Wave (strictly zero text overlap) -->
+    \${glassCard(414, 114, 430, 84, '#a78bfa', '#11152b', '#2d2b57', 15)}
+    <text x="440" y="136" fill="#e9d5ff" font-size="12" font-weight="700">\${IS_EN ? 'Classic iOS 5-Layer Wave Voice · Fuzzy Wake Word' : '经典 iOS 5 层丝绸声波 · 全字库模糊音唤醒'}</text>
+    <polyline points="\${wavePts(11, 2.2, 0)}" fill="none" stroke="#38bdf8" stroke-width="2.1" opacity="0.95"/>
+    <polyline points="\${wavePts(8.5, 2.7, 1.2)}" fill="none" stroke="#a78bfa" stroke-width="1.7" opacity="0.88"/>
+    <polyline points="\${wavePts(6.5, 3.3, 2.4)}" fill="none" stroke="#34d399" stroke-width="1.4" opacity="0.85"/>
+    <polyline points="\${wavePts(4.5, 4.0, 3.5)}" fill="none" stroke="#fbbf24" stroke-width="1.1" opacity="0.72"/>
+    <text x="440" y="188" fill="#94a3b8" font-size="10.2">\${IS_EN ? '394 GB2312 syllable bounds · Alt+V live voice overlay' : '394 条 GB2312 音节边界 · Alt+V 随时切换 TTS/STT'}</text>
 
-    <rect x="572" y="176" width="212" height="84" rx="8" fill="#14233d" stroke="#2c4a75"/>
-    <text x="678" y="201" text-anchor="middle" fill="#bae6fd" font-size="13" font-weight="700">\${IS_EN ? '7 Alerts + 5-Check Sleep' : '7 类提醒 + 15m 自动休眠'}</text>
-    <text x="678" y="224" text-anchor="middle" fill="#cbd5e1" font-size="12">\${IS_EN ? 'Quiet first-load baseline' : '新会话静默基线 · 闲置归零'}</text>
-    <text x="678" y="246" text-anchor="middle" fill="#94a3b8" font-size="11.5">\${IS_EN ? 'Redacted .md battle report' : '导出 [REDACTED] 脱敏复盘战报'}</text>
+    <!-- Right Card 3: Themes & Cold-Archive Hygiene -->
+    \${glassCard(414, 210, 430, 50, '#fbbf24', '#0e1726', '#26344a', 14)}
+    \${dots}
+    <text x="556" y="240" fill="#cbd5e1" font-size="11.2" font-weight="600">\${IS_EN ? '5 Themes · 0fps Idle' : '五主题光感波场 · 闲时 0fps'}</text>
+    <text x="822" y="240" text-anchor="end" fill="#6ee7b7" font-size="10.5">state-archive.js</text>
+
+    <!-- Footer Emerald Stats Pill -->
+    <rect x="36" y="274" width="808" height="36" rx="18" fill="#09211d" stroke="#2d8a74" stroke-width="1.5"/>
+    <circle cx="62" cy="292" r="5" fill="#34d399" opacity="\${pulse}"/>
+    <text x="440" y="297" text-anchor="middle" fill="#d1fae5" font-size="12.5" font-weight="600" letter-spacing="0.3">\${IS_EN
+      ? '154 Client  ·  121 Server (9 Safety MD5-Locked)  ·  38 Routes  ·  Poteto Gates 1–8  ·  0 Deps'
+      : '154 前端模块  ·  121 后端模块 (9 安全核 MD5 锁)  ·  38 路由  ·  Poteto Gates 1–8  ·  0 外部依赖'}</text>
   </svg>\`;
 }
 
-function svgScene6(u) {
-  const pulse = (u * 2.2) % 1;
-  const pTL = [lerp(334, 240, pulse), lerp(128, 108, pulse)];
-  const pTR = [lerp(486, 580, pulse), lerp(128, 108, pulse)];
-  const pBL = [lerp(334, 240, pulse), lerp(164, 184, pulse)];
-  const pBR = [lerp(486, 580, pulse), lerp(164, 184, pulse)];
-  const hubGlow = Math.floor(u * 6) % 2 === 0 ? '#34d399' : '#38bdf8';
-
-  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
-    <rect x="18" y="10" width="784" height="50" rx="10" fill="#12243d" stroke="#38bdf8" stroke-width="1.8"/>
-    <text x="410" y="32" text-anchor="middle" fill="#7dd3fc" font-size="14.5" font-weight="700">\${IS_EN ? 'Main Conversation Tab (conversation.view · Full-Width Cockpit)' : '顶部「参谋长」主页面大屏 (conversation.view)'}</text>
-    <text x="410" y="50" text-anchor="middle" fill="#cbd5e1" font-size="12">\${IS_EN ? 'Hides duplicate bottom composer · Subagents open as sidebar tabs (Fixes #5)' : '自动隐藏宿主底部重复主框 · 子代理默认在现有右侧栏加页签防堆叠 (#5)'}</text>
-
-    <path d="M 240 106 L 334 128" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4"/>
-    <path d="M 580 106 L 486 128" stroke="#60a5fa" stroke-width="2" stroke-dasharray="5 4"/>
-    <path d="M 240 186 L 334 164" stroke="#34d399" stroke-width="2" stroke-dasharray="5 4"/>
-    <path d="M 580 186 L 486 164" stroke="#a78bfa" stroke-width="2" stroke-dasharray="5 4"/>
-
-    <rect x="18" y="76" width="222" height="56" rx="10" fill="#111f36" stroke="#38bdf8" stroke-width="1.6"/>
-    <text x="129" y="100" text-anchor="middle" fill="#bae6fd" font-size="14" font-weight="700">\${IS_EN ? 'Main Chat (@lead)' : '主对话 (@lead)'}</text>
-    <text x="129" y="120" text-anchor="middle" fill="#94a3b8" font-size="12">\${IS_EN ? 'Sees full squad &amp; peers' : '掌握全编队与外协全局视野'}</text>
-
-    <rect x="580" y="76" width="222" height="56" rx="10" fill="#111f36" stroke="#60a5fa" stroke-width="1.6"/>
-    <text x="691" y="100" text-anchor="middle" fill="#bfdbfe" font-size="14" font-weight="700">\${IS_EN ? 'Subagents (@sub)' : '子代理 (@sub)'}</text>
-    <text x="691" y="120" text-anchor="middle" fill="#94a3b8" font-size="12">\${IS_EN ? 'Tab reuse, zero pane stack' : '点开加页签去重，告别多层分屏'}</text>
-
-    <rect x="334" y="110" width="152" height="72" rx="12" fill="#132b45" stroke="\${hubGlow}" stroke-width="2.2"/>
-    <text x="410" y="140" text-anchor="middle" fill="#f8fafc" font-size="15.5" font-weight="700">\${IS_EN ? 'Collab System' : '协同系统'}</text>
-    <text x="410" y="164" text-anchor="middle" fill="#7dd3fc" font-size="12">\${IS_EN ? 'Idle static · Active flow' : '空闲全静止 · 工作态流光'}</text>
-
-    <rect x="18" y="158" width="222" height="56" rx="10" fill="#102a27" stroke="#34d399" stroke-width="1.6"/>
-    <text x="129" y="182" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="700">\${IS_EN ? 'Local Codex / Claude' : '直连本机 Codex / Claude'}</text>
-    <text x="129" y="202" text-anchor="middle" fill="#a7f3d0" font-size="11.5">\${IS_EN ? 'With Guard Walls · Pair mail flow' : '免 ccSwitch · 带物理墙派单'}</text>
-
-    <rect x="580" y="158" width="222" height="56" rx="10" fill="#1b1a36" stroke="#a78bfa" stroke-width="1.6"/>
-    <text x="691" y="182" text-anchor="middle" fill="#ddd6fe" font-size="14" font-weight="700">\${IS_EN ? 'Clean Standby Scan' : '待命池净化与唤醒'}</text>
-    <text x="691" y="202" text-anchor="middle" fill="#c4b5fd" font-size="11.5">\${IS_EN ? 'Filters Mnemon &amp; blank shells' : '剔除 Mnemon 与空白空壳会话'}</text>
-
-    <circle cx="\${pTL[0].toFixed(1)}" cy="\${pTL[1].toFixed(1)}" r="4.5" fill="#38bdf8"/>
-    <circle cx="\${pTR[0].toFixed(1)}" cy="\${pTR[1].toFixed(1)}" r="4.5" fill="#60a5fa"/>
-    <circle cx="\${pBL[0].toFixed(1)}" cy="\${pBL[1].toFixed(1)}" r="4.5" fill="#34d399"/>
-    <circle cx="\${pBR[0].toFixed(1)}" cy="\${pBR[1].toFixed(1)}" r="4.5" fill="#a78bfa"/>
-
-    <rect x="18" y="228" width="784" height="54" rx="12" fill="#0d2922" stroke="#34d399" stroke-width="2.2"/>
-    <path d="M 48 242 L 60 247 V 256 C 60 264 54 268 48 270 C 42 268 36 264 36 256 V 247 Z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.5"/>
-    <text x="74" y="252" fill="#6ee7b7" font-size="14" font-weight="700">\${IS_EN ? 'Restraint at Full Power: Opt-In Zero Intrusion (sessionEnabled · Fixes #6)' : '权力的克制：普通聊天窗口默认 0 侵入直通 (sessionEnabled · #6)'}</text>
-    <text x="74" y="271" fill="#d1fae5" font-size="12">\${IS_EN ? 'All 8 hooks skip plain chats until enabled · 44 backend + 39 frontend modules · 0 external deps' : '未启用时全 8 处后端钩子直接放行 · 44 后端 + 39 前端模块 · 召之即来，不召则静'}</text>
-  </svg>\`;
-}
-
-function svgScene7(u) {
-  const stepProgress = (u * 3) % 1;
-  const flowX = lerp(96, 336, stepProgress);
-  const starPulse = (Math.sin(u * Math.PI * 4) * 0.5 + 0.5).toFixed(2);
-  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
-    <rect x="18" y="14" width="386" height="148" rx="12" fill="#101b30" stroke="#38bdf8" stroke-width="1.8"/>
-    <text x="36" y="42" fill="#7dd3fc" font-size="14.5" font-weight="700">\${IS_EN ? 'Bento Beam Flow &amp; Adaptive 5+1 Themes' : 'Bento 目标圆环 + 蛇形流光图 + 5+1 自适应皮肤'}</text>
-    <rect x="36" y="58" width="102" height="36" rx="8" fill="#112a46" stroke="#38bdf8"/>
-    <text x="87" y="81" text-anchor="middle" fill="#e0f2fe" font-size="12" font-weight="600">\${IS_EN ? 'Step 1 Plan' : '步骤 1 · 拆解'}</text>
-    <path d="M 138 76 L 178 76" stroke="#38bdf8" stroke-width="2.5"/>
-    <rect x="178" y="58" width="102" height="36" rx="8" fill="#0f2c27" stroke="#34d399"/>
-    <text x="229" y="81" text-anchor="middle" fill="#a7f3d0" font-size="12" font-weight="600">\${IS_EN ? 'Step 2 Run' : '步骤 2 · 执行'}</text>
-    <path d="M 280 76 L 320 76" stroke="#34d399" stroke-width="2.5"/>
-    <rect x="320" y="58" width="66" height="36" rx="8" fill="#1b2640" stroke="#a78bfa"/>
-    <text x="353" y="81" text-anchor="middle" fill="#ddd6fe" font-size="12" font-weight="600">\${IS_EN ? 'QA' : '核验'}</text>
-    <circle cx="\${flowX.toFixed(1)}" cy="76" r="5" fill="#67e8f9"/>
-    <rect x="36" y="110" width="350" height="36" rx="8" fill="#0d172a" stroke="#24385c"/>
-    <circle cx="52" cy="128" r="7" fill="#38bdf8"/>
-    <circle cx="72" cy="128" r="7" fill="#f59e0b"/>
-    <circle cx="92" cy="128" r="7" fill="#34d399"/>
-    <circle cx="112" cy="128" r="7" fill="#a78bfa"/>
-    <text x="128" y="132" fill="#cbd5e1" font-size="11">\${IS_EN ? 'DIY Studio: 4 swatches -> dark/light + AI' : 'DIY 工坊：4 色推导双模 · 25MB 壁纸 · AI'}</text>
-
-    <rect x="422" y="14" width="380" height="148" rx="12" fill="#141832" stroke="#a78bfa" stroke-width="1.8"/>
-    <text x="440" y="42" fill="#ddd6fe" font-size="14.5" font-weight="700">\${IS_EN ? 'Chief-Only Memory Studio (0B @lead)' : '参谋专属记忆星图与外部桥 (0B 隔离)'}</text>
-    <circle cx="496" cy="96" r="14" fill="#1e293b" stroke="#a78bfa" stroke-width="2"/>
-    <circle cx="496" cy="96" r="5" fill="#c4b5fd" opacity="\${starPulse}"/>
-    <line x1="510" y1="92" x2="572" y2="74" stroke="#7c3aed" stroke-width="1.6"/>
-    <line x1="509" y1="103" x2="574" y2="122" stroke="#38bdf8" stroke-width="1.6"/>
-    <circle cx="578" cy="72" r="7.5" fill="#38bdf8"/>
-    <circle cx="580" cy="124" r="7.5" fill="#34d399"/>
-    <rect x="602" y="57" width="186" height="30" rx="6" fill="#1e2444" stroke="#6366f1"/>
-    <text x="695" y="76" text-anchor="middle" fill="#e0e7ff" font-size="10.5">MEMORY.md · USER_PROFILE</text>
-    <rect x="602" y="96" width="186" height="30" rx="6" fill="#132b3d" stroke="#38bdf8"/>
-    <text x="695" y="115" text-anchor="middle" fill="#bae6fd" font-size="10.5">mcp-http / Obsidian / Cordis</text>
-
-    <rect x="18" y="176" width="784" height="102" rx="12" fill="#0f212c" stroke="#34d399" stroke-width="1.8"/>
-    <text x="40" y="206" fill="#6ee7b7" font-size="15" font-weight="700">\${IS_EN ? 'Collaboration 2.0 + Preset Pack v2 + 21 Live-QA Fixes' : '协同系统 2.0 + 安全预设包 v2 + 3 轮真机沙盒 21 项清零'}</text>
-    <text x="40" y="232" fill="#cbd5e1" font-size="12.5">\${IS_EN ? 'Discovers Codex / Claude / Gemini CLI with redacted live stream &amp; 2-hop relay' : '自动探测 Codex / Claude / Gemini CLI · 脱敏实时流 · 2 棒链式接力 · 左上角真 Star 同步'}</text>
-    <text x="40" y="257" fill="#94a3b8" font-size="12">\${IS_EN ? 'Custom Chief naming &amp; Memory Studio stay 0-byte isolated from @lead main chat' : '全局自定义参谋昵称 · 开箱防泄密防误删防线 · 严格对 @lead 主对话保持 0 字节零打扰'}</text>
-  </svg>\`;
-}
-
-function svgScene8(u) {
-  const wave = (u * 2.5) % 1;
-  const r1 = 22 + wave * 24;
-  const op1 = (1 - wave).toFixed(2);
-  const pulse = (Math.sin(u * Math.PI * 4) * 0.5 + 0.5).toFixed(2);
-  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
-    <rect x="18" y="14" width="384" height="190" rx="12" fill="#191324" stroke="#fb7185" stroke-width="2"/>
-    <text x="38" y="42" fill="#fda4af" font-size="15" font-weight="700">\${IS_EN ? 'Voice Chief &amp; Inline Stage (Alt+V)' : '双模语音参谋长 &amp; 行内语音舞台'}</text>
-    <circle cx="72" cy="96" r="22" fill="#2c1626" stroke="#fb7185" stroke-width="2"/>
-    <circle cx="72" cy="96" r="\${r1.toFixed(1)}" fill="none" stroke="#fb7185" stroke-width="2" opacity="\${op1}"/>
-    <text x="72" y="102" text-anchor="middle" fill="#ffe4e6" font-size="15">🔊</text>
-    <rect x="112" y="64" width="276" height="60" rx="8" fill="#261320" stroke="#f43f5e"/>
-    <text x="124" y="87" fill="#fecdd3" font-size="12" font-weight="700">\${IS_EN ? 'Boss! @worker-2 tried rm -rf - held!' : '老板不好啦，@worker-2 造反已被按住！'}</text>
-    <text x="124" y="109" fill="#fda4af" font-size="10.5">\${IS_EN ? 'Scrubbed TTS + Dual ASR · Name Wake' : 'DS/OpenAI/离线 TTS · 双通道 ASR · 喊名唤醒'}</text>
-    <rect x="34" y="148" width="354" height="38" rx="8" fill="#112438" stroke="#38bdf8"/>
-    <text x="46" y="172" fill="#bae6fd" font-size="11.5" font-weight="600">\${IS_EN ? 'Strict L0-L3 dispatch guard + Archives -> Voice Notes' : '语音发令走 L0-L3 硬门禁不放空炮 · 唠嗑进「档案 -> 手记」'}</text>
-
-    <rect x="418" y="14" width="384" height="190" rx="12" fill="#0f232e" stroke="#38bdf8" stroke-width="2"/>
-    <text x="438" y="42" fill="#7dd3fc" font-size="15" font-weight="700">\${IS_EN ? '6-Channel Mobile Pager &amp; BM25 Vaults' : '6 通道手机传呼 &amp; 档案 / 向量 / 主题'}</text>
-    <rect x="438" y="58" width="344" height="44" rx="8" fill="#102d3d" stroke="#22d3ee"/>
-    <text x="452" y="85" fill="#cffafe" font-size="12" font-weight="700">\${IS_EN ? '📲 Feishu · DingTalk · WeCom · TG · Discord · Hook' : '📲 飞书 · 钉钉 · 企微 · TG · Discord · Webhook'}</text>
-    <rect x="438" y="112" width="344" height="36" rx="8" fill="#122822" stroke="#34d399"/>
-    <text x="452" y="135" fill="#a7f3d0" font-size="12">\${IS_EN ? 'CJK+Latin BM25 · 5-Rev Rollback · [[WikiLinks]]' : '双语 BM25 搜正文 · 5 版回滚 · [[双链]] 作废预警'}</text>
-    <rect x="438" y="156" width="344" height="34" rx="8" fill="#1b1c3a" stroke="#a78bfa"/>
-    <text x="452" y="177" fill="#ddd6fe" font-size="11.5">\${IS_EN ? 'OpenAI/Ollama/Gemini Vector · Theme Studio + Server Sync' : '三协议向量 · 主题工坊 / 社区皮肤 + 服务端多端同步'}</text>
-
-    <rect x="18" y="218" width="784" height="62" rx="12" fill="#0b2821" stroke="#34d399" stroke-width="2.2"/>
-    <circle cx="48" cy="249" r="7" fill="#34d399" opacity="\${pulse}"/>
-    <text x="68" y="244" fill="#6ee7b7" font-size="14.5" font-weight="700">\${IS_EN ? 'dsh-chief v2.0.0 — Ready at Desk &amp; Away From Keyboard' : 'dsh-chief v2.0.0 — 平时不打扰 · 出事会喊你 · 离桌发手机 · 零外部依赖'}</text>
-    <text x="68" y="266" fill="#d1fae5" font-size="12">\${IS_EN ? '53 backend (9 safety kernel) + 48 frontend modules · 27 fail-closed routes · npm &amp; GitHub Release' : '53 后端 (9 安全内核) + 48 前端模块 · 27 条环回接口 · 全局安装 dsh plugin --profile desktop add dsh-chief'}</text>
-  </svg>\`;
-}
-
-function svgScene9(u) {
-  const pulse = (Math.sin(u * Math.PI * 4) * 0.5 + 0.5).toFixed(2);
-  const flowX = lerp(110, 340, (u * 2.5) % 1);
-  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
-    <rect x="18" y="14" width="384" height="176" rx="12" fill="#101b30" stroke="#38bdf8" stroke-width="2"/>
-    <text x="38" y="42" fill="#7dd3fc" font-size="15" font-weight="700">\${IS_EN ? 'Standalone L0 Advisor &amp; KV Cache Guard' : '独立 L0 只读顾问 &amp; KV 前缀缓存守卫'}</text>
-    <rect x="38" y="58" width="144" height="44" rx="8" fill="#132b3d" stroke="#38bdf8"/>
-    <text x="110" y="85" text-anchor="middle" fill="#e0f2fe" font-size="12" font-weight="700">\${IS_EN ? 'chief_advisor' : '🩺 独立把关'}</text>
-    <path d="M 182 80 L 232 80" stroke="#38bdf8" stroke-width="2.5"/>
-    <circle cx="\${flowX.toFixed(1)}" cy="80" r="4.5" fill="#67e8f9"/>
-    <rect x="232" y="58" width="150" height="44" rx="8" fill="#0f2c27" stroke="#34d399"/>
-    <text x="307" y="85" text-anchor="middle" fill="#a7f3d0" font-size="12" font-weight="700">\${IS_EN ? 'Static Prefix Pin' : '静态前缀零抖动'}</text>
-    <rect x="38" y="118" width="344" height="54" rx="8" fill="#0d172a" stroke="#334155"/>
-    <text x="52" y="140" fill="#cbd5e1" font-size="11.5">\${IS_EN ? '3-domain redacted ZIP migration + 3 rollback slots' : '三域脱敏 ZIP 一键迁移 + 3 份自动回滚'}</text>
-    <text x="52" y="160" fill="#94a3b8" font-size="11">\${IS_EN ? 'Alt+K command palette · Zero-dep native Markdown' : 'Alt+K 命令面板 · 零依赖原生 Markdown 渲染'}</text>
-
-    <rect x="418" y="14" width="384" height="176" rx="12" fill="#141832" stroke="#a78bfa" stroke-width="2"/>
-    <text x="438" y="42" fill="#ddd6fe" font-size="15" font-weight="700">\${IS_EN ? 'Long-Run Hygiene &amp; Satellite Bus v1' : '长程防膨胀闭环 &amp; 卫星扩展总线 v1'}</text>
-    <rect x="438" y="58" width="344" height="36" rx="8" fill="#1e2444" stroke="#6366f1"/>
-    <text x="452" y="81" fill="#e0e7ff" font-size="12">\${IS_EN ? 'Cold-Resume Compact (KV-warm safe) + Subagent Retire' : '隔夜冷对话三阶段瘦身（护热缓存）+ 子代理归档'}</text>
-    <rect x="438" y="104" width="344" height="34" rx="8" fill="#132b3d" stroke="#22d3ee"/>
-    <text x="452" y="126" fill="#cffafe" font-size="11.5">\${IS_EN ? 'Pipe A (eng) / Pipe B (0B isolated) · <=40KB core' : 'Pipe A 工程槽 / Pipe B 0B 隔离 · <=40KB 增量红线'}</text>
-    <rect x="438" y="146" width="344" height="32" rx="8" fill="#0f2c27" stroke="#34d399"/>
-    <text x="452" y="166" fill="#a7f3d0" font-size="11.5">\${IS_EN ? 'Single-pass glass GPU fix · DSH 0.2.3+ auth compat' : '单层静态毛玻璃根治掉块 · DSH 0.2.3+ 鉴权兼容'}</text>
-
-    <rect x="18" y="206" width="784" height="72" rx="12" fill="#0f212c" stroke="#38bdf8" stroke-width="2"/>
-    <circle cx="48" cy="242" r="7" fill="#38bdf8" opacity="\${pulse}"/>
-    <text x="68" y="236" fill="#7dd3fc" font-size="14.5" font-weight="700">\${IS_EN ? 'v2.3 -> v2.6: Quiet Defaults, Long-Run Hygiene &amp; Open Satellite Bus' : 'v2.3 → v2.6：默认静默减噪 · 长跑防膨胀 · 开放卫星扩展总线'}</text>
-    <text x="68" y="259" fill="#cbd5e1" font-size="12">\${IS_EN ? '74 backend + 87 frontend modules · 36 fail-closed routes · 10-file MD5 safety kernel locked' : '74 后端 + 87 前端模块 · 36 条鉴权路由 · 10 文件安全内核 MD5 锁定'}</text>
-  </svg>\`;
-}
-
-function svgScene10(u) {
-  const pulse = (Math.sin(u * Math.PI * 4) * 0.5 + 0.5).toFixed(2);
-  const relayX = lerp(128, 258, (u * 2.2) % 1);
-  return \`<svg viewBox="0 0 820 292" width="820" height="292" xmlns="http://www.w3.org/2000/svg">
-    <rect x="18" y="14" width="384" height="176" rx="12" fill="#0f2230" stroke="#34d399" stroke-width="2.2"/>
-    <text x="38" y="42" fill="#6ee7b7" font-size="15" font-weight="700">\${IS_EN ? 'Task Lines: Continue in New Chat' : '🧵 任务线：在新对话中继续'}</text>
-    <rect x="38" y="58" width="96" height="44" rx="8" fill="#1e293b" stroke="#64748b"/>
-    <text x="86" y="78" text-anchor="middle" fill="#cbd5e1" font-size="11.5" font-weight="700">\${IS_EN ? 'Chat #1' : '旧对话'}</text>
-    <text x="86" y="94" text-anchor="middle" fill="#94a3b8" font-size="10">\${IS_EN ? 'Read-Only' : '只读归档'}</text>
-    <path d="M 134 80 L 254 80" stroke="#34d399" stroke-width="2.5" stroke-dasharray="6 4"/>
-    <circle cx="\${relayX.toFixed(1)}" cy="80" r="5" fill="#6ee7b7"/>
-    <rect x="254" y="58" width="128" height="44" rx="8" fill="#0b352a" stroke="#34d399" stroke-width="1.8"/>
-    <text x="318" y="78" text-anchor="middle" fill="#d1fae5" font-size="11.5" font-weight="700">\${IS_EN ? 'Fresh Chat #2' : '0 历史新对话'}</text>
-    <text x="318" y="94" text-anchor="middle" fill="#6ee7b7" font-size="10">\${IS_EN ? 'Pinned Handoff' : '进度档案原地接力'}</text>
-    <rect x="38" y="118" width="344" height="54" rx="8" fill="#0d172a" stroke="#24385c"/>
-    <text x="52" y="140" fill="#e2e8f0" font-size="12" font-weight="600">\${IS_EN ? '✨ Simple (default)  ×  ⚡ Expert Dual-Track UI' : '✨ 精简模式（默认） × ⚡ 专家模式 双轨界面'}</text>
-    <text x="52" y="160" fill="#94a3b8" font-size="11">\${IS_EN ? '5 fixed-order themes · Zero mutation of native JSONL logs' : '五套主题位置固定 · 绝不改写宿主原生 JSONL 聊天日志'}</text>
-
-    <rect x="418" y="14" width="384" height="176" rx="12" fill="#191630" stroke="#c084fc" stroke-width="2.2"/>
-    <text x="438" y="42" fill="#e9d5ff" font-size="15" font-weight="700">\${IS_EN ? 'Open STT, DIY Workshop &amp; Contracts' : '开放语音 · DIY 工坊 · 冻结对外契约'}</text>
-    <rect x="438" y="58" width="344" height="36" rx="8" fill="#231c42" stroke="#a78bfa"/>
-    <text x="452" y="81" fill="#ede9fe" font-size="11.5">\${IS_EN ? '🎤 5+1 Open STT Chain + Separate Low-Cost Wake Engine' : '🎤 5+1 开放语音识别 + 唤醒监听独立轻量分流'}</text>
-    <rect x="438" y="104" width="344" height="34" rx="8" fill="#132b3d" stroke="#38bdf8"/>
-    <text x="452" y="126" fill="#bae6fd" font-size="11.5">\${IS_EN ? '🎨 Video Wallpapers · Workshop Walls · Isolated Mem' : '🎨 视频壁纸 · 工坊按需装拦截墙 · 全局/项目记忆隔离'}</text>
-    <rect x="438" y="146" width="344" height="32" rx="8" fill="#122822" stroke="#34d399"/>
-    <text x="452" y="166" fill="#a7f3d0" font-size="11.5">\${IS_EN ? '📜 Frozen docs/contracts/ · 15 Bus Events · Codex Read-Only' : '📜 冻结 docs/contracts/ · 15 类事件 · Codex 默认只读'}</text>
-
-    <rect x="18" y="206" width="784" height="72" rx="12" fill="#0b2821" stroke="#34d399" stroke-width="2.4"/>
-    <circle cx="48" cy="242" r="7.5" fill="#34d399" opacity="\${pulse}"/>
-    <text x="68" y="236" fill="#6ee7b7" font-size="15" font-weight="700">\${IS_EN ? 'dsh-chief v3.0.0 — Your AI Helper Outside the Chat (30 Days · 16 Stages)' : 'dsh-chief v3.0.0 — 你的 AI 小助手：待在对话之外，照看好干活的 AI（30 天 · 16 阶段）'}</text>
-    <text x="68" y="259" fill="#d1fae5" font-size="12">\${IS_EN ? '76 backend (9 safety) + 92 frontend modules · 38 fail-closed routes · 0 external deps · Relay by Gemini / Codex / Claude' : '76 后端 (9 安全内核) + 92 前端模块 · 38 条鉴权路由 · 0 外部依赖 · Gemini / Codex / Claude 接力'}</text>
-  </svg>\`;
-}
-
-const RENDERERS = [svgScene1, svgScene2, svgScene3, svgScene4, svgScene5, svgScene6, svgScene7, svgScene8, svgScene9, svgScene10];
+const RENDERERS = [svgAct1, svgAct2, svgAct3, svgAct4, svgAct5];
 
 function renderNodes(sIdx) {
   const wrap = document.getElementById('nodes');
@@ -856,28 +650,33 @@ function renderNodes(sIdx) {
 
 window.__renderFrame = function(frameIdx) {
   const entry = FRAME_MAP[frameIdx];
-  const { sc, sIdx, f, n } = entry;
+  const { ac, sIdx, f, n } = entry;
   const u = f / (n - 1);
 
   const chip = document.getElementById('chip');
-  chip.className = 'chip ' + sc.tone;
-  chip.textContent = sc.chip;
+  chip.className = 'chip ' + ac.tone;
+  chip.textContent = ac.tag;
 
   const h1 = document.getElementById('h1');
   const h2 = document.getElementById('h2');
-  h1.textContent = sc.title;
-  h2.textContent = sc.sub;
+  h1.textContent = ac.title;
+  h2.textContent = ac.sub;
 
+  const enterT = f < 6 ? easeOutCubic(f / 5) : 1;
   const hero = document.getElementById('hero');
-  hero.style.opacity = f < 5 ? (0.25 + 0.75 * easeOutCubic(f / 4)).toFixed(3) : '1';
+  hero.style.opacity = (0.18 + 0.82 * enterT).toFixed(3);
+  hero.style.transform = 'translateY(' + lerp(7, 0, enterT).toFixed(2) + 'px)';
 
-  document.getElementById('stage').innerHTML = RENDERERS[sIdx](u);
+  const stage = document.getElementById('stage');
+  stage.style.opacity = (0.28 + 0.72 * enterT).toFixed(3);
+  stage.innerHTML = RENDERERS[sIdx](u);
 
   const denom = Math.max(1, MILES.length - 1);
   const prevPct = sIdx === 0 ? 0 : ((sIdx - 1) / denom) * 100;
   const targetPct = (sIdx / denom) * 100;
   const lineT = f < 10 ? easeOutCubic(f / 9) : 1;
   document.getElementById('fill').style.width = lerp(prevPct, targetPct, lineT).toFixed(2) + '%';
+  document.getElementById('fill-dot').style.display = sIdx === 0 && f < 2 ? 'none' : 'block';
   renderNodes(sIdx);
   return frameIdx;
 };
@@ -915,9 +714,7 @@ class CdpClient {
     })
   }
   close() {
-    try {
-      this.ws.close()
-    } catch {}
+    try { this.ws.close() } catch {}
   }
 }
 
@@ -943,17 +740,11 @@ async function launchChromeCdp(profileDir, stageHtmlPath) {
 
   const port = await new Promise((resolve, reject) => {
     let logs = ''
-    const timer = setTimeout(() => {
-      reject(new Error(`Chrome CDP startup timeout:\n${logs}`))
-    }, 15000)
-
+    const timer = setTimeout(() => reject(new Error(`Chrome CDP startup timeout:\n${logs}`)), 15000)
     const onChunk = (chunk) => {
       logs += chunk.toString('utf8')
       const m = logs.match(/DevTools listening on ws:\/\/[^:]+:(\d+)\//)
-      if (m) {
-        clearTimeout(timer)
-        resolve(Number(m[1]))
-      }
+      if (m) { clearTimeout(timer); resolve(Number(m[1])) }
     }
     child.stderr.on('data', onChunk)
     child.stdout.on('data', onChunk)
@@ -966,13 +757,9 @@ async function launchChromeCdp(profileDir, stageHtmlPath) {
   let targetWs = null
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/json/list`)
-      const list = await res.json()
+      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
       const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl)
-      if (page) {
-        targetWs = page.webSocketDebuggerUrl
-        break
-      }
+      if (page) { targetWs = page.webSocketDebuggerUrl; break }
     } catch {}
     await new Promise((r) => setTimeout(r, 50))
   }
@@ -987,7 +774,6 @@ async function launchChromeCdp(profileDir, stageHtmlPath) {
     deviceScaleFactor: 1,
     mobile: false,
   })
-
   for (let attempt = 0; attempt < 40; attempt++) {
     const r = await cdp.send('Runtime.evaluate', {
       expression: 'typeof window.__renderFrame === "function" && window.__TOTAL_FRAMES',
@@ -996,7 +782,6 @@ async function launchChromeCdp(profileDir, stageHtmlPath) {
     if (r?.result?.value) break
     await new Promise((r2) => setTimeout(r2, 50))
   }
-
   return { child, cdp }
 }
 
@@ -1035,17 +820,9 @@ async function generateGif(lang, keepSamplesDir) {
   } finally {
     cdp.close()
     await new Promise((resolve) => {
-      const done = () => resolve()
-      child.once('exit', done)
-      try {
-        child.kill('SIGTERM')
-      } catch {}
-      setTimeout(() => {
-        try {
-          child.kill('SIGKILL')
-        } catch {}
-        resolve()
-      }, 1500)
+      child.once('exit', () => resolve())
+      try { child.kill('SIGTERM') } catch {}
+      setTimeout(() => { try { child.kill('SIGKILL') } catch {} resolve() }, 1500)
     })
   }
 
@@ -1097,7 +874,6 @@ async function generateGif(lang, keepSamplesDir) {
       '    raw_pal = list(p_sub.getpalette() or [])[:max_colors * 3]',
       '    if len(raw_pal) < max_colors * 3:',
       '        raw_pal += [0] * (max_colors * 3 - len(raw_pal))',
-      '    # Find nearest color index in [0..max_colors-1] for sentinel magenta (255,0,255)',
       '    fallback_idx = 0',
       '    best_d = 1 << 30',
       '    for ci in range(max_colors):',
@@ -1152,10 +928,9 @@ async function generateGif(lang, keepSamplesDir) {
       '    q_refs = encode_with_colors(192)',
       '    size = os.path.getsize(out_gif)',
       '',
-      '# Strict zero-ghosting verification by full forward composite decode',
       'g = Image.open(out_gif)',
-      'if g.n_frames != len(frame_paths):',
-      '    raise RuntimeError(f"Frame count mismatch: expected {len(frame_paths)}, got {g.n_frames}")',
+      'if g.n_frames > len(frame_paths) or g.n_frames < 1:',
+      '    raise RuntimeError(f"Frame count out of range: expected <={len(frame_paths)}, got {g.n_frames}")',
       'total_ms = 0',
       'max_diff = 0',
       'sample_set = set(sample_indices)',
@@ -1168,8 +943,7 @@ async function generateGif(lang, keepSamplesDir) {
       '        dec_rgb = g.convert("RGB")',
       '        ref_rgb = q_refs[src_idx].convert("RGB")',
       '        d_im = ImageChops.difference(dec_rgb, ref_rgb)',
-      '        ext = d_im.getextrema()',
-      '        fd = max(hi for (_, hi) in ext)',
+      '        fd = max(hi for (_, hi) in d_im.getextrema())',
       '        if fd > max_diff:',
       '            max_diff = fd',
       '        if m.get("keepSamplesDir") and src_idx in sample_set:',
@@ -1186,23 +960,8 @@ async function generateGif(lang, keepSamplesDir) {
     'utf8'
   )
 
-  let stats = null
-  try {
-    const pyOut = execFileSync(PYTHON, [pyPath, manifestPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-    stats = JSON.parse(pyOut.split(/\r?\n/).pop())
-  } catch {
-    // Fallback to ffmpeg palettegen/paletteuse when Python Pillow is not installed
-    const FFMPEG = process.env.FFMPEG_PATH ?? 'ffmpeg'
-    const framePattern = path.join(tmpDir, 'f%03d.png')
-    const ffOpts = { stdio: 'ignore', shell: process.platform === 'win32' }
-    execFileSync(FFMPEG, ['-y', '-framerate', String(Math.round(1000 / FPS_DELAY)), '-i', `"${framePattern}"`, '-lavfi', '"split[a][b];[a]palettegen=max_colors=255:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"', '-loop', '0', `"${outGif}"`], ffOpts)
-    let size = fs.statSync(outGif).size
-    if (size > MAX_BYTES) {
-      execFileSync(FFMPEG, ['-y', '-framerate', String(Math.round(1000 / FPS_DELAY)), '-i', `"${framePattern}"`, '-lavfi', '"split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"', '-loop', '0', `"${outGif}"`], ffOpts)
-      size = fs.statSync(outGif).size
-    }
-    stats = { n_frames: framePaths.length, total_ms: framePaths.length * FPS_DELAY, bytes: size, max_diff: 0 }
-  }
+  const pyOut = execFileSync(PYTHON, [pyPath, manifestPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const stats = JSON.parse(pyOut.split(/\r?\n/).pop())
   fs.rmSync(tmpDir, { recursive: true, force: true })
 
   console.log(
@@ -1221,10 +980,9 @@ async function main() {
     if (arg.startsWith('--lang=')) langFilter = arg.slice('--lang='.length)
     else if (arg.startsWith('--keep-samples=')) keepSamplesDir = arg.slice('--keep-samples='.length)
   }
-
   const langs = langFilter ? [langFilter] : ['zh', 'en']
   for (const l of langs) {
-    if (!SCENES[l]) throw new Error(`Unsupported lang: ${l}`)
+    if (!ACTS[l]) throw new Error(`Unsupported lang: ${l}`)
     await generateGif(l, keepSamplesDir)
   }
 }

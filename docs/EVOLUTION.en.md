@@ -8,16 +8,16 @@ If you check `dsh-chief`'s CSS classes, almost all of them start with `dnb-`. On
 
 `dnb` stands for **DSH Notebook**.
 
-What now runs as **120 backend modules (9 in `safety/`) + 154 frontend modules + 38 same-origin loopback routes**—handling full-page Simple / sidebar Expert dual-track UI, auto-chat creation and deliverable workbench, compass visual identity, Obsidian Prism-grade restrained optical wave field, cross-chat Task Lines (`Continue in New Chat`), Waiting Center and 4-node delegation receipts, Open STT 5+1 routing & separate wake lane, DIY Workshop with video wallpapers, 6-channel mobile pager, five fixed-order themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the 15-event satellite extension bus with frozen public contracts, L0 standalone advisor consultations, trustworthy memory evolution (`M-1`–`M-5`) with light SOP distillation, and a positive-allowlist pre-execute safety gate—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
+What now runs as <!-- auto:metrics:evo-en-lead -->**121 backend modules (9 in `safety/`) + 154 frontend modules + 38 same-origin loopback routes**<!-- /auto:metrics:evo-en-lead -->—handling full-page Simple / sidebar Expert dual-track UI, auto-chat creation and deliverable workbench, compass visual identity, Obsidian Prism-grade restrained optical wave field, cross-chat Task Lines (`Continue in New Chat`), Waiting Center and 4-node delegation receipts, Open STT 5+1 routing & separate wake lane, DIY Workshop with video wallpapers, 6-channel mobile pager, five fixed-order themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the 15-event satellite extension bus with frozen public contracts, L0 standalone advisor consultations, trustworthy memory evolution (`M-1`–`M-5`) with light SOP distillation, and a positive-allowlist pre-execute safety gate—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
 
-From `v1.0.0` on November 14, 2026 through `v4.0.0` on December 24, 2026 (41 days, 21 stages of iteration), `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
+From `v1.0.0` on November 14, 2026 through <!-- auto:metrics:evo-en-span -->`v4.0.2` on December 25, 2026 (42 days, 22 stages of iteration)<!-- /auto:metrics:evo-en-span -->, `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
 
 ---
 
 ## Architecture Evolution (`v1.0` → `v4.0`)
 
 <div align="center">
-  <img src="../assets/evolution-roadmap-en.gif?v=3.0.0" alt="dsh-chief architecture evolution animation" width="900" />
+  <!-- auto:metrics:evo-en-gif --><img src="../assets/evolution-roadmap-en.gif?v=4.0.2" alt="dsh-chief architecture evolution animation" width="920" /><!-- /auto:metrics:evo-en-gif -->
 </div>
 
 ```mermaid
@@ -44,8 +44,9 @@ flowchart TD
   S19["Stage 19 · v3.3.0\nRead-Only Host Monitor ctx.jobs / agentTeams · Tighter-Only .dsh-chief.json Policy\nCollab Guardrails · Dual-Model Routing & Receipt Ledger"]
   S20["Stage 20 · v3.4.0\nWaiting Center & 4-Node Delegation Receipt State Machine\n6 Hard Invariants · Explicit Restart Reconciliation (unknown)"]
   S21["Stage 21 · v4.0.0\nSimple Full-Page / Expert Sidebar Dual Track · Compass Identity · iOS Wave Voice & Fuzzy Wake\nAuto-Create Chat & Deliverable Workbench · 120 Server + 154 Client · Full Gates Green"]
+  S22["Stage 22 · v4.0.1 ~ v4.0.2\nField Hotfixes, State Cold-Archiving & Automated Doc-Metrics Gate\n121 Server + 154 Client + 38 API"]
 
-  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15 --> S16 --> S17 --> S18 --> S19 --> S20 --> S21
+  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15 --> S16 --> S17 --> S18 --> S19 --> S20 --> S21 --> S22
 ```
 
 ### Size and Focus by Stage
@@ -72,7 +73,8 @@ flowchart TD
 | Stage 18 | `v3.2.0`<br>Dec 17 | 83 backend (9 safety) + 93 frontend | Trustworthy Memory, Light SOP & Hardened Security Boundaries | Landed `M-1`–`M-5` memory evolution (truth/index separation, soft archive, `min-max`+MMR fusion, anti-hallucination lifecycle decay, Dream 3.0 atomic rollback, light `slot: sop:*` SOP cards, cross-window `advisoryHint` reuse & zero-key Ollama vector bridge), fixed the 60-item list truncation bug, tightened shell safety to a positive allowlist over 7 cross-audit rounds, and clarified OS/host boundaries in `SECURITY.md` |
 | Stage 19 | `v3.3.0`<br>Dec 19 | Dual-model lanes + read-only Monitor / Teams | Dual-Model Review & Host Read-Only Integration | Established daily Router (`chief_router`) × read-only Advisor (`chief_advisor`) slots with 4-source snapshot holds; added read-only host Monitor (`ctx.jobs`) and `agentTeams` integration, tighter-only `.dsh-chief.json` policy, collab guardrails, and control-epoch halts |
 | Stage 20 | `v3.4.0`<br>Dec 20 | Waiting Center + 4-node receipts | Delegation State Machine & Reconciliation | Separated job end, delivery, review end, and accept/reject into four nodes with six hard invariants, version-bound late receipts (ledger-only), explicit `unknown` restart reconciliation, and automatic event log compaction |
-| Stage 21 | `v4.0.0`<br>Dec 24 | **120 backend (9 safety) + 154 frontend + 38 API** | **One Entry, Finished Results (Dual-Track Rebuild)** | Rebuilt the front end from task-management panels into a full-page Simple input box and result stage while keeping the full 3.x workbench in Expert Mode (sidebar); enforced Poteto Gates 1–8; shipped classic iOS 5-layer wave voice, full-Unicode fuzzy wake word, five themed compasses with optical waves, and lower GPU/CPU footprint |
+| Stage 21 | `v4.0.0`<br>Dec 24 | 120 backend (9 safety) + 154 frontend + 38 API | **One Entry, Finished Results (Dual-Track Rebuild)** | Rebuilt the front end from task-management panels into a full-page Simple input box and result stage while keeping the full 3.x workbench in Expert Mode (sidebar); enforced Poteto Gates 1–8; shipped classic iOS 5-layer wave voice, full-Unicode fuzzy wake word, five themed compasses with optical waves, and lower GPU/CPU footprint |
+| Stage 22 | `v4.0.1` – `v4.0.2`<br>Dec 24 – 25 | **121 backend (9 safety) + 154 frontend + 38 API** | **Field Hotfixes, Cold-Archiving & Doc Gates** | Fixed elapsed timers & anchored deliverable menus, prioritized advisor vision frames, added `state-archive.js` cold-archiving & circular topology focus rings; introduced `sync-doc-metrics.mjs` CI gate and wired orphaned tests |
 
 ---
 
@@ -294,12 +296,23 @@ At the one-month mark, the two remaining bottlenecks were first-run clarity and 
   - **Entry & roles**: Multi-panel sidebar controls gave way to a full-page welcome screen with a single input box. Sending starts a new chat automatically; the main chat, advisor, and subagents coordinate behind the scenes while Chief acts as your single point of contact.
   - **Outputs**: Plain text conclusions and file lists evolved into result cards and a persistent library (`result-spec` / `result-library` / `result-edit` / `result-transform` / `result-intent` / `result-links`) with live previews, checklist follow-ups, version history and rollback, downloads, and opening files in native apps.
   - **Dual track, zero migration**: Every 3.x workbench capability (task lines, boards, archives, memory, Waiting Center, guard walls, DIY workshop) stays in the sidebar **Expert Mode**. Existing data carries over automatically, and chats without Chief enabled remain strictly **0 bytes / 0 UI / 0 interception**.
-- **Engineering rebuild (Poteto Gates 1–8)**: Reorganized on top of `v3.4.0` into **154 client JS modules, 120 server JS modules, 38 same-origin loopback routes, and 51 `verify-*.mjs` gates**. Standardized `callChiefAction` and canonical ViewModel `deriveSimpleConsoleState`, isolated `src/client/simple/`, capped every source file under 2,000 lines with zero external runtime dependencies, added zero-dep JSDoc/tsc checks (`scripts/check-types.mjs`) and portable Linux CI, and left all **10 MD5-locked safety-kernel files untouched**.
+- **Engineering rebuild (Poteto Gates 1–8)**: `v4.0.0` reorganized on top of `v3.4.0` into **154 client JS modules, 120 server JS modules, 38 same-origin loopback routes, and 51 `verify-*.mjs` gates** (later expanded to `121` server modules and `53` gates in `v4.0.2`; see Section 18 and Current Release below). Standardized `callChiefAction` and canonical ViewModel `deriveSimpleConsoleState`, isolated `src/client/simple/`, capped every source file under 2,000 lines with zero external runtime dependencies, added zero-dep JSDoc/tsc checks (`scripts/check-types.mjs`) and portable Linux CI, and left all **10 MD5-locked safety-kernel files untouched**.
 - **Voice, themes & modest hardware**: Split composer voice controls into **Record Audio** and **Voice Mode (`Alt+V`)**, replaced the old room UI with a theme-aware iOS 5-layer silk wave overlay, added reusable anytime Voice Settings and a zero-dependency full-Unicode Chinese/English fuzzy wake-word engine (`voice-phonetics.js`), unified the 3-role model dialog (`MinimalModelSelector`) with Top-Layer tooltips, added five brand compasses with mouse-driven optical waves (1.25x DPR cap, 20 fps idle, 0 fps sleep when quiet, plus a seasonal snow overlay retiring after Jan 4, 2027), and turned on notes/memory and uncapped Away Mode defaults (hard caps stay configurable in Expert Mode).
 
 ---
 
+## 18. Field Hotfixes, State Cold-Archiving & Automated Doc Gates (`v4.0.1` → `v4.0.2`)
+
+Following the `v4.0.0` launch, live multi-project testing exposed practical rough edges and prompted full repository hygiene:
+
+- **Field hotfixes (`v4.0.1` – `v4.0.2`)**: Fixed elapsed vs. round timers, anchored deliverable dropdown menus so they never drift or clip, separated in-progress artifacts from delivered outputs, prioritized explicit advisor vision screenshots with SHA-256 deduplication and throttle reuse (stopping retry loops), prevented premature "already dispatched/done" phrasing before approval, and replaced generic SVG focus boxes with shape-hugging focus rings.
+- **State hygiene & automated doc gates (`v4.0.2`)**: Added `state-archive.js` for compact `chief-state.json` persistence, disk deduplication, and 7-day cold archiving of idle non-protected sessions (loaded transparently on demand); added `scripts/sync-doc-metrics.mjs` to enforce version, module count, link, orphaned-test, and stale-asset checks in CI; and refreshed the 5-era `v1.0 → v4.0` evolution GIFs, store screenshots, and bilingual docs across **53 `verify-*.mjs` gates**.
+
+---
+
 ## Before vs. After
+
+<!-- auto:metrics:evo-en-compare-mermaid -->
 
 ```mermaid
 flowchart TB
@@ -311,16 +324,18 @@ flowchart TB
     E1 --> E2 --> E3 --> E4
   end
 
-  subgraph Current["Current Hub (v4.0.0)"]
+  subgraph Current["Current Hub (v4.0.2)"]
     C1["Interaction: Simple full-page entry + result stage · Expert sidebar keeps 3.x · iOS wave voice & fuzzy wake"]
     C2["Coordination: Single Chief surface · Background main chat / dual-model review / subagents / Waiting Center / Task Lines"]
     C3["Memory & Results: Result library & multi-turn transforms + M-1~M-5 memory + Open 5+1 STT + 3-domain bundles"]
-    C4["Safety & Eng: 154 client + 120 server + 38 routes · Poteto Gates 1–8 · 10-file MD5 kernel · 0 runtime deps"]
+    C4["Safety & Eng: 154 client + 121 server + 38 routes · Poteto Gates 1–8 · 10-file MD5 kernel · 0 runtime deps"]
     C1 --> C2 --> C3 --> C4
   end
 
-  Early -.->|"41 days · 21 stages to v4.0.0"| Current
+  Early -.->|"42 days · 22 stages to v4.0.2"| Current
 ```
+
+<!-- /auto:metrics:evo-en-compare-mermaid -->
 
 ---
 
@@ -342,11 +357,15 @@ Looking back across the evolution from `v1.0` to `v4.0`, four engineering princi
 
 ---
 
-## Current Release (`v4.0.0`)
+<!-- auto:metrics:evo-en-current -->
 
-`v4.0.0` is released (Git tag `v4.0.0`, published to npm as `4.0.0`) with zero data migration and zero external runtime dependencies:
+## Current Release (`v4.0.2`)
 
-- **Dual-Track Experience & Deliverable Workbench**: Simple Mode opens full-page with auto-chat creation on send, instant reset to start page, a persistent result library with multi-turn transforms, version rollback, native app launch, and a unified 3-role model dialog; Expert Mode keeps the full 3.x workbench in the sidebar (`154` client JS / `120` server JS modules, `38` routes, `6` model tools).
+`v4.0.2` keeps zero data migration and zero external runtime dependencies: `154` client JS modules, `121` server JS modules, `38` same-origin loopback routes, `6` model tools, and `53` `verify-*.mjs` automated gates (including automated doc-metrics verification).
+
+<!-- /auto:metrics:evo-en-current -->
+
+- **Dual-Track Experience & Deliverable Workbench**: Simple Mode opens full-page with auto-chat creation on send, instant reset to start page, a persistent result library with multi-turn transforms, version rollback, native app launch, and a unified 3-role model dialog; Expert Mode keeps the full 3.x workbench in the sidebar.
 - **Classic iOS Wave Voice & Fuzzy Wake Word**: Splits composer voice controls into direct Record Audio and Voice Mode buttons, ships a 5-layer silk wave frosted overlay (`voice-stage.js`) + reusable anytime Voice Settings (`voice-quick-settings.js`), and adds a zero-dependency full-Unicode Chinese & English fuzzy phonetic wake-word engine (`voice-phonetics.js`).
 - **Compass Identity, Modest-Hardware Polish & Holiday Edition**: `compass.js` unifies five themed compass icons with auto-hiding 4px scrollbars; `wave-field.js` + `wave-holiday.js` pair mouse-driven optical waves with a 1.25x DPR cap, idle throttling, true 0 fps sleep when quiet, and a seasonal snow overlay retiring after Jan 4, 2027.
-- **Safety & Gate Baseline**: Carries forward read-only Monitor (`ctx.jobs`) / `agentTeams` fusion, tighter-only `.dsh-chief.json` policies, and 4-node Waiting Center receipts from `v3.3.0`–`v3.4.0`; all 10 safety-kernel files stay MD5-locked, with Poteto Gates 1–8, `check:types`, and `51/51` `verify-*.mjs` gates enforced in CI.
+- **Safety & Gate Baseline**: Carries forward read-only Monitor (`ctx.jobs`) / `agentTeams` fusion, tighter-only `.dsh-chief.json` policies, and 4-node Waiting Center receipts from `v3.3.0`–`v3.4.0`; all 10 safety-kernel files stay MD5-locked, with Poteto Gates 1–8, `check:types`, and `check:docs` enforced in CI.
