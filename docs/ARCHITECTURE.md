@@ -20,7 +20,7 @@
 
 历史版本 `3.4.0` 在 `3.3.0` 基础之上新增独立等待中心与四节点委派回执状态机（`src/server/board/waiting-center.js`、`src/client/v3/waiting-center.js`），严格分离作业结束、执行者交付、复核结束、采纳或退回四个证据节点并落地六项工程不变量（复合幂等去重、官方任务可空关联、取消后迟到事件只留账不复活、重启对账显式标 `unknown`、版本单调性防旧覆新与唯一唤醒方 `singleWakeupOwner`）；延续 W-0～W-8 宿主 Monitor（`ctx.jobs`）/ 官方编队（`agentTeams`）只读融合、`.dsh-chief.json` 只紧不松仓库策略、协作护栏与控制纪元急停、独立双模型（`chief` / `advisor`）路由以及工作流评审桥接与本地注意力回执账单（以及 `M-1` 至 `M-5` 可信记忆、正向命令行白名单与 `SECURITY.md` 边界声明）。
 
-> 想用大白话和互动动画快速看懂全部模块，可直接用浏览器打开 [visual-guide.html](visual-guide.html)。
+> 想用大白话和互动动画快速看懂全部模块，可直接在线打开 [互动全景图解（GitHub Pages）](https://gluztm.github.io/dsh-chief/visual-guide.html)（离线源码见 [visual-guide.html](visual-guide.html)）。
 
 > **依赖规范**
 > 1. **依赖方向**：`index.js` ──装配──▶ `{ board-store, subagent-runtime, board-actions, board-handoff, model-tools, api-routes, runtime-hooks }` ──跨域仅走门面──▶ `chief.js` / `archives.js` ──安全执行唯一通路──▶ `chief-executor.js` ──安全内核──▶ `safety/*.js`

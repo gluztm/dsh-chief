@@ -10,7 +10,7 @@
 
 <sub>普通对话零介入 · 关键写操作先问你 · 0 外部依赖 · <a href="https://www.bilibili.com/video/BV1q3Suz8EGg/">B 站 4K60 实机演示 (BV1q3Suz8EGg)</a></sub>
 
-**简体中文** · [English](README.en.md) · [互动全景图解](docs/visual-guide.html) · [一个入口](#一个入口交付成品) · [核心亮点](#核心亮点) · [30 秒上手](#30-秒上手) · [工作方式](#选择工作方式) · [界面一览](#核心界面一览) · [深入了解](#深入了解) · [更新日志](CHANGELOG.md)
+**简体中文** · [English](README.en.md) · [互动全景图解](https://gluztm.github.io/dsh-chief/visual-guide.html) · [一个入口](#一个入口交付成品) · [核心亮点](#核心亮点) · [30 秒上手](#30-秒上手) · [工作方式](#选择工作方式) · [界面一览](#核心界面一览) · [深入了解](#深入了解) · [更新日志](CHANGELOG.md)
 
 </div>
 
@@ -213,7 +213,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
   <!-- auto:metrics:readme-zh-evo-gif --><img src="assets/evolution-roadmap.gif?v=4.0.2" alt="dsh-chief v1.0 到 v4.0 五大时代架构演进动图" width="92%" /><!-- /auto:metrics:readme-zh-evo-gif -->
 </div>
 
-完整演进细节与每一阶段的工程取舍见 [演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md) 与 [互动全景图解 (`visual-guide.html`)](docs/visual-guide.html)。
+完整演进细节与每一阶段的工程取舍见 [演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md) 与 [互动全景图解（在线预览）](https://gluztm.github.io/dsh-chief/visual-guide.html)。
 
 ### 协同页 · 官方编队联动（DSH 0.3.x）
 

@@ -10,7 +10,7 @@
 
 <sub>Zero intrusion in plain chats · Asks before key writes · Zero external deps · <a href="https://www.bilibili.com/video/BV1q3Suz8EGg/">4K60 Video Demo (BV1q3Suz8EGg)</a></sub>
 
-[简体中文](README.md) · **English** · [Visual Guide](docs/visual-guide.html) · [One Entry](#one-entry-finished-results) · [Core Highlights](#core-highlights) · [Quick Start](#quick-start-30s) · [Working Modes](#working-modes) · [Interface](#interface-at-a-glance) · [Deep Dive](#deep-dive) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · **English** · [Visual Guide](https://gluztm.github.io/dsh-chief/visual-guide.html) · [One Entry](#one-entry-finished-results) · [Core Highlights](#core-highlights) · [Quick Start](#quick-start-30s) · [Working Modes](#working-modes) · [Interface](#interface-at-a-glance) · [Deep Dive](#deep-dive) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -199,7 +199,7 @@ Simple Mode opens full page and is built for asking and receiving results. Exper
   <!-- auto:metrics:readme-en-evo-gif --><img src="assets/evolution-roadmap-en.gif?v=4.0.2" alt="dsh-chief v1.0 to v4.0 five-era architecture evolution animation" width="92%" /><!-- /auto:metrics:readme-en-evo-gif -->
 </div>
 
-See [Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md) and the [Interactive Visual Guide (`visual-guide.html`)](docs/visual-guide.html) for the full timeline and engineering trade-offs.
+See [Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md) and the [Interactive Visual Guide (Live)](https://gluztm.github.io/dsh-chief/visual-guide.html) for the full timeline and engineering trade-offs.
 
 ### Collaboration · Official Agent Teams (DSH 0.3.x)
 
