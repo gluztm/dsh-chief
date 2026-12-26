@@ -2,7 +2,7 @@
 
 **产品设计与首页策划** · [gluztm](https://github.com/gluztm)
 
-**文档实现与验证** · Codex
+**文档实现与验证** · [codex](https://github.com/codex)
 
 基线 [68a3898](https://github.com/gluztm/dsh-chief/commit/68a3898) · 插件版本 4.0.2
 
