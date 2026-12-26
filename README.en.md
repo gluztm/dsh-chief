@@ -120,7 +120,7 @@ Continue a task across DeepSeek Harness (DSH) chats. The main chat executes the 
 
 | DeepSeek Harness (DSH) Version | Panel / Board / Vaults / Safety Gate | Named Subagent Tree (`task.dispatch` / `team.*`) | Notes |
 | :--- | :---: | :---: | :--- |
-| **`>= 0.2.2-rc.5` (incl. `0.2.3+` / `0.3.x`, tested on `0.3.0-rc.4`)** | Full support | Full support | Adapted for Cordis 4.2, 3-generation fail-closed HTTP guards, reload-safe sidebar tabs, native dialogs, read-only Monitor / Teams integration & lazy compaction summary |
+| **`>= 0.2.2-rc.5` (incl. `0.2.3+` / `0.3.x`, tested on `0.3.0-rc.4`)** | Full support | Full support | Adapted for Cordis 4.2, 3-generation fail-closed HTTP guards, reload-safe sidebar tabs, native dialogs |
 | `0.2.2-rc.2 ~ 0.2.2-rc.4` | Full support | Full support | Native subagent name resolution and `tools/pre-execute` hooks |
 | `0.2.0 ~ 0.2.2-rc.1` | Panel works | Upgrade notice | Safely restricts unsafe `team.*` calls and prompts host upgrade |
 
@@ -196,17 +196,17 @@ Take a pagination bug. All you say is "The last page is missing. Fix it and add 
 
 Trace task lines, delegation receipts, reviews and version history in the [implementation and test index](docs/ARCHITECTURE.md). See the [contribution guide](CONTRIBUTING.md) for test commands and [public contracts](docs/contracts/README.md) for extension interfaces.
 
-## Deep Dive
+## Chief 4.x · From request to revision
 
-### Simple and Expert Modes
+### One task, two views
 
-Simple Mode opens full page and is built for asking and receiving results. Expert Mode opens in the sidebar and includes the full engineering workbench: task line handoff, boards and task flow, project notes with a `2,400T` Cognitive Desktop, global and project memory (map & Dream Roam), collaboration and the waiting center, guard walls, the DIY workshop and 6-channel mobile alerts. Both modes read and write the same data, so you can switch back and forth freely.
+Start in Simple Mode and follow the request through review and delivery. Switch to Expert Mode to inspect a blocked step or check the review record. Both views share task state. Switching views leaves permissions unchanged.
 
-### Collaboration · Official Agent Teams (DSH 0.3.x)
+### Delivery and version history
 
-On DSH 0.3.0, expand the activity summary to see background jobs, dependencies and write conflicts. Open Official Teams for the full timeline. Delegations and shared tasks are counted separately. Chief reads the host task board without copying local edits into it.
+For a report delivered as an HTML page and a Markdown summary, open either file from the delivery card. To change the layout, ask Chief to move the revenue chart above the fold and keep the summary intact.
 
-Restoring a host session makes its mission visible again. Execution stays disabled until you enable it. Similar questions need separate answers. Sharing an answer requires matching decision keys, wording, write scopes and permissions.
+For work saved in the [library](src/server/core/result-library.js), compare revisions, roll back or branch from an earlier snapshot. You can keep the original report and develop a presentation version alongside it.
 
 <details>
 <summary>Sessions, safety checks, emergency stop and glossary</summary>
@@ -242,7 +242,7 @@ Restoring a host session makes its mission visible again. Execution stays disabl
 | **Safety & Storage Kernel (`src/server/safety/` etc.)** | `9` modules in `src/server/safety/` + `chief-executor.js` (MD5 checksum locked) | `O_EXCL` cross-process atomic locks; compound/inline/symlink/quote-backslash de-obfuscation; `[REDACTED]` scrubbing |
 | **Extension Bus & Long-Run Hygiene (`src/server/extensions/` etc.)** | `extension-bus.js`, `mission-store.js`, `chief-stt.js`, `hygiene-cold-compact.js`, `hygiene-subagent-retire.js` | Pipe A/B isolation, decoupled Task Lines, Open STT routing, KV-safe Cold-Resume Compact, and non-destructive subagent archiving |
 
-Chief and Router can ask Advisor for an independent review and return a single recommendation to the lead. Use the `before_plan`, `stuck` or `before_done` intent on `chief_router`. Both models see the same summary of board tasks, native team dependencies, subagents and Monitor jobs. Unavailable services are marked explicitly. Detail lists prioritize blocked and active work.
+Chief and Router can ask Advisor for an independent review and return a single recommendation to the lead. Use the `before_plan`, `stuck` or `before_done` intent on `chief_router`.
 
 Include the delegated `taskId` when requesting a review. A blocking verdict prevents `report_task` from completing that task. After a fix, submit the same `taskId` with `intent="before_done"` and verification `evidence`. Only explicit Advisor approval clears the hold. Chief weighs ordinary suggestions. An unscoped final review does not freeze unrelated tasks.
 
@@ -273,7 +273,7 @@ Use Router for coordination and Advisor for a second opinion. Advisor can ask on
 
 | Contributor | Role |
 | :--- | :--- |
-| [gluztm](https://github.com/gluztm) | Creator, product design, and maintainer |
+| [gluztm](https://github.com/gluztm) | Project creator and maintainer, product design, 4.x direction and README editorial lead |
 | [Gemini](https://github.com/gemini-code-assist) | Multi-round relay core engineering, full-plugin security audit & `src/server/safety/` kernel, CI gates, live desktop verification, and theme style reference |
 | [Codex](https://github.com/codex) | Multi-round relay modular split, R9 UX polish, concurrency stress tests, red-team audits, and theme style reference |
 | [Claude](https://github.com/claude) | Multi-round relay security review, plain-language docs & UI copy overhaul, sandbox E2E polish, and theme style reference |

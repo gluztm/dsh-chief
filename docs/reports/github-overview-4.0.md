@@ -1,6 +1,10 @@
 # DSH Chief 4.0 · GitHub 首页改版与后续设计
 
-作者 Codex · 基线 [68a3898](https://github.com/gluztm/dsh-chief/commit/68a3898) · 插件版本 4.0.2
+**产品设计与首页策划** · [gluztm](https://github.com/gluztm)
+
+**文档实现与验证** · Codex
+
+基线 [68a3898](https://github.com/gluztm/dsh-chief/commit/68a3898) · 插件版本 4.0.2
 
 ## 本次提交
 
@@ -8,6 +12,8 @@
 | --- | --- | --- |
 | [4550e57](https://github.com/gluztm/dsh-chief/commit/4550e57) | 重排中英文 README，提前展示宿主兼容性。在架构文档中关联实现和测试，在安全政策与贡献指南中补充数据流和验证方法。 | 让开发者和代读仓库的 Agent 能从能力描述追到源码、断言和适用条件。 |
 | [b4d52c3](https://github.com/gluztm/dsh-chief/commit/b4d52c3) | 虎鲸头图链接到现有 B 站演示。精简交付与专家任务图并排展示，五代演进 GIF 提到正文前。 | 让访客先看到产品和工作方式。顶部保留安装、架构和安全直达链接。 |
+
+后续修订按 gluztm 的设计方向，把中英文首页旧版编队说明替换为 Chief 4.x 双视图、成品交付与作品版本管理示例。宿主版本号保留在安装兼容表中。
 
 两次改动合计涉及 5 份文档。本报告单独提交。沿用已有图片、GIF 和视频链接，未改插件代码、依赖、版本或运行配置。
 

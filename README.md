@@ -25,7 +25,7 @@
 <b>精简模式 · 查看交付的网页和文档</b>
 </td>
 <td width="50%" align="center">
-<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式任务流、看板与协同页" /></a><br />
+<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式任务流与看板" /></a><br />
 <b>专家模式 · 追踪任务和代理分工</b>
 </td>
 </tr>
@@ -120,7 +120,7 @@
 
 | DeepSeek Harness (DSH) 版本 | 面板 / 看板 / 档案 / 拦截 | 命名子代理树 (`task.dispatch` / `team.*`) | 说明 |
 | :--- | :---: | :---: | :--- |
-| **`>= 0.2.2-rc.5`（含 `0.2.3+` / `0.3.x`，已实测 `0.3.0-rc.4`）** | 完整可用 | 完整可用 | 已适配 Cordis 4.2、三代 fail-closed HTTP 鉴权、侧栏热重载防重挂载、原生确认弹窗、Monitor / 官方编队只读协同与 `0.3.x` 压缩摘要按需拉取 |
+| **`>= 0.2.2-rc.5`（含 `0.2.3+` / `0.3.x`，已实测 `0.3.0-rc.4`）** | 完整可用 | 完整可用 | 已适配 Cordis 4.2、三代 fail-closed HTTP 鉴权、侧栏热重载防重挂载、原生确认弹窗 |
 | `0.2.2-rc.2 ~ 0.2.2-rc.4` | 完整可用 | 完整可用 | 原生支持子代理名称解析与 `tools/pre-execute` 拦截 |
 | `0.2.0 ~ 0.2.2-rc.1` | 正常挂载 | 提示升级 | 自动限缩高风险子代理派发并提示升级宿主 |
 
@@ -210,17 +210,17 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 从[实现与测试索引](docs/ARCHITECTURE.md)追踪任务线、委派回执、顾问复核与作品版本。复现步骤见[贡献指南](CONTRIBUTING.md)。[扩展契约](docs/contracts/README.md)说明插件与外部适配器的接口。
 
-## 深入了解
+## Chief 4.x · 从需求到成品
 
-### 精简与专家双轨
+### 同一项任务，两种视图
 
-精简模式默认大屏，用来说需求、拿成品。专家模式默认侧栏，内置完整工程工作台：任务线接力、看板与任务流、工程档案与 `2,400T` 认知桌面、全局与项目记忆（含星图与梦境整理）、协同页与等待中心、安全拦截墙、DIY 工坊和 6 通道手机通知。两种模式读写同一份数据，可以随时来回切换。
+在精简大屏提出需求，跟踪制作、复核和交付。想知道哪一步受阻、顾问提出了什么意见，就切到专家侧栏查看任务和复核记录。两种视图共享任务状态，切换时权限保持不变。
 
-### 协同页 · 官方编队联动（DSH 0.3.x）
+### 成品交付与版本管理
 
-在 DSH 0.3.0 中，展开协同摘要可查看正在运行的后台作业、等待依赖的官方任务和写入冲突。打开「官方编队」查看完整时间线。普通委派与共享任务分别计数，参谋长只读查看官方任务板，编辑本地看板不会创建官方任务。
+以上方的书店经营汇报为例，交付后可以从成品卡分别打开 HTML 汇报页和 Markdown 摘要。要改版式，可以接着说「把营收图表移到首屏，保留原来的摘要」。
 
-宿主明确恢复会话后，任务线可重新显示。执行仍保持停用，请按需要手动启用。相似问题需分别答复，只有决策键、原文、写入范围和权限等条件一致时才共享答复。
+对已存入[作品库](src/server/core/result-library.js)的作品，可以比较版本、回滚，或从历史快照创建分支。原稿留作存档，演示版可以沿着新分支继续改。
 
 <details>
 <summary>会话、安全拦截、急停与术语</summary>
@@ -256,7 +256,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 | **安全与存储内核 (`src/server/safety/` 等)** | `src/server/safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
 | **扩展总线与长程防膨胀 (`src/server/extensions/` 等)** | `extension-bus.js`、`mission-store.js`、`chief-stt.js`、`hygiene-cold-compact.js`、`hygiene-subagent-retire.js` | Pipe A 工程槽 / Pipe B 0 字节隔离、任务线指针解耦、开放 STT 路由与冷对话三阶段瘦身 |
 
-Chief 和 Router 可以直接请 Advisor 复核，再把综合结论交给主对话。计划前、卡点和交付前可分别用 `chief_router` 的 `before_plan`、`stuck` 和 `before_done` 意图。两边共享本地看板、官方编队、子代理和 Monitor 的现场摘要。服务不可用时会明确标记，明细优先保留受阻和活跃项。
+Chief 和 Router 可以直接请 Advisor 复核，再把综合结论交给主对话。计划前、卡点和交付前可分别用 `chief_router` 的 `before_plan`、`stuck` 和 `before_done` 意图。
 
 委派任务复核时请带 `taskId`。严重问题会阻止该任务通过 `report_task` 报告完成。修复后用相同的 `taskId`、`intent="before_done"` 和 `evidence` 提交验证结果，Advisor 明确通过后解除阻断。普通建议由 Chief 综合判断。未指定任务的终检只约束会话级复核，不会冻结其他任务。
 
@@ -287,7 +287,7 @@ Chief 和 Router 可以直接请 Advisor 复核，再把综合结论交给主对
 
 | 贡献者 | 主要工作 |
 | :--- | :--- |
-| [gluztm](https://github.com/gluztm) | 项目发起、产品设计与长期维护 |
+| [gluztm](https://github.com/gluztm) | 项目发起、产品设计、4.x 版本定位与仓库首页策划、长期维护 |
 | [Gemini](https://github.com/gemini-code-assist) | 多轮接力核心研发、全量安全审计主审与 `src/server/safety/` 安全内核、测试门禁、桌面端实机验收与主题风格参考 |
 | [Codex](https://github.com/codex) | 多轮接力模块化拆分、R9 体验整改、并发压测、红队边界审计与主题风格参考 |
 | [Claude](https://github.com/claude) | 多轮接力安全审计复核、文档与界面大白话重构、沙盒 E2E 闭环打磨与主题风格参考 |
