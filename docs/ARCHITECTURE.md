@@ -1,5 +1,21 @@
 # `dsh-chief` 模块架构说明（开发参考）
 
+## 从问题找到实现与验证
+
+下表按任务过程列出关键入口。测试链接指向可检查的断言，实际宿主版本范围见 [README](../README.md#安装与兼容性)。运行方法见[贡献指南](../CONTRIBUTING.md)。
+
+| 问题 | 先看哪里 | 验证范围 |
+| --- | --- | --- |
+| 换对话后如何认出原任务？ | [任务线存储与会话绑定](../src/server/board/mission-store.js) | [任务线测试](../tests/verify-v300-mission-gate.mjs)检查任务状态和摘要。 |
+| 作业退出后，谁确认交付？ | [等待中心](../src/server/board/waiting-center.js)的 `reduceWaitingTimeline` 分别处理作业、交付、复核和决策。 | [回执回放](../tests/verify-v340-receipt-regressions.mjs)覆盖重试、并发作业和迟到事件。 |
+| 复核限频时会复用什么？ | [顾问复核](../src/server/core/advisor-consult.js)的 `findRecentMatchingApprove` 检查阶段、时效和阻断。传入非空任务 ID 时才筛选任务。 | [现场回归](../tests/verify-v402-field-hotfix.mjs)覆盖过期和后续阻断。匹配函数未比较交付版本，评估新版成品时还需核对调用方。 |
+| 界面什么时候提示用户处理？ | [精简模式状态](../src/client/simple/console-state.js)的 `deriveSimpleConsoleState` 汇总待审批、等待项和宿主提示。 | [界面状态回归](../tests/verify-v402-field-hotfix.mjs)含过期审批和压缩请求。 |
+| 旧版本如何继续编辑？ | [作品库](../src/server/core/result-library.js)管理快照与版本关系。 | [隔离作品库测试](../tests/verify-v400-library.mjs)覆盖分支、回滚、冲突和重新打开。 |
+
+工具执行前的静态检查从 [执行器](../src/server/chief-executor.js) 和 [安全模块](../src/server/safety/) 查起。文件系统权限、进程隔离和网络控制的职责见[安全政策](../SECURITY.md)。
+
+## 模块概览
+
 `4.0.0` 正式版（2026-12-24 发布，基于 `3.4.0` 全面重构）将前台收口为「精简模式默认全屏大屏 × 专家模式默认侧栏」双轨工作台，并完成全仓模块化拆解（<!-- auto:metrics:arch-top-metrics -->当前包含 **154 个前端 JS 模块** 与 **121 个后端 JS 模块**，**38 条** `/api/dsh-chief/*` 同源环回路由，**6 个**模型工具，**0** 外部运行时依赖<!-- /auto:metrics:arch-top-metrics -->）：
 
 - **精简模式前端层（`src/client/simple/`，20 个 JS 模块 + `types.d.ts`）**：入口在 `home.js`，由单一权威 ViewModel `deriveSimpleConsoleState`（`console-state.js`）驱动状态展示、进度与协作控件；所有动作统一走 `callChiefAction`（`src/client/api/transport.js`，零裸 `/api/` 调用）。主要模块包括 `deliverables.js`、`direct-edit.js`、`result-card.js`、`result-library.js`、`result-output.js`、`stage-inspector.js`、`stage-visuals.js`、`team.js`、`collab-controls.js`、`composer-minimal.js`、`download-fallback.js`、`host-interactions.js`、`progress.js`、`style.js` 及 `styles/{base,cards,stage,stage-extras}.js`。精简输入框优先使用浏览器内容自适应高度，本地刷新连续输入，跨组件状态变化时再通知面板；动效遵循系统减少动态效果设置。

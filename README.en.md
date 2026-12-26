@@ -2,53 +2,26 @@
 
 # DSH Chief (`dsh-chief`)
 
-**Say what you want. Get something you can use.**
+**Task coordination and delivery for DeepSeek Harness** · <!-- auto:metrics:readme-en-ver -->`v4.0.2`<!-- /auto:metrics:readme-en-ver -->
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
+[Install](#installation) · [Interfaces](#interfaces) · [Demo](https://www.bilibili.com/video/BV1q3Suz8EGg/) · [Architecture and tests](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [简体中文](README.md)
+
 <img src="assets/hero-banner.webp?v=4.0.0-xmas" alt="DSH Chief 4.0 · Say what you want. Get something you can use. A glass orca in a Santa hat and red scarf leaps out of an input bar, bringing a web page, a chart and a checklist." width="100%" />
-
-<sub>Zero intrusion in plain chats · Asks before key writes · Zero external deps · <a href="https://www.bilibili.com/video/BV1q3Suz8EGg/">4K60 Video Demo (BV1q3Suz8EGg)</a></sub>
-
-[简体中文](README.md) · **English** · [Visual Guide](https://gluztm.github.io/dsh-chief/visual-guide.html) · [One Entry](#one-entry-finished-results) · [Core Highlights](#core-highlights) · [Quick Start](#quick-start-30s) · [Working Modes](#working-modes) · [Interface](#interface-at-a-glance) · [Deep Dive](#deep-dive) · [Changelog](CHANGELOG.md)
 
 </div>
 
----
+## Why Chief
 
-## One Entry, Finished Results
+Continue a task across DeepSeek Harness (DSH) chats. The main chat executes the work, subagents take delegated tasks, and an advisor reviews the result. Simple Mode shows deliverables. Expert Mode exposes the steps behind them.
 
-DSH Chief (<!-- auto:metrics:readme-en-ver -->`v4.0.2`<!-- /auto:metrics:readme-en-ver -->) brings everything into one focused entry: **open Chief and you see one input box.** Say what you want, and Chief coordinates the main chat, an advisor and subagents behind the scenes, then hands you a result you can preview, revise and export.
-
-### You only do three things
-
-1. **Say what you want.** Type on the welcome screen, for example "Turn the H1 sales sheet into a one-page report site." There is no model picker, task line or permission tier to learn first. Sending starts a new chat automatically.
-2. **Make only the decisions that matter.** Routine steps run quietly. Chief stops to ask only for style choices, file writes or commands, and changes in cost or permissions, with clickable options that say what will be affected.
-3. **Watch progress, collect the result.** One status card shows the current stage (Plan, Build, Check, Review, Save). When the work is done, the same card becomes the result: preview it, compare versions, download it, open it in a local app, or revise it with one more sentence.
-
-Take a pagination bug. All you say is "The last page is missing. Fix it and add a test."
-
-| Stage | What you see | What happens behind the scenes |
-| :--- | :--- | :--- |
-| Received | Confirming the problem | Binds the chat, project and request |
-| Build | Reproduced the missing last page, fixing it | Moves on real test results; parallel subtasks are counted separately |
-| Decision | Needs to edit one file and run tests | Lists the file and command; you can approve, decline or add context |
-| Review | Verifying the fix | The advisor checks the actual diff, exit codes and regressions, and redoes only what failed |
-| Delivered | Fix notes and test results | Diff and verification evidence expand on demand; diagnosis-only work is marked "awaiting approval" |
-
-**Only Chief talks to you.** The main chat executes, the advisor reviews independently, and subagents handle split-off parts in parallel. Their back-and-forth, reasoning and model switches stay out of your way; you see what actually changed in the project. Switch to Expert Mode for the full detail.
-
-> **Zero intrusion, stored locally.** Task lines, project notes, global and project memory, and custom guard rules stay strictly on your machine, and host chat logs are never rewritten. Chats without Chief enabled stay strictly **0-byte, 0-UI and 0-block** isolated.
-
-## Core Highlights
-
-- **Result stage & library**: When work finishes, the status card turns into an interactive result you can preview, compare across versions, download, open in a local app (`.html` / images / docs), or revise with one more sentence. The built-in library tracks versions and multi-turn format conversions.
-- **Classic iOS wave voice**: The composer has two buttons. **Record Audio** turns speech into text in the input box, and **Voice Mode** (`Alt+V`) lets you talk to Chief directly. A 5-layer glowing wave overlay follows your theme and light or dark mode, and a corner sheet switches between DeepSeek, local OS and OpenAI-compatible speech engines at any time.
-- **Fuzzy wake word for any Chinese character**: A zero-dependency pinyin engine with **394** verified GB2312 syllable boundaries covers flat and retroflex initials, front and back nasals, `n/l/r`, `f↔h` and English near-matches, so the wake word still works when speech recognition picks a homophone. Guardrails against false triggers remain.
-- **Five themes with brand compasses**: Prism, Slate, Glass, Linen and Class, each in light and dark. Moving the mouse sends optical ripples across the background. A Christmas snow scene retires automatically after January 4, 2027.
-- **Friendly to modest hardware**: The background canvas is capped at 1.25x resolution, idle animation drops to 20 fps, quiet themes sleep at 0 fps, and frosted-glass blur radii are tighter.
-- **Three-role model settings**: Set the Main, Router and Advisor models and thinking depth in one dialog at the bottom of the composer.
-- **Sensible defaults**: Notes and memory are on out of the box. Away Mode has no call or budget limit by default; set hard caps in Expert Mode.
+| Question | How Chief handles it |
+| --- | --- |
+| Can I start a fresh chat? | A [task line](src/server/board/mission-store.js) keeps the goal and progress across chats. |
+| Did a finished job deliver anything? | The [Waiting Center](src/server/board/waiting-center.js) tracks job exit, worker delivery, review and acceptance separately. |
+| What happens after a blocked review? | The [advisor](src/server/core/advisor-consult.js) records the reason against the task. Submit evidence with the same task ID after the fix. |
+| Can I revise an earlier result? | The [library](src/server/core/result-library.js) keeps snapshots for rollback and branching. |
 
 <!-- auto:metrics:readme-en-release-top -->
 
@@ -56,9 +29,9 @@ Take a pagination bug. All you say is "The last page is missing. Fix it and add 
 
 <!-- /auto:metrics:readme-en-release-top -->
 
----
+<a id="quick-start-30s"></a>
 
-## Quick Start (30s)
+## Installation
 
 1. **Install the plugin** (search **`dsh-chief`** in the [DSH Plugin Market](https://www.dsh.so/artifact/dsh-chief/)). The commands below require the CLI installed by the desktop app. The standalone npm CLI cannot manage the desktop profile. For the web profile, replace `desktop` with `web`.
    ```bash
@@ -67,6 +40,12 @@ Take a pagination bug. All you say is "The last page is missing. Fix it and add 
 2. **Open Chief**: Reload or restart DSH and select **DSH Chief** in the top-right corner. It opens in the full-page Simple Mode. Chief only works in chats where you enable it; your other chats are unaffected.
 3. **Make your first request**: Describe the result you want on the welcome screen and send it. A new chat starts automatically. Sending makes a model request and uses tokens.
 4. **Switch when you need to**: Choose **Collab Mode** or **Away Mode** on the welcome screen. For the full engineering workbench (task lines, boards, notes, memory, guard walls and more), open **More options → Switch to Expert** in the top-right corner. Switching modes changes only the interface, never your permissions.
+
+| DeepSeek Harness (DSH) Version | Panel / Board / Vaults / Safety Gate | Named Subagent Tree (`task.dispatch` / `team.*`) | Notes |
+| :--- | :---: | :---: | :--- |
+| **`>= 0.2.2-rc.5` (incl. `0.2.3+` / `0.3.x`, tested on `0.3.0-rc.4`)** | Full support | Full support | Adapted for Cordis 4.2, 3-generation fail-closed HTTP guards, reload-safe sidebar tabs, native dialogs, read-only Monitor / Teams integration & lazy compaction summary |
+| `0.2.2-rc.2 ~ 0.2.2-rc.4` | Full support | Full support | Native subagent name resolution and `tools/pre-execute` hooks |
+| `0.2.0 ~ 0.2.2-rc.1` | Panel works | Upgrade notice | Safely restricts unsafe `team.*` calls and prompts host upgrade |
 
 <details>
 <summary>More Install Options (GitHub / Release Tarball), Guard Wall Packs & External Dispatch</summary>
@@ -86,15 +65,84 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 - **Guard Wall preset packs on demand**: Open **DIY Workshop → Community → Guard Walls** to install packs. Manage scope (`Global / Project / Paused`) or remove local rules anytime without disabling built-in mistake protection.
 - **Direct Codex dispatch**: Dispatching to local Codex CLI from the Collab tab defaults to **read-only mode** and refuses sends if an older host does not declare read-only support. Check **Allow file edits** explicitly when writes are needed, and check the run log before retrying if an outcome is unclear.
 
-| DeepSeek Harness (DSH) Version | Panel / Board / Vaults / Safety Gate | Named Subagent Tree (`task.dispatch` / `team.*`) | Notes |
-| :--- | :---: | :---: | :--- |
-| **`>= 0.2.2-rc.5` (incl. `0.2.3+` / `0.3.x`, tested on `0.3.0-rc.4`)** | Full support | Full support | Adapted for Cordis 4.2, 3-generation fail-closed HTTP guards, reload-safe sidebar tabs, native dialogs, read-only Monitor / Teams integration & lazy compaction summary |
-| `0.2.2-rc.2 ~ 0.2.2-rc.4` | Full support | Full support | Native subagent name resolution and `tools/pre-execute` hooks |
-| `0.2.0 ~ 0.2.2-rc.1` | Panel works | Upgrade notice | Safely restricts unsafe `team.*` calls and prompts host upgrade |
-
 </details>
 
----
+## Permissions, cost and data
+
+- **Permissions** · Chief is enabled per chat by default. Collab Mode asks before key writes and dispatches. Use Halt in the composer to interrupt background work.
+- **Cost** · Both execution and advisor review use model quota. Away Mode has no default call or token cap. Set limits in Expert Mode.
+- **Data** · Chief stores state under `~/.dsh/chief/` by default. Remote models receive context included in requests. Voice processing depends on the selected provider. See [security boundaries](SECURITY.md).
+
+<a id="interface-at-a-glance"></a>
+
+## Interfaces
+
+Simple Mode shows delivered files. Expert Mode shows task dependencies. Screenshots use isolated demo data and include development builds. Check release notes for version-specific behavior.
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Simple Mode active stage & deliverables (Dark Glass)" /></a><br />
+<b>Active Stage & Deliverables (Dark Glass)</b><br />
+<sub>4-stage pipeline · Live 4-node topology · One-click native open</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode task flow, board and collaboration tab" /></a><br />
+<b>Task Flow & Collaboration (Expert Mode)</b><br />
+<sub>Board · Official Teams link · Waiting center & jobs</sub>
+</td>
+</tr>
+</table>
+
+<details>
+<summary>Welcome screen, voice, themes and expert tools</summary>
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Simple Mode welcome page (Dark Prism, draggable compass, Collab/Away cards, 2 direct voice buttons)" /></a><br />
+<b>Simple Full-Page Welcome (Dark Prism)</b><br />
+<sub>Draggable compass · Collab/Away cards · Direct dictate & voice buttons · 3-role models</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/readme/v4-ios-voice-mode.webp"><img src="assets/readme/v4-ios-voice-mode.webp" width="100%" alt="v4.0 Classic iOS frosted wave voice overlay & anytime voice settings" /></a><br />
+<b>Classic iOS Frosted Wave Voice & Settings</b><br />
+<sub>5-layer silk wave overlay · Switch DeepSeek / Local OS / Cloud TTS & STT anytime</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Five themes daylight optical wave comparison" /></a><br />
+<b>Five Themes · Daylight Optical Waves</b><br />
+<sub>Prism / Slate / Glass / Linen / Class</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode project archives and Cognitive Desktop" /></a><br />
+<b>Project Vaults & 2,400T Cognitive Desktop</b><br />
+<sub>Pinned essentials in context · Zero-byte drawer pull on demand</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode memory store and user profile" /></a><br />
+<b>Memory & Profile (Expert Mode)</b><br />
+<sub>Global and project memory · Snapshots & map curation</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode guard walls and permission tiers" /></a><br />
+<b>Guard Walls & Permission Tiers</b><br />
+<sub>Pre-execute hard blocks · Locked rules & tiered approval</sub>
+</td>
+</tr>
+</table>
+
+- **Classic iOS wave voice**: The composer has two buttons. **Record Audio** turns speech into text in the input box, and **Voice Mode** (`Alt+V`) lets you talk to Chief directly. A 5-layer glowing wave overlay follows your theme and light or dark mode, and a corner sheet switches between DeepSeek, local OS and OpenAI-compatible speech engines at any time.
+- **Fuzzy wake word for any Chinese character**: A zero-dependency pinyin engine with **394** verified GB2312 syllable boundaries covers flat and retroflex initials, front and back nasals, `n/l/r`, `f↔h` and English near-matches, so the wake word still works when speech recognition picks a homophone. Guardrails against false triggers remain.
+- **Five themes with brand compasses**: Prism, Slate, Glass, Linen and Class, each in light and dark. Moving the mouse sends optical ripples across the background. A Christmas snow scene retires automatically after January 4, 2027.
+- **Friendly to modest hardware**: The background canvas is capped at 1.25x resolution, idle animation drops to 20 fps, quiet themes sleep at 0 fps, and frosted-glass blur radii are tighter.
+- **Three-role model settings**: Set the Main, Router and Advisor models and thinking depth in one dialog at the bottom of the composer.
+
+</details>
 
 ## Working Modes
 
@@ -122,70 +170,25 @@ Pick your posture from the bottom-left composer switcher. Expert Mode also lets 
 
 ---
 
-## Interface at a Glance
-
-Rendered in headless Chrome with **`dsh-chief v4.0`** using isolated demo data. Select any screenshot for the full-size image.
-
-<table>
-<tr>
-<td width="50%" align="center">
-<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Simple Mode welcome page (Dark Prism, draggable compass, Collab/Away cards, 2 direct voice buttons)" /></a><br />
-<b>Simple Full-Page Welcome (Dark Prism)</b><br />
-<sub>Draggable compass · Collab/Away cards · Direct dictate & voice buttons · 3-role models</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Simple Mode active stage & deliverables (Dark Glass)" /></a><br />
-<b>Active Stage & Deliverables (Dark Glass)</b><br />
-<sub>4-stage pipeline · Live 4-node topology · One-click native open</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-<a href="assets/readme/v4-ios-voice-mode.webp"><img src="assets/readme/v4-ios-voice-mode.webp" width="100%" alt="v4.0 Classic iOS frosted wave voice overlay & anytime voice settings" /></a><br />
-<b>Classic iOS Frosted Wave Voice & Settings</b><br />
-<sub>5-layer silk wave overlay · Switch DeepSeek / Local OS / Cloud TTS & STT anytime</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Five themes daylight optical wave comparison" /></a><br />
-<b>Five Themes · Daylight Optical Waves</b><br />
-<sub>Prism / Slate / Glass / Linen / Class</sub>
-</td>
-</tr>
-</table>
-
 <details>
-<summary>View Expert Mode full workbench (tasks, archives, memory, guard walls)</summary>
+<summary>Example workflow · fixing pagination</summary>
 
-<table>
-<tr>
-<td width="50%" align="center">
-<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode task flow, board and collaboration tab" /></a><br />
-<b>Task Flow & Collaboration (Expert Mode)</b><br />
-<sub>Board · Official Teams link · Waiting center & jobs</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode project archives and Cognitive Desktop" /></a><br />
-<b>Project Vaults & 2,400T Cognitive Desktop</b><br />
-<sub>Pinned essentials in context · Zero-byte drawer pull on demand</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode memory store and user profile" /></a><br />
-<b>Memory & Profile (Expert Mode)</b><br />
-<sub>Global and project memory · Snapshots & map curation</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode guard walls and permission tiers" /></a><br />
-<b>Guard Walls & Permission Tiers</b><br />
-<sub>Pre-execute hard blocks · Locked rules & tiered approval</sub>
-</td>
-</tr>
-</table>
+
+Take a pagination bug. All you say is "The last page is missing. Fix it and add a test."
+
+| Stage | What you see | What happens behind the scenes |
+| :--- | :--- | :--- |
+| Received | Confirming the problem | Binds the chat, project and request |
+| Build | Reproduced the missing last page, fixing it | Moves on real test results; parallel subtasks are counted separately |
+| Decision | Needs to edit one file and run tests | Lists the file and command; you can approve, decline or add context |
+| Review | Verifying the fix | The advisor checks the actual diff, exit codes and regressions, and redoes only what failed |
+| Delivered | Fix notes and test results | Diff and verification evidence expand on demand; diagnosis-only work is marked "awaiting approval" |
 
 </details>
 
----
+## Architecture and verification
+
+Trace task lines, delegation receipts, reviews and version history in the [implementation and test index](docs/ARCHITECTURE.md). See the [contribution guide](CONTRIBUTING.md) for test commands and [public contracts](docs/contracts/README.md) for extension interfaces.
 
 ## Deep Dive
 
@@ -208,13 +211,11 @@ On DSH 0.3.0, expand the activity summary to see background jobs, dependencies a
 Restoring a host session makes its mission visible again. Execution stays disabled until you enable it. Similar questions need separate answers. Sharing an answer requires matching decision keys, wording, write scopes and permissions.
 
 <details>
-<summary>FAQ & Glossary (Token Cost, Data Privacy, Instant Halt & Terms)</summary>
+<summary>Sessions, safety checks, emergency stop and glossary</summary>
 
-- **Will it spend tokens silently in the background?** No. `⏸ Off` and `🛡 Patrol` make `0` idle background LLM calls; only `🤖 Managed` runs checks continuously (unlimited by default, with optional hard caps in Expert Mode `⚙️ Settings` and a per-category ledger).
 - **Will it block paths in normal chats I never enabled?** Never. New chats start unenabled—no prompt injection, no file writes, and no pre-execute blocks unless you enable a session (or turn on global auto-enable in `⚙️ Settings`).
-- **Can AI edit files or disable my Guard Walls?** Collab Mode is the default, so key writes wait for your approval. Destructive deletes, force pushes, and `.env`/symlink probes are code-blocked whenever Safety Block is on; no model can delete locked Custom Block Rules.
+- **What do the guards cover?** When enabled, guard checks inspect known destructive commands and sensitive paths. Process isolation and file permissions depend on the host and OS. See [security policy](SECURITY.md).
 - **How do I stop it immediately?** Click the red `⏹ Halt` button on the composer bar to abort all background drivers right away, or switch to `⏸ Off`.
-- **Where is data stored? Any telemetry?** Everything stays locally under `~/.dsh/chief/` with `0` external dependencies and `0` telemetry. Suspected keys are scrubbed to `[REDACTED]` before storage.
 - **Do I need to write regex or code?** No. Simple Mode is built for this: describe what you want in plain words, then preview, point-and-revise and download on the result card.
 
 | Term | Plain Explanation |
@@ -229,7 +230,7 @@ Restoring a host session makes its mission visible again. Execution stays disabl
 </details>
 
 <details>
-<summary>Modular Architecture, 6 Model Tools & Local Security Guarantees (v4.0)</summary>
+<summary>Modular Architecture, 6 Model Tools & Local Security Controls (v4.0)</summary>
 
 <!-- auto:metrics:readme-en-arch-summary -->
 
@@ -247,7 +248,7 @@ Chief and Router can ask Advisor for an independent review and return a single r
 
 Include the delegated `taskId` when requesting a review. A blocking verdict prevents `report_task` from completing that task. After a fix, submit the same `taskId` with `intent="before_done"` and verification `evidence`. Only explicit Advisor approval clears the hold. Chief weighs ordinary suggestions. An unscoped final review does not freeze unrelated tasks.
 
-The composer starts on one line in all five themes. Buttons move closer together in narrow panels. Use Router for coordination and Advisor for a second opinion. Advisor can ask one factual question with its advice. The lead receives it on the next active step, with at most one reminder before expiry. It never wakes an idle lead. Reply through the original channel with the inquiry ID. `chief_board` replies, support requests and task reports are also available.
+Use Router for coordination and Advisor for a second opinion. Advisor can ask one factual question with its advice. The lead receives it on the next active step, with at most one reminder before expiry. It never wakes an idle lead. Reply through the original channel with the inquiry ID. `chief_board` replies, support requests and task reports are also available.
 
 | Tool Name | Purpose | Common actions or modes |
 | :--- | :--- | :--- |

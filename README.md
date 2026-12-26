@@ -2,53 +2,26 @@
 
 # DSH 参谋长 (`dsh-chief`)
 
-**说出想要的结果，拿到能用的成品。**
+**DeepSeek Harness 的任务协作与交付插件** · <!-- auto:metrics:readme-zh-ver -->`v4.0.2`<!-- /auto:metrics:readme-zh-ver -->
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/zh/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
+[安装与兼容性](#安装与兼容性) · [双模式](#双模式) · [实机演示](https://www.bilibili.com/video/BV1q3Suz8EGg/) · [架构与验证](docs/ARCHITECTURE.md) · [安全边界](SECURITY.md) · [English](README.en.md)
+
 <img src="assets/hero-banner.webp?v=4.0.0-xmas" alt="DSH Chief 4.0 · 说出想要的结果，拿到能用的成品。戴圣诞帽和红围巾的琉璃虎鲸从输入框跃出，带出网页、图表和清单三张成品卡。" width="100%" />
-
-<sub>普通对话零介入 · 关键写操作先问你 · 0 外部依赖 · <a href="https://www.bilibili.com/video/BV1q3Suz8EGg/">B 站 4K60 实机演示 (BV1q3Suz8EGg)</a></sub>
-
-**简体中文** · [English](README.en.md) · [互动全景图解](https://gluztm.github.io/dsh-chief/visual-guide.html) · [一个入口](#一个入口交付成品) · [核心亮点](#核心亮点) · [30 秒上手](#30-秒上手) · [工作方式](#选择工作方式) · [界面一览](#核心界面一览) · [深入了解](#深入了解) · [更新日志](CHANGELOG.md)
 
 </div>
 
----
+## 为什么用 Chief
 
-## 一个入口，交付成品
+在 DeepSeek Harness（DSH）里换一个对话，仍能接着同一条任务线推进。主对话负责执行，子代理按需分工，顾问独立复核。精简模式直接查看成品，专家模式可以追踪每次委派和复核。
 
-DSH 参谋长（<!-- auto:metrics:readme-zh-ver -->`v4.0.2`<!-- /auto:metrics:readme-zh-ver -->）把前台收成极简入口：**打开后只看到参谋长和一个输入框。** 你说想要什么，它在后台调度主对话、顾问和子代理，把结果做成能预览、能修改、能导出的成品交给你。
-
-### 你只做三件事
-
-1. **说出想要的结果。** 在欢迎页直接输入，比如「把上半年销售表做成一页汇报网页」。不用先选模型、建任务线或学权限等级，发送后自动新建对话开工。
-2. **只做必要的决定。** 普通步骤静默推进。遇到风格取舍、要写文件或跑命令、费用或权限有变化时，参谋长才停下来，用可点击的选项问你，并写清会影响什么。
-3. **看进度，拿成品。** 一张状态卡显示当前阶段（规划、制作、核验、复核、交付）。做完后这张卡原地变成成品：可以预览、对比版本、下载、用本机应用打开，或者再说一句话继续改。
-
-以修一个分页 bug 为例，你只需要说「最后一页少了，帮我修好并补上测试」：
-
-| 阶段 | 你看到的 | 后台在做的 |
-| :--- | :--- | :--- |
-| 收到 | 正在确认问题 | 绑定对话、项目和这次需求 |
-| 制作 | 已复现最后一页遗漏，正在修复 | 按真实的测试结果推进，并行的子任务各自计数 |
-| 需要决定 | 需要修改一个文件并运行测试 | 列出文件和命令，你可以确认、拒绝或补充说明 |
-| 复核 | 正在验证修复 | 顾问对照实际改动、退出码和回归结果，只重做没通过的部分 |
-| 交付 | 修复记录和测试结果 | 差异和核验凭据可以展开查看；只做了诊断时会写明「待授权」 |
-
-**界面上只有一个参谋长。** 主对话负责执行，顾问独立复核，子代理并行处理拆出来的部分。它们之间的来回沟通、推理过程和模型切换不会刷屏，你看到的是项目里实际发生的变化。想看全部细节，切到专家模式。
-
-> **零侵入、留在本机**：所有任务线、工程档案、全局与项目记忆、自定义拦截规则仅存于本机，绝不改写宿主的聊天记录。没启用参谋长的普通对话严格保持 **0 字节、0 界面、0 拦截**。
-
-## 核心亮点
-
-- **成品舞台与作品库**：任务完成后状态卡原地变成可操作的成品，支持预览、版本对比、下载导出、用本机应用打开（`.html` / 图片 / 文档）以及点选继续修改；内置作品库管理版本历史与多轮格式转换。
-- **经典 iOS 声波语音**：输入框底部分成两个按钮，「录制音频」把语音转成文字填进输入框，「语音模式」（`Alt+V`）直接和参谋长说话。5 层发光声波浮层跟随主题和明暗变色，右上角随时切换 DeepSeek / 本机系统 / OpenAI 兼容的语音合成与识别。
-- **全字库模糊音唤醒**：零依赖的拼音引擎内置 GB2312 一级字库 **394** 条音节边界，覆盖平翘舌、前后鼻音、`n/l/r`、`f↔h` 和英文近音，喊名字被识别成同音字也能唤醒，同时保留防误触护栏。
-- **五套主题与厂牌罗盘**：星夜幻想、精密蓝图、晨雾琉璃、温润纸感、经典纯粹，各有明暗两版；鼠标划过会激起光学波纹。另有圣诞限定雪景，2027 年 1 月 4 日后自动收起。
-- **低配电脑友好**：背景画布分辨率上限 1.25 倍，闲时动效降到 20fps，安静时进入 0fps 休眠，毛玻璃模糊半径也收紧了。
-- **三角色模型配置**：在输入框底部的一个弹窗里设置「主对话 · 路由 · 顾问」三个模型和思考深度。
-- **省心默认值**：档案与记忆开箱全开；离桌托管默认不限次数与额度，专家模式可以设硬上限。
+| 工作中的问题 | Chief 如何处理 |
+| --- | --- |
+| 对话太长，换窗口后如何接续？ | [任务线](src/server/board/mission-store.js)保存目标和进度，新对话可以接回原任务。 |
+| 后台作业退出，算交付了吗？ | [等待中心](src/server/board/waiting-center.js)分开记录作业退出、执行者交付、复核和采纳。 |
+| 复核发现问题，怎么跟进？ | [顾问](src/server/core/advisor-consult.js)按任务记录阻断理由，修复后带上同一任务 ID 和证据再审。 |
+| 想从旧版成品继续改？ | [作品库](src/server/core/result-library.js)保留版本快照，支持回滚和从历史版本分支。 |
 
 <!-- auto:metrics:readme-zh-release-top -->
 
@@ -56,9 +29,9 @@ DSH 参谋长（<!-- auto:metrics:readme-zh-ver -->`v4.0.2`<!-- /auto:metrics:re
 
 <!-- /auto:metrics:readme-zh-release-top -->
 
----
+<a id="30-秒上手"></a>
 
-## 30 秒上手
+## 安装与兼容性
 
 1. **安装插件**（在 [DSH 插件市场](https://www.dsh.so/zh/artifact/dsh-chief/) 搜 **`dsh-chief`** 一键安装）。以下命令适用于桌面版自带的 CLI。通过 npm 安装的独立 CLI 不能管理桌面配置，网页版可将 `desktop` 换成 `web`。
    ```bash
@@ -67,6 +40,12 @@ DSH 参谋长（<!-- auto:metrics:readme-zh-ver -->`v4.0.2`<!-- /auto:metrics:re
 2. **打开参谋长**：刷新或重启 DSH，点右上角「DSH 参谋长」，默认进入精简大屏。参谋长只在你启用的对话里工作，其他普通对话不受影响。
 3. **说出第一个需求**：在欢迎页写下想要的结果并发送，会自动新建对话开工。发送会发起模型请求，产生用量。
 4. **按需切换**：欢迎页可以在「人机协作」和「离桌托管」之间选；需要完整工程工作台（任务线、看板、档案、记忆、安全墙等）时，点右上角「更多选项 → 切换到专家模式」。切换模式只改变界面，不会扩大权限。
+
+| DeepSeek Harness (DSH) 版本 | 面板 / 看板 / 档案 / 拦截 | 命名子代理树 (`task.dispatch` / `team.*`) | 说明 |
+| :--- | :---: | :---: | :--- |
+| **`>= 0.2.2-rc.5`（含 `0.2.3+` / `0.3.x`，已实测 `0.3.0-rc.4`）** | 完整可用 | 完整可用 | 已适配 Cordis 4.2、三代 fail-closed HTTP 鉴权、侧栏热重载防重挂载、原生确认弹窗、Monitor / 官方编队只读协同与 `0.3.x` 压缩摘要按需拉取 |
+| `0.2.2-rc.2 ~ 0.2.2-rc.4` | 完整可用 | 完整可用 | 原生支持子代理名称解析与 `tools/pre-execute` 拦截 |
+| `0.2.0 ~ 0.2.2-rc.1` | 正常挂载 | 提示升级 | 自动限缩高风险子代理派发并提示升级宿主 |
 
 <details>
 <summary>更多安装方式（GitHub / 离线包）、拦截预设与外部派单说明</summary>
@@ -86,12 +65,6 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 - **按需安装拦截墙预设包**：前往 **「DIY 工坊 → 社区 → 拦截墙」** 挑选安装；安装后在工坊或安全边界页的「已安装预设包」即可切换 `全局 / 仅本工程 / 已暂停` 或移除（删除仅移除本地规则，不会关闭内置防误操作检查）。
 - **协同直连 Codex 派单**：面板直接给 Codex 派单默认采用**本机只读模式**，旧后台未声明只读能力时会直接拒发；确需改文件时需手动勾选「允许修改文件」。结果不明时请先查运行记录，避免重复派发。
 
-| DeepSeek Harness (DSH) 版本 | 面板 / 看板 / 档案 / 拦截 | 命名子代理树 (`task.dispatch` / `team.*`) | 说明 |
-| :--- | :---: | :---: | :--- |
-| **`>= 0.2.2-rc.5`（含 `0.2.3+` / `0.3.x`，已实测 `0.3.0-rc.4`）** | 完整可用 | 完整可用 | 已适配 Cordis 4.2、三代 fail-closed HTTP 鉴权、侧栏热重载防重挂载、原生确认弹窗、Monitor / 官方编队只读协同与 `0.3.x` 压缩摘要按需拉取 |
-| `0.2.2-rc.2 ~ 0.2.2-rc.4` | 完整可用 | 完整可用 | 原生支持子代理名称解析与 `tools/pre-execute` 拦截 |
-| `0.2.0 ~ 0.2.2-rc.1` | 正常挂载 | 提示升级 | 自动限缩高风险子代理派发并提示升级宿主 |
-
 **子代理模型选择**
 
 新建子代理时，`chief_board` 的 `task.dispatch` 优先使用本次传入的 `modelRef`，其次使用任务上保存的 `modelRef`，最后读取 DSH 的默认子代理模型。格式为 `provider/model`，例如 `worker/org/model-b`。`provider` 参数仍只表示启动方式 `spawn` 或 `fork`。
@@ -100,7 +73,82 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 </details>
 
----
+## 权限、费用与数据
+
+- **权限** · 默认按会话启用。人机协作会在关键写操作和派单前请求确认。输入栏的「急停」可中断后台动作。
+- **费用** · 主对话和顾问复核都会消耗模型额度。离桌托管默认不限次数和额度，可在专家模式设置上限。
+- **数据** · 默认状态目录为 `~/.dsh/chief/`。使用远程模型时，请求中的上下文会发送给对应服务。语音数据的处理位置取决于所选服务。详见[安全边界](SECURITY.md)。
+
+<a id="核心界面一览"></a>
+
+## 双模式
+
+下图分别展示精简模式的成品交付和专家模式的任务追踪。截图使用隔离演示数据，部分来自开发版，具体功能以对应发布版本为准。
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式工作舞台与成品交付卡（晨雾琉璃）" /></a><br />
+<b>精简工作台与成品交付（晨雾琉璃 · 暗色）</b><br />
+<sub>四阶段流水线 · 四节点协同拓扑 · 成品一键直开</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式任务流、看板与协同页" /></a><br />
+<b>任务流与协同页（专家模式）</b><br />
+<sub>任务看板 · 编队联动 · 等待中心与后台作业</sub>
+</td>
+</tr>
+</table>
+
+<details>
+<summary>欢迎页、语音、主题与专家工具</summary>
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式大屏欢迎页（暗色星夜幻想 + 可拖动罗盘 + 双模式卡片 + 双直达语音键）" /></a><br />
+<b>精简大屏欢迎页（星夜幻想 · 暗色）</b><br />
+<sub>可拖动指南针 · 人机协作/离桌托管 · 双直达语音键 · 三角色模型</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/readme/v4-ios-voice-mode.webp"><img src="assets/readme/v4-ios-voice-mode.webp" width="100%" alt="v4.0 经典 iOS 模糊声波语音浮层与随时语音设置" /></a><br />
+<b>经典 iOS 模糊声波浮层 & 随时语音设置</b><br />
+<sub>五层发光丝绸声波 · DeepSeek / 本机 / 云端 TTS 与 STT 随时切换</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 五套主题日间模式光学波纹对照" /></a><br />
+<b>五套主题日间模式光学波纹对照</b><br />
+<sub>星夜幻想 / 精密蓝图 / 晨雾琉璃 / 温润纸感 / 经典纯粹</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式工程档案柜与认知桌面" /></a><br />
+<b>工程档案柜与 2,400T 认知桌面</b><br />
+<sub>桌面常驻核心 · 抽屉零字节按需拉取</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式记忆库与用户画像" /></a><br />
+<b>记忆库与画像（专家模式）</b><br />
+<sub>全局与项目记忆 · 历史快照与星图整理</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式安全拦截墙与权限分级" /></a><br />
+<b>安全拦截墙与权限分级</b><br />
+<sub>工具执行前硬拦截 · 规则锁定与分级授权</sub>
+</td>
+</tr>
+</table>
+
+- **经典 iOS 声波语音**：输入框底部分成两个按钮，「录制音频」把语音转成文字填进输入框，「语音模式」（`Alt+V`）直接和参谋长说话。5 层发光声波浮层跟随主题和明暗变色，右上角随时切换 DeepSeek / 本机系统 / OpenAI 兼容的语音合成与识别。
+- **全字库模糊音唤醒**：零依赖的拼音引擎内置 GB2312 一级字库 **394** 条音节边界，覆盖平翘舌、前后鼻音、`n/l/r`、`f↔h` 和英文近音，喊名字被识别成同音字也能唤醒，同时保留防误触护栏。
+- **五套主题与厂牌罗盘**：星夜幻想、精密蓝图、晨雾琉璃、温润纸感、经典纯粹，各有明暗两版；鼠标划过会激起光学波纹。另有圣诞限定雪景，2027 年 1 月 4 日后自动收起。
+- **低配电脑友好**：背景画布分辨率上限 1.25 倍，闲时动效降到 20fps，安静时进入 0fps 休眠，毛玻璃模糊半径也收紧了。
+- **三角色模型配置**：在输入框底部的一个弹窗里设置「主对话 · 路由 · 顾问」三个模型和思考深度。
+
+</details>
 
 ## 选择工作方式
 
@@ -136,70 +184,25 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 ---
 
-## 核心界面一览
-
-以下是 **`dsh-chief v4.0`** 的无头 Chrome 实机渲染预览（使用隔离演示数据）。点击图片可查看原图。
-
-<table>
-<tr>
-<td width="50%" align="center">
-<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式大屏欢迎页（暗色星夜幻想 + 可拖动罗盘 + 双模式卡片 + 双直达语音键）" /></a><br />
-<b>精简大屏欢迎页（星夜幻想 · 暗色）</b><br />
-<sub>可拖动指南针 · 人机协作/离桌托管 · 双直达语音键 · 三角色模型</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式工作舞台与成品交付卡（晨雾琉璃）" /></a><br />
-<b>精简工作台与成品交付（晨雾琉璃 · 暗色）</b><br />
-<sub>四阶段流水线 · 四节点协同拓扑 · 成品一键直开</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-<a href="assets/readme/v4-ios-voice-mode.webp"><img src="assets/readme/v4-ios-voice-mode.webp" width="100%" alt="v4.0 经典 iOS 模糊声波语音浮层与随时语音设置" /></a><br />
-<b>经典 iOS 模糊声波浮层 & 随时语音设置</b><br />
-<sub>五层发光丝绸声波 · DeepSeek / 本机 / 云端 TTS 与 STT 随时切换</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 五套主题日间模式光学波纹对照" /></a><br />
-<b>五套主题日间模式光学波纹对照</b><br />
-<sub>星夜幻想 / 精密蓝图 / 晨雾琉璃 / 温润纸感 / 经典纯粹</sub>
-</td>
-</tr>
-</table>
-
 <details>
-<summary>展开查看专家模式完整工作台（任务流、档案柜、记忆、安全边界）</summary>
+<summary>流程示例 · 修复分页问题</summary>
 
-<table>
-<tr>
-<td width="50%" align="center">
-<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式任务流、看板与协同页" /></a><br />
-<b>任务流与协同页（专家模式）</b><br />
-<sub>任务看板 · 编队联动 · 等待中心与后台作业</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式工程档案柜与认知桌面" /></a><br />
-<b>工程档案柜与 2,400T 认知桌面</b><br />
-<sub>桌面常驻核心 · 抽屉零字节按需拉取</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式记忆库与用户画像" /></a><br />
-<b>记忆库与画像（专家模式）</b><br />
-<sub>全局与项目记忆 · 历史快照与星图整理</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式安全拦截墙与权限分级" /></a><br />
-<b>安全拦截墙与权限分级</b><br />
-<sub>工具执行前硬拦截 · 规则锁定与分级授权</sub>
-</td>
-</tr>
-</table>
+
+以修一个分页 bug 为例，你只需要说「最后一页少了，帮我修好并补上测试」：
+
+| 阶段 | 你看到的 | 后台在做的 |
+| :--- | :--- | :--- |
+| 收到 | 正在确认问题 | 绑定对话、项目和这次需求 |
+| 制作 | 已复现最后一页遗漏，正在修复 | 按真实的测试结果推进，并行的子任务各自计数 |
+| 需要决定 | 需要修改一个文件并运行测试 | 列出文件和命令，你可以确认、拒绝或补充说明 |
+| 复核 | 正在验证修复 | 顾问对照实际改动、退出码和回归结果，只重做没通过的部分 |
+| 交付 | 修复记录和测试结果 | 差异和核验凭据可以展开查看；只做了诊断时会写明「待授权」 |
 
 </details>
 
----
+## 架构与验证
+
+从[实现与测试索引](docs/ARCHITECTURE.md)追踪任务线、委派回执、顾问复核与作品版本。复现步骤见[贡献指南](CONTRIBUTING.md)。[扩展契约](docs/contracts/README.md)说明插件与外部适配器的接口。
 
 ## 深入了解
 
@@ -222,13 +225,11 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 宿主明确恢复会话后，任务线可重新显示。执行仍保持停用，请按需要手动启用。相似问题需分别答复，只有决策键、原文、写入范围和权限等条件一致时才共享答复。
 
 <details>
-<summary>常见问题与名词速查（会不会乱花钱？数据存哪？怎么急停？）</summary>
+<summary>会话、安全拦截、急停与术语</summary>
 
-- **会不会偷偷花钱？** 不会。`⏸ 关停` 与 `🛡 巡检` 空闲时 `0` 后台模型调用；只有 `🤖 托管` 会主动巡检整理，默认不限次数与额度，可在专家模式 `⚙️ 设置` 中按需配置硬熔断上限并分项查看账本。
 - **不想普通聊天也挂着安全拦截怎么办？** 新对话默认**未启用**，不注提示词也不拦截；需要全自动保护可去 `⚙️ 设置` 开启「新会话默认自动启用」。
-- **会不会乱改文件或被 AI 绕过规矩？** 默认「人机协作」，关键写操作先问你；删盘、强推、`git reset --hard` 与 `.env`/私钥符号链接在已启用会话由程序硬拦截，任何模型均无法私自删除你锁定的拦截规则。
+- **哪些操作会被拦截？** 启用安全拦截后，程序检查已知危险命令和敏感路径。宿主与操作系统负责进程和文件权限隔离，详见[安全政策](SECURITY.md)。
 - **怎么立刻叫停？** 点输入栏最右侧红色 `⏹ 急停` 按钮立即打断全部后台动作；切回 `⏸ 关停` 即完全静默。
-- **数据存哪？会上传吗？** 全部状态、档案与审计日志仅存于本机 `~/.dsh/chief/`，0 外部 npm 依赖、0 遥测；疑似密钥写入前自动替换为 `[REDACTED]`。
 - **不写代码也能用吗？** 可以。精简模式就是为此设计的：用大白话说需求，在成品卡上预览、点选修改、下载。
 
 | 术语 | 一句话大白话 |
@@ -261,7 +262,7 @@ Chief 和 Router 可以直接请 Advisor 复核，再把综合结论交给主对
 
 委派任务复核时请带 `taskId`。严重问题会阻止该任务通过 `report_task` 报告完成。修复后用相同的 `taskId`、`intent="before_done"` 和 `evidence` 提交验证结果，Advisor 明确通过后解除阻断。普通建议由 Chief 综合判断。未指定任务的终检只约束会话级复核，不会冻结其他任务。
 
-底部输入条在五种主题下默认单行显示，窄栏会收紧按钮间距。协调任务用 Router，复核方案用 Advisor。顾问缺少关键事实时可随建议附一条核查问题。主对话下次工作时才会收到，空闲时不会被唤醒。每条最多提醒一次，超时后关闭。答复时请使用原通道并带上问询 ID。`chief_board` 的问询答复以及顾问的支持、报结入口同样可用。
+协调任务用 Router，复核方案用 Advisor。顾问缺少关键事实时可随建议附一条核查问题。主对话下次工作时才会收到，空闲时不会被唤醒。每条最多提醒一次，超时后关闭。答复时请使用原通道并带上问询 ID。`chief_board` 的问询答复以及顾问的支持、报结入口同样可用。
 
 | 注册工具 | 用途 | 常用动作或模式 |
 | :--- | :--- | :--- |

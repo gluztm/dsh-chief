@@ -30,6 +30,12 @@ npm run test:ci
 
 <!-- /auto:metrics:contrib-ci-block -->
 
+### 文档与专项验证
+
+仅改文档时先运行 `npm run check:docs`。保留 `auto:metrics` 标记，运行 `npm run sync:docs` 后用 `git diff` 检查生成内容。在 GitHub 预览中复查中英文目录、表格、折叠区和截图。
+
+按[架构索引](docs/ARCHITECTURE.md)选择专项脚本，例如 `node tests/verify-v400-library.mjs`。测试脚本可能写入用户状态，建议使用隔离的测试用户目录。报告结果时区分源码文本检查、模拟事件回放和真实宿主操作。实机记录应包含 DSH 和插件版本、平台与操作步骤。
+
 ## 开发约束
 
 1. **普通对话零介入**：未启用助手的会话绝不注入提示词、不写盘、不拦截。
