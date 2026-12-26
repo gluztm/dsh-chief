@@ -6,10 +6,87 @@
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
-[Install](#installation) · [Interfaces](#interfaces) · [Demo](https://www.bilibili.com/video/BV1q3Suz8EGg/) · [Architecture and tests](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [简体中文](README.md)
+[Install](#installation) · [Architecture and tests](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [简体中文](README.md)
 
-<img src="assets/hero-banner.webp?v=4.0.0-xmas" alt="DSH Chief 4.0 · Say what you want. Get something you can use. A glass orca in a Santa hat and red scarf leaps out of an input bar, bringing a web page, a chart and a checklist." width="100%" />
+<a href="https://www.bilibili.com/video/BV1q3Suz8EGg/" title="▶ Watch the 4K60 demo · Bilibili"><img src="assets/hero-banner.webp?v=4.0.0-xmas" alt="DSH Chief 4.0 · Say what you want. Get something you can use. A glass orca in a Santa hat and red scarf leaps out of an input bar, bringing a web page, a chart and a checklist." width="76%" /></a>
 
+**[▶ Watch the 4K60 demo · Bilibili](https://www.bilibili.com/video/BV1q3Suz8EGg/)**　·　[Interactive guide](https://gluztm.github.io/dsh-chief/visual-guide.html)
+
+</div>
+
+<a id="interface-at-a-glance"></a>
+
+## Interfaces
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/screenshots/02-v4-simple-stage-deliverables.png"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Simple Mode active stage & deliverables (Dark Glass)" /></a><br />
+<b>Simple · Open delivered files</b>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode task flow, board and collaboration tab" /></a><br />
+<b>Expert · Trace delegated tasks</b>
+</td>
+</tr>
+</table>
+
+<sub>Click either screenshot to enlarge. Examples use demo data and include development builds.</sub>
+
+<details>
+<summary>Welcome screen, voice, themes and expert tools</summary>
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Simple Mode welcome page (Dark Prism, draggable compass, Collab/Away cards, 2 direct voice buttons)" /></a><br />
+<b>Simple Full-Page Welcome (Dark Prism)</b><br />
+<sub>Draggable compass · Collab/Away cards · Direct dictate & voice buttons · 3-role models</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/readme/v4-ios-voice-mode.webp"><img src="assets/readme/v4-ios-voice-mode.webp" width="100%" alt="v4.0 Classic iOS frosted wave voice overlay & anytime voice settings" /></a><br />
+<b>Classic iOS Frosted Wave Voice & Settings</b><br />
+<sub>5-layer silk wave overlay · Switch DeepSeek / Local OS / Cloud TTS & STT anytime</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Five themes daylight optical wave comparison" /></a><br />
+<b>Five Themes · Daylight Optical Waves</b><br />
+<sub>Prism / Slate / Glass / Linen / Class</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode project archives and Cognitive Desktop" /></a><br />
+<b>Project Vaults & 2,400T Cognitive Desktop</b><br />
+<sub>Pinned essentials in context · Zero-byte drawer pull on demand</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode memory store and user profile" /></a><br />
+<b>Memory & Profile (Expert Mode)</b><br />
+<sub>Global and project memory · Snapshots & map curation</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode guard walls and permission tiers" /></a><br />
+<b>Guard Walls & Permission Tiers</b><br />
+<sub>Pre-execute hard blocks · Locked rules & tiered approval</sub>
+</td>
+</tr>
+</table>
+
+- **Classic iOS wave voice**: The composer has two buttons. **Record Audio** turns speech into text in the input box, and **Voice Mode** (`Alt+V`) lets you talk to Chief directly. A 5-layer glowing wave overlay follows your theme and light or dark mode, and a corner sheet switches between DeepSeek, local OS and OpenAI-compatible speech engines at any time.
+- **Fuzzy wake word for any Chinese character**: A zero-dependency pinyin engine with **394** verified GB2312 syllable boundaries covers flat and retroflex initials, front and back nasals, `n/l/r`, `f↔h` and English near-matches, so the wake word still works when speech recognition picks a homophone. Guardrails against false triggers remain.
+- **Five themes with brand compasses**: Prism, Slate, Glass, Linen and Class, each in light and dark. Moving the mouse sends optical ripples across the background. A Christmas snow scene retires automatically after January 4, 2027.
+- **Friendly to modest hardware**: The background canvas is capped at 1.25x resolution, idle animation drops to 20 fps, quiet themes sleep at 0 fps, and frosted-glass blur radii are tighter.
+- **Three-role model settings**: Set the Main, Router and Advisor models and thinking depth in one dialog at the bottom of the composer.
+
+</details>
+
+From sidebar to dual interfaces · [Five generations of Chief](docs/EVOLUTION.en.md)
+
+<div align="center">
+  <!-- auto:metrics:readme-en-evo-gif --><img src="assets/evolution-roadmap-en.gif?v=4.0.2" alt="dsh-chief v1.0 to v4.0 five-era architecture evolution animation" width="92%" /><!-- /auto:metrics:readme-en-evo-gif -->
 </div>
 
 ## Why Chief
@@ -73,77 +150,6 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 - **Cost** · Both execution and advisor review use model quota. Away Mode has no default call or token cap. Set limits in Expert Mode.
 - **Data** · Chief stores state under `~/.dsh/chief/` by default. Remote models receive context included in requests. Voice processing depends on the selected provider. See [security boundaries](SECURITY.md).
 
-<a id="interface-at-a-glance"></a>
-
-## Interfaces
-
-Simple Mode shows delivered files. Expert Mode shows task dependencies. Screenshots use isolated demo data and include development builds. Check release notes for version-specific behavior.
-
-<table>
-<tr>
-<td width="50%" align="center">
-<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Simple Mode active stage & deliverables (Dark Glass)" /></a><br />
-<b>Active Stage & Deliverables (Dark Glass)</b><br />
-<sub>4-stage pipeline · Live 4-node topology · One-click native open</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode task flow, board and collaboration tab" /></a><br />
-<b>Task Flow & Collaboration (Expert Mode)</b><br />
-<sub>Board · Official Teams link · Waiting center & jobs</sub>
-</td>
-</tr>
-</table>
-
-<details>
-<summary>Welcome screen, voice, themes and expert tools</summary>
-
-<table>
-<tr>
-<td width="50%" align="center">
-<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Simple Mode welcome page (Dark Prism, draggable compass, Collab/Away cards, 2 direct voice buttons)" /></a><br />
-<b>Simple Full-Page Welcome (Dark Prism)</b><br />
-<sub>Draggable compass · Collab/Away cards · Direct dictate & voice buttons · 3-role models</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/readme/v4-ios-voice-mode.webp"><img src="assets/readme/v4-ios-voice-mode.webp" width="100%" alt="v4.0 Classic iOS frosted wave voice overlay & anytime voice settings" /></a><br />
-<b>Classic iOS Frosted Wave Voice & Settings</b><br />
-<sub>5-layer silk wave overlay · Switch DeepSeek / Local OS / Cloud TTS & STT anytime</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 Five themes daylight optical wave comparison" /></a><br />
-<b>Five Themes · Daylight Optical Waves</b><br />
-<sub>Prism / Slate / Glass / Linen / Class</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode project archives and Cognitive Desktop" /></a><br />
-<b>Project Vaults & 2,400T Cognitive Desktop</b><br />
-<sub>Pinned essentials in context · Zero-byte drawer pull on demand</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode memory store and user profile" /></a><br />
-<b>Memory & Profile (Expert Mode)</b><br />
-<sub>Global and project memory · Snapshots & map curation</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 Expert Mode guard walls and permission tiers" /></a><br />
-<b>Guard Walls & Permission Tiers</b><br />
-<sub>Pre-execute hard blocks · Locked rules & tiered approval</sub>
-</td>
-</tr>
-</table>
-
-- **Classic iOS wave voice**: The composer has two buttons. **Record Audio** turns speech into text in the input box, and **Voice Mode** (`Alt+V`) lets you talk to Chief directly. A 5-layer glowing wave overlay follows your theme and light or dark mode, and a corner sheet switches between DeepSeek, local OS and OpenAI-compatible speech engines at any time.
-- **Fuzzy wake word for any Chinese character**: A zero-dependency pinyin engine with **394** verified GB2312 syllable boundaries covers flat and retroflex initials, front and back nasals, `n/l/r`, `f↔h` and English near-matches, so the wake word still works when speech recognition picks a homophone. Guardrails against false triggers remain.
-- **Five themes with brand compasses**: Prism, Slate, Glass, Linen and Class, each in light and dark. Moving the mouse sends optical ripples across the background. A Christmas snow scene retires automatically after January 4, 2027.
-- **Friendly to modest hardware**: The background canvas is capped at 1.25x resolution, idle animation drops to 20 fps, quiet themes sleep at 0 fps, and frosted-glass blur radii are tighter.
-- **Three-role model settings**: Set the Main, Router and Advisor models and thinking depth in one dialog at the bottom of the composer.
-
-</details>
-
 ## Working Modes
 
 The welcome screen and composer offer two ways to work. Switch between them at any time:
@@ -195,14 +201,6 @@ Trace task lines, delegation receipts, reviews and version history in the [imple
 ### Simple and Expert Modes
 
 Simple Mode opens full page and is built for asking and receiving results. Expert Mode opens in the sidebar and includes the full engineering workbench: task line handoff, boards and task flow, project notes with a `2,400T` Cognitive Desktop, global and project memory (map & Dream Roam), collaboration and the waiting center, guard walls, the DIY workshop and 6-channel mobile alerts. Both modes read and write the same data, so you can switch back and forth freely.
-
-### Evolution at a Glance (`v1.0` → `v4.0`)
-
-<div align="center">
-  <!-- auto:metrics:readme-en-evo-gif --><img src="assets/evolution-roadmap-en.gif?v=4.0.2" alt="dsh-chief v1.0 to v4.0 five-era architecture evolution animation" width="92%" /><!-- /auto:metrics:readme-en-evo-gif -->
-</div>
-
-See [Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md) and the [Interactive Visual Guide (Live)](https://gluztm.github.io/dsh-chief/visual-guide.html) for the full timeline and engineering trade-offs.
 
 ### Collaboration · Official Agent Teams (DSH 0.3.x)
 

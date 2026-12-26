@@ -6,10 +6,87 @@
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/zh/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
-[安装与兼容性](#安装与兼容性) · [双模式](#双模式) · [实机演示](https://www.bilibili.com/video/BV1q3Suz8EGg/) · [架构与验证](docs/ARCHITECTURE.md) · [安全边界](SECURITY.md) · [English](README.en.md)
+[安装与兼容性](#安装与兼容性) · [架构与验证](docs/ARCHITECTURE.md) · [安全边界](SECURITY.md) · [English](README.en.md)
 
-<img src="assets/hero-banner.webp?v=4.0.0-xmas" alt="DSH Chief 4.0 · 说出想要的结果，拿到能用的成品。戴圣诞帽和红围巾的琉璃虎鲸从输入框跃出，带出网页、图表和清单三张成品卡。" width="100%" />
+<a href="https://www.bilibili.com/video/BV1q3Suz8EGg/" title="▶ 观看 4K60 实机演示 · B 站"><img src="assets/hero-banner.webp?v=4.0.0-xmas" alt="DSH Chief 4.0 · 说出想要的结果，拿到能用的成品。戴圣诞帽和红围巾的琉璃虎鲸从输入框跃出，带出网页、图表和清单三张成品卡。" width="76%" /></a>
 
+**[▶ 观看 4K60 实机演示 · B 站](https://www.bilibili.com/video/BV1q3Suz8EGg/)**　·　[互动全景图解](https://gluztm.github.io/dsh-chief/visual-guide.html)
+
+</div>
+
+<a id="核心界面一览"></a>
+
+## 双模式
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/screenshots/02-v4-simple-stage-deliverables.png"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式工作舞台与成品交付卡（晨雾琉璃）" /></a><br />
+<b>精简模式 · 查看交付的网页和文档</b>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式任务流、看板与协同页" /></a><br />
+<b>专家模式 · 追踪任务和代理分工</b>
+</td>
+</tr>
+</table>
+
+<sub>点击截图查看大图。图中使用演示数据，部分界面来自开发版。</sub>
+
+<details>
+<summary>欢迎页、语音、主题与专家工具</summary>
+
+<table>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式大屏欢迎页（暗色星夜幻想 + 可拖动罗盘 + 双模式卡片 + 双直达语音键）" /></a><br />
+<b>精简大屏欢迎页（星夜幻想 · 暗色）</b><br />
+<sub>可拖动指南针 · 人机协作/离桌托管 · 双直达语音键 · 三角色模型</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/readme/v4-ios-voice-mode.webp"><img src="assets/readme/v4-ios-voice-mode.webp" width="100%" alt="v4.0 经典 iOS 模糊声波语音浮层与随时语音设置" /></a><br />
+<b>经典 iOS 模糊声波浮层 & 随时语音设置</b><br />
+<sub>五层发光丝绸声波 · DeepSeek / 本机 / 云端 TTS 与 STT 随时切换</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 五套主题日间模式光学波纹对照" /></a><br />
+<b>五套主题日间模式光学波纹对照</b><br />
+<sub>星夜幻想 / 精密蓝图 / 晨雾琉璃 / 温润纸感 / 经典纯粹</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式工程档案柜与认知桌面" /></a><br />
+<b>工程档案柜与 2,400T 认知桌面</b><br />
+<sub>桌面常驻核心 · 抽屉零字节按需拉取</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式记忆库与用户画像" /></a><br />
+<b>记忆库与画像（专家模式）</b><br />
+<sub>全局与项目记忆 · 历史快照与星图整理</sub>
+</td>
+<td width="50%" align="center">
+<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式安全拦截墙与权限分级" /></a><br />
+<b>安全拦截墙与权限分级</b><br />
+<sub>工具执行前硬拦截 · 规则锁定与分级授权</sub>
+</td>
+</tr>
+</table>
+
+- **经典 iOS 声波语音**：输入框底部分成两个按钮，「录制音频」把语音转成文字填进输入框，「语音模式」（`Alt+V`）直接和参谋长说话。5 层发光声波浮层跟随主题和明暗变色，右上角随时切换 DeepSeek / 本机系统 / OpenAI 兼容的语音合成与识别。
+- **全字库模糊音唤醒**：零依赖的拼音引擎内置 GB2312 一级字库 **394** 条音节边界，覆盖平翘舌、前后鼻音、`n/l/r`、`f↔h` 和英文近音，喊名字被识别成同音字也能唤醒，同时保留防误触护栏。
+- **五套主题与厂牌罗盘**：星夜幻想、精密蓝图、晨雾琉璃、温润纸感、经典纯粹，各有明暗两版；鼠标划过会激起光学波纹。另有圣诞限定雪景，2027 年 1 月 4 日后自动收起。
+- **低配电脑友好**：背景画布分辨率上限 1.25 倍，闲时动效降到 20fps，安静时进入 0fps 休眠，毛玻璃模糊半径也收紧了。
+- **三角色模型配置**：在输入框底部的一个弹窗里设置「主对话 · 路由 · 顾问」三个模型和思考深度。
+
+</details>
+
+从侧边栏到双模式 · [五代架构演进](docs/EVOLUTION.md)
+
+<div align="center">
+  <!-- auto:metrics:readme-zh-evo-gif --><img src="assets/evolution-roadmap.gif?v=4.0.2" alt="dsh-chief v1.0 到 v4.0 五大时代架构演进动图" width="92%" /><!-- /auto:metrics:readme-zh-evo-gif -->
 </div>
 
 ## 为什么用 Chief
@@ -79,77 +156,6 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 - **费用** · 主对话和顾问复核都会消耗模型额度。离桌托管默认不限次数和额度，可在专家模式设置上限。
 - **数据** · 默认状态目录为 `~/.dsh/chief/`。使用远程模型时，请求中的上下文会发送给对应服务。语音数据的处理位置取决于所选服务。详见[安全边界](SECURITY.md)。
 
-<a id="核心界面一览"></a>
-
-## 双模式
-
-下图分别展示精简模式的成品交付和专家模式的任务追踪。截图使用隔离演示数据，部分来自开发版，具体功能以对应发布版本为准。
-
-<table>
-<tr>
-<td width="50%" align="center">
-<a href="assets/readme/v4-simple-stage.webp"><img src="assets/readme/v4-simple-stage.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式工作舞台与成品交付卡（晨雾琉璃）" /></a><br />
-<b>精简工作台与成品交付（晨雾琉璃 · 暗色）</b><br />
-<sub>四阶段流水线 · 四节点协同拓扑 · 成品一键直开</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/screenshots/05-expert-tasks-and-collab.png"><img src="assets/screenshots/05-expert-tasks-and-collab.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式任务流、看板与协同页" /></a><br />
-<b>任务流与协同页（专家模式）</b><br />
-<sub>任务看板 · 编队联动 · 等待中心与后台作业</sub>
-</td>
-</tr>
-</table>
-
-<details>
-<summary>欢迎页、语音、主题与专家工具</summary>
-
-<table>
-<tr>
-<td width="50%" align="center">
-<a href="assets/readme/v4-simple-welcome.webp"><img src="assets/readme/v4-simple-welcome.webp?v=4.0.2-gallery" width="100%" alt="v4.0 精简模式大屏欢迎页（暗色星夜幻想 + 可拖动罗盘 + 双模式卡片 + 双直达语音键）" /></a><br />
-<b>精简大屏欢迎页（星夜幻想 · 暗色）</b><br />
-<sub>可拖动指南针 · 人机协作/离桌托管 · 双直达语音键 · 三角色模型</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/readme/v4-ios-voice-mode.webp"><img src="assets/readme/v4-ios-voice-mode.webp" width="100%" alt="v4.0 经典 iOS 模糊声波语音浮层与随时语音设置" /></a><br />
-<b>经典 iOS 模糊声波浮层 & 随时语音设置</b><br />
-<sub>五层发光丝绸声波 · DeepSeek / 本机 / 云端 TTS 与 STT 随时切换</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-<a href="assets/readme/v4-five-themes-daylight.webp"><img src="assets/readme/v4-five-themes-daylight.webp?v=4.0.2-gallery" width="100%" alt="v4.0 五套主题日间模式光学波纹对照" /></a><br />
-<b>五套主题日间模式光学波纹对照</b><br />
-<sub>星夜幻想 / 精密蓝图 / 晨雾琉璃 / 温润纸感 / 经典纯粹</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/screenshots/06-expert-archives-and-desktop.png"><img src="assets/screenshots/06-expert-archives-and-desktop.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式工程档案柜与认知桌面" /></a><br />
-<b>工程档案柜与 2,400T 认知桌面</b><br />
-<sub>桌面常驻核心 · 抽屉零字节按需拉取</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-<a href="assets/screenshots/07-expert-memory-and-profile.png"><img src="assets/screenshots/07-expert-memory-and-profile.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式记忆库与用户画像" /></a><br />
-<b>记忆库与画像（专家模式）</b><br />
-<sub>全局与项目记忆 · 历史快照与星图整理</sub>
-</td>
-<td width="50%" align="center">
-<a href="assets/screenshots/08-expert-safety-walls-and-tiers.png"><img src="assets/screenshots/08-expert-safety-walls-and-tiers.png?v=4.0.2-gallery" width="100%" alt="v4.0 专家模式安全拦截墙与权限分级" /></a><br />
-<b>安全拦截墙与权限分级</b><br />
-<sub>工具执行前硬拦截 · 规则锁定与分级授权</sub>
-</td>
-</tr>
-</table>
-
-- **经典 iOS 声波语音**：输入框底部分成两个按钮，「录制音频」把语音转成文字填进输入框，「语音模式」（`Alt+V`）直接和参谋长说话。5 层发光声波浮层跟随主题和明暗变色，右上角随时切换 DeepSeek / 本机系统 / OpenAI 兼容的语音合成与识别。
-- **全字库模糊音唤醒**：零依赖的拼音引擎内置 GB2312 一级字库 **394** 条音节边界，覆盖平翘舌、前后鼻音、`n/l/r`、`f↔h` 和英文近音，喊名字被识别成同音字也能唤醒，同时保留防误触护栏。
-- **五套主题与厂牌罗盘**：星夜幻想、精密蓝图、晨雾琉璃、温润纸感、经典纯粹，各有明暗两版；鼠标划过会激起光学波纹。另有圣诞限定雪景，2027 年 1 月 4 日后自动收起。
-- **低配电脑友好**：背景画布分辨率上限 1.25 倍，闲时动效降到 20fps，安静时进入 0fps 休眠，毛玻璃模糊半径也收紧了。
-- **三角色模型配置**：在输入框底部的一个弹窗里设置「主对话 · 路由 · 顾问」三个模型和思考深度。
-
-</details>
-
 ## 选择工作方式
 
 欢迎页和输入框旁有两种协作方式，随时可以切换：
@@ -209,14 +215,6 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 ### 精简与专家双轨
 
 精简模式默认大屏，用来说需求、拿成品。专家模式默认侧栏，内置完整工程工作台：任务线接力、看板与任务流、工程档案与 `2,400T` 认知桌面、全局与项目记忆（含星图与梦境整理）、协同页与等待中心、安全拦截墙、DIY 工坊和 6 通道手机通知。两种模式读写同一份数据，可以随时来回切换。
-
-### 演进一览（`v1.0` → `v4.0`）
-
-<div align="center">
-  <!-- auto:metrics:readme-zh-evo-gif --><img src="assets/evolution-roadmap.gif?v=4.0.2" alt="dsh-chief v1.0 到 v4.0 五大时代架构演进动图" width="92%" /><!-- /auto:metrics:readme-zh-evo-gif -->
-</div>
-
-完整演进细节与每一阶段的工程取舍见 [演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md) 与 [互动全景图解（在线预览）](https://gluztm.github.io/dsh-chief/visual-guide.html)。
 
 ### 协同页 · 官方编队联动（DSH 0.3.x）
 
