@@ -10,14 +10,14 @@
 
 现在这套 <!-- auto:metrics:evo-zh-lead -->**123 个后端模块（含 `safety/` 9 个安全模块）+ 157 个前端模块 + 38 条同源环回 API**<!-- /auto:metrics:evo-zh-lead -->、支持精简大屏/专家侧栏双轨体验、自动建对话与成品交付台、指南针品牌视觉体系、Obsidian Prism 级克制光感波动场、任务线跨对话接力（「在新对话中继续」）、等待中心与四节点委派回执、开放 STT 5+1 引擎路由与独立唤醒分流、DIY 工坊与动态视频壁纸、语音外放与降噪唤醒、6 通道手机传呼、五套固定顺序主题与黑白模式触感统一、三域一键安全迁移、零依赖原生 Markdown 渲染、隔夜冷对话三阶段压缩与零破坏子代理沉淀、卫星扩展总线、公共 DIY 契约文档集、可信长期记忆演化与轻版 SOP 规程库、以及执行前正向安全白名单的插件，最早的想法很简单：在 DeepSeek Harness（DSH）右边栏挂一块记事本，用一份 JSON 文件帮主对话记东西，防止长聊丢信息。
 
-从 2026 年 11 月 14 日 `v1.0.0` 到 <!-- auto:metrics:evo-zh-span -->12 月 25 日 `v4.0.4`，整整 42 天、22 个阶段<!-- /auto:metrics:evo-zh-span -->持续演进。这篇文档不按提交顺序流水账，只按时间讲清楚每一阶段碰到了什么具体问题、后来怎么改的。
+从 2026 年 11 月 14 日 `v1.0.0` 到 <!-- auto:metrics:evo-zh-span -->12 月 25 日 `v4.1.0`，整整 42 天、22 个阶段<!-- /auto:metrics:evo-zh-span -->持续演进。这篇文档不按提交顺序流水账，只按时间讲清楚每一阶段碰到了什么具体问题、后来怎么改的。
 
 ---
 
 ## 演进概览（`v1.0` → `v4.0`）
 
 <div align="center">
-  <!-- auto:metrics:evo-zh-gif --><img src="../assets/evolution-roadmap.gif?v=4.0.4" alt="dsh-chief 架构演进动态图：从右侧记事本到双轨多智能体控制中心" width="920" /><!-- /auto:metrics:evo-zh-gif -->
+  <!-- auto:metrics:evo-zh-gif --><img src="../assets/evolution-roadmap.gif?v=4.1.0" alt="dsh-chief 架构演进动态图：从右侧记事本到双轨多智能体控制中心" width="920" /><!-- /auto:metrics:evo-zh-gif -->
 </div>
 
 ```mermaid
@@ -324,7 +324,7 @@ flowchart TB
     B1 --> B2 --> B3 --> B4
   end
 
-  subgraph Now["现在版本 (v4.0.4)"]
+  subgraph Now["现在版本 (v4.1.0)"]
     N1["交互：精简全屏大屏单入口 + 成品舞台 · 专家侧栏保留 3.x · iOS 声波语音与模糊音唤醒"]
     N2["协同：前台统一对接 · 后台主对话 / 双模型复核 / 子代理 / 等待中心 / 任务线接力"]
     N3["记忆与作品：作品库多轮转换 + M-1~M-5 可信记忆 + 开放 5+1 STT + 三域脱敏 ZIP 迁移"]
@@ -332,7 +332,7 @@ flowchart TB
     N1 --> N2 --> N3 --> N4
   end
 
-  Before -.->|"42 天 · 22 阶段持续迭代至 v4.0.4"| Now
+  Before -.->|"42 天 · 22 阶段持续迭代至 v4.1.0"| Now
 ```
 
 <!-- /auto:metrics:evo-zh-compare-mermaid -->
@@ -359,9 +359,9 @@ flowchart TB
 
 <!-- auto:metrics:evo-zh-current -->
 
-## 当前版本（`v4.0.4`）
+## 当前版本（`v4.1.0`）
 
-`v4.0.4` 维持历史数据零迁移与 0 外部运行时依赖：全仓共 `157` 个前端 JS 模块、`123` 个后端 JS 模块、`38` 条同源环回路由、`6` 个模型工具与 `58` 套 `verify-*.mjs` 自动化门禁（含自动化文档指标校验门禁）。
+`v4.1.0` 维持历史数据零迁移与 0 外部运行时依赖：全仓共 `157` 个前端 JS 模块、`123` 个后端 JS 模块、`38` 条同源环回路由、`6` 个模型工具与 `58` 套 `verify-*.mjs` 自动化门禁（含自动化文档指标校验门禁）。
 
 <!-- /auto:metrics:evo-zh-current -->
 

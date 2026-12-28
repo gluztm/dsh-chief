@@ -1,6 +1,6 @@
 {
   "name": "dsh-chief",
-  "version": "4.0.4",
+  "version": "4.1.0",
   "icon": "icon.svg",
   "type": "module",
   "description": "Dual-track Simple & Expert AI co-pilot: tracks progress, guards actions, collects deliverables, and carries context across chats.",

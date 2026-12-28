@@ -10,14 +10,14 @@ If you check `dsh-chief`'s CSS classes, almost all of them start with `dnb-`. On
 
 What now runs as <!-- auto:metrics:evo-en-lead -->**123 backend modules (9 in `safety/`) + 157 frontend modules + 38 same-origin loopback routes**<!-- /auto:metrics:evo-en-lead -->—handling full-page Simple / sidebar Expert dual-track UI, auto-chat creation and deliverable workbench, compass visual identity, Obsidian Prism-grade restrained optical wave field, cross-chat Task Lines (`Continue in New Chat`), Waiting Center and 4-node delegation receipts, Open STT 5+1 routing & separate wake lane, DIY Workshop with video wallpapers, 6-channel mobile pager, five fixed-order themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the 15-event satellite extension bus with frozen public contracts, L0 standalone advisor consultations, trustworthy memory evolution (`M-1`–`M-5`) with light SOP distillation, and a positive-allowlist pre-execute safety gate—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
 
-From `v1.0.0` on November 14, 2026 through <!-- auto:metrics:evo-en-span -->`v4.0.4` on December 25, 2026 (42 days, 22 stages of iteration)<!-- /auto:metrics:evo-en-span -->, `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
+From `v1.0.0` on November 14, 2026 through <!-- auto:metrics:evo-en-span -->`v4.1.0` on December 25, 2026 (42 days, 22 stages of iteration)<!-- /auto:metrics:evo-en-span -->, `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
 
 ---
 
 ## Architecture Evolution (`v1.0` → `v4.0`)
 
 <div align="center">
-  <!-- auto:metrics:evo-en-gif --><img src="../assets/evolution-roadmap-en.gif?v=4.0.4" alt="dsh-chief architecture evolution animation" width="920" /><!-- /auto:metrics:evo-en-gif -->
+  <!-- auto:metrics:evo-en-gif --><img src="../assets/evolution-roadmap-en.gif?v=4.1.0" alt="dsh-chief architecture evolution animation" width="920" /><!-- /auto:metrics:evo-en-gif -->
 </div>
 
 ```mermaid
@@ -324,7 +324,7 @@ flowchart TB
     E1 --> E2 --> E3 --> E4
   end
 
-  subgraph Current["Current Hub (v4.0.4)"]
+  subgraph Current["Current Hub (v4.1.0)"]
     C1["Interaction: Simple full-page entry + result stage · Expert sidebar keeps 3.x · iOS wave voice & fuzzy wake"]
     C2["Coordination: Single Chief surface · Background main chat / dual-model review / subagents / Waiting Center / Task Lines"]
     C3["Memory & Results: Result library & multi-turn transforms + M-1~M-5 memory + Open 5+1 STT + 3-domain bundles"]
@@ -332,7 +332,7 @@ flowchart TB
     C1 --> C2 --> C3 --> C4
   end
 
-  Early -.->|"42 days · 22 stages to v4.0.4"| Current
+  Early -.->|"42 days · 22 stages to v4.1.0"| Current
 ```
 
 <!-- /auto:metrics:evo-en-compare-mermaid -->
@@ -359,9 +359,9 @@ Looking back across the evolution from `v1.0` to `v4.0`, four engineering princi
 
 <!-- auto:metrics:evo-en-current -->
 
-## Current Release (`v4.0.4`)
+## Current Release (`v4.1.0`)
 
-`v4.0.4` keeps zero data migration and zero external runtime dependencies: `157` client JS modules, `123` server JS modules, `38` same-origin loopback routes, `6` model tools, and `58` `verify-*.mjs` automated gates (including automated doc-metrics verification).
+`v4.1.0` keeps zero data migration and zero external runtime dependencies: `157` client JS modules, `123` server JS modules, `38` same-origin loopback routes, `6` model tools, and `58` `verify-*.mjs` automated gates (including automated doc-metrics verification).
 
 <!-- /auto:metrics:evo-en-current -->
 

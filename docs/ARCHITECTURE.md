@@ -30,7 +30,7 @@
   6. 单文件 `< 2,000` 行上限与拆分目录无可变导出约束；
   7. `ctx` 配置包 `<= 35` 键、`useStoreSelector` 精细订阅与 `build-client.mjs` 模块级 ESM 作用域检查；
   8. 零依赖 JSDoc/tsc 类型检查（`tsconfig.check.json`、`scripts/check-types.mjs`）。
-- <!-- auto:metrics:arch-dir-dist -->**目录分布核验（`4.0.4`）：`src/server/` 共 **123** 个 JS 模块（`board`: 17、`core`: 59、`extensions`: 15、`memory`: 22、`safety`: 9、根级 `chief-executor.js`: 1）；`src/client/` 共 **157** 个 JS 模块（`api`: 9、`components`: 10、`simple`: 22、`styles`: 14、`tabs`: 31、`v3`: 57、根级: 14）**<!-- /auto:metrics:arch-dir-dist -->，另加 `simple/types.d.ts`（含 `v4.0.2` 新增 `state-archive.js` 状态瘦身与冷归档模块）。专家工作台沿用既有入口。
+- <!-- auto:metrics:arch-dir-dist -->**目录分布核验（`4.1.0`）：`src/server/` 共 **123** 个 JS 模块（`board`: 17、`core`: 59、`extensions`: 15、`memory`: 22、`safety`: 9、根级 `chief-executor.js`: 1）；`src/client/` 共 **157** 个 JS 模块（`api`: 9、`components`: 10、`simple`: 22、`styles`: 14、`tabs`: 31、`v3`: 57、根级: 14）**<!-- /auto:metrics:arch-dir-dist -->，另加 `simple/types.d.ts`（含 `v4.0.2` 新增 `state-archive.js` 状态瘦身与冷归档模块）。专家工作台沿用既有入口。
 
 以下为 3.x 版本的模块分层与演进记录。
 
@@ -144,7 +144,7 @@
 
 <!-- /auto:metrics:arch-sec5-heading -->
 
-由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)<!-- auto:metrics:arch-sec5-ver -->（`157` 模块，`package.json`、`board-schema.js` 与 `src/client/constants.js` 统一对齐 `4.0.4`）<!-- /auto:metrics:arch-sec5-ver -->，含 `simple/` 双轨成品台、`v3/wave-field.js` & `wave-holiday.js` 光感物理背景、`v3/voice-quick-settings.js` 随时语音设置与 `voice-phonetics.js` 全字库模糊音唤醒。
+由 [build-client.mjs](../scripts/build-client.mjs) 按拓扑顺序打包为单文件 [client.js](../client.js)<!-- auto:metrics:arch-sec5-ver -->（`157` 模块，`package.json`、`board-schema.js` 与 `src/client/constants.js` 统一对齐 `4.1.0`）<!-- /auto:metrics:arch-sec5-ver -->，含 `simple/` 双轨成品台、`v3/wave-field.js` & `wave-holiday.js` 光感物理背景、`v3/voice-quick-settings.js` 随时语音设置与 `voice-phonetics.js` 全字库模糊音唤醒。
 
 - **宿主入口与语音基础**：`entry.js`（注册右侧栏、主页面及 `13` 个 UI 槽，带 `sidebarRightTabs` 热重载防重注册容错）、`react-runtime.js`、`constants.js`、`i18n.js`（`zh/en` 切换）、`store.js`（唯一客户端可变状态，含 `archiveInFlightScopes` 按作用域并发刷新锁与宿主毛玻璃持久化）、`utils.js`、`notify.js`、`report.js`、`custom-theme.js`（WCAG 双模派生 + 社区配色 + JSON 导入导出 + 服务端同步）、`tts.js`（跨热重载/标签页全局音频互斥协调器）与 `voice-recorder.js`（去直流/增益归一化、600ms 自适应预录 VAD 与三层唤醒匹配）。
 - **通信与样式**：`api.js` + `api/{archives,board,chief,transport,v300}.js`（含 `api/chief/{advisor-portability,approvals-team,extmem,voice-pager}.js` 拆分、`setBoundScope` 规矩三态切换、L0 巡检只读明示，及 `/missions` 任务线管理/接力切换与 `/stt/probe` 在线探测调用）；`styles.js` + `styles/{archives,base,bubble,chief,extmem,modals,skins,tasks-flow,theme,tts,v180}.js` 及 `styles/skins/{flow-bento,palettes,surfaces}.js`（遵循 `<head>` 单例按序注入、`hostGlass`/`Glass` 单通道静态 `::before` 毛玻璃及 `[data-status="waiting"]` 琥珀排队态配色）。

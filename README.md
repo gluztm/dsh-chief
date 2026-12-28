@@ -2,7 +2,7 @@
 
 # DSH 参谋长 (`dsh-chief`)
 
-**DeepSeek Harness 的任务协作与交付插件** · <!-- auto:metrics:readme-zh-ver -->`v4.0.4`<!-- /auto:metrics:readme-zh-ver -->
+**DeepSeek Harness 的任务协作与交付插件** · <!-- auto:metrics:readme-zh-ver -->`v4.1.0`<!-- /auto:metrics:readme-zh-ver -->
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/zh/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
@@ -86,7 +86,7 @@
 从侧边栏到双模式 · [五代架构演进](docs/EVOLUTION.md)
 
 <div align="center">
-  <!-- auto:metrics:readme-zh-evo-gif --><img src="assets/evolution-roadmap.gif?v=4.0.4" alt="dsh-chief v1.0 到 v4.0 五大时代架构演进动图" width="92%" /><!-- /auto:metrics:readme-zh-evo-gif -->
+  <!-- auto:metrics:readme-zh-evo-gif --><img src="assets/evolution-roadmap.gif?v=4.1.0" alt="dsh-chief v1.0 到 v4.0 五大时代架构演进动图" width="92%" /><!-- /auto:metrics:readme-zh-evo-gif -->
 </div>
 
 ## 为什么用 Chief
@@ -102,7 +102,7 @@
 
 <!-- auto:metrics:readme-zh-release-top -->
 
-[v4.0.4 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.4) · [更新日志](CHANGELOG.md) · [安全边界 (SECURITY.md)](SECURITY.md)
+[v4.1.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.1.0) · [更新日志](CHANGELOG.md) · [安全边界 (SECURITY.md)](SECURITY.md)
 
 <!-- /auto:metrics:readme-zh-release-top -->
 
@@ -133,8 +133,8 @@
 # 从 GitHub main 最新代码安装
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# 安装 v4.0.4 预构建离线包
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.0.4/dsh-chief-4.0.4.tgz
+# 安装 v4.1.0 预构建离线包
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.1.0/dsh-chief-4.1.0.tgz
 ```
 
 <!-- /auto:metrics:readme-zh-tarball -->
@@ -246,7 +246,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 <!-- auto:metrics:readme-zh-arch-summary -->
 
-`v4.0.4` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 123 模块 + `index.js` 与 `src/client/` 157 模块、38 条同源环回路由、6 个模型工具），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
+`v4.1.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 123 模块 + `index.js` 与 `src/client/` 157 模块、38 条同源环回路由、6 个模型工具），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
 
 <!-- /auto:metrics:readme-zh-arch-summary -->
 
@@ -277,7 +277,7 @@ Chief 和 Router 可以直接请 Advisor 复核，再把综合结论交给主对
 
 <!-- auto:metrics:readme-zh-release-bottom -->
 
-[v4.0.4 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.4) · [更新日志 (`CHANGELOG.md`)](CHANGELOG.md) · [安全边界 (`SECURITY.md`)](SECURITY.md)
+[v4.1.0 发布说明](https://github.com/gluztm/dsh-chief/releases/tag/v4.1.0) · [更新日志 (`CHANGELOG.md`)](CHANGELOG.md) · [安全边界 (`SECURITY.md`)](SECURITY.md)
 
 <!-- /auto:metrics:readme-zh-release-bottom -->
 

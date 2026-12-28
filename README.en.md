@@ -2,7 +2,7 @@
 
 # DSH Chief (`dsh-chief`)
 
-**Task coordination and delivery for DeepSeek Harness** · <!-- auto:metrics:readme-en-ver -->`v4.0.4`<!-- /auto:metrics:readme-en-ver -->
+**Task coordination and delivery for DeepSeek Harness** · <!-- auto:metrics:readme-en-ver -->`v4.1.0`<!-- /auto:metrics:readme-en-ver -->
 
 [![dsh.so Verified](https://cdn.dsh.so/badge/dsh-chief.svg)](https://www.dsh.so/artifact/dsh-chief/) [![npm version](https://img.shields.io/npm/v/dsh-chief?color=cb3837&style=flat-square)](https://www.npmjs.com/package/dsh-chief) [![GitHub Release](https://img.shields.io/github/v/release/gluztm/dsh-chief?color=2563eb&style=flat-square)](https://github.com/gluztm/dsh-chief/releases) [![CI](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml/badge.svg)](https://github.com/gluztm/dsh-chief/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-f87171?style=flat-square)](LICENSE)
 
@@ -86,7 +86,7 @@
 From sidebar to dual interfaces · [Five generations of Chief](docs/EVOLUTION.en.md)
 
 <div align="center">
-  <!-- auto:metrics:readme-en-evo-gif --><img src="assets/evolution-roadmap-en.gif?v=4.0.4" alt="dsh-chief v1.0 to v4.0 five-era architecture evolution animation" width="92%" /><!-- /auto:metrics:readme-en-evo-gif -->
+  <!-- auto:metrics:readme-en-evo-gif --><img src="assets/evolution-roadmap-en.gif?v=4.1.0" alt="dsh-chief v1.0 to v4.0 five-era architecture evolution animation" width="92%" /><!-- /auto:metrics:readme-en-evo-gif -->
 </div>
 
 ## Why Chief
@@ -102,7 +102,7 @@ Continue a task across DeepSeek Harness (DSH) chats. The main chat executes the 
 
 <!-- auto:metrics:readme-en-release-top -->
 
-[v4.0.4 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.4) · [Changelog](CHANGELOG.md) · [Security Policy (SECURITY.md)](SECURITY.md)
+[v4.1.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v4.1.0) · [Changelog](CHANGELOG.md) · [Security Policy (SECURITY.md)](SECURITY.md)
 
 <!-- /auto:metrics:readme-en-release-top -->
 
@@ -133,8 +133,8 @@ Continue a task across DeepSeek Harness (DSH) chats. The main chat executes the 
 # Install directly from GitHub main
 dsh plugin --profile desktop add github:gluztm/dsh-chief
 
-# Install v4.0.4 prebuilt Release tarball
-dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.0.4/dsh-chief-4.0.4.tgz
+# Install v4.1.0 prebuilt Release tarball
+dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/download/v4.1.0/dsh-chief-4.1.0.tgz
 ```
 
 <!-- /auto:metrics:readme-en-tarball -->
@@ -232,7 +232,7 @@ For work saved in the [library](src/server/core/result-library.js), compare revi
 
 <!-- auto:metrics:readme-en-arch-summary -->
 
-`v4.0.4` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`123` server modules + `index.js`, `157` client modules, `38` loopback routes, `6` model tools). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
+`v4.1.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`123` server modules + `index.js`, `157` client modules, `38` loopback routes, `6` model tools). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
 
 <!-- /auto:metrics:readme-en-arch-summary -->
 
@@ -263,7 +263,7 @@ Use Router for coordination and Advisor for a second opinion. Advisor can ask on
 
 <!-- auto:metrics:readme-en-release-bottom -->
 
-[v4.0.4 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v4.0.4) · [Changelog (`CHANGELOG.md`)](CHANGELOG.md) · [Security Policy (`SECURITY.md`)](SECURITY.md)
+[v4.1.0 release notes](https://github.com/gluztm/dsh-chief/releases/tag/v4.1.0) · [Changelog (`CHANGELOG.md`)](CHANGELOG.md) · [Security Policy (`SECURITY.md`)](SECURITY.md)
 
 <!-- /auto:metrics:readme-en-release-bottom -->
 
