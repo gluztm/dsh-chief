@@ -1280,6 +1280,7 @@ export function SimpleConversation({
             h(C4LiveTopology, { view, board, team, output, deliveredFiles, consoleState, v3Theme, onSelectNode: handleSelectTopoNode, activeInspect: inspector?.kind || '' }),
             h(C4ProgressMetrics, { view, board, team, output, progress, deliveredFiles, consoleState, onInspect: handleInspect, activeInspectId: inspector?.kind === 'phase' ? String(inspector.id || '') : '' })),
           sessionEnabled && h(C4TelemetryPill, {
+            key: 'tel-' + sid,
             view,
             onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
             onStopActive: onStopManaged,
@@ -1327,6 +1328,7 @@ export function SimpleConversation({
     !sid && !composer?.props?.allowNewSession && h('p', { role: 'status', className: 'c4-empty-hint' }, bi('请先打开一个对话，草稿会保留。', 'Open a chat to send. Your draft is kept.')),
     !empty && progress && h(C4StagePipeline, { key: 'pipeline-' + sid, view, board, team, output, deliveredFiles, consoleState, compact: true }),
     !empty && sid && sessionEnabled && h(C4TelemetryPill, {
+      key: 'tel-' + sid,
       view,
       onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
       onStopActive: onStopManaged,

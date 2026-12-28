@@ -431,6 +431,33 @@ export async function handleChiefAsk(ctx, req, res) {
         ...(view ? { view } : {}),
       })
     }
+    if (quickAction === 'interrupt_lead') {
+      const rootSid = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(sessionId) : '') || sessionId || 'global'
+      if (!rootSid || rootSid === 'global') {
+        return sendJson(res, 400, { ok: false, error: '当前为空白新对话，暂无可暂停的主对话' })
+      }
+      const stateNow = loadChiefState()
+      if (!isChiefSessionEnabled(stateNow, rootSid)) {
+        return sendJson(res, 403, { ok: false, skipped: 'session-disabled', error: '当前会话未启用参谋长。' })
+      }
+      markSessionActivated(rootSid)
+      const chiefDeps = makeChiefDeps(runtime)
+      const intRes = typeof chiefDeps.controlMainAgent === 'function'
+        ? await chiefDeps.controlMainAgent({
+            rootId: rootSid,
+            sessionId: sessionId || rootSid,
+            op: 'interrupt',
+            byUser: true,
+          }).catch(err => ({ ok: false, error: String((err && err.message) || err || '中断主对话失败') }))
+        : { ok: false, error: '当前宿主不支持直接中断主对话' }
+      if (typeof chiefDeps.cancelAutoContinue === 'function') {
+        try { chiefDeps.cancelAutoContinue(rootSid, 'telemetry-cockpit-pause') } catch {}
+      }
+      return sendJson(res, intRes && intRes.ok === false ? 400 : 200, {
+        ...intRes,
+        quickAction: 'interrupt_lead',
+      })
+    }
     if (quickAction === 'rescue_compact') {
       const rootSid = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(sessionId) : '') || sessionId || 'global'
       if (!rootSid || rootSid === 'global') {

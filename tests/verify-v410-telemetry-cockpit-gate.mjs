@@ -216,8 +216,10 @@ test('v4.1.0 WP4: pure SVG zero-rAF UI renders bilingual dual-track cockpit & co
 
   const prevState = React.useState
   const prevEffect = React.useEffect
+  const prevMemo = React.useMemo
   React.useState = (init) => [typeof init === 'function' ? init() : init, () => {}]
   React.useEffect = () => {}
+  React.useMemo = (fn) => fn()
   try {
     setRuntimeUiLang('zh')
     const htmlZh = renderTree(TelemetryCockpit({ view: sampleView, variant: 'expert', open: true }))
@@ -230,6 +232,8 @@ test('v4.1.0 WP4: pure SVG zero-rAF UI renders bilingual dual-track cockpit & co
     assert.ok(htmlZh.includes('data-tel-action="lead-drawer"'))
     assert.ok(htmlZh.includes('data-tel-action="pause-resume"'))
     assert.ok(htmlZh.includes('data-tel-model-select="1"'))
+    assert.ok(htmlZh.includes('data-tel-effort="xhigh"'))
+    assert.equal(htmlZh.includes('data-tel-effort="max"'), false)
     assert.ok(htmlZh.includes('立即抢救压缩'))
 
     const pillZh = renderTree(C4TelemetryPill({ view: sampleView }))
@@ -244,9 +248,11 @@ test('v4.1.0 WP4: pure SVG zero-rAF UI renders bilingual dual-track cockpit & co
     assert.ok(htmlEn.includes('Rescue Compact'))
     assert.ok(htmlEn.includes('Cold Compact'))
     assert.ok(htmlEn.includes('Live Stream'))
+    assert.ok(htmlEn.includes('data-tel-effort="xhigh"'))
   } finally {
     React.useState = prevState
     React.useEffect = prevEffect
+    React.useMemo = prevMemo
     setRuntimeUiLang('zh')
   }
 })
@@ -258,7 +264,12 @@ test('v4.1.0 WP4: server wires rescue_compact & keeps 38 API routes without modi
 
   const chiefApi = fs.readFileSync(path.join(PKG, 'src/server/core/api-handlers-chief.js'), 'utf8')
   assert.ok(chiefApi.includes("quickAction === 'rescue_compact'"))
+  assert.ok(chiefApi.includes("quickAction === 'interrupt_lead'"))
   assert.ok(chiefApi.includes('buildChiefCompactFn'))
+
+  const cockpitSrc = fs.readFileSync(path.join(PKG, 'src/client/components/TelemetryCockpit.js'), 'utf8')
+  assert.ok(cockpitSrc.includes("'interrupt_lead'"))
+  assert.equal(cockpitSrc.includes("'team.interrupt'"), false)
 
   const boardApi = fs.readFileSync(path.join(PKG, 'src/server/core/api-handlers-board.js'), 'utf8')
   assert.ok(boardApi.includes('liveTelemetry'))

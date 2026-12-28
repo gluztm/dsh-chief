@@ -50716,7 +50716,12 @@ onClick: () => onStop(progress?.stopKind || 'managed'),
 }
 // === [module: src/client/components/TelemetryCockpit.js] ===
 
-const EFFORT_PILLS = ['low', 'medium', 'high', 'max']
+const EFFORT_PILLS = [
+{ key: 'low', zh: '低', en: 'Low' },
+{ key: 'medium', zh: '中', en: 'Med' },
+{ key: 'high', zh: '高', en: 'High' },
+{ key: 'xhigh', zh: '极高', en: 'Max' },
+]
 
 function fmtTelemetryTokens(n) {
 const v = Number(n)
@@ -50935,9 +50940,21 @@ const [leadDrawerOpen, setLeadDrawerOpen] = React.useState(false)
 const vm = deriveTelemetryViewModel(view)
 const isSimple = variant === 'simple'
 const prefix = isSimple ? 'c4-tel' : 'cui-tel'
-const catalog = (view && view.secModelsCatalog && Array.isArray(view.secModelsCatalog.models))
-? view.secModelsCatalog.models
-: []
+const catalogObj = (view && view.secModelsCatalog) || (view && view.secView && view.secView.models) || null
+const catalog = React.useMemo(() => {
+if (!catalogObj) return []
+if (Array.isArray(catalogObj.models) && catalogObj.models.length > 0) return catalogObj.models
+if (!Array.isArray(catalogObj.providers)) return []
+const out = []
+for (const grp of catalogObj.providers) {
+if (!grp || !Array.isArray(grp.models)) continue
+for (const m of grp.models) {
+if (!m || !m.ref) continue
+out.push({ ref: m.ref, label: m.label || m.name || m.id || m.ref, provider: grp.id || m.provider, model: m.id || m.model })
+}
+}
+return out
+}, [catalogObj])
 
 React.useEffect(() => {
 if (!open || catalog.length > 0) return
@@ -51023,13 +51040,23 @@ if (!vm.sid || busyOp) return
 setBusyOp('run')
 try {
 if (vm.leadRunning) {
-if (typeof onStopActive === 'function') onStopActive()
-else await act({ action: 'team.interrupt', target: 'lead', session: vm.sid })
+const res = await callChiefAction(vm.sid, 'interrupt_lead')
+if (res && res.ok !== false) {
+patch({ notice: bi('已发送暂停指令至主对话。', 'Pause signal sent to main chat.') })
+} else {
+patch({ error: (res && res.error) || bi('暂停主对话失败，请稍后重试。', 'Failed to pause main chat.') })
+}
+const meta = (view && view.chiefMeta) || {}
+const isManaged = Boolean(meta.runMode === 'managed' || (meta.tacticalModes && meta.tacticalModes.intervention))
+if (isManaged && typeof onStopActive === 'function') onStopActive()
+await loadChiefView(false)
 } else if (typeof onResumeStopped === 'function' && vm.isStopped) {
 await onResumeStopped()
 } else {
 await updateSecConfig({ stopped: !vm.isStopped })
 }
+} catch (err) {
+patch({ error: String((err && err.message) || err || bi('操作未完成', 'Action failed')) })
 } finally {
 setBusyOp('')
 }
@@ -51218,15 +51245,15 @@ disabled: Boolean(busyOp),
 onClick: () => handlePolicy('threshold'),
 }, bi('定额', 'Quota'))),
 h('div', { className: `${prefix}-effort-seg`, role: 'group', 'aria-label': bi('思考强度', 'Thinking effort') },
-EFFORT_PILLS.map(eff => h('button', {
-key: eff,
+EFFORT_PILLS.map(item => h('button', {
+key: item.key,
 type: 'button',
-'data-tel-effort': eff,
-'aria-pressed': vm.reasoningEffort === eff,
-'data-active': vm.reasoningEffort === eff ? '1' : '0',
+'data-tel-effort': item.key,
+'aria-pressed': vm.reasoningEffort === item.key,
+'data-active': vm.reasoningEffort === item.key ? '1' : '0',
 disabled: !vm.sid || Boolean(busyOp),
-onClick: () => handleEffort(eff),
-}, eff)))),
+onClick: () => handleEffort(item.key),
+}, bi(item.zh, item.en))))),
 modelOptions.length > 0
 ? h('div', { className: `${prefix}-ctrl-row` },
 h('label', { className: `${prefix}-model-label` },
@@ -54419,6 +54446,7 @@ h('div', { className: 'c4-instruments' },
 h(C4LiveTopology, { view, board, team, output, deliveredFiles, consoleState, v3Theme, onSelectNode: handleSelectTopoNode, activeInspect: inspector?.kind || '' }),
 h(C4ProgressMetrics, { view, board, team, output, progress, deliveredFiles, consoleState, onInspect: handleInspect, activeInspectId: inspector?.kind === 'phase' ? String(inspector.id || '') : '' })),
 sessionEnabled && h(C4TelemetryPill, {
+key: 'tel-' + sid,
 view,
 onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
 onStopActive: onStopManaged,
@@ -54466,6 +54494,7 @@ jumpLatest,
 !sid && !composer?.props?.allowNewSession && h('p', { role: 'status', className: 'c4-empty-hint' }, bi('请先打开一个对话，草稿会保留。', 'Open a chat to send. Your draft is kept.')),
 !empty && progress && h(C4StagePipeline, { key: 'pipeline-' + sid, view, board, team, output, deliveredFiles, consoleState, compact: true }),
 !empty && sid && sessionEnabled && h(C4TelemetryPill, {
+key: 'tel-' + sid,
 view,
 onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
 onStopActive: onStopManaged,
