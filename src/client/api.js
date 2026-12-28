@@ -352,6 +352,7 @@ function buildResetChiefMeta(prevMeta) {
     hygieneStatus: null,
     archivedSubagents: [],
     contextUsage: null,
+    liveTelemetry: null,
     llmLedgerSummary: null,
     controlEpoch: 1,
     modelRef: '',

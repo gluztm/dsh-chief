@@ -3,6 +3,7 @@ import { syncTeam } from './team.js'
 import { aggregateSimpleProgress, aggregateSimpleDecisions, SimpleProgressBar, SimpleDecisionStrip, isDuplicateSimpleStatusText } from './progress.js'
 import { C4StagePipeline, C4LiveTopology, C4ProgressMetrics, C4LiveActivityFeed } from './stage-visuals.js'
 import { C4StageInspector, C4ConclusionCard } from './stage-inspector.js'
+import { C4TelemetryPill } from './telemetry-pill.js'
 import { C4CollabRibbon, C4AutonomySwitch, c4CollabIsAwayManaged } from './collab-controls.js'
 import { c4StageHumanLiveAction, deriveSimpleConsoleState, c4StagePlain, c4StageFormatFreshness, isPassiveUnboundJobWait } from './console-state.js'
 import { C4DeliveredFilesCard } from './deliverables.js'
@@ -1278,6 +1279,12 @@ export function SimpleConversation({
           h('div', { className: 'c4-instruments' },
             h(C4LiveTopology, { view, board, team, output, deliveredFiles, consoleState, v3Theme, onSelectNode: handleSelectTopoNode, activeInspect: inspector?.kind || '' }),
             h(C4ProgressMetrics, { view, board, team, output, progress, deliveredFiles, consoleState, onInspect: handleInspect, activeInspectId: inspector?.kind === 'phase' ? String(inspector.id || '') : '' })),
+          sessionEnabled && h(C4TelemetryPill, {
+            view,
+            onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
+            onStopActive: onStopManaged,
+            onResumeStopped,
+          }),
           h(C4LiveActivityFeed, { key: 'activity-' + sid, view, board, team, progress, consoleState, embedded: true, compact: true, overview: true, onOpenCollab: null, onStop: progress?.canStop ? null : handleStop, onInspect: handleInspect, onQuickPrompt: handleQuickPrompt })),
         h('section', {
           ref: deliverDeckRef, tabIndex: -1, 'aria-label': bi('成品', 'Results'),
@@ -1319,6 +1326,12 @@ export function SimpleConversation({
     jumpLatest,
     !sid && !composer?.props?.allowNewSession && h('p', { role: 'status', className: 'c4-empty-hint' }, bi('请先打开一个对话，草稿会保留。', 'Open a chat to send. Your draft is kept.')),
     !empty && progress && h(C4StagePipeline, { key: 'pipeline-' + sid, view, board, team, output, deliveredFiles, consoleState, compact: true }),
+    !empty && sid && sessionEnabled && h(C4TelemetryPill, {
+      view,
+      onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
+      onStopActive: onStopManaged,
+      onResumeStopped,
+    }),
     progressNode,
     !empty && (progress || isAwayNow) && h(C4LiveActivityFeed, { key: 'activity-' + sid, view, board, team, progress, consoleState, embedded: true, compact: true, onOpenCollab, onStop: progress?.canStop ? null : handleStop, onQuickPrompt: handleQuickPrompt }),
     decisionNode,

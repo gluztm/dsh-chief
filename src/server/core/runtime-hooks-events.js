@@ -742,8 +742,27 @@ export function registerRuntimeHookEvents(env) {
         }
         const compactingNow = isSessionCompacting(deps.hostState, rootIdForAct)
         if (!isSessionActive(rootIdForAct)) {
-          if (event.type === 'turn/end') recordLiveToolActivity(rootIdForAct, id, event)
+          if (event.type === 'turn/end') {
+            recordLiveToolActivity(rootIdForAct, id, event)
+            try { deps.hostState?.turnTelemetry?.observeSessionEvent(rootIdForAct, id, event) } catch {}
+          }
           return
+        }
+        if (
+          !compactingNow
+          && id === rootIdForAct
+          && (
+            event.type === 'turn/start'
+            || event.type === 'step/start'
+            || event.type === 'request/header'
+            || event.type === 'model/selection'
+            || event.type === 'assistant/chunk'
+            || event.type === 'assistant/message'
+            || event.type === 'tool/result'
+            || event.type === 'turn/end'
+          )
+        ) {
+          try { deps.hostState?.turnTelemetry?.observeSessionEvent(rootIdForAct, id, event) } catch {}
         }
         if (!compactingNow && deps.receipts && ['turn/start', 'turn/end', 'tool/call', 'tool/result'].includes(event.type)) {
           try {

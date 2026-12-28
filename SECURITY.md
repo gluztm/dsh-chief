@@ -25,6 +25,18 @@ Chief 默认将状态、档案和审计记录保存在本机 `~/.dsh/chief/`。�
 - **凭据脱敏**：配置接口、审计日志与迁移导出包会将识别到的疑似密钥替换为 `[REDACTED]`。
 - **Fail-Closed 鉴权**：全部 38 条本地 HTTP 路由默认启用同源环回鉴权，异常一律拒止（`401` / `403`）。
 
+## 外部备份工具（`dsh.dataDirs`）边界
+
+`package.json` 声明 `dsh.dataDirsVersion: 2` **Fail-closed 细粒度白名单子集**（共 8 条纯知识与工程资产，供 `dsh-config-manager` 等兼容工具按需备份迁移）：
+
+- **仅开放纯知识与工程资产**：`chief/cabinets`、`chief/global-vault`、`chief/precipitated`、`chief/archive-evidence`、`chief/archives.json`、`chief/board.json`、`chief/boards`、`chief/mission-bindings.json`。全部 5 个目录项均配置 `exclude` 排除 `*.lock`、`*.tmp`、`*.tmp.*`、`*.bak`、`*.bak-*`。
+- **严禁声明顶层 `chief/` 并硬排除以下内容**：
+  - 含明文凭据与历史全量快照：`chief-state.json*`、`backups/`、`rollbacks/`；
+  - 需人工二次确认或单栏锁定保护：`guard-walls.json`、`memory/USER_PROFILE.json`；
+  - 只读审计账本（防还原时盲覆盖）：`chief-audit.jsonl`；
+  - 可重建缓存与跨机脏运行态：`indexes/`、`memory/EMBEDDINGS_CACHE.json`、`state-archive/`、`receipts/`、`waiting/`、`results/`、`teams/`、`voice-inbox/`、`uploads/`。
+- **完整脱敏配置与安全规则迁移**：请继续使用参谋长内置三域 `.chief-bundle.zip` 导出/预览/导入流程（走 `SecretRedactor` 脱敏、`guard-walls.json` 二次确认与审计只读隔离）。
+
 ## 静态安全护栏与宿主/操作系统职责边界
 
 `safety/command-analyzer.js`、`safety/invariant-guards.js`、`safety/path-guard.js` 与 `safety/guard-walls.js` 共同构成执行前**静态命令与路径分析层**，用于在工具落地前拦截已知凭据路径触及、破坏性命令、用户红线违例以及无法静态证明安全的动态 Shell 构造（已知凭据路径与破坏性命令直接 `deny`，非常规或动态命令默认转为人工确认 `ask`；全载荷扫描覆盖多字段及嵌套编辑参数）。

@@ -1023,4 +1023,317 @@ export const CSS_CUI_EXPERT_VISUALS = `
     padding: 2px 8px;
     font-size: 11px;
   }
+
+  /* ==========================================================================
+   * Expert Telemetry Strip & Cockpit (zero rAF, zero backdrop-filter, zero !important)
+   * ========================================================================== */
+  .cui-tel-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 72%, transparent);
+    background: color-mix(in srgb, var(--cui-well, var(--dnb-bg-2)) 65%, transparent);
+    color: var(--cui-muted, var(--dnb-text-3));
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .cui-tel-strip[data-tone="warn"] {
+    border-color: color-mix(in srgb, var(--cui-amber, var(--dnb-amber)) 50%, var(--cui-border, var(--dnb-border)));
+  }
+  .cui-tel-mini-bar {
+    display: inline-flex;
+    width: 36px;
+    height: 5px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--cui-text, var(--dnb-text)) 12%, transparent);
+    flex-shrink: 0;
+  }
+  .cui-tel-mini-bar i { display: block; height: 100%; }
+  .cui-tel-mini-bar .is-sys, .cui-tel-seg-sys, .cui-tel-dot.is-sys {
+    background: color-mix(in srgb, var(--cui-muted, var(--dnb-text-3)) 78%, transparent);
+  }
+  .cui-tel-mini-bar .is-tools, .cui-tel-seg-tools, .cui-tel-dot.is-tools {
+    background: var(--cui-amber, var(--dnb-amber));
+  }
+  .cui-tel-mini-bar .is-msg, .cui-tel-seg-msg, .cui-tel-dot.is-msg {
+    background: var(--cui-accent, var(--dnb-accent));
+  }
+  .cui-tel-strip-val {
+    color: var(--cui-text, var(--dnb-text));
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cui-tel-strip-sep { opacity: 0.45; }
+  .cui-tel-strip-btn {
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: var(--cui-accent-hi, var(--cui-accent, var(--dnb-accent)));
+    font: inherit;
+    font-size: 10.5px;
+    padding: 1px 4px;
+    border-radius: 5px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .cui-tel-strip-btn:hover {
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 12%, transparent);
+  }
+  .cui-tel-cockpit {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 9px 10px;
+    min-width: 0;
+    border-radius: 9px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 82%, transparent);
+    background: color-mix(in srgb, var(--cui-well, var(--dnb-bg-2)) 72%, transparent);
+    color: var(--cui-text, var(--dnb-text));
+    font-variant-numeric: tabular-nums;
+  }
+  .cui-tel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .cui-tel-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .cui-tel-live-tag {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 14%, transparent);
+    color: var(--cui-accent-hi, var(--cui-accent, var(--dnb-accent)));
+  }
+  .cui-tel-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--cui-muted, var(--dnb-text-3));
+    cursor: pointer;
+  }
+  .cui-tel-close:hover {
+    background: color-mix(in srgb, var(--cui-text, var(--dnb-text)) 8%, transparent);
+    color: var(--cui-text, var(--dnb-text));
+  }
+  .cui-tel-ctx { display: flex; flex-direction: column; gap: 4px; }
+  .cui-tel-ctx-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10.5px;
+    flex-wrap: wrap;
+  }
+  .cui-tel-ctx-rem { color: var(--cui-muted, var(--dnb-text-3)); }
+  .cui-tel-ctx-rem[data-exceeded="1"] { color: var(--cui-amber, var(--dnb-amber)); }
+  .cui-tel-ctx-track {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cui-text, var(--dnb-text)) 11%, transparent);
+  }
+  .cui-tel-ctx-track > span:first-child {
+    border-top-left-radius: 999px;
+    border-bottom-left-radius: 999px;
+  }
+  .cui-tel-watermark {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 2px;
+    background: var(--cui-amber, var(--dnb-amber));
+    border-radius: 2px;
+    pointer-events: none;
+  }
+  .cui-tel-ctx-legend {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 10px;
+    color: var(--cui-muted, var(--dnb-text-3));
+  }
+  .cui-tel-ctx-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .cui-tel-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .cui-tel-kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .cui-tel-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px 7px;
+    min-width: 0;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 65%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 75%, transparent);
+  }
+  .cui-tel-kpi-k { font-size: 10px; color: var(--cui-muted, var(--dnb-text-3)); }
+  .cui-tel-kpi-v { font-size: 12.5px; color: var(--cui-text, var(--dnb-text)); }
+  .cui-tel-kpi small {
+    font-size: 9.5px;
+    color: var(--cui-faint, var(--dnb-text-3));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cui-tel-spark-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 7px;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 65%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 72%, transparent);
+  }
+  .cui-tel-spark-head, .cui-tel-spark-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--cui-muted, var(--dnb-text-3));
+  }
+  .cui-tel-spark-svg { width: 100%; height: 50px; display: block; }
+  .cui-tel-spark-area { fill: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 16%, transparent); }
+  .cui-tel-spark-line {
+    fill: none;
+    stroke: var(--cui-accent, var(--dnb-accent));
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .cui-tel-spark-dot { fill: var(--cui-accent, var(--dnb-accent)); }
+  .cui-tel-spark-empty { font-size: 10px; color: var(--cui-faint, var(--dnb-text-3)); padding: 6px 0; }
+  .cui-tel-seg-tabs, .cui-tel-policy-seg, .cui-tel-effort-seg {
+    display: inline-flex;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 82%, transparent);
+    border-radius: 6px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .cui-tel-seg-tabs button, .cui-tel-policy-seg button, .cui-tel-effort-seg button {
+    border: 0;
+    background: transparent;
+    color: var(--cui-muted, var(--dnb-text-3));
+    font: inherit;
+    font-size: 10px;
+    padding: 2px 6px;
+    cursor: pointer;
+  }
+  .cui-tel-seg-tabs button[data-active="1"],
+  .cui-tel-policy-seg button[data-active="1"],
+  .cui-tel-effort-seg button[data-active="1"] {
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 16%, transparent);
+    color: var(--cui-accent-hi, var(--cui-accent, var(--dnb-accent)));
+  }
+  .cui-tel-controls { display: flex; flex-direction: column; gap: 5px; }
+  .cui-tel-ctrl-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+  .cui-tel-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 80%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 80%, transparent);
+    color: var(--cui-text, var(--dnb-text));
+    font: inherit;
+    font-size: 10.5px;
+    cursor: pointer;
+  }
+  .cui-tel-btn.is-primary {
+    border-color: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 45%, var(--cui-border, var(--dnb-border)));
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 14%, transparent);
+    color: var(--cui-accent-hi, var(--cui-accent, var(--dnb-accent)));
+  }
+  .cui-tel-btn.is-warn {
+    border-color: color-mix(in srgb, var(--cui-amber, var(--dnb-amber)) 48%, var(--cui-border, var(--dnb-border)));
+    color: var(--cui-amber, var(--dnb-amber));
+  }
+  .cui-tel-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .cui-tel-model-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: var(--cui-muted, var(--dnb-text-3));
+    flex-shrink: 0;
+  }
+  .cui-tel-model-select {
+    flex: 1;
+    min-width: 110px;
+    max-width: 100%;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 82%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 85%, transparent);
+    color: var(--cui-text, var(--dnb-text));
+    font: inherit;
+    font-size: 10.5px;
+    padding: 0 5px;
+  }
+  .cui-tel-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 8px;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 72%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 88%, transparent);
+    max-height: 180px;
+    overflow-y: auto;
+  }
+  .cui-tel-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--cui-text, var(--dnb-text));
+  }
+  .cui-tel-badge {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 14%, transparent);
+    color: var(--cui-accent-hi, var(--cui-accent, var(--dnb-accent)));
+  }
+  .cui-tel-drawer-item {
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--cui-text-2, var(--dnb-text-2));
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .cui-tel-drawer-tools { display: flex; gap: 4px; flex-wrap: wrap; }
+  .cui-tel-tool-chip {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--cui-text, var(--dnb-text)) 7%, transparent);
+    color: var(--cui-muted, var(--dnb-text-3));
+  }
+  .cui-tel-empty { font-size: 10.5px; color: var(--cui-faint, var(--dnb-text-3)); }
 `

@@ -58,6 +58,7 @@ import {
   resolveSessionWorkspaceCwd,
 } from './chief-state.js'
 import { readDeliverableFile, saveExportedDocumentToDownloads, listAvailableOpenWithApps, openDeliverableFile } from './delivered-files.js'
+import { buildChiefCompactFn } from './chief-compaction.js'
 import { consultChiefAdvisor, getAdvisorConsultState, cancelActiveAdvisorConsult } from './advisor-consult.js'
 import {
   listPeerDirectory,
@@ -427,6 +428,28 @@ export async function handleChiefAsk(ctx, req, res) {
         cleared: Boolean(resReset.cleared || boardCleared),
         boardCleared,
         sweptBlankCount,
+        ...(view ? { view } : {}),
+      })
+    }
+    if (quickAction === 'rescue_compact') {
+      const rootSid = (typeof ctx.resolveRootSessionId === 'function' ? ctx.resolveRootSessionId(sessionId) : '') || sessionId || 'global'
+      if (!rootSid || rootSid === 'global') {
+        return sendJson(res, 400, { ok: false, skipped: 'blank-context', error: '当前为空白新对话，暂无可压缩的历史上下文' })
+      }
+      const stateNow = loadChiefState()
+      if (!isChiefSessionEnabled(stateNow, rootSid)) {
+        return sendJson(res, 403, { ok: false, skipped: 'session-disabled', error: '当前会话未启用参谋长。' })
+      }
+      markSessionActivated(rootSid)
+      const chiefDeps = makeChiefDeps(runtime)
+      const compactReason = typeof body?.reason === 'string' && body.reason.trim()
+        ? clamp(body.reason.trim(), 180)
+        : '遥测驾驶舱一键抢救压缩'
+      const out = await buildChiefCompactFn(chiefDeps, rootSid)(compactReason)
+      const view = await getChiefView(chiefDeps, rootSid, { autoSummarize: false }).catch(() => null)
+      return sendJson(res, out && out.ok === false && !out.noop ? 400 : 200, {
+        ...out,
+        quickAction: 'rescue_compact',
         ...(view ? { view } : {}),
       })
     }

@@ -154,7 +154,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 - **权限** · 默认按会话启用。人机协作会在关键写操作和派单前请求确认。输入栏的「急停」可中断后台动作。
 - **费用** · 主对话和顾问复核都会消耗模型额度。离桌托管默认不限次数和额度，可在专家模式设置上限。
-- **数据** · 默认状态目录为 `~/.dsh/chief/`。使用远程模型时，请求中的上下文会发送给对应服务。语音数据的处理位置取决于所选服务。详见[安全边界](SECURITY.md)。
+- **数据** · 默认状态目录为 `~/.dsh/chief/`。使用远程模型时，请求中的上下文会发送给对应服务。语音数据的处理位置取决于所选服务。通过 `dsh.dataDirs` v2 细粒度安全白名单仅开放纯知识与工程档案供 `dsh-config-manager` 等工具迁移，凭据、安全红线与审计账本硬排除（完整脱敏迁移请走内置 `.chief-bundle.zip`）。详见[安全边界](SECURITY.md)。
 
 ## 选择工作方式
 
@@ -246,13 +246,13 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 <!-- auto:metrics:readme-zh-arch-summary -->
 
-`v4.0.4` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 122 模块 + `index.js` 与 `src/client/` 154 模块、38 条同源环回路由、6 个模型工具），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
+`v4.0.4` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 123 模块 + `index.js` 与 `src/client/` 157 模块、38 条同源环回路由、6 个模型工具），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
 
 <!-- /auto:metrics:readme-zh-arch-summary -->
 
 | 分层 | 模块范围 | 关键边界与机制 |
 | :--- | :--- | :--- |
-| **前端视图 (`src/client/`)** | <!-- auto:metrics:readme-zh-client-count -->`154` 模块<!-- /auto:metrics:readme-zh-client-count -->（含 `simple/` 精简双轨成品台、`v3/` 五套主题与 `wave-field`/`wave-holiday` 光感背景、`voice-phonetics` 全字库模糊音唤醒、`voice-quick-settings` 随时语音设置、`compass` 指南针体系、iOS 声波语音浮层等） | 精简大屏与专家侧栏双形态；38 条同源环回 API（三代 fail-closed 鉴权 `401/403`） |
+| **前端视图 (`src/client/`)** | <!-- auto:metrics:readme-zh-client-count -->`157` 模块<!-- /auto:metrics:readme-zh-client-count -->（含 `simple/` 精简双轨成品台、`v3/` 五套主题与 `wave-field`/`wave-holiday` 光感背景、`voice-phonetics` 全字库模糊音唤醒、`voice-quick-settings` 随时语音设置、`compass` 指南针体系、iOS 声波语音浮层等） | 精简大屏与专家侧栏双形态；38 条同源环回 API（三代 fail-closed 鉴权 `401/403`） |
 | **安全与存储内核 (`src/server/safety/` 等)** | `src/server/safety/` 9 模块 + `chief-executor.js`（MD5 校验锁定） | `O_EXCL` 跨进程/线程原子文件锁；反管道/内联脚本/引号变形/符号链接探测；秘钥落盘 `[REDACTED]` |
 | **扩展总线与长程防膨胀 (`src/server/extensions/` 等)** | `extension-bus.js`、`mission-store.js`、`chief-stt.js`、`hygiene-cold-compact.js`、`hygiene-subagent-retire.js` | Pipe A 工程槽 / Pipe B 0 字节隔离、任务线指针解耦、开放 STT 路由与冷对话三阶段瘦身 |
 

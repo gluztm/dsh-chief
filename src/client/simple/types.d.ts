@@ -88,6 +88,8 @@ declare interface ChiefMeta {
     phases?: Array<{ key?: string; startedAt?: number; updatedAt?: number; endedAt?: number; segStart?: number; ms?: number; count?: number; lastTarget?: string }>
   } | null
   activeExternalRuns?: Array<Record<string, any>>
+  contextUsage?: Record<string, any> | null
+  liveTelemetry?: Record<string, any> | null
   [key: string]: any
 }
 
@@ -101,6 +103,8 @@ declare interface ChiefSecView {
   advisorConsults?: AdvisorConsultState
   models?: { models?: Array<Record<string, any>>; [key: string]: any }
   llmLedger?: Record<string, any>
+  contextUsage?: Record<string, any> | null
+  liveTelemetry?: Record<string, any> | null
   [key: string]: any
 }
 

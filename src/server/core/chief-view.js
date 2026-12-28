@@ -1040,6 +1040,20 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
   const coldResume = rootId && rootId !== 'global'
     ? evaluateColdResumeStateSync(deps, { sessionId: rootId, state: finalState, board })
     : null
+  let contextUsage = null
+  if (rootId && rootId !== 'global' && typeof deps.getSessionContextBreakdownSync === 'function') {
+    try { contextUsage = deps.getSessionContextBreakdownSync(rootId) } catch {}
+  }
+  const finalLlmLedger = summarizeLlmLedger(ownWs.llmLedger, effectiveConfig)
+  const liveTelemetry = (rootId && rootId !== 'global' && deps?.hostState?.turnTelemetry?.getSnapshot)
+    ? deps.hostState.turnTelemetry.getSnapshot(rootId, {
+        now: Date.now(),
+        contextUsage,
+        tacticalModes: effectiveConfig.tacticalModes,
+        coldResume,
+        llmLedger: finalLlmLedger,
+      })
+    : null
   const retireInfo = rootId && rootId !== 'global'
     ? computeSubagentRetirementStatus(deps, { sessionId: rootId, state: finalState, board })
     : { completedAllCount: 0, completedRetirableCount: 0, archivedCount: 0, archivedSubagents: [] }
@@ -1228,6 +1242,8 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
       chiefName: effectiveConfig.chiefName || '',
     },
     coldResume,
+    contextUsage,
+    liveTelemetry,
     archivedSubagents: retireInfo.archivedSubagents,
     hygieneStatus: {
       completedAllCount: retireInfo.completedAllCount,
@@ -1300,7 +1316,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
         reason: redactSecretString(clamp(String(h.reason || ''), 260)),
         at: Number(h.at) || 0,
       })),
-    llmLedger: summarizeLlmLedger(ownWs.llmLedger, effectiveConfig),
+    llmLedger: finalLlmLedger,
     repoPolicy: repoPolicyRes && repoPolicyRes.present ? repoPolicyRes : null,
     boardProgressStatus,
     hostTeamSummary,

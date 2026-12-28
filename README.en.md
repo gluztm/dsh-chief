@@ -148,7 +148,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 - **Permissions** · Chief is enabled per chat by default. Collab Mode asks before key writes and dispatches. Use Halt in the composer to interrupt background work.
 - **Cost** · Both execution and advisor review use model quota. Away Mode has no default call or token cap. Set limits in Expert Mode.
-- **Data** · Chief stores state under `~/.dsh/chief/` by default. Remote models receive context included in requests. Voice processing depends on the selected provider. See [security boundaries](SECURITY.md).
+- **Data** · Chief stores state under `~/.dsh/chief/` by default. Remote models receive context included in requests. Voice processing depends on the selected provider. A fail-closed `dsh.dataDirs` v2 allowlist exposes only pure knowledge and project archives to tools like `dsh-config-manager`, strictly excluding credentials, guard walls, and read-only audit logs (use the built-in `.chief-bundle.zip` flow for redacted config migration). See [security boundaries](SECURITY.md).
 
 ## Working Modes
 
@@ -232,13 +232,13 @@ For work saved in the [library](src/server/core/result-library.js), compare revi
 
 <!-- auto:metrics:readme-en-arch-summary -->
 
-`v4.0.4` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`122` server modules + `index.js`, `154` client modules, `38` loopback routes, `6` model tools). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
+`v4.0.4` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`123` server modules + `index.js`, `157` client modules, `38` loopback routes, `6` model tools). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
 
 <!-- /auto:metrics:readme-en-arch-summary -->
 
 | Layer | Module Scope | Key Boundaries & Guarantees |
 | :--- | :--- | :--- |
-| **Frontend (`src/client/`)** | <!-- auto:metrics:readme-en-client-count -->`154` modules<!-- /auto:metrics:readme-en-client-count --> (incl. `simple/` dual-track workbench, 5-theme `v3/` with optical `wave-field`/`wave-holiday`, `voice-phonetics` fuzzy wake word, `voice-quick-settings`, `compass` system, classic iOS wave voice overlay, zero-dep `markdown`) | Full-page Simple & sidebar Expert modes; 38 same-origin loopback routes (3-tier fail-closed `401/403`) |
+| **Frontend (`src/client/`)** | <!-- auto:metrics:readme-en-client-count -->`157` modules<!-- /auto:metrics:readme-en-client-count --> (incl. `simple/` dual-track workbench, 5-theme `v3/` with optical `wave-field`/`wave-holiday`, `voice-phonetics` fuzzy wake word, `voice-quick-settings`, `compass` system, classic iOS wave voice overlay, zero-dep `markdown`) | Full-page Simple & sidebar Expert modes; 38 same-origin loopback routes (3-tier fail-closed `401/403`) |
 | **Safety & Storage Kernel (`src/server/safety/` etc.)** | `9` modules in `src/server/safety/` + `chief-executor.js` (MD5 checksum locked) | `O_EXCL` cross-process atomic locks; compound/inline/symlink/quote-backslash de-obfuscation; `[REDACTED]` scrubbing |
 | **Extension Bus & Long-Run Hygiene (`src/server/extensions/` etc.)** | `extension-bus.js`, `mission-store.js`, `chief-stt.js`, `hygiene-cold-compact.js`, `hygiene-subagent-retire.js` | Pipe A/B isolation, decoupled Task Lines, Open STT routing, KV-safe Cold-Resume Compact, and non-destructive subagent archiving |
 

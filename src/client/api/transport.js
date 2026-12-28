@@ -200,6 +200,8 @@ export function applySecView(viewData) {
       deliveredFiles: Array.isArray(viewData.deliveredFiles) ? viewData.deliveredFiles : (prevMeta.deliveredFiles || []),
       extensionsMeta: viewData.extensionsMeta !== undefined ? viewData.extensionsMeta : (prevMeta.extensionsMeta || null),
       hygieneStatus: viewData.hygieneStatus !== undefined ? viewData.hygieneStatus : (prevMeta.hygieneStatus || null),
+      contextUsage: viewData.contextUsage !== undefined ? viewData.contextUsage : (prevMeta.contextUsage || null),
+      liveTelemetry: viewData.liveTelemetry !== undefined ? viewData.liveTelemetry : (prevMeta.liveTelemetry || null),
       coldResume: viewData.coldResume !== undefined ? viewData.coldResume : (prevMeta.coldResume || null),
       archivedSubagents: viewData.archivedSubagents !== undefined ? viewData.archivedSubagents : (prevMeta.archivedSubagents || null),
     },

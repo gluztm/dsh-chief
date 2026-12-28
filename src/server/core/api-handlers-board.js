@@ -179,6 +179,16 @@ export async function handleSnapshot(ctx, req, res) {
     const snapAllDone = snapTasks.length > 0 && snapTasks.every(t => t.status === 'done')
     const snapHasDoing = snapTasks.some(t => t.status === 'doing')
     const snapBusy = Boolean((liveToolActivity && liveToolActivity.running) || (snapActiveWork && snapActiveWork.id) || snapHasDoing)
+    const snapLlmLedger = summarizeLlmLedger(rootWs && rootWs.llmLedger, effCfg)
+    const liveTelemetry = (rootSid && ctx.deps?.hostState?.turnTelemetry?.getSnapshot)
+      ? ctx.deps.hostState.turnTelemetry.getSnapshot(rootSid, {
+          now: nowSnap,
+          contextUsage,
+          tacticalModes,
+          coldResume,
+          llmLedger: snapLlmLedger,
+        })
+      : null
     const rawSavedConc = (rootWs && rootWs.lastConclusion && rootWs.lastConclusion.summary
       && !isInternalChannelConclusionText(rootWs.lastConclusion.summary)
       && !isInternalChannelConclusionText(rootWs.lastConclusion.headline))
@@ -226,7 +236,7 @@ export async function handleSnapshot(ctx, req, res) {
         uiLang: effCfg.uiLang || 'auto',
         managedBudgetMaxCalls: effCfg.managedBudgetMaxCalls ?? 0,
         managedBudgetMaxTokens: effCfg.managedBudgetMaxTokens ?? 0,
-        llmLedgerSummary: summarizeLlmLedger(rootWs && rootWs.llmLedger, effCfg),
+        llmLedgerSummary: snapLlmLedger,
         alertEvents: ((rootWs && Array.isArray(rootWs.alertEvents)) ? rootWs.alertEvents : []).slice(-12),
         thinkingEffort: effCfg.thinkingEffort || 'auto',
         teamEffortMode: effCfg.teamEffortMode || 'auto',
@@ -255,6 +265,7 @@ export async function handleSnapshot(ctx, req, res) {
         liveToolActivity,
         conclusionSummary: (snapBusy && !snapAllDone) ? null : rawSavedConc,
         contextUsage,
+        liveTelemetry,
         coldResume,
         archivedSubagents: retireInfo.archivedSubagents,
         hygieneStatus: {

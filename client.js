@@ -5827,6 +5827,8 @@ conclusionSummary: viewData.conclusionSummary !== undefined ? viewData.conclusio
 deliveredFiles: Array.isArray(viewData.deliveredFiles) ? viewData.deliveredFiles : (prevMeta.deliveredFiles || []),
 extensionsMeta: viewData.extensionsMeta !== undefined ? viewData.extensionsMeta : (prevMeta.extensionsMeta || null),
 hygieneStatus: viewData.hygieneStatus !== undefined ? viewData.hygieneStatus : (prevMeta.hygieneStatus || null),
+contextUsage: viewData.contextUsage !== undefined ? viewData.contextUsage : (prevMeta.contextUsage || null),
+liveTelemetry: viewData.liveTelemetry !== undefined ? viewData.liveTelemetry : (prevMeta.liveTelemetry || null),
 coldResume: viewData.coldResume !== undefined ? viewData.coldResume : (prevMeta.coldResume || null),
 archivedSubagents: viewData.archivedSubagents !== undefined ? viewData.archivedSubagents : (prevMeta.archivedSubagents || null),
 },
@@ -11331,6 +11333,7 @@ coldResume: null,
 hygieneStatus: null,
 archivedSubagents: [],
 contextUsage: null,
+liveTelemetry: null,
 llmLedgerSummary: null,
 controlEpoch: 1,
 modelRef: '',
@@ -33775,6 +33778,319 @@ const CSS_CUI_EXPERT_VISUALS = `
     padding: 2px 8px;
     font-size: 11px;
   }
+
+  /* ==========================================================================
+   * Expert Telemetry Strip & Cockpit (zero rAF, zero backdrop-filter, zero !important)
+   * ========================================================================== */
+  .cui-tel-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 72%, transparent);
+    background: color-mix(in srgb, var(--cui-well, var(--dnb-bg-2)) 65%, transparent);
+    color: var(--cui-muted, var(--dnb-text-3));
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .cui-tel-strip[data-tone="warn"] {
+    border-color: color-mix(in srgb, var(--cui-amber, var(--dnb-amber)) 50%, var(--cui-border, var(--dnb-border)));
+  }
+  .cui-tel-mini-bar {
+    display: inline-flex;
+    width: 36px;
+    height: 5px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--cui-text, var(--dnb-text)) 12%, transparent);
+    flex-shrink: 0;
+  }
+  .cui-tel-mini-bar i { display: block; height: 100%; }
+  .cui-tel-mini-bar .is-sys, .cui-tel-seg-sys, .cui-tel-dot.is-sys {
+    background: color-mix(in srgb, var(--cui-muted, var(--dnb-text-3)) 78%, transparent);
+  }
+  .cui-tel-mini-bar .is-tools, .cui-tel-seg-tools, .cui-tel-dot.is-tools {
+    background: var(--cui-amber, var(--dnb-amber));
+  }
+  .cui-tel-mini-bar .is-msg, .cui-tel-seg-msg, .cui-tel-dot.is-msg {
+    background: var(--cui-accent, var(--dnb-accent));
+  }
+  .cui-tel-strip-val {
+    color: var(--cui-text, var(--dnb-text));
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cui-tel-strip-sep { opacity: 0.45; }
+  .cui-tel-strip-btn {
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: var(--cui-accent-hi, var(--cui-accent, var(--dnb-accent)));
+    font: inherit;
+    font-size: 10.5px;
+    padding: 1px 4px;
+    border-radius: 5px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .cui-tel-strip-btn:hover {
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 12%, transparent);
+  }
+  .cui-tel-cockpit {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 9px 10px;
+    min-width: 0;
+    border-radius: 9px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 82%, transparent);
+    background: color-mix(in srgb, var(--cui-well, var(--dnb-bg-2)) 72%, transparent);
+    color: var(--cui-text, var(--dnb-text));
+    font-variant-numeric: tabular-nums;
+  }
+  .cui-tel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .cui-tel-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .cui-tel-live-tag {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 14%, transparent);
+    color: var(--cui-accent-hi, var(--cui-accent, var(--dnb-accent)));
+  }
+  .cui-tel-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--cui-muted, var(--dnb-text-3));
+    cursor: pointer;
+  }
+  .cui-tel-close:hover {
+    background: color-mix(in srgb, var(--cui-text, var(--dnb-text)) 8%, transparent);
+    color: var(--cui-text, var(--dnb-text));
+  }
+  .cui-tel-ctx { display: flex; flex-direction: column; gap: 4px; }
+  .cui-tel-ctx-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10.5px;
+    flex-wrap: wrap;
+  }
+  .cui-tel-ctx-rem { color: var(--cui-muted, var(--dnb-text-3)); }
+  .cui-tel-ctx-rem[data-exceeded="1"] { color: var(--cui-amber, var(--dnb-amber)); }
+  .cui-tel-ctx-track {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cui-text, var(--dnb-text)) 11%, transparent);
+  }
+  .cui-tel-ctx-track > span:first-child {
+    border-top-left-radius: 999px;
+    border-bottom-left-radius: 999px;
+  }
+  .cui-tel-watermark {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 2px;
+    background: var(--cui-amber, var(--dnb-amber));
+    border-radius: 2px;
+    pointer-events: none;
+  }
+  .cui-tel-ctx-legend {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 10px;
+    color: var(--cui-muted, var(--dnb-text-3));
+  }
+  .cui-tel-ctx-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .cui-tel-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .cui-tel-kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .cui-tel-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px 7px;
+    min-width: 0;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 65%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 75%, transparent);
+  }
+  .cui-tel-kpi-k { font-size: 10px; color: var(--cui-muted, var(--dnb-text-3)); }
+  .cui-tel-kpi-v { font-size: 12.5px; color: var(--cui-text, var(--dnb-text)); }
+  .cui-tel-kpi small {
+    font-size: 9.5px;
+    color: var(--cui-faint, var(--dnb-text-3));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cui-tel-spark-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 7px;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 65%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 72%, transparent);
+  }
+  .cui-tel-spark-head, .cui-tel-spark-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--cui-muted, var(--dnb-text-3));
+  }
+  .cui-tel-spark-svg { width: 100%; height: 50px; display: block; }
+  .cui-tel-spark-area { fill: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 16%, transparent); }
+  .cui-tel-spark-line {
+    fill: none;
+    stroke: var(--cui-accent, var(--dnb-accent));
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .cui-tel-spark-dot { fill: var(--cui-accent, var(--dnb-accent)); }
+  .cui-tel-spark-empty { font-size: 10px; color: var(--cui-faint, var(--dnb-text-3)); padding: 6px 0; }
+  .cui-tel-seg-tabs, .cui-tel-policy-seg, .cui-tel-effort-seg {
+    display: inline-flex;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 82%, transparent);
+    border-radius: 6px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .cui-tel-seg-tabs button, .cui-tel-policy-seg button, .cui-tel-effort-seg button {
+    border: 0;
+    background: transparent;
+    color: var(--cui-muted, var(--dnb-text-3));
+    font: inherit;
+    font-size: 10px;
+    padding: 2px 6px;
+    cursor: pointer;
+  }
+  .cui-tel-seg-tabs button[data-active="1"],
+  .cui-tel-policy-seg button[data-active="1"],
+  .cui-tel-effort-seg button[data-active="1"] {
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 16%, transparent);
+    color: var(--cui-accent-hi, var(--cui-accent, var(--dnb-accent)));
+  }
+  .cui-tel-controls { display: flex; flex-direction: column; gap: 5px; }
+  .cui-tel-ctrl-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+  .cui-tel-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 80%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 80%, transparent);
+    color: var(--cui-text, var(--dnb-text));
+    font: inherit;
+    font-size: 10.5px;
+    cursor: pointer;
+  }
+  .cui-tel-btn.is-primary {
+    border-color: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 45%, var(--cui-border, var(--dnb-border)));
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 14%, transparent);
+    color: var(--cui-accent-hi, var(--cui-accent, var(--dnb-accent)));
+  }
+  .cui-tel-btn.is-warn {
+    border-color: color-mix(in srgb, var(--cui-amber, var(--dnb-amber)) 48%, var(--cui-border, var(--dnb-border)));
+    color: var(--cui-amber, var(--dnb-amber));
+  }
+  .cui-tel-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .cui-tel-model-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: var(--cui-muted, var(--dnb-text-3));
+    flex-shrink: 0;
+  }
+  .cui-tel-model-select {
+    flex: 1;
+    min-width: 110px;
+    max-width: 100%;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 82%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 85%, transparent);
+    color: var(--cui-text, var(--dnb-text));
+    font: inherit;
+    font-size: 10.5px;
+    padding: 0 5px;
+  }
+  .cui-tel-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 8px;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 72%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 88%, transparent);
+    max-height: 180px;
+    overflow-y: auto;
+  }
+  .cui-tel-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--cui-text, var(--dnb-text));
+  }
+  .cui-tel-badge {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 14%, transparent);
+    color: var(--cui-accent-hi, var(--cui-accent, var(--dnb-accent)));
+  }
+  .cui-tel-drawer-item {
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--cui-text-2, var(--dnb-text-2));
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .cui-tel-drawer-tools { display: flex; gap: 4px; flex-wrap: wrap; }
+  .cui-tel-tool-chip {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--cui-text, var(--dnb-text)) 7%, transparent);
+    color: var(--cui-muted, var(--dnb-text-3));
+  }
+  .cui-tel-empty { font-size: 10.5px; color: var(--cui-faint, var(--dnb-text-3)); }
 `
 // === [module: src/client/v3/styles/pages-core.js] ===
 
@@ -50398,6 +50714,578 @@ className: 'c4-live-action-btn is-warn',
 onClick: () => onStop(progress?.stopKind || 'managed'),
 }, h(Icon, { name: 'stop', size: 12 }), snap.isAwayManaged ? bi('暂停接管', 'Take over') : bi('暂停', 'Pause'))))
 }
+// === [module: src/client/components/TelemetryCockpit.js] ===
+
+const EFFORT_PILLS = ['low', 'medium', 'high', 'max']
+
+function fmtTelemetryTokens(n) {
+const v = Number(n)
+if (!Number.isFinite(v) || v <= 0) return '0'
+if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(v % 1_000_000 === 0 ? 0 : 1)}M`
+if (v >= 1_000) return `${(v / 1_000).toFixed(v >= 100_000 ? 0 : 1).replace(/\.0$/, '')}K`
+return String(Math.round(v))
+}
+
+function fmtTelemetryMs(ms) {
+const v = Number(ms)
+if (!Number.isFinite(v) || v < 0) return '—'
+if (v < 1000) return `${Math.round(v)}ms`
+return `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)}s`
+}
+
+function fmtTelemetryTps(tps, estimated = false) {
+const v = Number(tps)
+if (!Number.isFinite(v) || v <= 0) return '—'
+const core = v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '')
+return `${estimated ? '~' : ''}${core}`
+}
+
+function buildSparklineGeometry(rawValues, width = 240, height = 52, pad = 4) {
+const values = (Array.isArray(rawValues) ? rawValues : [])
+.filter(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+if (values.length === 0) {
+return { count: 0, points: [], polyline: '', areaPath: '', last: null, min: 0, max: 0, avg: 0 }
+}
+const min = Math.min(...values)
+const max = Math.max(...values)
+const span = Math.max(1, max - min)
+const avg = values.reduce((a, b) => a + b, 0) / values.length
+const usableW = Math.max(1, width - pad * 2)
+const usableH = Math.max(1, height - pad * 2)
+const points = values.map((val, idx) => {
+const x = values.length === 1 ? width / 2 : pad + (idx / (values.length - 1)) * usableW
+const ratio = max === min ? 0.5 : (val - min) / span
+const y = pad + (1 - ratio) * usableH
+return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), value: val }
+})
+const polyline = points.map(p => `${p.x},${p.y}`).join(' ')
+const last = points[points.length - 1]
+const baseY = Number((height - pad).toFixed(1))
+const first = points[0]
+const areaPath = points.length >= 2
+? `M ${first.x},${baseY} L ${points.map(p => `${p.x},${p.y}`).join(' L ')} L ${last.x},${baseY} Z`
+: ''
+return {
+count: values.length,
+points,
+polyline,
+areaPath,
+last,
+min: Number(min.toFixed(1)),
+max: Number(max.toFixed(1)),
+avg: Number(avg.toFixed(1)),
+}
+}
+
+function deriveTelemetryViewModel(view) {
+const v = view && typeof view === 'object' ? view : {}
+const meta = v.chiefMeta && typeof v.chiefMeta === 'object' ? v.chiefMeta : {}
+const sec = v.secView && typeof v.secView === 'object' ? v.secView : {}
+const raw = meta.liveTelemetry || sec.liveTelemetry || null
+const ctxRaw = (raw && raw.context) || meta.contextUsage || sec.contextUsage || {}
+const tm = meta.tacticalModes && typeof meta.tacticalModes === 'object' ? meta.tacticalModes : {}
+
+const contextWindow = Math.max(0, Number(ctxRaw.contextWindow) || 0)
+const systemTokens = Math.max(0, Number(ctxRaw.systemTokens) || 0)
+const toolsTokens = Math.max(0, Number(ctxRaw.toolsTokens) || 0)
+const messageTokens = Math.max(0, Number(ctxRaw.messageTokens) || 0)
+const usedTokens = Math.max(0, Number(ctxRaw.usedTokens ?? ctxRaw.totalTokens) || (systemTokens + toolsTokens + messageTokens))
+const pct = contextWindow > 0 ? Math.min(100, Number(((usedTokens / contextWindow) * 100).toFixed(1))) : 0
+
+const sysPct = contextWindow > 0 ? Math.min(100, (systemTokens / contextWindow) * 100) : 0
+const toolsPct = contextWindow > 0 ? Math.min(Math.max(0, 100 - sysPct), (toolsTokens / contextWindow) * 100) : 0
+const msgPct = contextWindow > 0 ? Math.min(Math.max(0, 100 - sysPct - toolsPct), (messageTokens / contextWindow) * 100) : 0
+
+const autoCompactOn = tm.autoCompact !== false
+const smartCompactOn = autoCompactOn && tm.smartCompact !== false
+const rawWm = ctxRaw.watermark && typeof ctxRaw.watermark === 'object' ? ctxRaw.watermark : null
+const watermark = rawWm || (() => {
+if (!autoCompactOn) {
+return { policy: 'off', mode: 'off', label: '', thresholdTokens: 0, thresholdPct: 0, remainingTokens: null, exceeded: false }
+}
+if (smartCompactOn) {
+const large = contextWindow >= 500_000
+const thrTok = large ? 260_000 : (contextWindow > 0 ? Math.round(contextWindow * 0.4) : 51_200)
+const thrPct = contextWindow > 0 ? Number(((thrTok / contextWindow) * 100).toFixed(1)) : 40
+return {
+policy: 'smart',
+mode: large ? 'tokens' : 'pct',
+label: large ? '260K' : `${Math.round(thrPct)}%`,
+thresholdTokens: thrTok,
+thresholdPct: thrPct,
+remainingTokens: contextWindow > 0 ? Math.max(0, thrTok - usedTokens) : null,
+exceeded: usedTokens > 0 && thrTok > 0 && usedTokens >= thrTok,
+}
+}
+const mode = tm.compactThresholdMode === 'tokens' ? 'tokens' : 'pct'
+const thrTok = mode === 'tokens'
+? Math.max(16_000, Math.round(Number(tm.compactThresholdTokens) || 64_000))
+: (contextWindow > 0 ? Math.round((contextWindow * (Math.round(Number(tm.compactThresholdPct) || 80))) / 100) : 0)
+const thrPct = mode === 'tokens'
+? (contextWindow > 0 ? Math.min(100, Number(((thrTok / contextWindow) * 100).toFixed(1))) : 0)
+: Math.min(95, Math.max(10, Math.round(Number(tm.compactThresholdPct) || 80)))
+return {
+policy: 'threshold',
+mode,
+label: mode === 'tokens' ? fmtTelemetryTokens(thrTok) : `${Math.round(thrPct)}%`,
+thresholdTokens: thrTok,
+thresholdPct: thrPct,
+remainingTokens: contextWindow > 0 ? Math.max(0, thrTok - usedTokens) : null,
+exceeded: usedTokens > 0 && thrTok > 0 && usedTokens >= thrTok,
+}
+})()
+
+const live = raw && raw.live && raw.live.active ? raw.live : null
+const latest = raw && raw.latest && typeof raw.latest === 'object' ? raw.latest : null
+const avg5 = raw && raw.avg5 && typeof raw.avg5 === 'object' ? raw.avg5 : { count: 0, ttftMs: null, tps: null, cacheHitRate: null }
+const cache = raw && raw.cache && typeof raw.cache === 'object' ? raw.cache : { hitRate: null, cumulativeHitRate: null, cacheReadTokens: 0, inputTokens: 0, totalCacheReadTokens: 0, state: 'unknown', remainingWarmMin: null }
+const totals = raw && raw.totals && typeof raw.totals === 'object' ? raw.totals : { turnsCount: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, totalTokens: 0 }
+const history = raw && Array.isArray(raw.history) ? raw.history.slice(-20) : []
+const chiefUsage = (raw && raw.chiefUsage) || meta.llmLedgerSummary || null
+
+const activeTps = live && live.liveTps > 0 ? live.liveTps : (latest && latest.tps > 0 ? latest.tps : null)
+const activeTpsEstimated = live && live.liveTps > 0 ? Boolean(live.estimatedTps) : Boolean(latest && latest.estimatedTps)
+const activeTtftMs = live && typeof live.ttftMs === 'number' ? live.ttftMs : (latest && typeof latest.ttftMs === 'number' ? latest.ttftMs : null)
+const degraded = Boolean(raw && raw.degradedNoStreamChunks)
+
+const leadRunning = Boolean(
+(live && live.active)
+|| (meta.liveToolActivity && meta.liveToolActivity.running)
+|| (meta.liveToolActivity && meta.liveToolActivity.leadRunning),
+)
+const isStopped = Boolean(meta.stopped || meta.paceMode === 'stopped' || (meta.runtimeGuard && meta.runtimeGuard.circuitBroken))
+
+const modelRef = String(meta.followModelRef || ctxRaw.modelRef || meta.resolvedModelRef || '').trim()
+const reasoningEffort = String(ctxRaw.reasoningEffort || '').trim().toLowerCase()
+const compactPolicy = !autoCompactOn ? 'off' : (smartCompactOn ? 'smart' : 'threshold')
+const tone = watermark.exceeded || pct >= 85 ? 'warn' : (pct >= 65 ? 'mid' : 'ok')
+
+return {
+sid: String(v.sessionId || ''),
+contextWindow,
+usedTokens,
+systemTokens,
+toolsTokens,
+messageTokens,
+pct,
+sysPct,
+toolsPct,
+msgPct,
+watermark,
+compactPolicy,
+tone,
+live,
+latest,
+avg5,
+cache,
+totals,
+chiefUsage,
+history,
+activeTps,
+activeTpsEstimated,
+activeTtftMs,
+degraded,
+leadRunning,
+isStopped,
+modelRef,
+reasoningEffort,
+hasData: Boolean(contextWindow > 0 || usedTokens > 0 || history.length > 0 || live),
+}
+}
+
+function renderInlineLeadLive(view) {
+const sec = (view && view.secView) || {}
+const liveConvs = Array.isArray(sec.liveConversations) ? sec.liveConversations : []
+const lead = liveConvs.find(c => c && c.kind === 'lead') || null
+const liveAct = (view && view.chiefMeta && view.chiefMeta.liveToolActivity) || null
+const replies = lead && Array.isArray(lead.recentAssistants) && lead.recentAssistants.length > 0
+? lead.recentAssistants.slice(-2).reverse()
+: (lead && lead.lastAssistant ? [lead.lastAssistant] : [])
+const tools = lead && Array.isArray(lead.recentTools) ? lead.recentTools.slice(-5) : []
+
+return h('div', { className: 'cui-tel-drawer', 'data-tel-lead-drawer': '1' },
+h('div', { className: 'cui-tel-drawer-head' },
+h('span', null, bi('主对话实况（只读）', 'Main chat live stream (read-only)')),
+liveAct && liveAct.running && liveAct.lastTool
+? h('span', { className: 'cui-tel-badge', 'data-tone': 'info' }, liveAct.lastTool)
+: null),
+replies.length > 0
+? h('div', { className: 'cui-tel-drawer-list' },
+replies.map((txt, idx) => h('div', { key: idx, className: 'cui-tel-drawer-item' }, String(txt).slice(0, 600))))
+: h('div', { className: 'cui-tel-empty' }, bi('当前暂无主对话文本输出。', 'No main-chat text output yet.')),
+tools.length > 0
+? h('div', { className: 'cui-tel-drawer-tools' },
+tools.map((t, i) => h('span', { key: i, className: 'cui-tel-tool-chip' }, String(t))))
+: null)
+}
+
+function TelemetryCockpit({
+view,
+variant = 'expert',
+open = true,
+onClose = null,
+onOpenLeadDrawer = null,
+onStopActive = null,
+onResumeStopped = null,
+}) {
+const [chartMetric, setChartMetric] = React.useState('tps')
+const [busyOp, setBusyOp] = React.useState('')
+const [leadDrawerOpen, setLeadDrawerOpen] = React.useState(false)
+
+const vm = deriveTelemetryViewModel(view)
+const isSimple = variant === 'simple'
+const prefix = isSimple ? 'c4-tel' : 'cui-tel'
+const catalog = (view && view.secModelsCatalog && Array.isArray(view.secModelsCatalog.models))
+? view.secModelsCatalog.models
+: []
+
+React.useEffect(() => {
+if (!open || catalog.length > 0) return
+try { void loadChiefModels(false) } catch {}
+}, [open, catalog.length])
+
+if (!open) return null
+
+const tpsValues = vm.history.map(r => (typeof r.tps === 'number' && Number.isFinite(r.tps) ? r.tps : null))
+const ttftValues = vm.history.map(r => (typeof r.ttftMs === 'number' && Number.isFinite(r.ttftMs) ? r.ttftMs : null))
+const activeSeries = chartMetric === 'ttft' ? ttftValues : tpsValues
+const spark = buildSparklineGeometry(activeSeries, 240, 52, 5)
+const hasSpark = spark.count >= 2
+
+const handleRescueCompact = async () => {
+if (!vm.sid || busyOp) return
+setBusyOp('rescue')
+try {
+const out = await callChiefAction(vm.sid, 'rescue_compact', { reason: '遥测驾驶舱一键抢救压缩' })
+if (out && out.noop) {
+patch({ notice: bi('当前对话尚无需要压缩的历史内容。', 'Nothing to compact yet.') })
+} else if (out && out.ok) {
+patch({ notice: bi('已完成现场抢救并压缩主对话上下文。', 'Context rescued and compacted.') })
+} else {
+patch({ error: (out && out.error) || bi('压缩未完成，请稍后重试。', 'Compaction failed — please retry.') })
+}
+await loadChiefView(false)
+} catch (err) {
+patch({ error: String((err && err.message) || err || bi('压缩失败', 'Compaction failed')) })
+} finally {
+setBusyOp('')
+}
+}
+
+const handleColdCompact = async () => {
+if (!vm.sid || busyOp) return
+setBusyOp('cold')
+try {
+await runColdCompactApi({ force: false, trigger: 'telemetry-cockpit' })
+await loadChiefView(false)
+} finally {
+setBusyOp('')
+}
+}
+
+const handlePolicy = async (policy) => {
+if (busyOp) return
+setBusyOp('policy')
+try {
+await updateSecConfig({
+tacticalModes: policy === 'smart'
+? { autoCompact: true, smartCompact: true }
+: { autoCompact: true, smartCompact: false },
+})
+} finally {
+setBusyOp('')
+}
+}
+
+const handleModelChange = async (e) => {
+const nextRef = String((e && e.target && e.target.value) || '').trim()
+if (!nextRef || !vm.sid || nextRef === vm.modelRef) return
+setBusyOp('model')
+try {
+await updateSecConfig({ directSwitchMainModel: { modelRef: nextRef } })
+} finally {
+setBusyOp('')
+}
+}
+
+const handleEffort = async (effort) => {
+if (!vm.sid || busyOp) return
+setBusyOp('effort')
+try {
+await updateSecConfig({ directSetAgentEffort: { target: 'lead', effort } })
+} finally {
+setBusyOp('')
+}
+}
+
+const handlePauseOrResume = async () => {
+if (!vm.sid || busyOp) return
+setBusyOp('run')
+try {
+if (vm.leadRunning) {
+if (typeof onStopActive === 'function') onStopActive()
+else await act({ action: 'team.interrupt', target: 'lead', session: vm.sid })
+} else if (typeof onResumeStopped === 'function' && vm.isStopped) {
+await onResumeStopped()
+} else {
+await updateSecConfig({ stopped: !vm.isStopped })
+}
+} finally {
+setBusyOp('')
+}
+}
+
+const handleLeadDrawer = () => {
+if (typeof onOpenLeadDrawer === 'function') onOpenLeadDrawer()
+else setLeadDrawerOpen(v => !v)
+}
+
+const wmPctClamped = vm.watermark.thresholdPct > 0
+? Math.max(2, Math.min(98, vm.watermark.thresholdPct))
+: 0
+const cacheStateLabel = vm.cache.state === 'warm'
+? (vm.cache.remainingWarmMin !== null
+? bi(`热 · 余 ${vm.cache.remainingWarmMin}m`, `Warm · ${vm.cache.remainingWarmMin}m`)
+: bi('热缓存', 'Warm'))
+: (vm.cache.state === 'cold' ? bi('已转冷', 'Cold') : bi('未采样', 'Pending'))
+
+const remainingText = vm.watermark.policy === 'off'
+? bi('自动压缩已关闭', 'Auto-compact off')
+: (vm.watermark.exceeded
+? bi('已触达压缩水位', 'At watermark')
+: (typeof vm.watermark.remainingTokens === 'number'
+? bi(`距压缩余 ${fmtTelemetryTokens(vm.watermark.remainingTokens)}`, `${fmtTelemetryTokens(vm.watermark.remainingTokens)} left`)
+: bi(`水位 ${vm.watermark.label}`, `Mark ${vm.watermark.label}`)))
+
+const modelOptions = catalog.map(item => ({
+ref: String(item.ref || (item.provider && item.model ? `${item.provider}/${item.model}` : '')).trim(),
+label: String(item.label || item.name || item.ref || '').trim(),
+})).filter(it => it.ref)
+if (vm.modelRef && !modelOptions.some(o => o.ref === vm.modelRef)) {
+modelOptions.unshift({ ref: vm.modelRef, label: vm.modelRef })
+}
+
+return h('section', {
+className: `${prefix}-cockpit`,
+'data-telemetry-cockpit': variant,
+'data-tone': vm.tone,
+'aria-label': bi('上下文与速率遥测驾驶舱', 'Context and token-rate telemetry cockpit'),
+},
+h('div', { className: `${prefix}-head` },
+h('div', { className: `${prefix}-title` },
+h(Icon, { name: 'heartPulse', size: 13 }),
+h('span', null, bi('遥测驾驶舱', 'Telemetry Cockpit')),
+vm.live
+? h('span', { className: `${prefix}-live-tag` },
+vm.live.waitingFirstToken ? bi('等待首字…', 'Waiting TTFT…') : bi('生成中', 'Streaming'))
+: null),
+onClose
+? h('button', {
+type: 'button',
+className: `${prefix}-close`,
+'aria-label': bi('收起遥测驾驶舱', 'Collapse telemetry cockpit'),
+onClick: onClose,
+}, h(Icon, { name: 'x', size: 12 }))
+: null),
+
+h('div', { className: `${prefix}-ctx` },
+h('div', { className: `${prefix}-ctx-top` },
+h('span', { className: `${prefix}-ctx-val` },
+vm.contextWindow > 0
+? `${fmtTelemetryTokens(vm.usedTokens)} / ${fmtTelemetryTokens(vm.contextWindow)} (${Math.round(vm.pct)}%)`
+: bi('上下文窗口待采集', 'Context window pending')),
+h('span', { className: `${prefix}-ctx-rem`, 'data-exceeded': vm.watermark.exceeded ? '1' : '0' }, remainingText)),
+h('div', { className: `${prefix}-ctx-track`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(vm.pct) },
+vm.sysPct > 0 ? h('span', { className: `${prefix}-seg-sys`, style: { width: `${vm.sysPct.toFixed(2)}%` }, title: bi(`系统提示 ${fmtTelemetryTokens(vm.systemTokens)}`, `System ${fmtTelemetryTokens(vm.systemTokens)}`) }) : null,
+vm.toolsPct > 0 ? h('span', { className: `${prefix}-seg-tools`, style: { width: `${vm.toolsPct.toFixed(2)}%` }, title: bi(`工具定义 ${fmtTelemetryTokens(vm.toolsTokens)}`, `Tools ${fmtTelemetryTokens(vm.toolsTokens)}`) }) : null,
+vm.msgPct > 0 ? h('span', { className: `${prefix}-seg-msg`, style: { width: `${vm.msgPct.toFixed(2)}%` }, title: bi(`对话历史 ${fmtTelemetryTokens(vm.messageTokens)}`, `Messages ${fmtTelemetryTokens(vm.messageTokens)}`) }) : null,
+wmPctClamped > 0
+? h('span', {
+className: `${prefix}-watermark`,
+'data-telemetry-watermark': vm.watermark.policy,
+style: { left: `${wmPctClamped}%` },
+title: bi(`自动压缩水位 ${vm.watermark.label}`, `Compaction watermark ${vm.watermark.label}`),
+})
+: null),
+h('div', { className: `${prefix}-ctx-legend` },
+h('span', null, h('i', { className: `${prefix}-dot is-sys` }), bi(`系统 ${fmtTelemetryTokens(vm.systemTokens)}`, `Sys ${fmtTelemetryTokens(vm.systemTokens)}`)),
+h('span', null, h('i', { className: `${prefix}-dot is-tools` }), bi(`工具 ${fmtTelemetryTokens(vm.toolsTokens)}`, `Tools ${fmtTelemetryTokens(vm.toolsTokens)}`)),
+h('span', null, h('i', { className: `${prefix}-dot is-msg` }), bi(`对话 ${fmtTelemetryTokens(vm.messageTokens)}`, `Msgs ${fmtTelemetryTokens(vm.messageTokens)}`)))),
+
+h('div', { className: `${prefix}-kpis` },
+h('div', { className: `${prefix}-kpi` },
+h('span', { className: `${prefix}-kpi-k` }, bi('速率 TPS', 'Rate TPS')),
+h('strong', { className: `${prefix}-kpi-v` }, fmtTelemetryTps(vm.activeTps, vm.activeTpsEstimated)),
+h('small', null,
+vm.activeTpsEstimated && vm.activeTps
+? bi('估算 · 5轮 ', 'Est · 5t ') + fmtTelemetryTps(vm.avg5.tps, true)
+: bi('近5轮 ', '5t avg ') + fmtTelemetryTps(vm.avg5.tps))),
+h('div', { className: `${prefix}-kpi` },
+h('span', { className: `${prefix}-kpi-k` }, bi('首字 TTFT', 'TTFT')),
+h('strong', { className: `${prefix}-kpi-v` }, fmtTelemetryMs(vm.activeTtftMs)),
+h('small', null,
+vm.degraded
+? bi('无分片整轮估算', 'No chunk stream')
+: bi('近5轮 ', '5t avg ') + fmtTelemetryMs(vm.avg5.ttftMs))),
+h('div', { className: `${prefix}-kpi` },
+h('span', { className: `${prefix}-kpi-k` }, bi('KV 缓存', 'KV Cache')),
+h('strong', { className: `${prefix}-kpi-v` }, vm.cache.hitRate !== null ? `${vm.cache.hitRate}%` : '—'),
+h('small', null, `${cacheStateLabel}${vm.cache.cacheReadTokens > 0 ? ` · ${fmtTelemetryTokens(vm.cache.cacheReadTokens)}` : ''}`)),
+h('div', { className: `${prefix}-kpi` },
+h('span', { className: `${prefix}-kpi-k` }, bi('本局消耗', 'Session')),
+h('strong', { className: `${prefix}-kpi-v` }, fmtTelemetryTokens(vm.totals.totalTokens || vm.usedTokens)),
+h('small', null,
+vm.chiefUsage && Number(vm.chiefUsage.totalCalls) > 0
+? bi(`参谋 ${vm.chiefUsage.totalCalls}次`, `Chief ${vm.chiefUsage.totalCalls}x`)
+: bi(`入${fmtTelemetryTokens(vm.totals.inputTokens)} 出${fmtTelemetryTokens(vm.totals.outputTokens)}`, `In ${fmtTelemetryTokens(vm.totals.inputTokens)} Out ${fmtTelemetryTokens(vm.totals.outputTokens)}`)))),
+
+h('div', { className: `${prefix}-spark-box` },
+h('div', { className: `${prefix}-spark-head` },
+h('span', null, bi(`近 ${vm.history.length}/20 轮趋势`, `Last ${vm.history.length}/20 turns`)),
+h('div', { className: `${prefix}-seg-tabs`, role: 'group', 'aria-label': bi('趋势指标', 'Chart metric') },
+h('button', {
+type: 'button',
+'aria-pressed': chartMetric === 'tps',
+'data-active': chartMetric === 'tps' ? '1' : '0',
+onClick: () => setChartMetric('tps'),
+}, 'TPS'),
+h('button', {
+type: 'button',
+'aria-pressed': chartMetric === 'ttft',
+'data-active': chartMetric === 'ttft' ? '1' : '0',
+onClick: () => setChartMetric('ttft'),
+}, 'TTFT'))),
+hasSpark
+? h(React.Fragment, null,
+h('svg', { viewBox: '0 0 240 52', className: `${prefix}-spark-svg`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+spark.areaPath ? h('path', { d: spark.areaPath, className: `${prefix}-spark-area` }) : null,
+h('polyline', { points: spark.polyline, className: `${prefix}-spark-line` }),
+spark.last ? h('circle', { cx: spark.last.x, cy: spark.last.y, r: 2.8, className: `${prefix}-spark-dot` }) : null),
+h('div', { className: `${prefix}-spark-foot` },
+h('span', null, chartMetric === 'ttft' ? bi(`低 ${fmtTelemetryMs(spark.min)}`, `Min ${fmtTelemetryMs(spark.min)}`) : bi(`低 ${fmtTelemetryTps(spark.min)}`, `Min ${fmtTelemetryTps(spark.min)}`)),
+h('span', null, chartMetric === 'ttft' ? bi(`均 ${fmtTelemetryMs(spark.avg)}`, `Avg ${fmtTelemetryMs(spark.avg)}`) : bi(`均 ${fmtTelemetryTps(spark.avg)}`, `Avg ${fmtTelemetryTps(spark.avg)}`)),
+h('span', null, chartMetric === 'ttft' ? bi(`新 ${fmtTelemetryMs(spark.last?.value)}`, `Last ${fmtTelemetryMs(spark.last?.value)}`) : bi(`新 ${fmtTelemetryTps(spark.last?.value)}`, `Last ${fmtTelemetryTps(spark.last?.value)}`))))
+: h('div', { className: `${prefix}-spark-empty` },
+bi('至少完成 2 轮对话后展示趋势曲线（纯内存保留近 20 轮）。', 'Trend chart appears after 2 turns (kept in memory for 20 turns).'))),
+
+h('div', { className: `${prefix}-controls`, 'data-telemetry-controls': '1' },
+h('div', { className: `${prefix}-ctrl-row` },
+h('button', {
+type: 'button',
+className: `${prefix}-btn is-primary`,
+'data-tel-action': 'rescue-compact',
+disabled: !vm.sid || Boolean(busyOp),
+onClick: handleRescueCompact,
+}, h(Icon, { name: 'layers', size: 12 }), busyOp === 'rescue' ? bi('压缩中…', 'Compacting…') : bi('立即抢救压缩', 'Rescue Compact')),
+h('button', {
+type: 'button',
+className: `${prefix}-btn`,
+'data-tel-action': 'cold-compact',
+disabled: !vm.sid || Boolean(busyOp),
+onClick: handleColdCompact,
+}, h(Icon, { name: 'clock', size: 12 }), bi('隔夜冷压', 'Cold Compact')),
+h('button', {
+type: 'button',
+className: `${prefix}-btn`,
+'data-tel-action': 'lead-drawer',
+onClick: handleLeadDrawer,
+}, h(Icon, { name: 'eye', size: 12 }), bi('主对话实况', 'Live Stream')),
+h('button', {
+type: 'button',
+className: `${prefix}-btn` + (vm.leadRunning ? ' is-warn' : ''),
+'data-tel-action': 'pause-resume',
+disabled: !vm.sid || Boolean(busyOp),
+onClick: handlePauseOrResume,
+},
+h(Icon, { name: vm.leadRunning ? 'pause' : (vm.isStopped ? 'play' : 'stop'), size: 12 }),
+vm.leadRunning ? bi('暂停主对话', 'Pause') : (vm.isStopped ? bi('立即续跑', 'Resume') : bi('暂停托管', 'Hold')))),
+h('div', { className: `${prefix}-ctrl-row` },
+h('div', { className: `${prefix}-policy-seg`, role: 'group', 'aria-label': bi('压缩策略', 'Compaction policy') },
+h('button', {
+type: 'button',
+'data-tel-policy': 'smart',
+'aria-pressed': vm.compactPolicy === 'smart',
+'data-active': vm.compactPolicy === 'smart' ? '1' : '0',
+disabled: Boolean(busyOp),
+onClick: () => handlePolicy('smart'),
+}, bi('✦ 智选', '✦ Smart')),
+h('button', {
+type: 'button',
+'data-tel-policy': 'threshold',
+'aria-pressed': vm.compactPolicy === 'threshold',
+'data-active': vm.compactPolicy === 'threshold' ? '1' : '0',
+disabled: Boolean(busyOp),
+onClick: () => handlePolicy('threshold'),
+}, bi('定额', 'Quota'))),
+h('div', { className: `${prefix}-effort-seg`, role: 'group', 'aria-label': bi('思考强度', 'Thinking effort') },
+EFFORT_PILLS.map(eff => h('button', {
+key: eff,
+type: 'button',
+'data-tel-effort': eff,
+'aria-pressed': vm.reasoningEffort === eff,
+'data-active': vm.reasoningEffort === eff ? '1' : '0',
+disabled: !vm.sid || Boolean(busyOp),
+onClick: () => handleEffort(eff),
+}, eff)))),
+modelOptions.length > 0
+? h('div', { className: `${prefix}-ctrl-row` },
+h('label', { className: `${prefix}-model-label` },
+h(Icon, { name: 'sliders', size: 11 }),
+bi('主对话模型', 'Lead model')),
+h('select', {
+className: `${prefix}-model-select`,
+'data-tel-model-select': '1',
+'aria-label': bi('切换主对话模型', 'Switch lead model'),
+value: vm.modelRef || modelOptions[0].ref,
+disabled: !vm.sid || Boolean(busyOp),
+onChange: handleModelChange,
+}, modelOptions.map(opt => h('option', { key: opt.ref, value: opt.ref }, opt.label))))
+: null),
+
+!onOpenLeadDrawer && leadDrawerOpen ? renderInlineLeadLive(view) : null)
+}
+// === [module: src/client/simple/telemetry-pill.js] ===
+
+function C4TelemetryPill({ view, onOpenLeadDrawer = null, onStopActive = null, onResumeStopped = null }) {
+const [expanded, setExpanded] = React.useState(false)
+const vm = deriveTelemetryViewModel(view)
+if (!vm.sid) return null
+
+const pctText = vm.contextWindow > 0 ? `${Math.round(vm.pct)}%` : '—'
+const tpsText = vm.activeTps ? `${fmtTelemetryTps(vm.activeTps, vm.activeTpsEstimated)} t/s` : bi('待测速', 'TPS —')
+const ttftText = vm.activeTtftMs !== null ? fmtTelemetryMs(vm.activeTtftMs) : 'TTFT —'
+
+return h('div', { className: 'c4-tel-wrap', 'data-c4-telemetry': '1', 'data-open': expanded ? '1' : '0' },
+h('button', {
+type: 'button',
+className: 'c4-tel-pill',
+'data-tone': vm.tone,
+'aria-expanded': expanded,
+onClick: () => setExpanded(v => !v),
+},
+h('span', { className: 'c4-tel-mini-bar', 'aria-hidden': 'true' },
+vm.sysPct > 0 ? h('i', { className: 'is-sys', style: { width: `${vm.sysPct.toFixed(1)}%` } }) : null,
+vm.toolsPct > 0 ? h('i', { className: 'is-tools', style: { width: `${vm.toolsPct.toFixed(1)}%` } }) : null,
+vm.msgPct > 0 ? h('i', { className: 'is-msg', style: { width: `${vm.msgPct.toFixed(1)}%` } }) : null),
+h('span', { className: 'c4-tel-pill-num' }, pctText),
+h('span', { className: 'c4-tel-pill-sep', 'aria-hidden': 'true' }, '·'),
+h('span', { className: 'c4-tel-pill-num' }, tpsText),
+h('span', { className: 'c4-tel-pill-sep', 'aria-hidden': 'true' }, '·'),
+h('span', { className: 'c4-tel-pill-num' }, ttftText),
+h('span', { className: 'c4-tel-pill-caret', 'aria-hidden': 'true' },
+h(Icon, { name: 'chevron', size: 11 }))),
+expanded
+? h(TelemetryCockpit, {
+view,
+variant: 'simple',
+open: true,
+onClose: () => setExpanded(false),
+onOpenLeadDrawer,
+onStopActive,
+onResumeStopped,
+})
+: null)
+}
 // === [module: src/client/simple/collab-controls.js] ===
 
 function c4CollabIsAwayManaged(view) {
@@ -53530,6 +54418,12 @@ progressNode,
 h('div', { className: 'c4-instruments' },
 h(C4LiveTopology, { view, board, team, output, deliveredFiles, consoleState, v3Theme, onSelectNode: handleSelectTopoNode, activeInspect: inspector?.kind || '' }),
 h(C4ProgressMetrics, { view, board, team, output, progress, deliveredFiles, consoleState, onInspect: handleInspect, activeInspectId: inspector?.kind === 'phase' ? String(inspector.id || '') : '' })),
+sessionEnabled && h(C4TelemetryPill, {
+view,
+onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
+onStopActive: onStopManaged,
+onResumeStopped,
+}),
 h(C4LiveActivityFeed, { key: 'activity-' + sid, view, board, team, progress, consoleState, embedded: true, compact: true, overview: true, onOpenCollab: null, onStop: progress?.canStop ? null : handleStop, onInspect: handleInspect, onQuickPrompt: handleQuickPrompt })),
 h('section', {
 ref: deliverDeckRef, tabIndex: -1, 'aria-label': bi('成品', 'Results'),
@@ -53571,6 +54465,12 @@ deliverableNodes),
 jumpLatest,
 !sid && !composer?.props?.allowNewSession && h('p', { role: 'status', className: 'c4-empty-hint' }, bi('请先打开一个对话，草稿会保留。', 'Open a chat to send. Your draft is kept.')),
 !empty && progress && h(C4StagePipeline, { key: 'pipeline-' + sid, view, board, team, output, deliveredFiles, consoleState, compact: true }),
+!empty && sid && sessionEnabled && h(C4TelemetryPill, {
+view,
+onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
+onStopActive: onStopManaged,
+onResumeStopped,
+}),
 progressNode,
 !empty && (progress || isAwayNow) && h(C4LiveActivityFeed, { key: 'activity-' + sid, view, board, team, progress, consoleState, embedded: true, compact: true, onOpenCollab, onStop: progress?.canStop ? null : handleStop, onQuickPrompt: handleQuickPrompt }),
 decisionNode,
@@ -59486,9 +60386,346 @@ const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index: 100; }
   .c4-root .c4-output .out-check-meter-fill { transition: none; }
 }
 `
+// === [module: src/client/simple/styles/telemetry.js] ===
+
+const C4_STYLE_TELEMETRY = `
+.c4-tel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.c4-tel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--c4-edge);
+  background: var(--c4-surface);
+  color: var(--c4-muted);
+  font-size: 11px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+.c4-tel-pill:hover {
+  border-color: var(--c4-edge-strong);
+  color: var(--c4-text);
+}
+.c4-tel-pill[data-tone="warn"] {
+  border-color: color-mix(in srgb, var(--c4-warn) 55%, var(--c4-edge));
+  color: var(--c4-warn);
+}
+.c4-tel-mini-bar {
+  display: inline-flex;
+  width: 34px;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--c4-text) 12%, transparent);
+  flex-shrink: 0;
+}
+.c4-tel-mini-bar i {
+  display: block;
+  height: 100%;
+}
+.c4-tel-mini-bar .is-sys, .c4-tel-seg-sys, .c4-tel-dot.is-sys {
+  background: color-mix(in srgb, var(--c4-muted) 80%, transparent);
+}
+.c4-tel-mini-bar .is-tools, .c4-tel-seg-tools, .c4-tel-dot.is-tools {
+  background: var(--c4-warn);
+}
+.c4-tel-mini-bar .is-msg, .c4-tel-seg-msg, .c4-tel-dot.is-msg {
+  background: var(--c4-accent);
+}
+.c4-tel-pill-num {
+  color: var(--c4-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.c4-tel-pill-sep {
+  color: var(--c4-faint);
+}
+.c4-tel-pill-caret {
+  display: inline-flex;
+  transition: transform 140ms ease;
+}
+.c4-tel-wrap[data-open="1"] .c4-tel-pill-caret {
+  transform: rotate(180deg);
+}
+.c4-tel-cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 12px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--c4-radius-card);
+  border: 1px solid var(--c4-edge);
+  background: var(--c4-surface);
+  color: var(--c4-text);
+  font-variant-numeric: tabular-nums;
+}
+.c4-tel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.c4-tel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.c4-tel-live-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--c4-soft);
+  color: var(--c4-accent);
+}
+.c4-tel-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--c4-radius-btn);
+  background: transparent;
+  color: var(--c4-muted);
+}
+.c4-tel-close:hover {
+  background: var(--c4-wash);
+  color: var(--c4-text);
+}
+.c4-tel-ctx {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.c4-tel-ctx-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+.c4-tel-ctx-val {
+  color: var(--c4-text);
+}
+.c4-tel-ctx-rem {
+  color: var(--c4-muted);
+}
+.c4-tel-ctx-rem[data-exceeded="1"] {
+  color: var(--c4-warn);
+}
+.c4-tel-ctx-track {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  overflow: visible;
+  background: color-mix(in srgb, var(--c4-text) 10%, transparent);
+}
+.c4-tel-ctx-track > span:first-child {
+  border-top-left-radius: 999px;
+  border-bottom-left-radius: 999px;
+}
+.c4-tel-watermark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--c4-warn);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.c4-tel-ctx-legend {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--c4-muted);
+}
+.c4-tel-ctx-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.c4-tel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.c4-tel-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.c4-tel-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 8px;
+  min-width: 0;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-edge);
+  background: var(--c4-well);
+}
+.c4-tel-kpi-k {
+  font-size: 11px;
+  color: var(--c4-muted);
+}
+.c4-tel-kpi-v {
+  font-size: 13px;
+  color: var(--c4-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4-tel-kpi small {
+  font-size: 11px;
+  color: var(--c4-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4-tel-spark-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-edge);
+  background: var(--c4-well);
+}
+.c4-tel-spark-head, .c4-tel-spark-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--c4-muted);
+}
+.c4-tel-spark-svg {
+  width: 100%;
+  height: 52px;
+  display: block;
+}
+.c4-tel-spark-area {
+  fill: color-mix(in srgb, var(--c4-accent) 16%, transparent);
+}
+.c4-tel-spark-line {
+  fill: none;
+  stroke: var(--c4-accent);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.c4-tel-spark-dot {
+  fill: var(--c4-accent);
+}
+.c4-tel-spark-empty {
+  font-size: 11px;
+  color: var(--c4-faint);
+  padding: 8px 0;
+}
+.c4-tel-seg-tabs, .c4-tel-policy-seg, .c4-tel-effort-seg {
+  display: inline-flex;
+  border: 1px solid var(--c4-edge);
+  border-radius: var(--c4-radius-btn);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.c4-tel-seg-tabs button, .c4-tel-policy-seg button, .c4-tel-effort-seg button {
+  border: 0;
+  background: transparent;
+  color: var(--c4-muted);
+  font-size: 11px;
+  padding: 3px 7px;
+  line-height: 1.2;
+}
+.c4-tel-seg-tabs button[data-active="1"],
+.c4-tel-policy-seg button[data-active="1"],
+.c4-tel-effort-seg button[data-active="1"] {
+  background: var(--c4-soft);
+  color: var(--c4-accent);
+}
+.c4-tel-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.c4-tel-ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.c4-tel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-edge);
+  background: var(--c4-well);
+  color: var(--c4-text);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.c4-tel-btn.is-primary {
+  background: var(--c4-soft);
+  border-color: var(--c4-accent-edge);
+  color: var(--c4-accent);
+}
+.c4-tel-btn.is-warn {
+  background: var(--c4-warn-soft);
+  border-color: color-mix(in srgb, var(--c4-warn) 45%, var(--c4-edge));
+  color: var(--c4-warn);
+}
+.c4-tel-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.c4-tel-model-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--c4-muted);
+  flex-shrink: 0;
+}
+.c4-tel-model-select {
+  flex: 1;
+  min-width: 120px;
+  max-width: 100%;
+  height: 26px;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-edge);
+  background: var(--c4-well);
+  color: var(--c4-text);
+  font-size: 11px;
+  padding: 0 6px;
+}
+`
 // === [module: src/client/simple/style.js] ===
 
-const simpleStyle = [C4_STYLE_BASE, C4_STYLE_CARDS, C4_STYLE_STAGE, C4_STYLE_STAGE_EXTRAS].join('\n')
+const simpleStyle = [C4_STYLE_BASE, C4_STYLE_CARDS, C4_STYLE_STAGE, C4_STYLE_STAGE_EXTRAS, C4_STYLE_TELEMETRY].join('\n')
 // === [module: src/client/components/PortabilityPanel.js] ===
 
 const CUI_PORTABILITY_SCOPE_OPTIONS = [
@@ -81958,10 +83195,12 @@ collabActive: runningSubagents > 0 || activeExtRuns > 0,
 }
 
 function CuiExpertPulseHero({ view, board, sec, ledger = null, focusTask = null, onOpenModelSlot = null }) {
+const [cockpitOpen, setCockpitOpen] = React.useState(false)
 const mMeta = (view && view.chiefMeta) || {}
 if (mMeta.sessionEnabled === false) return null
 
 const data = deriveExpertPulseData({ view, board, sec, ledger, focusTask })
+const telVm = deriveTelemetryViewModel(view)
 const hasTasks = data.total > 0
 
 const doneLen = hasTasks ? (data.done / data.total) * RING_CIRC : 0
@@ -82161,6 +83400,38 @@ h('span', { className: 'cui-exp-topo-sub' }, node.sub),
 ),
 ),
 h(ExpertWatch, { key: view?.sessionId, view, board, sec, data, goTasks, goPeers, goArchive }),
+h(
+'div',
+{ className: 'cui-tel-strip', 'data-cui-telemetry-strip': '1', 'data-tone': telVm.tone },
+h('span', { className: 'cui-tel-mini-bar', 'aria-hidden': 'true' },
+telVm.sysPct > 0 ? h('i', { className: 'is-sys', style: { width: `${telVm.sysPct.toFixed(1)}%` } }) : null,
+telVm.toolsPct > 0 ? h('i', { className: 'is-tools', style: { width: `${telVm.toolsPct.toFixed(1)}%` } }) : null,
+telVm.msgPct > 0 ? h('i', { className: 'is-msg', style: { width: `${telVm.msgPct.toFixed(1)}%` } }) : null),
+h('span', { className: 'cui-tel-strip-val' }, telVm.contextWindow > 0 ? `${Math.round(telVm.pct)}%` : '—'),
+h('span', { className: 'cui-tel-strip-sep', 'aria-hidden': 'true' }, '·'),
+h('span', { className: 'cui-tel-strip-val' }, telVm.activeTps ? `${fmtTelemetryTps(telVm.activeTps, telVm.activeTpsEstimated)} t/s` : 'TPS —'),
+h('span', { className: 'cui-tel-strip-sep', 'aria-hidden': 'true' }, '·'),
+h('span', { className: 'cui-tel-strip-val' }, telVm.activeTtftMs !== null ? fmtTelemetryMs(telVm.activeTtftMs) : 'TTFT —'),
+telVm.cache.hitRate !== null
+? h(React.Fragment, null,
+h('span', { className: 'cui-tel-strip-sep', 'aria-hidden': 'true' }, '·'),
+h('span', { className: 'cui-tel-strip-val' }, `KV ${telVm.cache.hitRate}%`))
+: null,
+h('button', {
+type: 'button',
+className: 'cui-tel-strip-btn',
+'aria-expanded': cockpitOpen,
+'data-cui-telemetry-toggle': '1',
+onClick: () => setCockpitOpen(v => !v),
+}, cockpitOpen ? bi('收起 ▴', 'Hide ▴') : bi('驾驶舱 ▾', 'Cockpit ▾'))),
+cockpitOpen
+? h(TelemetryCockpit, {
+view,
+variant: 'expert',
+open: true,
+onClose: () => setCockpitOpen(false),
+})
+: null,
 h(
 'div',
 { className: 'cui-exp-pulse-telemetry', 'data-cui-pulse-telemetry': '1' },

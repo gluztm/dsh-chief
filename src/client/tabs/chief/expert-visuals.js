@@ -12,6 +12,7 @@ import { bi } from '../../i18n.js'
 import { deriveSimpleConsoleState, c4StageFormatElapsed, c4StagePlain } from '../../simple/console-state.js'
 import { patch } from '../../store.js'
 import { clampTitle } from '../../utils.js'
+import { TelemetryCockpit, deriveTelemetryViewModel, fmtTelemetryMs, fmtTelemetryTps } from '../../components/TelemetryCockpit.js'
 
 const RING_SIZE = 50
 const RING_R = 20
@@ -212,10 +213,12 @@ export function deriveExpertPulseData({ view, board, sec, ledger, focusTask }) {
  * }} props
  */
 export function CuiExpertPulseHero({ view, board, sec, ledger = null, focusTask = null, onOpenModelSlot = null }) {
+  const [cockpitOpen, setCockpitOpen] = React.useState(false)
   const mMeta = (view && view.chiefMeta) || {}
   if (mMeta.sessionEnabled === false) return null
 
   const data = deriveExpertPulseData({ view, board, sec, ledger, focusTask })
+  const telVm = deriveTelemetryViewModel(view)
   const hasTasks = data.total > 0
 
   // Compute non-overlapping SVG arc segments strictly from real task ratios
@@ -416,6 +419,38 @@ export function CuiExpertPulseHero({ view, board, sec, ledger = null, focusTask 
       ),
     ),
     h(ExpertWatch, { key: view?.sessionId, view, board, sec, data, goTasks, goPeers, goArchive }),
+    h(
+      'div',
+      { className: 'cui-tel-strip', 'data-cui-telemetry-strip': '1', 'data-tone': telVm.tone },
+      h('span', { className: 'cui-tel-mini-bar', 'aria-hidden': 'true' },
+        telVm.sysPct > 0 ? h('i', { className: 'is-sys', style: { width: `${telVm.sysPct.toFixed(1)}%` } }) : null,
+        telVm.toolsPct > 0 ? h('i', { className: 'is-tools', style: { width: `${telVm.toolsPct.toFixed(1)}%` } }) : null,
+        telVm.msgPct > 0 ? h('i', { className: 'is-msg', style: { width: `${telVm.msgPct.toFixed(1)}%` } }) : null),
+      h('span', { className: 'cui-tel-strip-val' }, telVm.contextWindow > 0 ? `${Math.round(telVm.pct)}%` : '—'),
+      h('span', { className: 'cui-tel-strip-sep', 'aria-hidden': 'true' }, '·'),
+      h('span', { className: 'cui-tel-strip-val' }, telVm.activeTps ? `${fmtTelemetryTps(telVm.activeTps, telVm.activeTpsEstimated)} t/s` : 'TPS —'),
+      h('span', { className: 'cui-tel-strip-sep', 'aria-hidden': 'true' }, '·'),
+      h('span', { className: 'cui-tel-strip-val' }, telVm.activeTtftMs !== null ? fmtTelemetryMs(telVm.activeTtftMs) : 'TTFT —'),
+      telVm.cache.hitRate !== null
+        ? h(React.Fragment, null,
+            h('span', { className: 'cui-tel-strip-sep', 'aria-hidden': 'true' }, '·'),
+            h('span', { className: 'cui-tel-strip-val' }, `KV ${telVm.cache.hitRate}%`))
+        : null,
+      h('button', {
+        type: 'button',
+        className: 'cui-tel-strip-btn',
+        'aria-expanded': cockpitOpen,
+        'data-cui-telemetry-toggle': '1',
+        onClick: () => setCockpitOpen(v => !v),
+      }, cockpitOpen ? bi('收起 ▴', 'Hide ▴') : bi('驾驶舱 ▾', 'Cockpit ▾'))),
+    cockpitOpen
+      ? h(TelemetryCockpit, {
+          view,
+          variant: 'expert',
+          open: true,
+          onClose: () => setCockpitOpen(false),
+        })
+      : null,
     h(
       'div',
       { className: 'cui-exp-pulse-telemetry', 'data-cui-pulse-telemetry': '1' },
