@@ -403,6 +403,7 @@ export const store = {
     mailboxCount: 0,
     linkedPeersCount: 0,
     activeWork: null,
+    librarySummary: null,
     backendBuild: '',
   },
   ttsPlayer: {

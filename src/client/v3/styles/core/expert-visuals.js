@@ -1,8 +1,9 @@
+import { CSS_MODEL_PRICES } from '../../../simple/styles/telemetry.js'
 /**
  * src/client/v3/styles/core/expert-visuals.js — 专家模式轻量化与高可视化样式（零强制覆盖）
  * 全部基于语义主题变量，兼容 class / slate / linen / glass / prism 五套主题与亮暗双模。
  */
-export const CSS_CUI_EXPERT_VISUALS = `
+export const CSS_CUI_EXPERT_VISUALS = CSS_MODEL_PRICES + `
   /* ==========================================================================
    * Expert Live Pulse Hero (Spotlight Header + Frameless Status Strip + Watch)
    * ========================================================================== */
@@ -1064,6 +1065,9 @@ export const CSS_CUI_EXPERT_VISUALS = `
   .cui-tel-mini-bar .is-msg, .cui-tel-seg-msg, .cui-tel-dot.is-msg {
     background: var(--cui-accent, var(--dnb-accent));
   }
+  .cui-tel-mini-bar .is-other, .cui-tel-seg-other, .cui-tel-dot.is-other {
+    background: var(--cui-muted, var(--dnb-text-3));
+  }
   .cui-tel-strip-val {
     color: var(--cui-text, var(--dnb-text));
     overflow: hidden;
@@ -1108,10 +1112,10 @@ export const CSS_CUI_EXPERT_VISUALS = `
     align-items: center;
     gap: 5px;
     font-size: 11.5px;
-    font-weight: 600;
+    font-weight: 500;
   }
   .cui-tel-live-tag {
-    font-size: 10px;
+    font-size: 11px;
     padding: 1px 6px;
     border-radius: 999px;
     background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 14%, transparent);
@@ -1139,7 +1143,7 @@ export const CSS_CUI_EXPERT_VISUALS = `
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    font-size: 10.5px;
+    font-size: 11px;
     flex-wrap: wrap;
   }
   .cui-tel-ctx-rem { color: var(--cui-muted, var(--dnb-text-3)); }
@@ -1169,35 +1173,131 @@ export const CSS_CUI_EXPERT_VISUALS = `
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    font-size: 10px;
+    font-size: 11px;
     color: var(--cui-muted, var(--dnb-text-3));
   }
   .cui-tel-ctx-legend span { display: inline-flex; align-items: center; gap: 4px; }
   .cui-tel-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
   .cui-tel-kpis {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
   }
   .cui-tel-kpi {
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    padding: 5px 7px;
+    gap: 2px;
+    padding: 6px 8px;
     min-width: 0;
     border-radius: 7px;
     border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 65%, transparent);
     background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 75%, transparent);
   }
-  .cui-tel-kpi-k { font-size: 10px; color: var(--cui-muted, var(--dnb-text-3)); }
-  .cui-tel-kpi-v { font-size: 12.5px; color: var(--cui-text, var(--dnb-text)); }
+  .cui-tel-kpi-k { font-size: 11px; color: var(--cui-muted, var(--dnb-text-3)); }
+  .cui-tel-kpi-v { font-size: 13px; font-weight: 500; color: var(--cui-text, var(--dnb-text)); }
   .cui-tel-kpi small {
-    font-size: 9.5px;
+    font-size: 11px;
     color: var(--cui-faint, var(--dnb-text-3));
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .cui-tel-billing {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px 8px;
+    min-width: 0;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 65%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 72%, transparent);
+  }
+  .cui-tel-billing-title {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px 9px;
+  }
+  .cui-tel-amount {
+    color: var(--cui-text, var(--dnb-text));
+    font-size: 16px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .cui-tel-billing.is-billing .cui-tel-amount {
+    color: var(--cui-ok, var(--dnb-text));
+  }
+  .cui-tel-setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.cui-tel-setting > span {
+  color: var(--cui-muted, var(--dnb-text-3));
+}
+.cui-tel-setting + .cui-tel-setting { margin-inline-end: auto; }
+.cui-tel-controls .cui-tel-ctrl-row:first-child {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(108px, 100%), 1fr));
+  }
+  .cui-tel-ctrl-row:first-child .cui-tel-btn {
+    justify-content: center;
+    min-height: 30px;
+    font-size: 11px;
+  }
+  .cui-tel-billing-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .cui-tel-billing-title { font-size: 11px; font-weight: 500; color: var(--cui-muted, var(--dnb-text-3)); }
+  .cui-tel-billing-badges { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .cui-tel-billing-pill {
+    font-size: 11px;
+    line-height: 1.3;
+    padding: 1px 5px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 65%, transparent);
+    color: var(--cui-muted, var(--dnb-text-3));
+    white-space: nowrap;
+  }
+  .cui-tel-billing-pill.is-plan {
+    border-color: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 30%, transparent);
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 10%, transparent);
+    color: var(--cui-accent, var(--dnb-accent));
+  }
+  .cui-tel-billing-pill.is-hit { color: var(--cui-text, var(--dnb-text)); }
+  .cui-tel-mix-track {
+    display: flex;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    overflow: hidden;
+    gap: 1px;
+    background: color-mix(in srgb, var(--cui-text, var(--dnb-text)) 10%, transparent);
+  }
+  .cui-tel-mix-in, .cui-tel-mix-dot.is-in { background: var(--cui-accent, var(--dnb-accent)); }
+  .cui-tel-mix-cache, .cui-tel-mix-dot.is-cache { background: var(--cui-ok, #3fb950); }
+  .cui-tel-mix-out, .cui-tel-mix-dot.is-out { background: var(--cui-warn, #d29922); }
+  .cui-tel-billing-legend {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--cui-muted, var(--dnb-text-3));
+  }
+  .cui-tel-billing-items { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cui-tel-billing-items span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+  .cui-tel-mix-dot { width: 5px; height: 5px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .cui-tel-billing-total { color: var(--cui-faint, var(--dnb-text-3)); white-space: nowrap; }
   .cui-tel-spark-box {
     display: flex;
     flex-direction: column;

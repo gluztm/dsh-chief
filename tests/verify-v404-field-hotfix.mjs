@@ -503,6 +503,13 @@ test('v4.0.4: dream roam triggers on >=4 organized notes for Wiki in patrol mode
     const pending = archMod.findPendingWikiClusterInfo(storeBefore, 4)
     assert.equal(pending.clusters.length, 1, '4 organized notes in one drawer must trigger pending Wiki cluster')
 
+    const label = storeBefore.folders.find(f => f.id === 'incidents')?.label || 'incidents'
+    const sameName = archMemMod.mutateArchive({
+      op: 'save', folder: 'incidents', title: label + ' · 专题总览 Wiki',
+      body: '原始工作笔记', by: 'chief', organizedBy: 'chief',
+      points: [{ title: '位置', detail: '正文' }, { title: '用途', detail: '留档' }],
+    }, targetOpt)
+    assert.ok(sameName.ok)
     const roamRes = await archMod.runManagedDreamRoam({
       resolveRootSessionId: id => id,
       getSessionCwd: () => tmpHome,
@@ -523,7 +530,10 @@ test('v4.0.4: dream roam triggers on >=4 organized notes for Wiki in patrol mode
     assert.ok(Number(wsAfter.runtimeGuard && wsAfter.runtimeGuard.lastDreamRoamAt) > 0, 'runManagedDreamRoam must stamp lastDreamRoamAt')
 
     const storeAfter = archMemMod.loadArchiveStore(targetOpt)
-    assert.ok(storeAfter.items.some(it => it && it.dossierKind === 'wiki'), 'cabinet must contain compiled Wiki item')
+    assert.ok(storeAfter.items.some(it => it && it.dossierKind === 'wiki' && it.id !== sameName.item.id), 'Wiki must not replace its source')
+    const original = storeAfter.items.find(it => it.id === sameName.item.id)
+    assert.equal(original.dossierKind, 'note')
+    assert.equal(original.body, '原始工作笔记')
   } finally {
     if (origHome === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = origHome

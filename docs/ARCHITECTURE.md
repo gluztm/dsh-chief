@@ -16,7 +16,7 @@
 
 ## 模块概览
 
-`4.0.0` 正式版（2026-12-24 发布，基于 `3.4.0` 全面重构）将前台收口为「精简模式默认全屏大屏 × 专家模式默认侧栏」双轨工作台，并完成全仓模块化拆解（<!-- auto:metrics:arch-top-metrics -->当前包含 **157 个前端 JS 模块** 与 **123 个后端 JS 模块**，**38 条** `/api/dsh-chief/*` 同源环回路由，**6 个**模型工具，**0** 外部运行时依赖<!-- /auto:metrics:arch-top-metrics -->）：
+`4.0.0` 正式版（2026-12-24 发布，基于 `3.4.0` 全面重构）将前台收口为「精简模式默认全屏大屏 × 专家模式默认侧栏」双轨工作台，并完成全仓模块化拆解（<!-- auto:metrics:arch-top-metrics -->当前包含 **157 个前端 JS 模块** 与 **124 个后端 JS 模块**，**38 条** `/api/dsh-chief/*` 同源环回路由，**6 个**模型工具，**0** 外部运行时依赖<!-- /auto:metrics:arch-top-metrics -->）：
 
 - **精简模式前端层（`src/client/simple/`，20 个 JS 模块 + `types.d.ts`）**：入口在 `home.js`，由单一权威 ViewModel `deriveSimpleConsoleState`（`console-state.js`）驱动状态展示、进度与协作控件；所有动作统一走 `callChiefAction`（`src/client/api/transport.js`，零裸 `/api/` 调用）。主要模块包括 `deliverables.js`、`direct-edit.js`、`result-card.js`、`result-library.js`、`result-output.js`、`stage-inspector.js`、`stage-visuals.js`、`team.js`、`collab-controls.js`、`composer-minimal.js`、`download-fallback.js`、`host-interactions.js`、`progress.js`、`style.js` 及 `styles/{base,cards,stage,stage-extras}.js`。精简输入框优先使用浏览器内容自适应高度，本地刷新连续输入，跨组件状态变化时再通知面板；动效遵循系统减少动态效果设置。
 - **作品库与多轮转换后端（`src/server/core/result-*.js`，6 模块）**：`result-spec.js`（结构化作品规范与封装）、`result-library.js`（持久化作品库）、`result-edit.js`（局部点选修订）、`result-transform.js`（跨作品类型转换）、`result-intent.js`（约束继承与锁校验）、`result-links.js`（联动草稿与回退）。
@@ -30,7 +30,7 @@
   6. 单文件 `< 2,000` 行上限与拆分目录无可变导出约束；
   7. `ctx` 配置包 `<= 35` 键、`useStoreSelector` 精细订阅与 `build-client.mjs` 模块级 ESM 作用域检查；
   8. 零依赖 JSDoc/tsc 类型检查（`tsconfig.check.json`、`scripts/check-types.mjs`）。
-- <!-- auto:metrics:arch-dir-dist -->**目录分布核验（`4.1.0`）：`src/server/` 共 **123** 个 JS 模块（`board`: 17、`core`: 59、`extensions`: 15、`memory`: 22、`safety`: 9、根级 `chief-executor.js`: 1）；`src/client/` 共 **157** 个 JS 模块（`api`: 9、`components`: 10、`simple`: 22、`styles`: 14、`tabs`: 31、`v3`: 57、根级: 14）**<!-- /auto:metrics:arch-dir-dist -->，另加 `simple/types.d.ts`（含 `v4.0.2` 新增 `state-archive.js` 状态瘦身与冷归档模块）。专家工作台沿用既有入口。
+- <!-- auto:metrics:arch-dir-dist -->**目录分布核验（`4.1.0`）：`src/server/` 共 **124** 个 JS 模块（`board`: 17、`core`: 60、`extensions`: 15、`memory`: 22、`safety`: 9、根级 `chief-executor.js`: 1）；`src/client/` 共 **157** 个 JS 模块（`api`: 9、`components`: 10、`simple`: 22、`styles`: 14、`tabs`: 31、`v3`: 57、根级: 14）**<!-- /auto:metrics:arch-dir-dist -->，另加 `simple/types.d.ts`（含 `v4.0.2` 新增 `state-archive.js` 状态瘦身与冷归档模块）。专家工作台沿用既有入口。
 
 以下为 3.x 版本的模块分层与演进记录。
 
@@ -50,7 +50,7 @@
 
 <!-- auto:metrics:arch-sec1-heading -->
 
-## 一、宿主装配与后端业务层（123 个后端模块，含 9 个安全模块）
+## 一、宿主装配与后端业务层（124 个后端模块，含 9 个安全模块）
 
 <!-- /auto:metrics:arch-sec1-heading -->
 
@@ -107,7 +107,7 @@
 
 <!-- auto:metrics:arch-sec3-heading -->
 
-## 三、参谋长核心引擎、状态、作品与督导层（`src/server/core/` 59 模块，含 `chief.js` 67 项门面导出）
+## 三、参谋长核心引擎、状态、作品与督导层（`src/server/core/` 60 模块，含 `chief.js` 67 项门面导出）
 
 <!-- /auto:metrics:arch-sec3-heading -->
 

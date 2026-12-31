@@ -639,7 +639,7 @@ export function SimpleProgressBar({ progress, showTimer = true, hideStatusText =
         type: 'button',
         className: 'c4-btn',
         onClick: () => onStop(progress.stopKind),
-      }, bi('停止', 'Stop')),
+      }, progress.stopKind === 'team' ? bi('停止团队任务', 'Stop team task') : bi('结束托管', 'End managed mode')),
       progress.canResume && onResume && h('button', {
         type: 'button',
         className: 'c4-btn',
@@ -1171,7 +1171,7 @@ function SimpleTeamDecisionCard({ item, onAnswerTeam, onStopTeam }) {
         className: 'c4-btn-ghost',
         disabled: busy,
         onClick: stop,
-      }, bi('停止', 'Stop'))))
+      }, bi('停止团队任务', 'Stop team task'))))
 }
 
 export function SimpleDecisionStrip({ items, view, onEnableSession, onResumeStopped, onRestoreSafetyGuard, onStopTeam, onAnswerTeam, onReplyAndResume, onInspectBlocker }) {

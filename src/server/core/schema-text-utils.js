@@ -410,7 +410,7 @@ export function formatCompactionReceiptText(headerLine, {
     const cleanBody = rawSummary.trim()
     const maxBody = 1480
     const excerpt = cleanBody.length > maxBody
-      ? `${cleanBody.slice(0, maxBody).trimEnd()}\n…（摘要已截断，完整细节见档案柜${harvestId ? ` #${harvestId}` : ''}）`
+      ? `${cleanBody.slice(0, maxBody).trimEnd()}\n…（摘要已截断，完整细节见本会话档案柜）`
       : cleanBody
     lines.push('### 本次压缩摘要', excerpt)
   }

@@ -13,6 +13,8 @@ import { CSS_MODALS } from '../src/client/styles/modals.js'
 import { CSS_CUI_V3 } from '../src/client/v3/styles.js'
 import { CSS_CUI_PAGES } from '../src/client/v3/pages-styles.js'
 import { simpleStyle } from '../src/client/simple/style.js'
+import { C4TelemetryPill } from '../src/client/simple/telemetry-pill.js'
+import { TelemetryCockpit } from '../src/client/components/TelemetryCockpit.js'
 import { SimpleHeader, SimpleConversation } from '../src/client/simple/home.js'
 import { C4CollabDrawer } from '../src/client/simple/collab-controls.js'
 import { AwayPresetConfirmModal } from '../src/client/components/modals/intervention.js'
@@ -153,7 +155,7 @@ function buildHtmlDoc({ theme, isPage, view, board, deliveredFiles, drawerOpen =
             className: 'cui-root c4-root',
             'data-cui-theme': theme,
             'data-c4-page': isPage ? '1' : '0',
-            children: [header, conv, drawer],
+            children: [header, { type: 'div', props: { className: 'cui-stage', children: conv } }, drawer],
           },
         },
         modal,
@@ -382,21 +384,35 @@ test('Poteto Blink DOM Geometry Gate: 5 themes, 358px narrow & 1680px Full-Page 
   const cdp = await launchCdp(browser)
   try {
     await cdp.send('Page.enable')
-    const evalDoc = async (html, width, height) => {
+    const evalDoc = async (html, width, height, expandProcess = false) => {
       currentHtml = html
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       await cdp.navigateAndWait(url)
+      if (expandProcess) {
+        const initial = await cdp.send('Runtime.evaluate', {
+          expression: "document.querySelector('.c4-process > summary').focus(); document.querySelector('.c4-process').open",
+          returnByValue: true,
+        })
+        assert.equal(initial.result.value, false, 'completed steps start collapsed')
+        for (const type of ['keyDown', 'keyUp']) {
+          await cdp.send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 })
+        }
+        const opened = await cdp.send('Runtime.evaluate', { expression: "document.querySelector('.c4-process').open", returnByValue: true })
+        assert.equal(opened.result.value, true, 'Space expands the process details')
+      }
       const res = await cdp.send('Runtime.evaluate', {
         returnByValue: true,
         expression: `(() => {
           const rect = sel => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return { w: r.width, h: r.height, sw: el.scrollWidth, cw: el.clientWidth, top: r.top, bottom: r.bottom, font: cs.fontFamily, fill: cs.fill, pe: cs.pointerEvents }; };
           const durLabels = [...document.querySelectorAll('.c4-dur-label')].map(el => ({ text: el.textContent, h: el.getBoundingClientRect().height }));
           return {
+            gauges: [...document.querySelectorAll('.tel-test :is(.chief-prices,.chief-price-grid,.chief-price-columns,.chief-price-line,.c4-tel-kpi small,.chief-price-actions,.c4-tel-cost-chip,.c4-tel-controls,.cui-tel-controls,.c4-tel-billing-head,.cui-tel-billing-head,.c4-tel-bar,.c4-tel-billing,.cui-tel-billing,.c4-tel-mix-track,.cui-tel-mix-track,.c4-tel-kpi-v,.cui-tel-kpi-v)')].map(el => [el.className, el.clientWidth, el.scrollWidth, el.getBoundingClientRect().width]),
             root: rect('.c4-root'),
             head: rect('.c4-head'),
             chat: rect('.c4-page-chat'),
             stage: rect('.c4-page-stage'),
             deliver: rect('.c4-deliver-card') || rect('.c4-deliver-empty'),
+            ticks: rect('.c4-metrics-ring .cui-dial-ticks'),
             hubOpaque: rect('.c4-topo-hub-opaque'),
             topoNode: rect('.c4-topo-node.is-clickable'),
             stageH2: rect('.c4-stage-head-copy h2'),
@@ -411,6 +427,21 @@ test('Poteto Blink DOM Geometry Gate: 5 themes, 358px narrow & 1680px Full-Page 
     }
 
     for (const theme of ['class', 'slate', 'linen', 'glass', 'prism']) {
+      const working = { ...activeView, chiefMeta: { ...activeView.chiefMeta, liveToolActivity: { running: true, leadRunning: true } } }
+      const runningTasks = longTasks.slice(0, 3).map((task, i) => i === 2 ? { ...task, status: 'doing' } : task)
+      await evalDoc(buildHtmlDoc({ theme, isPage: true, view: working, board: { tasks: runningTasks }, deliveredFiles: delivered }), 1280, 840)
+      const activity = await cdp.send('Runtime.evaluate', {
+        returnByValue: true,
+        expression: `(() => {
+          const process = document.querySelector('.c4-process')
+          const grid = process.querySelector('.c4-instruments')
+          const ready = process.open && grid.scrollWidth <= grid.clientWidth + 1 &&
+            grid.children[0].getBoundingClientRect().right <= grid.children[1].getBoundingClientRect().left
+          process.querySelector('summary').click()
+          return ready && !process.open && process.querySelector('.c4-process-count').innerText.includes('2/3')
+        })()`,
+      })
+      assert.equal(activity.result.value, true, theme + ' working overview should fit side by side and collapse to a count')
       // 1) 1680x1050 Full-Page active + open drawer focused on advisor
       const fullMetrics = await evalDoc(
         buildHtmlDoc({ theme, isPage: true, view: activeView, board: { tasks: longTasks }, deliveredFiles: delivered, drawerOpen: true, focusSection: 'advisor' }),
@@ -424,6 +455,7 @@ test('Poteto Blink DOM Geometry Gate: 5 themes, 358px narrow & 1680px Full-Page 
         assert.ok(lbl.h <= 24, `${theme} .c4-dur-label wrapped vertically (h=${lbl.h}): ${lbl.text}`)
       }
       assert.ok(fullMetrics.deliver && fullMetrics.deliver.h >= 80, `${theme} deliverables card missing/squashed`)
+      assert.equal(fullMetrics.ticks.fill, 'none', 'dial ticks must not obscure the count')
       assert.ok(fullMetrics.hubOpaque && fullMetrics.hubOpaque.fill !== 'none', `${theme} opaque hub circle missing fill`)
       assert.ok(fullMetrics.topoNode && fullMetrics.topoNode.pe === 'all' && fullMetrics.topoNode.w > 50, `${theme} topology node not clickable`)
       assert.ok(fullMetrics.focusedSec && fullMetrics.focusedSec.h > 40, `${theme} focused drawer section missing`)
@@ -431,6 +463,11 @@ test('Poteto Blink DOM Geometry Gate: 5 themes, 358px narrow & 1680px Full-Page 
         assert.match(fullMetrics.stageH2.font, /SimSun|NSimSun|STSong/i, `linen theme missing SimSun serif fallback: ${fullMetrics.stageH2.font}`)
       }
 
+      const expanded = await evalDoc(
+        buildHtmlDoc({ theme, isPage: true, view: activeView, board: { tasks: longTasks }, deliveredFiles: delivered }),
+        1680, 1050, true,
+      )
+      assert.ok(expanded.topoNode.w > 50 && expanded.stage.sw <= expanded.stage.cw + 1)
       // 2) 358x840 Narrow rightbar active (Away mode)
       const narrowMetrics = await evalDoc(
         buildHtmlDoc({ theme, isPage: false, view: awayView, board: { tasks: [] }, deliveredFiles: delivered }),
@@ -439,6 +476,37 @@ test('Poteto Blink DOM Geometry Gate: 5 themes, 358px narrow & 1680px Full-Page 
       )
       assert.ok(narrowMetrics.root.sw <= narrowMetrics.root.cw + 1, `${theme} 358px .c4-root overflowed: ${narrowMetrics.root.sw} > ${narrowMetrics.root.cw}`)
       assert.ok(narrowMetrics.head.sw <= narrowMetrics.head.cw + 1, `${theme} 358px .c4-head overflowed: ${narrowMetrics.head.sw} > ${narrowMetrics.head.cw}`)
+
+      const usage = { inputTokens: 19600000, cacheReadTokens: 129000000, outputTokens: 1200000 }
+      for (const width of [358, 820]) {
+        const ref = 'deepseek-official/deepseek-flash'
+        const sheet = { ref, official: true, auto: true, syncedAt: Date.now(), current: { rates: [1,0.02,4], source: 'official', band: 'idle' } }
+        const estimates = [{ ref, ...sheet.current, tokens: [19600000,129000000,1200000], costs: [19.6,2.58,4.8] }]
+        const priceView = { ...activeView, chiefMeta: { ...activeView.chiefMeta, followModelRef: ref, liveTelemetry: {
+          totals: { ...usage, estimatedCny: 26.98 }, pricing: sheet, estimates, context: { modelRef: ref, contextWindow: 128000, usedTokens: 32500, systemTokens: 4300, toolsTokens: 7800, messageTokens: 20400 },
+          avg5: { count: 3, tps: 82, ttftMs: 446 }, latest: { tps: 78, ttftMs: 420 }, cache: { hitRate: 86.8, state: 'warm' }
+        } } }
+        const samples = [{ ...usage, costCny: 0.0001, planCostCny: 53.698 }, usage, {}].map(totals => {
+          const view = { ...activeView, chiefMeta: { ...activeView.chiefMeta, liveTelemetry: { totals, context: { contextWindow: 128000, usedTokens: 93200 } } } }
+          return renderToHtml([C4TelemetryPill({ view, isPage: width > 358 }), TelemetryCockpit({ view, variant: 'simple' }), TelemetryCockpit({ view, variant: 'expert' })])
+        })
+        const priceSample = renderToHtml([C4TelemetryPill({ view: priceView, isPage: width > 358 }),
+          ...['simple', 'expert'].map(variant => TelemetryCockpit({ view: priceView, variant }))])
+          .replaceAll('<details class="chief-prices"', '<details open class="chief-prices"')
+        assert.ok(priceSample.includes('≈¥26.98') && priceSample.includes('预估 ¥26.98') && priceSample.includes('刷新价格'))
+        assert.ok(priceSample.includes('DeepSeek Flash') && priceSample.includes('近3轮 446ms'))
+        assert.ok(!priceSample.includes('class="chief-price-grid"'), 'single tariff appears only once')
+        samples.push(priceSample)
+        const doc = '<style>' + FULL_CSS + '</style><div class="dnb-panel cui-v3-host" data-cui-theme="' + theme + '"><div class="cui-root c4-root tel-test" data-cui-theme="' + theme + '" style="display:block;width:' + (width - 44) + 'px;container-type:inline-size">' + samples.join('') + '</div></div>'
+        const { gauges } = await evalDoc(doc, width, 840)
+        assert.equal(gauges.filter(([name]) => name === 'c4-tel-cost-chip').length, 2)
+        assert.equal(gauges.filter(([name]) => name.endsWith('mix-track')).length, 6)
+        assert.equal(gauges.filter(([name]) => name === 'c4-tel-bar').length, 4)
+        assert.equal(gauges.filter(([name]) => name === 'chief-price-line').length, 6)
+        for (const [name, cw, sw, w] of gauges) {
+          assert.ok(cw > 0 && sw <= cw + 1 && w <= width - 43, [theme, width, name, cw, sw, w].join(' '))
+        }
+      }
 
       // 3) 358x840 Welcome tier cards stack cleanly
       const welcomeNarrow = await evalDoc(

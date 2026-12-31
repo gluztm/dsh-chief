@@ -670,7 +670,7 @@ export function CuiWorkbench({
       : { tacticalModes: { safetyGuardEnabled: true } },
   )
   const onResumeStopped = () => updateSecConfig({ sessionEnabled: true, runMode: 'patrol', paceMode: 'smart', resumeFromPause: true })
-  const onStopManaged = () => void updateSecConfig({ emergencyStopIntervention: true })
+  const onStopManaged = () => updateSecConfig({ emergencyStopIntervention: true })
   const conversation = useConversation ? {
     isPage: Boolean(isPage),
     v3Theme,
@@ -1288,7 +1288,7 @@ export function CuiWorkbench({
             onStopActive: () => {
               const teamRunning = view.c4Team?.sid === view.sessionId && ['running', 'decision'].includes(view.c4Team?.run?.status)
               if (teamRunning) void syncTeam('stop')
-              if (meta.runMode === 'managed' || meta.tacticalModes?.intervention) onStopManaged()
+              if (meta.runMode === 'managed' || meta.tacticalModes?.intervention) return onStopManaged()
             },
             onResumeStopped,
             onRestoreSafetyGuard,

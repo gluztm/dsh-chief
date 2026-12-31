@@ -390,13 +390,19 @@ test('failed branch recovery retains completed siblings and rejects stale or sim
     return {ok:true,text:JSON.stringify([plan,result,pass][calls.length-1])}
   },()=>true,home,native).run
   const {id}=call('start')
-  await sleep(40)
-  assert.equal(call('read').resumable,true)
+  const waitForSettlement=async()=>{
+    for(let i=0;i<200;i++){
+      const run=call('read')
+      if(run.status!=='running')return run
+      await sleep(5)
+    }
+    throw Error('team recovery did not settle')
+  }
+  assert.equal((await waitForSettlement()).resumable,true)
   assert.throws(()=>call('resume','stale'))
   call('resume',id)
   assert.throws(()=>call('resume',id))
-  await sleep(40)
-  assert.equal(call('read').status,'done')
+  assert.equal((await waitForSettlement()).status,'done')
   assert.deepEqual(roles,['排班','成本','成本'])
   assert.equal(calls.length,3)
   assert.throws(()=>call('resume',id))

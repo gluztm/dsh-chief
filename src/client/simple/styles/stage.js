@@ -495,7 +495,9 @@ export const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
   transform: rotate(90deg);
 }
 .c4-root .c4-deliver-menu {
-  position: absolute;
+  position: fixed;
+  margin: 0;
+  inset: auto;
   right: 0;
   bottom: calc(100% + 6px);
   width: min(236px, calc(100vw - 48px));
@@ -510,6 +512,58 @@ export const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.c4-root .c4-deliver-curate-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--c4-edge-strong);
+  background: var(--c4-surface);
+  color: var(--c4-text);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.c4-root .c4-deliver-curate-btn:hover:not(:disabled) {
+  border-color: var(--c4-accent-edge);
+  background: var(--c4-soft);
+  color: var(--c4-accent);
+}
+.c4-root .c4-deliver-curate-btn[data-curated="1"] {
+  border-color: color-mix(in srgb, var(--c4-ok) 45%, var(--c4-edge));
+  background: var(--c4-ok-soft);
+  color: var(--c4-ok);
+}
+.c4-root .c4-deliver-curate-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.c4-root .c4-deliver-head-btn.is-curate {
+  border-color: var(--c4-accent-edge);
+  background: var(--c4-soft);
+  color: var(--c4-accent);
+}
+.c4-root .c4-head-lib-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--c4-soft);
+  border: 1px solid var(--c4-accent-edge);
+  color: var(--c4-accent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+@container (max-width: 480px) {
+  .c4-root .c4-deliver-curate-text { display: none; }
 }
 .c4-root .c4-deliver-menu button {
   width: 100%;

@@ -451,6 +451,8 @@ export function fuseAndRerankCandidates(candidates = [], query = '', opts = {}) 
     }
     if (d.it.supersededBy) {
       total *= 0.35
+    } else if (opts.preferTopicWiki && d.it.dossierKind === 'wiki' && d.it.status !== 'archived') {
+      total *= 1.15
     }
 
     scoredPool.push({

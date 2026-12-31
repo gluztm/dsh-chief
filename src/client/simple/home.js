@@ -5,7 +5,7 @@ import { C4StagePipeline, C4LiveTopology, C4ProgressMetrics, C4LiveActivityFeed 
 import { C4StageInspector, C4ConclusionCard } from './stage-inspector.js'
 import { C4TelemetryPill } from './telemetry-pill.js'
 import { C4CollabRibbon, C4AutonomySwitch, c4CollabIsAwayManaged } from './collab-controls.js'
-import { c4StageHumanLiveAction, deriveSimpleConsoleState, c4StagePlain, c4StageFormatFreshness, isPassiveUnboundJobWait } from './console-state.js'
+import { c4StageHumanLiveAction, deriveSimpleConsoleState, c4StagePlain, c4StageFormatFreshness, currentLeadConversation, leadReplyPreview, isPassiveUnboundJobWait } from './console-state.js'
 import { C4DeliveredFilesCard } from './deliverables.js'
 import { DirectStatus } from './direct-edit.js'
 import { accessResults, ResultShelf } from './result-library.js'
@@ -419,8 +419,23 @@ export function SimpleHeader({
       }, `v${version}`) : null,
       githubStarNode),
     view.sessionId && sessionEnabled && h(C4AutonomySwitch, { view, compact: true, onStopManaged: onStopActive }),
-    view.sessionId && sessionEnabled && !hasBookOpen &&
-      icon(bi('打开作品库', 'Open library'), 'layers', () => accessResults('list'), { className: 'c4-head-library', 'data-caption': bi('作品库', 'Library') }),
+    view.sessionId && sessionEnabled && !view.c4Output && (() => {
+      const libCount = Math.max(0, Number(view.secView?.librarySummary?.count ?? meta.librarySummary?.count ?? 0) || 0)
+      const isShelfOpen = Boolean(view.c4Shelf && view.c4Shelf.sid === view.sessionId)
+      return h('button', {
+        type: 'button',
+        className: 'c4-head-library',
+        'aria-expanded': isShelfOpen,
+        'data-active': isShelfOpen ? '1' : '0',
+        title: isShelfOpen ? bi('关闭作品库', 'Close library') : bi('打开作品库', 'Open library'),
+        'aria-label': isShelfOpen ? bi('关闭作品库', 'Close library') : bi('打开作品库', 'Open library'),
+        'data-caption': bi('作品库', 'Library'),
+        onClick: () => (isShelfOpen ? patch({ c4Shelf: null }) : void accessResults('list')),
+      },
+        h(Icon, { name: 'layers', size: 16 }),
+        h('span', { className: 'c4-tool-label' }, bi('作品库', 'Library')),
+        libCount > 0 ? h('span', { className: 'c4-head-lib-count', 'data-c4-lib-count': String(libCount) }, String(libCount)) : null)
+    })(),
     onOpenCollab && icon(
       bi('能力与协同', 'Capabilities'),
       'network',
@@ -452,9 +467,9 @@ export function SimpleHeader({
             showCompactLibrary && item(bi('作品库', 'Library'), () => accessResults('list'), 'layers', { id: 'library' }),
             showCompactCollab && item(bi('能力与协同', 'Capabilities'), () => onOpenCollab(''), 'network', { id: 'collab' }),
             (showCompactLibrary || showCompactCollab) && h('hr'),
-            canStop && onStopActive && item(bi('暂停并停止', 'Pause and stop'), onStopActive, 'stop', { id: 'stop' }),
+            canStop && onStopActive && item(teamRunning ? (isManaged ? bi('停止团队并结束托管', 'Stop team and exit managed mode') : bi('停止团队任务', 'Stop team task')) : bi('结束托管', 'End managed mode'), onStopActive, 'stop', { id: 'stop' }),
             view.sessionId && sessionEnabled && isStopped && onResumeStopped &&
-              item(bi('恢复运行', 'Resume'), onResumeStopped, 'refresh', { id: 'resume' }),
+              item(bi('继续执行', 'Resume'), onResumeStopped, 'refresh', { id: 'resume' }),
             onAuditLog && item(bi('安全记录', 'Safety log'), onAuditLog, 'fileText', { id: 'audit-log' }),
             item(bi('切换到专家模式', 'Switch to Expert'), onExpert, 'sliders', { id: 'expert' }),
             view.sessionId && sessionEnabled && hasChatOrWork && onResetChat && h('hr'),
@@ -523,7 +538,7 @@ export function SimpleHeader({
             prefsTab === 'appearance' && h(React.Fragment, null,
               h('div', { className: 'c4-skin-center', 'data-c4-skin-center': '1' },
                 h('div', { className: 'c4-skin-head' },
-                  h('span', { className: 'c4-skin-title' }, h(Icon, { name: 'palette', size: 13 }), bi('皮肤中心', 'Skin center')),
+                  h('span', { className: 'c4-skin-title' }, h(Icon, { name: 'palette', size: 13 }), bi('主题', 'Themes')),
                   h('span', { className: 'c4-skin-current' }, currentSkinLabel)),
                 h('div', { className: 'c4-skin-grid' },
                   (themes || []).map(t => {
@@ -566,7 +581,7 @@ export function SimpleHeader({
                     onClick: () => { setOpen(false); handleOpenDiy() },
                   },
                     h(Icon, { name: 'sliders', size: 13 }),
-                    h('span', null, bi('DIY 主题工坊', 'DIY theme studio')),
+                    h('span', null, bi('自定义主题', 'Custom theme')),
                     h('span', { className: 'c4-diy-sub' }, bi('调色 · 壁纸', 'Color · BG'))),
                   isCustomDiy && h('button', {
                     type: 'button',
@@ -663,7 +678,7 @@ export function SimpleHeader({
                   },
                 }, meta.tacticalModes?.cleanIntermediateArtifacts !== false ? bi('已开启', 'On') : bi('已关闭', 'Off'))),
               h('p', { className: 'c4-menu-maint-note', 'data-c4-auto-maint-note': '1' },
-                bi('智选压缩与隔夜冷压已自动开启，通常无需手动调整。', 'Smart compact and cold-chat upkeep run automatically.'))))
+                bi('点击进展下方的用量条，可调整对话压缩方式。', 'Open the usage bar under Progress to change compression settings.'))))
         })())),
     icon(isPage ? bi('切回右侧栏', 'Sidebar') : bi('全屏打开', 'Full page'), isPage ? 'sidebarRight' : 'maximize', onLayout),
     icon(isPage ? bi('回到对话', 'Back to chat') : bi('收起面板', 'Close panel'), 'x', onClose))
@@ -706,6 +721,13 @@ export function SimpleConversation({
   onResumeStopped,
   onRestoreSafetyGuard,
 }) {
+  if (view.secView?.sessionId && view.secView.sessionId !== view.sessionId) {
+    view = { ...view, secView: null }
+    feed = null
+    displayedTurns = []
+    allTurns = []
+  }
+  const [recallOpen, setRecallOpen] = React.useState(false)
   const flowRef = React.useRef(null)
   const deliverDeckRef = React.useRef(null)
   const [awayFromLatest, setAwayFromLatest] = React.useState(false)
@@ -935,6 +957,12 @@ export function SimpleConversation({
   const stickBottomRef = React.useRef(true)
   const lastSessionRef = React.useRef(sid)
   const lastMessage = view.secView?.chat?.at(-1)
+  const latestTurn = displayedTurns.at(-1)
+  const latestQuestion = String(latestTurn?.question?.text || '').trim()
+  const lead = currentLeadConversation(view)
+  const unanswered = Boolean(lead?.repliedToLastUser === true && latestQuestion && latestQuestion === lead.lastUser?.trim()
+    && Array.isArray(latestTurn.replies) && !latestTurn.replies.length
+    && !allTurns.some((turn, i) => i < allTurns.length - 1 && turn.question?.text?.trim() === latestQuestion))
 
   const handleFeedScroll = React.useCallback(() => {
     const el = feedRef.current
@@ -946,7 +974,14 @@ export function SimpleConversation({
   React.useLayoutEffect(() => {
     const sessionChanged = lastSessionRef.current !== sid
     lastSessionRef.current = sid
-    if (sessionChanged) { setPhaseIndex(-1); setInspector(null); setAwayFromLatest(false); stickBottomRef.current = true }
+    if (sessionChanged) {
+      setPhaseIndex(-1)
+      setInspector(null)
+      setAwayFromLatest(false)
+      setRecallOpen(false)
+      pendingJumpTurnIdRef.current = ''
+      stickBottomRef.current = true
+    }
     const el = feedRef.current
     if (!el) return
     if (!isPage && view.c4Shelf?.sid === sid && el.querySelector('.c4-shelf')) {
@@ -985,7 +1020,24 @@ export function SimpleConversation({
     && String(view.secPendingPrompt.text || '').trim()
     && (!view.secPendingPrompt.sessionId || view.secPendingPrompt.sessionId === sid),
   )
-  const empty = !sid || (!progress && (!decisions.length || onlyAmbientDecisions) && !shelf && !output && !feed && !hasLatestReply && !hasPendingPrompt && !deliveredFiles.length)
+  const nativeLead = (!feed || unanswered) && !hasPendingPrompt && !hasLatestReply && !consoleState.freshTurnPending
+    ? lead : null
+  const candidate = nativeLead?.repliedToLastUser === false ? '' : leadReplyPreview(nativeLead)
+  const nativeText = candidate && (!feed || !displayedTurns.slice(-3).some(turn =>
+    turn.replies?.some(reply => c4StagePlain(reply?.text, '', 420) === candidate))) ? candidate : ''
+  React.useLayoutEffect(() => {
+    const el = feedRef.current
+    if (nativeText && feed && el && stickBottomRef.current) el.scrollTop = el.scrollHeight
+  }, [sid, nativeText, Boolean(feed)])
+  const nativeSummary = nativeText
+    ? h('button', {
+        type: 'button', className: 'c4-native-summary', 'data-c4-native-reply': '1',
+        onClick: () => handleInspect({ kind: 'lead' }),
+      },
+        h('span', null, bi('主对话最近回复', 'Latest main chat reply'), h(Icon, { name: 'chevron', size: 12 })),
+        h('span', null, nativeText))
+    : null
+  const empty = !sid || (!nativeSummary && !(nativeLead && consoleState.busy) && !progress && (!decisions.length || onlyAmbientDecisions) && !output && !feed && !hasLatestReply && !hasPendingPrompt && !deliveredFiles.length)
 
   React.useLayoutEffect(() => {
     if (!pendingJumpTurnIdRef.current) return
@@ -997,10 +1049,10 @@ export function SimpleConversation({
   }, [displayedTurns.length])
 
   React.useLayoutEffect(() => {
-    if (isPage && (shelf || output) && deliverDeckRef.current?.scrollIntoView) {
+    if (isPage && output && deliverDeckRef.current?.scrollIntoView) {
       deliverDeckRef.current.scrollIntoView({ block: 'nearest', behavior: 'instant' })
     }
-  }, [isPage, sid, shelf?.sid, output?.id])
+  }, [isPage, sid, output?.id])
 
   const handleStop = kind => {
     if (kind === 'team') return void syncTeam('stop')
@@ -1045,11 +1097,10 @@ export function SimpleConversation({
     void submitChiefBar(text, '', { target: 'auto', interactiveResult: true })
   }, [])
   const deliverableNodes = h(React.Fragment, null,
-    shelf && h(StableShelf, { shelf }),
-    !shelf && output && h(StableResult, { key: output.id, output, onApplySelection: handleApplySelection, busy: Boolean(view.secBusy) }),
+    output && h(StableResult, { key: output.id, output, onApplySelection: handleApplySelection, busy: Boolean(view.secBusy) }),
     deliveredFiles.length > 0 && h(C4DeliveredFilesCard, { key: 'files-' + sid, view, files: deliveredFiles, showActions: isPage && !consoleState.busy && sessionEnabled, isFinal: consoleState.deliverablesFinal }))
 
-  const hasAnyDeliverable = Boolean(shelf || output || deliveredFiles.length > 0)
+  const hasAnyDeliverable = Boolean(output || deliveredFiles.length > 0)
   deliverHintRef.current = (!hasAnyDeliverable && !consoleState.hasConclusion && (consoleState.busy || consoleState.doingTasks > 0))
     ? (() => {
         const total = Array.isArray(consoleState.tasks) ? consoleState.tasks.length : 0
@@ -1059,15 +1110,13 @@ export function SimpleConversation({
           : bi('正在制作中，完成后成品会自动落在这里', 'In progress — results will appear here once ready')
       })()
     : ''
-  const deliverSig = shelf
-    ? ('shelf:' + String(shelf.id || shelf.updatedAt || (Array.isArray(shelf.items) ? shelf.items.length : 1)))
-    : (output
-        ? ('out:' + String(output.id || '') + ':' + String(output.version || output.updatedAt || ''))
-        : (deliveredFiles.length > 0
-            ? ('files:' + deliveredFiles.map(f => `${f.relPath}:${f.size || 0}:${f.mtimeMs || 0}`).join('|'))
-            : (consoleState.hasConclusion && consoleState.conclusion
-                ? ('conc:' + String(consoleState.conclusion.at || 0) + ':' + String(consoleState.conclusion.summary || '').slice(0, 80))
-                : '')))
+  const deliverSig = output
+    ? ('out:' + String(output.id || '') + ':' + String(output.version || output.updatedAt || ''))
+    : (deliveredFiles.length > 0
+        ? ('files:' + deliveredFiles.map(f => `${f.relPath}:${f.size || 0}:${f.mtimeMs || 0}`).join('|'))
+        : (consoleState.hasConclusion && consoleState.conclusion
+            ? ('conc:' + String(consoleState.conclusion.at || 0) + ':' + String(consoleState.conclusion.summary || '').slice(0, 80))
+            : ''))
   const prevBusyRef = React.useRef({ sid, busy: consoleState.busy })
   const lastFlashedSigRef = React.useRef({ sid, sig: deliverSig })
   React.useEffect(() => {
@@ -1142,6 +1191,8 @@ export function SimpleConversation({
       setAwayFromLatest(false)
     },
   }, h(Icon, { name: 'chevron', size: 13 }), bi('回到最新', 'Latest'))
+  const foldProcess = consoleState.deliverablesFinal || consoleState.hasConclusion
+    || (!consoleState.busy && (consoleState.waitingUser || consoleState.isStopped))
   const progressNode = progress && SimpleProgressBar({
     progress: { ...progress, elapsedFrom: consoleState.timing.elapsedAnchor },
     showTimer: !isPage,
@@ -1150,6 +1201,13 @@ export function SimpleConversation({
     onResume: handleResume,
     onOpenResult: handleOpenResult,
     onRestoreDraft: handleRestoreDraft,
+  })
+
+  const shelfModalNode = shelf && h(StableShelf, {
+    shelf,
+    deliveredFiles,
+    v3Theme,
+    onClose: () => patch({ c4Shelf: null }),
   })
 
   const inspectorModalNode = inspector && h(C4StageInspector, {
@@ -1166,15 +1224,20 @@ export function SimpleConversation({
     onQuickPrompt: p => { setInspector(null); handleQuickPrompt(p) },
     onOpenCollab: sec => { setInspector(null); if (onOpenCollab) onOpenCollab(sec) },
     onRevealDeliver: () => { setInspector(null); revealDeliverDeck() },
+    onStopActive: onStopManaged,
+    onResumeStopped,
   })
 
   if (isPage && !empty) {
     const sourceTurns = Array.isArray(allTurns) && allTurns.length ? allTurns : displayedTurns
     const requests = sourceTurns.filter(turn => turn.question?.text)
-    const recall = requests.length > 1 && h('nav', { className: 'c4-recall', 'aria-label': bi('需求回看', 'Requests') },
-      h('details', { className: 'c4-recall-fold', 'data-c4-recall-fold': '1' },
+    const recall = requests.length > 1 && h('nav', { className: 'c4-recall', 'aria-label': bi('历史提问', 'Requests') },
+      h('details', {
+        key: sid, className: 'c4-recall-fold', 'data-c4-recall-fold': '1',
+        onToggle: e => setRecallOpen(e.currentTarget.open),
+      },
         h('summary', { className: 'c4-recall-sum' }, bi(`历史需求（${requests.length}）`, `Requests (${requests.length})`)),
-        requests.map(({ id, question }, index) => {
+        recallOpen && requests.map(({ id, question }, index) => {
           const time = new Date(Number(question.at))
           const label = Number(question.at) > 0 && Number.isFinite(time.valueOf())
             ? time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -1186,9 +1249,9 @@ export function SimpleConversation({
         })))
 
     const ctaMeta = (blocked || consoleState.waitingUser)
-      ? { tone: 'warn', text: bi('等你决定', 'Action needed') }
+      ? { tone: 'warn', text: bi('待处理', 'Action needed') }
       : consoleState.busy
-        ? { tone: 'active', text: consoleState.isAwayManaged ? bi('离桌托管中', 'Away running') : bi('自动推进中', 'Running') }
+        ? { tone: 'active', text: consoleState.isAwayManaged ? bi('离桌托管中', 'Away running') : bi('进行中', 'Running') }
         : consoleState.phase === 'delivered'
           ? { tone: 'ok', text: bi('已完成', 'Done') }
           : null
@@ -1211,8 +1274,8 @@ export function SimpleConversation({
     },
       h('section', { className: 'c4-page-chat', 'aria-label': bi('任务对话', 'Task conversation') },
         h('div', { className: 'c4-feed', ref: feedRef, tabIndex: -1, onScroll: handleFeedScroll },
-          feed || (consoleState.busy && h('p', { role: 'status', className: 'c4-empty-hint c4-native-sync-hint' },
-            bi('主对话正在推进当前任务，右侧实时同步进展；完成后会在这里自动汇报结论，你也可以直接输入补充要求。', 'Lead chat is running this task — live progress is on the right, and a summary will appear here once finished.')))),
+          feed, nativeSummary, !feed && !nativeSummary && (consoleState.busy && h('p', { role: 'status', className: 'c4-empty-hint c4-native-sync-hint' },
+            bi('任务进行中，可以在下方补充要求。', 'Work is underway. Add instructions below.')))),
         jumpLatest,
         !sid && !composer?.props?.allowNewSession && h('p', { role: 'status', className: 'c4-empty-hint' }, bi('请先打开一个对话，草稿会保留。', 'Open a chat to send. Your draft is kept.')),
         decisionNode && h('div', { ref: decisionRef, className: 'c4-decision-anchor', tabIndex: -1 }, decisionNode),
@@ -1238,7 +1301,7 @@ export function SimpleConversation({
         className: 'c4-page-stage',
         'data-busy': consoleState.busy ? '1' : '0',
         'data-just-delivered': deliverFlash ? '1' : '0',
-        'aria-label': bi('进度与成品台', 'Progress and deliverables'),
+        'aria-label': bi('进展与成品', 'Progress and results'),
       },
         h('div', { className: 'c4-page-stage-scroll' },
           h('div', { className: 'c4-stage-head' },
@@ -1248,10 +1311,17 @@ export function SimpleConversation({
             h('p', { role: 'status', 'data-alert': Boolean(blocked || consoleState.waitingUser) },
               headline,
               freshnessText && !String(headline || '').includes(freshnessText) && h('span', { className: 'c4-freshness', 'data-c4-freshness': '1' }, ' · ' + freshnessText))),
-          decisionNode && (blocked || consoleState.waitingUser) && decisions[0].kind !== 'suggestions' && h('button', {
-            type: 'button', className: 'c4-jump is-decision',
-            onClick: () => reveal(decisionRef.current),
-          }, bi('去处理', 'Review'))),
+          h('div', { className: 'c4-stage-links' },
+            decisionNode && (blocked || consoleState.waitingUser) && decisions[0].kind !== 'suggestions'
+              ? h('button', { type: 'button', className: 'c4-jump is-decision', onClick: () => reveal(decisionRef.current) }, bi('去处理', 'Review'))
+              : (hasAnyDeliverable || consoleState.hasConclusion) && h('button', {
+                  type: 'button', className: 'c4-jump', onClick: revealDeliverDeck,
+                }, !hasAnyDeliverable ? bi('查看结论', 'Summary')
+                  : consoleState.deliverablesFinal || output ? bi('查看成品', 'Results') : bi('查看文件', 'Files')),
+            sessionEnabled && h('button', {
+              type: 'button', className: 'c4-jump', 'data-c4-open-lead': '1',
+              onClick: () => handleInspect({ kind: 'lead' }),
+            }, bi('主对话', 'Main chat')))),
         h('section', {
           className: 'c4-stage-card',
           'data-busy': consoleState.busy ? '1' : '0',
@@ -1276,16 +1346,25 @@ export function SimpleConversation({
             showCaption: !progress && headline !== consoleState.caption,
           }),
           progressNode,
-          h('div', { className: 'c4-instruments' },
-            h(C4LiveTopology, { view, board, team, output, deliveredFiles, consoleState, v3Theme, onSelectNode: handleSelectTopoNode, activeInspect: inspector?.kind || '' }),
-            h(C4ProgressMetrics, { view, board, team, output, progress, deliveredFiles, consoleState, onInspect: handleInspect, activeInspectId: inspector?.kind === 'phase' ? String(inspector.id || '') : '' })),
           sessionEnabled && h(C4TelemetryPill, {
             key: 'tel-' + sid,
             view,
+            isPage: true,
+            onOpenInspector: kind => setInspector({ kind }),
             onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
             onStopActive: onStopManaged,
             onResumeStopped,
           }),
+          h('details', { className: 'c4-process', open: !foldProcess, key: 'process-' + sid + (foldProcess ? '-summary' : '-live') },
+            h('summary', null, bi('协作与耗时', 'Activity and timing'),
+              !consoleState.freshTurnPending && consoleState.tasks.length > 0 &&
+                h('span', { className: 'c4-process-count' },
+                  bi('完成 ', 'Done ') + consoleState.doneTasks + '/' + consoleState.tasks.length),
+              h('span', { className: 'c4-process-toggle', 'aria-hidden': 'true' },
+                h('span', null, bi('展开', 'Show')), h('span', null, bi('收起', 'Hide')))),
+            h('div', { className: 'c4-instruments' },
+              h(C4LiveTopology, { view, board, team, output, deliveredFiles, consoleState, v3Theme, onSelectNode: handleSelectTopoNode, activeInspect: inspector?.kind || '' }),
+              h(C4ProgressMetrics, { view, board, team, output, progress, deliveredFiles, consoleState, onInspect: handleInspect, activeInspectId: inspector?.kind === 'phase' ? String(inspector.id || '') : '' }))),
           h(C4LiveActivityFeed, { key: 'activity-' + sid, view, board, team, progress, consoleState, embedded: true, compact: true, overview: true, onOpenCollab: null, onStop: progress?.canStop ? null : handleStop, onInspect: handleInspect, onQuickPrompt: handleQuickPrompt })),
         h('section', {
           ref: deliverDeckRef, tabIndex: -1, 'aria-label': bi('成品', 'Results'),
@@ -1304,6 +1383,7 @@ export function SimpleConversation({
                 : h('div', { className: 'c4-deliver-empty' },
                     bi('成品将在这里显示', 'Results will appear here')))),
           recall))),
+    shelfModalNode,
     inspectorModalNode)
   }
 
@@ -1322,7 +1402,7 @@ export function SimpleConversation({
       h('p', null, bi('说说想要的成品和用途，细节可以边做边补。', 'Describe the result you want and who it’s for. Add details as you go.')),
       sid && sessionEnabled && h(C4AutonomySwitch, { view, variant: 'cards', onStopManaged })),
     !empty && h('div', { className: 'c4-feed', ref: feedRef, onScroll: handleFeedScroll },
-      feed,
+      feed, nativeSummary,
       deliverableNodes),
     jumpLatest,
     !sid && !composer?.props?.allowNewSession && h('p', { role: 'status', className: 'c4-empty-hint' }, bi('请先打开一个对话，草稿会保留。', 'Open a chat to send. Your draft is kept.')),
@@ -1330,6 +1410,8 @@ export function SimpleConversation({
     !empty && sid && sessionEnabled && h(C4TelemetryPill, {
       key: 'tel-' + sid,
       view,
+      isPage: false,
+      onOpenInspector: kind => setInspector({ kind }),
       onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
       onStopActive: onStopManaged,
       onResumeStopped,
@@ -1340,5 +1422,6 @@ export function SimpleConversation({
     showDirectBar && h(DirectStatus, { output }),
     composer,
     empty && onOpenCollab && h(C4CollabRibbon, { view, onOpenCollab, compact: !isPage }),
+    shelfModalNode,
     inspectorModalNode)
 }

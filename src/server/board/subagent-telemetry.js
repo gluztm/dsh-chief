@@ -1083,6 +1083,9 @@ export function createSubagentTelemetry(deps, { getMakeChiefDeps } = {}) {
     let messageTokens = 0
     let modelRef = ''
     let source = 'estimate'
+    let breakdown = null
+    let afterCompaction = false
+    let sampled = false
 
     try {
       const projectionsSvc = rt ? rt.get('sessionProjections') : null
@@ -1092,23 +1095,22 @@ export function createSubagentTelemetry(deps, { getMakeChiefDeps } = {}) {
         const bd = values.contextBreakdown
         const pressure = values.contextPressure
         const timeline = values.contextTimeline
-        let bdHasSlimMsg = false
         if (bd && typeof bd === 'object') {
           if (Number(bd.systemTokens) >= 0) systemTokens = Math.round(Number(bd.systemTokens))
           if (Number(bd.toolsTokens) >= 0) toolsTokens = Math.round(Number(bd.toolsTokens))
           if (Number(bd.messageTokens) >= 0) messageTokens = Math.round(Number(bd.messageTokens))
           if (Number(bd.contextWindow) > 0) contextWindow = Math.round(Number(bd.contextWindow))
+          breakdown = { systemTokens, toolsTokens, messageTokens }
           const bdTotal = Number(bd.totalTokens) || (systemTokens + toolsTokens + messageTokens)
           if (bdTotal > 0) {
             totalTokens = Math.round(bdTotal)
             source = 'projection'
-            bdHasSlimMsg = typeof bd.messageTokens === 'number' && Number.isFinite(bd.messageTokens) && bd.messageTokens >= 0 && messageTokens < 12_000
           }
         }
         if (pressure && typeof pressure === 'object') {
           if (Number(pressure.contextWindow) > 0) contextWindow = Math.round(Number(pressure.contextWindow))
           const pTok = Number(pressure.projectedTokens) || Number(pressure.pressureTokens) || 0
-          if (pTok > totalTokens && !bdHasSlimMsg) {
+          if (pTok > totalTokens) {
             totalTokens = Math.round(pTok)
             source = 'projection'
           }
@@ -1132,16 +1134,19 @@ export function createSubagentTelemetry(deps, { getMakeChiefDeps } = {}) {
         for (let i = events.length - 1; i >= 0; i -= 1) {
           const ev = events[i]
           if (!ev) continue
-          if (ev.type === 'compaction/summary' || ev.type === 'compaction/applied') {
+          if (ev.type === 'compaction/summary' || ev.type === 'compaction/applied' || ev.type === 'compaction/prune') {
             hitCompactionBoundary = true
+            afterCompaction = !sampled
           }
           if (!provider && ev.type === 'request/header' && ev.data && ev.data.header && ev.data.header.config) {
             provider = String(ev.data.header.config.provider || '')
             model = String(ev.data.header.config.model || '')
           }
-          const usage = !hitCompactionBoundary
-            ? (ev.usage || (ev.message && ev.message.usage) || (ev.data && ev.data.usage))
-            : null
+          const stream = ev.data?.stream
+          const usage = hitCompactionBoundary ? null : ev.usage || ev.message?.usage || ev.data?.usage || ev.data?.message?.usage ||
+            (Array.isArray(stream) && stream.findLast(chunk => chunk?.type === 'usage')?.usage)
+          if ((ev.type === 'assistant/message' || ev.type === 'assistant/attempt') &&
+              (usage?.inputTokens > 0 || usage?.cacheReadTokens > 0 || usage?.prompt_tokens > 0 || usage?.totalTokens > 0)) sampled = true
           if (!totalTokens && usage && typeof usage === 'object') {
             const calc = (Number(usage.inputTokens) || 0)
               + (Number(usage.cacheReadTokens) || 0)
@@ -1155,7 +1160,7 @@ export function createSubagentTelemetry(deps, { getMakeChiefDeps } = {}) {
             if (!systemTokens && Number(usage.systemTokens) > 0) systemTokens = Math.round(Number(usage.systemTokens))
             if (!toolsTokens && Number(usage.toolsTokens) > 0) toolsTokens = Math.round(Number(usage.toolsTokens))
           }
-          if (provider && model && (totalTokens > 0 || hitCompactionBoundary)) break
+          if (provider && model && (sampled || hitCompactionBoundary)) break
         }
       }
     } catch {}
@@ -1197,6 +1202,15 @@ export function createSubagentTelemetry(deps, { getMakeChiefDeps } = {}) {
       }
     } catch {}
 
+    // Before a new prompt sample, pressure may still include the replaced history.
+    if (afterCompaction) {
+      systemTokens = breakdown?.systemTokens || 0
+      toolsTokens = breakdown?.toolsTokens || 0
+      messageTokens = breakdown?.messageTokens || 0
+      totalTokens = systemTokens + toolsTokens + messageTokens
+      source = totalTokens ? 'projection' : 'estimate'
+    }
+
     // Fallback rough split only when official projection breakdown isn't populated yet
     if (totalTokens > 0 && systemTokens === 0 && toolsTokens === 0 && messageTokens === 0) {
       systemTokens = Math.min(totalTokens, Math.round(Math.min(52_000, Math.max(12_000, contextWindow * 0.04))))
@@ -1218,6 +1232,7 @@ export function createSubagentTelemetry(deps, { getMakeChiefDeps } = {}) {
     } catch {}
     return {
       totalTokens: usedTokens,
+      afterCompaction,
       usedTokens,
       contextWindow,
       pct,

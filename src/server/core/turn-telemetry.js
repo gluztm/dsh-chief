@@ -23,6 +23,7 @@ function posNum(v) {
 }
 
 function nonNegNum(v) {
+  if (typeof v !== 'number' && !(typeof v === 'string' && v.trim())) return null
   const n = Number(v)
   return Number.isFinite(n) && n >= 0 ? n : null
 }
@@ -43,17 +44,22 @@ export function extractTelemetryUsage(raw) {
   if (!u) return null
   const inRaw = u.inputTokens ?? u.promptTokens ?? u.prompt_tokens ?? u.input_tokens
   const outRaw = u.outputTokens ?? u.completionTokens ?? u.completion_tokens ?? u.output_tokens
-  const cacheReadRaw = u.cacheReadTokens ?? u.cachedTokens ?? u.cache_read_input_tokens ?? u.cached_tokens ?? u.prompt_tokens_details?.cached_tokens
+  const cacheReadRaw = u.cacheReadTokens ?? u.prompt_cache_hit_tokens ?? u.cachedTokens ?? u.cache_read_input_tokens ?? u.cached_tokens ?? u.prompt_tokens_details?.cached_tokens
   const cacheWriteRaw = u.cacheWriteTokens ?? u.cacheCreationTokens ?? u.cache_creation_input_tokens ?? u.cache_write_tokens
   const totalRaw = u.totalTokens ?? u.total_tokens
-  const costRaw = u.costCny ?? u.cost
+  const costRaw = u.costCny ?? (/^(CNY|RMB)$/i.test(u.currency) ? u.cost : undefined)
+  const planCostRaw = u.planCostCny ?? u.planEquivalentCostCny ?? u.equivalentCostCny
 
-  const inputTokens = nonNegNum(inRaw)
+  const prompt = nonNegNum(inRaw)
+  const inclusive = u.inputTokens == null && u.input_tokens == null && (u.prompt_tokens != null || u.promptTokens != null)
+  const inputTokens = nonNegNum(u.prompt_cache_miss_tokens) ?? (inclusive && prompt !== null
+    ? Math.max(0, prompt - (nonNegNum(cacheReadRaw) || 0)) : prompt)
   const outputTokens = nonNegNum(outRaw)
   const cacheReadTokens = nonNegNum(cacheReadRaw)
   const cacheWriteTokens = nonNegNum(cacheWriteRaw)
   const totalTokens = nonNegNum(totalRaw)
   const costCny = nonNegNum(costRaw)
+  const planCostCny = nonNegNum(planCostRaw)
 
   if (
     inputTokens === null
@@ -62,6 +68,7 @@ export function extractTelemetryUsage(raw) {
     && cacheWriteTokens === null
     && totalTokens === null
     && costCny === null
+    && planCostCny === null
   ) {
     return null
   }
@@ -72,6 +79,8 @@ export function extractTelemetryUsage(raw) {
     cacheWriteTokens: cacheWriteTokens !== null ? Math.round(cacheWriteTokens) : 0,
     totalTokens: totalTokens !== null ? Math.round(totalTokens) : 0,
     costCny: costCny !== null ? Number(costCny) : 0,
+    planCostCny: planCostCny !== null ? Number(planCostCny) : 0,
+    reportedPrice: [u.costCny, u.cost, planCostRaw].some(v => v != null),
     hasInput: inputTokens !== null,
     hasOutput: outputTokens !== null,
     hasCacheRead: cacheReadTokens !== null,
@@ -160,7 +169,12 @@ function emptyUsageBucket() {
     outputTokens: 0,
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
+    totalTokens: 0,
+    cumInputTokens: 0,
+    cumCacheReadTokens: 0,
+    cumCacheWriteTokens: 0,
     costCny: 0,
+    planCostCny: 0,
     hasAny: false,
   }
 }
@@ -172,7 +186,10 @@ function mergeStepUsage(step, incoming) {
   next.outputTokens = Math.max(next.outputTokens, incoming.outputTokens || 0)
   next.cacheReadTokens = Math.max(next.cacheReadTokens, incoming.cacheReadTokens || 0)
   next.cacheWriteTokens = Math.max(next.cacheWriteTokens, incoming.cacheWriteTokens || 0)
+  next.totalTokens = Math.max(next.totalTokens, incoming.totalTokens || 0)
   next.costCny = Math.max(next.costCny, incoming.costCny || 0)
+  next.planCostCny = Math.max(next.planCostCny, incoming.planCostCny || 0)
+  for (const key of ['reportedPrice', 'hasInput', 'hasOutput', 'hasCacheRead']) next[key] ||= incoming[key]
   next.hasAny = true
   return next
 }
@@ -186,21 +203,28 @@ function flushStepUsage(turn) {
     a.cacheReadTokens = s.cacheReadTokens
     a.cacheWriteTokens = Math.max(a.cacheWriteTokens, s.cacheWriteTokens)
   }
+  a.cumInputTokens += s.inputTokens
+  a.cumCacheReadTokens += s.cacheReadTokens
+  a.cumCacheWriteTokens += s.cacheWriteTokens
   a.outputTokens += s.outputTokens
+  a.totalTokens += s.totalTokens || (s.inputTokens + s.cacheReadTokens + s.outputTokens)
   a.costCny += s.costCny
+  a.planCostCny += s.planCostCny
+  for (const key of ['reportedPrice', 'hasInput', 'hasOutput', 'hasCacheRead']) a[key] ||= s[key]
+  if (turn.parts.length < 100) turn.parts.push({ ref: turn.modelRef, at: turn.requestAt, usage: s })
+  else turn.overflow = true
   a.hasAny = true
   turn.stepUsage = null
 }
 
 function extractModelRefFromEvent(event) {
   const data = event && event.data && typeof event.data === 'object' ? event.data : {}
-  const cfg = (data.header && data.header.config) || data.config || data.selection || null
+  const cfg = data.header?.config || data.config || data.selection || data.message || event.message || data
   if (cfg && typeof cfg === 'object' && cfg.provider && cfg.model) {
     return `${String(cfg.provider).trim()}/${String(cfg.model).trim()}`
   }
-  if (typeof data.modelRef === 'string' && data.modelRef.includes('/')) {
-    return data.modelRef.trim()
-  }
+  const ref = data.modelRef || event.modelRef || cfg.modelRef
+  if (typeof ref === 'string' && ref.includes('/')) return ref.trim()
   return ''
 }
 
@@ -283,12 +307,46 @@ function normalizeReasonKind(raw) {
 
 /**
  * Create a pure in-memory telemetry collector for active DSH sessions.
- * @param {{ maxTurns?: number, maxSessions?: number }} [opts]
+ * @param {{ maxTurns?: number, maxSessions?: number, priceBook?: any }} [opts]
  */
-export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions = DEFAULT_MAX_SESSIONS } = {}) {
+export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions = DEFAULT_MAX_SESSIONS, priceBook = null } = {}) {
   const capTurns = Math.max(1, Math.min(100, Math.round(Number(maxTurns) || DEFAULT_MAX_TURNS)))
   const capSessions = Math.max(4, Math.min(256, Math.round(Number(maxSessions) || DEFAULT_MAX_SESSIONS)))
   const sessions = new Map()
+
+  function account(bucket, parts, reported, entry) {
+    if (!priceBook || reported) return
+    let priced = false
+    let missed = false
+    for (const { ref, at, usage: u } of parts) {
+      if (!u || !(u.totalTokens || u.inputTokens || u.outputTokens || u.cacheReadTokens)) continue
+      if (u.reportedPrice) { priced = true; continue }
+      const price = ref && at && priceBook.quote(ref, at)
+      if (!price || !u.hasInput || !u.hasOutput || u.cacheWriteTokens ||
+          (!u.hasCacheRead && price.rates[0] !== price.rates[1]) ||
+          (u.totalTokens && u.totalTokens !== u.inputTokens + u.cacheReadTokens + u.outputTokens)) {
+        missed = true
+        continue
+      }
+      const counts = [u.inputTokens, u.cacheReadTokens, u.outputTokens]
+      const costs = counts.map((n, i) => n * price.rates[i] / 1000000)
+      const amount = costs.reduce((sum, x) => sum + x, 0)
+      if (!Number.isFinite(amount)) { missed = true; continue }
+      const ledger = bucket.estimates
+      const key = JSON.stringify([ref, price.source, price.at, price.band])
+      let row = ledger.get(key)
+      if (!row) {
+        if (ledger.size >= 64) { missed = true; continue }
+        row = { ref, ...price, tokens: [0,0,0], costs: [0,0,0] }
+        ledger.set(key, row)
+      }
+      counts.forEach((n, i) => { row.tokens[i] += n; row.costs[i] += costs[i] })
+      entry.estimatedCny = (entry.estimatedCny || 0) + amount
+      bucket.totals.estimatedCny = (bucket.totals.estimatedCny || 0) + amount
+      priced = true
+    }
+    if (missed || (!priced && entry.totalTokens)) bucket.totals.unpricedTurns = (bucket.totals.unpricedTurns || 0) + 1
+  }
 
   function getOrCreateBucket(rootId) {
     const key = String(rootId || '').trim()
@@ -301,6 +359,7 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
       }
       bucket = {
         activeTurn: null,
+        estimates: new Map(),
         turns: [],
         totals: {
           turnsCount: 0,
@@ -310,7 +369,9 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
           cacheWriteTokens: 0,
           totalTokens: 0,
           costCny: 0,
+          planCostCny: 0,
         },
+        hydratedCount: -1,
         lastModelRef: '',
         updatedAt: 0,
       }
@@ -319,7 +380,7 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
     return bucket
   }
 
-  function observeSessionEvent(rootId, agentId, event, nowOverride) {
+  function observeSessionEvent(rootId, agentId, event, nowOverride, historical = false) {
     try {
       if (!rootId || !event || typeof event !== 'object') return null
       if (event.replay === true) return null
@@ -333,13 +394,19 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
       const now = eventTs > 0 ? Math.round(eventTs) : Date.now()
       const data = event.data && typeof event.data === 'object' ? event.data : {}
 
+      const priceTime = historical && !posNum(event.at ?? event.time ?? event.timestamp) ? 0 : now
       if (type === 'request/header' || type === 'model/selection') {
         const modelRef = extractModelRefFromEvent(event)
         if (modelRef) {
           const bucket = getOrCreateBucket(rid)
           if (bucket) {
             bucket.lastModelRef = modelRef
-            if (bucket.activeTurn) bucket.activeTurn.modelRef = modelRef
+            if (bucket.activeTurn && (type === 'request/header' || !bucket.activeTurn.modelRef)) {
+              const active = bucket.activeTurn
+              if (modelRef !== active.modelRef) flushStepUsage(active)
+              active.modelRef = modelRef
+              active.requestAt = priceTime
+            }
             bucket.updatedAt = now
           }
         }
@@ -361,6 +428,7 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
           streamChars: 0,
           fallbackChars: 0,
           modelRef,
+          parts: [], requestAt: priceTime,
           stepUsage: null,
           accumUsage: emptyUsageBucket(),
         }
@@ -395,7 +463,9 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
         const bucket = getOrCreateBucket(rid)
         if (!bucket || !bucket.activeTurn) return null
         const t = bucket.activeTurn
-        const rawUsage = event.usage || data.usage || (data.message && data.message.usage)
+        const model = extractModelRefFromEvent(event)
+        if (model) t.modelRef = bucket.lastModelRef = model
+        const rawUsage = event.usage || data.usage || (event.message && event.message.usage) || (data.message && data.message.usage)
         if (rawUsage) {
           t.stepUsage = mergeStepUsage(t.stepUsage, extractTelemetryUsage(rawUsage))
         }
@@ -410,6 +480,7 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
         const bucket = sessions.get(rid)
         if (!bucket || !bucket.activeTurn) return null
         flushStepUsage(bucket.activeTurn)
+        bucket.activeTurn.requestAt = priceTime
         bucket.updatedAt = now
         return null
       }
@@ -418,11 +489,25 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
         const bucket = sessions.get(rid)
         if (!bucket || !bucket.activeTurn) return null
         const t = bucket.activeTurn
-        const rawUsage = data.usage || event.usage
-        if (rawUsage) {
-          t.stepUsage = mergeStepUsage(t.stepUsage, extractTelemetryUsage(rawUsage))
-        }
         flushStepUsage(t)
+        // The final event can repeat cumulative usage already observed across steps.
+        const finalUsage = extractTelemetryUsage(data.usage || event.usage)
+        if (finalUsage) {
+          const a = t.accumUsage
+          a.cumInputTokens = Math.max(a.cumInputTokens, finalUsage.inputTokens)
+          a.cumCacheReadTokens = Math.max(a.cumCacheReadTokens, finalUsage.cacheReadTokens)
+          a.cumCacheWriteTokens = Math.max(a.cumCacheWriteTokens, finalUsage.cacheWriteTokens)
+          a.outputTokens = Math.max(a.outputTokens, finalUsage.outputTokens)
+          a.costCny = Math.max(a.costCny, finalUsage.costCny)
+          a.planCostCny = Math.max(a.planCostCny, finalUsage.planCostCny)
+          a.totalTokens = Math.max(a.totalTokens, finalUsage.totalTokens,
+            a.cumInputTokens + a.cumCacheReadTokens + a.outputTokens)
+          if (!a.inputTokens && !a.cacheReadTokens) {
+            a.inputTokens = finalUsage.inputTokens
+            a.cacheReadTokens = finalUsage.cacheReadTokens
+            a.cacheWriteTokens = finalUsage.cacheWriteTokens
+          }
+        }
 
         const endedAt = Math.max(t.startedAt, now)
         const durationMs = Math.max(1, endedAt - t.startedAt)
@@ -465,7 +550,7 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
           cacheWriteTokens,
           cacheHitRate,
           totalTokens: recordTotal,
-          costCny: t.accumUsage.costCny > 0 ? Number(t.accumUsage.costCny.toFixed(4)) : 0,
+          costCny: t.accumUsage.costCny > 0 ? t.accumUsage.costCny : 0,
           modelRef: t.modelRef || bucket.lastModelRef || '',
           reason: normalizeReasonKind(data.reason),
         }
@@ -474,13 +559,26 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
         if (bucket.turns.length > capTurns) {
           bucket.turns.splice(0, bucket.turns.length - capTurns)
         }
+        const totIn = t.accumUsage.cumInputTokens || inTokens
+        const totCacheRead = t.accumUsage.cumCacheReadTokens || cacheReadTokens
+        const totCacheWrite = t.accumUsage.cumCacheWriteTokens || cacheWriteTokens
+        const entryPlanCost = t.accumUsage.planCostCny > 0 ? t.accumUsage.planCostCny : 0
         bucket.totals.turnsCount += 1
-        bucket.totals.inputTokens += inTokens
+        bucket.totals.inputTokens += totIn
         bucket.totals.outputTokens += t.accumUsage.outputTokens
-        bucket.totals.cacheReadTokens += cacheReadTokens
-        bucket.totals.cacheWriteTokens += cacheWriteTokens
-        bucket.totals.totalTokens += inTokens + cacheReadTokens + t.accumUsage.outputTokens
-        bucket.totals.costCny = Number((bucket.totals.costCny + entry.costCny).toFixed(4))
+        bucket.totals.cacheReadTokens += totCacheRead
+        bucket.totals.cacheWriteTokens += totCacheWrite
+        bucket.totals.totalTokens += t.accumUsage.totalTokens
+        bucket.totals.costCny += entry.costCny
+        bucket.totals.planCostCny += entryPlanCost
+        const usage = t.accumUsage
+        const parts = t.parts
+        const complete = !t.overflow && parts.length && [
+          ['inputTokens', totIn], ['cacheReadTokens', totCacheRead], ['outputTokens', usage.outputTokens],
+        ].every(([key, n]) => parts.reduce((total, p) => total + p.usage[key], 0) === n)
+        const billable = complete ? parts : (!parts.length && finalUsage
+          ? [{ ref: entry.modelRef, at: t.requestAt, usage: finalUsage }] : [])
+        account(bucket, billable, finalUsage?.reportedPrice || (!complete && usage.reportedPrice), entry)
         bucket.activeTurn = null
         bucket.updatedAt = endedAt
         return entry
@@ -492,7 +590,7 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
     }
   }
 
-  function getSnapshot(rootId, { now = Date.now(), contextUsage = null, tacticalModes = null, coldResume = null, llmLedger = null } = {}) {
+  function getSnapshot(rootId, { now = Date.now(), priceRef = '', contextUsage = null, tacticalModes = null, coldResume = null, llmLedger = null } = {}) {
     const rid = String(rootId || '').trim()
     const bucket = rid ? sessions.get(rid) : null
     const ctxRaw = contextUsage && typeof contextUsage === 'object' ? contextUsage : null
@@ -549,6 +647,7 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
       cacheWriteTokens: 0,
       totalTokens: 0,
       costCny: 0,
+      planCostCny: 0,
     }
     const totCacheDenom = tot.inputTokens + tot.cacheReadTokens
     const cumulativeCacheHitRate = totCacheDenom > 0
@@ -577,9 +676,14 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
         }
       : null
 
+    const ref = String(priceRef || ctxRaw?.modelRef || bucket?.lastModelRef || '')
+    const pricing = priceBook && ref ? priceBook.describe(ref) : null
     return {
+      pricing,
+      estimates: bucket ? [...bucket.estimates.values()].map(row => ({ ...row, costs: [...row.costs], tokens: [...row.tokens] })) : [],
       maxHistory: capTurns,
       context: {
+        afterCompaction: Boolean(ctxRaw?.afterCompaction),
         usedTokens,
         contextWindow,
         pct,
@@ -604,6 +708,120 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
     }
   }
 
+  function hydrateFromSessionEvents(rootId, rawEvents) {
+    try {
+      const rid = String(rootId || '').trim()
+      if (!rid || !Array.isArray(rawEvents) || rawEvents.length === 0) return false
+      const existing = sessions.get(rid)
+      if (existing && (existing.turns.length > 0 || existing.hydratedCount === rawEvents.length)) return false
+      const bucket = getOrCreateBucket(rid)
+      if (!bucket) return false
+      bucket.hydratedCount = rawEvents.length
+
+      const liveTurn = bucket.activeTurn
+      const liveModel = bucket.lastModelRef
+      bucket.activeTurn = null
+      try {
+        let fallbackTurn = 0
+        let prevTs = 0
+        for (const raw of rawEvents) {
+          if (!raw || typeof raw !== 'object') continue
+          const type = String(raw.type || '')
+          if (!type) continue
+          const evTs = posNum(raw.at ?? raw.time ?? raw.timestamp)
+          const now = evTs > 0 ? Math.round(evTs) : (prevTs > 0 ? prevTs + 1000 : Date.now())
+          if (liveTurn && evTs >= liveTurn.startedAt) break
+          if (type === 'request/header' || type === 'model/selection' || type === 'turn/start' || type === 'assistant/chunk' || type === 'step/start' || type === 'tool/result' || type === 'turn/end') {
+            const cleanEv = raw.replay === true ? { ...raw, replay: false } : raw
+            observeSessionEvent(rid, rid, cleanEv, now, true)
+            prevTs = now
+            continue
+          }
+          if (type === 'assistant/message') {
+            if (isNonAppendOp(raw.surfaceOp)) continue
+            if (bucket.activeTurn) {
+              const cleanEv = raw.replay === true ? { ...raw, replay: false } : raw
+              observeSessionEvent(rid, rid, cleanEv, now, true)
+            } else {
+              const data = raw.data && typeof raw.data === 'object' ? raw.data : {}
+              const rawUsage = raw.usage || data.usage || (raw.message && raw.message.usage) || (data.message && data.message.usage)
+              const u = extractTelemetryUsage(rawUsage)
+              const chars = estimateCharsFromAssistantMessage(data)
+              const startTs = prevTs > 0 && now >= prevTs && (now - prevTs) <= 600_000 ? prevTs : Math.max(0, now - 2000)
+              const durationMs = Math.max(100, now - startTs)
+              let estimatedTps = true
+              let outTokens = u ? u.outputTokens : 0
+              if (outTokens <= 0 && chars > 0) outTokens = Math.max(1, Math.round(chars / 3))
+              const tps = outTokens > 0 ? Number((outTokens / (Math.max(50, durationMs) / 1000)).toFixed(1)) : null
+              const inTokens = u ? u.inputTokens : 0
+              const cacheReadTokens = u ? u.cacheReadTokens : 0
+              const cacheWriteTokens = u ? u.cacheWriteTokens : 0
+              const cacheDenom = inTokens + cacheReadTokens
+              const cacheHitRate = cacheDenom > 0 ? Number(((cacheReadTokens / cacheDenom) * 100).toFixed(1)) : null
+              const costCny = u && u.costCny > 0 ? u.costCny : 0
+              const planCostCny = u && u.planCostCny > 0 ? u.planCostCny : 0
+              fallbackTurn += 1
+              const entry = {
+                turn: fallbackTurn,
+                at: now,
+                startedAt: startTs,
+                durationMs,
+                genMs: durationMs,
+                ttftMs: null,
+                tps,
+                estimatedTps,
+                hasStreamChunks: false,
+                firstChunkKind: '',
+                inputTokens: inTokens,
+                outputTokens: outTokens,
+                outputTokensEstimated: !(u && u.outputTokens > 0) && outTokens > 0,
+                cacheReadTokens,
+                cacheWriteTokens,
+                cacheHitRate,
+                totalTokens: inTokens + cacheReadTokens + outTokens,
+                costCny,
+                modelRef: extractModelRefFromEvent(raw) || bucket.lastModelRef || '',
+                reason: 'hydrated',
+              }
+              bucket.turns.push(entry)
+              if (bucket.turns.length > capTurns) bucket.turns.splice(0, bucket.turns.length - capTurns)
+              bucket.totals.turnsCount += 1
+              bucket.totals.inputTokens += inTokens
+              bucket.totals.outputTokens += u ? u.outputTokens : 0
+              bucket.totals.cacheReadTokens += cacheReadTokens
+              bucket.totals.cacheWriteTokens += cacheWriteTokens
+              bucket.totals.totalTokens += u?.totalTokens || (inTokens + cacheReadTokens + (u ? u.outputTokens : 0))
+              bucket.totals.costCny += costCny
+              bucket.totals.planCostCny += planCostCny
+              if (entry.modelRef) bucket.lastModelRef = entry.modelRef
+              account(bucket, [{ ref: entry.modelRef, at: evTs, usage: u }], u?.reportedPrice, entry)
+              bucket.updatedAt = now
+            }
+            prevTs = now
+          } else if (evTs > 0) {
+            prevTs = now
+          }
+        }
+        return bucket.turns.length > 0
+      } finally {
+        bucket.activeTurn = liveTurn
+        if (liveTurn) bucket.lastModelRef = liveModel
+      }
+    } catch {
+      return false
+    }
+  }
+
+  function hydrateSession(rootId, runtime) {
+    if (!rootId || rootId === 'global' || sessions.get(rootId)?.turns.length) return false
+    try {
+      const session = runtime?.get?.('agents')?.get?.(rootId)?.session
+      return hydrateFromSessionEvents(rootId, session?.ownEvents?.() || session?.snapshotEvents?.())
+    } catch {
+      return false
+    }
+  }
+
   function clearSession(rootId) {
     const rid = String(rootId || '').trim()
     if (!rid) return false
@@ -612,6 +830,8 @@ export function createTurnTelemetry({ maxTurns = DEFAULT_MAX_TURNS, maxSessions 
 
   return {
     observeSessionEvent,
+    hydrateFromSessionEvents,
+    hydrateSession,
     getSnapshot,
     clearSession,
   }

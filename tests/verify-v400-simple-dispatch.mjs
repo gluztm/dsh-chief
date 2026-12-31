@@ -269,7 +269,7 @@ test('resultLibrary supports rename and delete with optimistic locking and api-h
     assert.equal(resultLibrary('sid-shelf', { action: 'list' }, null, dir).books.length, 0)
 
     const apiSrc = fs.readFileSync(path.join(PKG, 'src/server/core/api-handlers-chief.js'), 'utf8')
-    assert.match(apiSrc, /\['open','list','snapshot','restore','rename','delete'\]/)
+    assert.match(apiSrc, /\['open','list','snapshot','restore','rename','delete','curate_file','uncurate_file'\]/)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
@@ -2290,6 +2290,9 @@ test('Full-Page splitter clamp, waiting Live Ticker/nudges, chat deliver anchor 
   }))
   assert.ok(busyLiveNodes.some(n => n.type === 'button' && String(n.props?.className || '').includes('c4-live-pulse-bar')), 'overview busy ticker must be clickable')
   assert.ok(busyLiveNodes.some(n => n.props?.className === 'c4-live-nudges'), 'overview busy mode must surface mid-run nudge chips')
+  const tickerButton = busyLiveNodes.find(n => n.type === 'button' && n.props?.className?.includes('c4-live-pulse-bar'))
+  assert.equal(tickerButton.props.role, undefined)
+  assert.ok(busyLiveNodes.some(n => n.props?.className === 'c4-live-pulse-text' && n.props.role === 'status'))
   const tickerTimeNode = busyLiveNodes.find(n => n.props?.className === 'c4-live-pulse-time')
   assert.ok(tickerTimeNode && /3\ds/.test(textOf(tickerTimeNode)), `overview live ticker must show real elapsed seconds, got ${textOf(tickerTimeNode)}`)
   assert.ok(!busyLiveNodes.some(n => n.type === 'button' && textOf(n).includes('快捷指令')), 'busy overview must not render redundant 快捷指令 toggle while nudge chips are visible')
@@ -2309,6 +2312,45 @@ test('Full-Page splitter clamp, waiting Live Ticker/nudges, chat deliver anchor 
     composer: null,
   }))
   assert.ok(homeNodes.some(n => n.props?.className === 'c4-page-splitter' && n.props?.role === 'separator'))
+
+  const nativePage = (lead, options = {}) => walk(SimpleConversation({
+    view: { sessionId: 's-native', chiefMeta: { sessionEnabled: true }, secView: { sessionId: 's-native', liveConversations: [lead] } },
+    board: { tasks: [] }, isPage: true, v3Theme: 'slate', displayedTurns: [], feed: null, composer: null, ...options,
+  }))
+  const lead = { kind: 'lead', status: 'running', recentAssistants: ['第一步', '已核对文件'] }
+  const nativeNodes = nativePage(lead)
+  const preview = nodes => nodes.find(n => n.props?.['data-c4-native-reply'])
+  assert.match(textOf(preview(nativeNodes)), /已核对文件/)
+  assert.ok(nativeNodes.some(n => n.props?.['data-c4-open-lead']))
+  assert.ok(preview(nativePage({ ...lead, status: 'idle' })), 'keep the last reply when the main chat finishes')
+  assert.ok(!preview(nativePage({ ...lead, sessionId: 'old' })))
+  assert.ok(!preview(nativePage({ ...lead, stale: true })))
+  assert.ok(!preview(nativePage({ ...lead, recentAssistants: ['- 【隔夜冷压】#arch-123'] })))
+  assert.ok(!preview(nativePage(lead, { feed: { type: 'div', props: { children: '已有回复' } } })))
+
+  const unansweredTurn = { question: { text: '核对附件' }, replies: [] }
+  const feedOptions = {
+    feed: { type: 'div', props: { children: '核对附件' } },
+    displayedTurns: [unansweredTurn], allTurns: [unansweredTurn],
+  }
+  const answeredLead = { ...lead, lastUser: '核对附件', repliedToLastUser: true }
+  assert.ok(preview(nativePage(answeredLead, feedOptions)))
+  assert.ok(!preview(nativePage({ ...answeredLead, lastUser: '其他任务' }, feedOptions)))
+  assert.ok(!preview(nativePage({ ...answeredLead, repliedToLastUser: false }, feedOptions)))
+  assert.ok(!preview(nativePage({ ...answeredLead, repliedToLastUser: false })))
+  assert.ok(!preview(nativePage({ ...lead, lastUser: '核对附件' }, feedOptions)))
+  assert.ok(!preview(nativePage(answeredLead, { ...feedOptions, allTurns: [unansweredTurn, unansweredTurn] })))
+  assert.ok(!preview(nativePage(answeredLead, { ...feedOptions, displayedTurns: [{ ...unansweredTurn, replies: [{ text: '已有回复' }] }] })))
+  const history = Array.from({ length: 200 }, (_, i) => ({ question: { text: String(i) }, replies: [] }))
+  const longPage = nativePage(answeredLead, { ...feedOptions, allTurns: [...history, unansweredTurn] })
+  assert.ok(preview(longPage))
+  assert.ok(!longPage.some(n => n.props?.title === '定位到原文'), 'collapsed history does not mount hundreds of jump buttons')
+  const staleView = { sessionId: 'next', chiefMeta: { sessionEnabled: true }, secView: { sessionId: 's-native', liveConversations: [answeredLead] } }
+  const stalePage = nativePage(answeredLead, { ...feedOptions, view: staleView })
+  assert.ok(!preview(stalePage) && !stalePage.some(n => n.props?.children === '核对附件'))
+  const done = nativePage({ ...answeredLead, status: 'idle' }, { board: { tasks: [{ id: 't1', title: '核对附件', status: 'done' }] } })
+  assert.ok(done.some(n => n.type === 'details' && n.props?.className === 'c4-process' && !n.props.open))
+  assert.ok(nativeNodes.some(n => n.type === 'details' && n.props?.className === 'c4-process' && n.props.open))
 
   // ChiefTab micro-header & deliverable anchor chip respect outputAlreadyOpen deduplication
   const mkView = openOut => ({

@@ -452,20 +452,14 @@ export function scoreAndRankArchiveItems(store, query = '', opts = {}) {
       const idxRes = loadOrRebuildDerivedIndex(archiveDerivedIndexPath(cabKey, opts.indexTarget), allItems)
       derivedIndex = idxRes.index
     }
-    const fused = fuseAndRerankCandidates(pool, rawQ, {
+    ranked = fuseAndRerankCandidates(pool, rawQ, {
+      preferTopicWiki: isMultiTermSynthesis,
       topK: limit,
       minScore: Number.isFinite(Number(opts && opts.minScore)) ? Number(opts.minScore) : 0.2,
       enableMmr: !(opts && opts.enableMmr === false),
       mmrLambda: Number.isFinite(Number(opts && opts.mmrLambda)) ? Number(opts.mmrLambda) : 0.72,
       derivedIndex,
       includeAllOnMiss: Boolean(opts && opts.includeAllOnMiss),
-    })
-    ranked = fused.map((entry) => {
-      let s = entry.score
-      if (isMultiTermSynthesis && entry.item.dossierKind === 'wiki' && !entry.item.supersededBy) {
-        s = Number((s * 1.15).toFixed(4))
-      }
-      return { ...entry, score: s }
     })
   }
 

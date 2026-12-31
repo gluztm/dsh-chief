@@ -76,7 +76,7 @@ export function containsRawCodeDeliverable(text) {
   return RAW_CODE_FENCE_RE.test(s) || RAW_HTML_DOC_RE.test(s) || RAW_TAG_BLOCK_RE.test(s)
 }
 
-export function buildLeadDelegationRelay(rawInput, { cleanIntermediateArtifacts = false } = {}) {
+export function buildLeadDelegationRelay(rawInput, { cleanIntermediateArtifacts = false, advisorReviewEnabled = false } = {}) {
   const clean = String(rawInput || '').trim()
   const brief = clean.length > 1200 ? clean.slice(0, 1200) : clean
   const isAnalysisOrCleanup = isWorkspaceAnalysisOrCleanupRequest(clean)
@@ -100,8 +100,13 @@ export function buildLeadDelegationRelay(rawInput, { cleanIntermediateArtifacts 
         '2) 若为 HTML/SVG/网页/小游戏，请写成自包含的单文件（或结构清晰的完整目录）并确认标签闭合、无明显语法错误；',
         '3) 完成后汇报成品文件的准确路径与简要说明，如有验证命令请一并运行说明结果。',
       ]
+  let nextStep = 4
+  if (advisorReviewEnabled && !isAnalysisOrCleanup) {
+    lines.push(`${nextStep}) 【顾问把关】成品实测完成、最终交付（及清场）前，请调用 chief_advisor({ stage: "before_done", question: "请复核本次成品与验证结果" }) 请独立顾问做一次最终把关（如有验收截图请一并附带或摘要）；若顾问指出实质问题请当场修完再交卷，若顾问暂不可用则按实证照常交付。`)
+    nextStep += 1
+  }
   if (cleanIntermediateArtifacts) {
-    lines.push('4) 【交付清场】最终成品验证通过并交付前，请务必清理本次任务自行生成的临时/中间产物（如临时验证脚本、临时截图、无头浏览器配置目录、验证草稿与临时缓存等），仅保留最终交付成品与用户原有文件，切勿误删用户既有项目代码。')
+    lines.push(`${nextStep}) 【交付清场】最终成品验证通过并交付前，请务必清理本次任务自行生成的临时/中间产物（如临时验证脚本、临时截图、无头浏览器配置目录、验证草稿与临时缓存等），仅保留最终交付成品与用户原有文件，切勿误删用户既有项目代码。`)
   }
   return {
     target: 'lead',

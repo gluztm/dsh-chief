@@ -8,9 +8,9 @@ If you check `dsh-chief`'s CSS classes, almost all of them start with `dnb-`. On
 
 `dnb` stands for **DSH Notebook**.
 
-What now runs as <!-- auto:metrics:evo-en-lead -->**123 backend modules (9 in `safety/`) + 157 frontend modules + 38 same-origin loopback routes**<!-- /auto:metrics:evo-en-lead -->—handling full-page Simple / sidebar Expert dual-track UI, auto-chat creation and deliverable workbench, compass visual identity, Obsidian Prism-grade restrained optical wave field, cross-chat Task Lines (`Continue in New Chat`), Waiting Center and 4-node delegation receipts, Open STT 5+1 routing & separate wake lane, DIY Workshop with video wallpapers, 6-channel mobile pager, five fixed-order themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the 15-event satellite extension bus with frozen public contracts, L0 standalone advisor consultations, trustworthy memory evolution (`M-1`–`M-5`) with light SOP distillation, and a positive-allowlist pre-execute safety gate—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
+What now runs as <!-- auto:metrics:evo-en-lead -->**124 backend modules (9 in `safety/`) + 157 frontend modules + 38 same-origin loopback routes**<!-- /auto:metrics:evo-en-lead -->—handling full-page Simple / sidebar Expert dual-track UI, auto-chat creation and deliverable workbench, compass visual identity, Obsidian Prism-grade restrained optical wave field, cross-chat Task Lines (`Continue in New Chat`), Waiting Center and 4-node delegation receipts, Open STT 5+1 routing & separate wake lane, DIY Workshop with video wallpapers, 6-channel mobile pager, five fixed-order themes with unified light/dark tactility, 3-domain safe migration, zero-dep native Markdown rendering, KV-safe Cold-Resume Compact, non-destructive subagent archiving, the 15-event satellite extension bus with frozen public contracts, L0 standalone advisor consultations, trustworthy memory evolution (`M-1`–`M-5`) with light SOP distillation, and a positive-allowlist pre-execute safety gate—started from a much simpler goal: hang a notepad in the right sidebar of DeepSeek Harness (DSH), backed by one shared JSON file, so the AI stops forgetting context mid-task.
 
-From `v1.0.0` on November 14, 2026 through <!-- auto:metrics:evo-en-span -->`v4.1.0` on December 25, 2026 (42 days, 22 stages of iteration)<!-- /auto:metrics:evo-en-span -->, `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
+From `v1.0.0` on November 14, 2026 through <!-- auto:metrics:evo-en-span -->`v4.1.0`<!-- /auto:metrics:evo-en-span -->, `CHANGELOG.md` tracks changes release by release. This page steps back to explain what broke at each stage and why the code looks the way it does today.
 
 ---
 
@@ -45,8 +45,9 @@ flowchart TD
   S20["Stage 20 · v3.4.0\nWaiting Center & 4-Node Delegation Receipt State Machine\n6 Hard Invariants · Explicit Restart Reconciliation (unknown)"]
   S21["Stage 21 · v4.0.0\nSimple Full-Page / Expert Sidebar Dual Track · Compass Identity · iOS Wave Voice & Fuzzy Wake\nAuto-Create Chat & Deliverable Workbench · 120 Server + 154 Client · Full Gates Green"]
   S22["Stage 22 · v4.0.1 ~ v4.0.3\nField Hotfixes, State Cold-Archiving & Automated Doc-Metrics Gate\n121 Server + 154 Client + 38 API · Zero-Dep client.js Trim"]
+  S23["Stage 23 · v4.0.4 ~ v4.1.0\nUsage, deliverables and Wiki retrieval"]
 
-  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15 --> S16 --> S17 --> S18 --> S19 --> S20 --> S21 --> S22
+  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S9 --> S10 --> S11 --> S12 --> S13 --> S14 --> S15 --> S16 --> S17 --> S18 --> S19 --> S20 --> S21 --> S22 --> S23
 ```
 
 ### Size and Focus by Stage
@@ -75,6 +76,7 @@ flowchart TD
 | Stage 20 | `v3.4.0`<br>Dec 20 | Waiting Center + 4-node receipts | Delegation State Machine & Reconciliation | Separated job end, delivery, review end, and accept/reject into four nodes with six hard invariants, version-bound late receipts (ledger-only), explicit `unknown` restart reconciliation, and automatic event log compaction |
 | Stage 21 | `v4.0.0`<br>Dec 24 | 120 backend (9 safety) + 154 frontend + 38 API | **One Entry, Finished Results (Dual-Track Rebuild)** | Rebuilt the front end from task-management panels into a full-page Simple input box and result stage while keeping the full 3.x workbench in Expert Mode (sidebar); enforced Poteto Gates 1–8; shipped classic iOS 5-layer wave voice, full-Unicode fuzzy wake word, five themed compasses with optical waves, and lower GPU/CPU footprint |
 | Stage 22 | `v4.0.1` – `v4.0.3`<br>Dec 24 – 25 | **121 backend (9 safety) + 154 frontend + 38 API** | **Field Hotfixes, Cold-Archiving & Gate Hygiene** | Fixed elapsed timers & anchored deliverable menus, prioritized advisor vision frames, added `state-archive.js` cold-archiving & circular topology focus rings; introduced `sync-doc-metrics.mjs` CI gate, wired orphaned tests, and compacted `client.js` without external deps |
+| Stage 23 | `v4.0.4` – `v4.1.0` | 124 backend (9 safety) + 157 frontend + 38 API | **Session usage, results and memory** | Restored automatic Wiki updates, protected manually edited notes, and improved topic ranking. The home page shows usage, reported and estimated costs and files. The migration manifest lists eight data areas. |
 
 ---
 
@@ -328,11 +330,11 @@ flowchart TB
     C1["Interaction: Simple full-page entry + result stage · Expert sidebar keeps 3.x · iOS wave voice & fuzzy wake"]
     C2["Coordination: Single Chief surface · Background main chat / dual-model review / subagents / Waiting Center / Task Lines"]
     C3["Memory & Results: Result library & multi-turn transforms + M-1~M-5 memory + Open 5+1 STT + 3-domain bundles"]
-    C4["Safety & Eng: 157 client + 123 server + 38 routes · Poteto Gates 1–8 · 10-file MD5 kernel · 0 runtime deps"]
+    C4["Safety & Eng: 157 client + 124 server + 38 routes · Poteto Gates 1–8 · 10-file MD5 kernel · 0 runtime deps"]
     C1 --> C2 --> C3 --> C4
   end
 
-  Early -.->|"42 days · 22 stages to v4.1.0"| Current
+  Early -.->|"Evolved to v4.1.0"| Current
 ```
 
 <!-- /auto:metrics:evo-en-compare-mermaid -->
@@ -361,7 +363,7 @@ Looking back across the evolution from `v1.0` to `v4.0`, four engineering princi
 
 ## Current Release (`v4.1.0`)
 
-`v4.1.0` keeps zero data migration and zero external runtime dependencies: `157` client JS modules, `123` server JS modules, `38` same-origin loopback routes, `6` model tools, and `58` `verify-*.mjs` automated gates (including automated doc-metrics verification).
+`v4.1.0` keeps zero data migration and zero external runtime dependencies: `157` client JS modules, `124` server JS modules, `38` same-origin loopback routes, `6` model tools, and `59` `verify-*.mjs` automated gates (including automated doc-metrics verification).
 
 <!-- /auto:metrics:evo-en-current -->
 

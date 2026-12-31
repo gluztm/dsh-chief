@@ -98,7 +98,7 @@
 | 对话太长，换窗口后如何接续？ | [任务线](src/server/board/mission-store.js)保存目标和进度，新对话可以接回原任务。 |
 | 后台作业退出，算交付了吗？ | [等待中心](src/server/board/waiting-center.js)分开记录作业退出、执行者交付、复核和采纳。 |
 | 复核发现问题，怎么跟进？ | [顾问](src/server/core/advisor-consult.js)按任务记录阻断理由，修复后带上同一任务 ID 和证据再审。 |
-| 想从旧版成品继续改？ | [作品库](src/server/core/result-library.js)保留版本快照，支持回滚和从历史版本分支。 |
+| 想从旧版成品继续改？ | [作品库](src/server/core/result-library.js)为结构化作品保留版本快照，支持回滚和从历史版本分支。 |
 
 <!-- auto:metrics:readme-zh-release-top -->
 
@@ -120,7 +120,7 @@
 
 | DeepSeek Harness (DSH) 版本 | 面板 / 看板 / 档案 / 拦截 | 命名子代理树 (`task.dispatch` / `team.*`) | 说明 |
 | :--- | :---: | :---: | :--- |
-| **`>= 0.2.2-rc.5`（含 `0.2.3+` / `0.3.x` / `0.4.0-rc.1`）** | 完整可用 | 完整可用 | 已适配 Cordis 4.2/4.3（`:` 关联服务键）、Workspace v3 环境目录、会话标题同步、`job/detached` 与前台任务过滤、三代 fail-closed HTTP 鉴权、侧栏热重载防重挂载、原生确认弹窗 |
+| **`>= 0.2.2-rc.5`（含 `0.2.3+` / `0.3.x` / `0.4.0-rc.1` / `0.4.0-rc.2`）** | 完整可用 | 完整可用 | 已适配 Cordis 4.2/4.3（`:` 关联服务键）、Workspace v3 环境目录、会话标题同步、`job/detached` 与前台任务过滤、三代 fail-closed HTTP 鉴权、侧栏热重载防重挂载、原生确认弹窗 |
 | `0.2.2-rc.2 ~ 0.2.2-rc.4` | 完整可用 | 完整可用 | 原生支持子代理名称解析与 `tools/pre-execute` 拦截 |
 | `0.2.0 ~ 0.2.2-rc.1` | 正常挂载 | 提示升级 | 自动限缩高风险子代理派发并提示升级宿主 |
 
@@ -220,7 +220,15 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 以上方的书店经营汇报为例，交付后可以从成品卡分别打开 HTML 汇报页和 Markdown 摘要。要改版式，可以接着说「把营收图表移到首屏，保留原来的摘要」。
 
-对已存入[作品库](src/server/core/result-library.js)的作品，可以比较版本、回滚，或从历史快照创建分支。原稿留作存档，演示版可以沿着新分支继续改。
+点右上角「作品库」查看当前会话收录的作品。成品文件可从更多菜单收录，库里只记文件路径和基本信息，移出不会删除原文件。对已存入[作品库](src/server/core/result-library.js)的结构化作品，可以比较版本、回滚，或从历史快照创建分支。原稿留作存档，演示版可以沿着新分支继续改。
+
+点「主对话」查看最近回复和操作。任务完成后，「协作与耗时」默认收起，点开就能回看过程。
+
+点进展卡片里的「用量与设置」或「费用与设置」，查看上下文占用、生成速度和用量构成，或切换模型和思考强度。开启顾问把关后，可在「顾问对话」里点「立即请顾问复核」。
+
+展开「模型单价与明细」可手动同步或关闭自动同步。使用官方 API 的 Flash 或 V4 Pro 时，查看进展会在本地价格超过 6 小时后后台检查 [DeepSeek 官方价格表](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)。失败时沿用缓存或内置参考价。按请求的北京时间区分忙闲时段，节假日依据 [2026 年](https://www.gov.cn/zhengce/zhengceku/202511/content_7047091.htm)和 [2027 年](https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm)放假安排。中转服务可按提供商和模型填写每百万 Token 的人民币单价，同一台机器上的会话共用。新价格从同步或保存时生效。
+
+优先显示宿主回传的费用，Plan 等值单列。缺少费用时，按未命中输入、缓存命中和输出估算，标有 ≈ 的金额仅供参考。缺少可靠的用量或历史单价时跳过估算，实际扣费以服务商账单为准。
 
 <details>
 <summary>会话、安全拦截、急停与术语</summary>
@@ -246,7 +254,7 @@ dsh plugin --profile desktop add https://github.com/gluztm/dsh-chief/releases/do
 
 <!-- auto:metrics:readme-zh-arch-summary -->
 
-`v4.1.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 123 模块 + `index.js` 与 `src/client/` 157 模块、38 条同源环回路由、6 个模型工具），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
+`v4.1.0` 采用 **0 外部 npm 依赖、无环依赖、无 `export let`** 的模块化架构（`src/server/` 124 模块 + `index.js` 与 `src/client/` 157 模块、38 条同源环回路由、6 个模型工具），完整结构与演进取舍见 **[架构设计 (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**、**[演进之路 (`EVOLUTION.md`)](docs/EVOLUTION.md)** 与 **[公共扩展契约 (`docs/contracts/`)](docs/contracts/README.md)**。
 
 <!-- /auto:metrics:readme-zh-arch-summary -->
 

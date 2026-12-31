@@ -141,7 +141,7 @@ export function useCollaborationRoutes(snap) {
   const leadSignal = l.chief ? 'control' : (l.lead ? 'working' : '')
   const leadTone = (l.chief || l.lead || dispatch) ? 'active' : 'normal'
   add('lead', 'mode', bi('主对话', 'Main Chat'),
-    dispatch ? bi('刚发起派遣','Dispatched') : l.lead ? bi('执行中','Working') : bi('待命','Ready'),
+    dispatch ? bi('已分配','Assigned') : l.lead ? bi('执行中','Working') : bi('待命','Ready'),
     leadSignal, leadTone, l.lead && !l.chief ? bi('执行','Run') : bi('协调','Guide'))
   if (agents) {
     add('workers','lead',bi('子代理','Agents'),
@@ -239,7 +239,7 @@ export function C4LiveTopology({ view, board, team, output, deliveredFiles, cons
   const selected = focus === 'mode' ? { label: bi('参谋','Chief'), sub: hubState, detail: snap.caption, y: cy, x: cx }
     : nodes.find(n => n.id === focus)
   const actions = {
-    lead: bi('点击查看主对话实况与通信','Click for main-chat live view'),
+    lead: bi('查看主对话和最近操作','Click for main-chat live view'),
     workers: bi('点击查看子代理与分工详情','Click for agent details'),
     mode: bi('点击查看参谋摘要与调度','Click for chief summary'),
     advisor: bi('点击查看顾问核查对话与设置','Click for advisor dialogue'),
@@ -498,7 +498,7 @@ export function C4ProgressMetrics({ view, board, team, output, progress, deliver
   return h('div', { className: 'c4-metrics', 'data-c4-metrics': '1', 'data-busy': snap.busy },
     h('div', { className: 'c4-metrics-ring-wrap' },
       h('svg', { viewBox: '0 0 56 56', className: 'c4-metrics-ring', 'aria-hidden': 'true' },
-        h('circle', { className: 'cui-dial-ticks', cx: 28, cy: 28, r: 26, pathLength: 40, strokeDasharray: '.24 .76' }),
+        h('circle', { className: 'cui-dial-ticks', fill: 'none', cx: 28, cy: 28, r: 26, pathLength: 40, strokeDasharray: '.24 .76' }),
         h('circle', { cx: 28, cy: 28, r: 22, className: 'c4-ring-bg', strokeDasharray: (!hasExactCount && !snap.busy && !snap.hasDelivered) ? '3 3' : undefined }),
         hasExactCount
           ? h('circle', {
@@ -523,7 +523,11 @@ export function C4ProgressMetrics({ view, board, team, output, progress, deliver
         h('strong', { className: 'c4-stat-v' }, runElapsed)),
       h('div', { className: 'c4-stat-chip' },
         h('span', { className: 'c4-stat-k' }, (!snap.deliverablesFinal && snap.fileCount > 0 && !snap.hasOutput) ? bi('阶段文件', 'Drafts') : bi('成品', 'Files')),
-        h('strong', { className: 'c4-stat-v' }, String(snap.fileCount + (snap.hasOutput ? 1 : 0)))),
+        (() => {
+          const totalFileCount = snap.fileCount + (snap.hasOutput ? 1 : 0)
+          const isWipZero = totalFileCount === 0 && Boolean(snap.busy || snap.doingTasks > 0)
+          return h('strong', { className: 'c4-stat-v', 'data-wip': isWipZero ? '1' : '0' }, isWipZero ? bi('制作中', 'WIP') : String(totalFileCount))
+        })()),
       ((snap.autoHarnessOn ? snap.enrolledHarnesses.length : snap.activeExternalRuns.length) + snap.linkedPeersCount > 0) && h('div', { className: 'c4-stat-chip' },
         h('span', { className: 'c4-stat-k' }, bi('协同', 'Peers')),
         h('strong', { className: 'c4-stat-v' }, String((snap.autoHarnessOn ? snap.enrolledHarnesses.length : snap.activeExternalRuns.length) + snap.linkedPeersCount)))),
@@ -590,7 +594,7 @@ export function C4LiveActivityFeed({ view, board, team, progress, consoleState =
   }, [snap.busy, snap.timing.elapsedAnchor])
   const items = []
   if (meta.liveToolActivity?.running) {
-    items.push({ id: 'live-tool', status: 'running', text: c4StageHumanLiveAction(meta.liveToolActivity), inspect: { kind: 'lead' } })
+    items.push({ id: 'live-tool', status: 'running', text: c4StageHumanLiveAction(meta.liveToolActivity, onInspect ? bi('查看执行详情', 'View activity') : ''), inspect: { kind: 'lead' } })
   }
   const livePhases = Array.isArray(meta.liveToolActivity?.phases) ? meta.liveToolActivity.phases : []
   const livePhaseNames = {
@@ -649,7 +653,7 @@ export function C4LiveActivityFeed({ view, board, team, progress, consoleState =
 
   const activeRunningItem = items.find(it => it.status === 'running') || null
   const pulseText = snap.busy
-    ? (activeRunningItem?.text || bi('正在理解需求并安排下一步', 'Understanding request & planning next step'))
+    ? (activeRunningItem?.text || bi('正在处理请求', 'Working on your request'))
     : ''
   const feedListItems = snap.busy
     ? items.filter(it => it.id !== activeRunningItem?.id && it.text !== pulseText).slice(0, 4)
@@ -663,7 +667,7 @@ export function C4LiveActivityFeed({ view, board, team, progress, consoleState =
   const showTicker = Boolean(snap.busy && !(embedded && !overview && progress?.statusText === pulseText))
   const tickerContent = [
     h('span', { className: 'c4-live-pulse-dot', 'aria-hidden': 'true' }),
-    h('span', { key: pulseText, className: 'c4-live-pulse-text' }, pulseText),
+    h('span', { className: 'c4-live-pulse-text', role: 'status' }, pulseText),
     liveAnchor > 0 && h('span', { className: 'c4-live-pulse-time' }, bi('本轮 ', 'Turn ') + c4StageFormatElapsed(Math.max(0, Math.max(tickNow, Date.now()) - liveAnchor))),
     onInspect && h(Icon, { name: 'chevron', size: 11 }),
   ]
@@ -677,11 +681,9 @@ export function C4LiveActivityFeed({ view, board, team, progress, consoleState =
       ? h('button', {
           type: 'button',
           className: 'c4-live-pulse-bar is-clickable',
-          role: 'status',
-          'aria-live': 'polite',
           onClick: () => onInspect(activeRunningItem?.inspect || { kind: 'lead' }),
         }, ...tickerContent)
-      : h('div', { className: 'c4-live-pulse-bar', role: 'status', 'aria-live': 'polite' }, ...tickerContent)),
+      : h('div', { className: 'c4-live-pulse-bar' }, ...tickerContent)),
     feedListItems.length > 0 && h(compact ? 'details' : 'div', { className: 'c4-live-feed-list', 'aria-live': 'polite' },
       compact && h('summary', null, bi('最近活动 · ', 'Activity · ') + feedListItems.length),
       feedListItems.map(it => onInspect && it.inspect
@@ -725,11 +727,11 @@ export function C4LiveActivityFeed({ view, board, team, progress, consoleState =
         className: 'c4-live-action-btn',
         'data-live-action': 'collab',
         onClick: () => onOpenCollab('mode'),
-      }, h(Icon, { name: 'network', size: 12 }), bi('调配协同', 'Collab')),
+      }, h(Icon, { name: 'network', size: 12 }), bi('协作设置', 'Collaboration')),
       canPause && onStop && h('button', {
         type: 'button',
         className: 'c4-live-action-btn is-warn',
         'data-live-action': 'pause',
         onClick: () => onStop(progress?.stopKind || 'managed'),
-      }, h(Icon, { name: 'stop', size: 12 }), snap.isAwayManaged ? bi('暂停接管', 'Take over') : bi('暂停', 'Pause'))))
+      }, h(Icon, { name: 'stop', size: 12 }), snap.isAwayManaged ? bi('结束托管', 'End managed mode') : bi('暂停执行', 'Pause execution'))))
 }

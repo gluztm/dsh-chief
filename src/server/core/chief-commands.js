@@ -755,7 +755,13 @@ export async function askOrCommandChief(deps, {
     && queuedApprovals.length === 0
   )
   if (!parsed && canLazyLeadGuard && (isWorkspaceBuildOrCodeRequest(rawInput) || containsRawCodeDeliverable(llmRes?.text || ''))) {
-    parsed = { reply: '', relays: [buildLeadDelegationRelay(rawInput, { cleanIntermediateArtifacts: Boolean(effCfg?.tacticalModes?.cleanIntermediateArtifacts) })] }
+    parsed = {
+      reply: '',
+      relays: [buildLeadDelegationRelay(rawInput, {
+        cleanIntermediateArtifacts: Boolean(effCfg?.tacticalModes?.cleanIntermediateArtifacts),
+        advisorReviewEnabled: Boolean(effCfg && effCfg.advisorEnabled !== false && !effCfg.advisorDisabled && effCfg.tacticalModes?.advisorReviewEnabled !== false),
+      })],
+    }
     lazyLeadEnforced = true
   }
   if (!parsed) {
@@ -936,8 +942,8 @@ export async function askOrCommandChief(deps, {
     if (forcedCompactOut) {
       const compactMsg = forcedCompactOut.ok
         ? (forcedCompactOut.noop
-            ? `- 【已归档(免压)】已抢救当前现场记录入本会话档案柜${forcedCompactOut.harvestId ? `（#${forcedCompactOut.harvestId}）` : ''}；当前主对话历史暂无需压缩。`
-            : `- 【已完成抢救与上下文压缩】已将关键细节抢救入本会话档案柜${forcedCompactOut.harvestId ? `（#${forcedCompactOut.harvestId}）` : ''}，并完成主对话上下文静默压缩。`)
+            ? '- 【已归档(免压)】已抢救当前现场记录入本会话档案柜；当前主对话历史暂无需压缩。'
+            : '- 【已完成抢救与上下文压缩】已将关键细节抢救入本会话档案柜，并完成主对话上下文静默压缩。')
         : (forcedCompactOut.pendingApproval
             ? `- 【🛡️ 待逐项确认】${forcedCompactOut.error}`
             : forcedCompactOut.deniedByMode
@@ -1118,7 +1124,14 @@ export async function askOrCommandChief(deps, {
   if (canLazyLeadGuard && !delegate && !resultPayload.artifact) {
     const existingRelays = Array.isArray(parsed?.relays) ? parsed.relays.filter(r => r && r.text) : []
     if (existingRelays.length === 0 && (isWorkspaceBuildOrCodeRequest(rawInput) || containsRawCodeDeliverable(parsed?.reply))) {
-      parsed = { ...parsed, reply: '', relays: [buildLeadDelegationRelay(rawInput, { cleanIntermediateArtifacts: Boolean(effCfg?.tacticalModes?.cleanIntermediateArtifacts) })] }
+      parsed = {
+        ...parsed,
+        reply: '',
+        relays: [buildLeadDelegationRelay(rawInput, {
+          cleanIntermediateArtifacts: Boolean(effCfg?.tacticalModes?.cleanIntermediateArtifacts),
+          advisorReviewEnabled: Boolean(effCfg && effCfg.advisorEnabled !== false && !effCfg.advisorDisabled && effCfg.tacticalModes?.advisorReviewEnabled !== false),
+        })],
+      }
       lazyLeadEnforced = true
     } else if (existingRelays.length > 0 && containsRawCodeDeliverable(parsed?.reply)) {
       parsed = { ...parsed, reply: '' }

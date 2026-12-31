@@ -1630,7 +1630,7 @@ test('Workpack 9: two-tier autonomy switch, clickable topology, waiting-time com
 
   const swAway = all(C4AutonomySwitch({ view: awayView, compact: false }))
   assert.ok(swAway.some(n => n.props?.['data-c4-stop-away'] === '1'))
-  assert.match(textOf(swAway), /暂停并切回协作/)
+  assert.match(textOf(swAway), /结束托管/)
 
   // 2) SimpleHeader renders two-tier switch when session is active & enabled
   const hdrNodes = all(SimpleHeader({
@@ -1688,8 +1688,8 @@ test('Workpack 9: two-tier autonomy switch, clickable topology, waiting-time com
   const feedTxt = textOf(feedTree)
   assert.match(feedTxt, /正在写入或更新成品文件/)
   assert.match(feedTxt, /补充要求/)
-  assert.match(feedTxt, /调配协同/)
-  assert.match(feedTxt, /暂停接管/)
+  assert.match(feedTxt, /协作设置/)
+  assert.match(feedTxt, /结束托管/)
   assert.ok(!/write_file|delegationId|chief_router/.test(feedTxt))
   feedTree.find(n => n.props?.['data-live-action'] === 'supplement').props.onClick()
   assert.match(supplemented, /补充一点要求/)

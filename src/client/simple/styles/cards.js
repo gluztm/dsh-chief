@@ -139,6 +139,9 @@ export const C4_STYLE_CARDS = `/* Result library, result card & diff integration
   display: block;
   color: var(--c4-muted, var(--cui-muted));
   font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .c4-root .c4-entry time {
   color: var(--c4-muted);
@@ -969,5 +972,140 @@ export const C4_STYLE_CARDS = `/* Result library, result card & diff integration
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
+}
+.c4-root .c4-shelf-curate-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--c4-radius-card);
+  border: 1px solid var(--c4-accent-edge);
+  background: var(--c4-soft);
+}
+.c4-root .c4-shelf-curate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--c4-text);
+}
+.c4-root .c4-shelf-curate-all {
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-accent-edge);
+  background: var(--c4-primary-bg);
+  color: var(--c4-primary-fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.c4-root .c4-shelf-curate-all:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.c4-root .c4-shelf-curate-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.c4-root .c4-shelf-curate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--c4-edge-strong);
+  background: var(--c4-surface);
+  color: var(--c4-text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.c4-root .c4-shelf-curate-chip span {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4-root .c4-shelf-curate-chip em {
+  font-style: normal;
+  color: var(--c4-accent);
+  font-size: 11px;
+  flex: none;
+}
+.c4-root .c4-shelf-curate-chip:hover:not(:disabled) {
+  border-color: var(--c4-accent-edge);
+  background: var(--c4-surface-hover);
+}
+.c4-root .c4-shelf-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  z-index: 62;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--c4-bg) 62%, transparent);
+}
+.c4-root .c4-shelf.c4-shelf-modal {
+  width: min(560px, 92vw);
+  max-height: min(78vh, 640px);
+  padding: 14px 16px;
+  border: 1px solid var(--c4-edge-strong);
+  border-radius: var(--c4-radius-card);
+  background: var(--c4-surface-elev);
+  overflow: hidden;
+}
+.c4-root .c4-shelf.c4-shelf-modal .c4-shelf-list {
+  overflow-y: auto;
+  max-height: min(52vh, 420px);
+}
+.c4-root .c4-shelf.c4-shelf-modal .c4-shelf-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--c4-muted);
+}
+.c4-root .c4-shelf.c4-shelf-modal .c4-shelf-back:hover {
+  border-color: var(--c4-edge);
+  background: var(--c4-wash);
+  color: var(--c4-text);
+}
+.c4-root .c4-entry-remove {
+  flex: none;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--c4-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.c4-root .c4-entry-remove:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--c4-danger) 42%, var(--c4-edge));
+  background: var(--c4-danger-soft);
+  color: var(--c4-danger);
+}
+.c4-root .c4-entry-remove:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 `

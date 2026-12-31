@@ -405,9 +405,11 @@ export function collectLiveConversationsDigest(deps, rootId, directory) {
 
     const recentAssistant = []
     const recentTools = []
+    let repliedToLastUser = false
     const tail = msgs.slice(-12)
     for (const m of tail) {
       if (!m || !m.role) continue
+      if (m.role === 'user' && (!m.source?.kind || m.source.kind === 'user')) repliedToLastUser = false
       const blocks = Array.isArray(m.content)
         ? m.content
         : (typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : [])
@@ -431,6 +433,7 @@ export function collectLiveConversationsDigest(deps, rootId, directory) {
       if (m.role === 'assistant') {
         const txt = extractCleanText(m)
         if (txt) {
+          repliedToLastUser = true
           const limit = peer.kind === 'lead' ? 1600 : 380
           const head = Math.floor(limit * 0.6)
           recentAssistant.push(txt.length <= limit
@@ -450,6 +453,7 @@ export function collectLiveConversationsDigest(deps, rootId, directory) {
       openingUser,
       lastUser: lastUser || openingUser,
       lastAssistant: recentAssistant.length ? recentAssistant[recentAssistant.length - 1] : '',
+      repliedToLastUser,
       recentAssistants: recentAssistant.slice(-2),
       recentTools: recentTools.slice(-6),
     })

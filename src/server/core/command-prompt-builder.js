@@ -287,6 +287,13 @@ export async function buildChiefAskPromptContext({
       '- 每次交付最终成品前，务必提醒并确保清理本次任务自行产生的临时/中间产物（临时验证脚本、临时截图、无头浏览器目录、草稿与缓存等），仅保留最终成品与用户原有文件。',
     )
   }
+  if (effCfg && effCfg.advisorEnabled !== false && !effCfg.advisorDisabled && effCfg.tacticalModes?.advisorReviewEnabled !== false) {
+    promptLines.push(
+      '',
+      '## 6.10 顾问完工把关规则（已开启）',
+      '- 向主会话发包（relays）执行代码、网页、文档或其他成品开发/较大改动任务时，务必在发包指令中写明：成品实测完成、交付清场前先调用 chief_advisor({ stage: "before_done", question: "..." }) 请独立顾问把关（有验证截图时在清场前送审）；顾问指出具体问题则修完再交付，不可用时照常交付。纯问答、查状态或轻量单行改动无需强制送审。',
+    )
+  }
   const explicitCompactReq = !imageBlocks.length && isExplicitCompactCommand(input)
   const isSimpleCreationRequest = interactiveResult && (
     /(?:做|制作|生成|设计|整理|输出|导出|画|编|搭|写).{0,20}(?:表|清单|看板|计划|方案|网页|网站|页面|报告|图表|分析|归类|分类|总结|手册)/.test(input)

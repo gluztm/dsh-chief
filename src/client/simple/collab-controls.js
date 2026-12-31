@@ -1,7 +1,7 @@
 // @ts-check
 import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
-import { patch } from '../store.js'
+import { patch, store } from '../store.js'
 import { Icon } from '../components/common.js'
 import { deriveSimpleConsoleState } from './console-state.js'
 import {
@@ -29,6 +29,7 @@ export function C4AutonomySwitch({ view, compact = false, variant = '', onStopMa
   const meta = view?.chiefMeta || {}
   const enabled = meta.sessionEnabled !== false
   const isAway = Boolean(sid && c4CollabIsAwayManaged(view))
+  const isManualOff = Boolean(sid && !isAway && meta.runMode === 'off')
   const [busy, setBusy] = React.useState(false)
 
   const pickCollab = async () => {
@@ -41,7 +42,9 @@ export function C4AutonomySwitch({ view, compact = false, variant = '', onStopMa
         if (!ensured || !ensured.ok) return
       }
       if (isAway && onStopManaged) {
-        await Promise.resolve(onStopManaged())
+        const epoch = store.sessionEpoch
+        const result = await onStopManaged()
+        if (result === null || result?.ok === false || sid !== store.sessionId || epoch !== store.sessionEpoch) return
       }
       await applyScenarioPreset('collab')
     } finally {
@@ -101,6 +104,7 @@ export function C4AutonomySwitch({ view, compact = false, variant = '', onStopMa
     'aria-label': bi('协作模式', 'Autonomy mode'),
     'data-c4-autonomy-switch': '1',
     'data-away': isAway ? '1' : '0',
+    'data-manual': isManualOff ? '1' : '0',
   },
   h('button', {
     type: 'button',
@@ -109,7 +113,9 @@ export function C4AutonomySwitch({ view, compact = false, variant = '', onStopMa
     'data-autonomy': 'collab',
     className: 'c4-autonomy-btn',
     disabled: !enabled || busy,
-    title: bi('人机协作：关键写操作与派单先请你确认', 'Human-in-the-loop: confirms key actions'),
+    title: isManualOff
+      ? bi('当前为手动响应模式（自动巡检已关闭）；点击可切回标准人机协作', 'Manual response mode (auto-patrol off); click to switch to standard Collab')
+      : bi('人机协作：关键写操作与派单先请你确认', 'Human-in-the-loop: confirms key actions'),
     onClick: () => void pickCollab(),
   }, busy && isAway ? bi('切换中…', 'Switching…') : bi('人机协作', 'Collab')),
   h('button', {
@@ -125,19 +131,21 @@ export function C4AutonomySwitch({ view, compact = false, variant = '', onStopMa
 
   if (compact) return group
 
-  return h('div', { className: 'c4-autonomy-block', 'data-away': isAway ? '1' : '0' },
+  return h('div', { className: 'c4-autonomy-block', 'data-away': isAway ? '1' : '0', 'data-manual': isManualOff ? '1' : '0' },
     group,
     h('div', { className: 'c4-autonomy-desc' },
       isAway
         ? bi('当前自动推进中，关键动作无需逐项弹窗确认；安全红线、预算上限与空闲休眠仍生效。', 'Auto-running without step prompts; safety rules, budget cap, and idle sleep remain active.')
-        : bi('默认档位：参谋拆解并推进，涉及写文件或对外派单时会先请你确认。', 'Default mode: Chief handles work and asks before file writes or external dispatches.')),
+        : (isManualOff
+            ? bi('当前处于手动响应模式（仅在你发话时配合，不做自动巡检）；点击「人机协作」可启用自动巡检协作。', 'Manual mode (responds only when prompted, auto-patrol off); click Collab to enable auto-patrol.')
+            : bi('默认档位：参谋拆解并推进，涉及写文件或对外派单时会先请你确认。', 'Default mode: Chief handles work and asks before file writes or external dispatches.'))),
     isAway && h('button', {
       type: 'button',
       className: 'c4-collab-mini-btn',
       'data-c4-stop-away': '1',
       disabled: busy,
       onClick: () => void pickCollab(),
-    }, bi('暂停并切回协作', 'Pause & return to Collab')))
+    }, bi('结束托管并切回协作', 'End managed mode and return to Collab')))
 }
 
 function c4CollabStateSummary(view) {

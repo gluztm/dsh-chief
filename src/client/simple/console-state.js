@@ -39,7 +39,7 @@ export function c4HumanizeError(raw, fallback = '') {
   return c4StagePlain(s, fallback || bi('发生错误，请稍后重试', 'Something went wrong — please try again'), 120)
 }
 
-export function c4StageHumanLiveAction(liveAct) {
+export function c4StageHumanLiveAction(liveAct, fallback = '') {
   const phase = liveAct?.phases?.find(p => p?.segStart && !p.endedAt)?.key
   if (phase === 'plan') return bi('正在规划步骤', 'Planning')
   if (phase === 'verify') return bi('正在运行核验', 'Running verification')
@@ -48,9 +48,11 @@ export function c4StageHumanLiveAction(liveAct) {
   const tool = String(liveAct?.lastTool || liveAct?.lastCommand || '').toLowerCase()
   if (/read|view|cat|open|list|stat/.test(tool)) return bi('正在查看相关资料', 'Reading context')
   if (/write|edit|patch|apply|replace|create/.test(tool)) return bi('正在写入或更新成品文件', 'Writing or updating deliverable')
-  if (/test|check|build|verify|run|exec|cmd|shell|bash|npm|node/.test(tool)) return bi('正在运行核验', 'Running verification')
+  if (/test|check|verify/.test(tool)) return bi('正在运行核验', 'Running verification')
+  if (/build/.test(tool)) return bi('正在构建', 'Building')
   if (/search|grep|find|glob|rg|fetch|web/.test(tool)) return bi('正在检索所需信息', 'Searching information')
-  return bi('正在推进当前步骤', 'Working on current step')
+  if (/run|exec|cmd|shell|bash|npm|node/.test(tool)) return bi('正在执行命令', 'Running a command')
+  return fallback || bi('正在推进当前步骤', 'Working on current step')
 }
 
 export function c4StageFormatElapsed(ms) {
@@ -104,6 +106,22 @@ export function isSimpleUserWait(item, dismissedWaitIds = null) {
 export function isCompactionMaintenanceWork(work) {
   if (!work || typeof work !== 'object') return false
   return work.kind === 'compaction' || (work.tone === 'archive' && /压缩|compact/i.test(String(work.label || '')))
+}
+
+export function currentLeadConversation(view) {
+  const sec = view?.secView
+  const sid = view?.sessionId
+  if (!sid || sid === 'global' || view.chiefMeta?.sessionEnabled === false || (sec?.sessionId && sec.sessionId !== sid)) return null
+  return Array.isArray(sec?.liveConversations)
+    ? sec.liveConversations.find(c => c?.kind === 'lead' && !c.stale && (!c.sessionId || c.sessionId === sid)) || null
+    : null
+}
+
+export function leadReplyPreview(lead) {
+  const text = (Array.isArray(lead?.recentAssistants) && lead.recentAssistants.at(-1)) || lead?.lastAssistant
+  if (typeof text !== 'string' || C4_INTERNAL_CONCLUSION_RE.test(text) || isCompactionReceiptChat({ text })
+    || /隔夜冷压|#arch-|\[dsh-mnemon:|chief_(?:board|router|advisor)/i.test(text)) return ''
+  return c4StagePlain(text, '', 420)
 }
 
 export function isCompactionReceiptChat(item) {
@@ -271,17 +289,18 @@ export function deriveSimpleConsoleState({
     && ['pending','delivered'].includes(q.status) && (!q.expiresAt || q.expiresAt > now))
   const activeWork = meta.activeWork || sec.activeWork
   const backendChiefBusy = Boolean(sid && sessionEnabled && !isStopped && activeWork?.id && !isCompactionMaintenanceWork(activeWork))
+  const nativeLeadActive = !isStopped && currentLeadConversation(view)?.status === 'running'
   const links = {
     inquiry, reviewSource: advActive ? active?.source || (active ? 'unknown' : 'chief') : '',
     agents, windows, runningAgents: agents.filter(running), runningWindows: windows.filter(running),
-    lead: Boolean(live?.running && live.leadRunning) || peers.some(p => p.kind === 'lead' && running(p)) || Boolean(view?.subagents?.some(a => a?.id === sid && running(a))),
+    lead: nativeLeadActive || Boolean(live?.running && live.leadRunning) || peers.some(p => p.kind === 'lead' && running(p)) || Boolean(view?.subagents?.some(a => a?.id === sid && running(a))),
     chief: Boolean(backendChiefBusy || (sid && sessionEnabled && !isStopped && (view?.secBusy || view?.secRegenerating || run?.status === 'running'))),
     dispatchAt: sid && recent(dispatchAt) ? dispatchAt : 0,
     mail, holds: (sec.advisorHolds || consult?.holds || []).length,
     review: advActive && active?.stageLabel || '',
     tools: activeExternalRuns,
   }
-  const liveBgRunning = Boolean(live?.running || activeExternalRuns.length > 0)
+  const liveBgRunning = Boolean(nativeLeadActive || live?.running || activeExternalRuns.length > 0)
   const busy = Boolean(advActive || backendChiefBusy || view?.secBusy || view?.secRegenerating || run?.status === 'running' || output?.direct?.busy || liveBgRunning)
   const activelyWorking = Boolean(busy || doingTasks > 0 || links.lead || links.chief)
   const fallbackTaskConclusion = !hasDelivered && !rawConclusion && allTasksDone && !activelyWorking && !waitingUser
@@ -356,6 +375,8 @@ export function deriveSimpleConsoleState({
       caption = bi(`并行整理中（已完成 ${doneWorkers}/${totalWorkers} 项）`, `Preparing in parallel (${doneWorkers}/${totalWorkers})`)
     } else if (tasks.length > 0 && doneTasks < tasks.length) {
       caption = bi(`正在推进任务（已完成 ${doneTasks}/${tasks.length} 项）`, `Working through tasks (${doneTasks}/${tasks.length})`)
+    } else if (nativeLeadActive && !live?.running) {
+      caption = bi('主对话正在处理', 'Main chat is working')
     } else if (fileCount > 0 && !live?.running) {
       caption = bi(`已生成 ${fileCount} 份成品文件，正在收尾核对`, `${fileCount} file(s) created — wrapping up`)
     } else if (live?.running) {

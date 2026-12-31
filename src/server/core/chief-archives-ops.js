@@ -513,8 +513,8 @@ export async function harvestTurnDetailsToArchive(deps, {
 
   let parsed = null
   let usedLlm = false
+  const isPreCompact = trigger === 'pre-compaction'
   try {
-    const isPreCompact = trigger === 'pre-compaction'
     const llmRes = await callChiefLlm(deps, {
       sessionId: rootId,
       reasonKind: 'archive_harvest',
@@ -557,9 +557,10 @@ export async function harvestTurnDetailsToArchive(deps, {
     paperclip,
     title,
     summary,
-    tags,
+    tags: isPreCompact ? ['压缩抢救', ...tags] : tags,
     points,
     body: bodySource,
+    by: isPreCompact ? 'chief' : 'user',
     organizedBy: 'chief',
   }, targetOpt)
 

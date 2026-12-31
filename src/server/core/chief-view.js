@@ -1,3 +1,4 @@
+import { priceBook } from './model-prices.js'
 /**
  * chief-view.js
  *
@@ -49,6 +50,7 @@ import { readHostTeamTasks, readHostTeamTasksAsync, evaluateSubagentTeamHealth }
 import { redactSecretString } from '../extensions/portability-redactor.js'
 import { collectLiveConversationsDigest } from './turn-digest.js'
 import { collectDeliveredWorkspaceFiles } from './delivered-files.js'
+import { summarizeResultLibrary } from './result-library.js'
 
 let idleAutoPilotHook = null
 
@@ -113,7 +115,7 @@ export function sanitizeConciseBriefText(text) {
     .replace(/!?\[([^\]\n]{1,120})\]\(\s*<?(?:(?:file:\/\/)?\/?[A-Za-z]:[\\/][^)\r\n>]+|\/(?:[\w.-]+\/)+[^)\r\n>]+)>?\s*\)/gi, '$1')
     .replace(/!?\[([^\]\n]{1,120})\]\(\s*<?(?:(?:file:\/\/)?\/?[A-Za-z]:[\\/][^\r\n]+|\/(?:[\w.-]+\/)+[^\r\n]+)(?:…|\.\.\.)\s*$/gim, '$1')
     .replace(/<(?:file:\/\/)?\/?[A-Za-z]:[\\/][^>\r\n]+>/gi, '本地相关目录')
-    .replace(/[A-Za-z]:[\\/](?:(?:[^\s"'`<>()\[\]（）【】，,。;；：:\\/]| (?![A-Za-z]:[\\/])(?=[A-Za-z0-9._-]+(?:[\\/]|(?:\.[A-Za-z0-9]{1,8}\b))))+[\\/])*(?:[^\s"'`<>()\[\]（）【】，,。;；：:\\/]| (?=[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}\b))+/g, '本地相关目录')
+    .replace(/[A-Za-z]:[\\/](?:(?:[^\s"'`<>()\[\]（）【】，,。;；：:\\/]| (?![A-Za-z]:[\\/])(?=[A-Za-z0-9._-]+(?:[\\/]|(?:\.[A-Za-z0-9]{1,8}\b)|(?:\.{2,3}|…))))+[\\/])*(?:[^\s"'`<>()\[\]（）【】，,。;；：:\\/]| (?=[A-Za-z0-9._-]+(?:[\\/]|(?:\.[A-Za-z0-9]{1,8}\b)|(?:\.{2,3}|…))))+(?:\.{2,3}|…)?/g, '本地相关目录')
     .replace(/(?:^|\s)\/(?:[\w.-]+\/)+[\w.-]*/g, ' 相关路径')
     .replace(/`([^`\n]{1,96})`/g, '$1')
     .replace(/\bL(?:[4-9]|\d{2,})(?:\s*[-~–]\s*L?\d+)?\b|\bL[0-3]\s*[-~–]\s*L?\d+\b/g, '相关位置')
@@ -1045,8 +1047,14 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     try { contextUsage = deps.getSessionContextBreakdownSync(rootId) } catch {}
   }
   const finalLlmLedger = summarizeLlmLedger(ownWs.llmLedger, effectiveConfig)
-  const liveTelemetry = (rootId && rootId !== 'global' && deps?.hostState?.turnTelemetry?.getSnapshot)
-    ? deps.hostState.turnTelemetry.getSnapshot(rootId, {
+  const telCollector = deps?.hostState?.turnTelemetry
+  if (effectiveConfig.sessionEnabled) telCollector?.hydrateSession?.(rootId, deps?.runtime)
+  const librarySummary = (effectiveConfig.sessionEnabled && rootId && rootId !== 'global')
+    ? summarizeResultLibrary(rootId)
+    : { count: 0, curatedFilePaths: [] }
+  const liveTelemetry = (rootId && rootId !== 'global' && telCollector?.getSnapshot)
+    ? telCollector.getSnapshot(rootId, {
+        priceRef: modelsInfo?.followRef || modelsInfo?.defaultRef,
         now: Date.now(),
         contextUsage,
         tacticalModes: effectiveConfig.tacticalModes,
@@ -1054,6 +1062,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
         llmLedger: finalLlmLedger,
       })
     : null
+  if (effectiveConfig.sessionEnabled) priceBook.syncIfDue(liveTelemetry?.pricing)
   const retireInfo = rootId && rootId !== 'global'
     ? computeSubagentRetirementStatus(deps, { sessionId: rootId, state: finalState, board })
     : { completedAllCount: 0, completedRetirableCount: 0, archivedCount: 0, archivedSubagents: [] }
@@ -1168,11 +1177,12 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
         taskTitle: redactSecretString(clamp(String(e.taskTitle || ''), 120)),
         lastUser: redactSecretString(clamp(String(e.lastUser || e.openingUser || ''), 240)),
         lastAssistant: redactSecretString(clamp(String(e.lastAssistant || ''), 900)),
+        repliedToLastUser: e.repliedToLastUser === true,
         recentAssistants: Array.isArray(e.recentAssistants)
-          ? e.recentAssistants.slice(-2).map(t => redactSecretString(clamp(String(t || ''), 900)))
+          ? e.recentAssistants.slice(-6).map(t => redactSecretString(clamp(String(t || ''), 1500)))
           : [],
         recentTools: Array.isArray(e.recentTools)
-          ? e.recentTools.slice(-6).map(t => redactSecretString(clamp(String(t || ''), 88)))
+          ? e.recentTools.slice(-12).map(t => redactSecretString(clamp(String(t || ''), 88)))
           : [],
       }))
     : []
@@ -1244,6 +1254,7 @@ export async function getChiefView(deps, sessionId, { regenerate = false, autoSu
     coldResume,
     contextUsage,
     liveTelemetry,
+    librarySummary,
     archivedSubagents: retireInfo.archivedSubagents,
     hygieneStatus: {
       completedAllCount: retireInfo.completedAllCount,

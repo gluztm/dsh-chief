@@ -43,7 +43,7 @@ const MIME_BY_EXT = Object.freeze({
   '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 })
 
-function kindForExt(ext) {
+export function kindForExt(ext) {
   if (['.html', '.htm'].includes(ext)) return 'web'
   if (['.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico'].includes(ext)) return 'image'
   if (['.md', '.markdown', '.txt', '.pdf', '.docx', '.pptx'].includes(ext)) return 'doc'
@@ -364,6 +364,35 @@ function collectCandidatesFromConversations(liveConversations, wsReal, outFiles,
   }
 }
 
+function computeSessionFloorMs(board, chat) {
+  let minTs = Infinity
+  const pushTs = raw => {
+    const n = Number(raw)
+    if (Number.isFinite(n) && n > 946684800000 && n < 4102444800000 && n < minTs) {
+      minTs = n
+    }
+  }
+  if (Array.isArray(chat)) {
+    for (const msg of chat) {
+      pushTs(msg?.at)
+      pushTs(msg?.ts)
+    }
+  }
+  if (board && typeof board === 'object') {
+    for (const t of Array.isArray(board.tasks) ? board.tasks : []) {
+      pushTs(t?.at)
+      pushTs(t?.createdAt)
+    }
+    for (const n of Array.isArray(board.notes) ? board.notes : []) {
+      if (n && !n.shared) {
+        pushTs(n?.at)
+        pushTs(n?.createdAt)
+      }
+    }
+  }
+  return Number.isFinite(minTs) ? Math.max(0, minTs - 5 * 60_000) : 0
+}
+
 export function collectDeliveredWorkspaceFiles(deps, rootId, wsCwd, board, chat = [], liveConversations = []) {
   if (!wsCwd || !rootId || rootId === 'global') return []
   let wsReal = ''
@@ -373,32 +402,37 @@ export function collectDeliveredWorkspaceFiles(deps, rootId, wsCwd, board, chat 
     return []
   }
   /** @type {string[]} */
-  const rawFiles = [...collectCandidatesFromReceipts(deps, rootId)]
+  const directRawFiles = [...collectCandidatesFromReceipts(deps, rootId)]
   /** @type {string[]} */
   const rawDirs = []
-  collectCandidatesFromBoard(board, wsReal, rawFiles, rawDirs)
-  collectCandidatesFromChat(chat, wsReal, rawFiles, rawDirs)
-  collectCandidatesFromConversations(liveConversations, wsReal, rawFiles, rawDirs)
+  collectCandidatesFromBoard(board, wsReal, directRawFiles, rawDirs)
+  collectCandidatesFromChat(chat, wsReal, directRawFiles, rawDirs)
+  collectCandidatesFromConversations(liveConversations, wsReal, directRawFiles, rawDirs)
 
+  /** @type {string[]} */
+  const dirExpandedFiles = []
   const seenDirs = new Set()
   for (const d of rawDirs) {
     const key = String(d || '').toLowerCase().replace(/\\/g, '/').replace(/\/+$/, '')
     if (!key || seenDirs.has(key)) continue
     seenDirs.add(key)
     for (const expanded of expandSafeWorkspaceDir(wsReal, d)) {
-      rawFiles.push(expanded)
+      dirExpandedFiles.push(expanded)
     }
   }
 
+  const sessionFloorMs = computeSessionFloorMs(board, chat)
   const seen = new Set()
   const items = []
-  for (const raw of rawFiles) {
+  const ingest = (raw, fromDirScan) => {
     const rel = normalizeCandidateToRel(raw, wsReal)
-    if (!rel || seen.has(rel)) continue
+    if (!rel || seen.has(rel)) return
     seen.add(rel)
     const checked = resolveSafeWorkspaceFile(wsReal, rel)
-    if (!checked.ok) continue
-    if (checked.stat.size > DELIVER_MAX_BYTES * 25) continue
+    if (!checked.ok) return
+    if (checked.stat.size > DELIVER_MAX_BYTES * 25) return
+    const mtimeMs = Math.round(checked.stat.mtimeMs || 0)
+    if (fromDirScan && sessionFloorMs > 0 && mtimeMs < sessionFloorMs) return
     const name = path.basename(checked.targetReal)
     const ext = path.extname(name).toLowerCase()
     items.push({
@@ -407,9 +441,11 @@ export function collectDeliveredWorkspaceFiles(deps, rootId, wsCwd, board, chat 
       ext,
       kind: kindForExt(ext),
       size: checked.stat.size,
-      mtimeMs: Math.round(checked.stat.mtimeMs || 0),
+      mtimeMs,
     })
   }
+  for (const raw of directRawFiles) ingest(raw, false)
+  for (const raw of dirExpandedFiles) ingest(raw, true)
   items.sort((a, b) => {
     const rank = k => PRIMARY_DELIVER_KINDS.has(k) ? 0 : (k === 'image' ? 1 : 2)
     const pa = rank(a.kind)

@@ -68,6 +68,107 @@ import {
   computeArchiveRelations,
 } from './dossier-ranking.js'
 
+const AUTO_DEDUP_WINDOW_MS = 15 * 60 * 1000
+const AUTO_ARCHIVE_PREFIX_RE = /^(?:【(?:压缩前抢救|压缩抢救|细节抢救|完成后归档|工作归档|现场抢救|归档)】\s*)+/
+const AUTO_ARCHIVE_MARKER_RE = /^(?:压缩前抢救|压缩抢救|细节抢救|现场抢救|完成后归档|工作归档|harvest)$/i
+
+function normalizeAutoArchiveCoreTitle(title) {
+  return String(title || '')
+    .trim()
+    .replace(AUTO_ARCHIVE_PREFIX_RE, '')
+    .replace(/[（(]\s*\d{1,2}:\d{2}\s*[)）]\s*$/u, '')
+    .replace(/[\s\-_:：·,，。!！?？"'`]+/g, '')
+    .toLowerCase()
+}
+
+function buildTextBigrams(text) {
+  const clean = String(text || '').replace(/\s+/g, '').toLowerCase().slice(0, 600)
+  const set = new Set()
+  if (clean.length < 2) {
+    if (clean) set.add(clean)
+    return set
+  }
+  for (let i = 0; i < clean.length - 1; i++) {
+    set.add(clean.slice(i, i + 2))
+  }
+  return set
+}
+
+function computeBigramJaccard(a, b) {
+  const setA = buildTextBigrams(a)
+  const setB = buildTextBigrams(b)
+  if (setA.size === 0 || setB.size === 0) return 0
+  let inter = 0
+  for (const g of setA) {
+    if (setB.has(g)) inter++
+  }
+  const union = setA.size + setB.size - inter
+  return union > 0 ? inter / union : 0
+}
+
+function isChiefArchive(item) {
+  const chief = item.by === 'chief' || (!item.by && item.organizedBy === 'chief')
+  if (!chief || item.origin === 'user' || item.slot || item.supersededBy || item.status === 'archived'
+    || normalizeDossierKind(item.dossierKind) === 'wiki') return false
+  const tags = Array.isArray(item.tags) ? item.tags : String(item.tags || '').split(/[,，]/)
+  return AUTO_ARCHIVE_PREFIX_RE.test(String(item.title || '').trim())
+    || tags.some(tag => AUTO_ARCHIVE_MARKER_RE.test(String(tag).trim()))
+}
+
+function mergeAutoArchiveBody(previous = '', incoming = '') {
+  if (previous.includes(incoming)) return previous
+  if (incoming.includes(previous)) return incoming
+  const combined = incoming + '\n\n【上次归档】\n' + previous
+  return combined.length <= 30000 ? combined : null
+}
+
+function findRecentAutoArchiveDuplicate(items, {
+  title = '',
+  summary = '',
+  body = '',
+  incomingOrigin = 'shared',
+  now = Date.now(),
+} = {}) {
+  if (!Array.isArray(items) || items.length === 0) return null
+  const inCore = normalizeAutoArchiveCoreTitle(title)
+  const inCompactBody = String(body || '').replace(/\s+/g, '')
+  const inPrefix = inCompactBody.slice(0, 180)
+  const inTextForSim = `${String(summary || '')} ${String(body || '').slice(0, 600)}`.trim()
+
+  let best = null
+  let bestTs = -1
+  for (const it of items) {
+    if (!it || !isChiefArchive(it)) continue
+    const ts = Number(it.updatedAt) || Number(it.createdAt) || 0
+    if (ts <= 0 || ts > now || now - ts > AUTO_DEDUP_WINDOW_MS) continue
+    if (!canOriginOverwrite(it.origin, incomingOrigin).allowed) continue
+
+    const candCore = normalizeAutoArchiveCoreTitle(it.title)
+    let matched = false
+    if (inCore.length >= 6 && candCore.length >= 6 && inCore !== '本轮工作现场细节' && candCore !== '本轮工作现场细节') {
+      if (inCore === candCore || inCore.includes(candCore) || candCore.includes(inCore)) {
+        matched = true
+      }
+    }
+    if (!matched) {
+      const candCompactBody = String(it.body || '').replace(/\s+/g, '')
+      if (inPrefix.length >= 40 && candCompactBody.slice(0, 180) === inPrefix) {
+        matched = true
+      } else {
+        const candTextForSim = `${String(it.summary || '')} ${String(it.body || '').slice(0, 600)}`.trim()
+        if (inTextForSim.length >= 24 && candTextForSim.length >= 24 && computeBigramJaccard(inTextForSim, candTextForSim) >= 0.55) {
+          matched = true
+        }
+      }
+    }
+    if (matched && ts > bestTs && mergeAutoArchiveBody(it.body, body) !== null) {
+      best = it
+      bestTs = ts
+    }
+  }
+  return best
+}
+
 export function pushArchiveHistorySnapshot(item, by = 'user') {
   if (!item || typeof item !== 'object') return
   const snap = {
@@ -469,20 +570,31 @@ export function mutateArchive(payload = {}, targetOpt) {
       const id = str(payload.archiveId || payload.id, '').trim()
       const incomingOrigin = resolveIncomingOrigin(payload)
       const incomingSlot = normalizeMemorySlot(payload.slot)
-      const existing = (id ? store.items.find(it => it.id === id) : null)
-        || (!id && incomingSlot ? store.items.find(it => it.slot === incomingSlot && it.status !== 'archived' && !it.supersededBy) : null)
-
-      const normPoints = Array.isArray(payload.points) && payload.points.length
-        ? payload.points.map((p, i) => normalizePoint(p, i)).filter(Boolean).slice(0, POINTS_CAP)
-        : []
       const rawExplicitBody = typeof payload.body === 'string'
         ? cleanMultiline(payload.body, 30000)
         : ''
+      const normPoints = Array.isArray(payload.points) && payload.points.length
+        ? payload.points.map((p, i) => normalizePoint(p, i)).filter(Boolean).slice(0, POINTS_CAP)
+        : []
       const synthesizedBody = (!rawExplicitBody && ((typeof payload.summary === 'string' && payload.summary.trim()) || normPoints.length > 0))
         ? synthesizeBodyFromStructured(payload.summary, normPoints)
         : ''
-      const nextBody = rawExplicitBody
-        || synthesizedBody
+      const candidateBody = rawExplicitBody || synthesizedBody
+      const chiefArchive = isChiefArchive(payload)
+      const autoDupMatch = resolved.vaultScope === 'session' && chiefArchive && !id && !incomingSlot && payload.upsertByTitle !== false
+        ? findRecentAutoArchiveDuplicate(store.items, {
+            title: payload.title,
+            summary: payload.summary,
+            body: candidateBody,
+            incomingOrigin,
+            now: Date.now(),
+          })
+        : null
+      const existing = (id ? store.items.find(it => it.id === id) : null)
+        || (!id && incomingSlot ? store.items.find(it => it.slot === incomingSlot && it.status !== 'archived' && !it.supersededBy) : null)
+        || autoDupMatch
+
+      const nextBody = candidateBody
         || (existing ? existing.body : '')
       if (SECRET_PATTERN.test(nextBody)) {
         return { ok: false, error: '档案内容疑似包含密钥或私密凭据，已拒绝入库' }
@@ -529,18 +641,24 @@ export function mutateArchive(payload = {}, targetOpt) {
         const pointsChanged = Array.isArray(payload.points) && payload.points.length > 0
         if (titleChanged || bodyChanged || summaryChanged || pointsChanged) {
           pushArchiveHistorySnapshot(existing, payload.by || 'user')
+          if (id && isChiefArchive(existing) && (payload.by === 'user' || (!payload.by && !payload.organizedBy))) {
+            existing.by = 'user'
+          }
         }
         if (typeof payload.title === 'string' && payload.title.trim()) {
           existing.title = clamp(payload.title, 180)
         }
-        if (typeof payload.body === 'string' || (synthesizedBody && normPoints.length > 0 && !existing.body)) {
+        if (autoDupMatch) {
+          existing.body = mergeAutoArchiveBody(existing.body, candidateBody) ?? existing.body
+        } else if (typeof payload.body === 'string' || (synthesizedBody && normPoints.length > 0 && !existing.body)) {
           existing.body = nextBody
         }
         if (typeof payload.folder === 'string' && payload.folder.trim()) {
           existing.folder = payload.folder.trim()
         }
         if (['gold', 'silver', 'copper'].includes(payload.paperclip)) {
-          if (!(incomingOrigin === 'ai' && payload.paperclip === 'gold')) {
+          const keepExistingGold = Boolean(autoDupMatch && existing.paperclip === 'gold' && payload.paperclip !== 'gold')
+          if (!keepExistingGold && !(incomingOrigin === 'ai' && payload.paperclip === 'gold')) {
             existing.paperclip = payload.paperclip
           }
         }
@@ -573,9 +691,14 @@ export function mutateArchive(payload = {}, targetOpt) {
         if (Array.isArray(payload.compiledFrom)) existing.compiledFrom = normalizeCompiledFrom(payload.compiledFrom)
         if (payload.lastAuditedAt !== undefined) existing.lastAuditedAt = Number(payload.lastAuditedAt) || 0
         if (Array.isArray(payload.tags)) {
-          existing.tags = normalizeTags(payload.tags)
+          existing.tags = autoDupMatch
+            ? normalizeTags([...(Array.isArray(existing.tags) ? existing.tags : []), ...payload.tags])
+            : normalizeTags(payload.tags)
         } else if (typeof payload.tags === 'string') {
-          existing.tags = normalizeTags(payload.tags.split(/[,，]/))
+          const parsedTags = payload.tags.split(/[,，]/)
+          existing.tags = autoDupMatch
+            ? normalizeTags([...(Array.isArray(existing.tags) ? existing.tags : []), ...parsedTags])
+            : normalizeTags(parsedTags)
         }
         if (Array.isArray(payload.points) && payload.points.length) {
           existing.points = payload.points.map((p, i) => normalizePoint(p, i)).filter(Boolean).slice(0, POINTS_CAP)
@@ -623,6 +746,7 @@ export function mutateArchive(payload = {}, targetOpt) {
         markIndexDirty()
         return {
           ok: true,
+          ...(autoDupMatch ? { deduplicated: true } : {}),
           isSystemGlobalVault: resolved.vaultScope === 'global',
           item: {
             ...existing,
@@ -643,8 +767,10 @@ export function mutateArchive(payload = {}, targetOpt) {
         return { ok: false, error: '新建工程档案需要填写标题或正文内容' }
       }
       const titleKey = normalizeArchiveTitleKey(rawTitle)
-      const sameTitle = titleKey
-        ? store.items.find(it => it.status !== 'archived' && normalizeArchiveTitleKey(it.title) === titleKey)
+      const sameTitle = titleKey && !chiefArchive
+        ? store.items.find(it => it.status !== 'archived' && !it.supersededBy && !isChiefArchive(it)
+          && normalizeDossierKind(it.dossierKind) === normalizeDossierKind(payload.dossierKind)
+          && normalizeArchiveTitleKey(it.title) === titleKey)
         : null
       if (sameTitle && payload.upsertByTitle !== false) {
         const auth = canOriginOverwrite(sameTitle.origin, incomingOrigin)
@@ -760,7 +886,7 @@ export function mutateArchive(payload = {}, targetOpt) {
         ttlCategory: inferTtlCategory(payload.ttlCategory, payload.folder || parsed.folder, parsed.title),
         consolidatedFrom: normalizeConsolidatedFrom(payload.consolidatedFrom),
         sourceRef: nextSourceRef,
-        by: payload.by || 'user',
+        by: chiefArchive ? 'chief' : (payload.by || 'user'),
         sourceSession: rootSessionId,
         createdAt: Date.now(),
         updatedAt: Date.now(),

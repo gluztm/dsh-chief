@@ -866,8 +866,8 @@ export async function applyChiefAskPostActions({
   const compactOutcomeNote = forcedCompactOut
     ? (forcedCompactOut.ok
         ? (forcedCompactOut.noop
-            ? `【已归档(免压)】已将本轮现场记录存入本会话档案柜${forcedCompactOut.harvestId ? `（#${forcedCompactOut.harvestId}）` : ''}，宿主历史暂无需进一步压缩。`
-            : `【已完成抢救与上下文压缩】已将关键细节存入本会话档案柜${forcedCompactOut.harvestId ? `（#${forcedCompactOut.harvestId}）` : ''}，并完成主对话静默压缩。`)
+            ? '【已归档(免压)】已将本轮现场记录存入本会话档案柜，宿主历史暂无需进一步压缩。'
+            : '【已完成抢救与上下文压缩】已将关键细节存入本会话档案柜，并完成主对话静默压缩。')
         : (forcedCompactOut.pendingApproval
             ? `【🛡️ 待逐项确认】${forcedCompactOut.error}`
             : `【压缩未完成】${forcedCompactOut.error || '宿主压缩服务未就绪'}`))

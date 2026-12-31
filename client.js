@@ -2530,6 +2530,7 @@ factsCount: 0,
 mailboxCount: 0,
 linkedPeersCount: 0,
 activeWork: null,
+librarySummary: null,
 backendBuild: '',
 },
 ttsPlayer: {
@@ -5825,6 +5826,7 @@ activeWork: viewData.activeWork !== undefined ? viewData.activeWork : (prevMeta.
 liveToolActivity: viewData.liveToolActivity !== undefined ? viewData.liveToolActivity : (prevMeta.liveToolActivity || null),
 conclusionSummary: viewData.conclusionSummary !== undefined ? viewData.conclusionSummary : (prevMeta.conclusionSummary || null),
 deliveredFiles: Array.isArray(viewData.deliveredFiles) ? viewData.deliveredFiles : (prevMeta.deliveredFiles || []),
+librarySummary: viewData.librarySummary !== undefined ? viewData.librarySummary : (prevMeta.librarySummary || null),
 extensionsMeta: viewData.extensionsMeta !== undefined ? viewData.extensionsMeta : (prevMeta.extensionsMeta || null),
 hygieneStatus: viewData.hygieneStatus !== undefined ? viewData.hygieneStatus : (prevMeta.hygieneStatus || null),
 contextUsage: viewData.contextUsage !== undefined ? viewData.contextUsage : (prevMeta.contextUsage || null),
@@ -11304,6 +11306,7 @@ liveToolActivity: null,
 advisorConsults: null,
 conclusionSummary: null,
 deliveredFiles: [],
+librarySummary: null,
 hostJobs: [],
 pendingApprovals: [],
 pendingApprovalsCount: 0,
@@ -32755,9 +32758,731 @@ const CSS_CUI_WB_EXTRA = `
     overflow-wrap: anywhere;
   }
 `
+// === [module: src/client/simple/styles/telemetry.js] ===
+
+const C4_STYLE_TELEMETRY = `
+.c4-tel-wrap {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.c4-tel-wrap[data-variant="inline"] {
+  padding-top: 8px;
+  border-top: 1px solid var(--c4-edge);
+}
+.c4-tel-wrap[data-variant="compact"] {
+  padding-top: 6px;
+  border-top: 1px solid var(--c4-edge);
+}
+.c4-tel-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--c4-radius-btn);
+  background: transparent;
+  color: var(--c4-muted);
+  font-size: 11.5px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.c4-tel-bar:hover,
+.c4-tel-wrap[data-open="1"] .c4-tel-bar {
+  background: var(--c4-wash);
+  color: var(--c4-text);
+}
+.c4-tel-bar:focus-visible {
+  outline: 1px solid var(--c4-accent-edge);
+  outline-offset: 1px;
+}
+.c4-tel-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
+}
+.c4-tel-ring-svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: block;
+  transform: rotate(-90deg);
+}
+.c4-tel-ring-bg {
+  fill: none;
+  stroke: var(--c4-edge-strong);
+  stroke-width: 2;
+}
+.c4-tel-ring-fg {
+  fill: none;
+  stroke: var(--c4-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.c4-tel-ring-svg[data-tone="warn"] .c4-tel-ring-fg {
+  stroke: var(--c4-warn);
+}
+.c4-tel-pct {
+  color: var(--c4-text);
+  font-weight: 500;
+  font-size: 11.5px;
+}
+.c4-tel-bar[data-tone="warn"] .c4-tel-pct {
+  color: var(--c4-warn);
+}
+.c4-tel-mini-track {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  width: 52px;
+  height: 4px;
+  border-radius: 999px;
+  flex: none;
+  overflow: visible;
+  background: color-mix(in srgb, var(--c4-text) 10%, transparent);
+}
+.c4-tel-mini-track > span:first-child {
+  border-top-left-radius: 999px;
+  border-bottom-left-radius: 999px;
+}
+.c4-tel-mini-wm {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1.5px;
+  border-radius: 1px;
+  background: var(--c4-warn);
+  pointer-events: none;
+}
+.c4-tel-ctx-brief {
+  color: var(--c4-muted);
+  font-size: 11px;
+}
+.c4-tel-sep {
+  width: 1px;
+  height: 11px;
+  flex: none;
+  background: var(--c4-edge-strong);
+}
+.c4-tel-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  white-space: nowrap;
+}
+.c4-tel-ico {
+  flex: none;
+  opacity: 0.78;
+}
+.c4-tel-val {
+  color: var(--c4-text);
+  font-size: 11.5px;
+}
+.c4-tel-warm-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--c4-ok);
+}
+.c4-tel-bar[data-billed="1"] .c4-tel-cost-chip {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.c4-tel-cost-chip strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 405px) {
+  .c4-tel-bar[data-billed="1"] .is-cache {
+    display: none;
+  }
+  .c4-tel-caret-text {
+    display: none;
+  }
+}
+.c4-tel-cost-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--c4-ok) 28%, var(--c4-edge));
+  background: color-mix(in srgb, var(--c4-ok) 11%, transparent);
+  color: var(--c4-text);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.c4-tel-cost-chip strong {
+  color: var(--c4-ok);
+  font-weight: 500;
+}
+.c4-tel-cost-sub {
+  color: var(--c4-muted);
+  font-size: 11px;
+}
+.c4-tel-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--c4-faint);
+  font-size: 11px;
+  text-align: right;
+}
+.c4-tel-caret {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  color: var(--c4-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.c4-tel-bar:hover .c4-tel-caret,
+.c4-tel-wrap[data-open="1"] .c4-tel-caret {
+  color: var(--c4-accent);
+}
+.c4-tel-chevron {
+  flex: none;
+  transition: transform 160ms ease;
+}
+.c4-tel-wrap[data-open="1"] .c4-tel-chevron {
+  transform: rotate(180deg);
+}
+@container stage (max-width: 640px) {
+  .c4-tel-summary {
+    display: none;
+  }
+}
+@container stage (max-width: 560px) {
+  .c4-tel-cost-sub {
+    display: none;
+  }
+}
+@container (max-width: 580px) {
+  .c4-tel-summary {
+    display: none;
+  }
+}
+@container (max-width: 520px) {
+  .c4-tel-cost-sub {
+    display: none;
+  }
+}
+@container stage (max-width: 470px) {
+  .c4-tel-ctx-brief,
+  .c4-tel-cost-sub {
+    display: none;
+  }
+}
+@container (max-width: 440px) {
+  .c4-tel-ctx-brief {
+    display: none;
+  }
+}
+@container stage (max-width: 390px) {
+  .c4-tel-mini-track,
+  .c4-tel-caret-text,
+  .c4-tel-sep {
+    display: none;
+  }
+  .c4-tel-bar {
+    gap: 8px;
+  }
+}
+@container (max-width: 380px) {
+  .c4-tel-mini-track,
+  .c4-tel-caret-text,
+  .c4-tel-sep {
+    display: none;
+  }
+  .c4-tel-bar {
+    gap: 8px;
+  }
+}
+.c4-tel-wrap[data-variant="compact"] .c4-tel-summary,
+.c4-tel-wrap[data-variant="compact"] .c4-tel-cost-sub,
+.c4-tel-wrap[data-variant="compact"] .c4-tel-ctx-brief,
+.c4-tel-wrap[data-variant="compact"] .c4-tel-mini-track,
+.c4-tel-wrap[data-variant="compact"] .c4-tel-caret-text,
+.c4-tel-wrap[data-variant="compact"] .c4-tel-sep {
+  display: none;
+}
+.c4-tel-wrap[data-variant="compact"] .c4-tel-bar {
+  gap: 8px;
+  padding: 3px 4px;
+}
+.c4-tel-cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--c4-radius-card);
+  border: 1px solid var(--c4-edge);
+  background: color-mix(in srgb, var(--c4-well) 65%, transparent);
+  color: var(--c4-text);
+  font-variant-numeric: tabular-nums;
+}
+.c4-tel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.c4-tel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.c4-tel-live-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--c4-soft);
+  color: var(--c4-accent);
+}
+.c4-tel-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--c4-radius-btn);
+  background: transparent;
+  color: var(--c4-muted);
+  cursor: pointer;
+}
+.c4-tel-close:hover {
+  background: var(--c4-wash);
+  color: var(--c4-text);
+}
+.c4-tel-ctx {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.c4-tel-ctx-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+.c4-tel-ctx-val {
+  color: var(--c4-text);
+}
+.c4-tel-ctx-rem {
+  color: var(--c4-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.c4-tel-ctx-rem[data-exceeded="1"] {
+  color: var(--c4-warn);
+}
+.c4-tel-ctx-track {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  overflow: visible;
+  background: color-mix(in srgb, var(--c4-text) 10%, transparent);
+}
+.c4-tel-ctx-track > span:first-child {
+  border-top-left-radius: 999px;
+  border-bottom-left-radius: 999px;
+}
+.c4-tel-seg-sys, .c4-tel-dot.is-sys {
+  background: color-mix(in srgb, var(--c4-muted) 80%, transparent);
+}
+.c4-tel-seg-tools, .c4-tel-dot.is-tools {
+  background: var(--c4-warn);
+}
+.c4-tel-seg-msg, .c4-tel-dot.is-msg {
+  background: var(--c4-accent);
+}
+.c4-tel-seg-other, .c4-tel-dot.is-other {
+  background: color-mix(in srgb, var(--c4-accent) 42%, var(--c4-muted));
+}
+.c4-tel-watermark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--c4-warn);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.c4-tel-ctx-legend {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--c4-muted);
+}
+.c4-tel-ctx-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.c4-tel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.c4-tel-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.c4-tel-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 6px;
+  min-width: 0;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-edge);
+  background: color-mix(in srgb, var(--c4-surface) 70%, transparent);
+}
+.c4-tel-kpi-k {
+  font-size: 11px;
+  color: var(--c4-muted);
+}
+.c4-tel-kpi-v {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--c4-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4-tel-kpi small {
+  font-size: 11px;
+  color: var(--c4-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4-tel-billing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  min-width: 0;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-edge);
+  background: color-mix(in srgb, var(--c4-surface) 70%, transparent);
+}
+.c4-tel-billing-title {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+}
+.c4-tel-amount {
+  color: var(--c4-text);
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.c4-tel-billing.is-billing .c4-tel-amount {
+  color: var(--c4-ok);
+}
+.c4-tel-setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.c4-tel-setting > span {
+  color: var(--c4-muted);
+}
+.c4-tel-setting + .c4-tel-setting { margin-inline-end: auto; }
+.c4-tel-controls .c4-tel-ctrl-row:first-child {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(108px, 100%), 1fr));
+}
+.c4-tel-ctrl-row:first-child .c4-tel-btn {
+  cursor: pointer;
+  justify-content: center;
+  min-height: 30px;
+  font-size: 11px;
+}
+.c4-tel-billing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.c4-tel-billing-title {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--c4-muted);
+}
+.c4-tel-billing-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.c4-tel-billing-pill {
+  font-size: 11px;
+  line-height: 1.3;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--c4-edge);
+  background: color-mix(in srgb, var(--c4-well) 60%, transparent);
+  color: var(--c4-muted);
+  white-space: nowrap;
+}
+.c4-tel-billing-pill.is-plan {
+  border-color: color-mix(in srgb, var(--c4-accent) 28%, var(--c4-edge));
+  background: color-mix(in srgb, var(--c4-accent) 10%, transparent);
+  color: var(--c4-accent);
+}
+.c4-tel-billing-pill.is-hit {
+  color: var(--c4-text);
+}
+.c4-tel-mix-track {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 1px;
+  background: color-mix(in srgb, var(--c4-text) 10%, transparent);
+}
+.c4-tel-mix-in, .c4-tel-mix-dot.is-in {
+  background: var(--c4-accent);
+}
+.c4-tel-mix-cache, .c4-tel-mix-dot.is-cache {
+  background: var(--c4-ok);
+}
+.c4-tel-mix-out, .c4-tel-mix-dot.is-out {
+  background: var(--c4-warn);
+}
+.c4-tel-billing-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--c4-muted);
+}
+.c4-tel-billing-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.c4-tel-billing-items span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.c4-tel-mix-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.c4-tel-billing-total {
+  font-size: 11px;
+  color: var(--c4-faint);
+  white-space: nowrap;
+}
+.c4-tel-spark-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-edge);
+  background: color-mix(in srgb, var(--c4-surface) 70%, transparent);
+}
+.c4-tel-spark-head, .c4-tel-spark-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--c4-muted);
+}
+.c4-tel-spark-svg {
+  width: 100%;
+  height: 52px;
+  display: block;
+}
+.c4-tel-spark-area {
+  fill: color-mix(in srgb, var(--c4-accent) 16%, transparent);
+}
+.c4-tel-spark-line {
+  fill: none;
+  stroke: var(--c4-accent);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.c4-tel-spark-dot {
+  fill: var(--c4-accent);
+}
+.c4-tel-spark-empty {
+  font-size: 11px;
+  color: var(--c4-faint);
+  padding: 8px 0;
+}
+.c4-tel-seg-tabs, .c4-tel-policy-seg, .c4-tel-effort-seg {
+  display: inline-flex;
+  border: 1px solid var(--c4-edge);
+  border-radius: var(--c4-radius-btn);
+  overflow: hidden;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.c4-tel-seg-tabs button, .c4-tel-policy-seg button, .c4-tel-effort-seg button {
+  border: 0;
+  background: transparent;
+  color: var(--c4-muted);
+  font-size: 11px;
+  padding: 5px 8px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.c4-tel-seg-tabs button[data-active="1"],
+.c4-tel-policy-seg button[data-active="1"],
+.c4-tel-effort-seg button[data-active="1"] {
+  background: var(--c4-soft);
+  color: var(--c4-accent);
+}
+.c4-tel-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.c4-tel-ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.c4-tel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-edge);
+  background: color-mix(in srgb, var(--c4-surface) 70%, transparent);
+  color: var(--c4-text);
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.c4-tel-btn.is-primary {
+  background: var(--c4-soft);
+  border-color: var(--c4-accent-edge);
+  color: var(--c4-accent);
+}
+.c4-tel-btn.is-warn {
+  background: var(--c4-warn-soft);
+  border-color: color-mix(in srgb, var(--c4-warn) 45%, var(--c4-edge));
+  color: var(--c4-warn);
+}
+.c4-tel-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.c4-tel-model-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--c4-muted);
+  flex-shrink: 0;
+}
+.c4-tel-model-select {
+  flex: 1;
+  min-width: 120px;
+  max-width: 100%;
+  height: 26px;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-edge);
+  background: color-mix(in srgb, var(--c4-surface) 70%, transparent);
+  color: var(--c4-text);
+  font-size: 11px;
+  padding: 0 6px;
+}
+`
+
+const CSS_MODEL_PRICES = `
+.chief-prices {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  color: var(--c4-text, var(--cui-text, inherit));
+}
+.chief-prices summary { padding: 6px 0; cursor: pointer; }
+.chief-prices summary span { margin-inline-start: 8px; }
+.chief-prices summary span, .chief-prices p { color: var(--c4-muted, var(--cui-muted, inherit)); }
+.chief-prices p { font-size: 11px; margin: 4px 0; }
+.chief-prices .chief-price-block { border-top: 1px solid var(--c4-edge, var(--cui-border, currentColor)); padding: 8px 0; }
+.chief-prices .chief-price-grid { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 5px 0; }
+.chief-prices :is(.chief-price-line,.chief-price-columns) {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(0, .75fr) minmax(0, 1fr);
+  gap: 4px; margin: 4px 0;
+}
+.chief-prices .chief-price-columns { font-size: 11px; color: var(--c4-muted, var(--cui-muted, inherit)); margin-top: 8px; }
+.chief-prices :is(.chief-price-line,.chief-price-columns) span:not(:first-child) { text-align: end; }
+.chief-prices strong { display: block; font-size: 14px; font-weight: 500; }
+.chief-prices input { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; background: transparent; color: inherit; border: 1px solid var(--c4-edge-strong, var(--cui-border, currentColor)); padding: 5px; border-radius: 5px; }
+.chief-prices .chief-price-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.chief-prices :is(input,summary,button):focus-visible { outline: 2px solid var(--c4-accent, var(--cui-accent)); outline-offset: -2px; }
+`
 // === [module: src/client/v3/styles/core/expert-visuals.js] ===
 
-const CSS_CUI_EXPERT_VISUALS = `
+const CSS_CUI_EXPERT_VISUALS = CSS_MODEL_PRICES + `
   /* ==========================================================================
    * Expert Live Pulse Hero (Spotlight Header + Frameless Status Strip + Watch)
    * ========================================================================== */
@@ -33819,6 +34544,9 @@ const CSS_CUI_EXPERT_VISUALS = `
   .cui-tel-mini-bar .is-msg, .cui-tel-seg-msg, .cui-tel-dot.is-msg {
     background: var(--cui-accent, var(--dnb-accent));
   }
+  .cui-tel-mini-bar .is-other, .cui-tel-seg-other, .cui-tel-dot.is-other {
+    background: var(--cui-muted, var(--dnb-text-3));
+  }
   .cui-tel-strip-val {
     color: var(--cui-text, var(--dnb-text));
     overflow: hidden;
@@ -33863,10 +34591,10 @@ const CSS_CUI_EXPERT_VISUALS = `
     align-items: center;
     gap: 5px;
     font-size: 11.5px;
-    font-weight: 600;
+    font-weight: 500;
   }
   .cui-tel-live-tag {
-    font-size: 10px;
+    font-size: 11px;
     padding: 1px 6px;
     border-radius: 999px;
     background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 14%, transparent);
@@ -33894,7 +34622,7 @@ const CSS_CUI_EXPERT_VISUALS = `
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    font-size: 10.5px;
+    font-size: 11px;
     flex-wrap: wrap;
   }
   .cui-tel-ctx-rem { color: var(--cui-muted, var(--dnb-text-3)); }
@@ -33924,35 +34652,131 @@ const CSS_CUI_EXPERT_VISUALS = `
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    font-size: 10px;
+    font-size: 11px;
     color: var(--cui-muted, var(--dnb-text-3));
   }
   .cui-tel-ctx-legend span { display: inline-flex; align-items: center; gap: 4px; }
   .cui-tel-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
   .cui-tel-kpis {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
   }
   .cui-tel-kpi {
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    padding: 5px 7px;
+    gap: 2px;
+    padding: 6px 8px;
     min-width: 0;
     border-radius: 7px;
     border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 65%, transparent);
     background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 75%, transparent);
   }
-  .cui-tel-kpi-k { font-size: 10px; color: var(--cui-muted, var(--dnb-text-3)); }
-  .cui-tel-kpi-v { font-size: 12.5px; color: var(--cui-text, var(--dnb-text)); }
+  .cui-tel-kpi-k { font-size: 11px; color: var(--cui-muted, var(--dnb-text-3)); }
+  .cui-tel-kpi-v { font-size: 13px; font-weight: 500; color: var(--cui-text, var(--dnb-text)); }
   .cui-tel-kpi small {
-    font-size: 9.5px;
+    font-size: 11px;
     color: var(--cui-faint, var(--dnb-text-3));
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .cui-tel-billing {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px 8px;
+    min-width: 0;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 65%, transparent);
+    background: color-mix(in srgb, var(--cui-card, var(--dnb-card)) 72%, transparent);
+  }
+  .cui-tel-billing-title {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px 9px;
+  }
+  .cui-tel-amount {
+    color: var(--cui-text, var(--dnb-text));
+    font-size: 16px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .cui-tel-billing.is-billing .cui-tel-amount {
+    color: var(--cui-ok, var(--dnb-text));
+  }
+  .cui-tel-setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.cui-tel-setting > span {
+  color: var(--cui-muted, var(--dnb-text-3));
+}
+.cui-tel-setting + .cui-tel-setting { margin-inline-end: auto; }
+.cui-tel-controls .cui-tel-ctrl-row:first-child {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(108px, 100%), 1fr));
+  }
+  .cui-tel-ctrl-row:first-child .cui-tel-btn {
+    justify-content: center;
+    min-height: 30px;
+    font-size: 11px;
+  }
+  .cui-tel-billing-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .cui-tel-billing-title { font-size: 11px; font-weight: 500; color: var(--cui-muted, var(--dnb-text-3)); }
+  .cui-tel-billing-badges { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .cui-tel-billing-pill {
+    font-size: 11px;
+    line-height: 1.3;
+    padding: 1px 5px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--cui-border, var(--dnb-border)) 65%, transparent);
+    color: var(--cui-muted, var(--dnb-text-3));
+    white-space: nowrap;
+  }
+  .cui-tel-billing-pill.is-plan {
+    border-color: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 30%, transparent);
+    background: color-mix(in srgb, var(--cui-accent, var(--dnb-accent)) 10%, transparent);
+    color: var(--cui-accent, var(--dnb-accent));
+  }
+  .cui-tel-billing-pill.is-hit { color: var(--cui-text, var(--dnb-text)); }
+  .cui-tel-mix-track {
+    display: flex;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    overflow: hidden;
+    gap: 1px;
+    background: color-mix(in srgb, var(--cui-text, var(--dnb-text)) 10%, transparent);
+  }
+  .cui-tel-mix-in, .cui-tel-mix-dot.is-in { background: var(--cui-accent, var(--dnb-accent)); }
+  .cui-tel-mix-cache, .cui-tel-mix-dot.is-cache { background: var(--cui-ok, #3fb950); }
+  .cui-tel-mix-out, .cui-tel-mix-dot.is-out { background: var(--cui-warn, #d29922); }
+  .cui-tel-billing-legend {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--cui-muted, var(--dnb-text-3));
+  }
+  .cui-tel-billing-items { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cui-tel-billing-items span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+  .cui-tel-mix-dot { width: 5px; height: 5px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .cui-tel-billing-total { color: var(--cui-faint, var(--dnb-text-3)); white-space: nowrap; }
   .cui-tel-spark-box {
     display: flex;
     flex-direction: column;
@@ -46598,7 +47422,43 @@ return amount
 
 const RESULT_EXT_MIME = { csv: 'text/csv', md: 'text/markdown', html: 'text/html' }
 const CTX_MENU_WIDTH = 196
-const CTX_MENU_HEIGHT_EST = 290
+const CTX_MENU_HEIGHT_EST = 320
+
+function buildLibrarySummaryFromBooks(books) {
+const list = Array.isArray(books) ? books : []
+const curatedFilePaths = []
+const seen = new Set()
+for (const b of list) {
+const rel = b?.bookKind === 'file' ? String(b?.fileRef?.relPath || '').trim() : ''
+if (rel && !seen.has(rel)) {
+seen.add(rel)
+curatedFilePaths.push(rel)
+}
+}
+return { count: list.length, curatedFilePaths }
+}
+
+function patchLibrarySummary(nextSummary) {
+if (!nextSummary) return {}
+return {
+chiefMeta: { ...(store.chiefMeta || {}), librarySummary: nextSummary },
+...(store.secView ? { secView: { ...store.secView, librarySummary: nextSummary } } : {}),
+}
+}
+
+function formatLibraryFileSize(bytes) {
+const n = Math.max(0, Number(bytes) || 0)
+if (n < 1024) return n + ' B'
+if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
+return (n / (1024 * 1024)).toFixed(2) + ' MB'
+}
+
+function libraryFileIcon(kind) {
+if (kind === 'web') return 'globe'
+if (kind === 'image') return 'image'
+if (kind === 'data') return 'layers'
+return 'fileText'
+}
 
 let librarySeq = 0
 
@@ -46612,16 +47472,78 @@ try {
 
 const payload = { action, id: book?.id, revision: book?.revision, version, state }
 if (action === 'rename' && extra?.title !== undefined) payload.title = extra.title
-const res = await callChiefAction(sid, 'result_library', { library: payload })
+if (action === 'curate_file') {
+payload.relPath = extra?.relPath || ''
+if (extra?.title !== undefined) payload.title = extra.title
+}
+if (action === 'uncurate_file') {
+payload.relPath = extra?.relPath || ''
+}
+let res
+try {
+res = await callChiefAction(sid, 'result_library', { library: payload })
+} catch (primaryErr) {
+if (action !== 'uncurate_file' || primaryErr?.status !== 400) throw primaryErr
+res = { ok: false, error: primaryErr && typeof primaryErr === 'object' && 'message' in primaryErr ? String(primaryErr.message) : String(primaryErr) }
+}
 if (!current()) return false
+if (action === 'uncurate_file' && !res?.ok && res?.error === '不支持的作品操作') {
+const targetRel = String(extra?.relPath || '').trim().replace(/\\/g, '/').replace(/^\.\//, '')
+if (!targetRel || targetRel.split('/').some(part => !part || part === '.' || part === '..')) throw Error('文件路径无效')
+const listRes = await callChiefAction(sid, 'result_library', { library: { action: 'list' } })
+if (!current()) return false
+if (!listRes?.ok) throw Error(listRes?.error || res?.error || '无法读取作品库')
+if (!Array.isArray(listRes.books)) throw Error('无法读取作品库')
+let books = listRes.books
+const matches = books.filter(b => b && b.bookKind === 'file' && String(b.fileRef?.relPath || '').trim().replace(/\\/g, '/').replace(/^\.\//, '') === targetRel)
+for (const m of matches) {
+const delRes = await callChiefAction(sid, 'result_library', {
+library: { action: 'delete', id: m.id, revision: m.revision, version: m.head },
+})
+if (!current()) return false
+if (!delRes?.ok) throw Error(delRes?.error || '无法移出作品')
+if (Array.isArray(delRes.books)) books = delRes.books
+else books = books.filter(x => x?.id !== m.id)
+}
+res = { ok: true, books, removed: matches.length > 0 }
+}
 if (!res?.ok) throw Error(res?.error || '无法读取作品库')
 if (action === 'list') {
-patch({ c4Shelf: { sid, books: res.books } })
+const books = Array.isArray(res.books) ? res.books : []
+patch({
+c4Shelf: { sid, books },
+...patchLibrarySummary(buildLibrarySummaryFromBooks(books)),
+})
+return true
+}
+if (action === 'curate_file') {
+const books = Array.isArray(res.books) ? res.books : []
+const nextPatch =   ({
+...patchLibrarySummary(buildLibrarySummaryFromBooks(books)),
+notice: res.alreadyCurated ? bi('已更新作品库收录', 'Library entry updated') : bi('已收入作品库', 'Saved to library'),
+})
+if (store.c4Shelf?.sid === sid) {
+nextPatch.c4Shelf = { sid, books }
+}
+patch(nextPatch)
+return true
+}
+if (action === 'uncurate_file') {
+const books = Array.isArray(res.books) ? res.books : []
+const nextPatch =   ({
+...patchLibrarySummary(buildLibrarySummaryFromBooks(books)),
+notice: bi('已移出作品库', 'Removed from library'),
+})
+if (store.c4Shelf?.sid === sid) {
+nextPatch.c4Shelf = { sid, books }
+}
+patch(nextPatch)
 return true
 }
 if (action === 'rename') {
+const books = Array.isArray(res.books) ? res.books : (store.c4Shelf?.books || [])
 const nextPatch =   ({
-c4Shelf: { sid, books: Array.isArray(res.books) ? res.books : (store.c4Shelf?.books || []) },
+c4Shelf: { sid, books },
 notice: '已重命名作品',
 })
 if (store.c4Output?.book?.id === book?.id && res.book) {
@@ -46635,14 +47557,22 @@ patch(nextPatch)
 return true
 }
 if (action === 'delete') {
+const books = Array.isArray(res.books) ? res.books : []
 const nextPatch =   ({
-c4Shelf: { sid, books: Array.isArray(res.books) ? res.books : [] },
-notice: '已删除作品',
+c4Shelf: { sid, books },
+...patchLibrarySummary(buildLibrarySummaryFromBooks(books)),
+notice: book?.bookKind === 'file' ? bi('已移出作品库', 'Removed from library') : '已删除作品',
 })
 if (store.c4Output?.book?.id === book?.id) {
 nextPatch.c4Output = null
 }
 patch(nextPatch)
+return true
+}
+if (action === 'open' && res.bookKind === 'file' && res.fileRef?.relPath) {
+await callChiefAction(sid, 'deliver_file_open', { relPath: res.fileRef.relPath, action: 'open', appId: 'default' })
+if (!current()) return false
+patch({ notice: bi(`已打开：${res.fileRef.name || res.book?.title || ''}`, `Opened: ${res.fileRef.name || res.book?.title || ''}`) })
 return true
 }
 const openForEdit = Boolean(action === 'open' && extra?.openForEdit)
@@ -46667,7 +47597,7 @@ return true
 } catch (e) {
 const msg = e && typeof e === 'object' && 'message' in e ? String(e.message) : String(e)
 if (current()) {
-if (action === 'rename' || action === 'delete') {
+if (action === 'rename' || action === 'delete' || action === 'curate_file' || action === 'uncurate_file') {
 patch({ notice: msg || '操作失败，请重试' })
 } else {
 patch({ notice: msg, c4Shelf: { sid, error: '操作失败，请重新打开作品库。已有版本未被覆盖。', books: [] } })
@@ -46745,15 +47675,47 @@ const y = Math.max(8, Math.min(rawY, vh - CTX_MENU_HEIGHT_EST - 8))
 return { x, y }
 }
 
-function ResultShelf({ shelf }) {
+function ResultShelf({ shelf, deliveredFiles = [], v3Theme = '', onClose = null }) {
 const [search, setSearch] = React.useState('')
 const [menu, setMenu] = React.useState(  (null))
 const [confirmDeleteId, setConfirmDeleteId] = React.useState('')
 const [renamingId, setRenamingId] = React.useState('')
 const [renameDraft, setRenameDraft] = React.useState('')
 const [busyId, setBusyId] = React.useState('')
+const [curatingAll, setCuratingAll] = React.useState(false)
+const backdropRef = React.useRef(  (null))
 const menuRef = React.useRef(  (null))
 const renameInputRef = React.useRef(  (null))
+
+const handleClose = React.useCallback(() => {
+if (typeof onClose === 'function') onClose()
+else patch({ c4Shelf: null })
+}, [onClose])
+
+React.useLayoutEffect(() => {
+const el =   (backdropRef.current)
+if (!el || typeof el.showPopover !== 'function') return undefined
+try {
+if (!el.matches || !el.matches(':popover-open')) el.showPopover()
+} catch {}
+return () => {
+try {
+if (typeof el.hidePopover === 'function' && (!el.matches || el.matches(':popover-open'))) el.hidePopover()
+} catch {}
+}
+}, [])
+
+React.useEffect(() => {
+if (menu || typeof document === 'undefined') return undefined
+const onEsc = (  e) => {
+if (e.key === 'Escape') {
+e.preventDefault()
+handleClose()
+}
+}
+document.addEventListener('keydown', onEsc)
+return () => document.removeEventListener('keydown', onEsc)
+}, [menu, handleClose])
 
 const closeMenu = React.useCallback(() => {
 setMenu(null)
@@ -46841,23 +47803,107 @@ const books = shelf.books.filter(b => {
 const q = search.trim().toLowerCase()
 if (!q) return true
 const hist = Array.isArray(b?.history) ? b.history : []
-return String(b?.title || '').toLowerCase().includes(q) || hist.some(v => String(v?.title || '').toLowerCase().includes(q))
+const rel = b?.fileRef?.relPath || ''
+return String(b?.title || '').toLowerCase().includes(q)
+|| String(rel).toLowerCase().includes(q)
+|| hist.some(v => String(v?.title || '').toLowerCase().includes(q))
 })
+const curatedRelSet = new Set(shelf.books.filter(b => b?.bookKind === 'file' && b?.fileRef?.relPath).map(b => b.fileRef.relPath))
+const pendingDelivered = (Array.isArray(deliveredFiles) ? deliveredFiles : []).filter(f => f && f.relPath && f.name && !curatedRelSet.has(f.relPath))
 const menuBook = menu ? shelf.books.find(b => b.id === menu.id) : null
+const isFileMenuBook = Boolean(menuBook && menuBook.bookKind === 'file' && menuBook.fileRef?.relPath)
 
-return h('section', { className: 'c4-shelf', 'aria-label': '本对话的作品' },
+const handleCurateOne = async (  f) => {
+if (!f?.relPath) return
+const sid = store.sessionId
+const epoch = store.sessionEpoch
+setBusyId(f.relPath)
+try {
+await accessResults('curate_file', null, undefined, undefined, { relPath: f.relPath, title: f.name })
+} finally {
+if (sid === store.sessionId && epoch === store.sessionEpoch) setBusyId('')
+}
+}
+
+const handleCurateAll = async () => {
+if (!pendingDelivered.length || curatingAll) return
+const { sessionId, sessionEpoch } = store
+setCuratingAll(true)
+for (const f of pendingDelivered) {
+if (sessionId !== store.sessionId || sessionEpoch !== store.sessionEpoch) break
+if (!await accessResults('curate_file', null, undefined, undefined, { relPath: f.relPath, title: f.name })) break
+}
+setCuratingAll(false)
+}
+
+const openFileAction = async (  relPath,   op,   fallbackName = '') => {
+const sid = store.sessionId
+const epoch = store.sessionEpoch
+if (!sid || !relPath) return
+const isCurrent = () => sid === store.sessionId && epoch === store.sessionEpoch
+try {
+if (op === 'download') {
+const res = await callChiefAction(sid, 'deliver_file', { relPath, saveToDownloads: true })
+if (!isCurrent()) return
+if (res?.ok && res.savedName) patch({ notice: bi(`已保存到下载文件夹：${res.savedName}`, `Saved to Downloads: ${res.savedName}`) })
+else if (!res?.ok) patch({ notice: res?.error || bi('保存失败', 'Save failed') })
+} else {
+const res = await callChiefAction(sid, 'deliver_file_open', { relPath, action: op, appId: 'default' })
+if (!isCurrent()) return
+if (!res?.ok) patch({ notice: res?.error || bi('打开失败', 'Open failed') })
+else if (op === 'reveal') patch({ notice: bi(`已在文件夹中定位：${fallbackName || relPath}`, `Revealed: ${fallbackName || relPath}`) })
+}
+} catch (err) {
+if (isCurrent()) patch({ notice: String((err && err.message) || err || bi('操作失败', 'Action failed')) })
+}
+}
+
+return h('div', {
+ref: backdropRef,
+popover: 'manual',
+className: 'c4-shelf-backdrop',
+'data-c4-shelf-modal': '1',
+'data-cui-theme': v3Theme || '',
+onClick: e => { if (e.target === e.currentTarget) handleClose() },
+},
+h('section', { className: 'c4-shelf c4-shelf-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': bi('本对话的作品', 'Session library') },
 h('div', { className: 'c4-shelf-head' },
-h('strong', { className: 'c4-shelf-title' }, '本对话的作品 · ' + shelf.books.length),
-h('button', { type: 'button', className: 'c4-shelf-back', onClick: () => patch({ c4Shelf: null }) }, '返回对话')),
+h('strong', { className: 'c4-shelf-title' }, bi('本对话的作品 · ' + shelf.books.length, 'Session library · ' + shelf.books.length)),
+h('button', {
+type: 'button',
+className: 'c4-shelf-back',
+'aria-label': bi('关闭作品库', 'Close library'),
+title: bi('关闭 (Esc)', 'Close (Esc)'),
+onClick: handleClose,
+}, h(Icon, { name: 'x', size: 15 }))),
+!shelf.error && pendingDelivered.length > 0 && h('div', { className: 'c4-shelf-curate-bar', 'data-c4-shelf-curate-bar': '1' },
+h('div', { className: 'c4-shelf-curate-head' },
+h('span', null, bi(`本对话有 ${pendingDelivered.length} 份已交付成品尚未收录`, `${pendingDelivered.length} delivered file(s) not yet saved`)),
+h('button', {
+type: 'button',
+className: 'c4-shelf-curate-all',
+'data-c4-shelf-curate-all': '1',
+disabled: Boolean(curatingAll || busyId),
+onClick: () => void handleCurateAll(),
+}, curatingAll ? bi('收录中…', 'Saving…') : bi('全部收录', 'Save all'))),
+h('div', { className: 'c4-shelf-curate-chips' },
+pendingDelivered.slice(0, 6).map(f => h('button', {
+key: f.relPath,
+type: 'button',
+className: 'c4-shelf-curate-chip',
+disabled: Boolean(curatingAll || busyId === f.relPath),
+title: bi(`收录 ${f.relPath}`, `Save ${f.relPath}`),
+onClick: () => void handleCurateOne(f),
+}, h(Icon, { name: libraryFileIcon(f.kind), size: 12 }), h('span', null, f.name), h('em', null, bi('收录', 'Save')))))),
 shelf.error
 ? h('p', { role: 'alert', className: 'c4-shelf-empty' }, shelf.error)
 : (!shelf.books.length
-? h('p', { className: 'c4-shelf-empty' }, '还没有保存的通用作品')
+? h('p', { className: 'c4-shelf-empty' }, pendingDelivered.length > 0 ? bi('点击上方「全部收录」或单文件即可收录', 'Use the button above to save delivered files here') : bi('还没有保存的通用作品', 'No saved works yet'))
 : h('input', {
 type: 'search',
 className: 'c4-shelf-search',
-'aria-label': '按作品名搜索',
-placeholder: '按作品名搜索',
+'aria-label': bi('按作品名搜索', 'Search works'),
+placeholder: bi('按作品名搜索', 'Search works'),
 value: search,
 onChange: e => setSearch(e.target.value),
 })),
@@ -46868,6 +47914,11 @@ const isMenuOpen = Boolean(menu && menu.id === b.id)
 const isBusy = busyId === b.id
 const updatedAt = b.history?.at(-1)?.at
 const dateStr = updatedAt ? new Date(updatedAt).toLocaleDateString() : ''
+const isFileBook = Boolean(b.bookKind === 'file' && b.fileRef?.relPath)
+const entryIcon = isFileBook ? libraryFileIcon(b.fileRef.kind) : 'fileText'
+const entrySub = isFileBook
+? [bi('成品文件', 'File'), formatLibraryFileSize(b.fileRef.size), b.fileRef.relPath !== b.title ? b.fileRef.relPath : ''].filter(Boolean).join(' · ')
+: ('V' + b.head + ' · ' + bi((Array.isArray(b.history) ? b.history.length : 0) + ' 个版本', (Array.isArray(b.history) ? b.history.length : 0) + ' versions'))
 return h('div', {
 key: b.id,
 role: 'listitem',
@@ -46889,12 +47940,12 @@ e.preventDefault()
 void submitRename(b)
 },
 },
-h('span', { className: 'c4-entry-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'fileText', size: 15 })),
+h('span', { className: 'c4-entry-icon', 'aria-hidden': 'true' }, h(Icon, { name: entryIcon, size: 15 })),
 h('input', {
 ref: renameInputRef,
 type: 'text',
 className: 'c4-entry-rename-input',
-'aria-label': '重命名作品',
+'aria-label': bi('重命名作品', 'Rename work'),
 value: renameDraft,
 maxLength: 120,
 disabled: isBusy,
@@ -46906,27 +47957,44 @@ cancelRename()
 }
 },
 }),
-h('button', { type: 'submit', className: 'c4-entry-rename-btn', 'data-primary': '1', disabled: isBusy || !renameDraft.trim() }, '保存'),
-h('button', { type: 'button', className: 'c4-entry-rename-btn', disabled: isBusy, onClick: cancelRename }, '取消'))
+h('button', { type: 'submit', className: 'c4-entry-rename-btn', 'data-primary': '1', disabled: isBusy || !renameDraft.trim() }, bi('保存', 'Save')),
+h('button', { type: 'button', className: 'c4-entry-rename-btn', disabled: isBusy, onClick: cancelRename }, bi('取消', 'Cancel')))
 : h(React.Fragment, null,
 h('button', {
 type: 'button',
 className: 'c4-entry',
-title: '点击打开，右键查看更多选项',
-onClick: () => void accessResults('open', b, b.head),
+title: isFileBook ? bi('点击打开文件，右键查看更多选项', 'Click to open file') : bi('点击打开，右键查看更多选项', 'Click to open; right-click for more'),
+onClick: () => {
+if (isFileBook) void openFileAction(b.fileRef.relPath, 'open', b.fileRef.name)
+else void accessResults('open', b, b.head)
 },
-h('span', { className: 'c4-entry-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'fileText', size: 15 })),
+},
+h('span', { className: 'c4-entry-icon', 'aria-hidden': 'true' }, h(Icon, { name: entryIcon, size: 15 })),
 h('span', { className: 'c4-entry-body' },
 h('span', { className: 'c4-entry-title' }, b.title),
-h('small', null, 'V' + b.head + ' · ' + (Array.isArray(b.history) ? b.history.length : 0) + ' 个版本')),
+h('small', { title: entrySub }, entrySub)),
 h('time', null, dateStr)),
+isFileBook && h('button', {
+type: 'button',
+className: 'c4-entry-remove',
+'data-c4-shelf-remove': '1',
+disabled: isBusy,
+title: bi('移出作品库', 'Remove from library'),
+'aria-label': bi('移出作品库：' + b.title, 'Remove from library: ' + b.title),
+onClick: async e => {
+e.stopPropagation()
+setBusyId(b.id)
+await accessResults('delete', b, b.head)
+setBusyId('')
+},
+}, bi('移出', 'Remove')),
 h('button', {
 type: 'button',
 className: 'c4-entry-more',
-'aria-label': '作品选项：' + b.title,
+'aria-label': bi('作品选项：' + b.title, 'Work options: ' + b.title),
 'aria-haspopup': 'menu',
 'aria-expanded': isMenuOpen,
-title: '更多选项（也可右键条目）',
+title: bi('更多选项（也可右键条目）', 'More options (or right-click)'),
 onClick: e => {
 e.stopPropagation()
 if (isMenuOpen) {
@@ -46938,16 +48006,56 @@ openMenuAt(b, rect.right - CTX_MENU_WIDTH, rect.bottom + 4)
 },
 }, h(Icon, { name: 'more', size: 14 }))))
 })),
-!shelf.error && shelf.books.length > 0 && !books.length && h('p', { role: 'status', className: 'c4-shelf-empty' }, '没有匹配的作品'),
+!shelf.error && shelf.books.length > 0 && !books.length && h('p', { role: 'status', className: 'c4-shelf-empty' }, bi('没有匹配的作品', 'No matching works')),
 menuBook && h('div', {
 ref: menuRef,
 role: 'menu',
 popover: 'manual',
 className: 'c4-shelf-ctx',
-'aria-label': '作品快捷操作',
+'aria-label': bi('作品快捷操作', 'Work actions'),
 style: { left: menu.x + 'px', top: menu.y + 'px' },
 onContextMenu: e => e.preventDefault(),
 },
+isFileMenuBook
+? h(React.Fragment, null,
+h('button', {
+type: 'button',
+role: 'menuitem',
+onClick: () => {
+const ref = menuBook.fileRef
+closeMenu()
+void openFileAction(ref.relPath, 'open', ref.name)
+},
+}, h(Icon, { name: libraryFileIcon(menuBook.fileRef.kind), size: 14 }), h('span', null, bi('用默认应用打开', 'Open with default app'))),
+h('button', {
+type: 'button',
+role: 'menuitem',
+onClick: () => {
+const ref = menuBook.fileRef
+closeMenu()
+void openFileAction(ref.relPath, 'reveal', ref.name)
+},
+}, h(Icon, { name: 'folderOpen', size: 14 }), h('span', null, bi('显示文件位置', 'Show in folder'))),
+h('button', {
+type: 'button',
+role: 'menuitem',
+onClick: () => {
+const ref = menuBook.fileRef
+closeMenu()
+void openFileAction(ref.relPath, 'download', ref.name)
+},
+}, h(Icon, { name: 'download', size: 14 }), h('span', null, bi('保存到下载文件夹', 'Save to Downloads'))),
+h('button', {
+type: 'button',
+role: 'menuitem',
+onClick: () => {
+const rel = menuBook.fileRef.relPath
+closeMenu()
+patch({ c4Shelf: null, secInput: bi(`继续修改 ${rel}：`, `Update ${rel}: `) + (store.secInput || '') })
+focusSecInput()
+},
+}, h(Icon, { name: 'edit', size: 14 }), h('span', null, bi('继续修改', 'Revise'))))
+: h(React.Fragment, null,
 h('button', {
 type: 'button',
 role: 'menuitem',
@@ -46956,7 +48064,7 @@ const target = menuBook
 closeMenu()
 void accessResults('open', target, target.head)
 },
-}, h(Icon, { name: 'fileText', size: 14 }), h('span', null, '打开作品')),
+}, h(Icon, { name: 'fileText', size: 14 }), h('span', null, bi('打开作品', 'Open work'))),
 h('button', {
 type: 'button',
 role: 'menuitem',
@@ -46965,7 +48073,7 @@ const target = menuBook
 closeMenu()
 void accessResults('open', target, target.head, undefined, { openForEdit: true })
 },
-}, h(Icon, { name: 'edit', size: 14 }), h('span', null, '继续修改')),
+}, h(Icon, { name: 'edit', size: 14 }), h('span', null, bi('继续修改', 'Revise'))),
 h('button', {
 type: 'button',
 role: 'menuitem',
@@ -46974,13 +48082,13 @@ const target = menuBook
 closeMenu()
 void exportShelfBook(target)
 },
-}, h(Icon, { name: 'download', size: 14 }), h('span', null, '导出成品')),
+}, h(Icon, { name: 'download', size: 14 }), h('span', null, bi('导出成品', 'Export')))),
 h('hr', null),
 h('button', {
 type: 'button',
 role: 'menuitem',
 onClick: () => startRename(menuBook),
-}, h(Icon, { name: 'edit', size: 14 }), h('span', null, '重命名')),
+}, h(Icon, { name: 'edit', size: 14 }), h('span', null, bi('重命名', 'Rename'))),
 h('button', {
 type: 'button',
 role: 'menuitem',
@@ -46989,7 +48097,7 @@ const title = menuBook.title
 closeMenu()
 void copyBookTitle(title)
 },
-}, h(Icon, { name: 'copy', size: 14 }), h('span', null, '复制标题')),
+}, h(Icon, { name: 'copy', size: 14 }), h('span', null, bi('复制标题', 'Copy title'))),
 h('hr', null),
 h('button', {
 type: 'button',
@@ -47005,7 +48113,7 @@ const target = menuBook
 closeMenu()
 void accessResults('delete', target, target.head)
 },
-}, h(Icon, { name: 'trash', size: 14 }), h('span', null, confirmDeleteId === menuBook.id ? '再次点击确认删除' : '删除作品'))))
+}, h(Icon, { name: 'trash', size: 14 }), h('span', null, confirmDeleteId === menuBook.id ? bi('再次点击确认删除', 'Click again to delete') : (isFileMenuBook ? bi('移出作品库', 'Remove from library') : bi('删除作品', 'Delete work')))))))
 }
 
 function ResultHistory({ output, state }) {
@@ -47015,13 +48123,13 @@ const hist = Array.isArray(book.history) ? book.history : []
 const rollback = version === book.head && hist[version - 1]?.rollback
 const change = action => accessResults(action, book, version, state)
 return h('div', { className: 'out-row' },
-h('select', { 'aria-label': '版本历史', value: version, onChange: e => accessResults('open', book, +e.target.value) },
+h('select', { 'aria-label': bi('版本历史', 'Version history'), value: version, onChange: e => accessResults('open', book, +e.target.value) },
 [...hist].reverse().map(v => h('option', { key: v.version, value: v.version },
-'V' + v.version + (v.version === book.head ? ' · 当前' : '') + (v.parent ? ' ← V' + v.parent : '') + (v.kind === 'linked' ? ' · ' + v.title : '') + (v.kind === 'snapshot' ? ' · 视图' : '')))),
-rollback && h('button', { type: 'button', title: '恢复整组到 V' + rollback, onClick: () => accessResults('restore', book, rollback) }, '整体回退'),
-version !== book.head && h('button', { type: 'button', onClick: () => change('restore') }, '恢复此版'),
-h('button', { type: 'button', title: '将当前筛选、排序和勾选保存为新版本', onClick: () => change('snapshot') }, '保存视图'),
-h('button', { type: 'button', onClick: () => accessResults('list') }, '作品库'))
+'V' + v.version + (v.version === book.head ? bi(' · 当前', ' · Current') : '') + (v.parent ? ' ← V' + v.parent : '') + (v.kind === 'linked' ? ' · ' + v.title : '') + (v.kind === 'snapshot' ? bi(' · 视图', ' · View') : '')))),
+rollback && h('button', { type: 'button', title: bi('恢复整组到 V' + rollback, 'Restore group to V' + rollback), onClick: () => accessResults('restore', book, rollback) }, bi('整体回退', 'Rollback group')),
+version !== book.head && h('button', { type: 'button', onClick: () => change('restore') }, bi('恢复此版', 'Restore')),
+h('button', { type: 'button', title: bi('将当前筛选、排序和勾选保存为新版本', 'Save current filters, sorting, and selection as a new version'), onClick: () => change('snapshot') }, bi('保存视图', 'Save view')),
+h('button', { type: 'button', onClick: () => accessResults('list') }, bi('作品库', 'Library')))
 }
 // === [module: src/client/simple/team.js] ===
 // @ts-check
@@ -47218,7 +48326,7 @@ return fallback || bi('操作未完成，请稍后重试', 'Operation failed —
 return c4StagePlain(s, fallback || bi('发生错误，请稍后重试', 'Something went wrong — please try again'), 120)
 }
 
-function c4StageHumanLiveAction(liveAct) {
+function c4StageHumanLiveAction(liveAct, fallback = '') {
 const phase = liveAct?.phases?.find(p => p?.segStart && !p.endedAt)?.key
 if (phase === 'plan') return bi('正在规划步骤', 'Planning')
 if (phase === 'verify') return bi('正在运行核验', 'Running verification')
@@ -47227,9 +48335,11 @@ if (phase === 'read') return bi('正在查看资料', 'Reading context')
 const tool = String(liveAct?.lastTool || liveAct?.lastCommand || '').toLowerCase()
 if (/read|view|cat|open|list|stat/.test(tool)) return bi('正在查看相关资料', 'Reading context')
 if (/write|edit|patch|apply|replace|create/.test(tool)) return bi('正在写入或更新成品文件', 'Writing or updating deliverable')
-if (/test|check|build|verify|run|exec|cmd|shell|bash|npm|node/.test(tool)) return bi('正在运行核验', 'Running verification')
+if (/test|check|verify/.test(tool)) return bi('正在运行核验', 'Running verification')
+if (/build/.test(tool)) return bi('正在构建', 'Building')
 if (/search|grep|find|glob|rg|fetch|web/.test(tool)) return bi('正在检索所需信息', 'Searching information')
-return bi('正在推进当前步骤', 'Working on current step')
+if (/run|exec|cmd|shell|bash|npm|node/.test(tool)) return bi('正在执行命令', 'Running a command')
+return fallback || bi('正在推进当前步骤', 'Working on current step')
 }
 
 function c4StageFormatElapsed(ms) {
@@ -47283,6 +48393,22 @@ return isSimplePendingWait(item, dismissedWaitIds) && item.singleWakeupOwner ===
 function isCompactionMaintenanceWork(work) {
 if (!work || typeof work !== 'object') return false
 return work.kind === 'compaction' || (work.tone === 'archive' && /压缩|compact/i.test(String(work.label || '')))
+}
+
+function currentLeadConversation(view) {
+const sec = view?.secView
+const sid = view?.sessionId
+if (!sid || sid === 'global' || view.chiefMeta?.sessionEnabled === false || (sec?.sessionId && sec.sessionId !== sid)) return null
+return Array.isArray(sec?.liveConversations)
+? sec.liveConversations.find(c => c?.kind === 'lead' && !c.stale && (!c.sessionId || c.sessionId === sid)) || null
+: null
+}
+
+function leadReplyPreview(lead) {
+const text = (Array.isArray(lead?.recentAssistants) && lead.recentAssistants.at(-1)) || lead?.lastAssistant
+if (typeof text !== 'string' || C4_INTERNAL_CONCLUSION_RE.test(text) || isCompactionReceiptChat({ text })
+|| /隔夜冷压|#arch-|\[dsh-mnemon:|chief_(?:board|router|advisor)/i.test(text)) return ''
+return c4StagePlain(text, '', 420)
 }
 
 function isCompactionReceiptChat(item) {
@@ -47443,17 +48569,18 @@ const inquiry = (Array.isArray(sec.inquiries) ? sec.inquiries : []).find(q => si
 && ['pending','delivered'].includes(q.status) && (!q.expiresAt || q.expiresAt > now))
 const activeWork = meta.activeWork || sec.activeWork
 const backendChiefBusy = Boolean(sid && sessionEnabled && !isStopped && activeWork?.id && !isCompactionMaintenanceWork(activeWork))
+const nativeLeadActive = !isStopped && currentLeadConversation(view)?.status === 'running'
 const links = {
 inquiry, reviewSource: advActive ? active?.source || (active ? 'unknown' : 'chief') : '',
 agents, windows, runningAgents: agents.filter(running), runningWindows: windows.filter(running),
-lead: Boolean(live?.running && live.leadRunning) || peers.some(p => p.kind === 'lead' && running(p)) || Boolean(view?.subagents?.some(a => a?.id === sid && running(a))),
+lead: nativeLeadActive || Boolean(live?.running && live.leadRunning) || peers.some(p => p.kind === 'lead' && running(p)) || Boolean(view?.subagents?.some(a => a?.id === sid && running(a))),
 chief: Boolean(backendChiefBusy || (sid && sessionEnabled && !isStopped && (view?.secBusy || view?.secRegenerating || run?.status === 'running'))),
 dispatchAt: sid && recent(dispatchAt) ? dispatchAt : 0,
 mail, holds: (sec.advisorHolds || consult?.holds || []).length,
 review: advActive && active?.stageLabel || '',
 tools: activeExternalRuns,
 }
-const liveBgRunning = Boolean(live?.running || activeExternalRuns.length > 0)
+const liveBgRunning = Boolean(nativeLeadActive || live?.running || activeExternalRuns.length > 0)
 const busy = Boolean(advActive || backendChiefBusy || view?.secBusy || view?.secRegenerating || run?.status === 'running' || output?.direct?.busy || liveBgRunning)
 const activelyWorking = Boolean(busy || doingTasks > 0 || links.lead || links.chief)
 const fallbackTaskConclusion = !hasDelivered && !rawConclusion && allTasksDone && !activelyWorking && !waitingUser
@@ -47528,6 +48655,8 @@ caption = bi(`正在联动 ${activeExternalRuns.length} 个外部工具协同推
 caption = bi(`并行整理中（已完成 ${doneWorkers}/${totalWorkers} 项）`, `Preparing in parallel (${doneWorkers}/${totalWorkers})`)
 } else if (tasks.length > 0 && doneTasks < tasks.length) {
 caption = bi(`正在推进任务（已完成 ${doneTasks}/${tasks.length} 项）`, `Working through tasks (${doneTasks}/${tasks.length})`)
+} else if (nativeLeadActive && !live?.running) {
+caption = bi('主对话正在处理', 'Main chat is working')
 } else if (fileCount > 0 && !live?.running) {
 caption = bi(`已生成 ${fileCount} 份成品文件，正在收尾核对`, `${fileCount} file(s) created — wrapping up`)
 } else if (live?.running) {
@@ -48637,7 +49766,7 @@ progress.canStop && onStop && h('button', {
 type: 'button',
 className: 'c4-btn',
 onClick: () => onStop(progress.stopKind),
-}, bi('停止', 'Stop')),
+}, progress.stopKind === 'team' ? bi('停止团队任务', 'Stop team task') : bi('结束托管', 'End managed mode')),
 progress.canResume && onResume && h('button', {
 type: 'button',
 className: 'c4-btn',
@@ -49169,7 +50298,7 @@ type: 'button',
 className: 'c4-btn-ghost',
 disabled: busy,
 onClick: stop,
-}, bi('停止', 'Stop'))))
+}, bi('停止团队任务', 'Stop team task'))))
 }
 
 function SimpleDecisionStrip({ items, view, onEnableSession, onResumeStopped, onRestoreSafetyGuard, onStopTeam, onAnswerTeam, onReplyAndResume, onInspectBlocker }) {
@@ -49239,6 +50368,756 @@ className: 'c4-btn-ghost',
 onClick: () => setShowAll(v => !v),
 }, showAll ? bi('收起其余 ' + rest.length + ' 项', 'Hide ' + rest.length + ' more') : bi('其余 ' + rest.length + ' 项', rest.length + ' more'))),
 showAll && rest.length > 0 && h('div', { className: 'c4-decision-stack' }, rest.map(renderOne)))
+}
+// === [module: src/client/components/TelemetryCockpit.js] ===
+
+const EFFORT_PILLS = [
+{ key: 'low', zh: '低', en: 'Low' },
+{ key: 'medium', zh: '中', en: 'Med' },
+{ key: 'high', zh: '高', en: 'High' },
+{ key: 'xhigh', zh: '极高', en: 'Max' },
+]
+
+function fmtTelemetryCost(v) {
+if (typeof v !== "number" && typeof v !== "string") return ""
+const n = Number(v)
+if (!Number.isFinite(n) || n <= 0) return ''
+if (n < 0.0001) return String(n)
+if (n < 0.01) return n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')
+if (n < 1) return n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
+if (n >= 100) return n.toFixed(1).replace(/\.0$/, '')
+return n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
+}
+
+function fmtTelemetryTokens(n) {
+const v = Number(n)
+if (!Number.isFinite(v) || v <= 0) return '0'
+if (v >= 100_000_000) return `${Math.round(v / 1_000_000)}M`
+if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+if (v >= 100_000) return `${Math.round(v / 1_000)}K`
+if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`
+return String(Math.round(v))
+}
+
+function fmtTelemetryMs(ms) {
+if (ms == null || ms === '') return '—'
+const v = Number(ms)
+if (!Number.isFinite(v) || v < 0) return '—'
+if (v < 1000) return `${Math.round(v)}ms`
+return `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)}s`
+}
+
+function fmtTelemetryTps(tps, estimated = false) {
+const v = Number(tps)
+if (!Number.isFinite(v) || v <= 0) return '—'
+const core = v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '')
+return `${estimated ? '≈' : ''}${core}`
+}
+
+function buildSparklineGeometry(rawValues, width = 240, height = 52, pad = 4) {
+const values = (Array.isArray(rawValues) ? rawValues : [])
+.filter(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+if (values.length === 0) {
+return { count: 0, points: [], polyline: '', areaPath: '', last: null, min: 0, max: 0, avg: 0 }
+}
+const min = Math.min(...values)
+const max = Math.max(...values)
+const span = Math.max(1, max - min)
+const avg = values.reduce((a, b) => a + b, 0) / values.length
+const usableW = Math.max(1, width - pad * 2)
+const usableH = Math.max(1, height - pad * 2)
+const points = values.map((val, idx) => {
+const x = values.length === 1 ? width / 2 : pad + (idx / (values.length - 1)) * usableW
+const ratio = max === min ? 0.5 : (val - min) / span
+const y = pad + (1 - ratio) * usableH
+return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), value: val }
+})
+const polyline = points.map(p => `${p.x},${p.y}`).join(' ')
+const last = points[points.length - 1]
+const baseY = Number((height - pad).toFixed(1))
+const first = points[0]
+const areaPath = points.length >= 2
+? `M ${first.x},${baseY} L ${points.map(p => `${p.x},${p.y}`).join(' L ')} L ${last.x},${baseY} Z`
+: ''
+return {
+count: values.length,
+points,
+polyline,
+areaPath,
+last,
+min: Number(min.toFixed(1)),
+max: Number(max.toFixed(1)),
+avg: Number(avg.toFixed(1)),
+}
+}
+
+function deriveTelemetryViewModel(view) {
+const v = view && typeof view === 'object' ? view : {}
+const meta = v.chiefMeta && typeof v.chiefMeta === 'object' ? v.chiefMeta : {}
+const sec = v.secView && typeof v.secView === 'object' ? v.secView : {}
+const raw = meta.liveTelemetry || sec.liveTelemetry || null
+const ctxRaw = (raw && raw.context) || meta.contextUsage || sec.contextUsage || {}
+const tm = meta.tacticalModes && typeof meta.tacticalModes === 'object' ? meta.tacticalModes : {}
+
+const contextWindow = Math.max(0, Number(ctxRaw.contextWindow) || 0)
+const systemTokens = Math.max(0, Number(ctxRaw.systemTokens) || 0)
+const toolsTokens = Math.max(0, Number(ctxRaw.toolsTokens) || 0)
+const messageTokens = Math.max(0, Number(ctxRaw.messageTokens) || 0)
+const usedTokens = Math.max(0, Number(ctxRaw.usedTokens ?? ctxRaw.totalTokens) || (systemTokens + toolsTokens + messageTokens))
+const pct = contextWindow > 0 ? Math.min(100, Number(((usedTokens / contextWindow) * 100).toFixed(1))) : 0
+
+const sysPct = contextWindow > 0 ? Math.min(pct, (systemTokens / contextWindow) * 100) : 0
+const toolsPct = contextWindow > 0 ? Math.min(Math.max(0, pct - sysPct), (toolsTokens / contextWindow) * 100) : 0
+const msgPct = contextWindow > 0 ? Math.min(Math.max(0, pct - sysPct - toolsPct), (messageTokens / contextWindow) * 100) : 0
+const otherPct = contextWindow > 0 ? Math.max(0, Number((pct - sysPct - toolsPct - msgPct).toFixed(2))) : 0
+
+const autoCompactOn = tm.autoCompact !== false
+const smartCompactOn = autoCompactOn && tm.smartCompact !== false
+const rawWm = ctxRaw.watermark && typeof ctxRaw.watermark === 'object' ? ctxRaw.watermark : null
+const watermark = rawWm || (() => {
+if (!autoCompactOn) {
+return { policy: 'off', mode: 'off', label: '', thresholdTokens: 0, thresholdPct: 0, remainingTokens: null, exceeded: false }
+}
+if (smartCompactOn) {
+const large = contextWindow >= 500_000
+const thrTok = large ? 260_000 : (contextWindow > 0 ? Math.round(contextWindow * 0.4) : 51_200)
+const thrPct = contextWindow > 0 ? Number(((thrTok / contextWindow) * 100).toFixed(1)) : 40
+return {
+policy: 'smart',
+mode: large ? 'tokens' : 'pct',
+label: large ? '260K' : `${Math.round(thrPct)}%`,
+thresholdTokens: thrTok,
+thresholdPct: thrPct,
+remainingTokens: contextWindow > 0 ? Math.max(0, thrTok - usedTokens) : null,
+exceeded: usedTokens > 0 && thrTok > 0 && usedTokens >= thrTok,
+}
+}
+const mode = tm.compactThresholdMode === 'tokens' ? 'tokens' : 'pct'
+const thrTok = mode === 'tokens'
+? Math.max(16_000, Math.round(Number(tm.compactThresholdTokens) || 64_000))
+: (contextWindow > 0 ? Math.round((contextWindow * (Math.round(Number(tm.compactThresholdPct) || 80))) / 100) : 0)
+const thrPct = mode === 'tokens'
+? (contextWindow > 0 ? Math.min(100, Number(((thrTok / contextWindow) * 100).toFixed(1))) : 0)
+: Math.min(95, Math.max(10, Math.round(Number(tm.compactThresholdPct) || 80)))
+return {
+policy: 'threshold',
+mode,
+label: mode === 'tokens' ? fmtTelemetryTokens(thrTok) : `${Math.round(thrPct)}%`,
+thresholdTokens: thrTok,
+thresholdPct: thrPct,
+remainingTokens: contextWindow > 0 ? Math.max(0, thrTok - usedTokens) : null,
+exceeded: usedTokens > 0 && thrTok > 0 && usedTokens >= thrTok,
+}
+})()
+
+const live = raw && raw.live && raw.live.active ? raw.live : null
+const latest = raw && raw.latest && typeof raw.latest === 'object' ? raw.latest : null
+const avg5 = raw && raw.avg5 && typeof raw.avg5 === 'object' ? raw.avg5 : { count: 0, ttftMs: null, tps: null, cacheHitRate: null }
+const cache = {
+hitRate: null, cumulativeHitRate: null, cacheReadTokens: 0, inputTokens: 0,
+totalCacheReadTokens: 0, state: 'unknown', remainingWarmMin: null,
+...(raw?.cache || {}),
+}
+const rawTotals = raw && raw.totals && typeof raw.totals === 'object' ? raw.totals : { turnsCount: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, totalTokens: 0 }
+const totals = {
+...rawTotals,
+costCny: fmtTelemetryCost(rawTotals.costCny) ? Number(rawTotals.costCny) : 0,
+estimatedCny: fmtTelemetryCost(rawTotals.estimatedCny) ? Number(rawTotals.estimatedCny) : 0,
+planCostCny: fmtTelemetryCost(rawTotals.planCostCny) ? Number(rawTotals.planCostCny) : 0,
+}
+const history = raw && Array.isArray(raw.history) ? raw.history.slice(-20) : []
+const chiefUsage = (raw && raw.chiefUsage) || meta.llmLedgerSummary || null
+
+const currentSpeed = live ? live.liveTps : latest?.tps
+const activeTps = currentSpeed > 0 ? currentSpeed : null
+const activeTpsEstimated = Boolean((live || latest)?.estimatedTps)
+const activeTtftMs = (live || latest)?.ttftMs ?? null
+const degraded = Boolean(raw && raw.degradedNoStreamChunks)
+
+const isStopped = Boolean(meta.stopped || meta.paceMode === 'stopped' || (meta.runtimeGuard && meta.runtimeGuard.circuitBroken))
+const leadRunning = Boolean(
+(live && live.active)
+|| (!isStopped && currentLeadConversation(v)?.status === 'running')
+|| (meta.liveToolActivity && meta.liveToolActivity.running)
+|| (meta.liveToolActivity && meta.liveToolActivity.leadRunning),
+)
+
+const modelRef = String(meta.followModelRef || ctxRaw.modelRef || meta.resolvedModelRef || '').trim()
+const reasoningEffort = String(ctxRaw.reasoningEffort || '').trim().toLowerCase()
+const compactPolicy = !autoCompactOn ? 'off' : (smartCompactOn ? 'smart' : 'threshold')
+const tone = watermark.exceeded || pct >= 85 ? 'warn' : (pct >= 65 ? 'mid' : 'ok')
+
+return {
+sid: String(v.sessionId || ''),
+contextWindow,
+afterCompaction: Boolean(ctxRaw.afterCompaction),
+usedTokens,
+systemTokens,
+toolsTokens,
+messageTokens,
+pct,
+sysPct,
+toolsPct,
+msgPct,
+otherPct,
+watermark,
+compactPolicy,
+tone,
+live,
+latest,
+avg5,
+cache,
+totals,
+pricing: raw?.pricing || null,
+estimates: Array.isArray(raw?.estimates) ? raw.estimates : [],
+chiefUsage,
+history,
+activeTps,
+activeTpsEstimated,
+activeTtftMs,
+degraded,
+leadRunning,
+isStopped,
+modelRef,
+reasoningEffort,
+hasData: Boolean(contextWindow > 0 || usedTokens > 0 || history.length > 0 || live),
+}
+}
+
+function renderInlineLeadLive(view) {
+const lead = currentLeadConversation(view)
+const liveAct = (view && view.chiefMeta && view.chiefMeta.liveToolActivity) || null
+const replies = lead && Array.isArray(lead.recentAssistants) && lead.recentAssistants.length > 0
+? lead.recentAssistants.slice(-2).reverse()
+: (lead && lead.lastAssistant ? [lead.lastAssistant] : [])
+const tools = lead && Array.isArray(lead.recentTools) ? lead.recentTools.slice(-5) : []
+
+return h('div', { className: 'cui-tel-drawer', 'data-tel-lead-drawer': '1' },
+h('div', { className: 'cui-tel-drawer-head' },
+h('span', null, bi('主对话（只读）', 'Main chat live stream (read-only)')),
+liveAct && liveAct.running && liveAct.lastTool
+? h('span', { className: 'cui-tel-badge', 'data-tone': 'info' }, liveAct.lastTool)
+: null),
+replies.length > 0
+? h('div', { className: 'cui-tel-drawer-list' },
+replies.map((txt, idx) => h('div', { key: idx, className: 'cui-tel-drawer-item' }, String(txt).slice(0, 600))))
+: h('div', { className: 'cui-tel-empty' }, bi('当前暂无主对话文本输出。', 'No main-chat text output yet.')),
+tools.length > 0
+? h('div', { className: 'cui-tel-drawer-tools' },
+tools.map((t, i) => h('span', { key: i, className: 'cui-tel-tool-chip' }, String(t))))
+: null)
+}
+
+function modelDisplayName(ref) {
+switch (ref) {
+case 'deepseek-official/deepseek-flash': return 'DeepSeek Flash'
+case 'deepseek-official/deepseek-v4-flash': return 'DeepSeek V4 Flash'
+case 'deepseek-official/deepseek-v4-pro': return 'DeepSeek V4 Pro'
+default: return ref
+}
+}
+
+function ModelPrices({ vm, prefix }) {
+const { sid, modelRef: ref, pricing, estimates } = vm
+const [draft, setDraft] = React.useState(null)
+const [busy, setBusy] = React.useState(false)
+const [feedback, setFeedback] = React.useState('')
+const [result, setResult] = React.useState(null)
+const snapshot = pricing?.ref === ref ? pricing : null
+const info = result && (!snapshot || result.auto !== snapshot.auto || snapshot.syncedAt < result.syncedAt || snapshot.revision < result.revision || (result.failed && !snapshot.failed && snapshot.syncedAt === result.syncedAt)) ? result : snapshot
+React.useEffect(() => { if (snapshot) setResult(null) }, [snapshot?.revision, snapshot?.auto, snapshot?.syncedAt, snapshot?.failed])
+const current = info?.current
+const custom = current?.source === 'custom'
+const labels = [bi('未命中', 'Uncached'), bi('缓存命中', 'Cached'), bi('输出', 'Output')]
+const stamp = at => new Date(at).toLocaleString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+const source = row => row?.source === 'custom' ? bi('自定义', 'Custom') :
+row?.band === 'peak' ? bi('官方 · 高峰', 'Official · peak') :
+row?.band === 'idle' ? bi('官方 · 空闲', 'Official · off-peak') :
+bi('官方参考价', 'Official')
+const send = async (op, rates = undefined) => {
+if (busy || sid !== store.sessionId) return
+const epoch = store.sessionEpoch
+const isCurrent = () => sid === store.sessionId && epoch === store.sessionEpoch
+setBusy(true)
+setFeedback('')
+try {
+const res = await callChiefAction(sid, 'model_prices', { op, modelRef: ref, rates, enabled: !info.auto })
+if (!isCurrent()) return
+if (!res?.ok || res.pricing?.ref !== ref) throw Error()
+setResult(res.pricing)
+setDraft(null)
+setFeedback(res.pricing.failed && op === 'refresh' ? bi('刷新失败，保留上次价格。', 'Refresh failed. Kept previous rates.') :
+op === 'auto' ? bi('已更新本机同步设置。', 'Sync preferences saved.') : op === 'custom' ? bi('已保存，从新请求起生效。', 'Saved for future requests.') : bi('已检查官方价格。', 'Official rates checked.'))
+void loadChiefView(false)
+} catch {
+if (isCurrent()) setFeedback(bi('操作未完成，请检查单价和服务状态。', 'Check rates and service availability.'))
+} finally {
+if (isCurrent()) setBusy(false)
+}
+}
+const button = (text, onClick, disabled = false) => h('button', { type: 'button', className: prefix + '-btn', onClick, disabled: busy || disabled }, text)
+const amount = n => '¥' + (fmtTelemetryCost(n) || '0')
+const valid = draft?.every(v => /^\d+(?:\.\d+)?$/.test(v.trim()) && Number(v) <= 1000000)
+const missed = vm.totals.unpricedTurns || 0
+const estimated = vm.totals.estimatedCny || 0
+const only = estimates.length === 1 ? estimates[0] : null
+const sameRates = !draft && current && only?.ref === ref && only.source === current.source &&
+only.band === current.band && current.rates.every((rate, i) => rate === only.rates[i])
+if (!info && !estimates.length && !missed) return null
+return h('details', { className: 'chief-prices' },
+h('summary', null, bi('模型单价与明细', 'Rates and details'),
+h('span', null, current ? source(current) : bi('未配置单价', 'Rates unavailable'),
+info?.stale && !custom ? bi(' · 缓存', ' · cached') : '',
+missed ? bi(' · 部分未估算', ' · partial') : '')),
+estimated > 0 && vm.totals.costCny > 0 && h('p', null,
+bi('宿主回传 ', 'Reported ') + amount(vm.totals.costCny) + bi(' + 预估 ', ' + estimated ') + amount(estimated)),
+missed > 0 && h('p', null, bi('有 ' + missed + ' 轮缺少可靠单价或用量，未计入估算。', missed + ' turns excluded due to missing rates or usage.')),
+estimates.map((row, i) => h('div', { key: i, className: 'chief-price-block' },
+h('div', { title: row.ref }, modelDisplayName(row.ref), ' · ', sameRates ? bi('元 / 百万 Token', 'CNY / 1M tokens') : source(row),
+estimates.length > 1 && h('strong', null, bi('预估 ', 'Est. '), amount(row.costs.reduce((total, n) => total + n, 0)))),
+h('div', { className: 'chief-price-columns' }, h('span', null, bi('类别', 'Type')), h('span', null, bi('用量', 'Tokens')),
+h('span', null, bi('单价', 'Rate')), h('span', null, bi('预估', 'Est.'))),
+labels.map((label, j) => h('div', { key: label, className: 'chief-price-line' },
+h('span', null, label), h('span', null, row.tokens[j].toLocaleString()), h('span', null, String(row.rates[j])), h('span', null, amount(row.costs[j])))))),
+info && h('div', { className: 'chief-price-block' },
+!sameRates && h('div', { title: ref }, modelDisplayName(ref), bi(' · 元 / 百万 Token', ' · CNY / 1M tokens')),
+current && !draft && !sameRates && h('div', { className: 'chief-price-grid' }, labels.map((label, i) =>
+h('span', { key: label }, label, h('strong', null, String(current.rates[i]))))),
+info.official && !custom && h('p', null,
+info.failed ? bi('同步失败 · ', 'Sync failed · ') : '',
+info.syncedAt ? bi('上次同步 ', 'Last sync ') + stamp(info.syncedAt) : bi('内置参考价', 'Bundled rates'),
+bi(' · 按北京时间分时估算', ' · Beijing time bands')),
+draft && h('div', { className: 'chief-price-grid' }, labels.map((label, i) =>
+h('label', { key: label }, label, h('input', {
+value: draft[i], disabled: busy, inputMode: 'decimal', maxLength: 16, placeholder: '0.00',
+onChange: e => setDraft(draft.map((v, j) => i === j ? e.target.value : v)),
+})))),
+h('div', { className: 'chief-price-actions' },
+!draft && info.official && !custom && button(bi('刷新价格', 'Refresh rates'), () => send('refresh'), info.readOnly),
+!draft && info.official && !custom && button(info.auto ? bi('关闭自动同步', 'Disable auto-sync') : bi('开启自动同步', 'Enable auto-sync'), () => send('auto'), info.readOnly),
+draft ? button(bi('保存单价', 'Save rates'), () => send('custom', draft.map(Number)), !valid)
+: button(bi('自定义单价', 'Set rates'), () => { setFeedback(''); setDraft(current ? current.rates.map(String) : ['', '', '']) }, info.readOnly),
+draft ? button(bi('取消', 'Cancel'), () => setDraft(null))
+: custom ? button(bi('清除自定义', 'Clear custom'), () => send('custom', null), info.readOnly)
+: null),
+h('p', null, bi('单价适用于本机同一提供商和模型。仅估算未回传费用的文本用量。', 'Rates apply across local chats for this provider and model. Only unbilled text usage is estimated.')),
+info.readOnly && h('p', null, bi('价格文件无法读取，请检查 model-prices.json。', 'Cannot read model-prices.json.')),
+(busy || feedback) && h('p', { role: 'status' }, busy ? bi('处理中…', 'Working…') : feedback)))
+}
+
+function TelemetryCockpit({
+view,
+variant = 'expert',
+open = true,
+onClose = null,
+onOpenLeadDrawer = null,
+onStopActive = null,
+onResumeStopped = null,
+}) {
+const [chartMetric, setChartMetric] = React.useState('tps')
+const [busyOp, setBusyOp] = React.useState('')
+const [leadDrawerOpen, setLeadDrawerOpen] = React.useState(false)
+
+const vm = deriveTelemetryViewModel(view)
+const isSimple = variant === 'simple'
+const prefix = isSimple ? 'c4-tel' : 'cui-tel'
+const catalogObj = (view && view.secModelsCatalog) || (view && view.secView && view.secView.models) || null
+const catalog = React.useMemo(() => {
+if (!catalogObj) return []
+if (Array.isArray(catalogObj.models) && catalogObj.models.length > 0) return catalogObj.models
+if (!Array.isArray(catalogObj.providers)) return []
+const out = []
+for (const grp of catalogObj.providers) {
+if (!grp || !Array.isArray(grp.models)) continue
+for (const m of grp.models) {
+if (!m || !m.ref) continue
+out.push({ ref: m.ref, label: m.label || m.name || m.id || m.ref, provider: grp.id || m.provider, model: m.id || m.model })
+}
+}
+return out
+}, [catalogObj])
+
+React.useEffect(() => {
+if (!open || catalog.length > 0) return
+try { void loadChiefModels(false) } catch {}
+}, [open, catalog.length])
+
+if (!open) return null
+
+const tpsValues = vm.history.map(r => (typeof r.tps === 'number' && Number.isFinite(r.tps) ? r.tps : null))
+const ttftValues = vm.history.map(r => (typeof r.ttftMs === 'number' && Number.isFinite(r.ttftMs) ? r.ttftMs : null))
+const activeSeries = chartMetric === 'ttft' ? ttftValues : tpsValues
+const spark = buildSparklineGeometry(activeSeries, 240, 52, 5)
+const hasSpark = spark.count >= 2
+
+const handleRescueCompact = async () => {
+if (!vm.sid || busyOp) return
+const epoch = store.sessionEpoch
+setBusyOp('rescue')
+try {
+const out = await callChiefAction(vm.sid, 'rescue_compact', { reason: '手动保存并压缩对话' })
+if (vm.sid !== store.sessionId || epoch !== store.sessionEpoch) return
+if (out && out.noop) {
+patch({ notice: bi('当前对话尚无需要压缩的历史内容。', 'Nothing to compact yet.') })
+} else if (out && out.ok) {
+patch({ notice: bi('已保存要点并压缩主对话。', 'Key points saved and chat compacted.') })
+} else {
+patch({ error: (out && out.error) || bi('压缩未完成，请稍后重试。', 'Compaction failed — please retry.') })
+}
+await loadChiefView(false)
+} catch (err) {
+if (vm.sid !== store.sessionId || epoch !== store.sessionEpoch) return
+patch({ error: String((err && err.message) || err || bi('压缩失败', 'Compaction failed')) })
+} finally {
+setBusyOp('')
+}
+}
+
+const handleColdCompact = async () => {
+if (!vm.sid || busyOp) return
+setBusyOp('cold')
+try {
+const epoch = store.sessionEpoch
+const result = await runColdCompactApi({ sessionId: vm.sid, force: false, trigger: 'telemetry-cockpit' })
+if (store.sessionId !== vm.sid || store.sessionEpoch !== epoch) return
+if (result?.ok) {
+patch({ notice: result.noop ? bi('已保存要点，暂时无需压缩。', 'Notes saved. No compression needed.') : bi('已压缩空闲对话。', 'Idle chat compacted.') })
+} else {
+const reason = result?.skipped
+const hint = reason === 'cache-still-warm' ? bi('缓存仍有效，暂不压缩。', 'Cache still active. No compression needed.')
+: reason === 'busy-running' ? bi('请在主对话空闲后重试。', 'Try again when the main chat is idle.')
+: reason === 'in-flight' ? bi('正在压缩，请稍候。', 'Compression in progress.')
+: result?.error || bi('当前不满足压缩条件。', 'Chat not eligible for compression.')
+patch({ notice: hint })
+}
+} finally {
+setBusyOp('')
+}
+}
+
+const handlePolicy = async (policy) => {
+if (busyOp || !vm.sid || policy === vm.compactPolicy) return
+setBusyOp('policy')
+try {
+await updateSecConfig({
+tacticalModes: { autoCompact: policy !== 'off', smartCompact: policy === 'smart' },
+})
+} finally {
+setBusyOp('')
+}
+}
+
+const handleModelChange = async (e) => {
+const nextRef = String((e && e.target && e.target.value) || '').trim()
+if (!nextRef || !vm.sid || nextRef === vm.modelRef) return
+setBusyOp('model')
+try {
+await updateSecConfig({ directSwitchMainModel: { modelRef: nextRef } })
+} finally {
+setBusyOp('')
+}
+}
+
+const handleEffort = async (effort) => {
+if (!vm.sid || busyOp) return
+setBusyOp('effort')
+try {
+await updateSecConfig({ directSetAgentEffort: { target: 'lead', effort } })
+} finally {
+setBusyOp('')
+}
+}
+
+const endsManaged = Boolean(onStopActive && (view?.chiefMeta?.runMode === 'managed' || view?.chiefMeta?.tacticalModes?.intervention))
+const handlePauseOrResume = async () => {
+if (!vm.sid || busyOp) return
+const epoch = store.sessionEpoch
+setBusyOp('run')
+try {
+if (vm.leadRunning) {
+const res = await callChiefAction(vm.sid, 'interrupt_lead')
+if (vm.sid !== store.sessionId || epoch !== store.sessionEpoch) return
+if (res && res.ok !== false) {
+patch({ notice: bi('已请求主对话停止生成。', 'Stop requested for the main chat.') })
+} else {
+patch({ error: (res && res.error) || bi('未能停止生成，请稍后重试。', 'Could not stop generation.') })
+}
+if (!res || res.ok === false) return
+if (endsManaged) await onStopActive()
+if (vm.sid !== store.sessionId || epoch !== store.sessionEpoch) return
+await loadChiefView(false)
+} else if (typeof onResumeStopped === 'function' && vm.isStopped) {
+await onResumeStopped()
+} else {
+await updateSecConfig({ stopped: !vm.isStopped })
+}
+} catch (err) {
+if (vm.sid !== store.sessionId || epoch !== store.sessionEpoch) return
+patch({ error: String((err && err.message) || err || bi('操作未完成', 'Action failed')) })
+} finally {
+setBusyOp('')
+}
+}
+
+const handleLeadDrawer = () => {
+if (typeof onOpenLeadDrawer === 'function') onOpenLeadDrawer()
+else setLeadDrawerOpen(v => !v)
+}
+
+const wmPctClamped = vm.watermark.thresholdPct > 0
+? Math.max(2, Math.min(98, vm.watermark.thresholdPct))
+: 0
+const cacheStateLabel = vm.cache.state === 'warm'
+? (Number.isFinite(vm.cache.remainingWarmMin)
+? bi(`剩余 ${vm.cache.remainingWarmMin}m`, `Warm · ${vm.cache.remainingWarmMin}m`)
+: bi('热缓存', 'Warm'))
+: (vm.cache.state === 'cold' ? bi('缓存已过期', 'Cold') : bi('暂无数据', 'Pending'))
+
+const remainingText = vm.afterCompaction
+? bi('待下次请求校准', 'Pending next request')
+: vm.watermark.policy === 'off'
+? bi('自动压缩已关闭', 'Auto-compact off')
+: (vm.watermark.exceeded
+? vm.watermark.policy === 'smart' ? bi('建议压缩', 'Consider compacting') : bi('已到压缩阈值', 'Threshold reached')
+: (typeof vm.watermark.remainingTokens === 'number'
+? bi(`距压缩还剩 ${fmtTelemetryTokens(vm.watermark.remainingTokens)}`, `${fmtTelemetryTokens(vm.watermark.remainingTokens)} left`)
+: bi(`阈值 ${vm.watermark.label}`, `Mark ${vm.watermark.label}`)))
+
+const modelOptions = catalog.map(item => {
+const ref = String(item.ref || (item.provider && item.model ? item.provider + '/' + item.model : '')).trim()
+const label = String(item.label || item.name || '').trim()
+return { ref, label: !label || label === ref ? modelDisplayName(ref) : label }
+}).filter(it => it.ref)
+if (vm.modelRef && !modelOptions.some(o => o.ref === vm.modelRef)) {
+modelOptions.unshift({ ref: vm.modelRef, label: modelDisplayName(vm.modelRef) })
+}
+const duplicateLabels = new Set(modelOptions.filter((o, i) => modelOptions.findIndex(item => item.label === o.label) !== i).map(o => o.label))
+const sampleCount = Math.min(5, vm.avg5.count || vm.history.length)
+const average = sampleCount > 1 ? bi('近' + sampleCount + '轮 ', 'Avg ' + sampleCount + ' ') : ''
+const estimate = vm.totals.estimatedCny
+const costCny = vm.totals.costCny + estimate
+const planCostCny = Number(vm.totals.planCostCny) || 0
+const hasBilling = costCny > 0 || planCostCny > 0
+const inTok = Math.max(0, Number(vm.totals.inputTokens) || 0)
+const cacheTok = Math.max(0, Number(vm.totals.cacheReadTokens) || 0)
+const outTok = Math.max(0, Number(vm.totals.outputTokens) || 0)
+const totalTokDisplay = Number(vm.totals.totalTokens) || (inTok + cacheTok + outTok)
+const chiefCalls = vm.chiefUsage ? (Number(vm.chiefUsage.totalCalls) || 0) : 0
+const showBillingStrip = hasBilling || totalTokDisplay > 0
+const mixTotal = inTok + cacheTok + outTok
+const inPct = inTok / (mixTotal || 1) * 100
+const cachePct = cacheTok / (mixTotal || 1) * 100
+const outPct = outTok / (mixTotal || 1) * 100
+const otherTokens = Math.max(0, vm.usedTokens - vm.systemTokens - vm.toolsTokens - vm.messageTokens)
+const tokenLabel = fmtTelemetryTokens(totalTokDisplay) + ' tokens'
+const primary = costCny > 0
+? (estimate ? bi('预估 ', 'Est. ') : 'API ') + '¥' + fmtTelemetryCost(costCny)
+: planCostCny > 0
+? bi(`Plan 等值 ¥${fmtTelemetryCost(planCostCny)}`, `Plan eq ¥${fmtTelemetryCost(planCostCny)}`)
+: tokenLabel
+
+return h('section', {
+className: `${prefix}-cockpit`,
+'data-telemetry-cockpit': variant,
+'data-tone': vm.tone,
+'aria-label': bi('用量与设置', 'Usage and settings'),
+},
+h('div', { className: `${prefix}-head` },
+h('div', { className: `${prefix}-title` },
+h(Icon, { name: 'heartPulse', size: 13 }),
+h('span', null, bi('用量与设置', 'Usage and settings')),
+vm.live
+? h('span', { className: `${prefix}-live-tag` },
+vm.live.waitingFirstToken ? bi('等待首字…', 'Waiting TTFT…') : bi('生成中', 'Streaming'))
+: null),
+onClose
+? h('button', {
+type: 'button',
+className: `${prefix}-close`,
+'aria-label': bi('收起用量与设置', 'Collapse usage and settings'),
+onClick: onClose,
+}, h(Icon, { name: 'x', size: 12 }))
+: null),
+
+showBillingStrip
+? h('div', { className: `${prefix}-billing` + (hasBilling ? ' is-billing' : ''), 'data-telemetry-billing': '1' },
+h('div', { className: `${prefix}-billing-head` },
+h('span', { className: `${prefix}-billing-title` }, hasBilling ? vm.totals.unpricedTurns ? bi('已计入费用', 'Partial cost') : bi('本次会话费用', 'Session cost') : bi('本次会话用量', 'Session usage'),
+h('strong', { className: `${prefix}-amount` }, primary)),
+h('div', { className: `${prefix}-billing-badges` },
+hasBilling && totalTokDisplay > 0 && h('span', { className: prefix + '-billing-total' }, tokenLabel),
+costCny > 0 && planCostCny > 0 ? h('span', { className: `${prefix}-billing-pill is-plan` }, bi(`Plan 等值 ¥${fmtTelemetryCost(planCostCny)}`, `Plan eq ¥${fmtTelemetryCost(planCostCny)}`)) : null,
+vm.cache.cumulativeHitRate !== null && vm.cache.cumulativeHitRate !== undefined
+? h('span', { className: `${prefix}-billing-pill is-hit` }, bi(`累计命中 ${vm.cache.cumulativeHitRate}%`, `Cum hit ${vm.cache.cumulativeHitRate}%`))
+: null)),
+mixTotal > 0
+? h('div', { className: `${prefix}-mix-track`, 'aria-hidden': 'true' },
+inTok > 0 ? h('span', { className: `${prefix}-mix-in`, style: { width: `${inPct.toFixed(2)}%` }, title: bi(`输入 ${fmtTelemetryTokens(inTok)}`, `Input ${fmtTelemetryTokens(inTok)}`) }) : null,
+cacheTok > 0 ? h('span', { className: `${prefix}-mix-cache`, style: { width: `${cachePct.toFixed(2)}%` }, title: bi(`缓存命中 ${fmtTelemetryTokens(cacheTok)}`, `Cache read ${fmtTelemetryTokens(cacheTok)}`) }) : null,
+outTok > 0 ? h('span', { className: `${prefix}-mix-out`, style: { width: `${outPct.toFixed(2)}%` }, title: bi(`输出 ${fmtTelemetryTokens(outTok)}`, `Output ${fmtTelemetryTokens(outTok)}`) }) : null)
+: null,
+h('div', { className: `${prefix}-billing-legend` },
+mixTotal > 0
+? h('div', { className: `${prefix}-billing-items` },
+h('span', null, h('i', { className: `${prefix}-mix-dot is-in` }), bi(`输入 ${fmtTelemetryTokens(inTok)}`, `In ${fmtTelemetryTokens(inTok)}`)),
+cacheTok > 0 ? h('span', null, h('i', { className: `${prefix}-mix-dot is-cache` }), bi(`缓存 ${fmtTelemetryTokens(cacheTok)}`, `Cache ${fmtTelemetryTokens(cacheTok)}`)) : null,
+h('span', null, h('i', { className: `${prefix}-mix-dot is-out` }), bi(`输出 ${fmtTelemetryTokens(outTok)}`, `Out ${fmtTelemetryTokens(outTok)}`)))
+: null,
+chiefCalls > 0
+? h('span', { className: `${prefix}-billing-total` },
+bi(`参谋 ${chiefCalls} 次`, `Chief ×${chiefCalls}`))
+: null))
+: h('span', { className: `${prefix}-billing-title` }, bi('本次会话用量 · 暂无用量', 'Session usage · No token data')),
+
+h(ModelPrices, { key: vm.sid + '/' + vm.modelRef, vm, prefix }),
+
+h('div', { className: `${prefix}-ctx` },
+h('div', { className: `${prefix}-ctx-top` },
+h('span', { className: `${prefix}-ctx-val` },
+vm.afterCompaction && !vm.usedTokens ? bi('压缩后待更新', 'Updating context') : vm.contextWindow > 0
+? (vm.afterCompaction ? bi('压缩后约 ', 'Est. ') : '') + `${fmtTelemetryTokens(vm.usedTokens)} / ${fmtTelemetryTokens(vm.contextWindow)} (${Math.round(vm.pct)}%)`
+: bi('暂无上下文数据', 'Context window pending')),
+h('span', { className: `${prefix}-ctx-rem`, 'data-exceeded': vm.watermark.exceeded ? '1' : '0' }, remainingText)),
+h('div', { className: `${prefix}-ctx-track`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(vm.pct) },
+vm.sysPct > 0 ? h('span', { className: `${prefix}-seg-sys`, style: { width: `${vm.sysPct.toFixed(2)}%` }, title: bi(`系统提示 ${fmtTelemetryTokens(vm.systemTokens)}`, `System ${fmtTelemetryTokens(vm.systemTokens)}`) }) : null,
+vm.toolsPct > 0 ? h('span', { className: `${prefix}-seg-tools`, style: { width: `${vm.toolsPct.toFixed(2)}%` }, title: bi(`工具定义 ${fmtTelemetryTokens(vm.toolsTokens)}`, `Tools ${fmtTelemetryTokens(vm.toolsTokens)}`) }) : null,
+vm.msgPct > 0 ? h('span', { className: `${prefix}-seg-msg`, style: { width: `${vm.msgPct.toFixed(2)}%` }, title: bi(`对话历史 ${fmtTelemetryTokens(vm.messageTokens)}`, `Messages ${fmtTelemetryTokens(vm.messageTokens)}`) }) : null,
+vm.otherPct > 0.2 ? h('span', { className: `${prefix}-seg-other`, style: { width: `${vm.otherPct.toFixed(2)}%` }, title: bi('其他上下文开销', 'Other context overhead') }) : null,
+wmPctClamped > 0
+? h('span', {
+className: `${prefix}-watermark`,
+'data-telemetry-watermark': vm.watermark.policy,
+style: { left: `${wmPctClamped}%` },
+title: bi(`自动压缩阈值 ${vm.watermark.label}`, `Compression threshold ${vm.watermark.label}`),
+})
+: null),
+h('div', { className: `${prefix}-ctx-legend` },
+h('span', null, h('i', { className: `${prefix}-dot is-sys` }), bi(`系统 ${fmtTelemetryTokens(vm.systemTokens)}`, `Sys ${fmtTelemetryTokens(vm.systemTokens)}`)),
+h('span', null, h('i', { className: `${prefix}-dot is-tools` }), bi(`工具 ${fmtTelemetryTokens(vm.toolsTokens)}`, `Tools ${fmtTelemetryTokens(vm.toolsTokens)}`)),
+h('span', null, h('i', { className: `${prefix}-dot is-msg` }), bi(`对话 ${fmtTelemetryTokens(vm.messageTokens)}`, `Msgs ${fmtTelemetryTokens(vm.messageTokens)}`)),
+vm.otherPct > 0.2 ? h('span', null, h('i', { className: `${prefix}-dot is-other` }), bi(`其他 ${fmtTelemetryTokens(otherTokens)}`, `Other ${fmtTelemetryTokens(otherTokens)}`)) : null)),
+
+h('div', { className: `${prefix}-controls`, 'data-telemetry-controls': '1' },
+h('div', { className: `${prefix}-ctrl-row` },
+h('button', {
+type: 'button',
+className: `${prefix}-btn is-primary`,
+'data-tel-action': 'rescue-compact',
+title: bi('先把要点存入档案柜，再压缩主对话历史。', 'Save key points before compacting the main chat.'),
+disabled: !vm.sid || Boolean(busyOp),
+onClick: handleRescueCompact,
+}, h(Icon, { name: 'layers', size: 12 }), busyOp === 'rescue' ? bi('压缩中…', 'Compacting…') : bi('保存并压缩', 'Save and compact')),
+h('button', {
+type: 'button',
+className: `${prefix}-btn`,
+'data-tel-action': 'cold-compact',
+title: bi('仅在对话空闲且缓存过期时压缩，不会预约执行。', 'Compact now only if idle and the cache has expired.'),
+disabled: !vm.sid || Boolean(busyOp),
+onClick: handleColdCompact,
+}, h(Icon, { name: 'clock', size: 12 }), busyOp === 'cold' ? bi('检查中…', 'Checking…') : bi('空闲时压缩', 'Compact if idle')),
+h('button', {
+type: 'button',
+className: `${prefix}-btn`,
+'data-tel-action': 'lead-drawer',
+onClick: handleLeadDrawer,
+}, h(Icon, { name: 'eye', size: 12 }), bi('查看主对话', 'Main chat')),
+h('button', {
+type: 'button',
+className: `${prefix}-btn` + (vm.leadRunning ? ' is-warn' : ''),
+'data-tel-action': 'pause-resume',
+disabled: !vm.sid || Boolean(busyOp),
+onClick: handlePauseOrResume,
+},
+h(Icon, { name: vm.leadRunning ? 'stop' : (vm.isStopped ? 'play' : 'stop'), size: 12 }),
+vm.leadRunning
+? (endsManaged ? bi('停止生成并结束托管', 'Stop and exit managed mode') : bi('停止生成', 'Stop generating'))
+: (vm.isStopped ? bi('继续执行', 'Resume') : bi('暂停执行', 'Pause execution')))),
+h('div', { className: `${prefix}-ctrl-row` },
+h('div', { className: `${prefix}-setting` },
+h('span', null, bi('自动压缩', 'Compression')),
+h('div', { className: `${prefix}-policy-seg`, role: 'group', 'aria-label': bi('压缩策略', 'Compaction policy') },
+[['smart', bi('自动判断', 'Auto')], ['threshold', bi('按阈值', 'Threshold')], ['off', bi('关闭', 'Off')]].map(([policy, label]) =>
+h('button', {
+key: policy, type: 'button',
+'data-tel-policy': policy,
+'aria-pressed': vm.compactPolicy === policy,
+'data-active': vm.compactPolicy === policy ? '1' : '0',
+disabled: !vm.sid || Boolean(busyOp),
+onClick: () => handlePolicy(policy),
+}, label)))),
+h('div', { className: `${prefix}-setting` },
+h('span', null, bi('思考强度', 'Reasoning')),
+h('div', { className: `${prefix}-effort-seg`, role: 'group', 'aria-label': bi('思考强度', 'Thinking effort') },
+EFFORT_PILLS.map(item => h('button', {
+key: item.key,
+type: 'button',
+'data-tel-effort': item.key,
+'aria-pressed': vm.reasoningEffort === item.key,
+'data-active': vm.reasoningEffort === item.key ? '1' : '0',
+disabled: !vm.sid || Boolean(busyOp),
+onClick: () => handleEffort(item.key),
+}, bi(item.zh, item.en)))))),
+modelOptions.length > 0
+? h('div', { className: `${prefix}-ctrl-row` },
+h('label', { className: `${prefix}-model-label` },
+h(Icon, { name: 'sliders', size: 11 }),
+bi('主对话模型', 'Lead model')),
+h('select', {
+className: `${prefix}-model-select`,
+'data-tel-model-select': '1',
+'aria-label': bi('切换主对话模型', 'Switch lead model'),
+value: vm.modelRef,
+title: vm.modelRef,
+disabled: !vm.sid || Boolean(busyOp),
+onChange: handleModelChange,
+}, !vm.modelRef && h('option', { value: '', disabled: true }, bi('选择模型', 'Select model')), modelOptions.map(opt => h('option', { key: opt.ref, value: opt.ref }, duplicateLabels.has(opt.label) ? opt.ref : opt.label))))
+: null),
+
+(vm.live || vm.activeTps != null || vm.activeTtftMs != null || vm.cache.hitRate != null) && h('div', { className: `${prefix}-kpis` },
+h('div', { className: `${prefix}-kpi` },
+h('span', { className: `${prefix}-kpi-k` }, bi('速度 (tok/s)', 'Speed (tok/s)')),
+h('strong', { className: `${prefix}-kpi-v` }, fmtTelemetryTps(vm.activeTps, vm.activeTpsEstimated)),
+average && vm.avg5.tps > 0 && h('small', null, average + fmtTelemetryTps(vm.avg5.tps, vm.activeTpsEstimated))),
+h('div', { className: `${prefix}-kpi` },
+h('span', { className: `${prefix}-kpi-k` }, bi('首字延迟', 'TTFT')),
+h('strong', { className: `${prefix}-kpi-v` }, fmtTelemetryMs(vm.activeTtftMs)),
+vm.live?.waitingFirstToken ? h('small', null, bi('等待首字', 'Waiting'))
+: average && vm.avg5.ttftMs != null && h('small', null, average + fmtTelemetryMs(vm.avg5.ttftMs))),
+h('div', { className: `${prefix}-kpi` },
+h('span', { className: `${prefix}-kpi-k` }, vm.live ? bi('上轮缓存命中', 'Prev. cache hit') : bi('缓存命中率', 'Cache hit rate')),
+h('strong', { className: `${prefix}-kpi-v` }, vm.cache.hitRate !== null ? `${vm.cache.hitRate}%` : '—'),
+h('small', null, `${cacheStateLabel}${vm.cache.cacheReadTokens > 0 ? ` · ${fmtTelemetryTokens(vm.cache.cacheReadTokens)}` : ''}`))),
+
+vm.history.length >= 2 && h('div', { className: `${prefix}-spark-box` },
+h('div', { className: `${prefix}-spark-head` },
+h('span', null, bi(`最近 ${vm.history.length} 轮`, `Last ${vm.history.length} turns`)),
+h('div', { className: `${prefix}-seg-tabs`, role: 'group', 'aria-label': bi('趋势指标', 'Chart metric') },
+h('button', {
+type: 'button',
+'aria-pressed': chartMetric === 'tps',
+'data-active': chartMetric === 'tps' ? '1' : '0',
+onClick: () => setChartMetric('tps'),
+}, bi('速度', 'Speed')),
+h('button', {
+type: 'button',
+'aria-pressed': chartMetric === 'ttft',
+'data-active': chartMetric === 'ttft' ? '1' : '0',
+onClick: () => setChartMetric('ttft'),
+}, bi('首字延迟', 'Latency')))),
+hasSpark
+? h(React.Fragment, null,
+h('svg', { viewBox: '0 0 240 52', className: `${prefix}-spark-svg`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+spark.areaPath ? h('path', { d: spark.areaPath, className: `${prefix}-spark-area` }) : null,
+h('polyline', { points: spark.polyline, className: `${prefix}-spark-line` }),
+spark.last ? h('circle', { cx: spark.last.x, cy: spark.last.y, r: 2.8, className: `${prefix}-spark-dot` }) : null),
+h('div', { className: `${prefix}-spark-foot` },
+h('span', null, chartMetric === 'ttft' ? bi(`低 ${fmtTelemetryMs(spark.min)}`, `Min ${fmtTelemetryMs(spark.min)}`) : bi(`低 ${fmtTelemetryTps(spark.min)}`, `Min ${fmtTelemetryTps(spark.min)}`)),
+h('span', null, chartMetric === 'ttft' ? bi(`均 ${fmtTelemetryMs(spark.avg)}`, `Avg ${fmtTelemetryMs(spark.avg)}`) : bi(`均 ${fmtTelemetryTps(spark.avg)}`, `Avg ${fmtTelemetryTps(spark.avg)}`)),
+h('span', null, chartMetric === 'ttft' ? bi(`新 ${fmtTelemetryMs(spark.last?.value)}`, `Last ${fmtTelemetryMs(spark.last?.value)}`) : bi(`新 ${fmtTelemetryTps(spark.last?.value)}`, `Last ${fmtTelemetryTps(spark.last?.value)}`))))
+: h('div', { className: `${prefix}-spark-empty` },
+bi('暂无足够数据绘制趋势。', 'Not enough samples for this metric.'))),
+
+!onOpenLeadDrawer && leadDrawerOpen ? renderInlineLeadLive(view) : null)
 }
 // === [module: src/client/simple/stage-inspector.js] ===
 
@@ -49524,8 +51403,7 @@ function collectLeadLiveDetail(view, board = null, consoleState = null) {
 const sid = String(view?.sessionId || '')
 const sec = view?.secView || {}
 const meta = view?.chiefMeta || {}
-const liveConvs = Array.isArray(sec.liveConversations) ? sec.liveConversations : []
-const leadConv = liveConvs.find(c => c && c.kind === 'lead') || null
+const leadConv = currentLeadConversation(view)
 const live = consoleState?.live || meta.liveToolActivity || sec.liveToolActivity || null
 const rawMailbox = (Array.isArray(sec.mailbox) ? sec.mailbox : [])
 .filter(m => m && (m.fromRootId === sid || m.toRootId === sid || !m.toRootId || m.channelType === 'internal' || !m.channelType))
@@ -49597,7 +51475,10 @@ onFocusInput = null,
 onQuickPrompt = null,
 onOpenCollab = null,
 onRevealDeliver = null,
+onStopActive = null,
+onResumeStopped = null,
 }) {
+const [consultBusy, setConsultBusy] = React.useState(false)
 React.useEffect(() => {
 if (!inspector || !onClose || typeof document === 'undefined') return undefined
 const onKey = e => {
@@ -49639,10 +51520,39 @@ const liveConvs = Array.isArray(sec.liveConversations) ? sec.liveConversations :
 const advisorData = collectAdvisorDialogue(view)
 const leadData = collectLeadLiveDetail(view, board, consoleState)
 
+const handleManualAdvisorConsult = async () => {
+if (!view?.sessionId || consultBusy || !advisorData.advisorOn || advisorData.active) return
+const epoch = store.sessionEpoch
+const current = () => store.sessionId === view.sessionId && epoch === store.sessionEpoch
+if (!current()) return
+setConsultBusy(true)
+try {
+const res = await callChiefAction(view.sessionId, 'advisor_consult', {
+stage: 'before_done',
+text: bi(
+'请结合当前进展与已交付成品做一次独立复核，指出潜在问题或确认可交付。',
+'Please independently review current progress and deliverables, flag issues, or confirm readiness.',
+),
+})
+if (!current()) return
+if (!res?.ok || !res.consult?.available) {
+patch({ notice: res?.error || res?.reply || bi('顾问复核未完成，请稍后重试', 'Advisor review failed') })
+} else {
+patch({ notice: bi('顾问复核已完成', 'Advisor review completed') })
+await loadChiefView(false)
+}
+} catch (err) {
+if (current()) patch({ notice: String((err && err.message) || err || bi('顾问复核未完成，请稍后重试', 'Advisor review failed')) })
+} finally {
+setConsultBusy(false)
+}
+}
+
 const tabs = [
 { kind: 'lead', label: bi('主对话', 'Main chat'), count: leadData.mailbox.length },
 { kind: 'advisor', label: bi('顾问对话', 'Advisor'), count: advisorData.totalCount },
-{ kind: 'mode', label: bi('参谋摘要', 'Summary') },
+{ kind: 'mode', label: bi('工作摘要', 'Summary') },
+{ kind: 'telemetry', label: bi('用量与设置', 'Usage and settings') },
 ]
 if (kind === 'workers' || liveConvs.some(c => c && c.kind !== 'lead') || consoleState?.links?.agents?.length > 0) {
 tabs.push({ kind: 'workers', label: bi('子代理', 'Agents') })
@@ -49654,7 +51564,7 @@ if (kind === 'harness' || consoleState?.activeExternalRuns?.length > 0) {
 tabs.push({ kind: 'harness', label: bi('外部工具', 'Tools') })
 }
 if (kind === 'peers' || consoleState?.linkedPeersCount > 0) {
-tabs.push({ kind: 'peers', label: bi('跨窗联络', 'Peers') })
+tabs.push({ kind: 'peers', label: bi('其他会话', 'Peers') })
 }
 
 const renderLead = () => h('div', { className: 'c4-detail-body' },
@@ -49680,7 +51590,7 @@ leadData.recentAssistants.slice().reverse().map((txt, idx) =>
 h('details', { key: idx, className: 'c4-detail-fold', open: idx === 0 },
 h('summary', null,
 h(RouteBadge, { from: bi('主对话', 'Main chat'), to: bi('你', 'You') }),
-h('span', null, idx === 0 ? bi('最新进展回复', 'Latest reply') : bi('上一条回复', 'Previous reply')),
+h('span', null, idx === 0 ? bi('最新回复', 'Latest reply') : bi('上一条回复', 'Previous reply')),
 h('span', { className: 'c4-detail-muted' }, c4StagePlain(txt, '', 26))),
 h('div', { className: 'c4-detail-rich' }, renderStructuredText(txt)))))
 : (leadData.narrativeText
@@ -49691,7 +51601,7 @@ h('div', { className: 'c4-detail-rich' }, renderStructuredText(leadData.narrativ
 : h('div', { className: 'c4-detail-empty' },
 bi('主对话暂未产生新的文本回复，执行中会在工具完成后同步。', 'No main-chat reply yet — updates appear here once available.'))),
 leadData.recentTools.length > 0 && h('div', { className: 'c4-detail-section' },
-h('div', { className: 'c4-detail-section-hd' }, bi('近期动作轨迹', 'Recent tool actions')),
+h('div', { className: 'c4-detail-section-hd' }, bi('最近操作', 'Recent tool actions')),
 h('div', { className: 'c4-tool-steps' },
 leadData.recentTools.map((t, i) =>
 h('div', { key: i, className: 'c4-tool-step' },
@@ -49776,11 +51686,21 @@ h(DialogBubble, { from: rec.toLabel, to: rec.fromLabel, tone: 'reply', meta: bi(
 : (!advisorData.active && !advisorData.holds.length && !advisorData.inquiries.length &&
 h('div', { className: 'c4-detail-empty' },
 advisorData.advisorOn
-? bi('顾问已开启，暂无核查记录；主对话到关键节点会自动送审并显示在这里。', 'Advisor is on. Reviews will appear here as key milestones occur.')
+? bi('顾问已开启，暂无核查记录；新发包的成品任务会在交付前提示送审，也可随时点击下方按钮立即复核。', 'Advisor is on. Deliverable tasks prompt a pre-delivery review, or click below to review now.')
 : bi('顾问复核当前已关闭，如需把关请点击下方按钮开启。', 'Advisor review is currently off. Enable it below to review key steps.'))),
 h('div', { className: 'c4-detail-actions' },
-onOpenCollab && h('button', { type: 'button', className: 'c4-detail-btn is-primary', onClick: () => onOpenCollab('advisor') },
-h(Icon, { name: 'sliders', size: 12 }), bi('顾问开关与设置', 'Advisor settings'))))
+advisorData.advisorOn && h('button', {
+type: 'button',
+className: 'c4-detail-btn is-primary',
+'data-c4-advisor-consult': '1',
+disabled: Boolean(!view?.sessionId || consultBusy || advisorData.active),
+onClick: () => void handleManualAdvisorConsult(),
+}, h(Icon, { name: 'eye', size: 12 }), (consultBusy || advisorData.active) ? bi('顾问复核中…', 'Reviewing…') : bi('立即请顾问复核', 'Review now')),
+onOpenCollab && h('button', {
+type: 'button',
+className: 'c4-detail-btn' + (advisorData.advisorOn ? '' : ' is-primary'),
+onClick: () => onOpenCollab('advisor'),
+}, h(Icon, { name: 'sliders', size: 12 }), bi('顾问开关与设置', 'Advisor settings'))))
 
 const renderMode = () => {
 const audits = (Array.isArray(sec.auditLog) ? sec.auditLog : []).slice(0, 10)
@@ -49867,7 +51787,7 @@ task?.note && h('div', { className: 'c4-detail-rich' }, renderStructuredText(tas
 livePhase?.lastTarget && h('div', { className: 'c4-detail-code' }, livePhase.lastTarget)),
 h('div', { className: 'c4-detail-actions' },
 onSelectInspect && h('button', { type: 'button', className: 'c4-detail-btn is-primary', onClick: () => onSelectInspect({ kind: 'lead' }) },
-bi('查看主对话实况', 'Main chat live')),
+bi('查看主对话', 'Main chat live')),
 onSelectInspect && h('button', { type: 'button', className: 'c4-detail-btn', onClick: () => onSelectInspect({ kind: 'advisor' }) },
 bi('查看顾问对话', 'Advisor dialogue'))))
 }
@@ -49887,7 +51807,7 @@ h(RouteBadge, { from: bi('参谋', 'Chief'), to: humanParticipantLabel(r.label |
 h('span', { className: 'c4-detail-badge', 'data-tone': 'info' }, bi('执行中', 'Running'))),
 r.prompt && h('div', { className: 'c4-detail-rich' }, renderStructuredText(c4StagePlain(r.prompt, '', 160)))))),
 harnessMails.length > 0 && h('div', { className: 'c4-detail-section' },
-h('div', { className: 'c4-detail-section-hd' }, bi('外部工具派单与交卷消息', 'External tool messages')),
+h('div', { className: 'c4-detail-section-hd' }, bi('外部工具消息', 'External tool messages')),
 h('div', { className: 'c4-timeline' },
 harnessMails.map((m, i) => h('div', { key: m.id || i, className: 'c4-timeline-item' },
 h('span', { className: 'c4-timeline-dot', 'data-tone': 'info', 'aria-hidden': 'true' }),
@@ -49937,9 +51857,21 @@ onOpenCollab && h('button', { type: 'button', className: 'c4-detail-btn is-prima
 h(Icon, { name: 'network', size: 12 }), bi('管理跨窗协同', 'Manage sessions'))))
 }
 
+const renderTelemetry = () => h('div', { className: 'c4-detail-body' },
+h(TelemetryCockpit, {
+view,
+variant: 'simple',
+open: true,
+onClose: null,
+onOpenLeadDrawer: () => onSelectInspect && onSelectInspect({ kind: 'lead' }),
+onStopActive,
+onResumeStopped,
+}))
+
 let bodyNode = renderLead()
 if (kind === 'advisor') bodyNode = renderAdvisor()
 else if (kind === 'mode') bodyNode = renderMode()
+else if (kind === 'telemetry') bodyNode = renderTelemetry()
 else if (kind === 'workers') bodyNode = renderWorkers()
 else if (kind === 'phase') bodyNode = renderPhase()
 else if (kind === 'harness') bodyNode = renderHarness()
@@ -50123,7 +52055,7 @@ rows.push({ id, source, label, sub, signal, tone: signal ? 'active' : tone, verb
 const leadSignal = l.chief ? 'control' : (l.lead ? 'working' : '')
 const leadTone = (l.chief || l.lead || dispatch) ? 'active' : 'normal'
 add('lead', 'mode', bi('主对话', 'Main Chat'),
-dispatch ? bi('刚发起派遣','Dispatched') : l.lead ? bi('执行中','Working') : bi('待命','Ready'),
+dispatch ? bi('已分配','Assigned') : l.lead ? bi('执行中','Working') : bi('待命','Ready'),
 leadSignal, leadTone, l.lead && !l.chief ? bi('执行','Run') : bi('协调','Guide'))
 if (agents) {
 add('workers','lead',bi('子代理','Agents'),
@@ -50221,7 +52153,7 @@ const hubState = hubBusy || (snap.isAwayManaged && snap.live?.running)
 const selected = focus === 'mode' ? { label: bi('参谋','Chief'), sub: hubState, detail: snap.caption, y: cy, x: cx }
 : nodes.find(n => n.id === focus)
 const actions = {
-lead: bi('点击查看主对话实况与通信','Click for main-chat live view'),
+lead: bi('查看主对话和最近操作','Click for main-chat live view'),
 workers: bi('点击查看子代理与分工详情','Click for agent details'),
 mode: bi('点击查看参谋摘要与调度','Click for chief summary'),
 advisor: bi('点击查看顾问核查对话与设置','Click for advisor dialogue'),
@@ -50480,7 +52412,7 @@ const ringDisplay = hasExactCount
 return h('div', { className: 'c4-metrics', 'data-c4-metrics': '1', 'data-busy': snap.busy },
 h('div', { className: 'c4-metrics-ring-wrap' },
 h('svg', { viewBox: '0 0 56 56', className: 'c4-metrics-ring', 'aria-hidden': 'true' },
-h('circle', { className: 'cui-dial-ticks', cx: 28, cy: 28, r: 26, pathLength: 40, strokeDasharray: '.24 .76' }),
+h('circle', { className: 'cui-dial-ticks', fill: 'none', cx: 28, cy: 28, r: 26, pathLength: 40, strokeDasharray: '.24 .76' }),
 h('circle', { cx: 28, cy: 28, r: 22, className: 'c4-ring-bg', strokeDasharray: (!hasExactCount && !snap.busy && !snap.hasDelivered) ? '3 3' : undefined }),
 hasExactCount
 ? h('circle', {
@@ -50505,7 +52437,11 @@ h('span', { className: 'c4-stat-k' }, bi('总用时', 'Total')),
 h('strong', { className: 'c4-stat-v' }, runElapsed)),
 h('div', { className: 'c4-stat-chip' },
 h('span', { className: 'c4-stat-k' }, (!snap.deliverablesFinal && snap.fileCount > 0 && !snap.hasOutput) ? bi('阶段文件', 'Drafts') : bi('成品', 'Files')),
-h('strong', { className: 'c4-stat-v' }, String(snap.fileCount + (snap.hasOutput ? 1 : 0)))),
+(() => {
+const totalFileCount = snap.fileCount + (snap.hasOutput ? 1 : 0)
+const isWipZero = totalFileCount === 0 && Boolean(snap.busy || snap.doingTasks > 0)
+return h('strong', { className: 'c4-stat-v', 'data-wip': isWipZero ? '1' : '0' }, isWipZero ? bi('制作中', 'WIP') : String(totalFileCount))
+})()),
 ((snap.autoHarnessOn ? snap.enrolledHarnesses.length : snap.activeExternalRuns.length) + snap.linkedPeersCount > 0) && h('div', { className: 'c4-stat-chip' },
 h('span', { className: 'c4-stat-k' }, bi('协同', 'Peers')),
 h('strong', { className: 'c4-stat-v' }, String((snap.autoHarnessOn ? snap.enrolledHarnesses.length : snap.activeExternalRuns.length) + snap.linkedPeersCount)))),
@@ -50571,7 +52507,7 @@ return () => clearInterval(timer)
 }, [snap.busy, snap.timing.elapsedAnchor])
 const items = []
 if (meta.liveToolActivity?.running) {
-items.push({ id: 'live-tool', status: 'running', text: c4StageHumanLiveAction(meta.liveToolActivity), inspect: { kind: 'lead' } })
+items.push({ id: 'live-tool', status: 'running', text: c4StageHumanLiveAction(meta.liveToolActivity, onInspect ? bi('查看执行详情', 'View activity') : ''), inspect: { kind: 'lead' } })
 }
 const livePhases = Array.isArray(meta.liveToolActivity?.phases) ? meta.liveToolActivity.phases : []
 const livePhaseNames = {
@@ -50630,7 +52566,7 @@ if (!visible) return null
 
 const activeRunningItem = items.find(it => it.status === 'running') || null
 const pulseText = snap.busy
-? (activeRunningItem?.text || bi('正在理解需求并安排下一步', 'Understanding request & planning next step'))
+? (activeRunningItem?.text || bi('正在处理请求', 'Working on your request'))
 : ''
 const feedListItems = snap.busy
 ? items.filter(it => it.id !== activeRunningItem?.id && it.text !== pulseText).slice(0, 4)
@@ -50644,7 +52580,7 @@ const nudgePresets = [
 const showTicker = Boolean(snap.busy && !(embedded && !overview && progress?.statusText === pulseText))
 const tickerContent = [
 h('span', { className: 'c4-live-pulse-dot', 'aria-hidden': 'true' }),
-h('span', { key: pulseText, className: 'c4-live-pulse-text' }, pulseText),
+h('span', { className: 'c4-live-pulse-text', role: 'status' }, pulseText),
 liveAnchor > 0 && h('span', { className: 'c4-live-pulse-time' }, bi('本轮 ', 'Turn ') + c4StageFormatElapsed(Math.max(0, Math.max(tickNow, Date.now()) - liveAnchor))),
 onInspect && h(Icon, { name: 'chevron', size: 11 }),
 ]
@@ -50658,11 +52594,9 @@ showTicker && (onInspect
 ? h('button', {
 type: 'button',
 className: 'c4-live-pulse-bar is-clickable',
-role: 'status',
-'aria-live': 'polite',
 onClick: () => onInspect(activeRunningItem?.inspect || { kind: 'lead' }),
 }, ...tickerContent)
-: h('div', { className: 'c4-live-pulse-bar', role: 'status', 'aria-live': 'polite' }, ...tickerContent)),
+: h('div', { className: 'c4-live-pulse-bar' }, ...tickerContent)),
 feedListItems.length > 0 && h(compact ? 'details' : 'div', { className: 'c4-live-feed-list', 'aria-live': 'polite' },
 compact && h('summary', null, bi('最近活动 · ', 'Activity · ') + feedListItems.length),
 feedListItems.map(it => onInspect && it.inspect
@@ -50706,608 +52640,239 @@ type: 'button',
 className: 'c4-live-action-btn',
 'data-live-action': 'collab',
 onClick: () => onOpenCollab('mode'),
-}, h(Icon, { name: 'network', size: 12 }), bi('调配协同', 'Collab')),
+}, h(Icon, { name: 'network', size: 12 }), bi('协作设置', 'Collaboration')),
 canPause && onStop && h('button', {
 type: 'button',
 className: 'c4-live-action-btn is-warn',
 'data-live-action': 'pause',
 onClick: () => onStop(progress?.stopKind || 'managed'),
-}, h(Icon, { name: 'stop', size: 12 }), snap.isAwayManaged ? bi('暂停接管', 'Take over') : bi('暂停', 'Pause'))))
+}, h(Icon, { name: 'stop', size: 12 }), snap.isAwayManaged ? bi('结束托管', 'End managed mode') : bi('暂停执行', 'Pause execution'))))
 }
-// === [module: src/client/components/TelemetryCockpit.js] ===
+// === [module: src/client/simple/telemetry-pill.js] ===
 
-const EFFORT_PILLS = [
-{ key: 'low', zh: '低', en: 'Low' },
-{ key: 'medium', zh: '中', en: 'Med' },
-{ key: 'high', zh: '高', en: 'High' },
-{ key: 'xhigh', zh: '极高', en: 'Max' },
-]
+const TEL_RING_R = 6.2
+const TEL_RING_C = Number((2 * Math.PI * TEL_RING_R).toFixed(2))
 
-function fmtTelemetryTokens(n) {
-const v = Number(n)
-if (!Number.isFinite(v) || v <= 0) return '0'
-if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(v % 1_000_000 === 0 ? 0 : 1)}M`
-if (v >= 1_000) return `${(v / 1_000).toFixed(v >= 100_000 ? 0 : 1).replace(/\.0$/, '')}K`
-return String(Math.round(v))
-}
-
-function fmtTelemetryMs(ms) {
-const v = Number(ms)
-if (!Number.isFinite(v) || v < 0) return '—'
-if (v < 1000) return `${Math.round(v)}ms`
-return `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)}s`
+function TelSpeedIcon() {
+return h('svg', {
+className: 'c4-tel-ico',
+width: 13,
+height: 13,
+viewBox: '0 0 16 16',
+fill: 'none',
+stroke: 'currentColor',
+strokeWidth: 1.4,
+strokeLinecap: 'round',
+strokeLinejoin: 'round',
+'aria-hidden': 'true',
+},
+h('path', { d: 'M3 11.5a5.5 5.5 0 1 1 10 0' }),
+h('path', { d: 'M8 9.2l2.6-2.9' }))
 }
 
-function fmtTelemetryTps(tps, estimated = false) {
-const v = Number(tps)
-if (!Number.isFinite(v) || v <= 0) return '—'
-const core = v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '')
-return `${estimated ? '~' : ''}${core}`
+function TelCacheIcon() {
+return h('svg', {
+className: 'c4-tel-ico',
+width: 13,
+height: 13,
+viewBox: '0 0 16 16',
+fill: 'none',
+stroke: 'currentColor',
+strokeWidth: 1.4,
+strokeLinecap: 'round',
+strokeLinejoin: 'round',
+'aria-hidden': 'true',
+},
+h('ellipse', { cx: 8, cy: 4.2, rx: 4.8, ry: 1.9 }),
+h('path', { d: 'M3.2 4.2v3.6c0 1.05 2.15 1.9 4.8 1.9s4.8-.85 4.8-1.9V4.2' }),
+h('path', { d: 'M3.2 7.8v3.6c0 1.05 2.15 1.9 4.8 1.9s4.8-.85 4.8-1.9V7.8' }))
 }
 
-function buildSparklineGeometry(rawValues, width = 240, height = 52, pad = 4) {
-const values = (Array.isArray(rawValues) ? rawValues : [])
-.filter(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
-if (values.length === 0) {
-return { count: 0, points: [], polyline: '', areaPath: '', last: null, min: 0, max: 0, avg: 0 }
+function TelChevronIcon() {
+return h('svg', {
+className: 'c4-tel-chevron',
+width: 12,
+height: 12,
+viewBox: '0 0 16 16',
+fill: 'none',
+stroke: 'currentColor',
+strokeWidth: 1.6,
+strokeLinecap: 'round',
+strokeLinejoin: 'round',
+'aria-hidden': 'true',
+},
+h('path', { d: 'M4 6.2L8 10.2L12 6.2' }))
 }
-const min = Math.min(...values)
-const max = Math.max(...values)
-const span = Math.max(1, max - min)
-const avg = values.reduce((a, b) => a + b, 0) / values.length
-const usableW = Math.max(1, width - pad * 2)
-const usableH = Math.max(1, height - pad * 2)
-const points = values.map((val, idx) => {
-const x = values.length === 1 ? width / 2 : pad + (idx / (values.length - 1)) * usableW
-const ratio = max === min ? 0.5 : (val - min) / span
-const y = pad + (1 - ratio) * usableH
-return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), value: val }
+
+function TelContextRing({ pct, tone }) {
+const clamped = Math.max(0, Math.min(100, Number(pct) || 0))
+const filled = Number(((clamped / 100) * TEL_RING_C).toFixed(2))
+return h('svg', {
+className: 'c4-tel-ring-svg',
+width: 16,
+height: 16,
+viewBox: '0 0 16 16',
+'data-tone': tone,
+'aria-hidden': 'true',
+},
+h('circle', { className: 'c4-tel-ring-bg', cx: 8, cy: 8, r: TEL_RING_R }),
+clamped > 0
+? h('circle', {
+className: 'c4-tel-ring-fg',
+cx: 8,
+cy: 8,
+r: TEL_RING_R,
+strokeDasharray: `${filled} ${TEL_RING_C}`,
 })
-const polyline = points.map(p => `${p.x},${p.y}`).join(' ')
-const last = points[points.length - 1]
-const baseY = Number((height - pad).toFixed(1))
-const first = points[0]
-const areaPath = points.length >= 2
-? `M ${first.x},${baseY} L ${points.map(p => `${p.x},${p.y}`).join(' L ')} L ${last.x},${baseY} Z`
-: ''
-return {
-count: values.length,
-points,
-polyline,
-areaPath,
-last,
-min: Number(min.toFixed(1)),
-max: Number(max.toFixed(1)),
-avg: Number(avg.toFixed(1)),
-}
-}
-
-function deriveTelemetryViewModel(view) {
-const v = view && typeof view === 'object' ? view : {}
-const meta = v.chiefMeta && typeof v.chiefMeta === 'object' ? v.chiefMeta : {}
-const sec = v.secView && typeof v.secView === 'object' ? v.secView : {}
-const raw = meta.liveTelemetry || sec.liveTelemetry || null
-const ctxRaw = (raw && raw.context) || meta.contextUsage || sec.contextUsage || {}
-const tm = meta.tacticalModes && typeof meta.tacticalModes === 'object' ? meta.tacticalModes : {}
-
-const contextWindow = Math.max(0, Number(ctxRaw.contextWindow) || 0)
-const systemTokens = Math.max(0, Number(ctxRaw.systemTokens) || 0)
-const toolsTokens = Math.max(0, Number(ctxRaw.toolsTokens) || 0)
-const messageTokens = Math.max(0, Number(ctxRaw.messageTokens) || 0)
-const usedTokens = Math.max(0, Number(ctxRaw.usedTokens ?? ctxRaw.totalTokens) || (systemTokens + toolsTokens + messageTokens))
-const pct = contextWindow > 0 ? Math.min(100, Number(((usedTokens / contextWindow) * 100).toFixed(1))) : 0
-
-const sysPct = contextWindow > 0 ? Math.min(100, (systemTokens / contextWindow) * 100) : 0
-const toolsPct = contextWindow > 0 ? Math.min(Math.max(0, 100 - sysPct), (toolsTokens / contextWindow) * 100) : 0
-const msgPct = contextWindow > 0 ? Math.min(Math.max(0, 100 - sysPct - toolsPct), (messageTokens / contextWindow) * 100) : 0
-
-const autoCompactOn = tm.autoCompact !== false
-const smartCompactOn = autoCompactOn && tm.smartCompact !== false
-const rawWm = ctxRaw.watermark && typeof ctxRaw.watermark === 'object' ? ctxRaw.watermark : null
-const watermark = rawWm || (() => {
-if (!autoCompactOn) {
-return { policy: 'off', mode: 'off', label: '', thresholdTokens: 0, thresholdPct: 0, remainingTokens: null, exceeded: false }
-}
-if (smartCompactOn) {
-const large = contextWindow >= 500_000
-const thrTok = large ? 260_000 : (contextWindow > 0 ? Math.round(contextWindow * 0.4) : 51_200)
-const thrPct = contextWindow > 0 ? Number(((thrTok / contextWindow) * 100).toFixed(1)) : 40
-return {
-policy: 'smart',
-mode: large ? 'tokens' : 'pct',
-label: large ? '260K' : `${Math.round(thrPct)}%`,
-thresholdTokens: thrTok,
-thresholdPct: thrPct,
-remainingTokens: contextWindow > 0 ? Math.max(0, thrTok - usedTokens) : null,
-exceeded: usedTokens > 0 && thrTok > 0 && usedTokens >= thrTok,
-}
-}
-const mode = tm.compactThresholdMode === 'tokens' ? 'tokens' : 'pct'
-const thrTok = mode === 'tokens'
-? Math.max(16_000, Math.round(Number(tm.compactThresholdTokens) || 64_000))
-: (contextWindow > 0 ? Math.round((contextWindow * (Math.round(Number(tm.compactThresholdPct) || 80))) / 100) : 0)
-const thrPct = mode === 'tokens'
-? (contextWindow > 0 ? Math.min(100, Number(((thrTok / contextWindow) * 100).toFixed(1))) : 0)
-: Math.min(95, Math.max(10, Math.round(Number(tm.compactThresholdPct) || 80)))
-return {
-policy: 'threshold',
-mode,
-label: mode === 'tokens' ? fmtTelemetryTokens(thrTok) : `${Math.round(thrPct)}%`,
-thresholdTokens: thrTok,
-thresholdPct: thrPct,
-remainingTokens: contextWindow > 0 ? Math.max(0, thrTok - usedTokens) : null,
-exceeded: usedTokens > 0 && thrTok > 0 && usedTokens >= thrTok,
-}
-})()
-
-const live = raw && raw.live && raw.live.active ? raw.live : null
-const latest = raw && raw.latest && typeof raw.latest === 'object' ? raw.latest : null
-const avg5 = raw && raw.avg5 && typeof raw.avg5 === 'object' ? raw.avg5 : { count: 0, ttftMs: null, tps: null, cacheHitRate: null }
-const cache = raw && raw.cache && typeof raw.cache === 'object' ? raw.cache : { hitRate: null, cumulativeHitRate: null, cacheReadTokens: 0, inputTokens: 0, totalCacheReadTokens: 0, state: 'unknown', remainingWarmMin: null }
-const totals = raw && raw.totals && typeof raw.totals === 'object' ? raw.totals : { turnsCount: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, totalTokens: 0 }
-const history = raw && Array.isArray(raw.history) ? raw.history.slice(-20) : []
-const chiefUsage = (raw && raw.chiefUsage) || meta.llmLedgerSummary || null
-
-const activeTps = live && live.liveTps > 0 ? live.liveTps : (latest && latest.tps > 0 ? latest.tps : null)
-const activeTpsEstimated = live && live.liveTps > 0 ? Boolean(live.estimatedTps) : Boolean(latest && latest.estimatedTps)
-const activeTtftMs = live && typeof live.ttftMs === 'number' ? live.ttftMs : (latest && typeof latest.ttftMs === 'number' ? latest.ttftMs : null)
-const degraded = Boolean(raw && raw.degradedNoStreamChunks)
-
-const leadRunning = Boolean(
-(live && live.active)
-|| (meta.liveToolActivity && meta.liveToolActivity.running)
-|| (meta.liveToolActivity && meta.liveToolActivity.leadRunning),
-)
-const isStopped = Boolean(meta.stopped || meta.paceMode === 'stopped' || (meta.runtimeGuard && meta.runtimeGuard.circuitBroken))
-
-const modelRef = String(meta.followModelRef || ctxRaw.modelRef || meta.resolvedModelRef || '').trim()
-const reasoningEffort = String(ctxRaw.reasoningEffort || '').trim().toLowerCase()
-const compactPolicy = !autoCompactOn ? 'off' : (smartCompactOn ? 'smart' : 'threshold')
-const tone = watermark.exceeded || pct >= 85 ? 'warn' : (pct >= 65 ? 'mid' : 'ok')
-
-return {
-sid: String(v.sessionId || ''),
-contextWindow,
-usedTokens,
-systemTokens,
-toolsTokens,
-messageTokens,
-pct,
-sysPct,
-toolsPct,
-msgPct,
-watermark,
-compactPolicy,
-tone,
-live,
-latest,
-avg5,
-cache,
-totals,
-chiefUsage,
-history,
-activeTps,
-activeTpsEstimated,
-activeTtftMs,
-degraded,
-leadRunning,
-isStopped,
-modelRef,
-reasoningEffort,
-hasData: Boolean(contextWindow > 0 || usedTokens > 0 || history.length > 0 || live),
-}
-}
-
-function renderInlineLeadLive(view) {
-const sec = (view && view.secView) || {}
-const liveConvs = Array.isArray(sec.liveConversations) ? sec.liveConversations : []
-const lead = liveConvs.find(c => c && c.kind === 'lead') || null
-const liveAct = (view && view.chiefMeta && view.chiefMeta.liveToolActivity) || null
-const replies = lead && Array.isArray(lead.recentAssistants) && lead.recentAssistants.length > 0
-? lead.recentAssistants.slice(-2).reverse()
-: (lead && lead.lastAssistant ? [lead.lastAssistant] : [])
-const tools = lead && Array.isArray(lead.recentTools) ? lead.recentTools.slice(-5) : []
-
-return h('div', { className: 'cui-tel-drawer', 'data-tel-lead-drawer': '1' },
-h('div', { className: 'cui-tel-drawer-head' },
-h('span', null, bi('主对话实况（只读）', 'Main chat live stream (read-only)')),
-liveAct && liveAct.running && liveAct.lastTool
-? h('span', { className: 'cui-tel-badge', 'data-tone': 'info' }, liveAct.lastTool)
-: null),
-replies.length > 0
-? h('div', { className: 'cui-tel-drawer-list' },
-replies.map((txt, idx) => h('div', { key: idx, className: 'cui-tel-drawer-item' }, String(txt).slice(0, 600))))
-: h('div', { className: 'cui-tel-empty' }, bi('当前暂无主对话文本输出。', 'No main-chat text output yet.')),
-tools.length > 0
-? h('div', { className: 'cui-tel-drawer-tools' },
-tools.map((t, i) => h('span', { key: i, className: 'cui-tel-tool-chip' }, String(t))))
 : null)
 }
 
-function TelemetryCockpit({
+function buildGlobalTokenSummary(vm) {
+const parts = []
+const totals = vm.totals || {}
+const inTok = Math.max(0, Number(totals.inputTokens) || 0)
+const cacheTok = Math.max(0, Number(totals.cacheReadTokens) || 0)
+const outTok = Math.max(0, Number(totals.outputTokens) || 0)
+
+if (inTok > 0 || cacheTok > 0 || outTok > 0) {
+parts.push(bi(`输入 ${fmtTelemetryTokens(inTok)}`, `In ${fmtTelemetryTokens(inTok)}`))
+if (cacheTok > 0) parts.push(bi(`缓存 ${fmtTelemetryTokens(cacheTok)}`, `Cache ${fmtTelemetryTokens(cacheTok)}`))
+parts.push(bi(`输出 ${fmtTelemetryTokens(outTok)}`, `Out ${fmtTelemetryTokens(outTok)}`))
+} else if (totals.totalTokens > 0) {
+parts.push(bi(`总计 ${fmtTelemetryTokens(totals.totalTokens)}`, `Total ${fmtTelemetryTokens(totals.totalTokens)}`))
+}
+return parts
+}
+
+function C4TelemetryPill({
 view,
-variant = 'expert',
-open = true,
-onClose = null,
+isPage = false,
+onOpenInspector = null,
 onOpenLeadDrawer = null,
 onStopActive = null,
 onResumeStopped = null,
 }) {
-const [chartMetric, setChartMetric] = React.useState('tps')
-const [busyOp, setBusyOp] = React.useState('')
-const [leadDrawerOpen, setLeadDrawerOpen] = React.useState(false)
-
-const vm = deriveTelemetryViewModel(view)
-const isSimple = variant === 'simple'
-const prefix = isSimple ? 'c4-tel' : 'cui-tel'
-const catalogObj = (view && view.secModelsCatalog) || (view && view.secView && view.secView.models) || null
-const catalog = React.useMemo(() => {
-if (!catalogObj) return []
-if (Array.isArray(catalogObj.models) && catalogObj.models.length > 0) return catalogObj.models
-if (!Array.isArray(catalogObj.providers)) return []
-const out = []
-for (const grp of catalogObj.providers) {
-if (!grp || !Array.isArray(grp.models)) continue
-for (const m of grp.models) {
-if (!m || !m.ref) continue
-out.push({ ref: m.ref, label: m.label || m.name || m.id || m.ref, provider: grp.id || m.provider, model: m.id || m.model })
-}
-}
-return out
-}, [catalogObj])
-
-React.useEffect(() => {
-if (!open || catalog.length > 0) return
-try { void loadChiefModels(false) } catch {}
-}, [open, catalog.length])
-
-if (!open) return null
-
-const tpsValues = vm.history.map(r => (typeof r.tps === 'number' && Number.isFinite(r.tps) ? r.tps : null))
-const ttftValues = vm.history.map(r => (typeof r.ttftMs === 'number' && Number.isFinite(r.ttftMs) ? r.ttftMs : null))
-const activeSeries = chartMetric === 'ttft' ? ttftValues : tpsValues
-const spark = buildSparklineGeometry(activeSeries, 240, 52, 5)
-const hasSpark = spark.count >= 2
-
-const handleRescueCompact = async () => {
-if (!vm.sid || busyOp) return
-setBusyOp('rescue')
-try {
-const out = await callChiefAction(vm.sid, 'rescue_compact', { reason: '遥测驾驶舱一键抢救压缩' })
-if (out && out.noop) {
-patch({ notice: bi('当前对话尚无需要压缩的历史内容。', 'Nothing to compact yet.') })
-} else if (out && out.ok) {
-patch({ notice: bi('已完成现场抢救并压缩主对话上下文。', 'Context rescued and compacted.') })
-} else {
-patch({ error: (out && out.error) || bi('压缩未完成，请稍后重试。', 'Compaction failed — please retry.') })
-}
-await loadChiefView(false)
-} catch (err) {
-patch({ error: String((err && err.message) || err || bi('压缩失败', 'Compaction failed')) })
-} finally {
-setBusyOp('')
-}
-}
-
-const handleColdCompact = async () => {
-if (!vm.sid || busyOp) return
-setBusyOp('cold')
-try {
-await runColdCompactApi({ force: false, trigger: 'telemetry-cockpit' })
-await loadChiefView(false)
-} finally {
-setBusyOp('')
-}
-}
-
-const handlePolicy = async (policy) => {
-if (busyOp) return
-setBusyOp('policy')
-try {
-await updateSecConfig({
-tacticalModes: policy === 'smart'
-? { autoCompact: true, smartCompact: true }
-: { autoCompact: true, smartCompact: false },
-})
-} finally {
-setBusyOp('')
-}
-}
-
-const handleModelChange = async (e) => {
-const nextRef = String((e && e.target && e.target.value) || '').trim()
-if (!nextRef || !vm.sid || nextRef === vm.modelRef) return
-setBusyOp('model')
-try {
-await updateSecConfig({ directSwitchMainModel: { modelRef: nextRef } })
-} finally {
-setBusyOp('')
-}
-}
-
-const handleEffort = async (effort) => {
-if (!vm.sid || busyOp) return
-setBusyOp('effort')
-try {
-await updateSecConfig({ directSetAgentEffort: { target: 'lead', effort } })
-} finally {
-setBusyOp('')
-}
-}
-
-const handlePauseOrResume = async () => {
-if (!vm.sid || busyOp) return
-setBusyOp('run')
-try {
-if (vm.leadRunning) {
-const res = await callChiefAction(vm.sid, 'interrupt_lead')
-if (res && res.ok !== false) {
-patch({ notice: bi('已发送暂停指令至主对话。', 'Pause signal sent to main chat.') })
-} else {
-patch({ error: (res && res.error) || bi('暂停主对话失败，请稍后重试。', 'Failed to pause main chat.') })
-}
-const meta = (view && view.chiefMeta) || {}
-const isManaged = Boolean(meta.runMode === 'managed' || (meta.tacticalModes && meta.tacticalModes.intervention))
-if (isManaged && typeof onStopActive === 'function') onStopActive()
-await loadChiefView(false)
-} else if (typeof onResumeStopped === 'function' && vm.isStopped) {
-await onResumeStopped()
-} else {
-await updateSecConfig({ stopped: !vm.isStopped })
-}
-} catch (err) {
-patch({ error: String((err && err.message) || err || bi('操作未完成', 'Action failed')) })
-} finally {
-setBusyOp('')
-}
-}
-
-const handleLeadDrawer = () => {
-if (typeof onOpenLeadDrawer === 'function') onOpenLeadDrawer()
-else setLeadDrawerOpen(v => !v)
-}
-
-const wmPctClamped = vm.watermark.thresholdPct > 0
-? Math.max(2, Math.min(98, vm.watermark.thresholdPct))
-: 0
-const cacheStateLabel = vm.cache.state === 'warm'
-? (vm.cache.remainingWarmMin !== null
-? bi(`热 · 余 ${vm.cache.remainingWarmMin}m`, `Warm · ${vm.cache.remainingWarmMin}m`)
-: bi('热缓存', 'Warm'))
-: (vm.cache.state === 'cold' ? bi('已转冷', 'Cold') : bi('未采样', 'Pending'))
-
-const remainingText = vm.watermark.policy === 'off'
-? bi('自动压缩已关闭', 'Auto-compact off')
-: (vm.watermark.exceeded
-? bi('已触达压缩水位', 'At watermark')
-: (typeof vm.watermark.remainingTokens === 'number'
-? bi(`距压缩余 ${fmtTelemetryTokens(vm.watermark.remainingTokens)}`, `${fmtTelemetryTokens(vm.watermark.remainingTokens)} left`)
-: bi(`水位 ${vm.watermark.label}`, `Mark ${vm.watermark.label}`)))
-
-const modelOptions = catalog.map(item => ({
-ref: String(item.ref || (item.provider && item.model ? `${item.provider}/${item.model}` : '')).trim(),
-label: String(item.label || item.name || item.ref || '').trim(),
-})).filter(it => it.ref)
-if (vm.modelRef && !modelOptions.some(o => o.ref === vm.modelRef)) {
-modelOptions.unshift({ ref: vm.modelRef, label: vm.modelRef })
-}
-
-return h('section', {
-className: `${prefix}-cockpit`,
-'data-telemetry-cockpit': variant,
-'data-tone': vm.tone,
-'aria-label': bi('上下文与速率遥测驾驶舱', 'Context and token-rate telemetry cockpit'),
-},
-h('div', { className: `${prefix}-head` },
-h('div', { className: `${prefix}-title` },
-h(Icon, { name: 'heartPulse', size: 13 }),
-h('span', null, bi('遥测驾驶舱', 'Telemetry Cockpit')),
-vm.live
-? h('span', { className: `${prefix}-live-tag` },
-vm.live.waitingFirstToken ? bi('等待首字…', 'Waiting TTFT…') : bi('生成中', 'Streaming'))
-: null),
-onClose
-? h('button', {
-type: 'button',
-className: `${prefix}-close`,
-'aria-label': bi('收起遥测驾驶舱', 'Collapse telemetry cockpit'),
-onClick: onClose,
-}, h(Icon, { name: 'x', size: 12 }))
-: null),
-
-h('div', { className: `${prefix}-ctx` },
-h('div', { className: `${prefix}-ctx-top` },
-h('span', { className: `${prefix}-ctx-val` },
-vm.contextWindow > 0
-? `${fmtTelemetryTokens(vm.usedTokens)} / ${fmtTelemetryTokens(vm.contextWindow)} (${Math.round(vm.pct)}%)`
-: bi('上下文窗口待采集', 'Context window pending')),
-h('span', { className: `${prefix}-ctx-rem`, 'data-exceeded': vm.watermark.exceeded ? '1' : '0' }, remainingText)),
-h('div', { className: `${prefix}-ctx-track`, role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(vm.pct) },
-vm.sysPct > 0 ? h('span', { className: `${prefix}-seg-sys`, style: { width: `${vm.sysPct.toFixed(2)}%` }, title: bi(`系统提示 ${fmtTelemetryTokens(vm.systemTokens)}`, `System ${fmtTelemetryTokens(vm.systemTokens)}`) }) : null,
-vm.toolsPct > 0 ? h('span', { className: `${prefix}-seg-tools`, style: { width: `${vm.toolsPct.toFixed(2)}%` }, title: bi(`工具定义 ${fmtTelemetryTokens(vm.toolsTokens)}`, `Tools ${fmtTelemetryTokens(vm.toolsTokens)}`) }) : null,
-vm.msgPct > 0 ? h('span', { className: `${prefix}-seg-msg`, style: { width: `${vm.msgPct.toFixed(2)}%` }, title: bi(`对话历史 ${fmtTelemetryTokens(vm.messageTokens)}`, `Messages ${fmtTelemetryTokens(vm.messageTokens)}`) }) : null,
-wmPctClamped > 0
-? h('span', {
-className: `${prefix}-watermark`,
-'data-telemetry-watermark': vm.watermark.policy,
-style: { left: `${wmPctClamped}%` },
-title: bi(`自动压缩水位 ${vm.watermark.label}`, `Compaction watermark ${vm.watermark.label}`),
-})
-: null),
-h('div', { className: `${prefix}-ctx-legend` },
-h('span', null, h('i', { className: `${prefix}-dot is-sys` }), bi(`系统 ${fmtTelemetryTokens(vm.systemTokens)}`, `Sys ${fmtTelemetryTokens(vm.systemTokens)}`)),
-h('span', null, h('i', { className: `${prefix}-dot is-tools` }), bi(`工具 ${fmtTelemetryTokens(vm.toolsTokens)}`, `Tools ${fmtTelemetryTokens(vm.toolsTokens)}`)),
-h('span', null, h('i', { className: `${prefix}-dot is-msg` }), bi(`对话 ${fmtTelemetryTokens(vm.messageTokens)}`, `Msgs ${fmtTelemetryTokens(vm.messageTokens)}`)))),
-
-h('div', { className: `${prefix}-kpis` },
-h('div', { className: `${prefix}-kpi` },
-h('span', { className: `${prefix}-kpi-k` }, bi('速率 TPS', 'Rate TPS')),
-h('strong', { className: `${prefix}-kpi-v` }, fmtTelemetryTps(vm.activeTps, vm.activeTpsEstimated)),
-h('small', null,
-vm.activeTpsEstimated && vm.activeTps
-? bi('估算 · 5轮 ', 'Est · 5t ') + fmtTelemetryTps(vm.avg5.tps, true)
-: bi('近5轮 ', '5t avg ') + fmtTelemetryTps(vm.avg5.tps))),
-h('div', { className: `${prefix}-kpi` },
-h('span', { className: `${prefix}-kpi-k` }, bi('首字 TTFT', 'TTFT')),
-h('strong', { className: `${prefix}-kpi-v` }, fmtTelemetryMs(vm.activeTtftMs)),
-h('small', null,
-vm.degraded
-? bi('无分片整轮估算', 'No chunk stream')
-: bi('近5轮 ', '5t avg ') + fmtTelemetryMs(vm.avg5.ttftMs))),
-h('div', { className: `${prefix}-kpi` },
-h('span', { className: `${prefix}-kpi-k` }, bi('KV 缓存', 'KV Cache')),
-h('strong', { className: `${prefix}-kpi-v` }, vm.cache.hitRate !== null ? `${vm.cache.hitRate}%` : '—'),
-h('small', null, `${cacheStateLabel}${vm.cache.cacheReadTokens > 0 ? ` · ${fmtTelemetryTokens(vm.cache.cacheReadTokens)}` : ''}`)),
-h('div', { className: `${prefix}-kpi` },
-h('span', { className: `${prefix}-kpi-k` }, bi('本局消耗', 'Session')),
-h('strong', { className: `${prefix}-kpi-v` }, fmtTelemetryTokens(vm.totals.totalTokens || vm.usedTokens)),
-h('small', null,
-vm.chiefUsage && Number(vm.chiefUsage.totalCalls) > 0
-? bi(`参谋 ${vm.chiefUsage.totalCalls}次`, `Chief ${vm.chiefUsage.totalCalls}x`)
-: bi(`入${fmtTelemetryTokens(vm.totals.inputTokens)} 出${fmtTelemetryTokens(vm.totals.outputTokens)}`, `In ${fmtTelemetryTokens(vm.totals.inputTokens)} Out ${fmtTelemetryTokens(vm.totals.outputTokens)}`)))),
-
-h('div', { className: `${prefix}-spark-box` },
-h('div', { className: `${prefix}-spark-head` },
-h('span', null, bi(`近 ${vm.history.length}/20 轮趋势`, `Last ${vm.history.length}/20 turns`)),
-h('div', { className: `${prefix}-seg-tabs`, role: 'group', 'aria-label': bi('趋势指标', 'Chart metric') },
-h('button', {
-type: 'button',
-'aria-pressed': chartMetric === 'tps',
-'data-active': chartMetric === 'tps' ? '1' : '0',
-onClick: () => setChartMetric('tps'),
-}, 'TPS'),
-h('button', {
-type: 'button',
-'aria-pressed': chartMetric === 'ttft',
-'data-active': chartMetric === 'ttft' ? '1' : '0',
-onClick: () => setChartMetric('ttft'),
-}, 'TTFT'))),
-hasSpark
-? h(React.Fragment, null,
-h('svg', { viewBox: '0 0 240 52', className: `${prefix}-spark-svg`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
-spark.areaPath ? h('path', { d: spark.areaPath, className: `${prefix}-spark-area` }) : null,
-h('polyline', { points: spark.polyline, className: `${prefix}-spark-line` }),
-spark.last ? h('circle', { cx: spark.last.x, cy: spark.last.y, r: 2.8, className: `${prefix}-spark-dot` }) : null),
-h('div', { className: `${prefix}-spark-foot` },
-h('span', null, chartMetric === 'ttft' ? bi(`低 ${fmtTelemetryMs(spark.min)}`, `Min ${fmtTelemetryMs(spark.min)}`) : bi(`低 ${fmtTelemetryTps(spark.min)}`, `Min ${fmtTelemetryTps(spark.min)}`)),
-h('span', null, chartMetric === 'ttft' ? bi(`均 ${fmtTelemetryMs(spark.avg)}`, `Avg ${fmtTelemetryMs(spark.avg)}`) : bi(`均 ${fmtTelemetryTps(spark.avg)}`, `Avg ${fmtTelemetryTps(spark.avg)}`)),
-h('span', null, chartMetric === 'ttft' ? bi(`新 ${fmtTelemetryMs(spark.last?.value)}`, `Last ${fmtTelemetryMs(spark.last?.value)}`) : bi(`新 ${fmtTelemetryTps(spark.last?.value)}`, `Last ${fmtTelemetryTps(spark.last?.value)}`))))
-: h('div', { className: `${prefix}-spark-empty` },
-bi('至少完成 2 轮对话后展示趋势曲线（纯内存保留近 20 轮）。', 'Trend chart appears after 2 turns (kept in memory for 20 turns).'))),
-
-h('div', { className: `${prefix}-controls`, 'data-telemetry-controls': '1' },
-h('div', { className: `${prefix}-ctrl-row` },
-h('button', {
-type: 'button',
-className: `${prefix}-btn is-primary`,
-'data-tel-action': 'rescue-compact',
-disabled: !vm.sid || Boolean(busyOp),
-onClick: handleRescueCompact,
-}, h(Icon, { name: 'layers', size: 12 }), busyOp === 'rescue' ? bi('压缩中…', 'Compacting…') : bi('立即抢救压缩', 'Rescue Compact')),
-h('button', {
-type: 'button',
-className: `${prefix}-btn`,
-'data-tel-action': 'cold-compact',
-disabled: !vm.sid || Boolean(busyOp),
-onClick: handleColdCompact,
-}, h(Icon, { name: 'clock', size: 12 }), bi('隔夜冷压', 'Cold Compact')),
-h('button', {
-type: 'button',
-className: `${prefix}-btn`,
-'data-tel-action': 'lead-drawer',
-onClick: handleLeadDrawer,
-}, h(Icon, { name: 'eye', size: 12 }), bi('主对话实况', 'Live Stream')),
-h('button', {
-type: 'button',
-className: `${prefix}-btn` + (vm.leadRunning ? ' is-warn' : ''),
-'data-tel-action': 'pause-resume',
-disabled: !vm.sid || Boolean(busyOp),
-onClick: handlePauseOrResume,
-},
-h(Icon, { name: vm.leadRunning ? 'pause' : (vm.isStopped ? 'play' : 'stop'), size: 12 }),
-vm.leadRunning ? bi('暂停主对话', 'Pause') : (vm.isStopped ? bi('立即续跑', 'Resume') : bi('暂停托管', 'Hold')))),
-h('div', { className: `${prefix}-ctrl-row` },
-h('div', { className: `${prefix}-policy-seg`, role: 'group', 'aria-label': bi('压缩策略', 'Compaction policy') },
-h('button', {
-type: 'button',
-'data-tel-policy': 'smart',
-'aria-pressed': vm.compactPolicy === 'smart',
-'data-active': vm.compactPolicy === 'smart' ? '1' : '0',
-disabled: Boolean(busyOp),
-onClick: () => handlePolicy('smart'),
-}, bi('✦ 智选', '✦ Smart')),
-h('button', {
-type: 'button',
-'data-tel-policy': 'threshold',
-'aria-pressed': vm.compactPolicy === 'threshold',
-'data-active': vm.compactPolicy === 'threshold' ? '1' : '0',
-disabled: Boolean(busyOp),
-onClick: () => handlePolicy('threshold'),
-}, bi('定额', 'Quota'))),
-h('div', { className: `${prefix}-effort-seg`, role: 'group', 'aria-label': bi('思考强度', 'Thinking effort') },
-EFFORT_PILLS.map(item => h('button', {
-key: item.key,
-type: 'button',
-'data-tel-effort': item.key,
-'aria-pressed': vm.reasoningEffort === item.key,
-'data-active': vm.reasoningEffort === item.key ? '1' : '0',
-disabled: !vm.sid || Boolean(busyOp),
-onClick: () => handleEffort(item.key),
-}, bi(item.zh, item.en))))),
-modelOptions.length > 0
-? h('div', { className: `${prefix}-ctrl-row` },
-h('label', { className: `${prefix}-model-label` },
-h(Icon, { name: 'sliders', size: 11 }),
-bi('主对话模型', 'Lead model')),
-h('select', {
-className: `${prefix}-model-select`,
-'data-tel-model-select': '1',
-'aria-label': bi('切换主对话模型', 'Switch lead model'),
-value: vm.modelRef || modelOptions[0].ref,
-disabled: !vm.sid || Boolean(busyOp),
-onChange: handleModelChange,
-}, modelOptions.map(opt => h('option', { key: opt.ref, value: opt.ref }, opt.label))))
-: null),
-
-!onOpenLeadDrawer && leadDrawerOpen ? renderInlineLeadLive(view) : null)
-}
-// === [module: src/client/simple/telemetry-pill.js] ===
-
-function C4TelemetryPill({ view, onOpenLeadDrawer = null, onStopActive = null, onResumeStopped = null }) {
 const [expanded, setExpanded] = React.useState(false)
+const toggleRef = React.useRef(null)
+const closePanel = () => {
+setExpanded(false)
+toggleRef.current?.focus()
+}
 const vm = deriveTelemetryViewModel(view)
+
 if (!vm.sid) return null
 
-const pctText = vm.contextWindow > 0 ? `${Math.round(vm.pct)}%` : '—'
-const tpsText = vm.activeTps ? `${fmtTelemetryTps(vm.activeTps, vm.activeTpsEstimated)} t/s` : bi('待测速', 'TPS —')
-const ttftText = vm.activeTtftMs !== null ? fmtTelemetryMs(vm.activeTtftMs) : 'TTFT —'
+const pendingContext = vm.afterCompaction && !vm.usedTokens
+const pctNum = !pendingContext && vm.contextWindow > 0 ? Math.round(vm.pct) : null
+const pctText = pctNum !== null ? (vm.afterCompaction ? '≈' : '') + `${pctNum}%` : '—'
+const ctxBrief = !pendingContext && vm.contextWindow > 0
+? `${fmtTelemetryTokens(vm.usedTokens)} / ${fmtTelemetryTokens(vm.contextWindow)}`
+: ''
 
-return h('div', { className: 'c4-tel-wrap', 'data-c4-telemetry': '1', 'data-open': expanded ? '1' : '0' },
+const wm = vm.watermark || {}
+const wmPct = wm.policy && wm.policy !== 'off' && Number(wm.thresholdPct) > 0
+? Math.max(2, Math.min(98, Number(wm.thresholdPct)))
+: 0
+
+const tpsText = vm.activeTps
+? `${fmtTelemetryTps(vm.activeTps, vm.activeTpsEstimated)} tok/s`
+: vm.live?.waitingFirstToken ? bi('等待首字', 'Waiting') : ''
+
+const hitVal = vm.cache && vm.cache.hitRate !== null
+? vm.cache.hitRate
+: (vm.cache && vm.cache.cumulativeHitRate !== null ? vm.cache.cumulativeHitRate : null)
+const cacheText = hitVal !== null
+? bi(`缓存 ${Math.round(hitVal)}%`, `Cache ${Math.round(hitVal)}%`)
+: bi('缓存 —', 'Cache —')
+const isWarmCache = Boolean(vm.cache && vm.cache.state === 'warm')
+
+const totals = vm.totals || {}
+const costCny = totals.costCny + totals.estimatedCny
+const planCostCny = Number(totals.planCostCny) || 0
+const hasCost = costCny > 0 || planCostCny > 0
+const costMain = costCny > 0
+? (totals.estimatedCny ? '≈' : '') + '¥' + fmtTelemetryCost(costCny)
+: (planCostCny > 0 ? `Plan ¥${fmtTelemetryCost(planCostCny)}` : '')
+const costSub = (costCny > 0 && planCostCny > 0) ? `Plan ¥${fmtTelemetryCost(planCostCny)}` : ''
+
+const summaryParts = buildGlobalTokenSummary(vm)
+const summaryText = summaryParts.join(' · ')
+
+const tipParts = [expanded ? bi('收起用量与设置', 'Collapse usage and settings') : bi('查看用量与设置', 'Usage and settings')]
+if (vm.modelRef) tipParts.push(vm.modelRef)
+if (ctxBrief) tipParts.push(bi(`上下文 ${ctxBrief}`, `Context ${ctxBrief}`))
+if (costCny > 0) tipParts.push((totals.estimatedCny ? bi('预估 ', 'Est. ') : 'API ') + costMain)
+if (planCostCny > 0) tipParts.push(bi(`Plan 等值 ¥${fmtTelemetryCost(planCostCny)}`, `Plan eq ¥${fmtTelemetryCost(planCostCny)}`))
+if (vm.activeTtftMs !== null) tipParts.push(bi(`首字延迟 ${fmtTelemetryMs(vm.activeTtftMs)}`, `Latency ${fmtTelemetryMs(vm.activeTtftMs)}`))
+if (vm.afterCompaction) tipParts.push(bi('压缩后按分项估算，待下次请求校准', 'Post-compaction estimate pending next request'))
+else if (wm.policy && wm.policy !== 'off' && typeof wm.remainingTokens === 'number' && !wm.exceeded) {
+tipParts.push(bi(`距阈值 ${fmtTelemetryTokens(wm.remainingTokens)}`, `${fmtTelemetryTokens(wm.remainingTokens)} to mark`))
+}
+const tooltip = tipParts.join(' · ')
+
+const handleOpenDetails = () => {
+setExpanded(false)
+if (typeof onOpenInspector === 'function') onOpenInspector('lead')
+else if (typeof onOpenLeadDrawer === 'function') onOpenLeadDrawer()
+}
+
+return h('div', {
+className: 'c4-tel-wrap',
+'data-c4-telemetry': '1',
+'data-variant': isPage ? 'inline' : 'compact',
+'data-open': expanded ? '1' : '0',
+onKeyDown: event => {
+if (!expanded || event.key !== 'Escape' || event.defaultPrevented || event.target?.tagName === 'SELECT') return
+event.stopPropagation()
+closePanel()
+},
+},
 h('button', {
 type: 'button',
-className: 'c4-tel-pill',
+className: 'c4-tel-bar',
+ref: toggleRef,
+'data-c4-tel-toggle': '1',
 'data-tone': vm.tone,
 'aria-expanded': expanded,
+'data-billed': hasCost ? '1' : '0',
+'aria-label': tooltip,
+title: tooltip,
 onClick: () => setExpanded(v => !v),
 },
-h('span', { className: 'c4-tel-mini-bar', 'aria-hidden': 'true' },
-vm.sysPct > 0 ? h('i', { className: 'is-sys', style: { width: `${vm.sysPct.toFixed(1)}%` } }) : null,
-vm.toolsPct > 0 ? h('i', { className: 'is-tools', style: { width: `${vm.toolsPct.toFixed(1)}%` } }) : null,
-vm.msgPct > 0 ? h('i', { className: 'is-msg', style: { width: `${vm.msgPct.toFixed(1)}%` } }) : null),
-h('span', { className: 'c4-tel-pill-num' }, pctText),
-h('span', { className: 'c4-tel-pill-sep', 'aria-hidden': 'true' }, '·'),
-h('span', { className: 'c4-tel-pill-num' }, tpsText),
-h('span', { className: 'c4-tel-pill-sep', 'aria-hidden': 'true' }, '·'),
-h('span', { className: 'c4-tel-pill-num' }, ttftText),
-h('span', { className: 'c4-tel-pill-caret', 'aria-hidden': 'true' },
-h(Icon, { name: 'chevron', size: 11 }))),
+h('span', { className: 'c4-tel-group is-ctx' },
+h(TelContextRing, { pct: pctNum || 0, tone: vm.tone }),
+h('span', { className: 'c4-tel-pct' }, pctText),
+h('span', { className: 'c4-tel-mini-track', 'aria-hidden': 'true' },
+vm.sysPct > 0 ? h('span', { className: 'c4-tel-seg-sys', style: { width: `${vm.sysPct.toFixed(1)}%` } }) : null,
+vm.toolsPct > 0 ? h('span', { className: 'c4-tel-seg-tools', style: { width: `${vm.toolsPct.toFixed(1)}%` } }) : null,
+vm.msgPct > 0 ? h('span', { className: 'c4-tel-seg-msg', style: { width: `${vm.msgPct.toFixed(1)}%` } }) : null,
+vm.otherPct > 0.2 ? h('span', { className: 'c4-tel-seg-other', style: { width: `${vm.otherPct.toFixed(1)}%` } }) : null,
+wmPct > 0 ? h('span', { className: 'c4-tel-mini-wm', style: { left: `${wmPct}%` } }) : null),
+ctxBrief ? h('span', { className: 'c4-tel-ctx-brief' }, ctxBrief) : null),
+(tpsText || hitVal !== null) && h('span', { className: 'c4-tel-sep', 'aria-hidden': 'true' }),
+tpsText && h('span', { className: 'c4-tel-metric' },
+h(TelSpeedIcon, null),
+h('span', { className: 'c4-tel-val' }, tpsText)),
+hitVal !== null && h('span', { className: 'c4-tel-metric is-cache', title: vm.live ? bi('上轮缓存命中率', 'Previous turn cache hit rate') : undefined },
+h(TelCacheIcon, null),
+h('span', { className: 'c4-tel-val' }, cacheText),
+isWarmCache ? h('span', { className: 'c4-tel-warm-dot', 'aria-hidden': 'true' }) : null),
+hasCost
+? h('span', { className: 'c4-tel-cost-chip', 'data-c4-tel-cost': '1' },
+h('strong', null, costMain),
+costSub ? h('span', { className: 'c4-tel-cost-sub' }, costSub) : null)
+: null,
+summaryText ? h('span', { className: 'c4-tel-summary' }, summaryText) : null,
+h('span', { className: 'c4-tel-caret' },
+h('span', { className: 'c4-tel-caret-text' }, expanded ? bi('收起', 'Hide') : (hasCost ? bi('费用与设置', 'Cost & settings') : bi('用量与设置', 'Usage & settings'))),
+h(TelChevronIcon, null))),
 expanded
 ? h(TelemetryCockpit, {
 view,
 variant: 'simple',
 open: true,
-onClose: () => setExpanded(false),
-onOpenLeadDrawer,
+onClose: closePanel,
+onOpenLeadDrawer: (onOpenInspector || onOpenLeadDrawer) ? handleOpenDetails : null,
 onStopActive,
 onResumeStopped,
 })
@@ -51324,6 +52889,7 @@ const sid = view?.sessionId || ''
 const meta = view?.chiefMeta || {}
 const enabled = meta.sessionEnabled !== false
 const isAway = Boolean(sid && c4CollabIsAwayManaged(view))
+const isManualOff = Boolean(sid && !isAway && meta.runMode === 'off')
 const [busy, setBusy] = React.useState(false)
 
 const pickCollab = async () => {
@@ -51336,7 +52902,9 @@ const ensured = await ensureSimpleSession()
 if (!ensured || !ensured.ok) return
 }
 if (isAway && onStopManaged) {
-await Promise.resolve(onStopManaged())
+const epoch = store.sessionEpoch
+const result = await onStopManaged()
+if (result === null || result?.ok === false || sid !== store.sessionId || epoch !== store.sessionEpoch) return
 }
 await applyScenarioPreset('collab')
 } finally {
@@ -51396,6 +52964,7 @@ role: 'radiogroup',
 'aria-label': bi('协作模式', 'Autonomy mode'),
 'data-c4-autonomy-switch': '1',
 'data-away': isAway ? '1' : '0',
+'data-manual': isManualOff ? '1' : '0',
 },
 h('button', {
 type: 'button',
@@ -51404,7 +52973,9 @@ role: 'radio',
 'data-autonomy': 'collab',
 className: 'c4-autonomy-btn',
 disabled: !enabled || busy,
-title: bi('人机协作：关键写操作与派单先请你确认', 'Human-in-the-loop: confirms key actions'),
+title: isManualOff
+? bi('当前为手动响应模式（自动巡检已关闭）；点击可切回标准人机协作', 'Manual response mode (auto-patrol off); click to switch to standard Collab')
+: bi('人机协作：关键写操作与派单先请你确认', 'Human-in-the-loop: confirms key actions'),
 onClick: () => void pickCollab(),
 }, busy && isAway ? bi('切换中…', 'Switching…') : bi('人机协作', 'Collab')),
 h('button', {
@@ -51420,19 +52991,21 @@ onClick: () => void pickAway(),
 
 if (compact) return group
 
-return h('div', { className: 'c4-autonomy-block', 'data-away': isAway ? '1' : '0' },
+return h('div', { className: 'c4-autonomy-block', 'data-away': isAway ? '1' : '0', 'data-manual': isManualOff ? '1' : '0' },
 group,
 h('div', { className: 'c4-autonomy-desc' },
 isAway
 ? bi('当前自动推进中，关键动作无需逐项弹窗确认；安全红线、预算上限与空闲休眠仍生效。', 'Auto-running without step prompts; safety rules, budget cap, and idle sleep remain active.')
-: bi('默认档位：参谋拆解并推进，涉及写文件或对外派单时会先请你确认。', 'Default mode: Chief handles work and asks before file writes or external dispatches.')),
+: (isManualOff
+? bi('当前处于手动响应模式（仅在你发话时配合，不做自动巡检）；点击「人机协作」可启用自动巡检协作。', 'Manual mode (responds only when prompted, auto-patrol off); click Collab to enable auto-patrol.')
+: bi('默认档位：参谋拆解并推进，涉及写文件或对外派单时会先请你确认。', 'Default mode: Chief handles work and asks before file writes or external dispatches.'))),
 isAway && h('button', {
 type: 'button',
 className: 'c4-collab-mini-btn',
 'data-c4-stop-away': '1',
 disabled: busy,
 onClick: () => void pickCollab(),
-}, bi('暂停并切回协作', 'Pause & return to Collab')))
+}, bi('结束托管并切回协作', 'End managed mode and return to Collab')))
 }
 
 function c4CollabStateSummary(view) {
@@ -51890,7 +53463,9 @@ const webkitBackdrop = cs && typeof cs.getPropertyValue === 'function' ? cs.getP
 const hasBackdrop = Boolean(cs && ((cs.backdropFilter && cs.backdropFilter !== 'none') || (webkitBackdrop && webkitBackdrop !== 'none')))
 const hasFilter = Boolean(cs && cs.filter && cs.filter !== 'none')
 const hasPerspective = Boolean(cs && cs.perspective && cs.perspective !== 'none')
-if (hasTransform || hasBackdrop || hasFilter || hasPerspective) {
+const hasContain = Boolean(cs && cs.contain && /(?:layout|paint|strict|content)/i.test(cs.contain))
+const hasWillChange = Boolean(cs && cs.willChange && /(?:transform|filter|backdrop-filter|perspective|contain)/i.test(cs.willChange))
+if (hasTransform || hasBackdrop || hasFilter || hasPerspective || hasContain || hasWillChange) {
 const rect = typeof cur.getBoundingClientRect === 'function' ? cur.getBoundingClientRect() : null
 if (rect && rect.width > 0 && rect.height > 0) return rect
 }
@@ -51899,16 +53474,33 @@ cur = cur.parentElement
 return null
 }
 
+function canUseTopLayerPopover(el) {
+return Boolean(el && typeof el.showPopover === 'function')
+}
+
 function C4DeliveredFilesCard({ view, files, showActions = false, isFinal = true }) {
 const [busyPath, setBusyPath] = React.useState('')
+const [curateBusy, setCurateBusy] = React.useState(false)
 const [errMsg, setErrMsg] = React.useState('')
 const [okMsg, setOkMsg] = React.useState('')
 const [openMenuPath, setOpenMenuPath] = React.useState('')
 const [openMenuPos, setOpenMenuPos] = React.useState(null)
 const [appsByPath, setAppsByPath] = React.useState({})
 const cardRef = React.useRef(null)
+const menuRef = React.useRef(null)
+const triggerBtnRef = React.useRef(null)
 
 const list = Array.isArray(files) ? files.filter(f => f && f.relPath && f.name) : []
+const openFile = openMenuPath ? list.find(f => f.relPath === openMenuPath) || null : null
+const appsKey = fileRel => `${view?.sessionId || ''}:${fileRel}`
+const openAppList = openFile && Array.isArray(appsByPath[appsKey(openFile.relPath)]) && appsByPath[appsKey(openFile.relPath)].length
+? appsByPath[appsKey(openFile.relPath)]
+: [c4DefaultAppOption()]
+
+const summaryPaths = view?.secView?.librarySummary?.curatedFilePaths
+?? view?.chiefMeta?.librarySummary?.curatedFilePaths
+?? []
+const curatedSet = new Set(Array.isArray(summaryPaths) ? summaryPaths : [])
 
 React.useEffect(() => {
 if (!okMsg) return undefined
@@ -51917,21 +53509,53 @@ return () => clearTimeout(timer)
 }, [okMsg])
 
 React.useLayoutEffect(() => {
-if (!openMenuPath) return
-const menu = cardRef.current?.querySelector('.c4-deliver-menu')
-menu?.querySelector('button')?.focus({ preventScroll: true })
-}, [openMenuPath])
+if (!openMenuPath) return undefined
+const menuEl = menuRef.current || cardRef.current?.querySelector('.c4-deliver-menu')
+if (!menuEl) return undefined
+const usingTopLayer = canUseTopLayerPopover(menuEl)
+if (usingTopLayer) {
+try {
+if (!menuEl.matches || !menuEl.matches(':popover-open')) menuEl.showPopover()
+} catch {}
+}
+const triggerEl = triggerBtnRef.current || cardRef.current?.querySelector('.c4-deliver-caret-btn[aria-expanded="true"]')
+if (triggerEl && typeof triggerEl.getBoundingClientRect === 'function') {
+const rect = triggerEl.getBoundingClientRect()
+const containerRect = usingTopLayer ? null : findFixedContainingRect(triggerEl)
+const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+const vh = typeof window !== 'undefined' ? window.innerHeight : 720
+const realHeight = Math.max(160, Math.min(360, Number(menuEl.scrollHeight) || 320))
+const nextPos = computeDeliverMenuPosition(rect, containerRect, { width: vw, height: vh }, realHeight)
+setOpenMenuPos(prev => {
+if (prev && prev.top === nextPos.top && prev.bottom === nextPos.bottom && prev.right === nextPos.right && prev.maxHeight === nextPos.maxHeight) {
+return prev
+}
+return nextPos
+})
+}
+menuEl.querySelector?.('button')?.focus({ preventScroll: true })
+return () => {
+if (usingTopLayer) {
+try {
+if (typeof menuEl.hidePopover === 'function' && (!menuEl.matches || menuEl.matches(':popover-open'))) menuEl.hidePopover()
+} catch {}
+}
+}
+}, [openMenuPath, openAppList.length])
+
 React.useEffect(() => {
 if (!openMenuPath) return undefined
 const onPointerDown = e => {
-if (!cardRef.current?.querySelector('.c4-deliver-menu')?.contains(e.target)
-&& !cardRef.current?.querySelector('.c4-deliver-caret-btn[aria-expanded="true"]')?.contains(e.target)) {
+const menuEl = menuRef.current || cardRef.current?.querySelector('.c4-deliver-menu')
+const triggerEl = triggerBtnRef.current || cardRef.current?.querySelector('.c4-deliver-caret-btn[aria-expanded="true"]')
+if (!menuEl?.contains(e.target) && !triggerEl?.contains(e.target)) {
 setOpenMenuPath('')
 }
 }
 const onKeyDown = e => {
 if (e.key === 'Escape') {
-cardRef.current?.querySelector('.c4-deliver-caret-btn[aria-expanded="true"]')?.focus()
+const triggerEl = triggerBtnRef.current || cardRef.current?.querySelector('.c4-deliver-caret-btn[aria-expanded="true"]')
+triggerEl?.focus?.()
 setOpenMenuPath('')
 }
 }
@@ -51940,7 +53564,7 @@ if (e?.type === 'resize') {
 setOpenMenuPath('')
 return
 }
-const menuEl = cardRef.current?.querySelector('.c4-deliver-menu')
+const menuEl = menuRef.current || cardRef.current?.querySelector('.c4-deliver-menu')
 if (menuEl && menuEl.contains(e?.target)) return
 const target = e?.target
 const affectsCard = !target
@@ -51962,6 +53586,31 @@ window.removeEventListener('resize', onScrollOrResize)
 }, [openMenuPath])
 
 if (!list.length) return null
+
+const curateFile = async file => {
+setOpenMenuPath('')
+const isCurated = curatedSet.has(file.relPath)
+setCurateBusy(true)
+setErrMsg('')
+setOkMsg('')
+try {
+if (isCurated) {
+const ok = await accessResults('uncurate_file', null, undefined, undefined, { relPath: file.relPath })
+if (!ok) {
+setErrMsg(bi('未能移出作品库，请稍后重试', 'Could not remove from library'))
+}
+} else {
+const ok = await accessResults('curate_file', null, undefined, undefined, { relPath: file.relPath, title: file.name })
+if (!ok) {
+setErrMsg(bi('未能收入作品库，请稍后重试', 'Could not save to library'))
+}
+}
+} catch (err) {
+setErrMsg(c4HumanizeError(err, isCurated ? bi('移出失败，请稍后重试', 'Remove failed') : bi('收录失败，请稍后重试', 'Save to library failed')))
+} finally {
+setCurateBusy(false)
+}
+}
 
 const openWithApp = async (file, appId = 'default') => {
 setOpenMenuPath('')
@@ -52061,43 +53710,44 @@ setOpenMenuPath('')
 setOpenMenuPos(null)
 return
 }
+triggerBtnRef.current = e?.currentTarget || null
 if (e && e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function') {
 const rect = e.currentTarget.getBoundingClientRect()
-const containerRect = findFixedContainingRect(e.currentTarget)
+const knownApps = Array.isArray(appsByPath[appsKey(file.relPath)]) ? appsByPath[appsKey(file.relPath)].length : 1
+const estHeight = Math.max(180, Math.min(360, knownApps * 32 + 195))
+const topLayerAvailable = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype?.showPopover === 'function'
+const containerRect = topLayerAvailable ? null : findFixedContainingRect(e.currentTarget)
 const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
 const vh = typeof window !== 'undefined' ? window.innerHeight : 720
-setOpenMenuPos(computeDeliverMenuPosition(rect, containerRect, { width: vw, height: vh }))
+setOpenMenuPos(computeDeliverMenuPosition(rect, containerRect, { width: vw, height: vh }, estHeight))
 } else {
 setOpenMenuPos(null)
 }
 setOpenMenuPath(file.relPath)
-if (Array.isArray(appsByPath[file.relPath])) return
+const cacheKey = appsKey(file.relPath)
+if (Array.isArray(appsByPath[cacheKey])) return
 try {
-const res = await callChiefAction(view.sessionId, 'deliver_file_apps', {
+const reqSid = view.sessionId
+const res = await callChiefAction(reqSid, 'deliver_file_apps', {
 relPath: file.relPath,
 })
 if (res?.ok && Array.isArray(res.apps) && res.apps.length) {
-setAppsByPath(prev => ({ ...prev, [file.relPath]: res.apps }))
+setAppsByPath(prev => ({ ...prev, [cacheKey]: res.apps }))
 }
 } catch {}
 }
-
-const openFile = openMenuPath ? list.find(f => f.relPath === openMenuPath) || null : null
-const openAppList = openFile && Array.isArray(appsByPath[openFile.relPath]) && appsByPath[openFile.relPath].length
-? appsByPath[openFile.relPath]
-: [c4DefaultAppOption()]
 
 return h('section', {
 ref: cardRef,
 className: 'c4-deliver-card',
 'data-c4-delivered-files': '1',
 'data-final': isFinal ? '1' : '0',
-'aria-label': isFinal ? bi('已交付成品文件', 'Delivered files') : bi('阶段产出（制作中）', 'Work-in-progress files'),
+'aria-label': isFinal ? bi('已交付成品文件', 'Delivered files') : bi('制作中的文件', 'Work-in-progress files'),
 },
 h('div', { className: 'c4-deliver-head' },
 h('span', { className: 'c4-deliver-head-main' },
 h(Icon, { name: 'fileText', size: 14 }),
-h('strong', null, isFinal ? bi('已交付成品文件', 'Delivered files') : bi('阶段产出（制作中）', 'Work-in-progress files'))),
+h('strong', null, isFinal ? bi('已交付成品文件', 'Delivered files') : bi('制作中的文件', 'Work-in-progress files'))),
 h('div', { className: 'c4-deliver-head-actions' },
 h('button', {
 type: 'button',
@@ -52145,7 +53795,7 @@ mtimeMeta.isFresh && h('span', { className: 'c4-tag', 'data-tone': 'ok', style: 
 h('small', { className: 'c4-deliver-subline' },
 isBusy
 ? bi('正在打开…', 'Opening…')
-: [kindLabel, c4DeliverFormatSize(file.size), mtimeMeta.label].filter(Boolean).join(' · ')))),
+: [kindLabel, c4DeliverFormatSize(file.size), mtimeMeta.isFresh ? '' : mtimeMeta.label].filter(Boolean).join(' · ')))),
 h('div', { className: 'c4-deliver-split' },
 h('button', {
 type: 'button',
@@ -52168,6 +53818,8 @@ onClick: e => void toggleMenu(file, e),
 )
 })),
 openFile && h('div', {
+ref: menuRef,
+popover: 'manual',
 className: 'c4-deliver-menu',
 role: 'menu',
 'data-c4-deliver-menu': '1',
@@ -52216,6 +53868,26 @@ role: 'menuitem',
 'data-c4-deliver-action': 'revise',
 onClick: () => reviseFile(openFile),
 }, h(Icon, { name: 'edit', size: 14 }), h('span', null, bi('继续修改', 'Revise'))),
+curatedSet.has(openFile.relPath)
+? h(React.Fragment, null,
+h('button', {
+type: 'button',
+role: 'menuitem',
+'data-c4-deliver-action': 'uncurate',
+onClick: () => void curateFile(openFile),
+}, h(Icon, { name: 'trash', size: 14 }), h('span', null, bi('移出作品库', 'Remove from library'))),
+h('button', {
+type: 'button',
+role: 'menuitem',
+'data-c4-deliver-action': 'open-library',
+onClick: () => { setOpenMenuPath(''); void accessResults('list') },
+}, h(Icon, { name: 'layers', size: 14 }), h('span', null, bi('打开作品库', 'Open library'))))
+: h('button', {
+type: 'button',
+role: 'menuitem',
+'data-c4-deliver-action': 'curate',
+onClick: () => void curateFile(openFile),
+}, h(Icon, { name: 'layers', size: 14 }), h('span', null, bi('入选作品库', 'Save to library'))),
 h('hr'),
 openAppList.map(app => h('button', {
 key: app.id,
@@ -53589,8 +55261,23 @@ title: bi(`当前版本 v${version}`, `Version v${version}`),
 }, `v${version}`) : null,
 githubStarNode),
 view.sessionId && sessionEnabled && h(C4AutonomySwitch, { view, compact: true, onStopManaged: onStopActive }),
-view.sessionId && sessionEnabled && !hasBookOpen &&
-icon(bi('打开作品库', 'Open library'), 'layers', () => accessResults('list'), { className: 'c4-head-library', 'data-caption': bi('作品库', 'Library') }),
+view.sessionId && sessionEnabled && !view.c4Output && (() => {
+const libCount = Math.max(0, Number(view.secView?.librarySummary?.count ?? meta.librarySummary?.count ?? 0) || 0)
+const isShelfOpen = Boolean(view.c4Shelf && view.c4Shelf.sid === view.sessionId)
+return h('button', {
+type: 'button',
+className: 'c4-head-library',
+'aria-expanded': isShelfOpen,
+'data-active': isShelfOpen ? '1' : '0',
+title: isShelfOpen ? bi('关闭作品库', 'Close library') : bi('打开作品库', 'Open library'),
+'aria-label': isShelfOpen ? bi('关闭作品库', 'Close library') : bi('打开作品库', 'Open library'),
+'data-caption': bi('作品库', 'Library'),
+onClick: () => (isShelfOpen ? patch({ c4Shelf: null }) : void accessResults('list')),
+},
+h(Icon, { name: 'layers', size: 16 }),
+h('span', { className: 'c4-tool-label' }, bi('作品库', 'Library')),
+libCount > 0 ? h('span', { className: 'c4-head-lib-count', 'data-c4-lib-count': String(libCount) }, String(libCount)) : null)
+})(),
 onOpenCollab && icon(
 bi('能力与协同', 'Capabilities'),
 'network',
@@ -53622,9 +55309,9 @@ return h(React.Fragment, null,
 showCompactLibrary && item(bi('作品库', 'Library'), () => accessResults('list'), 'layers', { id: 'library' }),
 showCompactCollab && item(bi('能力与协同', 'Capabilities'), () => onOpenCollab(''), 'network', { id: 'collab' }),
 (showCompactLibrary || showCompactCollab) && h('hr'),
-canStop && onStopActive && item(bi('暂停并停止', 'Pause and stop'), onStopActive, 'stop', { id: 'stop' }),
+canStop && onStopActive && item(teamRunning ? (isManaged ? bi('停止团队并结束托管', 'Stop team and exit managed mode') : bi('停止团队任务', 'Stop team task')) : bi('结束托管', 'End managed mode'), onStopActive, 'stop', { id: 'stop' }),
 view.sessionId && sessionEnabled && isStopped && onResumeStopped &&
-item(bi('恢复运行', 'Resume'), onResumeStopped, 'refresh', { id: 'resume' }),
+item(bi('继续执行', 'Resume'), onResumeStopped, 'refresh', { id: 'resume' }),
 onAuditLog && item(bi('安全记录', 'Safety log'), onAuditLog, 'fileText', { id: 'audit-log' }),
 item(bi('切换到专家模式', 'Switch to Expert'), onExpert, 'sliders', { id: 'expert' }),
 view.sessionId && sessionEnabled && hasChatOrWork && onResetChat && h('hr'),
@@ -53693,7 +55380,7 @@ return h('div', { className: 'c4-menu-prefs', 'data-c4-prefs-panel': '1' },
 prefsTab === 'appearance' && h(React.Fragment, null,
 h('div', { className: 'c4-skin-center', 'data-c4-skin-center': '1' },
 h('div', { className: 'c4-skin-head' },
-h('span', { className: 'c4-skin-title' }, h(Icon, { name: 'palette', size: 13 }), bi('皮肤中心', 'Skin center')),
+h('span', { className: 'c4-skin-title' }, h(Icon, { name: 'palette', size: 13 }), bi('主题', 'Themes')),
 h('span', { className: 'c4-skin-current' }, currentSkinLabel)),
 h('div', { className: 'c4-skin-grid' },
 (themes || []).map(t => {
@@ -53736,7 +55423,7 @@ className: 'c4-diy-btn',
 onClick: () => { setOpen(false); handleOpenDiy() },
 },
 h(Icon, { name: 'sliders', size: 13 }),
-h('span', null, bi('DIY 主题工坊', 'DIY theme studio')),
+h('span', null, bi('自定义主题', 'Custom theme')),
 h('span', { className: 'c4-diy-sub' }, bi('调色 · 壁纸', 'Color · BG'))),
 isCustomDiy && h('button', {
 type: 'button',
@@ -53833,7 +55520,7 @@ void saveCfg({ tacticalModes: { cleanIntermediateArtifacts: !curClean } })
 },
 }, meta.tacticalModes?.cleanIntermediateArtifacts !== false ? bi('已开启', 'On') : bi('已关闭', 'Off'))),
 h('p', { className: 'c4-menu-maint-note', 'data-c4-auto-maint-note': '1' },
-bi('智选压缩与隔夜冷压已自动开启，通常无需手动调整。', 'Smart compact and cold-chat upkeep run automatically.'))))
+bi('点击进展下方的用量条，可调整对话压缩方式。', 'Open the usage bar under Progress to change compression settings.'))))
 })())),
 icon(isPage ? bi('切回右侧栏', 'Sidebar') : bi('全屏打开', 'Full page'), isPage ? 'sidebarRight' : 'maximize', onLayout),
 icon(isPage ? bi('回到对话', 'Back to chat') : bi('收起面板', 'Close panel'), 'x', onClose))
@@ -53872,6 +55559,13 @@ onStopManaged,
 onResumeStopped,
 onRestoreSafetyGuard,
 }) {
+if (view.secView?.sessionId && view.secView.sessionId !== view.sessionId) {
+view = { ...view, secView: null }
+feed = null
+displayedTurns = []
+allTurns = []
+}
+const [recallOpen, setRecallOpen] = React.useState(false)
 const flowRef = React.useRef(null)
 const deliverDeckRef = React.useRef(null)
 const [awayFromLatest, setAwayFromLatest] = React.useState(false)
@@ -54101,6 +55795,12 @@ const feedRef = React.useRef(null)
 const stickBottomRef = React.useRef(true)
 const lastSessionRef = React.useRef(sid)
 const lastMessage = view.secView?.chat?.at(-1)
+const latestTurn = displayedTurns.at(-1)
+const latestQuestion = String(latestTurn?.question?.text || '').trim()
+const lead = currentLeadConversation(view)
+const unanswered = Boolean(lead?.repliedToLastUser === true && latestQuestion && latestQuestion === lead.lastUser?.trim()
+&& Array.isArray(latestTurn.replies) && !latestTurn.replies.length
+&& !allTurns.some((turn, i) => i < allTurns.length - 1 && turn.question?.text?.trim() === latestQuestion))
 
 const handleFeedScroll = React.useCallback(() => {
 const el = feedRef.current
@@ -54112,7 +55812,14 @@ setAwayFromLatest(!stickBottomRef.current)
 React.useLayoutEffect(() => {
 const sessionChanged = lastSessionRef.current !== sid
 lastSessionRef.current = sid
-if (sessionChanged) { setPhaseIndex(-1); setInspector(null); setAwayFromLatest(false); stickBottomRef.current = true }
+if (sessionChanged) {
+setPhaseIndex(-1)
+setInspector(null)
+setAwayFromLatest(false)
+setRecallOpen(false)
+pendingJumpTurnIdRef.current = ''
+stickBottomRef.current = true
+}
 const el = feedRef.current
 if (!el) return
 if (!isPage && view.c4Shelf?.sid === sid && el.querySelector('.c4-shelf')) {
@@ -54151,7 +55858,24 @@ sid
 && String(view.secPendingPrompt.text || '').trim()
 && (!view.secPendingPrompt.sessionId || view.secPendingPrompt.sessionId === sid),
 )
-const empty = !sid || (!progress && (!decisions.length || onlyAmbientDecisions) && !shelf && !output && !feed && !hasLatestReply && !hasPendingPrompt && !deliveredFiles.length)
+const nativeLead = (!feed || unanswered) && !hasPendingPrompt && !hasLatestReply && !consoleState.freshTurnPending
+? lead : null
+const candidate = nativeLead?.repliedToLastUser === false ? '' : leadReplyPreview(nativeLead)
+const nativeText = candidate && (!feed || !displayedTurns.slice(-3).some(turn =>
+turn.replies?.some(reply => c4StagePlain(reply?.text, '', 420) === candidate))) ? candidate : ''
+React.useLayoutEffect(() => {
+const el = feedRef.current
+if (nativeText && feed && el && stickBottomRef.current) el.scrollTop = el.scrollHeight
+}, [sid, nativeText, Boolean(feed)])
+const nativeSummary = nativeText
+? h('button', {
+type: 'button', className: 'c4-native-summary', 'data-c4-native-reply': '1',
+onClick: () => handleInspect({ kind: 'lead' }),
+},
+h('span', null, bi('主对话最近回复', 'Latest main chat reply'), h(Icon, { name: 'chevron', size: 12 })),
+h('span', null, nativeText))
+: null
+const empty = !sid || (!nativeSummary && !(nativeLead && consoleState.busy) && !progress && (!decisions.length || onlyAmbientDecisions) && !output && !feed && !hasLatestReply && !hasPendingPrompt && !deliveredFiles.length)
 
 React.useLayoutEffect(() => {
 if (!pendingJumpTurnIdRef.current) return
@@ -54163,10 +55887,10 @@ if (matched) reveal(matched)
 }, [displayedTurns.length])
 
 React.useLayoutEffect(() => {
-if (isPage && (shelf || output) && deliverDeckRef.current?.scrollIntoView) {
+if (isPage && output && deliverDeckRef.current?.scrollIntoView) {
 deliverDeckRef.current.scrollIntoView({ block: 'nearest', behavior: 'instant' })
 }
-}, [isPage, sid, shelf?.sid, output?.id])
+}, [isPage, sid, output?.id])
 
 const handleStop = kind => {
 if (kind === 'team') return void syncTeam('stop')
@@ -54211,11 +55935,10 @@ const handleApplySelection = React.useCallback(text => {
 void submitChiefBar(text, '', { target: 'auto', interactiveResult: true })
 }, [])
 const deliverableNodes = h(React.Fragment, null,
-shelf && h(StableShelf, { shelf }),
-!shelf && output && h(StableResult, { key: output.id, output, onApplySelection: handleApplySelection, busy: Boolean(view.secBusy) }),
+output && h(StableResult, { key: output.id, output, onApplySelection: handleApplySelection, busy: Boolean(view.secBusy) }),
 deliveredFiles.length > 0 && h(C4DeliveredFilesCard, { key: 'files-' + sid, view, files: deliveredFiles, showActions: isPage && !consoleState.busy && sessionEnabled, isFinal: consoleState.deliverablesFinal }))
 
-const hasAnyDeliverable = Boolean(shelf || output || deliveredFiles.length > 0)
+const hasAnyDeliverable = Boolean(output || deliveredFiles.length > 0)
 deliverHintRef.current = (!hasAnyDeliverable && !consoleState.hasConclusion && (consoleState.busy || consoleState.doingTasks > 0))
 ? (() => {
 const total = Array.isArray(consoleState.tasks) ? consoleState.tasks.length : 0
@@ -54225,15 +55948,13 @@ return total > 0
 : bi('正在制作中，完成后成品会自动落在这里', 'In progress — results will appear here once ready')
 })()
 : ''
-const deliverSig = shelf
-? ('shelf:' + String(shelf.id || shelf.updatedAt || (Array.isArray(shelf.items) ? shelf.items.length : 1)))
-: (output
+const deliverSig = output
 ? ('out:' + String(output.id || '') + ':' + String(output.version || output.updatedAt || ''))
 : (deliveredFiles.length > 0
 ? ('files:' + deliveredFiles.map(f => `${f.relPath}:${f.size || 0}:${f.mtimeMs || 0}`).join('|'))
 : (consoleState.hasConclusion && consoleState.conclusion
 ? ('conc:' + String(consoleState.conclusion.at || 0) + ':' + String(consoleState.conclusion.summary || '').slice(0, 80))
-: '')))
+: ''))
 const prevBusyRef = React.useRef({ sid, busy: consoleState.busy })
 const lastFlashedSigRef = React.useRef({ sid, sig: deliverSig })
 React.useEffect(() => {
@@ -54308,6 +56029,8 @@ stickBottomRef.current = true
 setAwayFromLatest(false)
 },
 }, h(Icon, { name: 'chevron', size: 13 }), bi('回到最新', 'Latest'))
+const foldProcess = consoleState.deliverablesFinal || consoleState.hasConclusion
+|| (!consoleState.busy && (consoleState.waitingUser || consoleState.isStopped))
 const progressNode = progress && SimpleProgressBar({
 progress: { ...progress, elapsedFrom: consoleState.timing.elapsedAnchor },
 showTimer: !isPage,
@@ -54316,6 +56039,13 @@ onStop: handleStop,
 onResume: handleResume,
 onOpenResult: handleOpenResult,
 onRestoreDraft: handleRestoreDraft,
+})
+
+const shelfModalNode = shelf && h(StableShelf, {
+shelf,
+deliveredFiles,
+v3Theme,
+onClose: () => patch({ c4Shelf: null }),
 })
 
 const inspectorModalNode = inspector && h(C4StageInspector, {
@@ -54332,15 +56062,20 @@ onFocusInput: () => { setInspector(null); focusLeadComposer() },
 onQuickPrompt: p => { setInspector(null); handleQuickPrompt(p) },
 onOpenCollab: sec => { setInspector(null); if (onOpenCollab) onOpenCollab(sec) },
 onRevealDeliver: () => { setInspector(null); revealDeliverDeck() },
+onStopActive: onStopManaged,
+onResumeStopped,
 })
 
 if (isPage && !empty) {
 const sourceTurns = Array.isArray(allTurns) && allTurns.length ? allTurns : displayedTurns
 const requests = sourceTurns.filter(turn => turn.question?.text)
-const recall = requests.length > 1 && h('nav', { className: 'c4-recall', 'aria-label': bi('需求回看', 'Requests') },
-h('details', { className: 'c4-recall-fold', 'data-c4-recall-fold': '1' },
+const recall = requests.length > 1 && h('nav', { className: 'c4-recall', 'aria-label': bi('历史提问', 'Requests') },
+h('details', {
+key: sid, className: 'c4-recall-fold', 'data-c4-recall-fold': '1',
+onToggle: e => setRecallOpen(e.currentTarget.open),
+},
 h('summary', { className: 'c4-recall-sum' }, bi(`历史需求（${requests.length}）`, `Requests (${requests.length})`)),
-requests.map(({ id, question }, index) => {
+recallOpen && requests.map(({ id, question }, index) => {
 const time = new Date(Number(question.at))
 const label = Number(question.at) > 0 && Number.isFinite(time.valueOf())
 ? time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -54352,9 +56087,9 @@ onClick: () => jumpToTurnId(id, index),
 })))
 
 const ctaMeta = (blocked || consoleState.waitingUser)
-? { tone: 'warn', text: bi('等你决定', 'Action needed') }
+? { tone: 'warn', text: bi('待处理', 'Action needed') }
 : consoleState.busy
-? { tone: 'active', text: consoleState.isAwayManaged ? bi('离桌托管中', 'Away running') : bi('自动推进中', 'Running') }
+? { tone: 'active', text: consoleState.isAwayManaged ? bi('离桌托管中', 'Away running') : bi('进行中', 'Running') }
 : consoleState.phase === 'delivered'
 ? { tone: 'ok', text: bi('已完成', 'Done') }
 : null
@@ -54377,8 +56112,8 @@ style: { '--c4-split-left': splitPct.toFixed(1) + '%' },
 },
 h('section', { className: 'c4-page-chat', 'aria-label': bi('任务对话', 'Task conversation') },
 h('div', { className: 'c4-feed', ref: feedRef, tabIndex: -1, onScroll: handleFeedScroll },
-feed || (consoleState.busy && h('p', { role: 'status', className: 'c4-empty-hint c4-native-sync-hint' },
-bi('主对话正在推进当前任务，右侧实时同步进展；完成后会在这里自动汇报结论，你也可以直接输入补充要求。', 'Lead chat is running this task — live progress is on the right, and a summary will appear here once finished.')))),
+feed, nativeSummary, !feed && !nativeSummary && (consoleState.busy && h('p', { role: 'status', className: 'c4-empty-hint c4-native-sync-hint' },
+bi('任务进行中，可以在下方补充要求。', 'Work is underway. Add instructions below.')))),
 jumpLatest,
 !sid && !composer?.props?.allowNewSession && h('p', { role: 'status', className: 'c4-empty-hint' }, bi('请先打开一个对话，草稿会保留。', 'Open a chat to send. Your draft is kept.')),
 decisionNode && h('div', { ref: decisionRef, className: 'c4-decision-anchor', tabIndex: -1 }, decisionNode),
@@ -54404,7 +56139,7 @@ h('aside', {
 className: 'c4-page-stage',
 'data-busy': consoleState.busy ? '1' : '0',
 'data-just-delivered': deliverFlash ? '1' : '0',
-'aria-label': bi('进度与成品台', 'Progress and deliverables'),
+'aria-label': bi('进展与成品', 'Progress and results'),
 },
 h('div', { className: 'c4-page-stage-scroll' },
 h('div', { className: 'c4-stage-head' },
@@ -54414,10 +56149,17 @@ ctaMeta && h('span', { className: 'c4-cta-pill', 'data-c4-cta-pill': '1', 'data-
 h('p', { role: 'status', 'data-alert': Boolean(blocked || consoleState.waitingUser) },
 headline,
 freshnessText && !String(headline || '').includes(freshnessText) && h('span', { className: 'c4-freshness', 'data-c4-freshness': '1' }, ' · ' + freshnessText))),
-decisionNode && (blocked || consoleState.waitingUser) && decisions[0].kind !== 'suggestions' && h('button', {
-type: 'button', className: 'c4-jump is-decision',
-onClick: () => reveal(decisionRef.current),
-}, bi('去处理', 'Review'))),
+h('div', { className: 'c4-stage-links' },
+decisionNode && (blocked || consoleState.waitingUser) && decisions[0].kind !== 'suggestions'
+? h('button', { type: 'button', className: 'c4-jump is-decision', onClick: () => reveal(decisionRef.current) }, bi('去处理', 'Review'))
+: (hasAnyDeliverable || consoleState.hasConclusion) && h('button', {
+type: 'button', className: 'c4-jump', onClick: revealDeliverDeck,
+}, !hasAnyDeliverable ? bi('查看结论', 'Summary')
+: consoleState.deliverablesFinal || output ? bi('查看成品', 'Results') : bi('查看文件', 'Files')),
+sessionEnabled && h('button', {
+type: 'button', className: 'c4-jump', 'data-c4-open-lead': '1',
+onClick: () => handleInspect({ kind: 'lead' }),
+}, bi('主对话', 'Main chat')))),
 h('section', {
 className: 'c4-stage-card',
 'data-busy': consoleState.busy ? '1' : '0',
@@ -54442,16 +56184,25 @@ reveal(latestQ)
 showCaption: !progress && headline !== consoleState.caption,
 }),
 progressNode,
-h('div', { className: 'c4-instruments' },
-h(C4LiveTopology, { view, board, team, output, deliveredFiles, consoleState, v3Theme, onSelectNode: handleSelectTopoNode, activeInspect: inspector?.kind || '' }),
-h(C4ProgressMetrics, { view, board, team, output, progress, deliveredFiles, consoleState, onInspect: handleInspect, activeInspectId: inspector?.kind === 'phase' ? String(inspector.id || '') : '' })),
 sessionEnabled && h(C4TelemetryPill, {
 key: 'tel-' + sid,
 view,
+isPage: true,
+onOpenInspector: kind => setInspector({ kind }),
 onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
 onStopActive: onStopManaged,
 onResumeStopped,
 }),
+h('details', { className: 'c4-process', open: !foldProcess, key: 'process-' + sid + (foldProcess ? '-summary' : '-live') },
+h('summary', null, bi('协作与耗时', 'Activity and timing'),
+!consoleState.freshTurnPending && consoleState.tasks.length > 0 &&
+h('span', { className: 'c4-process-count' },
+bi('完成 ', 'Done ') + consoleState.doneTasks + '/' + consoleState.tasks.length),
+h('span', { className: 'c4-process-toggle', 'aria-hidden': 'true' },
+h('span', null, bi('展开', 'Show')), h('span', null, bi('收起', 'Hide')))),
+h('div', { className: 'c4-instruments' },
+h(C4LiveTopology, { view, board, team, output, deliveredFiles, consoleState, v3Theme, onSelectNode: handleSelectTopoNode, activeInspect: inspector?.kind || '' }),
+h(C4ProgressMetrics, { view, board, team, output, progress, deliveredFiles, consoleState, onInspect: handleInspect, activeInspectId: inspector?.kind === 'phase' ? String(inspector.id || '') : '' }))),
 h(C4LiveActivityFeed, { key: 'activity-' + sid, view, board, team, progress, consoleState, embedded: true, compact: true, overview: true, onOpenCollab: null, onStop: progress?.canStop ? null : handleStop, onInspect: handleInspect, onQuickPrompt: handleQuickPrompt })),
 h('section', {
 ref: deliverDeckRef, tabIndex: -1, 'aria-label': bi('成品', 'Results'),
@@ -54470,6 +56221,7 @@ onFollowup: focusLeadComposer,
 : h('div', { className: 'c4-deliver-empty' },
 bi('成品将在这里显示', 'Results will appear here')))),
 recall))),
+shelfModalNode,
 inspectorModalNode)
 }
 
@@ -54488,7 +56240,7 @@ h('h1', null, bi('今天想做点什么？', 'What shall we make today?')),
 h('p', null, bi('说说想要的成品和用途，细节可以边做边补。', 'Describe the result you want and who it’s for. Add details as you go.')),
 sid && sessionEnabled && h(C4AutonomySwitch, { view, variant: 'cards', onStopManaged })),
 !empty && h('div', { className: 'c4-feed', ref: feedRef, onScroll: handleFeedScroll },
-feed,
+feed, nativeSummary,
 deliverableNodes),
 jumpLatest,
 !sid && !composer?.props?.allowNewSession && h('p', { role: 'status', className: 'c4-empty-hint' }, bi('请先打开一个对话，草稿会保留。', 'Open a chat to send. Your draft is kept.')),
@@ -54496,6 +56248,8 @@ jumpLatest,
 !empty && sid && sessionEnabled && h(C4TelemetryPill, {
 key: 'tel-' + sid,
 view,
+isPage: false,
+onOpenInspector: kind => setInspector({ kind }),
 onOpenLeadDrawer: () => setInspector({ kind: 'lead' }),
 onStopActive: onStopManaged,
 onResumeStopped,
@@ -54506,6 +56260,7 @@ decisionNode,
 showDirectBar && h(DirectStatus, { output }),
 composer,
 empty && onOpenCollab && h(C4CollabRibbon, { view, onOpenCollab, compact: !isPage }),
+shelfModalNode,
 inspectorModalNode)
 }
 // === [module: src/client/simple/styles/base.js] ===
@@ -56644,6 +58399,9 @@ const C4_STYLE_CARDS = `/* Result library, result card & diff integration */
   display: block;
   color: var(--c4-muted, var(--cui-muted));
   font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .c4-root .c4-entry time {
   color: var(--c4-muted);
@@ -57475,6 +59233,141 @@ const C4_STYLE_CARDS = `/* Result library, result card & diff integration */
   font-weight: 500;
   white-space: nowrap;
 }
+.c4-root .c4-shelf-curate-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--c4-radius-card);
+  border: 1px solid var(--c4-accent-edge);
+  background: var(--c4-soft);
+}
+.c4-root .c4-shelf-curate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--c4-text);
+}
+.c4-root .c4-shelf-curate-all {
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid var(--c4-accent-edge);
+  background: var(--c4-primary-bg);
+  color: var(--c4-primary-fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.c4-root .c4-shelf-curate-all:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.c4-root .c4-shelf-curate-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.c4-root .c4-shelf-curate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--c4-edge-strong);
+  background: var(--c4-surface);
+  color: var(--c4-text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.c4-root .c4-shelf-curate-chip span {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c4-root .c4-shelf-curate-chip em {
+  font-style: normal;
+  color: var(--c4-accent);
+  font-size: 11px;
+  flex: none;
+}
+.c4-root .c4-shelf-curate-chip:hover:not(:disabled) {
+  border-color: var(--c4-accent-edge);
+  background: var(--c4-surface-hover);
+}
+.c4-root .c4-shelf-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  z-index: 62;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--c4-bg) 62%, transparent);
+}
+.c4-root .c4-shelf.c4-shelf-modal {
+  width: min(560px, 92vw);
+  max-height: min(78vh, 640px);
+  padding: 14px 16px;
+  border: 1px solid var(--c4-edge-strong);
+  border-radius: var(--c4-radius-card);
+  background: var(--c4-surface-elev);
+  overflow: hidden;
+}
+.c4-root .c4-shelf.c4-shelf-modal .c4-shelf-list {
+  overflow-y: auto;
+  max-height: min(52vh, 420px);
+}
+.c4-root .c4-shelf.c4-shelf-modal .c4-shelf-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--c4-muted);
+}
+.c4-root .c4-shelf.c4-shelf-modal .c4-shelf-back:hover {
+  border-color: var(--c4-edge);
+  background: var(--c4-wash);
+  color: var(--c4-text);
+}
+.c4-root .c4-entry-remove {
+  flex: none;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: var(--c4-radius-btn);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--c4-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.c4-root .c4-entry-remove:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--c4-danger) 42%, var(--c4-edge));
+  background: var(--c4-danger-soft);
+  color: var(--c4-danger);
+}
+.c4-root .c4-entry-remove:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
 `
 // === [module: src/client/simple/styles/stage.js] ===
 
@@ -57974,7 +59867,9 @@ const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
   transform: rotate(90deg);
 }
 .c4-root .c4-deliver-menu {
-  position: absolute;
+  position: fixed;
+  margin: 0;
+  inset: auto;
   right: 0;
   bottom: calc(100% + 6px);
   width: min(236px, calc(100vw - 48px));
@@ -57989,6 +59884,58 @@ const C4_STYLE_STAGE = `/* Visual stage: pipeline, topology, metrics */
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.c4-root .c4-deliver-curate-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--c4-edge-strong);
+  background: var(--c4-surface);
+  color: var(--c4-text);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.c4-root .c4-deliver-curate-btn:hover:not(:disabled) {
+  border-color: var(--c4-accent-edge);
+  background: var(--c4-soft);
+  color: var(--c4-accent);
+}
+.c4-root .c4-deliver-curate-btn[data-curated="1"] {
+  border-color: color-mix(in srgb, var(--c4-ok) 45%, var(--c4-edge));
+  background: var(--c4-ok-soft);
+  color: var(--c4-ok);
+}
+.c4-root .c4-deliver-curate-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.c4-root .c4-deliver-head-btn.is-curate {
+  border-color: var(--c4-accent-edge);
+  background: var(--c4-soft);
+  color: var(--c4-accent);
+}
+.c4-root .c4-head-lib-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--c4-soft);
+  border: 1px solid var(--c4-accent-edge);
+  color: var(--c4-accent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+@container (max-width: 480px) {
+  .c4-root .c4-deliver-curate-text { display: none; }
 }
 .c4-root .c4-deliver-menu button {
   width: 100%;
@@ -59006,6 +60953,43 @@ const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index: 100; }
   font: inherit; font-size: 12px; min-height: 30px; padding: 4px 10px; border: 1px solid var(--c4-accent-edge);
 }
 .c4-root :is(.c4-jump,.c4-jump-latest) svg { transform: rotate(90deg); }
+.c4-root .c4-stage-links .c4-jump[data-c4-open-lead="1"] {
+  background: var(--c4-surface);
+  border-color: var(--c4-edge-strong);
+  color: var(--c4-text);
+}
+.c4-root .c4-stage-links .c4-jump[data-c4-open-lead="1"]:hover {
+  background: var(--c4-surface-hover);
+  border-color: var(--c4-accent-edge);
+}
+.c4-root .c4-stage-links {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex: none; max-width: 100%;
+}
+.c4-root .c4-process { min-width: 0; }
+.c4-root .c4-process > summary {
+  padding: 7px 2px; color: var(--c4-muted); font-size: 12px; cursor: pointer;
+}
+.c4-root .c4-process-count { margin-inline-start: 12px; font-variant-numeric: tabular-nums; color: var(--c4-text); }
+.c4-root .c4-process-toggle { float: right; color: var(--c4-accent); }
+.c4-root .c4-process[open] .c4-process-count,
+.c4-root .c4-process[open] .c4-process-toggle > :first-child,
+.c4-root .c4-process:not([open]) .c4-process-toggle > :last-child { display: none; }
+.c4-root .c4-process > summary:hover { color: var(--c4-text); }
+.c4-root :is(.c4-process > summary,.c4-native-summary):focus-visible {
+  outline: 2px solid var(--c4-accent); outline-offset: -2px;
+}
+.c4-root .c4-native-summary > span:last-child { font-size: 14px; font-weight: 400; line-height: 1.7; }
+.c4-root .c4-native-summary {
+  width: 100%; text-align: left; display: grid; gap: 6px; padding: 12px;
+  border: 1px solid var(--c4-edge); border-radius: var(--c4-radius-card);
+  color: var(--c4-text); background: var(--c4-surface); font: inherit;
+  cursor: pointer; overflow-wrap: anywhere; line-height: 1.6;
+}
+.c4-root .c4-native-summary:hover { border-color: var(--c4-accent-edge); }
+.c4-root .c4-native-summary > span:first-child {
+  display: flex; align-items: center; justify-content: space-between;
+  color: var(--c4-accent); font-size: 12px; font-weight: 500;
+}
 .c4-root .c4-jump.is-decision { color: var(--c4-text); background: var(--c4-warn-soft); border-color: var(--c4-warn); }
 .c4-root .c4-jump-latest { align-self: center; flex: none; }
 .c4-root .c4-decision-anchor { min-width: 0; overflow: auto; max-height: 36vh; flex: none; }
@@ -59136,6 +61120,7 @@ const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index: 100; }
   & .c4-dur-fold-sum:hover { color: var(--c4-text); }
   & .c4-stat-chip { background: none; border: none; box-shadow: none; padding: 2px; }
   & .c4-stat-v { font-size: 15px; font-weight: 500; }
+  & .c4-stat-v[data-wip="1"] { font-size: 12px; font-weight: 500; color: var(--c4-muted); }
   & .c4-metrics-stats:not(:has(> :nth-child(3))) { grid-template-columns: 1.5fr 1fr; }
   & .c4-dur-track { height: 6px; }
   & .c4-deliver-card {
@@ -59202,15 +61187,16 @@ const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index: 100; }
     }
   }
 }
-@container stage (min-width: 640px) {
+@container stage (min-width: 504px) {
   .c4-root .c4-instruments {
     grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
     gap: clamp(16px, 3cqw, 30px);
   }
   .c4-root .c4-stage-card .c4-metrics { min-width: 0; gap: 12px; }
+  .c4-root .c4-stage-card .c4-metrics-stats { min-width: 0; flex: 1; }
   .c4-root .c4-stage-card .c4-stat-chip { flex-direction: column; gap: 2px; }
   .c4-root .c4-stage-card .c4-dur-bars { grid-template-columns: minmax(0,1fr); gap: 4px; }
-  .c4-root .c4-stage-card .c4-dur-row { min-height: 24px; grid-template-columns: minmax(64px,28%) minmax(96px,1fr) max-content; }
+  .c4-root .c4-stage-card .c4-dur-row { min-height: 24px; grid-template-columns: minmax(0,40%) minmax(96px,1fr) max-content; }
 }
 @container (max-width: 879px) {
   .dnb-panel.cui-v3-host .cui-root.c4-root[data-c4-page="1"][data-cui-theme] .c4-page-grid .c4-page-stage { max-height: none; }
@@ -59312,6 +61298,14 @@ const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index: 100; }
   pointer-events: none;
 }
 .c4-root .c4-autonomy[data-away="1"]::before { transform: translateX(calc(100% + 2px)); background: var(--c4-warn); border-color: var(--c4-warn); }
+.c4-root .c4-autonomy[data-manual="1"]::before {
+  background: color-mix(in srgb, var(--c4-muted) 12%, var(--c4-surface-elev));
+  border: 1px dashed var(--c4-edge-strong);
+}
+.c4-root .c4-autonomy[data-manual="1"] button.c4-autonomy-btn[data-autonomy="collab"] {
+  color: var(--c4-muted);
+  font-weight: 500;
+}
 .c4-root .c4-autonomy button.c4-autonomy-btn[aria-checked][data-autonomy] { position: relative; background: transparent; }
 .c4-root .c4-autonomy button.c4-autonomy-btn[aria-checked="false"] { opacity: 0.54; }
 .c4-root .c4-autonomy button.c4-autonomy-btn[aria-checked="true"] { font-weight: 600; opacity: 1; }
@@ -59571,7 +61565,7 @@ const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index: 100; }
   cursor: pointer;
   border-radius: 5px;
   padding: 2px 4px;
-  margin-inline: -4px;
+  margin-inline: 0;
 }
 .c4-root .c4-dur-row[data-clickable="1"]:is(:hover,:focus-visible),
 .c4-root .c4-dur-row[data-selected="1"] {
@@ -60146,10 +62140,17 @@ const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index: 100; }
   background: var(--c4-wash);
 }
 .c4-root .c4-detail-btn.is-primary {
-  background: var(--c4-soft);
-  border-color: var(--c4-accent-edge);
-  color: var(--c4-accent);
+  background: color-mix(in srgb, var(--c4-accent) 22%, var(--c4-surface-elev));
+  border-color: color-mix(in srgb, var(--c4-accent) 62%, var(--c4-edge));
+  color: var(--c4-text);
   font-weight: 500;
+}
+.c4-root .c4-detail-btn.is-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c4-accent) 30%, var(--c4-surface-elev));
+}
+.c4-root .c4-detail-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .c4-root .c4-route-badge {
   display: inline-flex;
@@ -60415,346 +62416,9 @@ const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index: 100; }
   .c4-root .c4-output .out-check-meter-fill { transition: none; }
 }
 `
-// === [module: src/client/simple/styles/telemetry.js] ===
-
-const C4_STYLE_TELEMETRY = `
-.c4-tel-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-}
-.c4-tel-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  max-width: 100%;
-  min-width: 0;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--c4-edge);
-  background: var(--c4-surface);
-  color: var(--c4-muted);
-  font-size: 11px;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  transition: border-color 140ms ease, color 140ms ease;
-}
-.c4-tel-pill:hover {
-  border-color: var(--c4-edge-strong);
-  color: var(--c4-text);
-}
-.c4-tel-pill[data-tone="warn"] {
-  border-color: color-mix(in srgb, var(--c4-warn) 55%, var(--c4-edge));
-  color: var(--c4-warn);
-}
-.c4-tel-mini-bar {
-  display: inline-flex;
-  width: 34px;
-  height: 5px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--c4-text) 12%, transparent);
-  flex-shrink: 0;
-}
-.c4-tel-mini-bar i {
-  display: block;
-  height: 100%;
-}
-.c4-tel-mini-bar .is-sys, .c4-tel-seg-sys, .c4-tel-dot.is-sys {
-  background: color-mix(in srgb, var(--c4-muted) 80%, transparent);
-}
-.c4-tel-mini-bar .is-tools, .c4-tel-seg-tools, .c4-tel-dot.is-tools {
-  background: var(--c4-warn);
-}
-.c4-tel-mini-bar .is-msg, .c4-tel-seg-msg, .c4-tel-dot.is-msg {
-  background: var(--c4-accent);
-}
-.c4-tel-pill-num {
-  color: var(--c4-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.c4-tel-pill-sep {
-  color: var(--c4-faint);
-}
-.c4-tel-pill-caret {
-  display: inline-flex;
-  transition: transform 140ms ease;
-}
-.c4-tel-wrap[data-open="1"] .c4-tel-pill-caret {
-  transform: rotate(180deg);
-}
-.c4-tel-cockpit {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 11px 12px;
-  min-width: 0;
-  max-width: 100%;
-  border-radius: var(--c4-radius-card);
-  border: 1px solid var(--c4-edge);
-  background: var(--c4-surface);
-  color: var(--c4-text);
-  font-variant-numeric: tabular-nums;
-}
-.c4-tel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.c4-tel-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-}
-.c4-tel-live-tag {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--c4-soft);
-  color: var(--c4-accent);
-}
-.c4-tel-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: var(--c4-radius-btn);
-  background: transparent;
-  color: var(--c4-muted);
-}
-.c4-tel-close:hover {
-  background: var(--c4-wash);
-  color: var(--c4-text);
-}
-.c4-tel-ctx {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.c4-tel-ctx-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
-  flex-wrap: wrap;
-}
-.c4-tel-ctx-val {
-  color: var(--c4-text);
-}
-.c4-tel-ctx-rem {
-  color: var(--c4-muted);
-}
-.c4-tel-ctx-rem[data-exceeded="1"] {
-  color: var(--c4-warn);
-}
-.c4-tel-ctx-track {
-  position: relative;
-  display: flex;
-  width: 100%;
-  height: 7px;
-  border-radius: 999px;
-  overflow: visible;
-  background: color-mix(in srgb, var(--c4-text) 10%, transparent);
-}
-.c4-tel-ctx-track > span:first-child {
-  border-top-left-radius: 999px;
-  border-bottom-left-radius: 999px;
-}
-.c4-tel-watermark {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  width: 2px;
-  background: var(--c4-warn);
-  border-radius: 2px;
-  pointer-events: none;
-}
-.c4-tel-ctx-legend {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: 11px;
-  color: var(--c4-muted);
-}
-.c4-tel-ctx-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.c4-tel-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
-}
-.c4-tel-kpis {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-.c4-tel-kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 6px 8px;
-  min-width: 0;
-  border-radius: var(--c4-radius-btn);
-  border: 1px solid var(--c4-edge);
-  background: var(--c4-well);
-}
-.c4-tel-kpi-k {
-  font-size: 11px;
-  color: var(--c4-muted);
-}
-.c4-tel-kpi-v {
-  font-size: 13px;
-  color: var(--c4-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.c4-tel-kpi small {
-  font-size: 11px;
-  color: var(--c4-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.c4-tel-spark-box {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 7px 8px;
-  border-radius: var(--c4-radius-btn);
-  border: 1px solid var(--c4-edge);
-  background: var(--c4-well);
-}
-.c4-tel-spark-head, .c4-tel-spark-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--c4-muted);
-}
-.c4-tel-spark-svg {
-  width: 100%;
-  height: 52px;
-  display: block;
-}
-.c4-tel-spark-area {
-  fill: color-mix(in srgb, var(--c4-accent) 16%, transparent);
-}
-.c4-tel-spark-line {
-  fill: none;
-  stroke: var(--c4-accent);
-  stroke-width: 1.7;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-.c4-tel-spark-dot {
-  fill: var(--c4-accent);
-}
-.c4-tel-spark-empty {
-  font-size: 11px;
-  color: var(--c4-faint);
-  padding: 8px 0;
-}
-.c4-tel-seg-tabs, .c4-tel-policy-seg, .c4-tel-effort-seg {
-  display: inline-flex;
-  border: 1px solid var(--c4-edge);
-  border-radius: var(--c4-radius-btn);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.c4-tel-seg-tabs button, .c4-tel-policy-seg button, .c4-tel-effort-seg button {
-  border: 0;
-  background: transparent;
-  color: var(--c4-muted);
-  font-size: 11px;
-  padding: 3px 7px;
-  line-height: 1.2;
-}
-.c4-tel-seg-tabs button[data-active="1"],
-.c4-tel-policy-seg button[data-active="1"],
-.c4-tel-effort-seg button[data-active="1"] {
-  background: var(--c4-soft);
-  color: var(--c4-accent);
-}
-.c4-tel-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.c4-tel-ctrl-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.c4-tel-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border-radius: var(--c4-radius-btn);
-  border: 1px solid var(--c4-edge);
-  background: var(--c4-well);
-  color: var(--c4-text);
-  font-size: 11px;
-  line-height: 1.2;
-}
-.c4-tel-btn.is-primary {
-  background: var(--c4-soft);
-  border-color: var(--c4-accent-edge);
-  color: var(--c4-accent);
-}
-.c4-tel-btn.is-warn {
-  background: var(--c4-warn-soft);
-  border-color: color-mix(in srgb, var(--c4-warn) 45%, var(--c4-edge));
-  color: var(--c4-warn);
-}
-.c4-tel-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.c4-tel-model-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--c4-muted);
-  flex-shrink: 0;
-}
-.c4-tel-model-select {
-  flex: 1;
-  min-width: 120px;
-  max-width: 100%;
-  height: 26px;
-  border-radius: var(--c4-radius-btn);
-  border: 1px solid var(--c4-edge);
-  background: var(--c4-well);
-  color: var(--c4-text);
-  font-size: 11px;
-  padding: 0 6px;
-}
-`
 // === [module: src/client/simple/style.js] ===
 
-const simpleStyle = [C4_STYLE_BASE, C4_STYLE_CARDS, C4_STYLE_STAGE, C4_STYLE_STAGE_EXTRAS, C4_STYLE_TELEMETRY].join('\n')
+const simpleStyle = [C4_STYLE_BASE, C4_STYLE_CARDS, C4_STYLE_STAGE, C4_STYLE_STAGE_EXTRAS, C4_STYLE_TELEMETRY, CSS_MODEL_PRICES].join('\n')
 // === [module: src/client/components/PortabilityPanel.js] ===
 
 const CUI_PORTABILITY_SCOPE_OPTIONS = [
@@ -83435,7 +85099,8 @@ h(
 h('span', { className: 'cui-tel-mini-bar', 'aria-hidden': 'true' },
 telVm.sysPct > 0 ? h('i', { className: 'is-sys', style: { width: `${telVm.sysPct.toFixed(1)}%` } }) : null,
 telVm.toolsPct > 0 ? h('i', { className: 'is-tools', style: { width: `${telVm.toolsPct.toFixed(1)}%` } }) : null,
-telVm.msgPct > 0 ? h('i', { className: 'is-msg', style: { width: `${telVm.msgPct.toFixed(1)}%` } }) : null),
+telVm.msgPct > 0 ? h('i', { className: 'is-msg', style: { width: `${telVm.msgPct.toFixed(1)}%` } }) : null,
+telVm.otherPct > 0 ? h('i', { className: 'is-other', style: { width: `${telVm.otherPct.toFixed(1)}%` } }) : null),
 h('span', { className: 'cui-tel-strip-val' }, telVm.contextWindow > 0 ? `${Math.round(telVm.pct)}%` : '—'),
 h('span', { className: 'cui-tel-strip-sep', 'aria-hidden': 'true' }, '·'),
 h('span', { className: 'cui-tel-strip-val' }, telVm.activeTps ? `${fmtTelemetryTps(telVm.activeTps, telVm.activeTpsEstimated)} t/s` : 'TPS —'),
@@ -83452,7 +85117,7 @@ className: 'cui-tel-strip-btn',
 'aria-expanded': cockpitOpen,
 'data-cui-telemetry-toggle': '1',
 onClick: () => setCockpitOpen(v => !v),
-}, cockpitOpen ? bi('收起 ▴', 'Hide ▴') : bi('驾驶舱 ▾', 'Cockpit ▾'))),
+}, cockpitOpen ? bi('收起 ▴', 'Hide ▴') : bi('用量与设置 ▾', 'Usage ▾'))),
 cockpitOpen
 ? h(TelemetryCockpit, {
 view,
@@ -106933,7 +108598,7 @@ info?.globalDisabled
 : { tacticalModes: { safetyGuardEnabled: true } },
 )
 const onResumeStopped = () => updateSecConfig({ sessionEnabled: true, runMode: 'patrol', paceMode: 'smart', resumeFromPause: true })
-const onStopManaged = () => void updateSecConfig({ emergencyStopIntervention: true })
+const onStopManaged = () => updateSecConfig({ emergencyStopIntervention: true })
 const conversation = useConversation ? {
 isPage: Boolean(isPage),
 v3Theme,
@@ -107549,7 +109214,7 @@ onToggleSession: handleSessionMuteToggle,
 onStopActive: () => {
 const teamRunning = view.c4Team?.sid === view.sessionId && ['running', 'decision'].includes(view.c4Team?.run?.status)
 if (teamRunning) void syncTeam('stop')
-if (meta.runMode === 'managed' || meta.tacticalModes?.intervention) onStopManaged()
+if (meta.runMode === 'managed' || meta.tacticalModes?.intervention) return onStopManaged()
 },
 onResumeStopped,
 onRestoreSafetyGuard,

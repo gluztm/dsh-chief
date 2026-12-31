@@ -198,6 +198,7 @@ export function applySecView(viewData) {
       liveToolActivity: viewData.liveToolActivity !== undefined ? viewData.liveToolActivity : (prevMeta.liveToolActivity || null),
       conclusionSummary: viewData.conclusionSummary !== undefined ? viewData.conclusionSummary : (prevMeta.conclusionSummary || null),
       deliveredFiles: Array.isArray(viewData.deliveredFiles) ? viewData.deliveredFiles : (prevMeta.deliveredFiles || []),
+      librarySummary: viewData.librarySummary !== undefined ? viewData.librarySummary : (prevMeta.librarySummary || null),
       extensionsMeta: viewData.extensionsMeta !== undefined ? viewData.extensionsMeta : (prevMeta.extensionsMeta || null),
       hygieneStatus: viewData.hygieneStatus !== undefined ? viewData.hygieneStatus : (prevMeta.hygieneStatus || null),
       contextUsage: viewData.contextUsage !== undefined ? viewData.contextUsage : (prevMeta.contextUsage || null),

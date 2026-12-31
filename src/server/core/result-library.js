@@ -18,9 +18,43 @@ function checkState(s,x) {
   return {view:x.view,format:x.format,selected:[...new Set(x.selected)],order:x.order,filter:x.filter,group:x.group}
 }
 
+const ALLOWED_FILE_KINDS=new Set(['web','image','doc','data','code','file'])
+function normalizeFileRelPath(raw) {
+  const norm=String(raw||'').trim().replace(/\\/g,'/').replace(/^\.\//,'')
+  if(!norm||norm.includes('\0')||norm.startsWith('/')||/^[a-zA-Z]:/.test(norm))return ''
+  if(norm.split('/').some(seg=>!seg||seg==='.'||seg==='..'))return ''
+  return norm
+}
+function cleanFileTitle(raw) {
+  return String(raw||'').replace(/[\x00-\x1f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,120)
+}
+function libraryFilePath(sid,home=process.env.DSH_HOME||path.join(os.homedir(),'.dsh')) {
+  return path.join(home,'chief','results',createHash('sha256').update(sid).digest('hex')+'.json')
+}
+export function summarizeResultLibrary(sid,home=process.env.DSH_HOME||path.join(os.homedir(),'.dsh')) {
+  if(typeof sid!=='string'||!sid||sid==='global')return {count:0,curatedFilePaths:[]}
+  try{
+    const file=libraryFilePath(sid,home)
+    if(!fs.existsSync(file))return {count:0,curatedFilePaths:[]}
+    const limit=16*1024*1024
+    if(fs.statSync(file).size>limit)return {count:0,curatedFilePaths:[]}
+    const db=JSON.parse(fs.readFileSync(file,'utf8'))
+    if(!db||db.sid!==sid||!Array.isArray(db.books))return {count:0,curatedFilePaths:[]}
+    const curatedSet=new Set()
+    for(const b of db.books){
+      if(b&&b.bookKind==='file'&&b.fileRef&&typeof b.fileRef.relPath==='string'&&b.fileRef.relPath){
+        curatedSet.add(b.fileRef.relPath)
+      }
+    }
+    return {count:db.books.length,curatedFilePaths:[...curatedSet]}
+  }catch{
+    return {count:0,curatedFilePaths:[]}
+  }
+}
+
 export function resultLibrary(sid,op,artifact=null,home=process.env.DSH_HOME||path.join(os.homedir(),'.dsh')) {
   ensure(typeof sid==='string'&&sid&&sid!=='global'&&op)
-  const file=path.join(home,'chief','results',createHash('sha256').update(sid).digest('hex')+'.json')
+  const file=libraryFilePath(sid,home)
   const limit=16*1024*1024
   const exists=fs.existsSync(file)
   if(exists)ensure(fs.statSync(file).size<=limit,'作品库超出读取范围')
@@ -31,20 +65,70 @@ export function resultLibrary(sid,op,artifact=null,home=process.env.DSH_HOME||pa
   ensure(db.sid===sid&&Array.isArray(db.books))
   const {action,id,version,revision}=op
   const meta=b=>({id:b.id,head:b.head,revision:b.revision,title:b.versions[b.head-1].spec.title,
+    ...(b.bookKind==='file'?{bookKind:'file',fileRef:b.fileRef}:{}),
     history:b.versions.map(({parent,at,spec,kind,rollback},i)=>({version:i+1,parent,at,title:spec.title,kind,...(rollback?{rollback}:{})}))})
   const listBooks=()=>db.books.map(meta).sort((a,b)=>b.history.at(-1).at-a.history.at(-1).at)
   if(action==='list')return {books:listBooks()}
+  if(action==='curate_file'){
+    const normRelPath=normalizeFileRelPath(op.relPath)
+    const name=cleanFileTitle(op.name||path.posix.basename(normRelPath))
+    ensure(normRelPath&&name,'文件路径或名称无效')
+    const hasExplicitTitle=op.title!==undefined&&String(op.title||'').trim().length>0
+    const cleanTitle=cleanFileTitle(hasExplicitTitle?op.title:name)
+    ensure(cleanTitle.length>0,'作品名称不能为空')
+    const fileKind=ALLOWED_FILE_KINDS.has(op.kind)?op.kind:'file'
+    const size=Math.max(0,Math.round(Number(op.size)||0))
+    const mtimeMs=Math.max(0,Math.round(Number(op.mtimeMs)||Date.now()))
+    const fileRef={relPath:normRelPath,name,kind:fileKind,size,mtimeMs}
+    const existing=db.books.find(b=>b&&b.bookKind==='file'&&b.fileRef&&b.fileRef.relPath===normRelPath)
+    if(existing){
+      existing.fileRef=fileRef
+      const headVer=existing.versions[existing.head-1]
+      ensure(headVer&&headVer.spec,'作品版本无效')
+      headVer.spec={...headVer.spec,kind:'file',relPath:normRelPath,name,fileKind,size,mtimeMs,...(hasExplicitTitle?{title:cleanTitle}:{})}
+      headVer.at=Date.now()
+      existing.revision++
+      ensure(Buffer.byteLength(JSON.stringify(db,null,2))<limit,'当前会话作品库已满，请先导出')
+      atomicWriteJson(file,db)
+      return {curated:true,alreadyCurated:true,book:meta(existing),books:listBooks()}
+    }
+    const book={
+      id:randomUUID(),
+      bookKind:'file',
+      head:1,
+      revision:1,
+      fileRef,
+      versions:[{parent:0,at:Date.now(),kind:'file',spec:{title:cleanTitle,kind:'file',relPath:normRelPath,name,fileKind,size,mtimeMs}}],
+    }
+    db.books.push(book)
+    ensure(Buffer.byteLength(JSON.stringify(db,null,2))<limit,'当前会话作品库已满，请先导出')
+    atomicWriteJson(file,db)
+    return {curated:true,alreadyCurated:false,book:meta(book),books:listBooks()}
+  }
+  if(action==='uncurate_file'){
+    const normRelPath=normalizeFileRelPath(op.relPath)
+    ensure(normRelPath,'文件路径无效')
+    const beforeLen=db.books.length
+    db.books=db.books.filter(b=>!(b&&b.bookKind==='file'&&b.fileRef&&b.fileRef.relPath===normRelPath))
+    const removed=beforeLen!==db.books.length
+    if(removed)atomicWriteJson(file,db)
+    return {removed,relPath:normRelPath,books:listBooks()}
+  }
   let book=db.books.find(b=>b.id===id)
   if(action==='rename'){
     ensure(book,'作品不存在')
     ensure(revision===book.revision,'作品已更新，请重新打开后再修改')
-    const cleanTitle=String(op.title||'').replace(/\s+/g,' ').trim().slice(0,120)
+    const cleanTitle=cleanFileTitle(op.title)
     ensure(cleanTitle.length>0,'作品名称不能为空')
     const headVer=book.versions[book.head-1]
     ensure(headVer&&headVer.spec,'作品版本无效')
-    const nextSpec=readResultSpec({...headVer.spec,title:cleanTitle},(headVer.intent?.journey?16:8))
-    ensure(nextSpec,'作品名称无效')
-    headVer.spec={...headVer.spec,title:nextSpec.title}
+    if(book.bookKind==='file'){
+      headVer.spec={...headVer.spec,title:cleanTitle}
+    }else{
+      const nextSpec=readResultSpec({...headVer.spec,title:cleanTitle},(headVer.intent?.journey?16:8))
+      ensure(nextSpec,'作品名称无效')
+      headVer.spec={...headVer.spec,title:nextSpec.title}
+    }
     book.revision++
     ensure(Buffer.byteLength(JSON.stringify(db,null,2))<limit,'当前会话作品库已满，请先导出')
     atomicWriteJson(file,db)
@@ -70,6 +154,9 @@ export function resultLibrary(sid,op,artifact=null,home=process.env.DSH_HOME||pa
     db.books.push(book)
   }else ensure(book&&Number.isInteger(version)&&version>=1&&version<=book.versions.length)
   const source=book.versions[version-1]
+  if(action==='open'&&book.bookKind==='file'){
+    return {book:meta(book),version,bookKind:'file',fileRef:book.fileRef}
+  }
   if(action!=='open'){
     ensure(['save','snapshot','restore','linked'].includes(action))
     ensure(!book.head||revision===book.revision,'作品已更新，请重新打开后再修改')

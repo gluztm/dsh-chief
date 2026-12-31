@@ -2,7 +2,11 @@
 import { React, h } from '../react-runtime.js'
 import { bi } from '../i18n.js'
 import { Icon, renderStructuredText } from '../components/common.js'
-import { c4StagePlain, c4StageFormatElapsed, c4StageHumanLiveAction } from './console-state.js'
+import { TelemetryCockpit } from '../components/TelemetryCockpit.js'
+import { currentLeadConversation, c4StagePlain, c4StageFormatElapsed, c4StageHumanLiveAction } from './console-state.js'
+import { callChiefAction } from '../api/transport.js'
+import { loadChiefView } from '../api/chief.js'
+import { patch, store } from '../store.js'
 
 /**
  * Human-readable phase labels shared by pipeline, metrics, activity feed, and inspector.
@@ -316,8 +320,7 @@ export function collectLeadLiveDetail(view, board = null, consoleState = null) {
   const sid = String(view?.sessionId || '')
   const sec = view?.secView || {}
   const meta = view?.chiefMeta || {}
-  const liveConvs = Array.isArray(sec.liveConversations) ? sec.liveConversations : []
-  const leadConv = liveConvs.find(c => c && c.kind === 'lead') || null
+  const leadConv = currentLeadConversation(view)
   const live = consoleState?.live || meta.liveToolActivity || sec.liveToolActivity || null
   const rawMailbox = (Array.isArray(sec.mailbox) ? sec.mailbox : [])
     .filter(m => m && (m.fromRootId === sid || m.toRootId === sid || !m.toRootId || m.channelType === 'internal' || !m.channelType))
@@ -389,7 +392,10 @@ export function C4StageInspector({
   onQuickPrompt = null,
   onOpenCollab = null,
   onRevealDeliver = null,
+  onStopActive = null,
+  onResumeStopped = null,
 }) {
+  const [consultBusy, setConsultBusy] = React.useState(false)
   React.useEffect(() => {
     if (!inspector || !onClose || typeof document === 'undefined') return undefined
     const onKey = e => {
@@ -431,10 +437,39 @@ export function C4StageInspector({
   const advisorData = collectAdvisorDialogue(view)
   const leadData = collectLeadLiveDetail(view, board, consoleState)
 
+  const handleManualAdvisorConsult = async () => {
+    if (!view?.sessionId || consultBusy || !advisorData.advisorOn || advisorData.active) return
+    const epoch = store.sessionEpoch
+    const current = () => store.sessionId === view.sessionId && epoch === store.sessionEpoch
+    if (!current()) return
+    setConsultBusy(true)
+    try {
+      const res = await callChiefAction(view.sessionId, 'advisor_consult', {
+        stage: 'before_done',
+        text: bi(
+          '请结合当前进展与已交付成品做一次独立复核，指出潜在问题或确认可交付。',
+          'Please independently review current progress and deliverables, flag issues, or confirm readiness.',
+        ),
+      })
+      if (!current()) return
+      if (!res?.ok || !res.consult?.available) {
+        patch({ notice: res?.error || res?.reply || bi('顾问复核未完成，请稍后重试', 'Advisor review failed') })
+      } else {
+        patch({ notice: bi('顾问复核已完成', 'Advisor review completed') })
+        await loadChiefView(false)
+      }
+    } catch (err) {
+      if (current()) patch({ notice: String((err && err.message) || err || bi('顾问复核未完成，请稍后重试', 'Advisor review failed')) })
+    } finally {
+      setConsultBusy(false)
+    }
+  }
+
   const tabs = [
     { kind: 'lead', label: bi('主对话', 'Main chat'), count: leadData.mailbox.length },
     { kind: 'advisor', label: bi('顾问对话', 'Advisor'), count: advisorData.totalCount },
-    { kind: 'mode', label: bi('参谋摘要', 'Summary') },
+    { kind: 'mode', label: bi('工作摘要', 'Summary') },
+    { kind: 'telemetry', label: bi('用量与设置', 'Usage and settings') },
   ]
   if (kind === 'workers' || liveConvs.some(c => c && c.kind !== 'lead') || consoleState?.links?.agents?.length > 0) {
     tabs.push({ kind: 'workers', label: bi('子代理', 'Agents') })
@@ -446,7 +481,7 @@ export function C4StageInspector({
     tabs.push({ kind: 'harness', label: bi('外部工具', 'Tools') })
   }
   if (kind === 'peers' || consoleState?.linkedPeersCount > 0) {
-    tabs.push({ kind: 'peers', label: bi('跨窗联络', 'Peers') })
+    tabs.push({ kind: 'peers', label: bi('其他会话', 'Peers') })
   }
 
   const renderLead = () => h('div', { className: 'c4-detail-body' },
@@ -472,7 +507,7 @@ export function C4StageInspector({
             h('details', { key: idx, className: 'c4-detail-fold', open: idx === 0 },
               h('summary', null,
                 h(RouteBadge, { from: bi('主对话', 'Main chat'), to: bi('你', 'You') }),
-                h('span', null, idx === 0 ? bi('最新进展回复', 'Latest reply') : bi('上一条回复', 'Previous reply')),
+                h('span', null, idx === 0 ? bi('最新回复', 'Latest reply') : bi('上一条回复', 'Previous reply')),
                 h('span', { className: 'c4-detail-muted' }, c4StagePlain(txt, '', 26))),
               h('div', { className: 'c4-detail-rich' }, renderStructuredText(txt)))))
       : (leadData.narrativeText
@@ -483,7 +518,7 @@ export function C4StageInspector({
           : h('div', { className: 'c4-detail-empty' },
               bi('主对话暂未产生新的文本回复，执行中会在工具完成后同步。', 'No main-chat reply yet — updates appear here once available.'))),
     leadData.recentTools.length > 0 && h('div', { className: 'c4-detail-section' },
-      h('div', { className: 'c4-detail-section-hd' }, bi('近期动作轨迹', 'Recent tool actions')),
+      h('div', { className: 'c4-detail-section-hd' }, bi('最近操作', 'Recent tool actions')),
       h('div', { className: 'c4-tool-steps' },
         leadData.recentTools.map((t, i) =>
           h('div', { key: i, className: 'c4-tool-step' },
@@ -568,11 +603,21 @@ export function C4StageInspector({
       : (!advisorData.active && !advisorData.holds.length && !advisorData.inquiries.length &&
           h('div', { className: 'c4-detail-empty' },
             advisorData.advisorOn
-              ? bi('顾问已开启，暂无核查记录；主对话到关键节点会自动送审并显示在这里。', 'Advisor is on. Reviews will appear here as key milestones occur.')
+              ? bi('顾问已开启，暂无核查记录；新发包的成品任务会在交付前提示送审，也可随时点击下方按钮立即复核。', 'Advisor is on. Deliverable tasks prompt a pre-delivery review, or click below to review now.')
               : bi('顾问复核当前已关闭，如需把关请点击下方按钮开启。', 'Advisor review is currently off. Enable it below to review key steps.'))),
     h('div', { className: 'c4-detail-actions' },
-      onOpenCollab && h('button', { type: 'button', className: 'c4-detail-btn is-primary', onClick: () => onOpenCollab('advisor') },
-        h(Icon, { name: 'sliders', size: 12 }), bi('顾问开关与设置', 'Advisor settings'))))
+      advisorData.advisorOn && h('button', {
+        type: 'button',
+        className: 'c4-detail-btn is-primary',
+        'data-c4-advisor-consult': '1',
+        disabled: Boolean(!view?.sessionId || consultBusy || advisorData.active),
+        onClick: () => void handleManualAdvisorConsult(),
+      }, h(Icon, { name: 'eye', size: 12 }), (consultBusy || advisorData.active) ? bi('顾问复核中…', 'Reviewing…') : bi('立即请顾问复核', 'Review now')),
+      onOpenCollab && h('button', {
+        type: 'button',
+        className: 'c4-detail-btn' + (advisorData.advisorOn ? '' : ' is-primary'),
+        onClick: () => onOpenCollab('advisor'),
+      }, h(Icon, { name: 'sliders', size: 12 }), bi('顾问开关与设置', 'Advisor settings'))))
 
   const renderMode = () => {
     const audits = (Array.isArray(sec.auditLog) ? sec.auditLog : []).slice(0, 10)
@@ -659,7 +704,7 @@ export function C4StageInspector({
         livePhase?.lastTarget && h('div', { className: 'c4-detail-code' }, livePhase.lastTarget)),
       h('div', { className: 'c4-detail-actions' },
         onSelectInspect && h('button', { type: 'button', className: 'c4-detail-btn is-primary', onClick: () => onSelectInspect({ kind: 'lead' }) },
-          bi('查看主对话实况', 'Main chat live')),
+          bi('查看主对话', 'Main chat live')),
         onSelectInspect && h('button', { type: 'button', className: 'c4-detail-btn', onClick: () => onSelectInspect({ kind: 'advisor' }) },
           bi('查看顾问对话', 'Advisor dialogue'))))
   }
@@ -679,7 +724,7 @@ export function C4StageInspector({
             h('span', { className: 'c4-detail-badge', 'data-tone': 'info' }, bi('执行中', 'Running'))),
           r.prompt && h('div', { className: 'c4-detail-rich' }, renderStructuredText(c4StagePlain(r.prompt, '', 160)))))),
       harnessMails.length > 0 && h('div', { className: 'c4-detail-section' },
-        h('div', { className: 'c4-detail-section-hd' }, bi('外部工具派单与交卷消息', 'External tool messages')),
+        h('div', { className: 'c4-detail-section-hd' }, bi('外部工具消息', 'External tool messages')),
         h('div', { className: 'c4-timeline' },
           harnessMails.map((m, i) => h('div', { key: m.id || i, className: 'c4-timeline-item' },
             h('span', { className: 'c4-timeline-dot', 'data-tone': 'info', 'aria-hidden': 'true' }),
@@ -729,9 +774,21 @@ export function C4StageInspector({
           h(Icon, { name: 'network', size: 12 }), bi('管理跨窗协同', 'Manage sessions'))))
   }
 
+  const renderTelemetry = () => h('div', { className: 'c4-detail-body' },
+    h(TelemetryCockpit, {
+      view,
+      variant: 'simple',
+      open: true,
+      onClose: null,
+      onOpenLeadDrawer: () => onSelectInspect && onSelectInspect({ kind: 'lead' }),
+      onStopActive,
+      onResumeStopped,
+    }))
+
   let bodyNode = renderLead()
   if (kind === 'advisor') bodyNode = renderAdvisor()
   else if (kind === 'mode') bodyNode = renderMode()
+  else if (kind === 'telemetry') bodyNode = renderTelemetry()
   else if (kind === 'workers') bodyNode = renderWorkers()
   else if (kind === 'phase') bodyNode = renderPhase()
   else if (kind === 'harness') bodyNode = renderHarness()

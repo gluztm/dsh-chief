@@ -129,7 +129,7 @@ export function recordSmartCompactionChatReceipt(rootId, { cRes, ratioPct = 0, t
     : (ratioPct > 0 ? `（压前占用 ${Math.round(ratioPct)}%）` : '')
   const subCount = Math.max(0, Number(cRes.retiredSubagentCount) || 0)
   const subNote = subCount > 0 ? `，同时归档 ${subCount} 个冷掉的子代理` : ''
-  const headLine = `- 【${via}】已先将本轮关键细节抢救入本会话档案柜（#${cRes.harvestId}），并完成主对话静默压缩${subNote}${usageNote}。`
+  const headLine = `- 【${via}】已先将本轮关键细节抢救入本会话档案柜，并完成主对话静默压缩${subNote}${usageNote}。`
   const receiptText = formatCompactionReceiptText(headLine, {
     compactionSummary: cRes.compactionSummary || (cRes.compactRes && cRes.compactRes.summaryText) || '',
     harvestSummary: cRes.harvestSummary || '',
@@ -259,6 +259,9 @@ export async function executeHarvestAndCompact(deps, {
   markSessionCompacting(deps && deps.hostState, rootId, true)
   try {
     compactRes = await deps.compactSessionNow(sid, cmdId)
+    if (compactRes?.ok === false) {
+      throw new Error(String(compactRes.error || 'compaction-failed'))
+    }
   } catch (err) {
     const errMsg = (err && err.message) || String(err || 'compaction-failed')
     if (!/busy running/i.test(errMsg)) {
@@ -270,7 +273,7 @@ export async function executeHarvestAndCompact(deps, {
     if (typeof deps.appendBoardLog === 'function' && rootId !== 'global') {
       deps.appendBoardLog(
         rootId,
-        `⚠️ ${logLabel}未执行（已抢救档案 #${harvest.savedId}，计数未变动）：${errMsg}`,
+        `⚠️ ${logLabel}未执行（已抢救入档案柜，计数未变动）：${errMsg}`,
         'chief',
       )
     }
@@ -293,7 +296,7 @@ export async function executeHarvestAndCompact(deps, {
     if (typeof deps.appendBoardLog === 'function' && rootId !== 'global') {
       deps.appendBoardLog(
         rootId,
-        `🗄️ ${logLabel}：已先抢救细节入本会话档案柜（#${harvest.savedId}），宿主历史暂无需压缩${subNote}`,
+        `🗄️ ${logLabel}：已先抢救细节入本会话档案柜，宿主历史暂无需压缩${subNote}`,
         'chief',
       )
     }
@@ -319,7 +322,7 @@ export async function executeHarvestAndCompact(deps, {
   if (typeof deps.appendBoardLog === 'function' && rootId !== 'global') {
     deps.appendBoardLog(
       rootId,
-      `🗜️ ${logLabel}：已先抢救细节入本会话档案柜（#${harvest.savedId}）并执行静默压缩${ratioPct > 0 ? `（占 ${Math.round(ratioPct)}%）` : ''}${subNote}`,
+      `🗜️ ${logLabel}：已先抢救细节入本会话档案柜并执行静默压缩${ratioPct > 0 ? `（占 ${Math.round(ratioPct)}%）` : ''}${subNote}`,
       'chief',
     )
   }

@@ -39,6 +39,43 @@ export const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index:
   font: inherit; font-size: 12px; min-height: 30px; padding: 4px 10px; border: 1px solid var(--c4-accent-edge);
 }
 .c4-root :is(.c4-jump,.c4-jump-latest) svg { transform: rotate(90deg); }
+.c4-root .c4-stage-links .c4-jump[data-c4-open-lead="1"] {
+  background: var(--c4-surface);
+  border-color: var(--c4-edge-strong);
+  color: var(--c4-text);
+}
+.c4-root .c4-stage-links .c4-jump[data-c4-open-lead="1"]:hover {
+  background: var(--c4-surface-hover);
+  border-color: var(--c4-accent-edge);
+}
+.c4-root .c4-stage-links {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex: none; max-width: 100%;
+}
+.c4-root .c4-process { min-width: 0; }
+.c4-root .c4-process > summary {
+  padding: 7px 2px; color: var(--c4-muted); font-size: 12px; cursor: pointer;
+}
+.c4-root .c4-process-count { margin-inline-start: 12px; font-variant-numeric: tabular-nums; color: var(--c4-text); }
+.c4-root .c4-process-toggle { float: right; color: var(--c4-accent); }
+.c4-root .c4-process[open] .c4-process-count,
+.c4-root .c4-process[open] .c4-process-toggle > :first-child,
+.c4-root .c4-process:not([open]) .c4-process-toggle > :last-child { display: none; }
+.c4-root .c4-process > summary:hover { color: var(--c4-text); }
+.c4-root :is(.c4-process > summary,.c4-native-summary):focus-visible {
+  outline: 2px solid var(--c4-accent); outline-offset: -2px;
+}
+.c4-root .c4-native-summary > span:last-child { font-size: 14px; font-weight: 400; line-height: 1.7; }
+.c4-root .c4-native-summary {
+  width: 100%; text-align: left; display: grid; gap: 6px; padding: 12px;
+  border: 1px solid var(--c4-edge); border-radius: var(--c4-radius-card);
+  color: var(--c4-text); background: var(--c4-surface); font: inherit;
+  cursor: pointer; overflow-wrap: anywhere; line-height: 1.6;
+}
+.c4-root .c4-native-summary:hover { border-color: var(--c4-accent-edge); }
+.c4-root .c4-native-summary > span:first-child {
+  display: flex; align-items: center; justify-content: space-between;
+  color: var(--c4-accent); font-size: 12px; font-weight: 500;
+}
 .c4-root .c4-jump.is-decision { color: var(--c4-text); background: var(--c4-warn-soft); border-color: var(--c4-warn); }
 .c4-root .c4-jump-latest { align-self: center; flex: none; }
 .c4-root .c4-decision-anchor { min-width: 0; overflow: auto; max-height: 36vh; flex: none; }
@@ -169,6 +206,7 @@ export const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index:
   & .c4-dur-fold-sum:hover { color: var(--c4-text); }
   & .c4-stat-chip { background: none; border: none; box-shadow: none; padding: 2px; }
   & .c4-stat-v { font-size: 15px; font-weight: 500; }
+  & .c4-stat-v[data-wip="1"] { font-size: 12px; font-weight: 500; color: var(--c4-muted); }
   & .c4-metrics-stats:not(:has(> :nth-child(3))) { grid-template-columns: 1.5fr 1fr; }
   & .c4-dur-track { height: 6px; }
   & .c4-deliver-card {
@@ -235,15 +273,16 @@ export const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index:
     }
   }
 }
-@container stage (min-width: 640px) {
+@container stage (min-width: 504px) {
   .c4-root .c4-instruments {
     grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
     gap: clamp(16px, 3cqw, 30px);
   }
   .c4-root .c4-stage-card .c4-metrics { min-width: 0; gap: 12px; }
+  .c4-root .c4-stage-card .c4-metrics-stats { min-width: 0; flex: 1; }
   .c4-root .c4-stage-card .c4-stat-chip { flex-direction: column; gap: 2px; }
   .c4-root .c4-stage-card .c4-dur-bars { grid-template-columns: minmax(0,1fr); gap: 4px; }
-  .c4-root .c4-stage-card .c4-dur-row { min-height: 24px; grid-template-columns: minmax(64px,28%) minmax(96px,1fr) max-content; }
+  .c4-root .c4-stage-card .c4-dur-row { min-height: 24px; grid-template-columns: minmax(0,40%) minmax(96px,1fr) max-content; }
 }
 @container (max-width: 879px) {
   .dnb-panel.cui-v3-host .cui-root.c4-root[data-c4-page="1"][data-cui-theme] .c4-page-grid .c4-page-stage { max-height: none; }
@@ -345,6 +384,14 @@ export const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index:
   pointer-events: none;
 }
 .c4-root .c4-autonomy[data-away="1"]::before { transform: translateX(calc(100% + 2px)); background: var(--c4-warn); border-color: var(--c4-warn); }
+.c4-root .c4-autonomy[data-manual="1"]::before {
+  background: color-mix(in srgb, var(--c4-muted) 12%, var(--c4-surface-elev));
+  border: 1px dashed var(--c4-edge-strong);
+}
+.c4-root .c4-autonomy[data-manual="1"] button.c4-autonomy-btn[data-autonomy="collab"] {
+  color: var(--c4-muted);
+  font-weight: 500;
+}
 .c4-root .c4-autonomy button.c4-autonomy-btn[aria-checked][data-autonomy] { position: relative; background: transparent; }
 .c4-root .c4-autonomy button.c4-autonomy-btn[aria-checked="false"] { opacity: 0.54; }
 .c4-root .c4-autonomy button.c4-autonomy-btn[aria-checked="true"] { font-weight: 600; opacity: 1; }
@@ -604,7 +651,7 @@ export const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index:
   cursor: pointer;
   border-radius: 5px;
   padding: 2px 4px;
-  margin-inline: -4px;
+  margin-inline: 0;
 }
 .c4-root .c4-dur-row[data-clickable="1"]:is(:hover,:focus-visible),
 .c4-root .c4-dur-row[data-selected="1"] {
@@ -1179,10 +1226,17 @@ export const C4_STYLE_STAGE_EXTRAS = `.c4-root .c4-head:has(.c4-menu) { z-index:
   background: var(--c4-wash);
 }
 .c4-root .c4-detail-btn.is-primary {
-  background: var(--c4-soft);
-  border-color: var(--c4-accent-edge);
-  color: var(--c4-accent);
+  background: color-mix(in srgb, var(--c4-accent) 22%, var(--c4-surface-elev));
+  border-color: color-mix(in srgb, var(--c4-accent) 62%, var(--c4-edge));
+  color: var(--c4-text);
   font-weight: 500;
+}
+.c4-root .c4-detail-btn.is-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c4-accent) 30%, var(--c4-surface-elev));
+}
+.c4-root .c4-detail-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .c4-root .c4-route-badge {
   display: inline-flex;

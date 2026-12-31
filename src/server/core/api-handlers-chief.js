@@ -1,3 +1,4 @@
+import { priceBook } from './model-prices.js'
 /**
  * HTTP API route handlers (chief) extracted from api-routes.js.
  */
@@ -57,7 +58,7 @@ import {
   resolveMissionKey,
   resolveSessionWorkspaceCwd,
 } from './chief-state.js'
-import { readDeliverableFile, saveExportedDocumentToDownloads, listAvailableOpenWithApps, openDeliverableFile } from './delivered-files.js'
+import { readDeliverableFile, saveExportedDocumentToDownloads, listAvailableOpenWithApps, openDeliverableFile, resolveSafeWorkspaceFile, kindForExt } from './delivered-files.js'
 import { buildChiefCompactFn } from './chief-compaction.js'
 import { consultChiefAdvisor, getAdvisorConsultState, cancelActiveAdvisorConsult } from './advisor-consult.js'
 import {
@@ -153,6 +154,26 @@ export async function handleChiefAsk(ctx, req, res) {
     const sessionId = typeof body.session === 'string' ? body.session : ''
     const rawText = typeof body.text === 'string' ? body.text.trim() : ''
     const quickAction = typeof body.quickAction === 'string' ? body.quickAction.trim().slice(0, 40) : ''
+    if (quickAction === 'model_prices') {
+      const root = ctx.resolveRootSessionId?.(sessionId) || sessionId
+      if (!root || root === 'global' || !isChiefSessionEnabled(loadChiefState(), root)) {
+        return sendJson(res, 403, { ok: false, error: '请先启用当前会话。' })
+      }
+      const ref = body.modelRef
+      if (typeof ref !== 'string' || !ref || ref.length > 200) return sendJson(res, 400, { ok: false, error: '模型无效。' })
+      if (body.op === 'refresh' && priceBook.describe(ref).official) {
+        await priceBook.refresh(true)
+      } else if (body.op === 'auto' && priceBook.describe(ref).official) {
+        try { priceBook.setAuto(body.enabled) } catch {
+          return sendJson(res, 400, { ok: false, error: '无法修改自动同步。' })
+        }
+      } else if (body.op === 'custom') {
+        try { priceBook.setCustom(ref, body.rates) } catch {
+          return sendJson(res, 400, { ok: false, error: '单价无效或本地价格表无法保存。' })
+        }
+      } else if (body.op !== 'read') return sendJson(res, 400, { ok: false, error: '不支持此操作。' })
+      return sendJson(res, 200, { ok: true, pricing: priceBook.describe(ref) })
+    }
     const clearBoardAndPending = (sid) => {
       let cleared = false
       try {
@@ -371,7 +392,33 @@ export async function handleChiefAsk(ctx, req, res) {
     if (quickAction === 'result_library') {
       if (!sessionId || sessionId === 'global' || (ctx.resolveRootSessionId(sessionId)||sessionId)!==sessionId ||
           !isChiefSessionEnabled(loadChiefState(),sessionId)) return sendJson(res,403,{ok:false,error:'请在已启用的主会话中打开作品'})
-      if (!['open','list','snapshot','restore','rename','delete'].includes(body.library?.action)) return sendJson(res,400,{ok:false,error:'不支持的作品操作'})
+      const libAction = body.library?.action
+      if (!['open','list','snapshot','restore','rename','delete','curate_file','uncurate_file'].includes(libAction)) return sendJson(res,400,{ok:false,error:'不支持的作品操作'})
+      if (libAction === 'uncurate_file') {
+        const out = resultLibrary(sessionId, {
+          action: 'uncurate_file',
+          relPath: body.library?.relPath,
+        })
+        return sendJson(res, 200, { ok: true, ...out })
+      }
+      if (libAction === 'curate_file') {
+        const wsCwd = resolveSessionWorkspaceCwd(makeChiefDeps(runtime), sessionId)
+        if (!wsCwd) return sendJson(res, 409, { ok: false, code: 'NO_BOUND_WORKSPACE', error: '未找到可用的会话工作区，请重新选择项目。' })
+        const resolved = resolveSafeWorkspaceFile(wsCwd, body.library?.relPath)
+        if (!resolved.ok) return sendJson(res, resolved.status || 400, { ok: false, error: resolved.error || '文件路径无效' })
+        const ext = path.extname(resolved.relPath).toLowerCase()
+        const fileName = path.basename(resolved.relPath)
+        const curated = resultLibrary(sessionId, {
+          action: 'curate_file',
+          relPath: resolved.relPath,
+          name: fileName,
+          kind: kindForExt(ext),
+          size: resolved.stat.size,
+          mtimeMs: resolved.stat.mtimeMs,
+          ...(body.library?.title !== undefined ? { title: body.library.title } : {}),
+        })
+        return sendJson(res, 200, { ok: true, ...curated })
+      }
       return sendJson(res,200,{ok:true,...resultLibrary(sessionId,body.library)})
     }
     if (quickAction === 'reset_chat') {

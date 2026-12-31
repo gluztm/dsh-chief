@@ -206,6 +206,9 @@ async function run() {
     assert.equal(coldRun.charsRemoved, 0)
     assert.equal(coldRun.prunerSkippedReason, 'no-open-turn-v4-safety')
     assert.ok(coldRun.harvestId, 'H1 Stage 2 must harvest archive into Session Cabinet')
+    const coldReceipt = stateMod.loadChiefState().workspaces[sidOn].chat.findLast(m => m.kind === 'receipt')
+    assert.match(coldReceipt.text, /隔夜冷压/)
+    assert.ok(!coldReceipt.text.includes(coldRun.harvestId))
     assert.equal(compactCalled, 1, 'H1 Stage 3 must run host compactSessionNow')
     assert.equal(coldRun.retiredSubagentCount, 1, 'H1 cold compact must cascade-retire idle completed subagent')
     assert.ok(Array.isArray(coldRun.retiredSubagentNames) && coldRun.retiredSubagentNames.includes('explorer-1'), 'H1 reports retired idle subagent name')
@@ -234,6 +237,14 @@ async function run() {
       { id: subRun2, name: 'running-worker', parentId: sidOn, mode: 'continuable', status: 'running', description: 'Running child' },
       { id: subWarm2, name: 'warm-worker', parentId: sidOn, mode: 'continuable', status: 'idle', description: 'Warm child' },
     ]
+    const countBefore = stateMod.loadChiefState().workspaces[sidOn].runtimeGuard.autoCompactCount || 0
+    const rejectedCompact = await compModH1.executeHarvestAndCompact({
+      ...deps, compactSessionNow: async () => ({ ok: false, error: 'host-declined' }),
+    }, { sid: sidOn, rootId: sidOn, agent: fakeAgent, reason: 'H1 active Smart/Quota compact cascade check' })
+    assert.equal(rejectedCompact.ok, false)
+    assert.equal(rejectedCompact.error, 'host-declined')
+    assert.ok(rejectedCompact.harvestId, 'saved details remain available after host rejection')
+    assert.equal(stateMod.loadChiefState().workspaces[sidOn].runtimeGuard.autoCompactCount || 0, countBefore)
     const activeCompactRes = await compModH1.executeHarvestAndCompact(deps, {
       sid: sidOn,
       rootId: sidOn,
@@ -246,6 +257,7 @@ async function run() {
       logLabel: '✦ 智选压缩',
     })
     assert.equal(activeCompactRes.ok, true)
+    assert.equal(activeCompactRes.harvestId, rejectedCompact.harvestId, 'retry reuses the pre-compaction archive')
     assert.equal(activeCompactRes.retiredSubagentCount, 1, 'H1 active compaction must retire ONLY cold idle subagent')
     assert.deepEqual(activeCompactRes.retiredSubagentNames, ['cold-worker'])
     assert.equal(retireMod.restoreArchivedSubagent(deps, { sessionId: sidOn, target: subCold2 }).ok, true)

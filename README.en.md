@@ -98,7 +98,7 @@ Continue a task across DeepSeek Harness (DSH) chats. The main chat executes the 
 | Can I start a fresh chat? | A [task line](src/server/board/mission-store.js) keeps the goal and progress across chats. |
 | Did a finished job deliver anything? | The [Waiting Center](src/server/board/waiting-center.js) tracks job exit, worker delivery, review and acceptance separately. |
 | What happens after a blocked review? | The [advisor](src/server/core/advisor-consult.js) records the reason against the task. Submit evidence with the same task ID after the fix. |
-| Can I revise an earlier result? | The [library](src/server/core/result-library.js) keeps snapshots for rollback and branching. |
+| Can I revise an earlier result? | The [library](src/server/core/result-library.js) keeps snapshots of structured results for rollback and branching. |
 
 <!-- auto:metrics:readme-en-release-top -->
 
@@ -120,7 +120,7 @@ Continue a task across DeepSeek Harness (DSH) chats. The main chat executes the 
 
 | DeepSeek Harness (DSH) Version | Panel / Board / Vaults / Safety Gate | Named Subagent Tree (`task.dispatch` / `team.*`) | Notes |
 | :--- | :---: | :---: | :--- |
-| **`>= 0.2.2-rc.5` (incl. `0.2.3+` / `0.3.x` / `0.4.0-rc.1`)** | Full support | Full support | Adapted for Cordis 4.2/4.3 (`:` service keys), Workspace v3 environments, session title sync, `job/detached` & attached foreground filtering, 3-generation fail-closed HTTP guards, reload-safe sidebar tabs, native dialogs |
+| **`>= 0.2.2-rc.5` (incl. `0.2.3+` / `0.3.x` / `0.4.0-rc.1` / `0.4.0-rc.2`)** | Full support | Full support | Adapted for Cordis 4.2/4.3 (`:` service keys), Workspace v3 environments, session title sync, `job/detached` & attached foreground filtering, 3-generation fail-closed HTTP guards, reload-safe sidebar tabs, native dialogs |
 | `0.2.2-rc.2 ~ 0.2.2-rc.4` | Full support | Full support | Native subagent name resolution and `tools/pre-execute` hooks |
 | `0.2.0 ~ 0.2.2-rc.1` | Panel works | Upgrade notice | Safely restricts unsafe `team.*` calls and prompts host upgrade |
 
@@ -206,7 +206,15 @@ Start in Simple Mode and follow the request through review and delivery. Switch 
 
 For a report delivered as an HTML page and a Markdown summary, open either file from the delivery card. To change the layout, ask Chief to move the revenue chart above the fold and keep the summary intact.
 
-For work saved in the [library](src/server/core/result-library.js), compare revisions, roll back or branch from an earlier snapshot. You can keep the original report and develop a presentation version alongside it.
+Open the library at the top right to see this session’s collection. Add a delivered file from its menu. The library stores its path and metadata. Removing the entry leaves the original file intact. For structured results saved in the [library](src/server/core/result-library.js), compare revisions, roll back or branch from an earlier snapshot. You can keep the original report and develop a presentation version alongside it.
+
+Choose **Main chat** to see recent replies and actions. After delivery, expand **Activity and timing** to review the steps.
+
+Open **Usage & settings** or **Cost & settings** on the progress card to check context usage, generation speed and the token mix, or change the model and reasoning effort. With advisor review enabled, choose **Review now** in the advisor tab for a manual check.
+
+Open **Rates and details** to refresh prices or disable automatic updates. Viewing progress for official Flash or V4 Pro API models checks [DeepSeek pricing](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) in the background when rates are over six hours old. Offline estimates use cached or bundled rates, with Beijing time bands and 2026–27 holiday calendars. Custom CNY rates per million tokens apply locally across sessions for the same provider and model. Changes apply from sync or save time.
+
+Reported charges take priority. Plan equivalents appear separately. Estimates (≈) use uncached input, cache hits and output. Requests without reliable usage or applicable rates are excluded. Check your provider’s invoice for actual charges.
 
 <details>
 <summary>Sessions, safety checks, emergency stop and glossary</summary>
@@ -232,7 +240,7 @@ For work saved in the [library](src/server/core/result-library.js), compare revi
 
 <!-- auto:metrics:readme-en-arch-summary -->
 
-`v4.1.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`123` server modules + `index.js`, `157` client modules, `38` loopback routes, `6` model tools). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
+`v4.1.0` ships with **zero external npm dependencies, acyclic modules, and zero `export let`** (`124` server modules + `index.js`, `157` client modules, `38` loopback routes, `6` model tools). See **[Architecture (`ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**, **[Evolution (`EVOLUTION.en.md`)](docs/EVOLUTION.en.md)**, and **[Public Contracts (`docs/contracts/`)](docs/contracts/README.md)**.
 
 <!-- /auto:metrics:readme-en-arch-summary -->
 

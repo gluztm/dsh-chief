@@ -22,6 +22,7 @@ import { createApiRoutes } from './src/server/core/api-routes.js'
 import { createBoardActions } from './src/server/board/board-actions.js'
 import { createSubagentRuntime } from './src/server/board/subagent-runtime.js'
 import { createRuntimeHooks } from './src/server/core/runtime-hooks.js'
+import { priceBook } from './src/server/core/model-prices.js'
 import { createTurnTelemetry } from './src/server/core/turn-telemetry.js'
 
 /**
@@ -64,7 +65,7 @@ const hostState = {
   // In-memory zero-token, zero-disk live tool activity heartbeat keyed by root session id
   liveToolActivity: new Map(),
   // Pure in-memory ring-buffered TTFT/TPS/KV-cache telemetry keyed by root session id
-  turnTelemetry: createTurnTelemetry({ maxTurns: 20, maxSessions: 64 }),
+  turnTelemetry: createTurnTelemetry({ maxTurns: 20, maxSessions: 64, priceBook }),
 }
 
 /**

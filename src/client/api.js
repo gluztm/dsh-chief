@@ -323,6 +323,7 @@ function buildResetChiefMeta(prevMeta) {
     advisorConsults: null,
     conclusionSummary: null,
     deliveredFiles: [],
+    librarySummary: null,
     hostJobs: [],
     pendingApprovals: [],
     pendingApprovalsCount: 0,

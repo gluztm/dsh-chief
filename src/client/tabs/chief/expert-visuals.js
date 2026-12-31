@@ -425,7 +425,8 @@ export function CuiExpertPulseHero({ view, board, sec, ledger = null, focusTask 
       h('span', { className: 'cui-tel-mini-bar', 'aria-hidden': 'true' },
         telVm.sysPct > 0 ? h('i', { className: 'is-sys', style: { width: `${telVm.sysPct.toFixed(1)}%` } }) : null,
         telVm.toolsPct > 0 ? h('i', { className: 'is-tools', style: { width: `${telVm.toolsPct.toFixed(1)}%` } }) : null,
-        telVm.msgPct > 0 ? h('i', { className: 'is-msg', style: { width: `${telVm.msgPct.toFixed(1)}%` } }) : null),
+        telVm.msgPct > 0 ? h('i', { className: 'is-msg', style: { width: `${telVm.msgPct.toFixed(1)}%` } }) : null,
+        telVm.otherPct > 0 ? h('i', { className: 'is-other', style: { width: `${telVm.otherPct.toFixed(1)}%` } }) : null),
       h('span', { className: 'cui-tel-strip-val' }, telVm.contextWindow > 0 ? `${Math.round(telVm.pct)}%` : '—'),
       h('span', { className: 'cui-tel-strip-sep', 'aria-hidden': 'true' }, '·'),
       h('span', { className: 'cui-tel-strip-val' }, telVm.activeTps ? `${fmtTelemetryTps(telVm.activeTps, telVm.activeTpsEstimated)} t/s` : 'TPS —'),
@@ -442,7 +443,7 @@ export function CuiExpertPulseHero({ view, board, sec, ledger = null, focusTask 
         'aria-expanded': cockpitOpen,
         'data-cui-telemetry-toggle': '1',
         onClick: () => setCockpitOpen(v => !v),
-      }, cockpitOpen ? bi('收起 ▴', 'Hide ▴') : bi('驾驶舱 ▾', 'Cockpit ▾'))),
+      }, cockpitOpen ? bi('收起 ▴', 'Hide ▴') : bi('用量与设置 ▾', 'Usage ▾'))),
     cockpitOpen
       ? h(TelemetryCockpit, {
           view,

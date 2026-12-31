@@ -7,6 +7,7 @@ import { copyText } from '../api/board.js'
 import { saveBlobDownload } from './download-fallback.js'
 import { Icon } from '../components/common.js'
 import { c4HumanizeError } from './console-state.js'
+import { accessResults } from './result-library.js'
 
 const c4DeliverIconByKind = {
   web: 'globe',
@@ -97,7 +98,9 @@ export function findFixedContainingRect(el) {
     const hasBackdrop = Boolean(cs && ((cs.backdropFilter && cs.backdropFilter !== 'none') || (webkitBackdrop && webkitBackdrop !== 'none')))
     const hasFilter = Boolean(cs && cs.filter && cs.filter !== 'none')
     const hasPerspective = Boolean(cs && cs.perspective && cs.perspective !== 'none')
-    if (hasTransform || hasBackdrop || hasFilter || hasPerspective) {
+    const hasContain = Boolean(cs && cs.contain && /(?:layout|paint|strict|content)/i.test(cs.contain))
+    const hasWillChange = Boolean(cs && cs.willChange && /(?:transform|filter|backdrop-filter|perspective|contain)/i.test(cs.willChange))
+    if (hasTransform || hasBackdrop || hasFilter || hasPerspective || hasContain || hasWillChange) {
       const rect = typeof cur.getBoundingClientRect === 'function' ? cur.getBoundingClientRect() : null
       if (rect && rect.width > 0 && rect.height > 0) return rect
     }
@@ -106,16 +109,33 @@ export function findFixedContainingRect(el) {
   return null
 }
 
+function canUseTopLayerPopover(el) {
+  return Boolean(el && typeof el.showPopover === 'function')
+}
+
 export function C4DeliveredFilesCard({ view, files, showActions = false, isFinal = true }) {
   const [busyPath, setBusyPath] = React.useState('')
+  const [curateBusy, setCurateBusy] = React.useState(false)
   const [errMsg, setErrMsg] = React.useState('')
   const [okMsg, setOkMsg] = React.useState('')
   const [openMenuPath, setOpenMenuPath] = React.useState('')
   const [openMenuPos, setOpenMenuPos] = React.useState(null)
   const [appsByPath, setAppsByPath] = React.useState({})
   const cardRef = React.useRef(null)
+  const menuRef = React.useRef(null)
+  const triggerBtnRef = React.useRef(null)
 
   const list = Array.isArray(files) ? files.filter(f => f && f.relPath && f.name) : []
+  const openFile = openMenuPath ? list.find(f => f.relPath === openMenuPath) || null : null
+  const appsKey = fileRel => `${view?.sessionId || ''}:${fileRel}`
+  const openAppList = openFile && Array.isArray(appsByPath[appsKey(openFile.relPath)]) && appsByPath[appsKey(openFile.relPath)].length
+    ? appsByPath[appsKey(openFile.relPath)]
+    : [c4DefaultAppOption()]
+
+  const summaryPaths = view?.secView?.librarySummary?.curatedFilePaths
+    ?? view?.chiefMeta?.librarySummary?.curatedFilePaths
+    ?? []
+  const curatedSet = new Set(Array.isArray(summaryPaths) ? summaryPaths : [])
 
   React.useEffect(() => {
     if (!okMsg) return undefined
@@ -124,21 +144,53 @@ export function C4DeliveredFilesCard({ view, files, showActions = false, isFinal
   }, [okMsg])
 
   React.useLayoutEffect(() => {
-    if (!openMenuPath) return
-    const menu = cardRef.current?.querySelector('.c4-deliver-menu')
-    menu?.querySelector('button')?.focus({ preventScroll: true })
-  }, [openMenuPath])
+    if (!openMenuPath) return undefined
+    const menuEl = menuRef.current || cardRef.current?.querySelector('.c4-deliver-menu')
+    if (!menuEl) return undefined
+    const usingTopLayer = canUseTopLayerPopover(menuEl)
+    if (usingTopLayer) {
+      try {
+        if (!menuEl.matches || !menuEl.matches(':popover-open')) menuEl.showPopover()
+      } catch {}
+    }
+    const triggerEl = triggerBtnRef.current || cardRef.current?.querySelector('.c4-deliver-caret-btn[aria-expanded="true"]')
+    if (triggerEl && typeof triggerEl.getBoundingClientRect === 'function') {
+      const rect = triggerEl.getBoundingClientRect()
+      const containerRect = usingTopLayer ? null : findFixedContainingRect(triggerEl)
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 720
+      const realHeight = Math.max(160, Math.min(360, Number(menuEl.scrollHeight) || 320))
+      const nextPos = computeDeliverMenuPosition(rect, containerRect, { width: vw, height: vh }, realHeight)
+      setOpenMenuPos(prev => {
+        if (prev && prev.top === nextPos.top && prev.bottom === nextPos.bottom && prev.right === nextPos.right && prev.maxHeight === nextPos.maxHeight) {
+          return prev
+        }
+        return nextPos
+      })
+    }
+    menuEl.querySelector?.('button')?.focus({ preventScroll: true })
+    return () => {
+      if (usingTopLayer) {
+        try {
+          if (typeof menuEl.hidePopover === 'function' && (!menuEl.matches || menuEl.matches(':popover-open'))) menuEl.hidePopover()
+        } catch {}
+      }
+    }
+  }, [openMenuPath, openAppList.length])
+
   React.useEffect(() => {
     if (!openMenuPath) return undefined
     const onPointerDown = e => {
-      if (!cardRef.current?.querySelector('.c4-deliver-menu')?.contains(e.target)
-          && !cardRef.current?.querySelector('.c4-deliver-caret-btn[aria-expanded="true"]')?.contains(e.target)) {
+      const menuEl = menuRef.current || cardRef.current?.querySelector('.c4-deliver-menu')
+      const triggerEl = triggerBtnRef.current || cardRef.current?.querySelector('.c4-deliver-caret-btn[aria-expanded="true"]')
+      if (!menuEl?.contains(e.target) && !triggerEl?.contains(e.target)) {
         setOpenMenuPath('')
       }
     }
     const onKeyDown = e => {
       if (e.key === 'Escape') {
-        cardRef.current?.querySelector('.c4-deliver-caret-btn[aria-expanded="true"]')?.focus()
+        const triggerEl = triggerBtnRef.current || cardRef.current?.querySelector('.c4-deliver-caret-btn[aria-expanded="true"]')
+        triggerEl?.focus?.()
         setOpenMenuPath('')
       }
     }
@@ -147,7 +199,7 @@ export function C4DeliveredFilesCard({ view, files, showActions = false, isFinal
         setOpenMenuPath('')
         return
       }
-      const menuEl = cardRef.current?.querySelector('.c4-deliver-menu')
+      const menuEl = menuRef.current || cardRef.current?.querySelector('.c4-deliver-menu')
       if (menuEl && menuEl.contains(e?.target)) return
       const target = e?.target
       const affectsCard = !target
@@ -169,6 +221,31 @@ export function C4DeliveredFilesCard({ view, files, showActions = false, isFinal
   }, [openMenuPath])
 
   if (!list.length) return null
+
+  const curateFile = async file => {
+    setOpenMenuPath('')
+    const isCurated = curatedSet.has(file.relPath)
+    setCurateBusy(true)
+    setErrMsg('')
+    setOkMsg('')
+    try {
+      if (isCurated) {
+        const ok = await accessResults('uncurate_file', null, undefined, undefined, { relPath: file.relPath })
+        if (!ok) {
+          setErrMsg(bi('未能移出作品库，请稍后重试', 'Could not remove from library'))
+        }
+      } else {
+        const ok = await accessResults('curate_file', null, undefined, undefined, { relPath: file.relPath, title: file.name })
+        if (!ok) {
+          setErrMsg(bi('未能收入作品库，请稍后重试', 'Could not save to library'))
+        }
+      }
+    } catch (err) {
+      setErrMsg(c4HumanizeError(err, isCurated ? bi('移出失败，请稍后重试', 'Remove failed') : bi('收录失败，请稍后重试', 'Save to library failed')))
+    } finally {
+      setCurateBusy(false)
+    }
+  }
 
   const openWithApp = async (file, appId = 'default') => {
     setOpenMenuPath('')
@@ -268,43 +345,44 @@ export function C4DeliveredFilesCard({ view, files, showActions = false, isFinal
       setOpenMenuPos(null)
       return
     }
+    triggerBtnRef.current = e?.currentTarget || null
     if (e && e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function') {
       const rect = e.currentTarget.getBoundingClientRect()
-      const containerRect = findFixedContainingRect(e.currentTarget)
+      const knownApps = Array.isArray(appsByPath[appsKey(file.relPath)]) ? appsByPath[appsKey(file.relPath)].length : 1
+      const estHeight = Math.max(180, Math.min(360, knownApps * 32 + 195))
+      const topLayerAvailable = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype?.showPopover === 'function'
+      const containerRect = topLayerAvailable ? null : findFixedContainingRect(e.currentTarget)
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
       const vh = typeof window !== 'undefined' ? window.innerHeight : 720
-      setOpenMenuPos(computeDeliverMenuPosition(rect, containerRect, { width: vw, height: vh }))
+      setOpenMenuPos(computeDeliverMenuPosition(rect, containerRect, { width: vw, height: vh }, estHeight))
     } else {
       setOpenMenuPos(null)
     }
     setOpenMenuPath(file.relPath)
-    if (Array.isArray(appsByPath[file.relPath])) return
+    const cacheKey = appsKey(file.relPath)
+    if (Array.isArray(appsByPath[cacheKey])) return
     try {
-      const res = await callChiefAction(view.sessionId, 'deliver_file_apps', {
+      const reqSid = view.sessionId
+      const res = await callChiefAction(reqSid, 'deliver_file_apps', {
         relPath: file.relPath,
       })
       if (res?.ok && Array.isArray(res.apps) && res.apps.length) {
-        setAppsByPath(prev => ({ ...prev, [file.relPath]: res.apps }))
+        setAppsByPath(prev => ({ ...prev, [cacheKey]: res.apps }))
       }
     } catch {}
   }
-
-  const openFile = openMenuPath ? list.find(f => f.relPath === openMenuPath) || null : null
-  const openAppList = openFile && Array.isArray(appsByPath[openFile.relPath]) && appsByPath[openFile.relPath].length
-    ? appsByPath[openFile.relPath]
-    : [c4DefaultAppOption()]
 
   return h('section', {
     ref: cardRef,
     className: 'c4-deliver-card',
     'data-c4-delivered-files': '1',
     'data-final': isFinal ? '1' : '0',
-    'aria-label': isFinal ? bi('已交付成品文件', 'Delivered files') : bi('阶段产出（制作中）', 'Work-in-progress files'),
+    'aria-label': isFinal ? bi('已交付成品文件', 'Delivered files') : bi('制作中的文件', 'Work-in-progress files'),
   },
   h('div', { className: 'c4-deliver-head' },
     h('span', { className: 'c4-deliver-head-main' },
       h(Icon, { name: 'fileText', size: 14 }),
-      h('strong', null, isFinal ? bi('已交付成品文件', 'Delivered files') : bi('阶段产出（制作中）', 'Work-in-progress files'))),
+      h('strong', null, isFinal ? bi('已交付成品文件', 'Delivered files') : bi('制作中的文件', 'Work-in-progress files'))),
     h('div', { className: 'c4-deliver-head-actions' },
       h('button', {
         type: 'button',
@@ -352,7 +430,7 @@ export function C4DeliveredFilesCard({ view, files, showActions = false, isFinal
           h('small', { className: 'c4-deliver-subline' },
             isBusy
               ? bi('正在打开…', 'Opening…')
-              : [kindLabel, c4DeliverFormatSize(file.size), mtimeMeta.label].filter(Boolean).join(' · ')))),
+              : [kindLabel, c4DeliverFormatSize(file.size), mtimeMeta.isFresh ? '' : mtimeMeta.label].filter(Boolean).join(' · ')))),
         h('div', { className: 'c4-deliver-split' },
           h('button', {
             type: 'button',
@@ -375,6 +453,8 @@ export function C4DeliveredFilesCard({ view, files, showActions = false, isFinal
       )
     })),
   openFile && h('div', {
+    ref: menuRef,
+    popover: 'manual',
     className: 'c4-deliver-menu',
     role: 'menu',
     'data-c4-deliver-menu': '1',
@@ -423,6 +503,26 @@ export function C4DeliveredFilesCard({ view, files, showActions = false, isFinal
     'data-c4-deliver-action': 'revise',
     onClick: () => reviseFile(openFile),
   }, h(Icon, { name: 'edit', size: 14 }), h('span', null, bi('继续修改', 'Revise'))),
+  curatedSet.has(openFile.relPath)
+    ? h(React.Fragment, null,
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          'data-c4-deliver-action': 'uncurate',
+          onClick: () => void curateFile(openFile),
+        }, h(Icon, { name: 'trash', size: 14 }), h('span', null, bi('移出作品库', 'Remove from library'))),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          'data-c4-deliver-action': 'open-library',
+          onClick: () => { setOpenMenuPath(''); void accessResults('list') },
+        }, h(Icon, { name: 'layers', size: 14 }), h('span', null, bi('打开作品库', 'Open library'))))
+    : h('button', {
+        type: 'button',
+        role: 'menuitem',
+        'data-c4-deliver-action': 'curate',
+        onClick: () => void curateFile(openFile),
+      }, h(Icon, { name: 'layers', size: 14 }), h('span', null, bi('入选作品库', 'Save to library'))),
   h('hr'),
   openAppList.map(app => h('button', {
     key: app.id,

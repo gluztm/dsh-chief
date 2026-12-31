@@ -1,3 +1,4 @@
+import { priceBook } from './model-prices.js'
 /**
  * HTTP API route handlers (board) extracted from api-routes.js.
  */
@@ -18,6 +19,7 @@ import { evaluateColdResumeStateSync } from '../extensions/hygiene-cold-compact.
 import { computeSubagentRetirementStatus } from '../extensions/hygiene-subagent-retire.js'
 import { DEFAULT_CHIEF_PERMISSION_MODE, HUMAN_BOUNDS_CONFIRM_TOKEN, listGuardWalls } from '../chief-executor.js'
 import { isInternalChannelConclusionText, sanitizeRuntimeGuardForView, resolveEffectiveRunMode } from './chief-view.js'
+import { summarizeResultLibrary } from './result-library.js'
 import {
   BACKEND_BUILD,
   emptyBoard,
@@ -180,8 +182,11 @@ export async function handleSnapshot(ctx, req, res) {
     const snapHasDoing = snapTasks.some(t => t.status === 'doing')
     const snapBusy = Boolean((liveToolActivity && liveToolActivity.running) || (snapActiveWork && snapActiveWork.id) || snapHasDoing)
     const snapLlmLedger = summarizeLlmLedger(rootWs && rootWs.llmLedger, effCfg)
-    const liveTelemetry = (rootSid && ctx.deps?.hostState?.turnTelemetry?.getSnapshot)
-      ? ctx.deps.hostState.turnTelemetry.getSnapshot(rootSid, {
+    const telCollector = ctx.deps?.hostState?.turnTelemetry
+    if (effCfg.sessionEnabled) telCollector?.hydrateSession?.(rootSid, runtime)
+    const liveTelemetry = (rootSid && telCollector?.getSnapshot)
+      ? telCollector.getSnapshot(rootSid, {
+          priceRef: followModelRef,
           now: nowSnap,
           contextUsage,
           tacticalModes,
@@ -189,6 +194,10 @@ export async function handleSnapshot(ctx, req, res) {
           llmLedger: snapLlmLedger,
         })
       : null
+    if (effCfg.sessionEnabled) priceBook.syncIfDue(liveTelemetry?.pricing)
+    const librarySummary = (effCfg.sessionEnabled && rootSid && rootSid !== 'global')
+      ? summarizeResultLibrary(rootSid)
+      : { count: 0, curatedFilePaths: [] }
     const rawSavedConc = (rootWs && rootWs.lastConclusion && rootWs.lastConclusion.summary
       && !isInternalChannelConclusionText(rootWs.lastConclusion.summary)
       && !isInternalChannelConclusionText(rootWs.lastConclusion.headline))
@@ -266,6 +275,7 @@ export async function handleSnapshot(ctx, req, res) {
         conclusionSummary: (snapBusy && !snapAllDone) ? null : rawSavedConc,
         contextUsage,
         liveTelemetry,
+        librarySummary,
         coldResume,
         archivedSubagents: retireInfo.archivedSubagents,
         hygieneStatus: {

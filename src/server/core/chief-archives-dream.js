@@ -98,7 +98,7 @@ function tokenJaccardSim(aTokens = [], bTokens = []) {
 
 export function findPendingWikiClusterInfo(store, minClusterSize = 4) {
   const items = Array.isArray(store && store.items) ? store.items : []
-  const active = items.filter(it => it && !it.supersededBy)
+  const active = items.filter(it => it && it.status !== 'archived' && !it.supersededBy)
   const activeWikis = active.filter(it => it.dossierKind === 'wiki')
   const byFolder = new Map()
   for (const it of active) {
@@ -307,7 +307,7 @@ async function compileTopicWikiPass(deps, { rootId, vaultScope = 'session', targ
   let currentWikiCount = activeWikiCount
 
   for (const cluster of clusters) {
-    if (!cluster.existingWiki && currentWikiCount >= WIKI_PER_CABINET_CAP) break
+    if (!cluster.existingWiki && currentWikiCount >= WIKI_PER_CABINET_CAP) continue
     const folderLabel = folderLabelMap.get(cluster.folder) || cluster.folder
     let draft = null
     if (callLlm) {
@@ -363,7 +363,7 @@ async function compileTopicWikiPass(deps, { rootId, vaultScope = 'session', targ
     const saveRes = mutateArchive({
       op: 'save',
       archiveId: cluster.existingWiki ? cluster.existingWiki.id : '',
-      upsertByTitle: true,
+      upsertByTitle: false,
       vaultScope,
       rootSessionId: rootId,
       folder: cluster.folder,
@@ -398,7 +398,7 @@ function pruneBloatedCabinetPass({ rootId, vaultScope = 'session', targetOpt, so
   } catch {
     return { prunedCount: 0 }
   }
-  const activeNotes = (store.items || []).filter(it => it && !it.supersededBy && it.dossierKind !== 'wiki')
+  const activeNotes = (store.items || []).filter(it => it && it.status !== 'archived' && !it.supersededBy && it.dossierKind !== 'wiki')
   if (activeNotes.length <= softLimit) return { prunedCount: 0 }
 
   const tokMap = new Map()
@@ -519,6 +519,7 @@ export async function runManagedDreamRoam(
       sStore = loadArchiveStore(sessOpt)
       const watchSet = new Set((sStore.recentlyUnpinnedWatch || []).map(w => w.id))
       for (const it of (sStore.items || [])) {
+        if (!it || it.status === 'archived' || it.supersededBy) continue
         const needsWork = !it.hasHook || it.folder === 'inbox' || it.organizedBy !== 'chief' || (it.points || []).length <= 1
         if (needsWork || watchSet.has(it.id)) {
           if (needsWork) todoSessIds.push(it.id)
@@ -533,6 +534,7 @@ export async function runManagedDreamRoam(
   try {
     gStore = loadArchiveStore(globOpt)
     for (const it of (gStore.items || [])) {
+      if (!it || it.status === 'archived' || it.supersededBy) continue
       if (!it.hasHook || it.folder === 'inbox' || it.organizedBy !== 'chief' || (it.points || []).length <= 1) {
         todoGlobIds.push(it.id)
       }

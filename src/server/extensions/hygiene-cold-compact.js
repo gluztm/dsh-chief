@@ -563,9 +563,9 @@ export async function executeColdResumeCompact(deps, {
       ? `（压前 ${formatCompactTokenShort(evalState.totalTokens)}/${formatCompactTokenShort(evalState.contextWindow)}，闲置 ${evalState.idleMin}m）`
       : ''
     const receiptLine = compactRes.noop
-      ? `- 【🧊 隔夜冷压】${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}）；宿主历史暂无需压缩${subNote}${tokNote}。`
+      ? `- 【🧊 隔夜冷压】${pruneNote}抢救关键细节入本会话档案柜；宿主历史暂无需压缩${subNote}${tokNote}。`
       : formatCompactionReceiptText(
-          `- 【🧊 隔夜冷压】已${pruneNote}抢救关键细节入本会话档案柜（#${compactRes.harvestId}），并完成宿主合规压缩${subNote}${tokNote}。`,
+          `- 【🧊 隔夜冷压】已${pruneNote}抢救关键细节入本会话档案柜，并完成宿主合规压缩${subNote}${tokNote}。`,
           {
             compactionSummary: compactRes.compactionSummary || (compactRes.compactRes && compactRes.compactRes.summaryText) || '',
             harvestSummary: compactRes.harvestSummary || '',
